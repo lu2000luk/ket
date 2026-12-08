@@ -189,7 +189,7 @@ defmodule Ket.Analytics.DuckDBTest do
   end
 
   @ev ~w(env_id ts event uuid distinct_id user_id app_user_id session_id device_id is_bot retention_days os properties)
-  defp ev(s, user, event, opts \\ []) do
+  defp ev(s, user, event, opts) do
     [
       @env,
       at(s),

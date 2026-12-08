@@ -21,6 +21,7 @@ import {
 import { type FormEvent, type ReactNode, useState } from "react";
 import { Ago } from "@/components/ai-obs/parts";
 import { type Column, DataGrid, type GridPaging } from "@/components/data-grid";
+import { AttributeList, AttributesSection } from "@/components/otel/attributes";
 import { FactsList } from "@/components/page";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
@@ -468,10 +469,7 @@ export function RequestSpanDrawer({
                 </div>
               )}
               {Object.keys(attrs).length > 0 && (
-                <section className="flex flex-col gap-2">
-                  <h3 className="text-meta text-muted-foreground">{t("otel.attributes")}</h3>
-                  <JsonInspector value={attrs} label={t("otel.attributes")} />
-                </section>
+                <AttributesSection title={t("otel.attributes")} attributes={attrs} />
               )}
               {span.events.length > 0 && (
                 <section className="flex flex-col gap-2">
@@ -487,12 +485,7 @@ export function RequestSpanDrawer({
                           </span>
                         </span>
                         {Object.keys(ev.attributes).length > 0 && (
-                          <JsonInspector
-                            value={ev.attributes}
-                            label={ev.name}
-                            framed={false}
-                            expandDepth={1}
-                          />
+                          <AttributeList attributes={ev.attributes} label={ev.name} />
                         )}
                       </li>
                     ))}

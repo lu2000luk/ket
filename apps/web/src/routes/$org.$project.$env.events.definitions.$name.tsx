@@ -1,11 +1,12 @@
 // `/events/definitions/$name` (08 §2.5, 02 §13): one event's definition as an entity page: the latest events of the
 // name in the main column; the sidebar holds the facts (volume, first and last seen), the definition form
 // (description, tags, verified = the edge's `strict_schema` accepts it, hidden = out of pickers) and the expected
-// and required properties.
+// and required properties, and who may send it (sender types, allowlist, property schema, rate limit, rejections).
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { ArrowUpRight } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { EventTable } from "@/components/data/event-table";
+import { SendPermissions } from "@/components/data/send-permissions";
 import { EntityIconButton } from "@/components/icons/icon-picker";
 import { OptionalField, OptionalFields } from "@/components/optional-field";
 import { DetailLayout, Facts, Page, PageHeader, Section, SidePanel } from "@/components/page";
@@ -125,6 +126,12 @@ function Definition() {
               key={JSON.stringify(d)}
               projectId={project.id}
               def={d}
+              canWrite={can(project, "events:write")}
+            />
+            <SendPermissions
+              projectId={project.id}
+              envId={env.id}
+              name={name}
               canWrite={can(project, "events:write")}
             />
             <SidePanel title={t("def.properties")}>

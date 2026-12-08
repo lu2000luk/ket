@@ -76,7 +76,13 @@ defmodule Ket.Ops.RequestTraces.Trace do
       partial: %Schema{type: :boolean, description: "root span only (not recorded in full)"},
       node: %Schema{type: :string},
       ket_version: %Schema{type: :string},
-      retention_days: @int
+      retention_days: @int,
+      source: %Schema{
+        type: :string,
+        enum: ~w(dashboard scripts custom_route ai_proxy other),
+        description:
+          "who sent it: the dashboard, a script, a script's HTTP route, the AI proxy or other"
+      }
     }
   })
 
@@ -158,7 +164,8 @@ defmodule Ket.Ops.RequestTraces.Trace do
           partial: false,
           node: "ket@app-1",
           ket_version: "1.0.0",
-          retention_days: 7
+          retention_days: 7,
+          source: "ai_proxy"
         },
         extra
       )
@@ -389,6 +396,11 @@ defmodule Ket.Ops.RequestTraces.Schemas do
           type: :string,
           enum: Links.kinds(),
           description: "has a linked record of this kind"
+        },
+        source: %Schema{
+          type: :string,
+          enum: ~w(dashboard scripts custom_route ai_proxy other),
+          description: "who sent it (requests stored before sources were recorded count as other)"
         }
       },
       Page.input()
@@ -523,7 +535,8 @@ defmodule Ket.Ops.RequestTraces.List do
     slow, forced and sampled ones): type, route, status, duration_us / ttfb_us / post_us, model, user, key, span and
     error counts, keep_reason and the kinds of linked records you may open. Default range: the last 24 hours
     (from/to). Filters: type, route, method, op, status, status_class (5 = 5xx), min_duration_ms, error_code,
-    has_error, model, provider, keep_reason, user_id, key_id, script_id, link_kind. ip and distinct_id are null
+    has_error, model, provider, keep_reason, user_id, key_id, script_id, link_kind, source (dashboard, scripts,
+    custom_route, ai_proxy, other). ip and distinct_id are null
     without pii:read. Open one with request_traces.get. Paged with limit (default 50) and after.
     """,
     permission: "analytics:read",

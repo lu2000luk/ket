@@ -312,6 +312,124 @@ defmodule Ket.AlertRules.AnalyticsTest do
     assert spend.value == 4.0
   end
 
+  test "custom events: count, property aggregates, unique users and absence", %{fx: fx} = c do
+    ts = c |> at(-60) |> Calendar.strftime("%Y-%m-%d %H:%M:%S")
+    env = uuid(c.env)
+
+    F.events(fx, [
+      {"e1", 1, "purchase", ts, [env: env, props: %{"amount" => 10, "plan" => "pro"}]},
+      {"e2", 1, "purchase", ts, [env: env, props: %{"amount" => 20, "plan" => "pro"}]},
+      {"e3", 2, "purchase", ts, [env: env, props: %{"amount" => 30, "plan" => "free"}]},
+      {"e4", 3, "page", ts, [env: env, props: %{"amount" => 99}]}
+    ])
+
+    ev = fn attrs -> rule!(c, :env, Map.put(attrs, "metric", "event.custom")) end
+
+    [count] =
+      fires_and_resolves(
+        c,
+        ev.(%{"filters" => %{"event" => "purch*"}, "op" => ">=", "threshold" => 3})
+      )
+
+    assert count.value == 3.0
+
+    [sum] =
+      fires_and_resolves(
+        c,
+        ev.(%{
+          "aggregation" => "sum",
+          "filters" => %{"event" => "purchase", "property" => "amount", "prop.plan" => "pro"},
+          "op" => ">",
+          "threshold" => 25
+        })
+      )
+
+    assert sum.value == 30.0
+
+    [max] =
+      fires_and_resolves(
+        c,
+        ev.(%{
+          "aggregation" => "max",
+          "filters" => %{"event" => "purchase", "property" => "amount"},
+          "op" => ">",
+          "threshold" => 25,
+          "group_by" => ["event"]
+        })
+      )
+
+    assert %{labels: %{"event" => "purchase"}, value: 30.0} = max
+
+    [users] =
+      fires_and_resolves(
+        c,
+        ev.(%{
+          "aggregation" => "unique_users",
+          "filters" => %{"event" => "purchase"},
+          "op" => ">=",
+          "threshold" => 2
+        })
+      )
+
+    assert users.value == 2.0
+
+    # absence: op < 1 by default; no signup in the window fires, one arriving resolves it
+    absent = ev.(%{"aggregation" => "absence", "filters" => %{"event" => "signup"}})
+    assert absent.op == "<" and absent.threshold == 1.0
+    eval(c, absent, c.now)
+    assert [%{state: :firing, value: +0.0}] = incidents(absent)
+
+    F.events(fx, [
+      {"e5", 4, "signup", c |> at(-30) |> Calendar.strftime("%Y-%m-%d %H:%M:%S"), [env: env]}
+    ])
+
+    eval(c, absent, c.now)
+    assert [%{state: :resolved}] = incidents(absent)
+
+    # purchases arrived: no absence now, then an hour without any fires
+    quiet = ev.(%{"aggregation" => "absence", "filters" => %{"event" => "purchase"}})
+    eval(c, quiet, c.now)
+    assert incidents(quiet) == []
+    eval(c, quiet, at(c, 3600))
+    assert [%{state: :firing}] = incidents(quiet)
+
+    target = %{org_id: c.org, project_id: c.project, env_id: c.env}
+
+    assert {:error, %{message: "event.custom needs filter event" <> _}} =
+             AlertRules.create_rule(
+               target,
+               %{"name" => "x", "metric" => "event.custom", "op" => ">", "threshold" => 1},
+               "test"
+             )
+
+    assert {:error, %{message: "sum needs filter property" <> _}} =
+             AlertRules.create_rule(
+               target,
+               %{
+                 "name" => "x",
+                 "metric" => "event.custom",
+                 "aggregation" => "sum",
+                 "filters" => %{"event" => "purchase"},
+                 "op" => ">",
+                 "threshold" => 1
+               },
+               "test"
+             )
+
+    assert {:error, %{message: "invalid property name"}} =
+             AlertRules.create_rule(
+               target,
+               %{
+                 "name" => "x",
+                 "metric" => "event.custom",
+                 "filters" => %{"event" => "purchase", "prop.a`b" => "x"},
+                 "op" => ">",
+                 "threshold" => 1
+               },
+               "test"
+             )
+  end
+
   test "ingest warnings by code; the preview shows the groups and earlier windows",
        %{fx: fx} = c do
     F.insert(fx, "ingest_warnings", ~w(env_id ts code event count), [

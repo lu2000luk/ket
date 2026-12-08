@@ -87,7 +87,7 @@ defmodule Ket.Ops.Events.Capture do
     ]
 
   @impl true
-  def run(_actor, input, opts) do
+  def run(actor, input, opts) do
     batch =
       %{"events" => Enum.map(input.events, &stringify/1)}
       |> put("batch_id", input.batch_id)
@@ -97,7 +97,8 @@ defmodule Ket.Ops.Events.Capture do
     with {:ok, r} <-
            Ket.Ingest.ingest_internal(opts[:target].env_id, batch,
              historical: input.historical == true,
-             trust_timestamps: input.trust_timestamps == true
+             trust_timestamps: input.trust_timestamps == true,
+             sender: sender(actor)
            ) do
       # the raw batch stays out of the audit row: it would keep what PII governance hashes or drops
       {:ok, r,
@@ -108,6 +109,23 @@ defmodule Ket.Ops.Events.Capture do
        }}
     end
   end
+
+  # the send permissions' sender (`Ket.Ingest.EventRules`): who called the Op
+  defp sender(%{kind: :api_key, key_kind: :pk} = a), do: %{type: "client", ids: ids(a)}
+
+  defp sender(%{kind: k} = a) when k in [:api_key, :service_account],
+    do: %{type: "server", ids: ids(a)}
+
+  defp sender(%{kind: :script} = a), do: %{type: "scripts", ids: ids(a)}
+  defp sender(%{kind: :system}), do: %{type: "imports", ids: []}
+  defp sender(a), do: %{type: "dashboard", ids: ids(a)}
+
+  defp ids(a),
+    do:
+      Enum.filter(
+        [Map.get(a, :key_id), Map.get(a, :id), Map.get(a, :on_behalf_of)],
+        &is_binary/1
+      )
 
   defp put(m, _k, nil), do: m
   defp put(m, k, v), do: Map.put(m, k, v)

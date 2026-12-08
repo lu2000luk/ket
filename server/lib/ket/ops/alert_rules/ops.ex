@@ -67,7 +67,8 @@ defmodule Ket.Ops.AlertRules.Metrics do
     summary: "List alert metrics",
     description: """
     The metric catalog of ops alert rules: threshold metrics (analytics: script duration, errors, error rate,
-    timeouts, AI error rate, latency, spend, ingest warnings, per environment; node: WAL fill, flush lag, free
+    timeouts, AI error rate, latency, spend, ingest warnings, event.custom over the env's own events, per
+    environment; node: WAL fill, flush lag, free
     disk, readiness, analytics insert errors, script runtime restarts, memory; app: job backlog, oldest job age,
     app DB size, failing integrations) with their unit, aggregations, filters and group-by keys, and event metrics
     (export.failed, connector.failing, script.quarantined ...) with the event that resolves them. Instance metrics
@@ -243,8 +244,11 @@ defmodule Ket.Ops.AlertRules.Create do
     metric), project (all its environments; env metrics get an env label) or environment. A threshold rule
     compares the metric's aggregation over window_s with op/threshold every minute: pending, firing after for_s,
     resolved after resolve_after clean evaluations; group_by opens one incident per group. An event rule fires on
-    each event of its type. Routes name notification_channel integrations (min_severity, notify_resolved, quiet
-    hours); without routes the scope's default routes apply. Preview with alert_rules.test.
+    each event of its type. Metric event.custom watches events apps, servers or scripts send: filters event (name,
+    * globs, required) and prop.<key> (property values); aggregation count, sum/avg/min/max/p95 of filters.property
+    (numeric), unique_users, or absence (op < threshold 1 by default: fires when no matching event arrived within
+    window_s). Routes name notification_channel integrations (min_severity, notify_resolved, quiet hours); without
+    routes the scope's default routes apply. Preview with alert_rules.test.
     """,
     permission: "alerts:write",
     scope: :org,
@@ -271,6 +275,33 @@ defmodule Ket.Ops.AlertRules.Create do
         },
         output: Schemas.rule_example(),
         note: "error rate of the checkout scripts, per script"
+      },
+      %{
+        input: %{
+          org_id: Schemas.ids().org_id,
+          env_id: Schemas.ids().env_id,
+          name: "No signups",
+          metric: "event.custom",
+          aggregation: "absence",
+          filters: %{"event" => "signup", "prop.plan" => "pro"},
+          window_s: 3600,
+          severity: "warning"
+        },
+        output:
+          Schemas.rule_example(%{
+            name: "No signups",
+            metric: "event.custom",
+            aggregation: "absence",
+            filters: %{"event" => "signup", "prop.plan" => "pro"},
+            op: "<",
+            threshold: 1.0,
+            window_s: 3600,
+            for_s: 0,
+            group_by: [],
+            severity: "warning",
+            routes: []
+          }),
+        note: "fire when no pro signup event arrived for an hour"
       }
     ]
 

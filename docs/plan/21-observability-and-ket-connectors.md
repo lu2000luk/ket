@@ -270,7 +270,7 @@ Base `/obs/v1/loki`: `GET /loki/api/v1/query`, `/query_range`, `/labels`, `/labe
 
 #### 5.3.4 Prometheus (PromQL subset and remote read)
 
-Base `/obs/v1/prometheus`: `GET|POST /api/v1/query`, `/api/v1/query_range`, `/api/v1/series`, `/api/v1/labels`, `/api/v1/label/{name}/values`, `/api/v1/metadata`, `/api/v1/status/buildinfo`; `POST /api/v1/read` (remote read: snappy-compressed protobuf `ReadRequest`; response type `SAMPLES`, and `STREAMED_XOR_CHUNKS` when the client accepts it), so a Prometheus server can list Ket under `remote_read`.
+Base `/obs/v1/prometheus`: `GET|POST /api/v1/query`, `/api/v1/query_range`, `/api/v1/series`, `/api/v1/labels`, `/api/v1/label/{name}/values`, `/api/v1/metadata`, `/api/v1/status/buildinfo`; `POST /api/v1/read` (remote read: snappy-compressed protobuf `ReadRequest`; response type `SAMPLES`, and `STREAMED_XOR_CHUNKS` when the client accepts it), so a Prometheus server can list Ket under `remote_read`. R-45 adds KRM series, metadata and resolution routing to this API (26 §15.4).
 
 - **Series.** `otel_metrics` rows (names normalized with the OTel → Prometheus rules: `.` → `_`, unit and `_total` suffixes) and the product metrics of §5.4. Histograms expose `_bucket`, `_sum`, `_count`; exponential histograms are converted to classic buckets at the stored bounds.
 - **Subset.**
@@ -403,6 +403,7 @@ No new area. The insights dashboards (02 §10, #99, #155) gain tile kinds, each 
 
 - **Templates.** Op `dashboards.templates` lists shipped templates; `dashboards.create_from_template {template, variables}` creates a normal dashboard. Shipped: Service overview (RED), Web performance (page load, vitals, slow fetches), Mobile performance (app start, screens, HTTP), Logs overview, Ket request traces (types, routes, p95, errors, keep reasons), AI latency and cost (product metrics and GenAI spans), Collector forwarding health. Template files live in `server/priv/dashboard_templates/*.json` and pass the insight schema checks in CI.
 - Tiles reuse the External-query normalisation of 12 §7.2 for vendor results.
+- R-45 adds live (streaming) boards, the `node_status` and `top_processes` tiles, KRM templates and Grafana JSON export and import (26 §16, §19).
 
 # Part B — Ket-to-Ket connectors
 

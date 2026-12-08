@@ -1,14 +1,16 @@
 // OpenTelemetry building blocks (12 §6.4): the traces grid (`/traces`, the user page's Traces tab), the log grid and
 // its drawer (`/logs`, a trace's logs), the OTLP endpoint snippet of the first-run states, the user page's Traces tab.
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
-import { ExternalLink } from "lucide-react";
+import { ExternalLink, Sparkles } from "lucide-react";
 import { useState } from "react";
 import { Ago, Mono, useBounds } from "@/components/ai-obs/parts";
 import { type Column, DataGrid, type GridPaging, TwoLine } from "@/components/data-grid";
+import { AttributesSection } from "@/components/otel/attributes";
 import { FactsList } from "@/components/page";
 import { EmptyState } from "@/components/states";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
+import { writeClipboard } from "@/components/ui/copy-value";
 import { JsonInspector, JsonText } from "@/components/ui/json-inspector";
 import {
   Sheet,
@@ -27,19 +29,58 @@ import {
   type TraceSummary,
   type TracesPage,
 } from "@/lib/otel";
+import { toast } from "@/lib/toast";
 
 type EnvParams = { org: string; project: string; env: string };
 
 /** `OTEL_EXPORTER_OTLP_ENDPOINT` for this install: the action of the first-run empty states. */
+/**
+ * The prompt for an AI coding agent that wires OpenTelemetry traces, logs and metrics of the user's app to this
+ * instance: the OTLP/HTTP base and signal paths, the auth header (a key placeholder: the agent never sees a key) and a
+ * service name hint from the project and environment.
+ */
+export function otelSetupPrompt(origin: string, project: string, env: string): string {
+  const base = `${origin}/otlp`;
+  return `Set up OpenTelemetry in this codebase so it sends traces, logs and metrics to my Ket instance.
+
+- Use the official OpenTelemetry SDK for this language and its OTLP/HTTP exporters (protocol http/protobuf; http/json also works). Do not use gRPC.
+- Endpoint (base for all signals): ${base}
+  - Traces: ${base}/v1/traces
+  - Logs: ${base}/v1/logs
+  - Metrics: ${base}/v1/metrics
+- Auth header on every export: Authorization: Bearer <KET_KEY>
+  Read the key from an environment variable (KET_OTLP_KEY); never hard-code it. Use a Ket secret key (ket_sk_…) on servers; metrics need a secret key, a publishable key (ket_pk_…) only covers browser traces and logs.
+- Standard env vars work too: OTEL_EXPORTER_OTLP_ENDPOINT=${base}, OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf, OTEL_EXPORTER_OTLP_HEADERS=Authorization=Bearer%20<KET_KEY>
+- Set the resource attribute service.name (suggested: "${project}-api" or the app's own name) and deployment.environment.name="${env}".
+- Enable automatic instrumentation for the HTTP server, outbound HTTP clients and the database driver, bridge the existing logger to the OTel logs SDK (keep trace and span ids on log records), and export runtime metrics.
+- Use batch processors, flush on shutdown, and gzip compression.
+- Add the env vars to the example env file and the README, then tell me how to verify that spans arrive.`;
+}
+
 export function OtlpSnippet() {
+  const params = useParams({ strict: false }) as Partial<EnvParams>;
+  const origin = typeof window === "undefined" ? "" : window.location.origin;
+  const copyPrompt = () =>
+    void writeClipboard(
+      otelSetupPrompt(origin, params.project ?? "app", params.env ?? "production"),
+    ).then(
+      () => toast.success(t("otel.prompt_copied")),
+      () => toast.error(new Error(t("json.copy_failed"))),
+    );
   return (
-    <code className="flex max-w-full flex-col break-all rounded-md border bg-muted px-2 py-1 text-start font-mono text-mono">
-      <span>
-        OTEL_EXPORTER_OTLP_ENDPOINT={typeof window === "undefined" ? "" : window.location.origin}
-        /otlp
-      </span>
-      <span>OTEL_EXPORTER_OTLP_HEADERS=Authorization=Bearer &lt;key&gt;</span>
-    </code>
+    <div className="flex max-w-full flex-col items-center gap-3">
+      <code className="flex max-w-full flex-col break-all rounded-md border bg-muted px-2 py-1 text-start font-mono text-mono">
+        <span>
+          OTEL_EXPORTER_OTLP_ENDPOINT={origin}
+          /otlp
+        </span>
+        <span>OTEL_EXPORTER_OTLP_HEADERS=Authorization=Bearer &lt;key&gt;</span>
+      </code>
+      <Button size="sm" variant="outline" onClick={copyPrompt}>
+        <Sparkles aria-hidden />
+        {t("otel.copy_prompt")}
+      </Button>
+    </div>
   );
 }
 
@@ -340,10 +381,7 @@ function LogDrawer({
                   },
                 ]}
               />
-              <section className="flex flex-col gap-2">
-                <h3 className="text-meta text-muted-foreground">{t("otel.attributes")}</h3>
-                <JsonInspector value={log.attributes} label={t("otel.attributes")} />
-              </section>
+              <AttributesSection title={t("otel.attributes")} attributes={log.attributes} />
               <section className="flex flex-col gap-2">
                 <h3 className="text-meta text-muted-foreground">{t("otel.resource")}</h3>
                 <JsonInspector value={log.resource} label={t("otel.resource")} expandDepth={0} />

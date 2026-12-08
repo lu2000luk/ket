@@ -1,0 +1,2 @@
+-- Doris twin of priv/ch/migrations/0262_request_trace_source.sql (11 §6.1).
+-- ket:noop source is in the request_traces CREATE TABLE of 0258

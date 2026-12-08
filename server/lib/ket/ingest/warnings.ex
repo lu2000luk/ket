@@ -22,7 +22,8 @@ defmodule Ket.Ingest.Warnings do
 
   Codes in use: edge `future_timestamp`, `too_old`, `old_timestamp`, `invalid_batch_id`, `name_too_long`,
   `distinct_id_too_long`, `consent_dropped`, `dsr_suppressed`, `cookieless_unavailable`, `group_type_limit`,
-  `group_type_unknown`; enrichment
+  `group_type_unknown`, send permissions `event_forbidden`, `event_schema_violation`, `event_rate_limited` (with
+  the event name and the reason as the sample); enrichment
   `bot_dropped`, `blocked_event`, `pii_hashed`, `unknown_builtin`, `missing_builtin_property`,
   `unknown_registry_value`, `invalid_device_id`, `invalid_session_id`; identity `identify_conflict`; decoders
   `missing_distinct_id`, `string_truncated` (plan `value_truncated`), `properties_truncated` (plan
@@ -81,7 +82,12 @@ defmodule Ket.Ingest.Warnings do
       if rest > 0, do: record(env, code, "", rest)
     end)
 
-    for {code, rs} <- Enum.group_by(rejected, & &1.code), do: record(env, code, "", length(rs))
+    # a send-permission denial names its event and keeps the first reason as the sample
+    for {{code, event}, [r | _] = rs} <- Enum.group_by(rejected, &{&1.code, &1[:event] || ""}) do
+      sample = r[:message] && fn -> Jason.encode!(%{reason: r.message}) end
+      record(env, code, event, length(rs), sample)
+    end
+
     :ok
   end
 

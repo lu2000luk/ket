@@ -87,7 +87,9 @@ defmodule Ket.Ops.AlertRules.Schemas do
         type: :object,
         additionalProperties: true,
         description:
-          "the metric's filters: value or list of values; * globs (script: \"checkout-*\"); event rules: subject"
+          "the metric's filters: value or list of values; * globs (script: \"checkout-*\"); event.custom: " <>
+            "event (required), property (numeric, for sum/avg/min/max/p95), prop.<key> (a property value); " <>
+            "event rules: subject"
       },
       aggregation: %Schema{
         type: :string,

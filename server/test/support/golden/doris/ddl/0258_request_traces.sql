@@ -43,7 +43,8 @@ CREATE TABLE IF NOT EXISTS ket.request_traces
   `partial`           SMALLINT,
   `node`              STRING,
   `ket_version`       STRING,
-  `retention_days`    INT
+  `retention_days`    INT,
+  `source`            STRING
 )
 DUPLICATE KEY (`env_id`, `ts`)
 AUTO PARTITION BY RANGE (date_trunc(`ts`, 'month')) ()

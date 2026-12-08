@@ -1,5 +1,6 @@
-// The request flamegraph (13 §19): an icicle, root on top, x = time, width = duration. The critical path takes the
-// accent, cached spans a dashed outline with a "cached" tag, work after the response is hatched and sits right of the
+// The request flamegraph (13 §19): an icicle, root on top, x = time, width = duration. Boxes take a pastel tint of
+// their category (db yellow, Ket green, scripts blue, outbound HTTP, AI, cache, queues, hooks), the critical path a
+// stronger one of the same color; every box is at least 5px wide. Cached spans a dashed outline with a "cached" tag, work after the response is hatched and sits right of the
 // dashed "response sent" marker, aggregate spans show their count, linked spans a link glyph. A listbox: j/k or the
 // arrows move between spans in tree order, Enter opens the drawer, f fits, z zooms to the selected span (a double
 // click does too).
@@ -9,32 +10,58 @@ import { HATCH } from "@/components/otel/waterfall";
 import { Button } from "@/components/ui/button";
 import { t } from "@/lib/i18n";
 import { fmtDuration, ticks } from "@/lib/otel";
-import { flame, type ReqSpan, spanEnd, spanLabel, usToMs } from "@/lib/requests";
+import {
+  type FlameBox,
+  flame,
+  type ReqSpan,
+  type SpanCategory,
+  spanCategory,
+  spanEnd,
+  spanLabel,
+  usToMs,
+} from "@/lib/requests";
 import { cn } from "@/lib/utils";
 
 const ROW = 22;
+/** the narrowest box, so a 40µs span in a 2s request stays clickable */
+const MIN_PX = 5;
+
+const CATEGORY_COLOR: Record<SpanCategory, string> = {
+  db: "oklch(0.8 0.16 95)",
+  ket: "var(--chart-5)",
+  script: "var(--chart-1)",
+  http: "var(--chart-6)",
+  ai: "var(--chart-8)",
+  cache: "var(--chart-7)",
+  queue: "var(--chart-2)",
+  hooks: "var(--chart-4)",
+};
+
+/** A box's left edge and width: never narrower than MIN_PX, never past the right edge. */
+export const boxPosition = (b: Pick<FlameBox, "left" | "width">) => ({
+  left: `min(${b.left}%, calc(100% - ${MIN_PX}px))`,
+  width: `max(calc(${b.width}% - 1px), ${MIN_PX}px)`,
+});
+
+/** A category's fill on the card: pastel, or the stronger critical-path shade. Reads in light and dark. */
+export const categoryFill = (c: SpanCategory, critical: boolean) =>
+  `color-mix(in oklch, ${CATEGORY_COLOR[c]} ${critical ? 70 : 28}%, var(--card))`;
 
 /** Shared with the legend: errors a destructive tint, cached spans an outline (dashed) on the card instead of a fill. */
 export const ERROR_FILL = "color-mix(in oklch, var(--destructive) 22%, var(--card))";
-export const cachedStyle = (critical: boolean) => ({
+export const cachedStyle = (color: string) => ({
   backgroundColor: "var(--card)",
-  border: `1px dashed ${critical ? "var(--brand)" : "var(--gray-600)"}`,
+  border: `1px dashed ${color}`,
 });
 
-/** The box colors: error, critical path, plain; cached ones outlined instead of filled. */
+/** The box colors: error, or the category tint (stronger on the critical path); cached ones outlined instead. */
 function boxStyle(s: ReqSpan, critical: boolean) {
   const err = s.status === "error";
-  const cached = s.cached && !err;
+  const fill = categoryFill(spanCategory(s.name), critical);
   return {
-    ...(cached
-      ? cachedStyle(critical)
-      : { backgroundColor: err ? ERROR_FILL : critical ? "var(--brand)" : "var(--gray-400)" }),
+    ...(s.cached && !err ? cachedStyle(fill) : { backgroundColor: err ? ERROR_FILL : fill }),
     ...(s.phase === "post_response" && { backgroundImage: HATCH }),
-    color: err
-      ? "var(--destructive-foreground)"
-      : critical && !cached
-        ? "var(--brand-foreground)"
-        : "var(--foreground)",
+    color: err ? "var(--destructive-foreground)" : "var(--foreground)",
   };
 }
 
@@ -156,6 +183,7 @@ export function Flamegraph({
                 aria-label={`${spanLabel(s)} · ${fmtDuration(usToMs(s.duration_us))}`}
                 title={`${spanLabel(s)} · ${fmtDuration(usToMs(s.duration_us))}`}
                 data-critical={on || undefined}
+                data-category={spanCategory(s.name)}
                 data-cached={s.cached || undefined}
                 data-phase={s.phase}
                 onClick={() => {
@@ -170,8 +198,7 @@ export function Flamegraph({
                 )}
                 style={{
                   top: b.depth * ROW,
-                  left: `min(${b.left}%, calc(100% - 3px))`,
-                  width: `max(calc(${b.width}% - 1px), 3px)`,
+                  ...boxPosition(b),
                   ...boxStyle(s, on),
                 }}
               >

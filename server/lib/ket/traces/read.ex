@@ -34,7 +34,7 @@ defmodule Ket.Traces.Read do
   op, listener, status, error_code, duration_us, ttfb_us, post_us, bytes_in, bytes_out, ip, country, region, city,
   asn, user_agent, toString(user_id), distinct_id, toString(key_id), toString(member_id), toString(ai_request_id),
   model, alias, provider, ai_cache, script_ids, invocation_ids, cache_hits, links, span_count, error_count,
-  keep_reason, partial, node, ket_version, retention_days
+  keep_reason, partial, node, ket_version, retention_days, source
   """
 
   @filters [
@@ -64,8 +64,8 @@ defmodule Ket.Traces.Read do
   @doc """
   Kept requests of `env_id` (`env_...`), newest first. `filters`: `from` / `to` (DateTime, default the last 24 h),
   `type`, `route`, `method`, `op`, `status`, `status_class` (2..5), `min_duration_ms`, `error_code`, `has_error`,
-  `model`, `provider`, `keep_reason`, `user_id`, `key_id`, `script_id`, `link_kind`, `limit` (1..200, default 50),
-  `after`. `{:ok, %{requests: [...], next}}`.
+  `model`, `provider`, `keep_reason`, `user_id`, `key_id`, `script_id`, `link_kind`, `source`
+  (`Ket.Traces.Vars.sources/0`; rows stored before the column count as `other`), `limit` (1..200, default 50), `after`. `{:ok, %{requests: [...], next}}`.
   """
   @spec list(String.t(), map(), keyword()) :: {:ok, map()} | {:error, Error.t()}
   def list(env_id, filters, opts \\ []) do
@@ -115,7 +115,8 @@ defmodule Ket.Traces.Read do
   def all_conds do
     for({_, clause, _} <- @filters, do: clause) ++
       extra_conds(%{status_class: 5, min_duration_ms: 1, has_error: true, link_kind: "x"}) ++
-      extra_conds(%{has_error: false}) ++
+      extra_conds(%{has_error: false, source: "dashboard"}) ++
+      extra_conds(%{source: "other"}) ++
       [@cursor_cond]
   end
 
@@ -125,7 +126,10 @@ defmodule Ket.Traces.Read do
       f[:min_duration_ms] && "duration_us >= {min_us:UInt64}",
       f[:has_error] == true && "(status >= 500 OR error_count > 0 OR error_code != '')",
       f[:has_error] == false && "status < 500 AND error_count = 0 AND error_code = ''",
-      f[:link_kind] && "arrayExists(l -> startsWith(l, {link_kind:String}), links)"
+      f[:link_kind] && "arrayExists(l -> startsWith(l, {link_kind:String}), links)",
+      # rows stored before 0262 have '' and are `other`
+      f[:source] == "other" && "(source = 'other' OR source = '')",
+      f[:source] not in [nil, "other"] && "source = {source:String}"
     ]
     |> Enum.filter(&is_binary/1)
   end
@@ -135,6 +139,7 @@ defmodule Ket.Traces.Read do
     |> put_if(f[:status_class], fn c -> %{"s_lo" => c * 100, "s_hi" => c * 100 + 100} end)
     |> put_if(f[:min_duration_ms], fn ms -> %{"min_us" => round(ms * 1000)} end)
     |> put_if(f[:link_kind], fn k -> %{"link_kind" => k <> ":"} end)
+    |> put_if(if(f[:source] != "other", do: f[:source]), fn s -> %{"source" => s} end)
   end
 
   defp put_if(p, nil, _fun), do: p
@@ -435,7 +440,8 @@ defmodule Ket.Traces.Read do
           partial,
           node,
           version,
-          retention
+          retention,
+          source
         ],
         env_id,
         opts
@@ -486,7 +492,8 @@ defmodule Ket.Traces.Read do
       partial: int(partial) == 1,
       node: node,
       ket_version: version,
-      retention_days: int(retention)
+      retention_days: int(retention),
+      source: if(source in [nil, ""], do: "other", else: source)
     }
   end
 
@@ -504,6 +511,7 @@ defmodule Ket.Traces.Read do
       "request.route" => r.route,
       "request.method" => r.method,
       "request.op" => r.op || "",
+      "request.source" => r.source,
       "request.listener" => r.listener,
       "request.time" => DateTime.to_unix(dt, :millisecond),
       "request.hour" => dt.hour,

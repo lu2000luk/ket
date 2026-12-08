@@ -40,6 +40,7 @@ defmodule Ket.AlertRules do
       Ket.ID,
       Ket.Ingest,
       Ket.Integrations,
+      Ket.Query,
       Ket.Repo,
       Ket.Scripts,
       Ket.Telemetry,
@@ -184,10 +185,14 @@ defmodule Ket.AlertRules do
          r = Ecto.Changeset.apply_changes(cs),
          {:ok, agg} <- Metrics.validate(r, Rule.level(r)) |> err(),
          :ok <- event_shape(r) do
+      d = Metrics.absence_default(r, agg)
+
       {:ok,
        cs
        |> Ecto.Changeset.put_change(:routes, routes)
        |> Ecto.Changeset.put_change(:aggregation, agg)
+       |> Ecto.Changeset.put_change(:op, d.op)
+       |> Ecto.Changeset.put_change(:threshold, d.threshold)
        |> normalize_group()}
     end
   end
@@ -533,7 +538,8 @@ defmodule Ket.AlertRules do
         key
       end
 
-    missing_obs = if Metrics.zero?(rule.metric), do: {:value, 0.0}, else: :no_data
+    missing_obs =
+      if Metrics.zero?(rule.metric, rule.aggregation), do: {:value, 0.0}, else: :no_data
 
     # open groups without a row, and (no group_by) the base groups that never had one
     base =

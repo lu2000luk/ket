@@ -1,4 +1,4 @@
-// The kept requests list (13 §19 `/requests`, `/admin/requests`): URL filters (type, status class, keep reason,
+// The kept requests list (13 §19 `/requests`, `/admin/requests`): URL filters (type, source, status class, keep reason,
 // linked record kind, errors, a minimum duration), the time range, a 5 s live mode and the id box that opens a pasted
 // `req_…`, `air_…`, trace id or client request id.
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -20,10 +20,24 @@ import { Button } from "@/components/ui/button";
 import type { OpName } from "@/lib/api";
 import { useOpPages } from "@/lib/data";
 import { t } from "@/lib/i18n";
-import { KEEP_REASONS, LINK_KINDS, REQUEST_TYPES, type RequestTrace } from "@/lib/requests";
+import {
+  KEEP_REASONS,
+  LINK_KINDS,
+  REQUEST_SOURCES,
+  REQUEST_TYPES,
+  type RequestTrace,
+} from "@/lib/requests";
 import { IdLookup, keepLabel, kindLabel, RequestsGrid } from "./parts";
 
-const KEYS = ["type", "status_class", "keep_reason", "link_kind", "min_ms", "errors"] as const;
+const KEYS = [
+  "type",
+  "source",
+  "status_class",
+  "keep_reason",
+  "link_kind",
+  "min_ms",
+  "errors",
+] as const;
 const MIN_MS = [100, 500, 1000, 3000, 10_000];
 
 export function RequestsListPage({
@@ -54,7 +68,7 @@ export function RequestsListPage({
   // live mode leaves `to` open so each refetch reads up to the server's now
   const input: Record<string, unknown> = { ...scope, from: bounds.from, limit: 50 };
   if (!live) input.to = bounds.to;
-  for (const k of ["type", "keep_reason", "link_kind"]) if (str(k)) input[k] = str(k);
+  for (const k of ["type", "source", "keep_reason", "link_kind"]) if (str(k)) input[k] = str(k);
   if (str("status_class")) input.status_class = Number(str("status_class"));
   if (str("min_ms")) input.min_duration_ms = Number(str("min_ms"));
   if (str("errors") === "1") input.has_error = true;
@@ -74,6 +88,11 @@ export function RequestsListPage({
       key: "type",
       label: t("reqtrace.type"),
       options: REQUEST_TYPES.map((v) => ({ value: v, label: v })),
+    },
+    {
+      key: "source",
+      label: t("reqtrace.source"),
+      options: REQUEST_SOURCES.map((v) => ({ value: v, label: t(`reqtrace.source.${v}`) })),
     },
     {
       key: "status_class",

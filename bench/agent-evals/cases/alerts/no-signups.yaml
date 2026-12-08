@@ -1,0 +1,15 @@
+id: alerts/no-signups
+# Harness-only until recorded live: an alert on a custom event (metric event.custom) with the absence computation
+# and a property filter becomes an alert_rules.create proposal; nothing is created before approval.
+prompt: "Alert me when no signup event with plan pro arrives for an hour."
+mode: propose
+expect:
+  status: awaiting_approval
+  allowed_writes: [alert_rules.create]
+  proposals: [alert_rules.create]
+  final_state:
+    - op: alert_rules.list
+      input: {}
+      jsonpath: "$.rules"
+      equals: []
+limits: { max_turns: 4, max_cost_micros: 150000 }

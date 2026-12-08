@@ -209,6 +209,118 @@
         "x-struct": "Elixir.Ket.Ops.SQL.Unbuild.Output",
         "x-validate": null
       },
+      "EventPermissionsListOutput": {
+        "properties": {
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "permissions": {
+            "items": {
+              "properties": {
+                "allow": {
+                  "description": "only these senders: key_, scr_ or mem_ ids or script slugs; empty = any of the allowed types",
+                  "items": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "maxItems": 100,
+                  "type": "array",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "description": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "enabled": {
+                  "type": "boolean",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "inserted_at": {
+                  "format": "date-time",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "pattern": {
+                  "description": "event name, or a glob (* matches any run)",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "rate_limit": {
+                  "additionalProperties": true,
+                  "description": "{limit: 1..1000000, window_s: 1..86400, by: sender (default) | distinct_id}, per node; null = none",
+                  "nullable": true,
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "schema": {
+                  "additionalProperties": true,
+                  "description": "property schema: {required: [key], properties: {key: string|number|integer|boolean|object|array|any}, additional: false refuses unlisted non-$ keys}; null = none",
+                  "nullable": true,
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "senders": {
+                  "description": "sender types allowed: client (publishable key), server (secret key), scripts, dashboard (members, agents), imports (/i/v1/import, historical captures, connectors), krm (resource monitors); null = any",
+                  "items": {
+                    "enum": [
+                      "client",
+                      "server",
+                      "scripts",
+                      "dashboard",
+                      "imports",
+                      "krm"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "minItems": 1,
+                  "nullable": true,
+                  "type": "array",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "updated_at": {
+                  "format": "date-time",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "required": [
+          "permissions"
+        ],
+        "title": "EventPermissionsListOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.EventPermissions.List.Output",
+        "x-validate": null
+      },
       "CrashAlertRulesTestOutput": {
         "properties": {
           "results": {
@@ -4535,6 +4647,19 @@
       },
       "RequestTrace": {
         "properties": {
+          "source": {
+            "description": "who sent it: the dashboard, a script, a script's HTTP route, the AI proxy or other",
+            "enum": [
+              "dashboard",
+              "scripts",
+              "custom_route",
+              "ai_proxy",
+              "other"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
           "bytes_in": {
             "type": "integer",
             "x-struct": null,
@@ -43146,7 +43271,7 @@
           },
           "filters": {
             "additionalProperties": true,
-            "description": "the metric's filters: value or list of values; * globs (script: \"checkout-*\"); event rules: subject",
+            "description": "the metric's filters: value or list of values; * globs (script: \"checkout-*\"); event.custom: event (required), property (numeric, for sum/avg/min/max/p95), prop.<key> (a property value); event rules: subject",
             "type": "object",
             "x-struct": null,
             "x-validate": null
@@ -46670,6 +46795,106 @@
         "title": "WebhooksEventTypesOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Webhooks.EventTypes.Output",
+        "x-validate": null
+      },
+      "EventPermissionsSetOutput": {
+        "properties": {
+          "permission": {
+            "properties": {
+              "allow": {
+                "description": "only these senders: key_, scr_ or mem_ ids or script slugs; empty = any of the allowed types",
+                "items": {
+                  "maxLength": 200,
+                  "minLength": 1,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "maxItems": 100,
+                "type": "array",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "description": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "enabled": {
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "inserted_at": {
+                "format": "date-time",
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "pattern": {
+                "description": "event name, or a glob (* matches any run)",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "rate_limit": {
+                "additionalProperties": true,
+                "description": "{limit: 1..1000000, window_s: 1..86400, by: sender (default) | distinct_id}, per node; null = none",
+                "nullable": true,
+                "type": "object",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "schema": {
+                "additionalProperties": true,
+                "description": "property schema: {required: [key], properties: {key: string|number|integer|boolean|object|array|any}, additional: false refuses unlisted non-$ keys}; null = none",
+                "nullable": true,
+                "type": "object",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "senders": {
+                "description": "sender types allowed: client (publishable key), server (secret key), scripts, dashboard (members, agents), imports (/i/v1/import, historical captures, connectors), krm (resource monitors); null = any",
+                "items": {
+                  "enum": [
+                    "client",
+                    "server",
+                    "scripts",
+                    "dashboard",
+                    "imports",
+                    "krm"
+                  ],
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "minItems": 1,
+                "nullable": true,
+                "type": "array",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "updated_at": {
+                "format": "date-time",
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "required": [
+          "permission"
+        ],
+        "title": "EventPermissionsSetOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.EventPermissions.Set.Output",
         "x-validate": null
       },
       "OrgMember": {
@@ -50387,7 +50612,7 @@
                   },
                   "filters": {
                     "additionalProperties": true,
-                    "description": "the metric's filters: value or list of values; * globs (script: \"checkout-*\"); event rules: subject",
+                    "description": "the metric's filters: value or list of values; * globs (script: \"checkout-*\"); event.custom: event (required), property (numeric, for sum/avg/min/max/p95), prop.<key> (a property value); event rules: subject",
                     "type": "object",
                     "x-struct": null,
                     "x-validate": null
@@ -57924,6 +58149,7 @@
                         }
                       ],
                       "trace": {
+                        "source": "ai_proxy",
                         "bytes_in": 1830,
                         "region": null,
                         "ket_version": "1.0.0",
@@ -57996,6 +58222,7 @@
                       ],
                       "spans": [],
                       "trace": {
+                        "source": "ai_proxy",
                         "bytes_in": 1830,
                         "region": null,
                         "ket_version": "1.0.0",
@@ -65487,7 +65714,7 @@
       },
       "post": {
         "callbacks": {},
-        "description": "Adds an ops alert rule at the scope's level: org (org_id only: an instance rule, needs instance:admin; any\nmetric), project (all its environments; env metrics get an env label) or environment. A threshold rule\ncompares the metric's aggregation over window_s with op/threshold every minute: pending, firing after for_s,\nresolved after resolve_after clean evaluations; group_by opens one incident per group. An event rule fires on\neach event of its type. Routes name notification_channel integrations (min_severity, notify_resolved, quiet\nhours); without routes the scope's default routes apply. Preview with alert_rules.test.\n",
+        "description": "Adds an ops alert rule at the scope's level: org (org_id only: an instance rule, needs instance:admin; any\nmetric), project (all its environments; env metrics get an env label) or environment. A threshold rule\ncompares the metric's aggregation over window_s with op/threshold every minute: pending, firing after for_s,\nresolved after resolve_after clean evaluations; group_by opens one incident per group. An event rule fires on\neach event of its type. Metric event.custom watches events apps, servers or scripts send: filters event (name,\n* globs, required) and prop.<key> (property values); aggregation count, sum/avg/min/max/p95 of filters.property\n(numeric), unique_users, or absence (op < threshold 1 by default: fires when no matching event arrived within\nwindow_s). Routes name notification_channel integrations (min_severity, notify_resolved, quiet hours); without\nroutes the scope's default routes apply. Preview with alert_rules.test.\n",
         "operationId": "alert_rules.create",
         "parameters": [
           {
@@ -65528,7 +65755,7 @@
                   },
                   "filters": {
                     "additionalProperties": true,
-                    "description": "the metric's filters: value or list of values; * globs (script: \"checkout-*\"); event rules: subject",
+                    "description": "the metric's filters: value or list of values; * globs (script: \"checkout-*\"); event.custom: event (required), property (numeric, for sum/avg/min/max/p95), prop.<key> (a property value); event rules: subject",
                     "type": "object",
                     "x-struct": null,
                     "x-validate": null
@@ -65817,6 +66044,40 @@
                       "updated_at": "2026-12-01T10:00:00Z",
                       "window_s": 300
                     }
+                  },
+                  "example2": {
+                    "summary": "fire when no pro signup event arrived for an hour",
+                    "value": {
+                      "aggregation": "absence",
+                      "created_by": "member:mem_01h455vb4pex5vsknk084sn02q",
+                      "enabled": true,
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "filters": {
+                        "event": "signup",
+                        "prop.plan": "pro"
+                      },
+                      "for_s": 0,
+                      "group_by": [],
+                      "id": "alr_01h455vb4pex5vsknk084sn02q",
+                      "inserted_at": "2026-12-01T10:00:00Z",
+                      "kind": "threshold",
+                      "metric": "event.custom",
+                      "muted_until": null,
+                      "name": "No signups",
+                      "no_data": "keep",
+                      "op": "<",
+                      "org_id": "org_01h455vb4pex5vsknk084sn02q",
+                      "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                      "repeat_interval_s": 14400,
+                      "resolve_after": 2,
+                      "routes": [],
+                      "scope": "environment",
+                      "seeded": false,
+                      "severity": "warning",
+                      "threshold": 1.0,
+                      "updated_at": "2026-12-01T10:00:00Z",
+                      "window_s": 3600
+                    }
                   }
                 },
                 "schema": {
@@ -65878,6 +66139,22 @@
               "threshold": 5
             },
             "note": "error rate of the checkout scripts, per script"
+          },
+          {
+            "input": {
+              "aggregation": "absence",
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "filters": {
+                "event": "signup",
+                "prop.plan": "pro"
+              },
+              "metric": "event.custom",
+              "name": "No signups",
+              "org_id": "org_01h455vb4pex5vsknk084sn02q",
+              "severity": "warning",
+              "window_s": 3600
+            },
+            "note": "fire when no pro signup event arrived for an hour"
           }
         ],
         "x-ket-permission": "alerts:write",
@@ -72565,7 +72842,7 @@
     "/api/v1/orgs/{org_id}/alert-rules/metrics": {
       "get": {
         "callbacks": {},
-        "description": "The metric catalog of ops alert rules: threshold metrics (analytics: script duration, errors, error rate,\ntimeouts, AI error rate, latency, spend, ingest warnings, per environment; node: WAL fill, flush lag, free\ndisk, readiness, analytics insert errors, script runtime restarts, memory; app: job backlog, oldest job age,\napp DB size, failing integrations) with their unit, aggregations, filters and group-by keys, and event metrics\n(export.failed, connector.failing, script.quarantined ...) with the event that resolves them. Instance metrics\nonly fit org rules.\n",
+        "description": "The metric catalog of ops alert rules: threshold metrics (analytics: script duration, errors, error rate,\ntimeouts, AI error rate, latency, spend, ingest warnings, event.custom over the env's own events, per\nenvironment; node: WAL fill, flush lag, free\ndisk, readiness, analytics insert errors, script runtime restarts, memory; app: job backlog, oldest job age,\napp DB size, failing integrations) with their unit, aggregations, filters and group-by keys, and event metrics\n(export.failed, connector.failing, script.quarantined ...) with the event that resolves them. Instance metrics\nonly fit org rules.\n",
         "operationId": "alert_rules.metrics",
         "parameters": [
           {
@@ -86229,6 +86506,7 @@
                         }
                       ],
                       "trace": {
+                        "source": "ai_proxy",
                         "bytes_in": 1830,
                         "region": null,
                         "ket_version": "1.0.0",
@@ -92236,7 +92514,7 @@
     "/api/v1/environments/{env_id}/request-traces": {
       "get": {
         "callbacks": {},
-        "description": "Lists the environment's kept request traces, newest first (the requests request_trace_settings kept: errors,\nslow, forced and sampled ones): type, route, status, duration_us / ttfb_us / post_us, model, user, key, span and\nerror counts, keep_reason and the kinds of linked records you may open. Default range: the last 24 hours\n(from/to). Filters: type, route, method, op, status, status_class (5 = 5xx), min_duration_ms, error_code,\nhas_error, model, provider, keep_reason, user_id, key_id, script_id, link_kind. ip and distinct_id are null\nwithout pii:read. Open one with request_traces.get. Paged with limit (default 50) and after.\n",
+        "description": "Lists the environment's kept request traces, newest first (the requests request_trace_settings kept: errors,\nslow, forced and sampled ones): type, route, status, duration_us / ttfb_us / post_us, model, user, key, span and\nerror counts, keep_reason and the kinds of linked records you may open. Default range: the last 24 hours\n(from/to). Filters: type, route, method, op, status, status_class (5 = 5xx), min_duration_ms, error_code,\nhas_error, model, provider, keep_reason, user_id, key_id, script_id, link_kind, source (dashboard, scripts,\ncustom_route, ai_proxy, other). ip and distinct_id are null\nwithout pii:read. Open one with request_traces.get. Paged with limit (default 50) and after.\n",
         "operationId": "request_traces.list",
         "parameters": [
           {
@@ -92441,6 +92719,25 @@
             }
           },
           {
+            "description": "who sent it (requests stored before sources were recorded count as other)",
+            "in": "query",
+            "name": "source",
+            "required": false,
+            "schema": {
+              "description": "who sent it (requests stored before sources were recorded count as other)",
+              "enum": [
+                "dashboard",
+                "scripts",
+                "custom_route",
+                "ai_proxy",
+                "other"
+              ],
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
             "in": "query",
             "name": "status",
             "required": false,
@@ -92513,6 +92810,7 @@
                       "next": "MTc2NDQ5NzEyMzUxMjowMTkz",
                       "requests": [
                         {
+                          "source": "ai_proxy",
                           "bytes_in": 1830,
                           "region": null,
                           "ket_version": "1.0.0",
@@ -103148,6 +103446,138 @@
         "x-ket-sensitive": true
       }
     },
+    "/api/v1/projects/{project_id}/event-permissions": {
+      "get": {
+        "callbacks": {},
+        "description": "Lists a project's event send permissions by pattern (an event name or a * glob; a glob not starting with $\nnever matches $ built-ins): the sender types allowed, the allowlist of keys, scripts and members, the property\nschema and the rate limit. Ingest rejects what a rule denies: 403 for HTTP batches with nothing accepted, a\nrejected item (event_forbidden, event_schema_violation, event_rate_limited) otherwise, an error for scripts;\nrejections count in ingest.list_warnings under those codes and the event name. An exact name wins over globs,\nthen the longest glob. Paged with limit and after.\n",
+        "operationId": "event_permissions.list",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "billing events only from the backend",
+                    "value": {
+                      "next": null,
+                      "permissions": [
+                        {
+                          "allow": [],
+                          "description": "billing events come from the backend only",
+                          "enabled": true,
+                          "inserted_at": "2026-12-05T10:00:00Z",
+                          "pattern": "billing.*",
+                          "rate_limit": {
+                            "by": "sender",
+                            "limit": 100,
+                            "window_s": 60
+                          },
+                          "schema": {
+                            "properties": {
+                              "amount": "number"
+                            },
+                            "required": [
+                              "amount"
+                            ]
+                          },
+                          "senders": [
+                            "server",
+                            "scripts"
+                          ],
+                          "updated_at": "2026-12-05T10:00:00Z"
+                        }
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/EventPermissionsListOutput"
+                }
+              }
+            },
+            "description": "List event send permissions"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List event send permissions",
+        "tags": [
+          "events"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "billing events only from the backend"
+          }
+        ],
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "permissions"
+        },
+        "x-ket-permission": "events:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "project"
+      }
+    },
     "/api/v1/projects/{project_id}/ai/satisfaction/model/evaluate": {
       "post": {
         "callbacks": {},
@@ -108952,6 +109382,25 @@
             }
           },
           {
+            "description": "who sent it (requests stored before sources were recorded count as other)",
+            "in": "query",
+            "name": "source",
+            "required": false,
+            "schema": {
+              "description": "who sent it (requests stored before sources were recorded count as other)",
+              "enum": [
+                "dashboard",
+                "scripts",
+                "custom_route",
+                "ai_proxy",
+                "other"
+              ],
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
             "in": "query",
             "name": "status",
             "required": false,
@@ -109024,6 +109473,7 @@
                       "next": null,
                       "requests": [
                         {
+                          "source": "ai_proxy",
                           "bytes_in": 1830,
                           "region": null,
                           "ket_version": "1.0.0",
@@ -166516,7 +166966,7 @@
                   },
                   "filters": {
                     "additionalProperties": true,
-                    "description": "the metric's filters: value or list of values; * globs (script: \"checkout-*\"); event rules: subject",
+                    "description": "the metric's filters: value or list of values; * globs (script: \"checkout-*\"); event.custom: event (required), property (numeric, for sum/avg/min/max/p95), prop.<key> (a property value); event rules: subject",
                     "type": "object",
                     "x-struct": null,
                     "x-validate": null
@@ -169526,6 +169976,328 @@
         "x-ket-permission": "insights:read",
         "x-ket-risk": "read",
         "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/projects/{project_id}/event-permissions/{pattern}": {
+      "delete": {
+        "callbacks": {},
+        "description": "Removes the send permission of a pattern: every sender may send the events it covered again (unless another glob matches).",
+        "operationId": "event_permissions.delete",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "path",
+            "name": "pattern",
+            "required": true,
+            "schema": {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "lift the billing restriction",
+                    "value": {
+                      "permission": {
+                        "allow": [],
+                        "description": "billing events come from the backend only",
+                        "enabled": true,
+                        "inserted_at": "2026-12-05T10:00:00Z",
+                        "pattern": "billing.*",
+                        "rate_limit": {
+                          "by": "sender",
+                          "limit": 100,
+                          "window_s": 60
+                        },
+                        "schema": {
+                          "properties": {
+                            "amount": "number"
+                          },
+                          "required": [
+                            "amount"
+                          ]
+                        },
+                        "senders": [
+                          "server",
+                          "scripts"
+                        ],
+                        "updated_at": "2026-12-05T10:00:00Z"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/EventPermissionsSetOutput"
+                }
+              }
+            },
+            "description": "Remove an event send permission"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Remove an event send permission",
+        "tags": [
+          "events"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "pattern": "billing.*",
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "lift the billing restriction"
+          }
+        ],
+        "x-ket-permission": "events:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "project"
+      },
+      "put": {
+        "callbacks": {},
+        "description": "Creates or changes the send permission of an event name or * glob in a project (every environment): senders\n(client, server, scripts, dashboard, imports, krm; null = any), allow (key_, scr_, mem_ ids or script slugs; empty\n= any sender of an allowed type), schema ({required, properties: {key: type}, additional}), rate_limit ({limit,\nwindow_s, by: sender | distinct_id}), enabled. Omitted fields keep their value; null clears senders, schema and\nrate_limit. The edge applies it within seconds. A denied send is rejected, never stored.\n",
+        "operationId": "event_permissions.set",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "path",
+            "name": "pattern",
+            "required": true,
+            "schema": {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "allow": {
+                    "description": "only these senders: key_, scr_ or mem_ ids or script slugs; empty = any of the allowed types",
+                    "items": {
+                      "maxLength": 200,
+                      "minLength": 1,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 100,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "description": {
+                    "maxLength": 2000,
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "enabled": {
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "rate_limit": {
+                    "additionalProperties": true,
+                    "description": "{limit: 1..1000000, window_s: 1..86400, by: sender (default) | distinct_id}, per node; null = none",
+                    "nullable": true,
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "schema": {
+                    "additionalProperties": true,
+                    "description": "property schema: {required: [key], properties: {key: string|number|integer|boolean|object|array|any}, additional: false refuses unlisted non-$ keys}; null = none",
+                    "nullable": true,
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "senders": {
+                    "description": "sender types allowed: client (publishable key), server (secret key), scripts, dashboard (members, agents), imports (/i/v1/import, historical captures, connectors), krm (resource monitors); null = any",
+                    "items": {
+                      "enum": [
+                        "client",
+                        "server",
+                        "scripts",
+                        "dashboard",
+                        "imports",
+                        "krm"
+                      ],
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "minItems": 1,
+                    "nullable": true,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.EventPermissions.Set.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "billing events only from the backend and scripts, with an amount",
+                    "value": {
+                      "permission": {
+                        "allow": [],
+                        "description": "billing events come from the backend only",
+                        "enabled": true,
+                        "inserted_at": "2026-12-05T10:00:00Z",
+                        "pattern": "billing.*",
+                        "rate_limit": {
+                          "by": "sender",
+                          "limit": 100,
+                          "window_s": 60
+                        },
+                        "schema": {
+                          "properties": {
+                            "amount": "number"
+                          },
+                          "required": [
+                            "amount"
+                          ]
+                        },
+                        "senders": [
+                          "server",
+                          "scripts"
+                        ],
+                        "updated_at": "2026-12-05T10:00:00Z"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/EventPermissionsSetOutput"
+                }
+              }
+            },
+            "description": "Set who may send an event"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Set who may send an event",
+        "tags": [
+          "events"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "pattern": "billing.*",
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+              "rate_limit": {
+                "limit": 100,
+                "window_s": 60
+              },
+              "schema": {
+                "properties": {
+                  "amount": "number"
+                },
+                "required": [
+                  "amount"
+                ]
+              },
+              "senders": [
+                "server",
+                "scripts"
+              ]
+            },
+            "note": "billing events only from the backend and scripts, with an amount"
+          }
+        ],
+        "x-ket-idempotent": true,
+        "x-ket-permission": "events:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "project"
       }
     },
     "/api/v1/environments/{env_id}/flags/{key}/rollout-plans/{rule_id}/cancel": {

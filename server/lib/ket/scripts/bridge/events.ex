@@ -187,12 +187,13 @@ defmodule Ket.Scripts.Bridge.Events do
   defp remember(call, key), do: Dedup.put(call.env_id, key, @dedupe_ms)
 
   defp append(call, event) do
-    args = [call.env_id, [event], [key_id: key_id(call)]]
+    opts = [key_id: key_id(call), sender: sender(call)]
+    args = [call.env_id, [event], opts]
 
     nodes = Ket.Cluster.members(:edge)
 
     if nodes == [] or node() in nodes do
-      Ket.Ingest.append_server(call.env_id, [event], key_id: key_id(call))
+      Ket.Ingest.append_server(call.env_id, [event], opts)
     else
       try do
         :erpc.call(Enum.random(nodes), Ket.Ingest, :append_server, args, remaining(call))
@@ -203,6 +204,10 @@ defmodule Ket.Scripts.Bridge.Events do
   end
 
   defp key_id(call), do: "script:" <> (call[:script] || call.scv_id)
+
+  # the send permissions' sender: the script's slug and id name it in an allowlist
+  defp sender(call),
+    do: %{type: "scripts", ids: Enum.filter([call[:script], call[:script_id]], &is_binary/1)}
 
   defp remaining(call), do: max(call.deadline_mono_ms - System.monotonic_time(:millisecond), 1)
 
