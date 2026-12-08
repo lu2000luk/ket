@@ -3,7 +3,7 @@
 // missing strings (owner feedback on #380): a wand per locale (every missing key) and per key (every locale that
 // lacks it), through `ui_kit.translate`. Drafts land in the cells as unsaved edits to review before Save.
 import { Plus, TriangleAlert } from "lucide-react";
-import { type FormEvent, useMemo, useState } from "react";
+import { type FormEvent, useEffect, useMemo, useState } from "react";
 import { GenerateWand } from "@/components/generate-wand";
 import { useScope } from "@/components/scripts/parts";
 import { Badge } from "@/components/ui/badge";
@@ -110,133 +110,160 @@ export function LocaleMatrix({
     setNewKey("");
   };
   const others = table.locales.filter((l) => l !== def);
+  // a fade on the right edge while more locale columns sit off screen
+  const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
+  const [more, setMore] = useState(false);
+  const measure = () =>
+    scroller && setMore(scroller.scrollLeft + scroller.clientWidth < scroller.scrollWidth - 1);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: re-measure when columns change
+  useEffect(() => {
+    if (!scroller) return;
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(() => measure());
+    ro.observe(scroller);
+    return () => ro.disconnect();
+  }, [scroller, table.locales.length]);
 
   return (
     <div className="flex min-w-0 flex-col gap-3">
-      <div className="relative w-full overflow-x-auto rounded-xl border">
-        <table
-          className="w-full min-w-max border-collapse text-body"
-          aria-label={t("uikit.locales")}
+      <div className="relative min-w-0">
+        <div
+          ref={setScroller}
+          onScroll={measure}
+          className="relative w-full overflow-x-auto rounded-xl border"
         >
-          <thead>
-            <tr className="h-8 bg-muted text-micro text-muted-foreground">
-              <th
-                scope="col"
-                className="sticky left-0 z-10 w-56 bg-muted px-4 text-start font-medium"
-              >
-                {t("uikit.key")}
-              </th>
-              {table.locales.map((l) => {
-                const missing = l === def ? 0 : missingKeys(table, l).length;
-                return (
-                  <th key={l} scope="col" className="min-w-56 px-3 text-start font-medium">
-                    <span className="flex items-center gap-1.5">
-                      <button
-                        type="button"
-                        className="font-mono hover:text-foreground"
-                        onClick={() => onPreview?.(l)}
-                        aria-label={t("uikit.preview_locale", { locale: l })}
-                      >
-                        {l}
-                      </button>
-                      {l === def && <Badge variant="outline">{t("uikit.default_locale")}</Badge>}
-                      {isRtl(l, manifest) && <Badge variant="outline">RTL</Badge>}
-                      {missing > 0 && (
-                        <span
-                          className="text-destructive-foreground tabular-nums"
-                          data-testid={`missing-${l}`}
+          <table
+            className="w-full min-w-max border-collapse text-body"
+            aria-label={t("uikit.locales")}
+          >
+            <thead>
+              <tr className="h-8 bg-muted text-micro text-muted-foreground">
+                <th
+                  scope="col"
+                  className="sticky left-0 z-10 w-56 bg-muted px-4 text-start font-medium"
+                >
+                  {t("uikit.key")}
+                </th>
+                {table.locales.map((l) => {
+                  const missing = l === def ? 0 : missingKeys(table, l).length;
+                  return (
+                    <th key={l} scope="col" className="min-w-56 px-3 text-start font-medium">
+                      <span className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          className="font-mono hover:text-foreground"
+                          onClick={() => onPreview?.(l)}
+                          aria-label={t("uikit.preview_locale", { locale: l })}
                         >
-                          {t("uikit.missing_n", { n: missing })}
-                        </span>
-                      )}
-                      {missing > 0 && !readOnly && (
-                        <span className="ms-auto">
-                          <GenerateWand
-                            label={t("uikit.translate_locale", { locale: l })}
-                            tooltip={t("uikit.translate_locale", { locale: l })}
-                            onGenerate={(i) => translate([l], null, i)}
-                          />
-                        </span>
-                      )}
-                    </span>
-                  </th>
-                );
-              })}
-            </tr>
-          </thead>
-          <tbody>
-            {table.keys.map((k) => {
-              const lacking = others.filter((l) => !(table.values[l]?.[k] ?? ""));
-              const src = table.values[def]?.[k] ?? "";
-              return (
-                <tr key={k} className="border-t">
-                  <th
-                    scope="row"
-                    className="sticky left-0 z-10 bg-background px-4 py-1 text-start font-normal"
-                  >
-                    <span className="flex items-center gap-1">
-                      <span className="min-w-0 flex-1 truncate font-mono text-meta" title={k}>
-                        {k}
+                          {l}
+                        </button>
+                        {l === def && <Badge variant="outline">{t("uikit.default_locale")}</Badge>}
+                        {isRtl(l, manifest) && <Badge variant="outline">RTL</Badge>}
+                        {missing > 0 && (
+                          <span
+                            className="text-destructive-foreground tabular-nums"
+                            data-testid={`missing-${l}`}
+                          >
+                            {t("uikit.missing_n", { n: missing })}
+                          </span>
+                        )}
+                        {missing > 0 && !readOnly && (
+                          <span className="ms-auto">
+                            <GenerateWand
+                              label={t("uikit.translate_locale", { locale: l })}
+                              tooltip={t("uikit.translate_locale", { locale: l })}
+                              onGenerate={(i) => translate([l], null, i)}
+                            />
+                          </span>
+                        )}
                       </span>
-                      {lacking.length > 0 && src && !readOnly && (
-                        <GenerateWand
-                          label={t("uikit.translate_key", { key: k })}
-                          tooltip={t("uikit.translate_key", { key: k })}
-                          onGenerate={(i) => translate(lacking, [k], i)}
-                        />
-                      )}
-                    </span>
-                  </th>
-                  {table.locales.map((l) => {
-                    const v = table.values[l]?.[k] ?? "";
-                    const missing = !v && l !== def;
-                    const issue = l !== def && v ? placeholderIssue(src, v) : null;
-                    const draft = drafts.has(`${l}\u0000${k}`);
-                    return (
-                      <td key={l} className="px-2 py-1 align-middle">
-                        <span className="flex items-center gap-1">
-                          {/* a translation wraps and grows instead of scrolling out of sight */}
-                          <Textarea
-                            size="sm"
-                            rows={1}
-                            dir={isRtl(l, manifest) ? "rtl" : "ltr"}
-                            value={v}
-                            readOnly={readOnly}
-                            placeholder={missing ? src : undefined}
-                            aria-label={t("uikit.cell", { key: k, locale: l })}
-                            aria-invalid={missing || !!issue || undefined}
-                            data-draft={draft || undefined}
-                            className={cn(
-                              // a fixed width: the column never grows with its longest string
-                              "w-64 *:resize-none",
-                              missing && "bg-destructive/4",
-                              draft && "ring-1 ring-brand/40",
-                            )}
-                            onChange={(e) => setCell(l, k, e.target.value)}
+                    </th>
+                  );
+                })}
+              </tr>
+            </thead>
+            <tbody>
+              {table.keys.map((k) => {
+                const lacking = others.filter((l) => !(table.values[l]?.[k] ?? ""));
+                const src = table.values[def]?.[k] ?? "";
+                return (
+                  <tr key={k} className="border-t">
+                    <th
+                      scope="row"
+                      className="sticky left-0 z-10 bg-background px-4 py-1 text-start font-normal"
+                    >
+                      <span className="flex items-center gap-1">
+                        <span className="min-w-0 flex-1 truncate font-mono text-meta" title={k}>
+                          {k}
+                        </span>
+                        {lacking.length > 0 && src && !readOnly && (
+                          <GenerateWand
+                            label={t("uikit.translate_key", { key: k })}
+                            tooltip={t("uikit.translate_key", { key: k })}
+                            onGenerate={(i) => translate(lacking, [k], i)}
                           />
-                          {issue && (
-                            <Tip
-                              label={t(
-                                issue === "unbalanced" ? "uikit.braces" : "uikit.placeholders",
+                        )}
+                      </span>
+                    </th>
+                    {table.locales.map((l) => {
+                      const v = table.values[l]?.[k] ?? "";
+                      const missing = !v && l !== def;
+                      const issue = l !== def && v ? placeholderIssue(src, v) : null;
+                      const draft = drafts.has(`${l}\u0000${k}`);
+                      return (
+                        <td key={l} className="px-2 py-1 align-middle">
+                          <span className="flex items-center gap-1">
+                            {/* a translation wraps and grows instead of scrolling out of sight */}
+                            <Textarea
+                              size="sm"
+                              rows={1}
+                              dir={isRtl(l, manifest) ? "rtl" : "ltr"}
+                              value={v}
+                              readOnly={readOnly}
+                              placeholder={missing ? src : undefined}
+                              aria-label={t("uikit.cell", { key: k, locale: l })}
+                              aria-invalid={missing || !!issue || undefined}
+                              data-draft={draft || undefined}
+                              className={cn(
+                                // a fixed width: the column never grows with its longest string
+                                "w-64 *:resize-none",
+                                missing && "bg-destructive/4",
+                                draft && "ring-1 ring-brand/40",
                               )}
-                            >
-                              <TriangleAlert
-                                aria-label={t(
+                              onChange={(e) => setCell(l, k, e.target.value)}
+                            />
+                            {issue && (
+                              <Tip
+                                label={t(
                                   issue === "unbalanced" ? "uikit.braces" : "uikit.placeholders",
                                 )}
-                                className="size-3.5 shrink-0 text-warning-foreground"
-                              />
-                            </Tip>
-                          )}
-                        </span>
-                      </td>
-                    );
-                  })}
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+                              >
+                                <TriangleAlert
+                                  aria-label={t(
+                                    issue === "unbalanced" ? "uikit.braces" : "uikit.placeholders",
+                                  )}
+                                  className="size-3.5 shrink-0 text-warning-foreground"
+                                />
+                              </Tip>
+                            )}
+                          </span>
+                        </td>
+                      );
+                    })}
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+        {more && (
+          <div
+            aria-hidden
+            data-testid="locale-scroll-cue"
+            className="pointer-events-none absolute inset-y-px end-px w-10 rounded-e-xl bg-gradient-to-l from-background to-transparent"
+          />
+        )}
       </div>
       {!readOnly && (
         <div className="flex flex-wrap gap-2">

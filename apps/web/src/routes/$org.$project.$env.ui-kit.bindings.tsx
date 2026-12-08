@@ -8,7 +8,7 @@ import { Page, PageHeader } from "@/components/page";
 import { EmptyState, NoAccess, QueryError } from "@/components/states";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { slotLabel } from "@/components/ui-kit/bind-dialog";
+import { SlotName, slotLabel } from "@/components/ui-kit/bind-dialog";
 import { uiKitTabs } from "@/components/ui-kit/parts";
 import { useOpMutation, useOpQuery } from "@/lib/api";
 import { t } from "@/lib/i18n";
@@ -51,7 +51,7 @@ function Bindings() {
     {
       id: "slot",
       header: t("uikit.slot"),
-      cell: (b) => slotLabel(b.slot ?? ""),
+      cell: (b) => <SlotName slot={b.slot ?? ""} />,
       className: "min-w-40",
     },
     {

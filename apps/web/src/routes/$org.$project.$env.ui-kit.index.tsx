@@ -17,7 +17,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
-import { slotLabel } from "@/components/ui-kit/bind-dialog";
+import { SlotBadge } from "@/components/ui-kit/bind-dialog";
 import { CreateDialog } from "@/components/ui-kit/create-dialog";
 import { ItemThumb, uiKitTabs, useAppScheme } from "@/components/ui-kit/parts";
 import { useOpQuery } from "@/lib/api";
@@ -197,9 +197,7 @@ function ItemCard({
             </Badge>
           )}
           {slots.map((b) => (
-            <Badge key={b.slot} variant="info" size="sm">
-              {slotLabel(b.slot ?? "")}
-            </Badge>
+            <SlotBadge key={b.slot} slot={b.slot ?? ""} />
           ))}
           <Ago iso={item.updated_at} className="ms-auto" />
         </div>

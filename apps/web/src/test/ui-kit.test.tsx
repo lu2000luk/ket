@@ -195,6 +195,14 @@ describe("binding flow", () => {
   });
 });
 
+describe("bindings page", () => {
+  it("names a per-survey slot by its survey, not its id", async () => {
+    const { screen } = renderRoute("/acme/app/production/ui-kit/bindings", { api: api() });
+    expect(await screen.findByText("Surveys: Post-checkout NPS")).toBeTruthy();
+    expect(screen.queryByText("Surveys: srv_01jq0nps")).toBeNull();
+  });
+});
+
 describe("editor", () => {
   it("saves the working set as a commit on the branch with the loaded parent", async () => {
     const a = api({

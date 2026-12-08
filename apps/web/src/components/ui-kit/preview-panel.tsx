@@ -2,16 +2,7 @@
 // light and dark, the look's three inputs, the fixture state or worst-case data, locale (RTL), the host page
 // backdrop, motion (preset, curve or spring, replay, slow motion, reduced motion), the accessibility check with
 // the focus order, and the log of the actions the UI called.
-import {
-  Accessibility,
-  Gauge,
-  ImageUp,
-  Palette,
-  Play,
-  RotateCw,
-  Sparkles,
-  Waves,
-} from "lucide-react";
+import { Accessibility, Ellipsis, ImageUp, Palette, Play, RotateCw, Waves } from "lucide-react";
 import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -130,193 +121,196 @@ export function PreviewPanel({
     }
   }
 
-  const tool = "flex min-w-0 flex-wrap items-center gap-2";
+  // a pressed toggle inside the "more" popover: label on the left, switch on the right
+  const toggle = (id: string, label: string, on: boolean, set: (v: boolean) => void) => (
+    <label className="flex items-center justify-between gap-3 text-meta" htmlFor={`${uid}-${id}`}>
+      {label}
+      <Switch id={`${uid}-${id}`} checked={on} onCheckedChange={set} />
+    </label>
+  );
   return (
     <div className={`flex min-h-0 min-w-0 flex-col ${className ?? ""}`}>
       <div
-        className="flex flex-col gap-2 border-b p-2"
+        className="flex min-w-0 flex-wrap items-center gap-2 border-b p-2"
         role="toolbar"
         aria-label={t("uikit.preview_tools")}
       >
-        <div className={tool}>
+        <Pick
+          label={t("uikit.device")}
+          value={device}
+          onChange={setDevice}
+          options={DEVICES.map((d) => [d.id, t(`uikit.device_${d.id}` as "uikit.device_phone")])}
+        />
+        <Button
+          size="icon-sm"
+          variant={rotate ? "secondary" : "ghost"}
+          aria-pressed={rotate}
+          aria-label={t("uikit.rotate")}
+          onClick={() => setRotate((r) => !r)}
+        >
+          <RotateCw aria-hidden />
+        </Button>
+        <Segmented
+          label={t("uikit.scheme")}
+          value={scheme}
+          options={[
+            ["light", t("uikit.light")],
+            ["dark", t("uikit.dark")],
+          ]}
+          onChange={setScheme}
+        />
+        <Pick
+          label={t("uikit.state")}
+          value={state}
+          onChange={setState}
+          options={[
+            ...fixtures.map((f): [string, string] => [f, f]),
+            [WORST, t("uikit.worst_case")],
+          ]}
+        />
+        {table.locales.length > 1 && (
           <Pick
-            label={t("uikit.device")}
-            value={device}
-            onChange={setDevice}
-            options={DEVICES.map((d) => [d.id, t(`uikit.device_${d.id}` as "uikit.device_phone")])}
+            label={t("uikit.locale")}
+            value={locale}
+            onChange={setLocale}
+            options={table.locales.map((l): [string, string] => [
+              l,
+              isRtl(l, manifest) ? `${l} · RTL` : l,
+            ])}
           />
-          <Button
-            size="icon-sm"
-            variant={rotate ? "secondary" : "ghost"}
-            aria-pressed={rotate}
-            aria-label={t("uikit.rotate")}
-            onClick={() => setRotate((r) => !r)}
-          >
-            <RotateCw aria-hidden />
-          </Button>
-          <Segmented
-            label={t("uikit.scheme")}
-            value={scheme}
-            options={[
-              ["light", t("uikit.light")],
-              ["dark", t("uikit.dark")],
-            ]}
-            onChange={setScheme}
-          />
-          <Pick
-            label={t("uikit.state")}
-            value={state}
-            onChange={setState}
-            options={[
-              ...fixtures.map((f): [string, string] => [f, f]),
-              [WORST, t("uikit.worst_case")],
-            ]}
-          />
-          {table.locales.length > 1 && (
-            <Pick
-              label={t("uikit.locale")}
-              value={locale}
-              onChange={setLocale}
-              options={table.locales.map((l): [string, string] => [
-                l,
-                isRtl(l, manifest) ? `${l} · RTL` : l,
-              ])}
+        )}
+        <input
+          ref={fileInput}
+          type="file"
+          accept="image/*"
+          className="hidden"
+          aria-label={t("uikit.backdrop_upload")}
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            if (!f) return;
+            const r = new FileReader();
+            r.onload = () => {
+              setImage(String(r.result));
+              setBackdrop("shot");
+            };
+            r.readAsDataURL(f);
+          }}
+        />
+        <Popover>
+          <PopoverTrigger render={<Button size="sm" variant="outline" />}>
+            <Palette aria-hidden />
+            {t("uikit.look")}
+          </PopoverTrigger>
+          <PopoverPopup align="start" className="w-[min(320px,calc(100vw-2rem))]">
+            <PopoverTitle className="mb-3 text-section">{t("uikit.look")}</PopoverTitle>
+            <LookControls
+              look={{ ...envLook, ...look }}
+              onChange={(c) => setLook((l) => ({ ...l, ...c }))}
             />
-          )}
-        </div>
-        <div className={tool}>
-          <Pick
-            label={t("uikit.backdrop")}
-            value={backdrop}
-            onChange={(b) =>
-              b === "shot" && !image ? fileInput.current?.click() : setBackdrop(b as Backdrop)
-            }
-            options={[
-              ["blank", t("uikit.backdrop_blank")],
-              ["app", t("uikit.backdrop_app")],
-              ["shot", t("uikit.backdrop_shot")],
-            ]}
-          />
-          <input
-            ref={fileInput}
-            type="file"
-            accept="image/*"
-            className="hidden"
-            aria-label={t("uikit.backdrop_upload")}
-            onChange={(e) => {
-              const f = e.target.files?.[0];
-              if (!f) return;
-              const r = new FileReader();
-              r.onload = () => {
-                setImage(String(r.result));
-                setBackdrop("shot");
-              };
-              r.readAsDataURL(f);
-            }}
-          />
-          {backdrop === "shot" && (
-            <Button
-              size="icon-sm"
-              variant="ghost"
-              aria-label={t("uikit.backdrop_upload")}
-              onClick={() => fileInput.current?.click()}
-            >
-              <ImageUp aria-hidden />
-            </Button>
-          )}
-          <Popover>
-            <PopoverTrigger render={<Button size="sm" variant="outline" />}>
-              <Palette aria-hidden />
-              {t("uikit.look")}
-            </PopoverTrigger>
-            <PopoverPopup align="start" className="w-[min(320px,calc(100vw-2rem))]">
-              <PopoverTitle className="mb-3 text-section">{t("uikit.look")}</PopoverTitle>
-              <LookControls
-                look={{ ...envLook, ...look }}
-                onChange={(c) => setLook((l) => ({ ...l, ...c }))}
-              />
-            </PopoverPopup>
-          </Popover>
-          <Popover>
-            <PopoverTrigger render={<Button size="sm" variant="outline" />}>
-              <Waves aria-hidden />
-              {t("uikit.motion")}
-            </PopoverTrigger>
-            <PopoverPopup align="start" className="w-[min(340px,calc(100vw-2rem))]">
-              <div className="flex flex-col gap-3">
-                <div className="flex items-center justify-between gap-2">
-                  <Segmented
-                    label={t("uikit.motion")}
-                    value={which}
-                    options={[
-                      ["enter", t("uikit.enter")],
-                      ["exit", t("uikit.exit")],
-                    ]}
-                    onChange={setWhich}
-                  />
-                  <Pick
-                    label={t("uikit.preset")}
-                    value={spec.preset ?? "fade"}
-                    onChange={(p) => onMotion?.(which, p as Preset)}
-                    options={PRESET_NAMES.map((p): [string, string] => [p, p])}
-                    disabled={!onMotion}
-                  />
-                </div>
-                {onMotion && (spec.preset ?? "fade") !== "none" && (
-                  <CurveEditor value={spec} onChange={(m) => onMotion(which, compactMotion(m))} />
-                )}
+          </PopoverPopup>
+        </Popover>
+        <Popover>
+          <PopoverTrigger render={<Button size="sm" variant="outline" />}>
+            <Waves aria-hidden />
+            {t("uikit.motion")}
+          </PopoverTrigger>
+          <PopoverPopup align="start" className="w-[min(340px,calc(100vw-2rem))]">
+            <div className="flex flex-col gap-3">
+              <div className="flex items-center justify-between gap-2">
+                <Segmented
+                  label={t("uikit.motion")}
+                  value={which}
+                  options={[
+                    ["enter", t("uikit.enter")],
+                    ["exit", t("uikit.exit")],
+                  ]}
+                  onChange={setWhich}
+                />
+                <Pick
+                  label={t("uikit.preset")}
+                  value={spec.preset ?? "fade"}
+                  onChange={(p) => onMotion?.(which, p as Preset)}
+                  options={PRESET_NAMES.map((p): [string, string] => [p, p])}
+                  disabled={!onMotion}
+                />
               </div>
-            </PopoverPopup>
-          </Popover>
-          <Button
-            size="icon-sm"
-            variant="ghost"
-            aria-label={t("uikit.replay")}
-            onClick={() => setReplay((r) => r + 1)}
+              {onMotion && (spec.preset ?? "fade") !== "none" && (
+                <CurveEditor value={spec} onChange={(m) => onMotion(which, compactMotion(m))} />
+              )}
+            </div>
+          </PopoverPopup>
+        </Popover>
+        <Button
+          size="icon-sm"
+          variant="ghost"
+          aria-label={t("uikit.replay")}
+          onClick={() => setReplay((r) => r + 1)}
+        >
+          <Play aria-hidden />
+        </Button>
+        <Popover>
+          <PopoverTrigger
+            render={
+              <Button
+                size="icon-sm"
+                variant={rate < 1 || reduced || order || backdrop !== "app" ? "secondary" : "ghost"}
+                aria-label={t("uikit.more_preview")}
+              />
+            }
           >
-            <Play aria-hidden />
-          </Button>
-          <Button
-            size="icon-sm"
-            variant={rate < 1 ? "secondary" : "ghost"}
-            aria-pressed={rate < 1}
-            aria-label={t("uikit.slow_motion")}
-            onClick={() => {
-              setRate((r) => (r < 1 ? 1 : 0.25));
-              setReplay((r) => r + 1);
-            }}
-          >
-            <Gauge aria-hidden />
-          </Button>
-          <label
-            className="flex items-center gap-1.5 text-meta text-muted-foreground"
-            htmlFor={`${uid}-rm`}
-          >
-            <Switch id={`${uid}-rm`} checked={reduced} onCheckedChange={setReduced} />
-            {t("uikit.reduced_motion")}
-          </label>
-          <div className="ms-auto flex items-center gap-2">
-            <Button
-              size="icon-sm"
-              variant={order ? "secondary" : "ghost"}
-              aria-pressed={order}
-              aria-label={t("uikit.focus_order")}
-              onClick={() => setOrder((o) => !o)}
-            >
-              <Sparkles aria-hidden />
-            </Button>
-            <Button
-              size="sm"
-              variant="outline"
-              loading={checking}
-              disabled={!build}
-              onClick={() => void check()}
-            >
-              <Accessibility aria-hidden />
-              {t("uikit.check_a11y")}
-            </Button>
-          </div>
-        </div>
+            <Ellipsis aria-hidden />
+          </PopoverTrigger>
+          <PopoverPopup align="end" className="w-[min(280px,calc(100vw-2rem))]">
+            <div className="flex flex-col gap-3">
+              <div className="flex items-center justify-between gap-3 text-meta">
+                {t("uikit.backdrop")}
+                <span className="flex items-center gap-1">
+                  {backdrop === "shot" && (
+                    <Button
+                      size="icon-sm"
+                      variant="ghost"
+                      aria-label={t("uikit.backdrop_upload")}
+                      onClick={() => fileInput.current?.click()}
+                    >
+                      <ImageUp aria-hidden />
+                    </Button>
+                  )}
+                  <Pick
+                    label={t("uikit.backdrop")}
+                    value={backdrop}
+                    onChange={(b) =>
+                      b === "shot" && !image
+                        ? fileInput.current?.click()
+                        : setBackdrop(b as Backdrop)
+                    }
+                    options={[
+                      ["blank", t("uikit.backdrop_blank")],
+                      ["app", t("uikit.backdrop_app")],
+                      ["shot", t("uikit.backdrop_shot")],
+                    ]}
+                  />
+                </span>
+              </div>
+              {toggle("slow", t("uikit.slow_motion"), rate < 1, (v) => {
+                setRate(v ? 0.25 : 1);
+                setReplay((r) => r + 1);
+              })}
+              {toggle("rm", t("uikit.reduced_motion"), reduced, setReduced)}
+              {toggle("order", t("uikit.focus_order"), order, setOrder)}
+            </div>
+          </PopoverPopup>
+        </Popover>
+        <Button
+          size="sm"
+          variant="outline"
+          className="ms-auto"
+          loading={checking}
+          disabled={!build}
+          onClick={() => void check()}
+        >
+          <Accessibility aria-hidden />
+          {t("uikit.check_a11y")}
+        </Button>
       </div>
       <PreviewFrame
         label={t("uikit.preview")}
