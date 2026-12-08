@@ -186,8 +186,13 @@ defmodule Ket.AdSpend.AuditTest do
     us = issue(a, "unknown_source")
     assert [%{utm_source: "bingads", sessions: 1, platform: "microsoft_ads"}] = us.samples
     assert [%{kind: "add_source_alias", safe: true} = alias_fix] = us.fixes
-    assert alias_fix.input.source_aliases["microsoft_ads"] == ~w(bing microsoft msads bingads)
-    assert alias_fix.undo.input == %{env_id: @env_id, reset_aliases: true}
+    assert alias_fix.input.add_source_aliases == %{"microsoft_ads" => ["bingads"]}
+    assert [%{after: ~w(bing microsoft msads bingads)}] = alias_fix.preview
+
+    assert alias_fix.undo.input == %{
+             env_id: @env_id,
+             remove_source_aliases: %{"microsoft_ads" => ["bingads"]}
+           }
 
     sm = issue(a, "source_mismatch")
 

@@ -489,6 +489,31 @@ defmodule Ket.Ops.AdSpendSettings.Update do
               "{platform: [utm_source]} replacing the aliases (a value belongs to one platform)"
           },
           reset_aliases: %Schema{type: :boolean, description: "back to the default aliases"},
+          add_source_aliases: %Schema{
+            type: :object,
+            additionalProperties: %Schema{type: :array, items: %Schema{type: :string}},
+            description: "{platform: [utm_source]} added to the aliases in effect"
+          },
+          remove_source_aliases: %Schema{
+            type: :object,
+            additionalProperties: %Schema{type: :array, items: %Schema{type: :string}},
+            description: "{platform: [utm_source]} removed from the aliases in effect"
+          },
+          goal_flags: %Schema{
+            type: :array,
+            maxItems: 10,
+            items: %Schema{
+              type: :object,
+              properties: %{
+                key: %Schema{type: :string},
+                flag: %Schema{type: :string, enum: ["revenue", "customer"]},
+                value: %Schema{type: :boolean}
+              },
+              required: [:key, :flag, :value],
+              additionalProperties: false
+            },
+            description: "sets revenue or customer on default goals by key, keeping the rest"
+          },
           goals: %{RoasSchemas.goals() | description: "default goals (not saved goals)"},
           kpis: %Schema{
             type: :array,
@@ -520,7 +545,8 @@ defmodule Ket.Ops.AdSpendSettings.Update do
       "Changes the environment's ad spend settings (fields given): source_aliases replaces the aliases " <>
         "(lowercased; a value listed for two platforms is refused), reset_aliases restores the defaults, goals " <>
         "(the default report goals, at most one revenue and one customer goal), kpis (1-6), " <>
-        "match_coverage_target, filter_test_accounts and test_account_filters.",
+        "match_coverage_target, filter_test_accounts and test_account_filters. add_source_aliases, " <>
+        "remove_source_aliases and goal_flags patch the current aliases and goals instead of replacing them.",
     permission: "ad_spend:write",
     scope: :environment,
     input: Input,
@@ -545,10 +571,13 @@ defmodule Ket.Ops.AdSpendSettings.Update do
 
   @impl true
   def run(_actor, input, opts) do
-    attrs = Schemas.params(input, [:env_id, :reset_aliases])
+    patches = [:add_source_aliases, :remove_source_aliases, :goal_flags]
+    attrs = Schemas.params(input, [:env_id, :reset_aliases | patches])
     attrs = if input.reset_aliases == true, do: Map.put(attrs, "source_aliases", nil), else: attrs
+    env_id = opts[:target].env_id
 
-    with {:ok, {old, new}} <- Roas.update_settings(opts[:target].env_id, attrs) do
+    with {:ok, attrs} <- Roas.patch_settings(env_id, attrs, Map.take(input, patches)),
+         {:ok, {old, new}} <- Roas.update_settings(env_id, attrs) do
       changes =
         for f <-
               ~w(source_aliases goals kpis match_coverage_target filter_test_accounts test_account_filters)a,

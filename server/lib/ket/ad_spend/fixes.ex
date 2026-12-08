@@ -81,26 +81,49 @@ defmodule Ket.AdSpend.Fixes do
     )
   end
 
-  @doc "Adds `value` to `platform`'s source aliases; undo restores the old aliases (or the defaults)."
+  @doc """
+  Adds `value` to `platform`'s source aliases as a patch (`add_source_aliases`), so several alias fixes of one
+  diagnosis add up; undo removes it again (back to nil when the rest equals the defaults).
+  """
   def add_source_alias(env_id, %Settings{} = settings, platform, value) do
-    aliases = Settings.aliases(settings)
-    before = Map.get(aliases, platform, [])
-    new = Map.put(aliases, platform, before ++ [value])
-
-    undo =
-      if settings.source_aliases == nil,
-        do: %{env_id: env_id, reset_aliases: true},
-        else: %{env_id: env_id, source_aliases: aliases}
+    before = Map.get(Settings.aliases(settings), platform, [])
+    patch = %{platform => [value]}
 
     fix("add_source_alias", "Count utm_source #{value} as #{platform}", %{
       op: "ad_spend_settings.update",
-      input: %{env_id: env_id, source_aliases: new},
+      input: %{env_id: env_id, add_source_aliases: patch},
       preview: [%{path: "source_aliases.#{platform}", before: before, after: before ++ [value]}],
-      undo: %{op: "ad_spend_settings.update", input: undo, from_result: []}
+      undo: %{
+        op: "ad_spend_settings.update",
+        input: %{env_id: env_id, remove_source_aliases: patch},
+        from_result: []
+      }
     })
   end
 
-  @doc "Replaces the default goals (`set_revenue_goal`, `set_customer_goal`, `add_goal`); undo restores the old ones."
+  @doc """
+  Sets `field` (`revenue` or `customer`) on goal `i` of `goals` as a patch (`goal_flags`), so the revenue and the
+  customer fix of one diagnosis add up; undo clears the flag again.
+  """
+  def goal_flag(kind, title, env_id, goals, i, field) do
+    key = Enum.at(goals, i)["key"]
+    flag = &%{env_id: env_id, goal_flags: [%{key: key, flag: field, value: &1}]}
+
+    fix(kind, title, %{
+      op: "ad_spend_settings.update",
+      input: flag.(true),
+      preview: [
+        %{
+          path: "goals",
+          before: goals,
+          after: List.update_at(goals, i, &Map.put(&1, field, true))
+        }
+      ],
+      undo: %{op: "ad_spend_settings.update", input: flag.(false), from_result: []}
+    })
+  end
+
+  @doc "Replaces the default goals (`add_goal`, offered only when there are none); undo restores the old ones."
   def goals(kind, title, env_id, old, new) do
     fix(kind, title, %{
       op: "ad_spend_settings.update",
