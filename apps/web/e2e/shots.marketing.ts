@@ -462,19 +462,6 @@ const COHORTS = {
   ],
   next: null,
 };
-const broadcastOps = {
-  "broadcasts.list": { broadcasts: BROADCASTS, next: null },
-  "cohorts.list": COHORTS,
-  "templates.list": { templates: TEMPLATES, next: null },
-  "topics.list": templateOps["topics.list"],
-  "broadcasts.schedule": (i: Record<string, unknown>) => ({
-    dry_run: !!i.dry_run,
-    broadcast: BROADCASTS[0],
-    version: null,
-    estimate: { audience: 12480, basis: "cohort", entries_per_day: null, sample: ["usr_1"] },
-    eta_seconds: 26,
-  }),
-};
 
 // --- in-app ---------------------------------------------------------------------------------------------------------
 
@@ -1161,8 +1148,6 @@ export const MARKETING_SHOTS: Shot[] = [
   }),
   s("template-repo", "/messaging/templates/receipt", templateOps),
   s("template-versions", "/messaging/templates/welcome?tab=versions", templateOps),
-  s("broadcasts", "/messaging/broadcasts", broadcastOps),
-  s("broadcasts-new", "/messaging/broadcasts", broadcastOps, { click: "New broadcast" }),
   s("in-app", "/messaging/in-app", inAppOps),
   s("in-app-modal", "/messaging/in-app/upgrade-modal", inAppOps),
   s("in-app-banner", "/messaging/in-app/maintenance-banner", inAppOps),

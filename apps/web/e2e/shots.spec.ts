@@ -103,6 +103,13 @@ function pageScrollProblems(): string[] {
   return out;
 }
 
+/** Network idle, or at most `shot.idleCap` ms of waiting for it (a sandboxed srcdoc preview frame can keep the
+ * page from ever reporting idle; its content is already on screen once `waitFor` matched). */
+const idle = (page: Page, shot: Shot) =>
+  shot.idleCap
+    ? page.waitForLoadState("networkidle", { timeout: shot.idleCap }).catch(() => undefined)
+    : page.waitForLoadState("networkidle");
+
 async function mock(page: Page, shot: Shot) {
   const server = createMockServer((shot.ops ?? {}) as MockHandlers);
   const json = (status: number, body: unknown) => ({
@@ -159,11 +166,11 @@ for (const shot of SHOTS) {
           ? page.getByText(shot.waitFor).first()
           : page.getByRole("heading", { level: 1 }).first()
         ).waitFor();
-        await page.waitForLoadState("networkidle");
+        await idle(page, shot);
         if (shot.click) {
           await page.getByRole("button", { name: shot.click, exact: true }).first().click();
           await page.getByRole("dialog").first().waitFor();
-          await page.waitForLoadState("networkidle");
+          await idle(page, shot);
           const dlg = page.getByRole("dialog").first();
           for (const step of shot.steps ?? []) {
             if ("fill" in step)
@@ -173,7 +180,7 @@ for (const shot of SHOTS) {
                 .getByRole(step.role ?? "button", { name: step.click, exact: true })
                 .first()
                 .click();
-            await page.waitForLoadState("networkidle");
+            await idle(page, shot);
           }
         }
         // skeletons gone (shaped placeholders carry aria-busy)
