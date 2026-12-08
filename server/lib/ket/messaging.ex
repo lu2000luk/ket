@@ -28,6 +28,9 @@ defmodule Ket.Messaging do
       `Ket.Messaging.Jobs.Step` job (side effect keyed by the step, then a compare-and-set commit, so a retried or
       re-run step never sends twice) and emits `$journey_step`; `Journeys.Triggers` takes accepted events from
       `Ket.Ingest.FanOut` (event and cohort-event triggers, `wait_until`, `exit_on`, goals).
+    * `Ket.Messaging.Broadcasts` (#118): broadcast journeys to a cohort, once or on a recurrence (per-minute tick,
+      chunked plan and enroll jobs); "unsubscribe from all" and the hosted preference center
+      (`KetWeb.Preferences`) sit on `Ket.Messaging.Subscriptions`.
   """
   use Boundary,
     deps: [
@@ -60,6 +63,7 @@ defmodule Ket.Messaging do
       Ket.Webhooks
     ],
     exports: [
+      Broadcasts,
       Callbacks,
       Caps,
       Channels,
@@ -72,6 +76,9 @@ defmodule Ket.Messaging do
       InApp,
       InApp.Spec,
       InAppMessage,
+      Jobs.BroadcastChunk,
+      Jobs.BroadcastPlan,
+      Jobs.BroadcastTick,
       Jobs.Deliver,
       Jobs.Resume,
       Jobs.Step,
@@ -97,11 +104,15 @@ defmodule Ket.Messaging do
       Templates,
       TemplateVersion,
       Topic,
-      Transactional
+      Transactional,
+      Unsubscribe
     ]
 
-  @doc "This context's `Ket.Jobs` contribution: the `messaging` queue (provider sends)."
-  def jobs, do: [queues: [messaging: 20], crontab: []]
+  @doc """
+  This context's `Ket.Jobs` contribution: the `messaging` queue (provider sends, journey steps, broadcast plans)
+  and the per-minute broadcast tick.
+  """
+  def jobs, do: [queues: [messaging: 20], crontab: [Ket.Messaging.Jobs.BroadcastTick.cron()]]
 
   @doc "Egress options of provider calls: admin-configured targets on a trusted install (private allowed, 01 §13)."
   @spec egress_opts() :: keyword()

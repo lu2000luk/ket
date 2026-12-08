@@ -22,6 +22,11 @@ defmodule Ket.Messaging.Journey do
     field :draft, Ket.Types.JSON, default: %{}
     field :draft_rev, :integer, default: 1
     field :deleted_at, :utc_datetime_usec
+    # broadcasts (#118, `Ket.Messaging.Broadcasts`): the schedule and the latest run
+    field :next_run_at, :utc_datetime_usec
+    field :run_seq, :integer, default: 0
+    field :cancelled_run, :integer, default: 0
+    field :last_run, Ket.Types.JSON
     timestamps()
   end
 

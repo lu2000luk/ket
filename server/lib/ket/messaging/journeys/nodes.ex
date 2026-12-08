@@ -170,7 +170,7 @@ defmodule Ket.Messaging.Journeys.Nodes do
       event: s.e.event,
       locale: n["locale"],
       vars: public_vars(s.e.vars),
-      source: if(s.e.test, do: "test", else: "journey"),
+      source: source(s),
       message: if(s.e.test, do: %{"to" => %{"email" => s.e.test_to}}, else: %{}),
       context: %{
         journey: %{
@@ -188,6 +188,10 @@ defmodule Ket.Messaging.Journeys.Nodes do
       do: {:error, "test mode needs the member's email address"},
       else: sent(Send.deliver(send, now: s.now), n)
   end
+
+  defp source(%{e: %{test: true}}), do: "test"
+  defp source(%{j: %{kind: "broadcast"}}), do: "broadcast"
+  defp source(_s), do: "journey"
 
   defp sent({:ok, r}, n),
     do:

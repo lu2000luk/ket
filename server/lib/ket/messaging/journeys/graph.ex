@@ -5,8 +5,9 @@ defmodule Ket.Messaging.Journeys.Graph do
   `check/3` validates a draft graph against an environment and returns `{compiled, errors, warnings}`; errors and
   warnings are `%{"node", "field", "message"}` (`node` nil for journey-level ones), the shape the builder pins on
   nodes and ports. Checked: `schema` 1; the trigger (`event` with an optional `where` KEX over `event.*` and the
-  user, `cohort_entered` / `cohort_exited` of a cohort with `emit_events`, `api`; `broadcast` triggers are scheduled
-  by `broadcasts.*`, so not here); the entry rules (`reentry`, `max_concurrent_per_user` 1..10, `audience` KEX,
+  user, `cohort_entered` / `cohort_exited` of a cohort with `emit_events`, `api`, `broadcast` of any cohort with an
+  optional `at` (ISO 8601) and `recurrence` (`Ket.Messaging.Broadcasts.Recurrence`), run by `broadcasts.*`); the
+  entry rules (`reentry`, `max_concurrent_per_user` 1..10, `audience` KEX,
   `consent_purpose`); `exit_on`, `goal`, `on_error`; at most 200 nodes with valid ids; every node's own fields
   (templates exist with the node's channel, stored ones get pinned to their current version, repo ones follow the
   env's deployed commit; flags and variants exist; webhook connections exist); every `next` / case / arm / port
@@ -21,6 +22,7 @@ defmodule Ket.Messaging.Journeys.Graph do
   """
   alias Ket.Flags.{Expr, KIR}
   alias Ket.Flags.Store, as: FlagStore
+  alias Ket.Messaging.Broadcasts.Recurrence
   alias Ket.Messaging.{Connections, Providers, Subscriptions, Templates}
 
   @max_nodes 200
@@ -127,8 +129,21 @@ defmodule Ket.Messaging.Journeys.Graph do
 
   defp trigger(st, %{"type" => "api"}), do: put(st, "trigger", %{"type" => "api"})
 
-  defp trigger(st, %{"type" => "broadcast"}),
-    do: err(st, nil, "trigger.type", "broadcast journeys are scheduled with broadcasts.schedule")
+  defp trigger(st, %{"type" => "broadcast"} = t) do
+    with {:ok, c} <- broadcast_cohort(st, t["cohort"]),
+         {:ok, at} <- broadcast_at(t["at"]),
+         :ok <- broadcast_rule(t["recurrence"]) do
+      put(st, "trigger", %{
+        "type" => "broadcast",
+        "cohort" => c.id,
+        "cohort_key" => c.key,
+        "at" => at,
+        "recurrence" => t["recurrence"]
+      })
+    else
+      {:error, field, msg} -> err(st, nil, field, msg)
+    end
+  end
 
   defp trigger(st, _),
     do:
@@ -136,8 +151,35 @@ defmodule Ket.Messaging.Journeys.Graph do
         st,
         nil,
         "trigger",
-        "needs type event (with event), cohort_entered or cohort_exited (with cohort), or api"
+        "needs type event (with event), cohort_entered, cohort_exited or broadcast (with cohort), or api"
       )
+
+  defp broadcast_cohort(st, ref) do
+    case cohort(st.env.project_id, ref) do
+      {:ok, c} -> {:ok, c}
+      :error -> {:error, "trigger.cohort", "cohort not found"}
+    end
+  end
+
+  defp broadcast_at(nil), do: {:ok, nil}
+
+  defp broadcast_at(at) when is_binary(at) do
+    case DateTime.from_iso8601(at) do
+      {:ok, t, _} -> {:ok, DateTime.to_iso8601(t)}
+      _ -> {:error, "trigger.at", "must be an ISO 8601 time"}
+    end
+  end
+
+  defp broadcast_at(_), do: {:error, "trigger.at", "must be an ISO 8601 time"}
+
+  defp broadcast_rule(nil), do: :ok
+
+  defp broadcast_rule(r) do
+    case Recurrence.parse(r) do
+      {:ok, _} -> :ok
+      {:error, m} -> {:error, "trigger.recurrence", m}
+    end
+  end
 
   defp cohort(project_id, ref) when is_binary(ref) do
     case Enum.find(Ket.Cohorts.list(project_id), &(&1.id == ref or &1.key == ref)) do

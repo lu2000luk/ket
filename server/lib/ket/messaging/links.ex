@@ -134,30 +134,44 @@ defmodule Ket.Messaging.Links do
     end
   end
 
-  @doc "The unsubscribe (`:unsubscribe`) or preference center (`:preferences`) URL of a user (05 §11.8)."
-  @spec user_url(:unsubscribe | :preferences, String.t(), String.t(), DateTime.t()) :: String.t()
-  def user_url(kind, env_id, user_id, now \\ DateTime.utc_now()) do
-    path = if kind == :unsubscribe, do: "/p/v1/u/", else: "/p/v1/prefs/"
-    base() <> path <> user_token(env_id, user_id, now)
+  @doc """
+  The unsubscribe (`:unsubscribe`) or preference center (`:preferences`) URL of a user (05 §11.8). An unsubscribe
+  URL carries the message's `topic` (a key) when it has one, so its one-click POST leaves only that topic.
+  """
+  @spec user_url(
+          :unsubscribe | :preferences,
+          String.t(),
+          String.t(),
+          DateTime.t(),
+          String.t() | nil
+        ) ::
+          String.t()
+  def user_url(kind, env_id, user_id, now \\ DateTime.utc_now(), topic \\ nil) do
+    if kind == :unsubscribe,
+      do: base() <> "/p/v1/u/" <> user_token(env_id, user_id, now, topic),
+      else: base() <> "/p/v1/prefs/" <> user_token(env_id, user_id, now)
   end
 
-  @doc "A `{env, usr, exp}` token, valid for 90 days from `now`."
-  @spec user_token(String.t(), String.t(), DateTime.t()) :: String.t()
-  def user_token(env_id, user_id, now \\ DateTime.utc_now()) do
+  @doc "A `{env, usr, exp[, topic]}` token, valid for 90 days from `now`."
+  @spec user_token(String.t(), String.t(), DateTime.t(), String.t() | nil) :: String.t()
+  def user_token(env_id, user_id, now \\ DateTime.utc_now(), topic \\ nil) do
     exp = DateTime.to_unix(now) + @user_ttl_s
-    payload = Base.url_encode64("#{env_id}\n#{user_id}\n#{exp}", padding: false)
+    fields = if is_binary(topic), do: [env_id, user_id, exp, topic], else: [env_id, user_id, exp]
+    payload = Base.url_encode64(Enum.join(fields, "\n"), padding: false)
     payload <> "." <> mac(payload)
   end
 
-  @doc "`{:ok, %{env_id, user_id}}` for a valid, unexpired user token, else `:error`."
+  @doc """
+  `{:ok, %{env_id, user_id, topic}}` for a valid, unexpired user token (`topic` nil without one), else `:error`.
+  """
   @spec verify_user_token(String.t(), DateTime.t()) :: {:ok, map()} | :error
   def verify_user_token(token, now \\ DateTime.utc_now()) do
     with {:ok, payload} <- verified(token),
          {:ok, bin} <- Base.url_decode64(payload, padding: false),
-         [env, usr, exp] <- String.split(bin, "\n"),
+         [env, usr, exp | topic] when length(topic) <= 1 <- String.split(bin, "\n"),
          {exp, ""} <- Integer.parse(exp),
          true <- exp > DateTime.to_unix(now) do
-      {:ok, %{env_id: env, user_id: usr}}
+      {:ok, %{env_id: env, user_id: usr, topic: List.first(topic)}}
     else
       _ -> :error
     end

@@ -1057,7 +1057,7 @@
             "x-validate": null
           },
           "reason": {
-            "description": "suppressed: no_address, consent, topic, list, cap, hook_cancel; deferred: cap, quiet_hours; failed: provider_rejected, provider_error, connection_removed; bounced: hard, soft",
+            "description": "suppressed: no_address, consent, unsubscribed, topic, list, cap, hook_cancel; deferred: cap, quiet_hours; failed: provider_rejected, provider_error, connection_removed; bounced: hard, soft",
             "nullable": true,
             "type": "string",
             "x-struct": null,
@@ -2033,6 +2033,23 @@
         "title": "AiConversationsListOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.AI.Conversations.List.Output",
+        "x-validate": null
+      },
+      "BroadcastsCancelOutput": {
+        "properties": {
+          "broadcast": {
+            "$ref": "#/components/schemas/Broadcast"
+          },
+          "exited": {
+            "description": "enrollments stopped before their next step",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "BroadcastsCancelOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Messaging.BroadcastsCancel.Output",
         "x-validate": null
       },
       "Experiment": {
@@ -4520,6 +4537,202 @@
         "title": "CohortsMemberOfOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Cohorts.MemberOf.Output",
+        "x-validate": null
+      },
+      "Broadcast": {
+        "properties": {
+          "at": {
+            "description": "first run",
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "cohort": {
+            "description": "the audience: coh_ id or key",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "description": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "draft": {
+            "additionalProperties": true,
+            "description": "the journey graph (05 §11.1): schema 1, trigger, entry, exit_on, goal, on_error, start, nodes {id: node}",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "draft_rev": {
+            "description": "pass as expected_rev to journeys.update_draft",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "env_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "eta_seconds": {
+            "description": "estimated seconds to enroll the planned recipients",
+            "nullable": true,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "description": "`jrn_` id",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "key": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "kind": {
+            "enum": [
+              "triggered",
+              "broadcast"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "live_version": {
+            "description": "the version new enrollments use",
+            "nullable": true,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "name": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "next_run_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "recurrence": {
+            "description": "rrule:FREQ=DAILY|WEEKLY|MONTHLY;INTERVAL;BYDAY;BYMONTHDAY;COUNT;UNTIL",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "run": {
+            "additionalProperties": true,
+            "description": "the latest run",
+            "nullable": true,
+            "properties": {
+              "cancelled_at": {
+                "format": "date-time",
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "chunks": {
+                "description": "pages of up to 1000 recipients",
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "planned": {
+                "description": "recipients enrolled or queued so far",
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "planned_at": {
+                "format": "date-time",
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "run": {
+                "description": "1 for the first run",
+                "nullable": true,
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "started_at": {
+                "format": "date-time",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "state": {
+                "enum": [
+                  "planning",
+                  "planned",
+                  "empty",
+                  "cancelled"
+                ],
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "version": {
+                "description": "the published version it sends",
+                "nullable": true,
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "runs": {
+            "description": "runs started",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "status": {
+            "enum": [
+              "draft",
+              "live",
+              "paused",
+              "archived"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "Broadcast",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Messaging.BroadcastView",
         "x-validate": null
       },
       "AiConversationStorage": {
@@ -11275,6 +11488,29 @@
         "title": "EventsCaptureOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Events.Capture.Output",
+        "x-validate": null
+      },
+      "BroadcastsListOutput": {
+        "properties": {
+          "broadcasts": {
+            "items": {
+              "$ref": "#/components/schemas/Broadcast"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "BroadcastsListOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Messaging.BroadcastsList.Output",
         "x-validate": null
       },
       "FeedbackSettings": {
@@ -22167,6 +22403,12 @@
             "x-struct": null,
             "x-validate": null
           },
+          "unsubscribed_all": {
+            "description": "the user unsubscribed from all: every marketing send is suppressed until an opt-in",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
           "user_id": {
             "type": "string",
             "x-struct": null,
@@ -24464,6 +24706,42 @@
         "title": "SurveyDelivery",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Surveys.Wire",
+        "x-validate": null
+      },
+      "BroadcastsScheduleOutput": {
+        "properties": {
+          "broadcast": {
+            "$ref": "#/components/schemas/Broadcast"
+          },
+          "dry_run": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "estimate": {
+            "$ref": "#/components/schemas/JourneyAudienceEstimate"
+          },
+          "eta_seconds": {
+            "description": "estimated seconds to enroll the audience",
+            "nullable": true,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "version": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/JourneyVersion"
+              }
+            ],
+            "nullable": true,
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "BroadcastsScheduleOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Messaging.BroadcastsSchedule.Output",
         "x-validate": null
       },
       "PolicyModel": {
@@ -33084,6 +33362,31 @@
             "description": "sender's postal address, {{ ket.postal_address }} in marketing emails",
             "nullable": true,
             "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "preference_center": {
+            "additionalProperties": false,
+            "description": "branding of the hosted preference and unsubscribe pages (they show the project name)",
+            "properties": {
+              "accent_color": {
+                "description": "#rrggbb",
+                "nullable": true,
+                "pattern": "^#[0-9a-fA-F]{6}$",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "logo_url": {
+                "description": "https image URL",
+                "maxLength": 2000,
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
             "x-struct": null,
             "x-validate": null
           },
@@ -46719,6 +47022,10 @@
                       "on_cap": "drop",
                       "opt_in_everywhere": false,
                       "postal_address": "Example Inc, 1 Main St, Springfield",
+                      "preference_center": {
+                        "accent_color": "#4f46e5",
+                        "logo_url": null
+                      },
                       "quiet_hours": {
                         "channels": [],
                         "fallback_tz": null,
@@ -46773,7 +47080,7 @@
       },
       "patch": {
         "callbacks": {},
-        "description": "Changes the send pipeline's environment rules (omitted fields are kept; caps replaces the whole list, at most\n20; quiet_hours fields merge). Caps and quiet hours apply to marketing sends only; transactional and\noperational sends skip them. A cap needs per_ms (>= 1000) or window, not both. New rules apply to the next\nsend decision.\n",
+        "description": "Changes the send pipeline's environment rules (omitted fields are kept; caps replaces the whole list, at most\n20; quiet_hours and preference_center fields merge). Caps and quiet hours apply to marketing sends only;\ntransactional and operational sends skip them. A cap needs per_ms (>= 1000) or window, not both. New rules\napply to the next send decision. preference_center brands the hosted preference and unsubscribe pages.\n",
         "operationId": "messaging_settings.update",
         "parameters": [
           {
@@ -46879,6 +47186,31 @@
                     "x-struct": null,
                     "x-validate": null
                   },
+                  "preference_center": {
+                    "additionalProperties": false,
+                    "description": "branding of the hosted preference and unsubscribe pages (they show the project name)",
+                    "properties": {
+                      "accent_color": {
+                        "description": "#rrggbb",
+                        "nullable": true,
+                        "pattern": "^#[0-9a-fA-F]{6}$",
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "logo_url": {
+                        "description": "https image URL",
+                        "maxLength": 2000,
+                        "nullable": true,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
                   "quiet_hours": {
                     "additionalProperties": false,
                     "properties": {
@@ -46938,6 +47270,10 @@
                       "on_cap": "drop",
                       "opt_in_everywhere": false,
                       "postal_address": "Example Inc, 1 Main St, Springfield",
+                      "preference_center": {
+                        "accent_color": "#4f46e5",
+                        "logo_url": null
+                      },
                       "quiet_hours": {
                         "channels": [
                           "slack",
@@ -53626,6 +53962,111 @@
         "x-ket-risk": "write",
         "x-ket-scope": "org",
         "x-ket-sensitive": true
+      }
+    },
+    "/p/v1/prefs/{token}": {
+      "get": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "The Ket-hosted preference center of `{{ ket.preferences_url }}` (no JavaScript): the project's subscription topics per channel with the user's status and \"unsubscribe from all\". The signed token (env, user, 90 days) is the only credential; 404 for a bad or expired token.",
+        "operationId": "edge.p_v1_prefs_token_.get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "token",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              }
+            },
+            "description": "Preference center"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Preference center",
+        "tags": [
+          "edge"
+        ]
+      },
+      "post": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "The preference center form: `s[<topic>][<channel>]=1` for each opted-in topic and channel (the others are opted out), `action=all` to unsubscribe from all. Saved before the answer.",
+        "operationId": "edge.p_v1_prefs_token_.post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "token",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "format": "binary",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              }
+            },
+            "description": "Save preferences"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Save preferences",
+        "tags": [
+          "edge"
+        ]
       }
     },
     "/api/v1/orgs/{org_id}/webhooks/event-types": {
@@ -84457,6 +84898,153 @@
         "x-ket-scope": "org"
       }
     },
+    "/api/v1/environments/{env_id}/broadcasts/{id}/cancel": {
+      "post": {
+        "callbacks": {},
+        "description": "Cancels a broadcast: no further runs (one-off or recurring), a run being planned stops enrolling, and every\nrecipient not yet messaged leaves before their next step (exited counts them). Messages already queued are not\nrecalled. Schedule it again with broadcasts.schedule.\n",
+        "operationId": "broadcasts.cancel",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`jrn_` id or the journey key",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`jrn_` id or the journey key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "stop a run in progress",
+                    "value": {
+                      "broadcast": {
+                        "at": "2026-12-10T09:00:00Z",
+                        "cohort": "coh_01h455vb4pex5vsknk084sn02q",
+                        "created_at": "2026-03-01T10:00:00.000Z",
+                        "description": null,
+                        "draft": {
+                          "nodes": {
+                            "exit": {
+                              "canvas": {
+                                "x": 320,
+                                "y": 0
+                              },
+                              "type": "exit"
+                            },
+                            "send": {
+                              "canvas": {
+                                "x": 0,
+                                "y": 0
+                              },
+                              "channel": "email",
+                              "next": "exit",
+                              "template": "newsletter",
+                              "topic": "product_updates",
+                              "type": "send"
+                            }
+                          },
+                          "schema": 1,
+                          "start": "send",
+                          "trigger": {
+                            "cohort": "coh_01h455vb4pex5vsknk084sn02q",
+                            "type": "broadcast"
+                          }
+                        },
+                        "draft_rev": 3,
+                        "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                        "eta_seconds": 9,
+                        "id": "jrn_01h455vb4pex5vsknk084sn02q",
+                        "key": "december-newsletter",
+                        "kind": "broadcast",
+                        "live_version": 1,
+                        "name": "December newsletter",
+                        "next_run_at": null,
+                        "recurrence": null,
+                        "run": {
+                          "cancelled_at": "2026-12-10T09:01:00Z",
+                          "chunks": 4,
+                          "planned": 4000,
+                          "run": 1,
+                          "started_at": "2026-12-10T09:00:00Z",
+                          "state": "cancelled",
+                          "version": 1
+                        },
+                        "runs": 1,
+                        "status": "live",
+                        "updated_at": "2026-03-01T10:00:00.000Z"
+                      },
+                      "exited": 2400
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/BroadcastsCancelOutput"
+                }
+              }
+            },
+            "description": "Cancel a broadcast"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Cancel a broadcast",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "production",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "december-newsletter"
+            },
+            "note": "stop a run in progress"
+          }
+        ],
+        "x-ket-permission": "messaging:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      }
+    },
     "/c/v1/users/{app_user_id}/kv/{key}": {
       "put": {
         "callbacks": {},
@@ -100206,6 +100794,236 @@
         "x-ket-scope": "org"
       }
     },
+    "/api/v1/environments/{env_id}/broadcasts/{id}/schedule": {
+      "post": {
+        "callbacks": {},
+        "description": "Publishes the broadcast's draft and schedules it: at (default now) is the first run, recurrence (an rrule) repeats\nit at the same UTC time. Each run enrolls the cohort's members as of that moment in chunks of 1000 and messages\nthem through the send pipeline (consent, topics, unsubscribes, suppressions, caps and quiet hours apply). The\ndraft must pass journeys.validate. Scheduling again replaces the schedule. dry_run: true validates and returns\nthe audience estimate (cohort size, a sample, eta_seconds) without publishing or sending.\n",
+        "operationId": "broadcasts.schedule",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`jrn_` id or the journey key",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`jrn_` id or the journey key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "at": {
+                    "description": "first run (default now; at most a minute in the past)",
+                    "format": "date-time",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "dry_run": {
+                    "description": "true: validate and estimate only; nothing is published or sent",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "recurrence": {
+                    "description": "repeat: rrule:FREQ=DAILY|WEEKLY|MONTHLY with INTERVAL, BYDAY, BYMONTHDAY, COUNT, UNTIL (UTC)",
+                    "maxLength": 500,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Messaging.BroadcastsSchedule.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "send on December 10 at 09:00 UTC",
+                    "value": {
+                      "broadcast": {
+                        "at": "2026-12-10T09:00:00Z",
+                        "cohort": "coh_01h455vb4pex5vsknk084sn02q",
+                        "created_at": "2026-03-01T10:00:00.000Z",
+                        "description": null,
+                        "draft": {
+                          "nodes": {
+                            "exit": {
+                              "canvas": {
+                                "x": 320,
+                                "y": 0
+                              },
+                              "type": "exit"
+                            },
+                            "send": {
+                              "canvas": {
+                                "x": 0,
+                                "y": 0
+                              },
+                              "channel": "email",
+                              "next": "exit",
+                              "template": "newsletter",
+                              "topic": "product_updates",
+                              "type": "send"
+                            }
+                          },
+                          "schema": 1,
+                          "start": "send",
+                          "trigger": {
+                            "cohort": "coh_01h455vb4pex5vsknk084sn02q",
+                            "type": "broadcast"
+                          }
+                        },
+                        "draft_rev": 3,
+                        "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                        "eta_seconds": null,
+                        "id": "jrn_01h455vb4pex5vsknk084sn02q",
+                        "key": "december-newsletter",
+                        "kind": "broadcast",
+                        "live_version": 1,
+                        "name": "December newsletter",
+                        "next_run_at": "2026-12-10T09:00:00.000000Z",
+                        "recurrence": null,
+                        "run": null,
+                        "runs": 0,
+                        "status": "live",
+                        "updated_at": "2026-03-01T10:00:00.000Z"
+                      },
+                      "dry_run": false,
+                      "estimate": {
+                        "audience": 12000,
+                        "basis": "cohort",
+                        "entries_per_day": null,
+                        "sample": [
+                          "usr_01h455vb4pex5vsknk084sn02q"
+                        ]
+                      },
+                      "eta_seconds": 26,
+                      "version": {
+                        "created_at": "2026-03-01T10:00:00.000Z",
+                        "events": {
+                          "exit": [
+                            "subscription_started"
+                          ],
+                          "goal": [],
+                          "start": [
+                            "signup_completed"
+                          ],
+                          "wait": []
+                        },
+                        "graph": {
+                          "nodes": {
+                            "exit": {
+                              "canvas": {
+                                "x": 320,
+                                "y": 0
+                              },
+                              "type": "exit"
+                            },
+                            "send": {
+                              "canvas": {
+                                "x": 0,
+                                "y": 0
+                              },
+                              "channel": "email",
+                              "next": "exit",
+                              "template": "newsletter",
+                              "topic": "product_updates",
+                              "type": "send"
+                            }
+                          },
+                          "schema": 1,
+                          "start": "send",
+                          "trigger": {
+                            "cohort": "coh_01h455vb4pex5vsknk084sn02q",
+                            "type": "broadcast"
+                          }
+                        },
+                        "published_by": "mem_01h455vb4pex5vsknk084sn02q",
+                        "version": 1
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/BroadcastsScheduleOutput"
+                }
+              }
+            },
+            "description": "Schedule a broadcast"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Schedule a broadcast",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-approval": true,
+        "x-ket-confirm": "always",
+        "x-ket-dry-run": true,
+        "x-ket-errors": [
+          "approval_required",
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "at": "2026-12-10T09:00:00Z",
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "december-newsletter"
+            },
+            "note": "send on December 10 at 09:00 UTC"
+          }
+        ],
+        "x-ket-permission": "messaging:send",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/environments/{env_id}/suppressions/remove": {
       "post": {
         "callbacks": {},
@@ -112647,6 +113465,405 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/environments/{env_id}/broadcasts": {
+      "get": {
+        "callbacks": {},
+        "description": "Lists the environment's broadcasts by key with their schedule (at, recurrence, next_run_at) and latest run (state, planned recipients, ETA); filter status, search q (key or name); limit per page (default 50; pass next as after).",
+        "operationId": "broadcasts.list",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "search: case-insensitive substring of the key or name",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "description": "search: case-insensitive substring of the key or name",
+              "maxLength": 200,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "enum": [
+                "draft",
+                "live",
+                "paused",
+                "archived"
+              ],
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "scheduled broadcasts",
+                    "value": {
+                      "broadcasts": [
+                        {
+                          "at": "2026-12-10T09:00:00Z",
+                          "cohort": "coh_01h455vb4pex5vsknk084sn02q",
+                          "created_at": "2026-03-01T10:00:00.000Z",
+                          "description": null,
+                          "draft": {
+                            "nodes": {
+                              "exit": {
+                                "canvas": {
+                                  "x": 320,
+                                  "y": 0
+                                },
+                                "type": "exit"
+                              },
+                              "send": {
+                                "canvas": {
+                                  "x": 0,
+                                  "y": 0
+                                },
+                                "channel": "email",
+                                "next": "exit",
+                                "template": "newsletter",
+                                "topic": "product_updates",
+                                "type": "send"
+                              }
+                            },
+                            "schema": 1,
+                            "start": "send",
+                            "trigger": {
+                              "cohort": "coh_01h455vb4pex5vsknk084sn02q",
+                              "type": "broadcast"
+                            }
+                          },
+                          "draft_rev": 3,
+                          "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                          "eta_seconds": null,
+                          "id": "jrn_01h455vb4pex5vsknk084sn02q",
+                          "key": "december-newsletter",
+                          "kind": "broadcast",
+                          "live_version": 1,
+                          "name": "December newsletter",
+                          "next_run_at": "2026-12-10T09:00:00.000000Z",
+                          "recurrence": null,
+                          "run": null,
+                          "runs": 0,
+                          "status": "live",
+                          "updated_at": "2026-03-01T10:00:00.000Z"
+                        }
+                      ],
+                      "next": null
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/BroadcastsListOutput"
+                }
+              }
+            },
+            "description": "List broadcasts"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List broadcasts",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "status": "live"
+            },
+            "note": "scheduled broadcasts"
+          }
+        ],
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "broadcasts"
+        },
+        "x-ket-permission": "messaging:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      },
+      "post": {
+        "callbacks": {},
+        "description": "Creates a broadcast (a journey of kind broadcast that sends to a cohort's members at a time, once or on a\nrecurrence) as a draft. The shortcut takes cohort and template (channel default email, optional topic,\nconnection, locale) and builds one send node; draft instead takes a full journey graph whose trigger is\n{type: broadcast, cohort} for follow-ups, waits or branches. Nothing is sent before broadcasts.schedule. Edit it\nlike any journey (journeys.update_draft, journeys.test).\n",
+        "operationId": "broadcasts.create",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "channel": {
+                    "description": "message channel",
+                    "enum": [
+                      "email",
+                      "webhook",
+                      "slack",
+                      "discord",
+                      "in_app"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "cohort": {
+                    "description": "the audience: coh_ id or cohort key",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "connection": {
+                    "description": "chn_ id (default: the channel's connection)",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "description": {
+                    "maxLength": 2000,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "draft": {
+                    "additionalProperties": true,
+                    "description": "the journey graph (05 §11.1): schema 1, trigger, entry, exit_on, goal, on_error, start, nodes {id: node}",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "key": {
+                    "pattern": "^[a-z0-9][a-z0-9_.-]{0,63}$",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "locale": {
+                    "maxLength": 35,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "name": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "template": {
+                    "description": "tpl_ id or template key",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "topic": {
+                    "description": "subscription topic key (default: the template's)",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "key",
+                  "name"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Messaging.BroadcastsCreate.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "a newsletter to a cohort",
+                    "value": {
+                      "at": null,
+                      "cohort": "coh_01h455vb4pex5vsknk084sn02q",
+                      "created_at": "2026-03-01T10:00:00.000Z",
+                      "description": null,
+                      "draft": {
+                        "nodes": {
+                          "exit": {
+                            "canvas": {
+                              "x": 320,
+                              "y": 0
+                            },
+                            "type": "exit"
+                          },
+                          "send": {
+                            "canvas": {
+                              "x": 0,
+                              "y": 0
+                            },
+                            "channel": "email",
+                            "next": "exit",
+                            "template": "newsletter",
+                            "topic": "product_updates",
+                            "type": "send"
+                          }
+                        },
+                        "schema": 1,
+                        "start": "send",
+                        "trigger": {
+                          "cohort": "coh_01h455vb4pex5vsknk084sn02q",
+                          "type": "broadcast"
+                        }
+                      },
+                      "draft_rev": 1,
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "eta_seconds": null,
+                      "id": "jrn_01h455vb4pex5vsknk084sn02q",
+                      "key": "december-newsletter",
+                      "kind": "broadcast",
+                      "live_version": null,
+                      "name": "December newsletter",
+                      "next_run_at": null,
+                      "recurrence": null,
+                      "run": null,
+                      "runs": 0,
+                      "status": "draft",
+                      "updated_at": "2026-03-01T10:00:00.000Z"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Broadcast"
+                }
+              }
+            },
+            "description": "Create a broadcast"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Create a broadcast",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "cohort": "coh_01h455vb4pex5vsknk084sn02q",
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "key": "december-newsletter",
+              "name": "December newsletter",
+              "template": "newsletter",
+              "topic": "product_updates"
+            },
+            "note": "a newsletter to a cohort"
+          }
+        ],
+        "x-ket-permission": "messaging:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/environments/{env_id}/ai/satisfaction/settings": {
       "get": {
         "callbacks": {},
@@ -116249,6 +117466,119 @@
         "x-ket-permission": "scripts:admin",
         "x-ket-risk": "egress",
         "x-ket-scope": "project"
+      }
+    },
+    "/p/v1/u/{token}": {
+      "get": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "The page of `{{ ket.unsubscribe_url }}`: asks to confirm (a GET never unsubscribes).",
+        "operationId": "edge.p_v1_u_token_.get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "token",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              }
+            },
+            "description": "Unsubscribe page"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Unsubscribe page",
+        "tags": [
+          "edge"
+        ]
+      },
+      "post": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "Unsubscribes synchronously: from the message's topic when the token names one, else from all marketing messages. A `List-Unsubscribe=One-Click` body (a mail client) gets an empty 200.",
+        "operationId": "edge.p_v1_u_token_.post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "token",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "format": "binary",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "multipart/form-data": {
+              "schema": {
+                "format": "binary",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "text/html": {
+                "schema": {
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              }
+            },
+            "description": "Unsubscribe (RFC 8058 one-click)"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Unsubscribe (RFC 8058 one-click)",
+        "tags": [
+          "edge"
+        ]
       }
     },
     "/api/v1/environments/{env_id}/shares/{id}/revoke": {
@@ -123321,7 +124651,7 @@
     "/api/v1/environments/{env_id}/subscriptions": {
       "get": {
         "callbacks": {},
-        "description": "Lists every subscription topic of the project per channel with the user's status: their choice (source\npreference_center, one_click, api, sdk or import) or the topic default (source null), which reads opted_out for\nusers in an opt-in consent region or with opt_in_everywhere. For custom preference pages; identify the user\nby user_id or app_user_id.\n",
+        "description": "Lists every subscription topic of the project per channel with the user's status: their choice (source\npreference_center, one_click, api, sdk or import) or the topic default (source null), which reads opted_out for\nusers in an opt-in consent region or with opt_in_everywhere. unsubscribed_all: the user unsubscribed from all\nmarketing. For custom preference pages; identify the user by user_id or app_user_id.\n",
         "operationId": "subscriptions.get_user",
         "parameters": [
           {
@@ -123379,6 +124709,7 @@
                           "topic": "product_updates"
                         }
                       ],
+                      "unsubscribed_all": false,
                       "user_id": "usr_01h455vb4pex5vsknk084sn02q"
                     }
                   }
@@ -123429,7 +124760,7 @@
       },
       "put": {
         "callbacks": {},
-        "description": "Records a user's opt-ins and opt-outs: each choice names a topic, optionally a channel (else every channel of\nthe topic) and opted_in or opted_out. All-or-nothing: an unknown topic or a channel the topic lacks writes\nnothing. source (default api) is kept with the choice. Returns the user's statuses as subscriptions.get_user.\n",
+        "description": "Records a user's opt-ins and opt-outs: each choice names a topic, optionally a channel (else every channel of\nthe topic) and opted_in or opted_out. All-or-nothing: an unknown topic or a channel the topic lacks writes\nnothing. source (default api) is kept with the choice. unsubscribe_all: true opts out of every topic and\nsuppresses every marketing send (also without a topic) until an opt-in; any opt-in or false clears it. Pass\nchoices, unsubscribe_all or both. Returns the user's statuses as subscriptions.get_user.\n",
         "operationId": "subscriptions.set_user",
         "parameters": [
           {
@@ -123491,7 +124822,6 @@
                       "x-validate": null
                     },
                     "maxItems": 200,
-                    "minItems": 1,
                     "type": "array",
                     "x-struct": null,
                     "x-validate": null
@@ -123509,6 +124839,12 @@
                     "x-struct": null,
                     "x-validate": null
                   },
+                  "unsubscribe_all": {
+                    "description": "true: opt out of every topic and suppress every marketing send; false: clear it (an opt-in also does)",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
                   "user_id": {
                     "description": "`usr_` id (or pass app_user_id)",
                     "type": "string",
@@ -123516,9 +124852,6 @@
                     "x-validate": null
                   }
                 },
-                "required": [
-                  "choices"
-                ],
                 "type": "object",
                 "x-struct": "Elixir.Ket.Ops.Messaging.SubscriptionsSetUser.Input",
                 "x-validate": null
@@ -123544,6 +124877,7 @@
                           "topic": "product_updates"
                         }
                       ],
+                      "unsubscribed_all": false,
                       "user_id": "usr_01h455vb4pex5vsknk084sn02q"
                     }
                   }

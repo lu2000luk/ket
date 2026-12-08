@@ -122,11 +122,12 @@ defmodule Ket.Messaging.Journeys do
 
   def get(_env_id, _ref), do: {:error, Error.new(:not_found, "journey not found")}
 
-  @doc "A page of the env's journeys by key; filter `status`, `q` (key or name)."
+  @doc "A page of the env's journeys by key; filter `status`, `kind`, `q` (key or name)."
   @spec page(String.t(), map(), keyword()) :: {:ok, Repo.Page.page()} | {:error, Error.t()}
   def page(env_id, filters, opts) do
     q = from(j in Journey, where: j.env_id == ^env_id and is_nil(j.deleted_at))
     q = if filters[:status], do: from(j in q, where: j.status == ^filters[:status]), else: q
+    q = if filters[:kind], do: from(j in q, where: j.kind == ^filters[:kind]), else: q
 
     q
     |> Repo.Page.search([:key, :name], opts[:q])
@@ -428,7 +429,7 @@ defmodule Ket.Messaging.Journeys do
 
     sends =
       from(d in Delivery,
-        where: d.journey_id == ^id and d.source == "journey",
+        where: d.journey_id == ^id and d.source in ["journey", "broadcast"],
         group_by: [d.node_id, d.status],
         select: {d.node_id, d.status, count(d.id)}
       )
@@ -499,7 +500,7 @@ defmodule Ket.Messaging.Journeys do
     {compiled, _, _} = Graph.check(env, j.draft)
 
     case compiled["trigger"] do
-      %{"type" => t, "cohort" => coh} when t in ~w(cohort_entered cohort_exited) ->
+      %{"type" => t, "cohort" => coh} when t in ~w(cohort_entered cohort_exited broadcast) ->
         cohort_estimate(env, coh)
 
       %{"type" => "event", "event" => name} ->
