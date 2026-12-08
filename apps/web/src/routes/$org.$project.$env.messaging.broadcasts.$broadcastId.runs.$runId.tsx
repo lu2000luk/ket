@@ -6,6 +6,7 @@ import { Download, Pause, Play, Trophy, Users } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { BarList } from "@/components/charts/bar-list";
 import { ChartFrame, DataTable } from "@/components/charts/chart-frame";
+import { fmtMicros } from "@/components/charts/format";
 import { TimeSeries } from "@/components/charts/time-series";
 import { type Column, DataGrid } from "@/components/data-grid";
 import { KpiCard, KpiStrip } from "@/components/kpi";
@@ -24,7 +25,7 @@ import { useOpQuery } from "@/lib/api";
 import { blockOf, type Measures, RUN_TONE, type Run, ratePct, type Stats } from "@/lib/broadcasts";
 import { useOpPages } from "@/lib/data";
 import { formatDateTime, formatNumber, type MessageKey, t } from "@/lib/i18n";
-import { type Broadcast, deliveryTone } from "@/lib/marketing";
+import { type Broadcast, deliveryTone, type Topic } from "@/lib/marketing";
 import { can } from "@/lib/session";
 import { cn } from "@/lib/utils";
 
@@ -38,8 +39,18 @@ export const Route = createFileRoute(
 const epoch = (iso: string) => Math.floor(new Date(iso).getTime() / 1000);
 const ci = (c: [number, number] | null | undefined) =>
   c ? `${ratePct(c[0])} – ${ratePct(c[1])}` : null;
-const money = (n: number | null | undefined) =>
-  n == null ? "—" : n.toLocaleString(undefined, { maximumFractionDigits: 2 });
+
+/** Revenue amounts in the env's reporting currency (`revenue_settings.get`), as the revenue pages show them. */
+function useMoney() {
+  const { project, env } = useScope();
+  const settings = useOpQuery<{ reporting_currency?: string }>(
+    "revenue_settings.get",
+    { env_id: env.id },
+    { enabled: can(project, "config:read") },
+  );
+  const currency = settings.data?.reporting_currency ?? "USD";
+  return (n: number | null | undefined) => (n == null ? "—" : fmtMicros(n * 1e6, currency));
+}
 
 function RunPage() {
   const { org, project, env } = useScope();
@@ -280,6 +291,7 @@ function Body({
   setMachine: (v: boolean) => void;
 }) {
   const { project, env } = useScope();
+  const money = useMoney();
   const tot = s.totals;
   const goal = s.goal !== null;
   const variants = s.group_by === "variant" && s.groups.length > 1;
@@ -710,6 +722,7 @@ function ChannelSplit({
 }
 
 function Lift({ stats: s }: { stats: Stats }) {
+  const money = useMoney();
   const l = s.lift;
   if (!l) return null;
   return (
@@ -741,6 +754,15 @@ function Lift({ stats: s }: { stats: Stats }) {
 }
 
 function Suppressed({ stats: s }: { stats: Stats }) {
+  const { project } = useScope();
+  const topics = useOpQuery<{ topics: Topic[] }>("topics.list", {
+    project_id: project.id,
+    limit: 200,
+  });
+  const topicName = (key: string | null) =>
+    key == null
+      ? t("bc.all_topics")
+      : (topics.data?.topics.find((x) => x.key === key)?.name ?? key);
   const reasons = Object.entries(s.suppressed).sort((a, b) => b[1] - a[1]);
   return (
     <Section title={t("bc.not_sent")} bordered>
@@ -765,7 +787,7 @@ function Suppressed({ stats: s }: { stats: Stats }) {
                   label={t("bc.unsubscribes")}
                   format={formatNumber}
                   rows={s.unsubscribes_by.map((u) => ({
-                    label: `${u.topic ?? t("bc.all_topics")} · ${label("unsub", u.source)}`,
+                    label: `${topicName(u.topic)} · ${label("unsub", u.source)}`,
                     value: u.count,
                   }))}
                 />

@@ -730,6 +730,7 @@ const OPS: Record<string, unknown> = {
     next: null,
   },
   "channels.providers": { providers: [] },
+  "revenue_settings.get": { reporting_currency: "USD" },
   "topics.list": {
     topics: [
       {
