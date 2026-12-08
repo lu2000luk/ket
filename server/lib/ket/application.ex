@@ -94,6 +94,17 @@ defmodule Ket.Application do
   end
 
   defp start_server(boot) do
+    # a release node drains on SIGTERM before it stops (08 §6 rolling upgrades); tests and mix runs keep OTP's handler
+    if System.get_env("RELEASE_NAME") != nil and not Standalone.standalone?() do
+      case Ket.Cluster.Drain.install(boot[:drain_delay_ms] || 5_000) do
+        :ok ->
+          :ok
+
+        {:error, reason} ->
+          Logger.warning("SIGTERM drain handler not installed: #{inspect(reason)}")
+      end
+    end
+
     if boot[:wal_fsync] == :none and :edge in Keyword.get(boot, :roles, []),
       do: Logger.warning("ingest acks are not durable: the WAL never fsyncs (KET_WAL_FSYNC=none)")
 
@@ -111,7 +122,7 @@ defmodule Ket.Application do
     admin(boot) ++
       Ket.Telemetry.child_specs(boot) ++
       Ket.Boot.child_specs(boot) ++
-      [Ket.Cluster] ++
+      Ket.Cluster.child_specs(boot) ++
       keys(boot) ++
       [Ket.Insights, Ket.Cohorts] ++
       Ket.Jobs.child_specs(boot, jobs()) ++
