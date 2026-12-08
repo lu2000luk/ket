@@ -11,10 +11,10 @@ import {
   useRef,
   useSyncExternalStore,
 } from "react";
-import type { ProposalView, RunMode } from "@/lib/agent";
+import { CLIENT_TOOLS, type ProposalView, type RunMode } from "@/lib/agent";
 
 export interface AgentWorkspace {
-  kind: "scratch" | "script" | "sql" | "query_builder";
+  kind: "scratch" | "script" | "sql" | "query_builder" | "ui_kit";
   /** what each message sends as `workspace` (agent.runs_create / agent.messages_send) */
   snapshot: () => Record<string, unknown>;
   /** the composer's attachment chip, e.g. "Scratch · 12 lines" */
@@ -25,6 +25,11 @@ export interface AgentWorkspace {
   approveLabel?: (p: ProposalView) => string | undefined;
   /** the member approved card `p`: the page applies it (an accepted `workspace_propose`) */
   accept?: (p: ProposalView) => void;
+  /**
+   * Runs a dashboard-side tool card (19 §12 `ui_preview_snapshot`, `ui_a11y_check`) and gives its output, which
+   * the conversation sends back as the card's approval; only the UI Kit editor has it.
+   */
+  runTool?: (p: ProposalView) => Promise<{ text: string; image?: string }>;
 }
 
 export interface HelperSuggestion {
@@ -41,7 +46,9 @@ export interface HelperSuggestion {
  * a change reached an editor that is not open.
  */
 export const canApprove = (w: AgentWorkspace | null, p: ProposalView) =>
-  p.op !== "workspace.propose" || (!!w?.accept && (w.kind === "sql" || w.kind === "query_builder"));
+  !CLIENT_TOOLS.has(p.op) &&
+  (p.op !== "workspace.propose" ||
+    (!!w?.accept && (w.kind === "sql" || w.kind === "query_builder" || w.kind === "ui_kit")));
 
 const WorkspaceContext = createContext<AgentWorkspace | null>(null);
 
@@ -89,6 +96,9 @@ export function useRegisterPageWorkspace(w: AgentWorkspace | null) {
       preview: (p) => live.current?.preview?.(p) ?? null,
       approveLabel: (p) => live.current?.approveLabel?.(p),
       accept: (p) => live.current?.accept?.(p),
+      runTool: live.current?.runTool
+        ? (p) => live.current?.runTool?.(p) ?? Promise.reject(new Error("gone"))
+        : undefined,
     };
     setPage(proxy);
     return () => {

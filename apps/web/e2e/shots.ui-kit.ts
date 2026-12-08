@@ -2,6 +2,7 @@
 // editor's views and dialogs. `ui_kit.compile` answers with a small inline module that mounts like a compiled item
 // (`__ket_mount` over the look tokens, strings and props), so the live previews render without the server.
 import type { Shot } from "./shots.manifest";
+import { SHOT_DESKTOP_DARK, SHOT_PHONE_LIGHT } from "./shots.ui-kit-agent.png";
 
 const MODULE = `export default null;
 export function __ket_mount(_ui, o) {
@@ -364,6 +365,227 @@ export const UI_KIT_OPS: Record<string, unknown> = {
   },
 };
 
+// --- the editor's agent (#379): a run that compiled, took two screenshots, checked and proposed a diff -------------
+
+const AGENT_TSX = BANNER_TSX.replace(
+  'class="fixed inset-x-4 bottom-4 ms-auto max-w-sm rounded-ket border border-ket-line bg-ket-surface p-4 text-ket-fg shadow-lg"',
+  'role="dialog" aria-labelledby="ket-title" class="fixed inset-x-4 bottom-4 mx-auto max-w-xl rounded-2xl border border-ket-line bg-ket-surface p-5 text-ket-fg"',
+)
+  .replace(
+    '<h2 class="text-sm font-semibold">',
+    '<h2 id="ket-title" class="text-base font-semibold">',
+  )
+  .replaceAll("px-3 py-1.5", "min-h-10 px-4");
+const A0 = Date.parse(T0) + 3_600_000;
+const aIso = (ms: number) => new Date(A0 + ms).toISOString();
+let aSeq = 0;
+const aev = (type: string, payload: Record<string, unknown>, ms: number) => ({
+  seq: ++aSeq,
+  at: A0 + ms,
+  type,
+  payload,
+});
+const untrusted = (op: string, v: unknown) =>
+  `<untrusted source="${op}">${JSON.stringify(v)}</untrusted>`;
+const clientCall = (
+  id: string,
+  tool: string,
+  input: Record<string, unknown>,
+  ms: number,
+  content: string,
+  image?: string,
+) => [
+  aev("tool.start", { call_id: id, tool, input, turn: 2, risk: "read" }, ms),
+  aev(
+    "proposal.created",
+    {
+      proposal: {
+        proposal_id: `wsc_${id}`,
+        call_id: id,
+        kind: "client",
+        op: tool,
+        input,
+        risk: "read",
+        policy: "card",
+        dry_run: null,
+        undo: "none",
+        status: "pending",
+      },
+      turn: 2,
+    },
+    ms + 10,
+  ),
+  aev(
+    "proposal.resolved",
+    { proposal_id: `wsc_${id}`, call_id: id, status: "applied", ok: true },
+    ms + 900,
+  ),
+  aev("tool.result", { call_id: id, ok: true, summary: "done", content, ms: 0, image }, ms + 910),
+];
+const draft = { "index.tsx": AGENT_TSX };
+export const AGENT_EVENTS = [
+  aev(
+    "msg.user",
+    {
+      text: "Make it calmer: a wider rounded card at the bottom, Reject all and Accept all side by side, bigger buttons",
+      workspace: { kind: "ui_kit" },
+    },
+    0,
+  ),
+  aev(
+    "tool.start",
+    {
+      call_id: "c1",
+      tool: "ops_call",
+      input: {
+        name: "ui_kit.compile",
+        input: {
+          project_id: "prj_app",
+          item: "ui/consent_banner/calm",
+          ref: "main",
+          files: [{ path: "index.tsx" }],
+        },
+      },
+      turn: 1,
+      risk: "read",
+    },
+    2_000,
+  ),
+  aev(
+    "tool.result",
+    {
+      call_id: "c1",
+      ok: true,
+      summary: "ui_kit.compile: ok",
+      content: untrusted("ui_kit.compile", { status: "ready", diagnostics: [] }),
+      ms: 840,
+    },
+    2_900,
+  ),
+  aev(
+    "text.done",
+    { text: "It compiles. Checking it on a phone in light and on desktop in dark.", turn: 2 },
+    4_000,
+  ),
+  ...clientCall(
+    "s1",
+    "ui_preview_snapshot",
+    { files: draft, delete: [], device: "phone", scheme: "light", fixture: null },
+    4_100,
+    "phone 390×844, light: compile ready",
+    SHOT_PHONE_LIGHT,
+  ),
+  ...clientCall(
+    "s2",
+    "ui_preview_snapshot",
+    { files: draft, delete: [], device: "desktop", scheme: "dark", fixture: null },
+    5_100,
+    "desktop 1280×800, dark: compile ready",
+    SHOT_DESKTOP_DARK,
+  ),
+  ...clientCall(
+    "a1",
+    "ui_a11y_check",
+    { files: draft, delete: [], scheme: "dark", fixture: null },
+    6_100,
+    JSON.stringify({ scheme: "dark", failures: [] }),
+  ),
+  aev(
+    "tool.start",
+    {
+      call_id: "w1",
+      tool: "workspace_propose",
+      input: {
+        files: draft,
+        summary: "Wider rounded card, labelled dialog, 40 px buttons",
+        checks: "Compiles; no accessibility failures in light or dark",
+        screenshots: ["s1", "s2"],
+      },
+      turn: 3,
+      risk: "read",
+    },
+    8_000,
+  ),
+  aev(
+    "proposal.created",
+    {
+      proposal: {
+        proposal_id: "wsp_w1",
+        call_id: "w1",
+        kind: "workspace",
+        op: "workspace.propose",
+        input: {
+          files: draft,
+          delete: [],
+          summary: "Wider rounded card, labelled dialog, 40 px buttons",
+          checks: "Compiles; no accessibility failures in light or dark",
+          screenshots: ["s1", "s2"],
+        },
+        risk: "read",
+        policy: "card",
+        dry_run: null,
+        undo: "none",
+        status: "pending",
+      },
+      turn: 3,
+    },
+    8_100,
+  ),
+  aev("run.status", { status: "awaiting_approval" }, 8_200),
+];
+export const AGENT_RUN = {
+  id: "agr_ui",
+  org_id: "org_acme",
+  project_id: "prj_app",
+  env_id: "env_production",
+  member_id: "mem_1",
+  kind: "chat",
+  status: "awaiting_approval",
+  mode: "ask",
+  plan_first: false,
+  model_mode: "smart",
+  model_alias: "ket.agent.smart",
+  title: "Calmer banner",
+  last_seq: AGENT_EVENTS.length,
+  turns: 3,
+  tool_calls: 5,
+  input_tokens: 31_200,
+  output_tokens: 2_410,
+  cache_read_tokens: 22_000,
+  cost_micros: 58_000,
+  budget_micros: 2_000_000,
+  shared: false,
+  pending: null,
+  error: null,
+  inserted_at: aIso(0),
+  updated_at: aIso(8_200),
+  completed_at: null,
+};
+const agentModel = (upstream: string, effort: string) => ({
+  alias: "ket.agent.smart",
+  source: "default",
+  effort,
+  available: true,
+  upstream_model: upstream,
+});
+
+export const UI_KIT_AGENT_OPS: Record<string, unknown> = {
+  "agent.settings_get": {
+    smart: agentModel("claude-opus-5-5", "medium"),
+    fast: agentModel("claude-sonnet-5-5", "low"),
+    small: agentModel("claude-haiku-5-5", "low"),
+  },
+  "agent.runs_get": AGENT_RUN,
+  "agent.events_list": (i: Record<string, unknown>) => {
+    const after = Number(i.after_seq ?? 0);
+    return {
+      run: AGENT_RUN,
+      events: AGENT_EVENTS.filter((e) => e.seq > after),
+      last_seq: AGENT_EVENTS.length,
+    };
+  },
+};
+
 const ops = UI_KIT_OPS;
 const area = "ui-kit";
 const base = "/acme/app/production/ui-kit";
@@ -386,5 +608,25 @@ export const UI_KIT_SHOTS: Shot[] = (
     { area, name: "editor-locales", route: `${item}?tab=locales`, ops },
     { area, name: "editor-variants", route: `${item}?tab=variants`, ops },
     { area, name: "editor-history", route: `${item}?tab=history`, ops },
+    {
+      area,
+      name: "editor-agent-new",
+      route: item,
+      ops: { ...ops, ...UI_KIT_AGENT_OPS },
+      storage: { "ket.uikit.side": "agent" },
+      waitFor: "Edit with agent",
+    },
+    {
+      area,
+      name: "editor-agent-card",
+      route: item,
+      ops: { ...ops, ...UI_KIT_AGENT_OPS },
+      storage: {
+        "ket.uikit.side": "agent",
+        "ket:agent:helper:env_production:ui:uik_banner": "agr_ui",
+      },
+      waitFor: "Wider rounded card, labelled dialog, 40 px buttons",
+    },
+    { area, name: "gallery-create-agent", route: base, ops, click: "Create with agent" },
   ] as Shot[]
 ).map((s) => ({ ...s, frames: true }));

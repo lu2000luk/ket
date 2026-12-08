@@ -35,6 +35,8 @@ export type Backdrop = "blank" | "app" | "shot";
 
 export interface PreviewHandle {
   check(): Promise<A11yResult[]>;
+  /** a screenshot of the frame as a PNG (or JPEG) data URL, null when it failed (19 §12) */
+  snap(): Promise<string | null>;
 }
 
 export interface PreviewProps {
@@ -59,6 +61,8 @@ export interface PreviewProps {
   /** a thumbnail: no pointer or keyboard, no motion */
   still?: boolean;
   onAction?: (name: string, args: unknown[]) => void;
+  /** the frame mounted the item, or failed to */
+  onState?: (state: "loading" | "mounted" | "failed") => void;
   checkRef?: RefObject<PreviewHandle | null>;
   className?: string;
   label: string;
@@ -73,8 +77,14 @@ export function PreviewFrame(p: PreviewProps) {
   const [state, setState] = useState<"loading" | "mounted" | "failed">("loading");
   const [scale, setScale] = useState(1);
   const waiting = useRef(new Map<number, (r: A11yResult[]) => void>());
+  const shots = useRef(new Map<number, (url: string | null) => void>());
   const action = useRef(p.onAction);
   action.current = p.onAction;
+  const onState = useRef(p.onState);
+  onState.current = p.onState;
+  useEffect(() => {
+    onState.current?.(state);
+  }, [state]);
 
   const w = p.rotate ? p.device.h : p.device.w;
   const h = p.rotate ? p.device.w : p.device.h;
@@ -108,6 +118,9 @@ export function PreviewFrame(p: PreviewProps) {
       else if (d.t === "checks") {
         waiting.current.get(d.id)?.(d.results);
         waiting.current.delete(d.id);
+      } else if (d.t === "snap") {
+        shots.current.get(d.id)?.(typeof d.url === "string" ? d.url : null);
+        shots.current.delete(d.id);
       }
     };
     addEventListener("message", on);
@@ -180,6 +193,15 @@ export function PreviewFrame(p: PreviewProps) {
         setTimeout(() => {
           if (waiting.current.delete(id)) resolve([]);
         }, 3000);
+      }),
+    snap: () =>
+      new Promise<string | null>((resolve) => {
+        const id = Math.random();
+        shots.current.set(id, resolve);
+        frame.current?.contentWindow?.postMessage({ t: "snap", id, ketUiHost: 1 }, "*");
+        setTimeout(() => {
+          if (shots.current.delete(id)) resolve(null);
+        }, 10_000);
       }),
   }));
 

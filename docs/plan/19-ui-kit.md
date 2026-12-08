@@ -490,6 +490,14 @@ A binding says which item serves a slot in an env: `consent_banner`, `feedback_w
 - "Create with agent" (gallery) and "Edit with agent" (editor): the agent writes the files, compiles, snapshots light and dark at mobile and desktop width, runs the accessibility check, fixes what fails (at most 3 rounds), and proposes the result with its screenshots and the check summary in the card.
 - The agent's changes show their summary and a "Show changes" diff (Linear quality pass rule).
 
+**As built (Milestone G, #379).**
+- Workspace `{kind: "ui_kit", project_id, item, path, ui_kind, branch, entry, files, preview, problems, site_image}`: `preview` true when the editor can answer the dashboard-side tools, `problems` the editor's failing checks (Fix with agent), `site_image` a PNG/JPEG/WebP data URL (≤ 2 MB, counted apart from the 256 KiB workspace cap) sent to the model as an image part.
+- `ui_preview_snapshot` and `ui_a11y_check` are agent-local tools offered only to a run whose first message carries a ui_kit workspace (the tool list stays fixed per run). A call is a card (`wsc_…`, kind `client`) the open editor answers through `agent.proposals_decide` approve with `output {text, image}` (reject when it cannot run); the screenshot reaches the model as an image part of the tool message. Both take `files` (changed files over the buffer) so the agent sees its draft before proposing.
+- `workspace_propose` takes `files` (path → complete content), `delete`, `checks` and `screenshots` (snapshot call ids) for a UI Kit item; the card shows the summary, the check line, the screenshots and "Show changes" (the diff against the buffer); Accept puts the files into the editor as unsaved changes (Undo in the toast).
+- Snapshots are taken in the preview frame (`apps/web/public/ui-preview.js`) by serializing the rendered shadow tree with computed styles into an SVG `foreignObject` drawn on a canvas; `modern-screenshot` is not used because `apps/web` does not depend on it and the frame is a static page. `ui_a11y_check` runs Ket's own checks (§13.4 as built); axe-core is not bundled (no dependency changes).
+- "Create with agent" in the gallery creates the item (blank or a starter) and opens the editor with the agent tab sending the prompt, with the optional site screenshot as `site_image` and as the preview's host backdrop. A URL of the site is not fetched.
+- Over MCP the agent has ui_kit.compile, ui_kit.starters and ui_kit.files (diagnostics and the kind-contract checks); the dashboard-side tools do not exist there.
+
 ## 13. The UI Kit page (`/:org/:project/:env/ui-kit`, `apps/web/DESIGN.md`)
 
 A sidebar entry next to Feedback and Messaging. No page description copy.

@@ -20,6 +20,7 @@ import { Disclosure } from "@/components/ui/disclosure";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import {
+  CLIENT_TOOLS,
   type PlanItem,
   type ProposalView,
   RISKY,
@@ -123,6 +124,8 @@ function Item({ item, env, actions }: { item: ThreadItem; env: MeEnv; actions: T
     case "text":
       return <AgentMarkdown text={item.text} />;
     case "tool":
+      if (item.proposal && CLIENT_TOOLS.has(item.proposal.op))
+        return <ClientToolCard item={item} proposal={item.proposal} actions={actions} />;
       if (item.proposal)
         return <ProposalCard proposal={item.proposal} env={env} actions={actions} />;
       if (item.ask) return <AskCard ask={item.ask} answered={!!item.result} actions={actions} />;
@@ -227,6 +230,56 @@ function ToolCard({ item }: { item: Extract<ThreadItem, { kind: "tool" }> }) {
         </>
       )}
     </Disclosure>
+  );
+}
+
+// --- dashboard-side tool (19 §12) ------------------------------------------------------------------------------
+
+/**
+ * A `ui_preview_snapshot` or `ui_a11y_check` call: the open UI Kit editor answers it on its own, so it reads as a
+ * tool call with its screenshot; anywhere else the member can only decline it.
+ */
+function ClientToolCard({
+  item,
+  proposal,
+  actions,
+}: {
+  item: Extract<ThreadItem, { kind: "tool" }>;
+  proposal: ProposalView;
+  actions: ThreadActions;
+}) {
+  const workspace = useWorkspace();
+  const image = item.result?.image;
+  const waiting = proposal.status === "pending" && !item.result;
+  return (
+    <div className="flex min-w-0 flex-col gap-2">
+      <ToolCard item={item} />
+      {image && (
+        <img
+          src={image}
+          alt={t("agent.snapshot_alt", {
+            device: String(proposal.input.device ?? ""),
+            scheme: String(proposal.input.scheme ?? ""),
+          })}
+          className="max-h-48 max-w-full self-start rounded-lg border object-contain"
+        />
+      )}
+      {waiting && !workspace?.runTool && actions.canAct && (
+        <div className="flex min-w-0 items-center gap-2 text-meta text-muted-foreground">
+          <span className="min-w-0 flex-1">{t("agent.client_elsewhere")}</span>
+          <Button
+            size="xs"
+            variant="outline"
+            disabled={actions.busy === proposal.id}
+            onClick={() =>
+              actions.onDecide(proposal.id, "reject", { note: "the UI Kit editor is not open" })
+            }
+          >
+            {t("agent.reject")}
+          </Button>
+        </div>
+      )}
+    </div>
   );
 }
 

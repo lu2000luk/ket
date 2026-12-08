@@ -1,8 +1,10 @@
 // UI Kit gallery (19 §13.1): the project's custom UIs as live thumbnails with their kind, the slots they serve in
-// this env, whether this env runs them and their size against the budget; filter by kind, search, New UI.
+// this env, whether this env runs them and their size against the budget; filter by kind, search, New UI and
+// Create with agent (19 §12).
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { Plus } from "lucide-react";
+import { Plus, Sparkles } from "lucide-react";
 import { useState } from "react";
+import { canUseHelper } from "@/components/agent/helper";
 import { Ago } from "@/components/detail";
 import { HideWhenEmpty, Page, PageHeader } from "@/components/page";
 import { EmptyState, NoAccess, QueryError } from "@/components/states";
@@ -47,7 +49,8 @@ function Gallery() {
   const search = Route.useSearch();
   const navigate = Route.useNavigate();
   const scheme = useAppScheme();
-  const [creating, setCreating] = useState(false);
+  const [creating, setCreating] = useState<false | "plain" | "agent">(false);
+  const agent = canUseHelper(project);
   const [q, setQ] = useState(search.q ?? "");
   // shortcut: the first 100 items (the Op's page); add "load more" when projects keep more custom UIs
   const list = useOpQuery<{ items?: UiItem[] }>("ui_kit.list", {
@@ -70,7 +73,13 @@ function Gallery() {
         actions={
           writable && (
             <HideWhenEmpty>
-              <Button onClick={() => setCreating(true)}>
+              {agent && (
+                <Button variant="outline" onClick={() => setCreating("agent")}>
+                  <Sparkles aria-hidden />
+                  {t("uikit.create_with_agent")}
+                </Button>
+              )}
+              <Button onClick={() => setCreating("plain")}>
                 <Plus aria-hidden />
                 {t("uikit.new")}
               </Button>
@@ -135,10 +144,18 @@ function Gallery() {
             title={t("uikit.empty")}
             action={
               writable && (
-                <Button onClick={() => setCreating(true)}>
-                  <Plus aria-hidden />
-                  {t("uikit.new")}
-                </Button>
+                <>
+                  <Button onClick={() => setCreating("plain")}>
+                    <Plus aria-hidden />
+                    {t("uikit.new")}
+                  </Button>
+                  {agent && (
+                    <Button variant="outline" onClick={() => setCreating("agent")}>
+                      <Sparkles aria-hidden />
+                      {t("uikit.create_with_agent")}
+                    </Button>
+                  )}
+                </>
               )
             }
           />
@@ -150,7 +167,12 @@ function Gallery() {
           ))}
         </ul>
       )}
-      <CreateDialog open={creating} onOpenChange={setCreating} kind={search.kind} />
+      <CreateDialog
+        open={!!creating}
+        onOpenChange={(o) => !o && setCreating(false)}
+        kind={search.kind}
+        agent={creating === "agent"}
+      />
     </Page>
   );
 }

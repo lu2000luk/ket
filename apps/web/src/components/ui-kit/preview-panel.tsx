@@ -52,6 +52,7 @@ export function PreviewPanel({
   look: envLook,
   variant = null,
   locale: showLocale,
+  image: initialImage,
   onMotion,
   className,
 }: {
@@ -63,6 +64,8 @@ export function PreviewPanel({
   variant?: string | null;
   /** switch the preview to this locale (the locale matrix's "preview") */
   locale?: string;
+  /** a screenshot of the customer's site to start on as the host backdrop ("Create with agent") */
+  image?: string | null;
   /** writes `ui.json` motion; absent when read-only */
   onMotion?: (which: "enter" | "exit", m: Motion) => void;
   className?: string;
@@ -78,8 +81,8 @@ export function PreviewPanel({
   const state = picked ?? fixtures[0] ?? "";
   const [pickedLocale, setLocale] = useState<string | null>(null);
   const locale = pickedLocale ?? table.default;
-  const [backdrop, setBackdrop] = useState<Backdrop>("app");
-  const [image, setImage] = useState<string | null>(null);
+  const [backdrop, setBackdrop] = useState<Backdrop>(initialImage ? "shot" : "app");
+  const [image, setImage] = useState<string | null>(initialImage ?? null);
   const [look, setLook] = useState<Look>({});
   const [rate, setRate] = useState(1);
   const [reduced, setReduced] = useState(false);
