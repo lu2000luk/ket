@@ -528,6 +528,26 @@ export const ENV_GROUPS: { group: string; vars: EnvVar[] }[] = [
         "name": "KET_ESM_URL",
         "def": "https://esm.sh",
         "help": ""
+      },
+      {
+        "name": "KET_TAILWIND_BIN",
+        "def": "tailwindcss",
+        "help": "UI Kit compiler (19 §5, §6): the image bundles the Tailwind 4.3.5 binary and the vendored UI libraries with their lock; compiles at once per node; the npm registry an instance admin vendors more packages from (ui_kit.vendor_add)"
+      },
+      {
+        "name": "KET_UI_VENDOR_DIR",
+        "def": "/opt/ket/ui-vendor",
+        "help": ""
+      },
+      {
+        "name": "KET_UI_COMPILE_CONCURRENCY",
+        "def": "2",
+        "help": ""
+      },
+      {
+        "name": "KET_UI_NPM_REGISTRY",
+        "def": "https://registry.npmjs.org",
+        "help": ""
       }
     ]
   },
