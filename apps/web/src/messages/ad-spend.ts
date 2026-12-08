@@ -1,5 +1,5 @@
-// English UI strings of the ad spend column-map editor (22 §9.6, §27): fields, modes and the live test-mapping
-// preview; spread into `en`.
+// English UI strings of the ad spend column-map editor (22 §9.6, §27) and the sources page with its "From
+// template" flow (22 §9.7); spread into `en`.
 export const adSpendEn = {
   "as.field": "Field",
   "as.source": "Source",
@@ -45,4 +45,33 @@ export const adSpendEn = {
   "as.f_utm_content": "utm_content",
   "as.f_utm_term": "utm_term",
   "as.f_row": "Row",
+  "ads.add": "Add source",
+  "ads.from_template": "From template",
+  "ads.template_updated": "Template updated",
+  "ads.template_edited": "Edited script",
+  "ads.tpl_title": "Add a source from a template",
+  "ads.tpl_pick": "Platform",
+  "ads.tpl_status_missing": "Not in repo",
+  "ads.tpl_status_current": "In repo",
+  "ads.tpl_status_update_available": "Template updated",
+  "ads.tpl_status_edited": "Edited",
+  "ads.tpl_added": "Source exists",
+  "ads.tpl_path": "Script",
+  "ads.tpl_api": "API",
+  "ads.tpl_hosts": "Calls",
+  "ads.tpl_secrets": "Secrets in {env}",
+  "ads.tpl_secret_set": "Set",
+  "ads.tpl_secret_placeholder": "Value for {env}",
+  "ads.tpl_writes": "Commits {path} to env/{env}.",
+  "ads.tpl_update": "Replace the script with version {version}",
+  "ads.tpl_edited_kept": "Your edited script is kept. The template's changes are below.",
+  "ads.tpl_diff": "Changes from your script to the template",
+  "ads.tpl_submit": "Add source",
+  "ads.tpl_submit_update": "Update script",
+  "ads.tpl_submit_secrets": "Save secrets",
+  "ads.tpl_done": "{title} source added",
+  "ads.tpl_updated_done": "{title} script updated",
+  "ads.tpl_secrets_done": "Secrets saved",
+  "ads.tpl_commit_message": "Add the {title} ad spend script ({id} v{version})",
+  "ads.tpl_update_message": "Update the {title} ad spend script to v{version}",
 } as const;

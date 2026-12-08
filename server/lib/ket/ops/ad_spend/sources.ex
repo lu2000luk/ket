@@ -115,7 +115,7 @@ end
 defmodule Ket.Ops.AdSpendSources.Create do
   @moduledoc "Op `ad_spend_sources.create` (22 §11)."
   alias Ket.AdSpend
-  alias Ket.AdSpend.Source
+  alias Ket.AdSpend.{Source, Templates}
   alias Ket.Ops.AdSpend.{Schemas, SourceView}
   alias OpenApiSpex.Schema
 
@@ -133,8 +133,14 @@ defmodule Ket.Ops.AdSpendSources.Create do
           type: :string,
           enum: Source.kinds(),
           description: "integration, upload, sheet, object_store, table or script"
+        })
+        |> Map.put(:template, %Schema{
+          type: :string,
+          enum: Templates.ids(),
+          description:
+            "a script template of the pack (ad_spend_sources.templates): kind, name, platform, script and job default to it"
         }),
-      required: [:env_id, :name, :kind],
+      required: [:env_id],
       additionalProperties: false
     })
   end
@@ -149,11 +155,12 @@ defmodule Ket.Ops.AdSpendSources.Create do
     its schedule. kind upload: files through ad_spend.upload with column_map (a preset such as google_ads or
     tiktok_ads, or fields). kind sheet: an https CSV/XLSX url fetched on the schedule with column_map. kind
     object_store: file (provider s3, r2, gcs or azure, bucket, prefix, glob, format csv/xlsx/json/ndjson, pick
-    latest or all) and credentials (sealed); unchanged files are skipped by ETag. kind table: table (a table or
-    view the SQL editor reads; needs sql:read and pii:read) with column_map fields as {column}, {const} or {expr}.
+    latest or all) and credentials (sealed). kind table: table (a table or view the SQL editor reads; needs
+    sql:read and pii:read) with column_map fields as {column}, {const} or {expr}.
     kind script: script and job (a schedules.cron job) that write with utils.adSpend.upsert. platform labels
     non-API sources (default the column_map preset, else other); currency is the default for rows without one.
-    Check a map first with ad_spend_sources.test_mapping.
+    template: a script source of the pack (ad_spend_sources.templates); name and kind optional then. Check a map
+    first with ad_spend_sources.test_mapping.
     """,
     permission: "ad_spend:write",
     scope: :environment,
@@ -198,6 +205,25 @@ defmodule Ket.Ops.AdSpendSources.Create do
             last_run: nil
           }),
         note: "a script source"
+      },
+      %{
+        input: %{env_id: Schemas.ids().env_id, template: "tiktok_ads"},
+        output:
+          Schemas.example(%{
+            name: "tiktok_ads",
+            kind: "script",
+            platform: "tiktok_ads",
+            integration_id: nil,
+            accounts: [],
+            api_version: nil,
+            conversions: %{},
+            script: "ad-spend-tiktok",
+            job: "adSpend",
+            template: "tiktok_ads",
+            status: "new",
+            last_run: nil
+          }),
+        note: "from the TikTok template"
       }
     ]
 

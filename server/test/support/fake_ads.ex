@@ -15,12 +15,15 @@ defmodule Ket.Test.FakeAds do
       `/rest/adAccounts/{id}/adCampaigns|adCampaignGroups?q=search`, `/rest/adAnalytics` (refuses a request
       without `LinkedIn-Version` or `X-Restli-Protocol-Version: 2.0.0`, and caps a response at `:linkedin_cap`
       elements: one at the cap must be split by the client).
+    * The script source pack's six platforms (#543): `Ket.Test.FakeAdsPack`, rows in state key `:pack`.
 
   State keys (`put/3`): `:google` (searchStream results), `:meta` (insights rows), `:linkedin` (analytics
   elements), `:linkedin_campaigns`, `:linkedin_groups`, `:linkedin_cap`. `log/1` lists `{method, path, query}`.
   """
   use Boundary, check: [in: false, out: false]
   import Plug.Conn
+
+  alias Ket.Test.FakeAdsPack
 
   def start do
     {:ok, agent} =
@@ -83,7 +86,12 @@ defmodule Ket.Test.FakeAds do
     )
 
     st = Agent.get(agent, & &1)
-    route(conn, String.split(conn.request_path, "/", trim: true), body, st, agent)
+    path = String.split(conn.request_path, "/", trim: true)
+
+    case FakeAdsPack.route(conn, path, body, st, agent) do
+      :pass -> route(conn, path, body, st, agent)
+      conn -> conn
+    end
   end
 
   # Google ------------------------------------------------------------------------------------------------------------
