@@ -534,7 +534,7 @@ defmodule Ket.Ops.Environments.ProtectionUpdate do
           require_approval: %Schema{
             type: :array,
             uniqueItems: true,
-            items: %Schema{type: :string, enum: ["scripts:deploy", "flags:write"]},
+            items: %Schema{type: :string, enum: ["scripts:deploy", "flags:write", "ui:deploy"]},
             description:
               "permissions whose changes wait for a second member; [] turns protection off"
           }
@@ -566,7 +566,8 @@ defmodule Ket.Ops.Environments.ProtectionUpdate do
     and API deploys, pushes to `env/<env>`, promotions) becomes a pending deploy request that a second member approves
     (deploy_requests.approve) before anything goes live. With `flags:write`, flag state changes (flags.update,
     flags.toggle on, copy_state, restore_revision, upload_targets, rollout plans, scheduled changes) become
-    approval requests (approval_requests.approve); the kill switch turning a flag off never waits.
+    approval requests (approval_requests.approve); the kill switch turning a flag off never waits. With `ui:deploy`,
+    UI Kit binds and unbinds wait for approval and env-branch pushes that change UI items become deploy requests.
     """,
     permission: "projects:admin",
     scope: :environment,

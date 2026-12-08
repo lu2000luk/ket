@@ -357,7 +357,11 @@ defmodule Ket.Scripts.GitDeploy do
         write_commit(pid, tree, [deployed.sha], by, "Ket: the live set of #{env.slug}")
       end
 
-    if live_sha != deployed.sha, do: move!(repo, deployed, live_sha, by, via, dpr_id)
+    if live_sha != deployed.sha do
+      move!(repo, deployed, live_sha, by, via, dpr_id)
+      for mod <- plugins(:deploy_hooks), do: :ok = mod.deployed(env, live_sha)
+    end
+
     # everything on the env branch is live: nothing is left for a pending request of it
     if live_sha == head_sha, do: DeployRequests.supersede(env.id, "env/" <> env.slug, nil, by)
     :ok
@@ -625,6 +629,7 @@ defmodule Ket.Scripts.GitDeploy do
 
     # envs whose branch flags route this branch get its changed dirs as branch deployments at commit (03 §21.7)
     with :ok <- gate(pid, changed),
+         :ok <- tree_checks(pid, nil, u.new),
          do: {:ok, %{free: String.replace_prefix(u.name, "refs/heads/", "")}}
   end
 
@@ -636,23 +641,43 @@ defmodule Ket.Scripts.GitDeploy do
     with {:ok, env} <- env_by_slug(pid, slug),
          :ok <- tree_checks(pid, env, u.new),
          {:ok, changes, cap_diff} <- env_changes(pid, env, dirs(pid, u.new), ctx.options) do
+      gate = deploy_gate(ctx, env, u.new)
+
       {:ok,
        %{
          env: env,
          changes: changes,
          cap_diff: cap_diff,
-         approval: approval(ctx.actor, ctx.project, env, cap_diff, ctx.options)
+         gated: gate != nil,
+         approval: gate || approval(ctx.actor, ctx.project, env, cap_diff, ctx.options)
        }}
     end
   end
 
-  # checks other contexts own on the commit an env branch moves to (`config :ket, Ket.Scripts.GitDeploy,
-  # tree_checks: [mod]`, each `check_tree(project_id, env, commit_sha) :: :ok | {:ng, reason}`; e.g. the repo
-  # templates of `Ket.Messaging`, which depends on scripts)
+  # other contexts' gates on what an env branch move changes besides scripts (`config :ket, Ket.Scripts.GitDeploy,
+  # deploy_gates: [mod]`, each `deploy_gate(ctx, env, deployed_sha, new_sha) :: nil | {:request, why}`; e.g. the UI
+  # Kit items of `Ket.UiKit`): the first request turns the push into a deploy request
+  defp deploy_gate(ctx, env, sha) do
+    deployed = GitStore.ref(ctx.repo, deployed_ref(env.slug))
+
+    Enum.find_value(
+      plugins(:deploy_gates),
+      &mod_gate(&1, ctx, env, deployed && deployed.sha, sha)
+    )
+  end
+
+  defp mod_gate(mod, ctx, env, from, to), do: mod.deploy_gate(ctx, env, from, to)
+
+  # modules other contexts plug in (`tree_checks`, `deploy_gates`, `deploy_hooks`: each `deployed(env, commit_sha)`
+  # after `refs/ket/deployed/<env>` moved, in the same transaction)
+  defp plugins(key), do: :ket |> Application.get_env(__MODULE__, []) |> Keyword.get(key, [])
+
+  # checks other contexts own on the commit a branch moves to (`config :ket, Ket.Scripts.GitDeploy,
+  # tree_checks: [mod]`, each `check_tree(project_id, env | nil, commit_sha) :: :ok | {:ng, reason}`; env is nil
+  # for a free branch; e.g. the repo templates of `Ket.Messaging`, which depends on scripts)
   defp tree_checks(pid, env, sha) do
-    :ket
-    |> Application.get_env(__MODULE__, [])
-    |> Keyword.get(:tree_checks, [])
+    :tree_checks
+    |> plugins()
     |> Enum.find_value(:ok, fn mod ->
       case mod.check_tree(pid, env, sha) do
         :ok -> nil
@@ -825,7 +850,8 @@ defmodule Ket.Scripts.GitDeploy do
          do: {:ok, %{messages: lines}}
   end
 
-  def commit(ctx, _u, _before, %{env: env, changes: []}) do
+  # nothing to deploy and no gate: the env branch and the deployed commit move together
+  def commit(ctx, _u, _before, %{env: env, changes: [], gated: false}) do
     sync(ctx.repo, env, ctx.actor.id, ctx.via, "", nil)
     {:ok, %{messages: []}}
   end

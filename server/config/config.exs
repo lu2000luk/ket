@@ -41,8 +41,13 @@ config :ket, Ket.Scripts.EventHooks, counts_source: Ket.Scripts.EventHooks.Store
 config :ket, Ket.Scripts.Deployments,
   deploy_checks: [Ket.AI.Adapter.Custom, Ket.Messaging.ScriptProviders]
 
-# a push that moves an env's deployed commit validates the repo templates it changes (05 §11.5.1)
-config :ket, Ket.Scripts.GitDeploy, tree_checks: [Ket.Messaging.Templates.RepoSource]
+# a push that moves an env's deployed commit validates the repo templates it changes (05 §11.5.1); every branch push
+# validates the UI Kit items it holds, UI changes to protected envs wait for a deploy request and the env's UI
+# versions follow its deployed commit (19 §4.2)
+config :ket, Ket.Scripts.GitDeploy,
+  tree_checks: [Ket.Messaging.Templates.RepoSource, Ket.UiKit.Source],
+  deploy_gates: [Ket.UiKit.Source],
+  deploy_hooks: [Ket.UiKit.Source]
 
 # R-15: a branch flag write is a deploy (Ket.Flags cannot depend on Ket.Scripts, which evaluates flags)
 config :ket, Ket.Flags.Store, branch_routing: Ket.Scripts.BranchRouting
