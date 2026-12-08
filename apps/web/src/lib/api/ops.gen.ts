@@ -33,6 +33,7 @@ export const OPS = {
   "ad_spend.upsert": ["POST", "/environments/{env_id}/ad-spend/upsert", "Write ad spend rows"],
   "admin.config": ["GET", "/orgs/{org_id}/admin/config", "The instance's boot config, secrets redacted"],
   "admin.health": ["GET", "/orgs/{org_id}/admin/health", "Instance health: node, cluster, readiness, job queues"],
+  "admin.telemetry": ["GET", "/orgs/{org_id}/admin/telemetry", "Ket's own metrics and trace export settings on this node"],
   "agent.changes_get": ["GET", "/environments/{env_id}/agent/changes", "Get the agent's latest change to an object"],
   "agent.events_list": ["GET", "/environments/{env_id}/agent/runs/{run_id}/events", "Read an agent run's events"],
   "agent.messages_send": ["POST", "/environments/{env_id}/agent/runs/{run_id}/messages", "Send a message to an agent run"],

@@ -39423,6 +39423,116 @@
         "x-struct": "Elixir.Ket.Ops.Scripts.Test.Output",
         "x-validate": null
       },
+      "AdminTelemetryOutput": {
+        "properties": {
+          "metrics": {
+            "description": "one entry per metric family, sorted by name",
+            "items": {
+              "properties": {
+                "count": {
+                  "description": "histogram: observations",
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "name": {
+                  "description": "Prometheus name, as /metrics exports it",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "series": {
+                  "description": "label sets with a value",
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "sum": {
+                  "description": "histogram: sum of the observations",
+                  "type": "number",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "type": {
+                  "enum": [
+                    "counter",
+                    "gauge",
+                    "histogram"
+                  ],
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "value": {
+                  "description": "counter or gauge: sum over the series",
+                  "type": "number",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "required": [
+                "name",
+                "type",
+                "series"
+              ],
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "node": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "otlp": {
+            "properties": {
+              "ai_sample_ratio": {
+                "type": "number",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "enabled": {
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "endpoint": {
+                "description": "KET_TELEMETRY_OTLP_ENDPOINT, credentials redacted",
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "sample_ratio": {
+                "type": "number",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "required": [
+              "enabled",
+              "sample_ratio",
+              "ai_sample_ratio"
+            ],
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "required": [
+          "node",
+          "otlp",
+          "metrics"
+        ],
+        "title": "AdminTelemetryOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Admin.Telemetry.Output",
+        "x-validate": null
+      },
       "RequestTracesListOutput": {
         "properties": {
           "next": {
@@ -181176,6 +181286,117 @@
           }
         ],
         "x-ket-permission": "integrations:write",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
+      }
+    },
+    "/api/v1/orgs/{org_id}/admin/telemetry": {
+      "get": {
+        "callbacks": {},
+        "description": "Ket's own operational metrics on the node answering, as the Prometheus families the admin port's /metrics\nexports (ket_http_requests_total, ket_ingest_wal_bytes, ket_oban_job_latency_ms, ...): per family its type, the\nnumber of label sets, and the summed value (counter, gauge) or observation count and sum (histogram). Filter\nwith prefix. Also whether this node exports its own traces over OTLP (KET_TELEMETRY_OTLP_ENDPOINT, credentials\nredacted) and the head sampling ratios. Values are since the node started; per-env numbers live in analytics,\nnot here. Needs instance admin.\n",
+        "operationId": "admin.telemetry",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`) the call is audited under",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`) the call is audited under",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "only metric families whose Prometheus name starts with this (e.g. `ket_ingest`)",
+            "in": "query",
+            "name": "prefix",
+            "required": false,
+            "schema": {
+              "description": "only metric families whose Prometheus name starts with this (e.g. `ket_ingest`)",
+              "maxLength": 200,
+              "pattern": "^[a-z0-9_]*$",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "the ingest families",
+                    "value": {
+                      "metrics": [
+                        {
+                          "count": 1200,
+                          "name": "ket_ingest_request_duration_ms",
+                          "series": 1,
+                          "sum": 2400,
+                          "type": "histogram"
+                        },
+                        {
+                          "name": "ket_ingest_wal_bytes",
+                          "series": 1,
+                          "type": "gauge",
+                          "value": 1048576
+                        }
+                      ],
+                      "node": "ket@10.0.0.4",
+                      "otlp": {
+                        "ai_sample_ratio": 0.001,
+                        "enabled": true,
+                        "endpoint": "http://otel-collector:4318",
+                        "sample_ratio": 0.01
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AdminTelemetryOutput"
+                }
+              }
+            },
+            "description": "Ket's own metrics and trace export settings on this node"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Ket's own metrics and trace export settings on this node",
+        "tags": [
+          "projects"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "org_id": "org_01h455vb4pex5vsknk084sn02q",
+              "prefix": "ket_ingest"
+            },
+            "note": "the ingest families"
+          }
+        ],
+        "x-ket-permission": "instance:admin",
         "x-ket-risk": "read",
         "x-ket-scope": "org"
       }
