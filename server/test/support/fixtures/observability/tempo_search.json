@@ -1,0 +1,1 @@
+{"traces":[{"traceID":"0af7651916cd43dd8448eb211c80319c","rootServiceName":"checkout","rootTraceName":"POST /checkout","startTimeUnixNano":"1765188120000000000","durationMs":250}],"metrics":{"inspectedTraces":12}}
