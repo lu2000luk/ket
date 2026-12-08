@@ -44,6 +44,8 @@ defmodule Ket.Scripts.HookCatalog do
   @ops Enum.sort(Ops.names())
   # §9.4: request-path sync hooks never toggle flags or move rollouts (the call site waits on them; these writes are
   # audited and confirm-gated); every other variant gets the whole table, `insights.transform` none (§6.2)
+  # 05 §11.3.1: no transactional send from inside the send pipeline's own hooks (a loop)
+  @send_loop ~w(messages.send)
   @request_path_denied ~w(flags.set_state flags.set_rollout_plan flags.pause_rollout flags.resume_rollout
                           flags.cancel_rollout flags.advance_rollout flags.check_rollout_guards
                           flags.schedule_change flags.update_scheduled_change flags.cancel_scheduled_change)
@@ -255,10 +257,17 @@ defmodule Ket.Scripts.HookCatalog do
                rp = Keyword.get(opts, :request_path, false)
                {dd, dm} = Keyword.get(opts, :decide, {nil, nil})
 
-               ops =
-                 Keyword.get(opts, :ops, if(rp, do: @ops -- @request_path_denied, else: @ops))
+               all_ops =
+                 if String.starts_with?(id, "messaging."), do: @ops -- @send_loop, else: @ops
 
-               bg_ops = Keyword.get(opts, :ops, @ops)
+               ops =
+                 Keyword.get(
+                   opts,
+                   :ops,
+                   if(rp, do: all_ops -- @request_path_denied, else: all_ops)
+                 )
+
+               bg_ops = Keyword.get(opts, :ops, all_ops)
                no_bg = Keyword.get(opts, :no_background, false)
                durable = Keyword.get(opts, :always_durable, false)
 

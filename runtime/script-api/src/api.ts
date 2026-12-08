@@ -1037,6 +1037,16 @@ export const journeys = {
   },
 };
 
+interface SendReq {
+  template: string;
+  user: unknown;
+  channel?: string;
+  vars?: Obj;
+  event?: Obj;
+  locale?: string;
+  idempotencyKey?: string;
+}
+
 export const messaging = defs(
   {
     /** A script email provider (05 §11.4.1): the definition rides on the send registration's options. */
@@ -1052,6 +1062,30 @@ export const messaging = defs(
         },
       });
       return hooks;
+    },
+    /** Transactional send (bridge op messages.send, 05 §11.3.1); the key defaults to `<invocation key>:<hook>:<seq>`. */
+    async send(req: SendReq) {
+      const inv = cur();
+      const r = await inv.call<{
+        delivery_id: string;
+        status: string;
+        reason?: string | null;
+        replayed: boolean;
+      }>("messages.send", {
+        template: req.template,
+        user: uref(req.user),
+        channel: req.channel,
+        vars: req.vars,
+        event: req.event,
+        locale: req.locale,
+        idem: req.idempotencyKey ?? inv.nextIdem(),
+      });
+      return {
+        deliveryId: r.delivery_id,
+        status: r.status,
+        ...(r.reason ? { reason: r.reason } : {}),
+        replayed: r.replayed,
+      };
     },
   },
   { beforeSend: "messaging.beforeSend" },

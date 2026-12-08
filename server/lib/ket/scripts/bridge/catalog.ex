@@ -117,7 +117,9 @@ defmodule Ket.Scripts.Bridge.Catalog do
     "offers.active" => {"offers:read", {H, :offers_active}},
     "offers.grant" => {"offers:write", {H, :offers_grant}},
     "offers.revoke" => {"offers:write", {H, :offers_revoke}},
-    "journeys.enroll" => {"messaging:write", {:unavailable, "journeys, #117"}},
+    # journeys and transactional sends reach end users: messaging:send (R-28)
+    "journeys.enroll" => {"messaging:send", {:unavailable, "journeys, #117"}},
+    "messages.send" => {"messaging:send", {H, :messages_send}},
     "log.flush" => {nil, {H, :log_flush}},
     # utils.notify (12 §2.5): per-integration grants and the request-path refusal are the handler's
     "notify.send" => {nil, {Ket.Scripts.Bridge.Notify, :send}},

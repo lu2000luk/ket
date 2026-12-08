@@ -29924,6 +29924,112 @@
         "x-struct": "Elixir.Ket.Ops.SQL.Download.Output",
         "x-validate": null
       },
+      "MessagesSendOutput": {
+        "properties": {
+          "delivery_id": {
+            "description": "`dlv_` id; null on a dry run",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "preview": {
+            "description": "dry run: the rendered message",
+            "nullable": true,
+            "properties": {
+              "channel": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "data": {
+                "description": "json bodies (webhook): the rendered value",
+                "nullable": true,
+                "x-struct": null,
+                "x-validate": null
+              },
+              "html": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "locale": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "preheader": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "subject": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "template": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "text": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "unknown_vars": {
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "version": {
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "reason": {
+            "description": "why it was suppressed, deferred or failed (no_address, list, hook_cancel, render_error, ...)",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "replayed": {
+            "description": "an earlier call with this idempotency_key",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "status": {
+            "description": "queued: the delivery job sends it; dry_run: nothing was sent",
+            "enum": [
+              "queued",
+              "deferred",
+              "suppressed",
+              "failed",
+              "dry_run"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "MessagesSendOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Messaging.MessagesSend.Output",
+        "x-validate": null
+      },
       "MessagingSuppression": {
         "properties": {
           "address_hash": {
@@ -79623,6 +79729,211 @@
         "x-ket-permission": "mcp:connect",
         "x-ket-risk": "read",
         "x-ket-scope": "org"
+      }
+    },
+    "/api/v1/environments/{env_id}/messages": {
+      "post": {
+        "callbacks": {},
+        "description": "Sends one transactional or operational template (receipts, password resets, security notices) to one end user\n(user_id or app_id) through the send pipeline: address, suppression list (hard bounce, complaint,\nunsubscribe_all; operational skips it), messaging.beforeSend, render, provider. No consent, topic, frequency\ncap or quiet-hour checks; a marketing template is refused (use journeys or broadcasts). vars must match the\ntemplate's vars_schema; an unknown user is not_found; a user without an address comes back suppressed\n(no_address). Returns at once with status queued (the delivery job sends it, with retries), suppressed,\ndeferred or failed and the dlv_ id. Pass idempotency_key on every retryable call: the same key with the same\narguments within 24 h returns the first result with replayed: true, different arguments are a conflict.\ndry_run renders the message for the recipient without sending. Agents and MCP always need a human approval\n(the card shows the rendered message).\n",
+        "operationId": "messages.send",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "app_id": {
+                    "description": "or the recipient's app id",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "channel": {
+                    "description": "the template's channel (checked; default: the template's)",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "connection_id": {
+                    "description": "`chn_` id (default: the env's default connection for the channel)",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "dry_run": {
+                    "description": "render the message for the recipient; nothing is sent or recorded",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "event": {
+                    "additionalProperties": true,
+                    "description": "the triggering event {name, props} for the template's `event`",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "idempotency_key": {
+                    "description": "same key + same arguments within 24 h returns the first result (replayed: true); different arguments: conflict",
+                    "maxLength": 255,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "locale": {
+                    "maxLength": 35,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "template": {
+                    "description": "template key or `tpl_` id (category transactional or operational)",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "user_id": {
+                    "description": "`usr_` id of the recipient",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "vars": {
+                    "additionalProperties": true,
+                    "description": "template variables, checked against its vars_schema",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "template"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Messaging.MessagesSend.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "a receipt email for one order",
+                    "value": {
+                      "delivery_id": "dlv_01h455vb4pex5vsknk084sn02q",
+                      "preview": null,
+                      "reason": null,
+                      "replayed": false,
+                      "status": "queued"
+                    }
+                  },
+                  "example2": {
+                    "summary": "what the recipient would get",
+                    "value": {
+                      "delivery_id": null,
+                      "preview": {
+                        "channel": "email",
+                        "data": null,
+                        "html": "<p>Reset it here: https://app.example.com/reset/abc</p>",
+                        "locale": "en",
+                        "preheader": null,
+                        "subject": "Reset your password",
+                        "template": "password_reset",
+                        "text": "Reset it here: https://app.example.com/reset/abc",
+                        "unknown_vars": 0,
+                        "version": 3
+                      },
+                      "reason": null,
+                      "replayed": false,
+                      "status": "dry_run"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/MessagesSendOutput"
+                }
+              }
+            },
+            "description": "Send a transactional message to one user"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Send a transactional message to one user",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "always",
+        "x-ket-dry-run": true,
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "app_id": "user-42",
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "idempotency_key": "order-1009-receipt",
+              "template": "receipt",
+              "vars": {
+                "amount": 4200
+              }
+            },
+            "note": "a receipt email for one order"
+          },
+          {
+            "input": {
+              "dry_run": true,
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "template": "password_reset",
+              "user_id": "usr_01h455vb4pex5vsknk084sn02q",
+              "vars": {
+                "link": "https://app.example.com/reset/abc"
+              }
+            },
+            "note": "what the recipient would get"
+          }
+        ],
+        "x-ket-idempotent": true,
+        "x-ket-permission": "messaging:send",
+        "x-ket-risk": "egress",
+        "x-ket-scope": "environment"
       }
     },
     "/api/v1/environments/{env_id}/policies/{id}/models": {

@@ -464,6 +464,28 @@ describe("globals", () => {
     expect((seen[0].args as G).id).toMatch(/^evt_/);
   });
 
+  test("messaging.send calls messages.send with a default idempotency key per call", async () => {
+    const { env, seen } = fake((op) => ({
+      ok: true,
+      data:
+        op === "messages.send" ? { delivery_id: "dlv_1", status: "queued", replayed: false } : {},
+    }));
+    g.crash.report = async (ctx: G) => [
+      await g.messaging.send({ template: "receipt", user: ctx.user, vars: { n: 1 } }),
+      await g.messaging.send({
+        template: "receipt",
+        user: { appId: "a2" },
+        idempotencyKey: "order-9",
+      }),
+    ];
+    const out = (await entry(env).e.invoke(call("crash.report"))) as G;
+    expect(out.result[0]).toEqual({ deliveryId: "dlv_1", status: "queued", replayed: false });
+    const args = seen.filter((s) => s.op === "messages.send").map((s) => s.args as G);
+    expect(args[0]).toMatchObject({ template: "receipt", user: "usr_1", vars: { n: 1 } });
+    expect(args[0].idem).toBe("inv_1:crash.report:1");
+    expect(args[1]).toMatchObject({ user: { app_id: "a2" }, idem: "order-9" });
+  });
+
   test("hook registration: accessors, background, keyed ids, manifest", async () => {
     g.crash.report = (ctx: G) => ctx;
     g.crash.report.background = g.hook({ durable: true }, () => {});

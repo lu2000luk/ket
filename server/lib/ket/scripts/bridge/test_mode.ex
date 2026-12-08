@@ -19,7 +19,7 @@ defmodule Ket.Scripts.Bridge.TestMode do
 
   @writes ~w(user.kv.cas user.kv.incr users.set_props events.trigger computed.set computed.delete flags.override
     flags.set_state net.fetch jobs.enqueue ai.complete ai.inference offers.grant offers.revoke journeys.enroll
-    ext.call)
+    messages.send ext.call)
   @preview 256
 
   def writes, do: @writes
@@ -86,6 +86,15 @@ defmodule Ket.Scripts.Bridge.TestMode do
 
   defp would_do(_test, _call, "computed.delete", args),
     do: {%{op: "computed.delete", key: args["key"]}, %{deleted: true}}
+
+  # a plausible queued delivery, unless `mocks.ops["messages.send"]` answers
+  defp would_do(%{mocks: %{"ops" => %{"messages.send" => d}}}, _call, "messages.send", args),
+    do: {%{op: "messages.send", args: args}, d}
+
+  defp would_do(_test, _call, "messages.send", args),
+    do:
+      {%{op: "messages.send", args: args},
+       %{delivery_id: "dlv_test", status: "queued", reason: nil, replayed: false}}
 
   defp would_do(test, _call, op, args) do
     data =

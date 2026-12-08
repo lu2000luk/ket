@@ -19,6 +19,8 @@ defmodule Ket.Messaging do
       preview and test send; `Ket.Messaging.Links`: signed click URLs and the unsubscribe/preference tokens.
     * `Ket.Messaging.InApp`: in-app messages (05 §11.6): definitions, eligibility for `/f/v1/evaluate` and the
       client flag stream, the per-user inbox and the `$message_*` events (an ingest fan-out observer).
+    * `Ket.Messaging.Transactional` (#212): the `messages.send` Op's transactional send (template category,
+      `vars` check, idempotency key, the confirmation preview).
     * `Ket.Messaging.Deliveries`: the delivery log, app-DB rows (`message_deliveries`, `dlv_`) plus one analytics
       `deliveries` row per status change through the `Ket.Messaging.Log` batcher.
   """
@@ -35,6 +37,7 @@ defmodule Ket.Messaging do
       Ket.Flags,
       Ket.Git,
       Ket.ID,
+      Ket.Idempotency,
       Ket.Ingest,
       Ket.Integrations,
       Ket.Repo,
@@ -74,7 +77,8 @@ defmodule Ket.Messaging do
       Template,
       Templates,
       TemplateVersion,
-      Topic
+      Topic,
+      Transactional
     ]
 
   @doc "This context's `Ket.Jobs` contribution: the `messaging` queue (provider sends)."

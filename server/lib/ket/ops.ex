@@ -740,6 +740,7 @@ defmodule Ket.Ops do
     Ket.Ops.Messaging.InAppPause,
     Ket.Ops.Messaging.InAppPublish,
     Ket.Ops.Messaging.InAppUpdate,
+    Ket.Ops.Messaging.MessagesSend,
     Ket.Ops.Messaging.SettingsGet,
     Ket.Ops.Messaging.SettingsUpdate,
     Ket.Ops.Messaging.SubscriptionsGetUser,
