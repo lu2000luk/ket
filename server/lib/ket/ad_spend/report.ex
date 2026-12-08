@@ -155,7 +155,9 @@ defmodule Ket.AdSpend.Report do
       "exclude_test_accounts" => p.filter_test_accounts
     }
 
-  defp tests(settings) do
+  @doc false
+  # the settings' test-account filters as `Ast.Filter` structs
+  def tests(settings) do
     case cast_filters(settings.test_account_filters || [], "test-account filters") do
       {:ok, f} -> f
       _ -> []
@@ -174,7 +176,9 @@ defmodule Ket.AdSpend.Report do
     end
   end
 
-  defp goals(input_goals, settings) do
+  @doc false
+  # the report's goals: the input's or the settings' defaults, cast, resolved and checked
+  def goals(input_goals, settings) do
     {:ok, defaults} = Goals.cast(settings.goals || [], allow_saved: false)
     given = if input_goals in [nil, []], do: Enum.map(defaults, &Goals.dump/1), else: input_goals
 
@@ -210,7 +214,8 @@ defmodule Ket.AdSpend.Report do
   defp wrap(other), do: other
 
   # the event goals' insight filters, cast and checked like the report's own
-  defp compile_goals(goals, ctx) do
+  @doc false
+  def compile_goals(goals, ctx) do
     goals
     |> Enum.with_index()
     |> Enum.reduce_while({:ok, []}, fn {g, i}, {:ok, acc} ->
@@ -224,7 +229,8 @@ defmodule Ket.AdSpend.Report do
   end
 
   # units of the reporting currency per unit of every known currency
-  defp fx(env) do
+  @doc false
+  def fx(env) do
     rep = env.reporting_currency
 
     (Map.keys(Money.default_usd()) ++ Map.keys(env.fx_rates))
