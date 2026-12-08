@@ -19,6 +19,7 @@ defmodule Ket.Scripts.Dispatch.Result do
   | `Response \\| JsonValue`, `CompVal<K>` | any JSON value (the call site checks the rest) |
   | `EvalScore \| undefined` | a number, a boolean, or `{"score"?: number, "passed"?: boolean, "reason"?}` |
   | `DatasetEntry[] \| undefined` | a list of objects (the preprocess checks each as a dataset item) |
+  | `UiPropsResult \| undefined` | an object (merged into the UI's props, then checked against its `props_schema`) |
 
   Unknown schema names accept any JSON value.
   """
@@ -57,6 +58,7 @@ defmodule Ket.Scripts.Dispatch.Result do
 
   def valid?("EvalScore | undefined", _r), do: false
   def valid?("DatasetEntry[] | undefined", r), do: is_list(r) and Enum.all?(r, &is_map/1)
+  def valid?("UiPropsResult | undefined", r), do: is_map(r)
   def valid?(schema, r) when schema in @objects, do: is_map(r)
 
   def valid?(schema, _r)

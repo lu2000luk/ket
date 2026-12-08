@@ -70,7 +70,7 @@ defmodule Ket.Scripts.HookCatalog do
 
   # {index, id, api, call_site, fires, waits_before, {default_ms, max_ms}, fail_mode, ctx_schema, result_schema,
   #  effects, opts}; opts: keyed, request_path, always_durable, no_background, fanout, decide, allow_fail_closed,
-  #  provider, ops, tier. Indexes are stable: append new families, never renumber.
+  #  provider, ops, tier, test (R-37 test fields). Indexes are stable: append new families, never renumber.
   # fanout :pick on http.route, insights.transform, policies.*: the plan is silent; the first non-nil wins
   @rows [
     {0, "events.trigger", "events.event(name).trigger", :ingest,
@@ -211,7 +211,35 @@ defmodule Ket.Scripts.HookCatalog do
     {41, "ai.onRequest.resolveAlias", "ai.onRequest.resolveAlias", :ai,
      "stage 4b of the routing pipeline: a $$ket:alias=<alias> placeholder is resolved (04 §7.3b, R-27)",
      "routing", {20, 200}, :open, "ResolveAliasContext", "AliasResolution", [],
-     request_path: true, fanout: :pick}
+     request_path: true, fanout: :pick},
+    {42, "ui.props", "ui.item(path).props", :ui,
+     "POST /f/v1/ui/props when a custom UI whose item has props: script is about to show (19 §8)",
+     "the UI shows (fail-open: the static props stand)", {200, 1_000}, :open, "UiPropsContext",
+     "UiPropsResult | undefined", [],
+     keyed: true,
+     request_path: true,
+     fanout: :pick,
+     test: %{
+       kind: "user_context",
+       input: %{
+         "type" => "object",
+         "properties" => %{
+           "slot" => %{
+             "type" => "string",
+             "description" => "the bound slot, e.g. in_app or survey:srv_…"
+           },
+           "context" => %{
+             "type" => "object",
+             "description" => "the evaluation context (user, locale, …)"
+           }
+         },
+         "required" => ["slot"]
+       },
+       example: %{
+         "slot" => "in_app",
+         "context" => %{"user" => %{"appId" => "user-42"}, "locale" => "en"}
+       }
+     }}
   ]
 
   # ai.provider.*: keyed by slug, request path, sync only, one handler (the provider's attached script)
@@ -287,7 +315,9 @@ defmodule Ket.Scripts.HookCatalog do
                    background: if(no_bg, do: nil, else: if(durable, do: ops, else: bg_ops))
                  },
                  max_handlers: Keyword.get(opts, :max_handlers, if(rp, do: 3, else: 20)),
-                 tier: Keyword.get(opts, :tier, :v1)
+                 tier: Keyword.get(opts, :tier, :v1),
+                 # R-37 test fields (`kind`, `input` JSON Schema, `example`); #364 gives every family one
+                 test: Keyword.get(opts, :test)
                }
              end)
 
@@ -485,7 +515,28 @@ defmodule Ket.Scripts.HookCatalog do
       background: f.background && obj(effects_allowed: f.background.effects_allowed),
       ops_allowed: obj(sync: f.ops_allowed.sync, background: f.ops_allowed.background)
     )
+    |> test_json(f.test)
   end
+
+  defp test_json(o, nil), do: o
+
+  defp test_json(o, t),
+    do:
+      Jason.OrderedObject.new(
+        o.values ++
+          [
+            test_kind: t.kind,
+            test_input: sorted(t.input),
+            test_example: sorted(t.example)
+          ]
+      )
+
+  # deterministic key order for the generated file
+  defp sorted(%{} = m),
+    do: m |> Enum.sort_by(&elem(&1, 0)) |> Enum.map(fn {k, v} -> {k, sorted(v)} end) |> obj()
+
+  defp sorted(l) when is_list(l), do: Enum.map(l, &sorted/1)
+  defp sorted(v), do: v
 
   defp obj(kv), do: Jason.OrderedObject.new(kv)
 

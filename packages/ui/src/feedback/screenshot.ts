@@ -4,7 +4,7 @@
 // Redaction happens before rasterizing: the live elements to hide are marked, and each clone of a marked element
 // loses its content (children, value, src, …) and keeps only its box, filled. Masked by default: `[data-ket-mask]`,
 // `[data-ket-block]`, every form field (`maskInputs: false` keeps only passwords masked; `data-ket-unmask` opts a
-// field out, never a password). The widget itself (`[data-ket-feedback]`) is left out.
+// field out, never a password). The widget itself (`[data-ket-feedback]`) and custom UIs (`[data-ket-ui]`) are left out.
 
 /** Elements whose content is replaced by a grey box. */
 export const MASK = "[data-ket-mask]";
@@ -97,7 +97,10 @@ export function redactClone(node: Node): void {
   set("border-color", "transparent");
 }
 
-const isWidget = (n: Node) => n.nodeType === 1 && (n as Element).hasAttribute("data-ket-feedback");
+// the widget, and a custom UI of the UI Kit (`<ket-ui data-ket-ui>` or its iframe), e.g. a custom feedback widget
+const isWidget = (n: Node) =>
+  n.nodeType === 1 &&
+  ((n as Element).hasAttribute("data-ket-feedback") || (n as Element).hasAttribute("data-ket-ui"));
 
 /** One encode, as WebP when the browser can (else JPEG; the server takes PNG, JPEG and WebP). */
 export const toBlob = (c: HTMLCanvasElement, type: string, q: number) =>

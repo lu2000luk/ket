@@ -14,6 +14,7 @@ import type {
   ConsentMode,
   ConsentOptions,
   ConsentState,
+  InAppMessage,
   Ket,
   KetConsent,
   KetEvent,
@@ -1039,6 +1040,7 @@ export function init(key: `ket_pk_${string}`, o: KetOptions): Ket {
 
   // ---- flags (created on first use) ---------------------------------------------------
   let flagsInst: FlagsInternal | undefined;
+  let inAppP: Promise<import("./in-app.ts").InApp> | undefined;
   const flagsKey = `ket:${h}:flags`;
   const getFlags = () =>
     (flagsInst ??= createFlags({
@@ -1055,6 +1057,8 @@ export function init(key: `ket_pk_${string}`, o: KetOptions): Ket {
       // or deduped, so the first read after an optIn is still exposed.
       mayExpose: () => consentState() !== "denied",
       disabled: () => !!o.flags?.disableWhenOptedOut && consentState() === "denied",
+      messages: () => !!inAppP,
+      message: (m) => void inAppP?.then((a) => a.streamed(m)),
       log,
     }));
 
@@ -1074,6 +1078,8 @@ export function init(key: `ket_pk_${string}`, o: KetOptions): Ket {
             crashOpts ?? { globalHandlers: false, breadcrumbs: false },
             (crash) => {
               lastCrash = crash.event_id;
+              const x = crash.exception?.at(-1);
+              lastSummary = x ? `${x.type}: ${x.value}` : crash.message;
               // 06 §3.1: the crash report dialog after an unhandled crash, when the app opted in.
               if (
                 fbo.crashDialog &&
@@ -1102,6 +1108,8 @@ export function init(key: `ket_pk_${string}`, o: KetOptions): Ket {
   // ---- feedback (06 §3.1): sending and the widget (with @ket/ui) are lazy chunks ------------
   const fbo = o.feedback ?? {};
   let lastCrash: string | undefined;
+  /** "Type: message" of that crash, for a custom crash dialog (19 §3). */
+  let lastSummary: string | undefined;
   /** The crash dialog opens at most once per page load (a crash loop must not reopen it). */
   let crashDialogShown = false;
   let fbP: Promise<typeof import("./feedback.ts")> | undefined;
@@ -1111,8 +1119,13 @@ export function init(key: `ket_pk_${string}`, o: KetOptions): Ket {
   const widget = () =>
     (widgetP ??= import("./feedback-widget.ts").then(
       (m) => {
-        const w = m.feedbackWidget(ket, fbo.widget);
+        // with custom UIs on, the trigger opens through ket.feedback.open (a bound widget, else this one)
+        const w = m.feedbackWidget(
+          ket,
+          uiOn ? { ...fbo.widget, onTrigger: () => void ket.feedback.open() } : fbo.widget,
+        );
         teardowns.add(w.destroy);
+        if (uiOn && w.trigger) teardowns.add(ket.ui.intent(w.trigger, "feedback_widget"));
         return w;
       },
       (e) => {
@@ -1139,7 +1152,89 @@ export function init(key: `ket_pk_${string}`, o: KetOptions): Ket {
   const withUi = async <T>(fn: (u: UiInst) => T | Promise<T>, off: () => T | Promise<T>) =>
     uiOn ? fn(await loadUi()) : off();
 
+  // ---- in-app messages (05 §11.6): triggers, the renderer and the micro-evaluator are one lazy chunk ----
+  const msgCbs = new Set<(m: InAppMessage) => boolean | void>();
+  const loadInApp = () =>
+    (inAppP ??= import("./in-app.ts").then(
+      (m) => {
+        const a = m.createInApp(api(), {
+          listeners: msgCbs,
+          options: o.messages ?? {},
+          surveys: loadSurveys,
+        });
+        teardowns.add(a.destroy);
+        // the client flag stream carries eligibility changes (`message` events) from now on
+        if (flagsInst) flagsInst.reopen();
+        else getFlags();
+        return a;
+      },
+      (e) => {
+        inAppP = undefined; // a later call retries the chunk
+        throw e;
+      },
+    ));
+
+  // 19 §3: a bound feedback widget or crash dialog of the UI Kit replaces the built-in one, which is its fallback;
+  // its actions send through ket.feedback (the same envelope endpoint)
+  type FbOpen = import("@ket/ui/feedback").OpenOptions;
+  type FbSubmit = {
+    kind?: string;
+    text?: string;
+    message?: string;
+    sentiment?: string;
+    email?: string;
+    screenshot?: Blob;
+  };
+  const openFeedback = async (op: FbOpen = {}) => {
+    const crash = op.mode === "crash";
+    const slot = crash ? "crash_dialog" : "feedback_widget";
+    const builtin = async () => (await widget()).open(op);
+    if (!uiOn || typeof document === "undefined") return builtin();
+    const u = await loadUi();
+    await u.ready();
+    if (!u.descriptor(slot)) return builtin();
+    const submit = (r: FbSubmit = {}) =>
+      ket.feedback.send({
+        message: r.text ?? r.message ?? "",
+        kind: crash ? "bug" : (r.kind ?? op.kind),
+        sentiment: r.sentiment ?? op.sentiment,
+        email: r.email ?? op.email,
+        screenshot: crash ? undefined : r.screenshot,
+        links: op.links,
+        metadata: op.metadata,
+        source: op.source ?? (crash ? "crash_dialog" : "widget"),
+      });
+    const common = { title: op.title, subtitle: op.subtitle, email: op.email };
+    await u.show(slot, {
+      props: crash
+        ? { ...common, crashId: op.links?.crashId ?? null, summary: lastSummary ?? "" }
+        : {
+            ...common,
+            config: await ket.feedback.config().catch(() => null),
+            kind: op.kind,
+            sentiment: op.sentiment,
+            message: op.message,
+          },
+      actions: {
+        submit,
+        close: () => {},
+        dismiss: () => {},
+        ...(crash
+          ? {}
+          : {
+              captureScreenshot: (o?: { mask?: string }) =>
+                import("@ket/ui/feedback").then((m) =>
+                  m.captureScreenshot({ ...fbo.widget, ...o }),
+                ),
+            }),
+      },
+      closeOn: ["submit", "close", "dismiss"],
+      fallback: builtin,
+    });
+  };
+
   const identityChanged = (clear = false) => {
+    void inAppP?.then((a) => a.reset());
     // variants of custom UIs are per user
     if (uiInst) void uiInst.refresh();
     if (!flagsInst) return;
@@ -1327,7 +1422,7 @@ export function init(key: `ket_pk_${string}`, o: KetOptions): Ket {
     feedback: {
       send: async (f) => (await loadFb()).send(api(), f),
       config: async () => (await loadFb()).config(api()),
-      open: async (op) => (await widget()).open(op),
+      open: (op) => openFeedback(op),
       close: () => void widgetP?.then((w) => w.close()),
     },
     surveys: {
@@ -1400,6 +1495,26 @@ export function init(key: `ket_pk_${string}`, o: KetOptions): Ket {
           (u) => u.refresh(),
           () => undefined,
         ),
+    },
+    messages: {
+      onMessage(cb) {
+        msgCbs.add(cb);
+        if (typeof window !== "undefined")
+          void loadInApp().catch((e) => log("in-app chunk failed", e));
+        return () => void msgCbs.delete(cb);
+      },
+      show: async (k) => (await loadInApp()).show(k),
+      open: async (m) => (await loadInApp()).open(m),
+      inbox: async () => (await loadInApp()).inbox(),
+      async eligible() {
+        const a = await loadInApp();
+        await a.ready;
+        return a.eligible();
+      },
+      refresh: async () => (await loadInApp()).refresh(),
+      shown: (id) => void loadInApp().then((a) => a.shown(id)),
+      clicked: (id, b) => void loadInApp().then((a) => a.clicked(id, b)),
+      dismissed: (id) => void loadInApp().then((a) => a.dismissed(id)),
     },
     showReportDialog(op = {}) {
       const crashId = op.crashId ?? lastCrash;
@@ -1514,6 +1629,8 @@ export function init(key: `ket_pk_${string}`, o: KetOptions): Ket {
     void loadAutocapture().then((p) => p && !stopped && ket.use(p));
   if (crashOpts && typeof window !== "undefined") void loadCrash();
   if (uiOn) void loadUi().catch((e) => log("UI loader failed to load", e));
+  if (o.messages?.auto && typeof document !== "undefined")
+    void loadInApp().catch((e) => log("in-app chunk failed", e));
   if (o.surveys?.auto && typeof document !== "undefined")
     void ket.surveys.show().catch((e) => log("survey check failed", e));
   if (fbo.widget?.trigger && typeof document !== "undefined")

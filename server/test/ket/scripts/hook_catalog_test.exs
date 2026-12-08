@@ -14,12 +14,12 @@ defmodule Ket.Scripts.HookCatalogTest do
               ai.provider.convertError ai.onResponse ai.satisfactionEstimated ai.budgetExceeded ai.eval.score
               flags.evaluate schedules.cron jobs.run computed.compute http.route webhooks.receive
               messaging.beforeSend journeys.step insights.transform policies.target policies.decide
-              dataset.preprocess ai.onRequest.resolveAlias)
+              dataset.preprocess ai.onRequest.resolveAlias ui.props)
 
   @keyed ~w(events.trigger cohorts.entered cohorts.left ai.provider.convertRequest ai.provider.convertResponse
             ai.provider.convertStream ai.provider.convertError flags.evaluate schedules.cron jobs.run
             computed.compute http.route webhooks.receive journeys.step insights.transform policies.target
-            policies.decide)
+            policies.decide ui.props)
 
   @sync_only ~w(ai.provider.convertRequest ai.provider.convertResponse ai.provider.convertStream
                 ai.provider.convertError insights.transform dataset.preprocess)
@@ -64,7 +64,7 @@ defmodule Ket.Scripts.HookCatalogTest do
       assert Map.keys(f) |> Enum.sort() ==
                Enum.sort(
                  ~w(id index api fires call_site keyed? request_path? always_durable? no_background
-                            sync background ctx_schema ops_allowed max_handlers tier cacheable? dep_roots)a
+                            sync background ctx_schema ops_allowed max_handlers tier cacheable? dep_roots test)a
                )
 
       assert Map.keys(f.sync) |> Enum.sort() ==

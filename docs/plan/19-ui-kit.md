@@ -58,6 +58,20 @@ A **UI item** is one directory in the repo that compiles to one browser module (
 
 Every web kind also receives `look` (the derived tokens of the env's look, §13.3), `strings` (the chosen locale's strings), `env` (`locale`, `dir`, `scheme`, `reducedMotion`, `device`: `mobile` / `tablet` / `desktop`, `platform`: `web` / `android`) and `ket` (the action bridge, §7.3). Actions are the only way out: a UI never calls Ket endpoints itself, so validation, consent rules and rate limits stay in the SDK and the server.
 
+**As built (Milestone G, #377): the kinds wired to the SDK paths.**
+- `consent_banner` (#375): `grantAll`, `denyAll`, `save`, `openPreferences` and `dismiss` go to `ket.consent`. Its fallback is `<ket-consent-banner>`.
+- `feedback_widget`: `ket.feedback.open()` shows the bound widget, and with `options.ui` the floating trigger of the built-in widget opens it too (`WidgetOptions.onTrigger`); hovering the trigger prefetches it (`intent`).
+  - props: `config` (from `GET /i/v1/feedback/config`), `kind`, `sentiment`, `message`, `email`, `title` and `subtitle` of the open call.
+  - `submit({kind, text, sentiment, email, screenshot})` sends through `ket.feedback.send`, the same envelope endpoint the built-in widget uses, with the call's links and metadata and source `widget`.
+  - `captureScreenshot({mask})` uses `@ket/ui`'s redacting capture, which now also leaves out `[data-ket-ui]` hosts and frames.
+  - `close` and `dismiss` close the widget. A failed `submit` keeps it open.
+- `crash_dialog`: `ket.showReportDialog()` (and the automatic dialog after an unhandled crash) shows it with `crashId` and `summary` (`Type: message` of the last crash). `submit({text, email})` sends kind `bug`, source `crash_dialog` and the crash link.
+- `in_app`: #214's renderer looks up `in_app:<message key>`, then `in_app`.
+  - props: `message` (`id`, `key`, `kind`, `content`, `variant`).
+  - `click(i)` runs button `i`'s action (url, event, dismiss) with `$message_clicked` exactly as the built-in buttons do, `dismiss()` sends `$message_dismissed`, and `track(name, props)` adds `$message_key`.
+  - `$message_shown` is sent when the custom or the built-in UI shows. An eligible message prefetches its UI in `idle` mode. Kinds `survey` and `custom` are unchanged.
+- Fallbacks: each kind's built-in UI shows when no UI is bound, when `options.ui` is off, and when a load fails (`$ui_failed`).
+
 ```ts nocheck planned @ket/ui-kit API (R-38): lands in packages/ui-kit with #374/#375
 import type { ComponentType } from "preact";
 interface UiEnv { locale: string; dir: "ltr" | "rtl"; scheme: "light" | "dark"; reducedMotion: boolean; device: "mobile" | "tablet" | "desktop"; platform: "web" | "android" }
@@ -365,15 +379,29 @@ New lines: "+ UI loader (lazy)" 2 KB, "+ UI kit runtime (lazy, shared)" 4 KB, "+
 - iframe mode: a full-viewport transparent sandboxed iframe of `frame.html`; props are sent as JSON and actions come back as messages.
 
 *Loader*
-- `options.ui` loads the lazy loader chunk; `options.nonce` goes on the modulepreload links. A failed load, a failed SRI check (a preload's `error`), a throw or more than `ui.timeoutMs` (3 s) shows the caller's `fallback` and sends `$ui_failed` with `$ui_reason`. Events carry `$ui_id`, `$ui_version`, `$ui_variant`, `$ui_slot`, `$ui_kind`; `$ui_shown` adds `$ui_load_ms`; `$ui_action` names the action. A preview link sends none.
+- `options.ui` loads the lazy loader chunk; `options.nonce` goes on the modulepreload links. A failed load, a failed SRI check (a preload's `error`), a throw or more than `options.ui.timeoutMs` (3 s) shows the caller's `fallback` and sends `$ui_failed` with `$ui_reason`. Events carry `$ui_id`, `$ui_version`, `$ui_variant`, `$ui_slot`, `$ui_kind`; `$ui_shown` adds `$ui_load_ms`; `$ui_action` names the action. A preview link sends none.
 - `ket.ui`: `show(slot, {props, actions, fallback, target, closeOn})`, `prefetch`, `eligible` (eager/idle), `intent(el, slot)`, `descriptor`, `ready`, `refresh` (after identify).
-- A bound consent banner shows by itself while `consent.needsPrompt` (`ui.auto: false` turns this off). Its actions are `grantAll`, `denyAll`, `save`, `openPreferences`, `dismiss`. Its fallback is `<ket-consent-banner>`.
+- A bound consent banner shows by itself while `consent.needsPrompt` (`options.ui.auto: false` turns this off). Its actions are `grantAll`, `denyAll`, `save`, `openPreferences`, `dismiss`. Its fallback is `<ket-consent-banner>`.
 - `?ket_ui_preview=<uip_>` is kept in sessionStorage for the tab; a pill offers Replay and Close.
 - The lazy-load contract runs in Playwright on a fixture page (`apps/web/e2e/sdk-ui`, `pnpm --filter web e2e:sdk-ui`). The sdk-size lines are in `scripts/ci/sdk-size.mjs`; the Preact line is skipped where the vendor directory is not installed.
 
 ## 8. Script-driven props (ui.props)
 
 An item with `"props": "script"` gets its props from a planned provider hook family **ui.props:&lt;item path&gt;** (script API ui.item(path).props; role provider / pick; request path; 200 ms / 1 s; fail-open: the static props stand; `test_kind` user_context, 18 §4.1) called when the UI is about to show (`POST /f/v1/ui/props` with the slot, after the trigger), so the boot payload stays small. Use cases: personalised copy ("You have 3 unused seats"), an offer to show, the user's plan. The result is merged into `data` and validated against the item's `props_schema` in `ui.json`; it never carries other users' data (the hook sees only the requesting user, as `flags.evaluate:<key>` does). The family lands with #377 in `HookCatalog` with its role fields (17 §3.3) and test fields (18 §4).
+
+**As built (Milestone G, #377).** `Ket.UiKit.Props`, `KetWeb.Edge.Flags`, the `ui_kit.props` Op:
+
+- The hook is `ui.props:<item path>` (row 42 of `Ket.Scripts.HookCatalog`; script API `ui.item(path).props = fn`, the new script global `ui`; ctx `UiPropsContext`, result `UiPropsResult | undefined`). It is keyed, request path, fan-out pick, 200 ms default and 1 s maximum, fail mode `open`, and has no effects.
+- `POST /f/v1/ui/props` takes `{slot, context?, ui_preview?}` (pk with the user token, or sk) and answers `{props, source: "script" | "static", reason?}`. The slot is resolved as for `include: ["ui"]`: the binding, the user's variant, a live preview link, the base slot when `in_app:<key>` or `survey:<id>` has no binding of its own. A static item answers its `data`.
+- The ctx holds the requesting user only (`FlagHook.hook_user/2` over `Ket.Flags.Snapshot.context/3`, as `flags.evaluate:<key>` does), the item (`id`, `path`, `kind`, `version`, `variant`), the slot, the static props, the locale and the rest of the context.
+- An object result is merged over `data`. It must fit 64 KiB and match `props_schema`, which is the `Ket.Flags.Schema` subset. A push with a `props_schema` outside that subset is refused; `props: "script"` without a schema is a warning.
+- Fail-open: the static props stand with `reason`, one of `no_handler`, `undefined`, `failed`, `invalid_props` (plus `error`, the failing path) or `too_large`.
+- The SDK loader fetches the props beside the item's files when the descriptor says `props: "script"` (`options.ui.propsTimeoutMs`, default 1.5 s, then the static props). Precedence: the caller's contract props, then the script props, then `data`.
+- `ui_kit.props` (`ui:read`, `POST /api/v1/environments/:env_id/ui-kit/props`) runs the same resolution for a chosen context with secret-key semantics. It is the member's test of the hook.
+- Test fields (R-37) are on the family as `test` (`kind` `user_context`, `input` JSON Schema `{slot, context}`, `example`). `hooks.json` exports them as `test_kind`, `test_input` and `test_example`, only for this family for now.
+- Not built yet, waiting for its dependencies:
+  - #340 (hook roles) will add the role fields of 17 §3.3 (role `provider`, mode `pick`) to the family. The current catalog row carries the same behaviour through `request_path` and fan-out `pick`.
+  - #364 (entry-point discovery) will list `ui.props:<path>` handlers in `scripts.entry_points` and give every family the test fields (`group`, `icon`, `test_kind`, `test_input`, `test_example`) with the `hook-test-inputs` check. Until then the `ui_kit.props` Op is the test input.
 
 ## 9. Survey templates and the input kit
 
@@ -488,6 +516,7 @@ A locale matrix (keys × locales, missing in red, inline edit, "Translate with a
 | ui_kit.vendor_list | `ui:read` | the allow-list with versions and licences |
 | ui_kit.vendor_add | `instance:admin` | §5 |
 | ui_kit.stats | `ui:read` | shown, actions, dismissals, failures (with reasons) and load time per item, version and variant |
+| ui_kit.props (added, #377) | `ui:read` | the props a UI bound to a slot gets for a context, its `ui.props` hook included (§8) |
 
 **As built (Milestone G, #374).**
 - ui_kit.compile: `POST /api/v1/projects/:project_id/ui-kit/compile`, `{item (uik_ id or path, also a new path), ref | env_id, files: [{path, content, encoding, delete}], typecheck}`. It returns the manifest output, the build and the diagnostics.
@@ -522,7 +551,7 @@ A locale matrix (keys × locales, missing in red, inline edit, "Translate with a
 ## 17. Plan-registry, hooks-dts and plan-types
 
 - New id prefixes `uik` (UI item), `uiv` (UI version), `uip` (UI preview link) and the permission resource `ui` are registered in 01 §4.2 and §4.5; new env vars `KET_TAILWIND_BIN`, `KET_UI_VENDOR_DIR` and `KET_UI_COMPILE_CONCURRENCY` in 01 §10.4.
-- The planned hook family ui.props is plain text until #377 builds it; the `@ket/ui-kit` API is in a `ts nocheck` block; Op names are not hook-shaped, so they stay plain in tables only where they are not built.
+- The hook family `ui.props:<item path>` is built (#377); the `@ket/ui-kit` API is in a `ts nocheck` block; Op names are not hook-shaped, so they stay plain in tables only where they are not built.
 
 ## 18. Docs (markdown, R-4)
 

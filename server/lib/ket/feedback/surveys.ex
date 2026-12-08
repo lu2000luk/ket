@@ -679,6 +679,30 @@ defmodule Ket.Feedback.Surveys do
   end
 
   @doc """
+  The wire form (`wire/2`) of survey `survey_id` when an in-app `survey` message may place it for `ctx` (string
+  keys, `user.id` set) at `now` (unix ms): active in `env_id` and `eligible/5` (cooldown, answered, window,
+  percentage, `when`), else nil (05 §11.6: the survey's own targeting and cooldown stay in force).
+  """
+  @spec place(String.t(), String.t(), map(), integer()) :: map() | nil
+  def place(env_id, survey_id, ctx, now) do
+    with usr when is_binary(usr) <- get_in(ctx, ["user", "id"]),
+         [_] = pair <- Enum.filter(active(env_id), &(elem(&1, 0).id == survey_id)),
+         %{} = cfg <- Settings.for_env(env_id),
+         [{s, _}] <- eligible(pair, ctx, kv(env_id, usr), cfg["survey_cooldown_days"], now) do
+      wire(s, cfg)
+    else
+      _ -> nil
+    end
+  end
+
+  @doc "Records `$survey_last_shown` for `usr` (an in-app message showed a survey; its cooldown starts)."
+  @spec mark_shown(String.t(), String.t(), integer()) :: :ok
+  def mark_shown(env_id, usr, at_ms) do
+    UserKV.put_reserved(env_id, usr, @last_shown, at_ms)
+    :ok
+  end
+
+  @doc """
   Whether a caller may write the survey markers of `ctx`'s user: a verified identity (`Snapshot.context/3`), or an
   anonymous-only one (the id derives from the caller's own `anonymousId`).
   """
