@@ -10,7 +10,8 @@ defmodule Ket.Messaging.Templates.Liquid do
 
   `parse/2` rewrites the parse tree once (an escape filter appended to each output; `assign` values are left
   alone, so an assigned value is escaped where it is printed; a printed `capture` was escaped inside it) and
-  `analyze/1` lists what the source references: variable paths, `raw` outputs, local names, partials.
+  `analyze/1` lists what the source references: variable paths, `raw` outputs, local names, partials. A name that
+  is both captured and re-bound (assign, for, tablerow, counter) is escaped where it is printed.
   """
   alias Ket.Messaging.Templates.Filters
   alias Solid.{AccessLiteral, Filter, Object, Variable}
@@ -26,7 +27,9 @@ defmodule Ket.Messaging.Templates.Liquid do
     case Solid.parse(src) do
       {:ok, tpl} ->
         info = analyze(tpl.parsed_template)
-        tree = rewrite(tpl.parsed_template, mode, info.captures)
+
+        # a capture name that assign/for/tablerow/counter also binds may hold end-user data: escape it
+        tree = rewrite(tpl.parsed_template, mode, info.captures -- info.rebound)
         {:ok, %{tpl | parsed_template: tree}, info}
 
       {:error, %Solid.TemplateError{errors: errors}} ->
@@ -109,11 +112,19 @@ defmodule Ket.Messaging.Templates.Liquid do
 
   @doc """
   What a parse tree references: `vars` (paths: the root name and the literal keys after it), `raw` (paths printed
-  through `raw`), `locals` (assigned, captured, loop and counter names), `captures`, `partials` (render tags).
+  through `raw`), `locals` (assigned, captured, loop and counter names), `captures`, `rebound` (locals bound by
+  anything but `capture`), `partials` (render tags).
   """
   @spec analyze(term()) :: map()
   def analyze(tree) do
-    acc = %{vars: [], raw: [], locals: ["forloop", "tablerowloop"], captures: [], partials: 0}
+    acc = %{
+      vars: [],
+      raw: [],
+      locals: ["forloop", "tablerowloop"],
+      captures: [],
+      rebound: [],
+      partials: 0
+    }
 
     tree
     |> collect(acc)
@@ -135,14 +146,14 @@ defmodule Ket.Messaging.Templates.Liquid do
     collect_fields(o, a)
   end
 
-  defp collect(%AssignTag{argument: v} = t, a), do: collect_fields(t, local(a, v))
+  defp collect(%AssignTag{argument: v} = t, a), do: collect_fields(t, rebind(a, v))
 
   defp collect(%CaptureTag{argument: v} = t, a),
     do: collect_fields(t, %{local(a, v) | captures: [name(v) | a.captures]})
 
-  defp collect(%ForTag{variable: v} = t, a), do: collect_fields(t, local(a, v))
-  defp collect(%TablerowTag{variable: v} = t, a), do: collect_fields(t, local(a, v))
-  defp collect(%CounterTag{argument: v} = t, a), do: collect_fields(t, local(a, v))
+  defp collect(%ForTag{variable: v} = t, a), do: collect_fields(t, rebind(a, v))
+  defp collect(%TablerowTag{variable: v} = t, a), do: collect_fields(t, rebind(a, v))
+  defp collect(%CounterTag{argument: v} = t, a), do: collect_fields(t, rebind(a, v))
   defp collect(%RenderTag{} = t, a), do: collect_fields(t, %{a | partials: a.partials + 1})
   defp collect(%_{} = s, a), do: collect_fields(s, a)
   defp collect(l, a) when is_list(l), do: Enum.reduce(l, a, &collect/2)
@@ -153,6 +164,7 @@ defmodule Ket.Messaging.Templates.Liquid do
   defp collect_fields(s, a), do: s |> Map.from_struct() |> Map.values() |> collect(a)
 
   defp local(a, v), do: %{a | locals: [name(v) | a.locals]}
+  defp rebind(a, v), do: %{local(a, v) | rebound: [name(v) | a.rebound]}
 
   defp name(%Variable{identifier: id}) when is_binary(id), do: id
   defp name(v), do: to_string(v)

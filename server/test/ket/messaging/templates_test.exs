@@ -90,6 +90,19 @@ defmodule Ket.Messaging.TemplatesTest do
              ) ==
                "<i>&lt;b&gt;Ada &amp; Co&lt;/b&gt;</i>"
 
+      # a capture name re-bound to end-user data is escaped where it is printed
+      assert render!(
+               "{% capture n %}Hi{% endcapture %}{% assign n = user.props.name %}{{ n }}",
+               :html,
+               data
+             ) == "&lt;b&gt;Ada &amp; Co&lt;/b&gt;"
+
+      assert render!(
+               "{% capture t %}Hi{% endcapture %}{% for t in user.props.tags %}{{ t }}{% endfor %}",
+               :html,
+               %{"user" => %{"props" => %{"tags" => ["<img src=x>"]}}}
+             ) == "&lt;img src=x&gt;"
+
       assert render!("{{ user.props.name | upcase }}", :text, data) == "<B>ADA & CO</B>"
     end
 
@@ -143,6 +156,11 @@ defmodule Ket.Messaging.TemplatesTest do
       assert Links.sanitize(html) ==
                ~s(<a href="#">a</a><a href="#">b</a><a href="#">c</a><img src="#">) <>
                  ~s(<a href="mailto:a@b.c">m</a><a href="/rel">r</a>)
+
+      assert Links.sanitize(
+               ~s[<a href=javascript:alert(1)>x</a><a href=https://x.test>y</a><img src = data:x>]
+             ) ==
+               ~s[<a href=#>x</a><a href=https://x.test>y</a><img src = #>]
 
       out =
         Links.rewrite(
