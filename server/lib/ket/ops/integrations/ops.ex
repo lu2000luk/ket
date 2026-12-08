@@ -1073,7 +1073,14 @@ defmodule Ket.Ops.Integrations.Query do
           id: "prometheus",
           query: %{"op" => "query", "query" => "up"}
         },
-        output: %{result: %{"resultType" => "vector", "result" => []}},
+        output: %{
+          result: %{
+            "result_type" => "vector",
+            "series" => [%{"labels" => %{"job" => "api"}, "points" => [[1_767_225_600, 1.0]]}],
+            "truncated" => false,
+            "warnings" => []
+          }
+        },
         note: "an instant query"
       }
     ]
