@@ -1606,8 +1606,8 @@ declare global {
       icon?: string;
       /** JSON Schema of the settings; each field is a literal or a Liquid binding over the template variable namespace (05 §11.5.2). */
       input?: JsonObject;
-      /** Named output ports; "error" receives failures when declared. */
-      outputs: ReadonlyArray<string>;
+      /** Named output ports (1..20, default ["next"]); "error" receives failures when declared. */
+      outputs?: ReadonlyArray<string>;
       /** JSON Schema of `data` (≤ 4 KB), readable downstream as nodes.<nodeId>.output. */
       output?: JsonObject;
       /** "sync": in the step job, deadline default 5 s / max 30 s, no retries. "durable" (default): own job, timeout 30 s / 15 min, retried with backoff. */
@@ -1622,8 +1622,8 @@ declare global {
       /** The node's settings with bindings resolved, validated against `input`. */
       readonly input: Readonly<JsonObject>;
       readonly vars: Readonly<JsonObject>;
-      /** Outputs of earlier custom nodes in this enrollment. */
-      readonly nodes: Readonly<Record<string, { readonly output: Readonly<JsonObject> }>>;
+      /** Outputs (and errors) of earlier custom nodes in this enrollment. */
+      readonly nodes: Readonly<Record<string, { readonly output?: Readonly<JsonObject>; readonly error?: { readonly code: string; readonly message: string } }>>;
       /** True in journeys.test runs (sends go only to the member's own address). */
       readonly testMode: boolean;
       setVar(key: string, value: JsonValue): void;   // effect journeys.set_var
@@ -1682,6 +1682,7 @@ declare global {
     }
     interface MessagingApi {
       get beforeSend(): HookPoint<MessageBeforeSendContext>; set beforeSend(h: HookSlot<MessageBeforeSendContext>);
+      /** Registers a script email provider `script:<slug>` (05 §11.4.1); assign `.send` (required) and `.callback`. */
       provider(slug: string, def: MessagingProviderDef): MessagingProviderHooks;
       /** Transactional send of one template to one user (bridge op messages.send, 05 §11.3.1). Needs the `messaging` capability.
        *  The template must be transactional or operational. idempotencyKey defaults to the invocation's key plus the call sequence. */
@@ -1720,6 +1721,26 @@ declare global {
                                            | "twilio" | "jwt" | "basic" | "hmac" | "none" };
     }
     interface WebhooksApi { incoming(name: string): { get receive(): HookPoint<IncomingWebhookContext>; set receive(h: HookSlot<IncomingWebhookContext>) } }
+    // ───────── UI Kit (19 §8) ─────────
+    /** ctx of ui.props:<item path>: only the requesting user; `props` are the item's static props (its variant's). */
+    interface UiPropsContext extends BaseContext {
+      readonly item: { readonly id: string; readonly path: string; readonly kind: string; readonly version: string; readonly variant: string | null };
+      /** The bound slot: consent_banner, feedback_widget, crash_dialog, in_app[:<message key>], survey[:<srv_id>]. */
+      readonly slot: string;
+      readonly props: Readonly<JsonObject>;
+      readonly locale: string | null;
+      /** The rest of the evaluation context (device, app, ctx, geo, request). */
+      readonly context: Readonly<JsonObject>;
+    }
+    /** Merged over the static props, then checked against the item's props_schema; undefined keeps the static props. */
+    type UiPropsResult = JsonObject;
+    interface UiApi {
+      /** A UI Kit item by repo path (`ui/in_app/promo`). */
+      item(path: string): {
+        /** Hook ui.props:<path> for items with "props": "script" (request path, 200 ms default, 1 s max, fail-open). */
+        get props(): HookPoint<UiPropsContext>; set props(h: HookSlot<UiPropsContext, UiPropsResult | undefined>);
+      };
+    }
 
     // ───────── Experiments (05 §8) ─────────
     /** Objects are the experiments.* Op outputs (snake_case). Reads need experiments: "read"; analyze/start/stop/conclude "write". */
@@ -2181,12 +2202,58 @@ declare global {
       platformConversions?: number; platformConversionValue?: number;  // value in `currency` major units (22 §9.8)
       utmSource?: string; utmMedium?: string; utmCampaign?: string; utmContent?: string; utmTerm?: string;
     }
+    interface AdSpendGoal {
+      key?: string; name?: string; kind?: "event" | "saved" | "table"; revenue?: boolean; customer?: boolean;
+      event?: string; filters?: ReadonlyArray<JsonObject>; count?: "total" | "unique";
+      valueProperty?: string; currencyProperty?: string; currency?: string;
+      table?: string; columns?: Readonly<Record<string, string>>;
+      where?: ReadonlyArray<{ column: string; op: "eq" | "neq" | "gt" | "gte" | "lt" | "lte" | "in" | "nin"; value: JsonValue }>;
+    }
+    interface AdSpendReportQuery {
+      dateRange: { from: string; to?: string };
+      compare?: "none" | "previous" | "custom"; compareRange?: { from: string; to?: string };
+      /** 22 §10.5: linear, time_decay (halfLifeDays, default 7) and position_based (40/20/40) split a conversion's credit. */
+      model?: "first_touch" | "last_touch" | "last_non_direct" | "linear" | "time_decay" | "position_based";
+      lookbackDays?: number; halfLifeDays?: number;
+      goals?: ReadonlyArray<AdSpendGoal>;
+      groupBy?: "channel" | "channel_source" | "platform" | "source" | "campaign" | "ad_group" | "ad" | "utm_medium" | "utm_content" | "utm_term";
+      splitBy?: "none" | "platform" | "campaign"; interval?: "day" | "week";
+      filterTestAccounts?: boolean; includeUnpaid?: boolean; filters?: ReadonlyArray<JsonObject>; limit?: number;
+    }
+    interface AdSpendReport {
+      model: string; groupBy: string; currency: string; goals: ReadonlyArray<JsonObject>; kpis: ReadonlyArray<string>;
+      rows: ReadonlyArray<JsonObject>; unattributed: JsonObject | null; unpaid: JsonObject | null; totals: JsonObject;
+      series: ReadonlyArray<JsonObject>; coverage: number | null; coverageTarget: number; truncated: boolean;
+      truncatedCounts: { conversions: number; touchpoints: number }; halfLifeDays: number;
+      splitBy: string; timezone: string;
+    }
+    interface AdSpendFix {
+      id: string; kind: string; safe: boolean; title: string; op: string | null; input: JsonObject | null;
+      preview: ReadonlyArray<JsonObject>; undo: { op: string; input: JsonObject; from_result: ReadonlyArray<string> } | null;
+      page: string | null; params: JsonObject | null;
+    }
+    interface AdSpendDiagnosis {
+      ready: number; total: number;
+      readiness: ReadonlyArray<{ key: string; ok: boolean; detail: JsonObject | null; fixes: ReadonlyArray<AdSpendFix> }>;
+      sources: ReadonlyArray<JsonObject>; coverage: JsonObject; issues: Record<string, number>;
+      detected: ReadonlyArray<JsonObject>; fixes: ReadonlyArray<AdSpendFix>; currency: string; analytics_error: string | null;
+    }
     interface AdSpendUtils {
       /** Writes rows to a source (id or name), ≤ 10 000 per call: same (date, campaign, ad group, ad) rows are replaced;
        *  replaceDates also removes the source's other rows of those dates. Needs adSpend: "write". */
       upsert(source: string, rows: ReadonlyArray<AdSpendRow>, opts?: { replaceDates?: boolean }): Promise<{ written: number; rejected: ReadonlyArray<{ index: number; reason: string }> }>;
       /** Spend aggregates in the reporting currency. Needs adSpend: "read". */
       query(q: { from: string; to: string; groupBy?: ReadonlyArray<"platform" | "source" | "campaign" | "ad_group" | "ad" | "date">; sources?: ReadonlyArray<string> }): Promise<ReadonlyArray<JsonObject>>;
+      /** ROAS and cost per conversion: spend joined with Ket's attribution per model (ad_spend.report; query and goal keys go
+       *  snake_case, top-level result keys camelCase). Goals default to the ad spend settings' goals. Needs adSpend: "read" and insights read. */
+      report(q: AdSpendReportQuery): Promise<AdSpendReport>;
+      /** Why ROAS is empty or wrong, in one call (ad_spend.diagnose): the readiness checklist (ready of 6), source
+       *  health, coverage per platform, the UTM audit's issue counts, platforms with paid traffic and no source, and
+       *  typed fixes (a safe fix is an Op call with its undo). Needs adSpend: "read" and insights read. */
+      diagnose(q?: { dateRange?: JsonObject }): Promise<AdSpendDiagnosis>;
+      /** The UTM audit (ad_spend.audit): typed issues with samples and fixes, the spend campaigns and utm_campaign
+       *  values of the map picker, coverage per platform. Needs adSpend: "read" and insights read. */
+      audit(q?: { dateRange?: JsonObject }): Promise<JsonObject>;
       /** The script source's script_state: cursors and rotated refresh tokens; ≤ 16 KiB. Needs adSpend: "write". */
       state(source: string): Promise<JsonValue | null>;
       setState(source: string, value: JsonValue): Promise<void>;
@@ -2244,6 +2311,7 @@ declare global {
   const behavior: Ket.BehaviorApi;
   const policies: Ket.PoliciesApi;
   const insights: Ket.InsightsApi;
+  const ui: Ket.UiApi;
 }
 ```
 
