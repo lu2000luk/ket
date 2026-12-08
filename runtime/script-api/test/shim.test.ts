@@ -700,6 +700,8 @@ describe("globals", () => {
         ? { ok: true, data: { written: 1, rejected: [] } }
         : op === "ad_spend.query"
           ? { ok: true, data: { rows: [{ platform: "tiktok_ads", spend: 12.5 }] } }
+          : op === "ad_spend.report"
+            ? { ok: true, data: { rows: [{ key: "campaign:google_ads:1", roas: 4 }] } }
           : op === "ad_spend_sources.get_state"
             ? { ok: true, data: { source_id: "ads_1", state: { cursor: "2026-12-04" } } }
             : { ok: true, data: { source_id: "ads_1", bytes: 23 } },
@@ -717,11 +719,16 @@ describe("globals", () => {
       });
       const st = await g.utils.adSpend.state("tiktok");
       await g.utils.adSpend.setState("tiktok", { cursor: "2026-12-05" });
-      return [w.written, rows[0].platform, st.cursor];
+      const rep = await g.utils.adSpend.report({ dateRange: { from: "-30d" }, groupBy: "platform" });
+      return [w.written, rows[0].platform, st.cursor, rep.rows[0].roas];
     };
     const out = (await entry(env).e.invoke(call("crash.report"))) as G;
-    expect(out.result).toEqual([1, "tiktok_ads", "2026-12-04"]);
+    expect(out.result).toEqual([1, "tiktok_ads", "2026-12-04", 4]);
     const ops = seen.flatMap((s) => s.ops ?? [{ op: s.op, args: s.args }]);
+    expect(ops.find((o) => o.op === "ad_spend.report")?.args).toEqual({
+      date_range: { from: "-30d" },
+      group_by: "platform",
+    });
     expect(ops).toContainEqual({
       op: "ad_spend.upsert",
       args: {

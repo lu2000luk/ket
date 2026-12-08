@@ -359,6 +359,8 @@ As built (Milestone G, #422): `Ket.Integrations.AdSpend.Versions` holds the tabl
 
 `ad_spend.report` (permission `ad_spend:read` + `insights:read`): input = date range, compare period (previous or custom), attribution model (`first_touch`, `last_touch`, `last_non_direct` of 05 §13.2, and `linear`, `time_decay`, `position_based` of §10.5), lookback (1–180 days, default 30), **goals** (1–10, §10.4; default the env's saved goals), `group_by` (`channel` | `channel_source` | `platform` | `source` | `campaign` | `ad_group` | `ad` | `utm_medium` | `utm_content` | `utm_term`), `split_by` for the series (`none` | `platform` | `campaign`: the top 10 by spend and "Other"), `filter_test_accounts` (default the env's test-account setting, 02 and 15; on, conversions and touchpoints of test accounts are left out), `include_unpaid` (default `true`), filters. Output rows:
 
+As built (Milestone G, #423): `Ket.AdSpend.Report` with the statements in `Ket.Query.AdSpend` (one `Ket.Query` set on ClickHouse, DuckDB and Doris, SQL goldens per model and backend). The SQL returns three small tables: spend grouped by campaign, ad group, ad and day (`FINAL` on CH, the soft-delete subquery on Doris); the range's session touches grouped by their UTM values and click id; and each goal's conversions with the touch the model credits. The `FULL OUTER JOIN` happens in Elixir, because the mapping of §10.2 is evaluated there. Each table has a cap of 50 000 rows, and the touches a cap of 10 000; `truncated` is set when a cap is hit. Models are `first_touch`, `last_touch` and `last_non_direct`; the §10.5 models come with #540. `interval` is `day` or `week`. Without goals in the input or the settings, the report is refused with `no_goals`. `coverage` (mapped spend / spend) and `coverage_target` come with every report. `kpis` and `currency` (the env's reporting currency) also come with it, so the page draws the KPI strip from one call.
+
 | Column | Meaning |
 |---|---|
 | `spend` | Σ `spend_reporting_micros` of the mapped spend rows |
@@ -385,12 +387,22 @@ Spend rows map in this order (first match wins), evaluated at query time so chan
 
 `ad_campaign_maps.suggest` proposes maps for unmapped spend from the top unmatched `utm_campaign` values by string similarity; `ad_campaign_maps.preview` shows what a map would match before saving. The setup guide (docs) gives the tracking templates per platform so ids match without manual maps.
 
+As built (Milestone G, #423): `Ket.AdSpend.Mapping` gives every spend row and touch an **identity**: `{map, acm_id}`, `{campaign, platform, id or name:<name>}` or `{other, platform}`. The rules run in the order above, and a spend row joins the touches that share its identity. When no touch has a campaign's identity, its spend falls back to the platform's "(other)" row if a touch fell back to that platform; otherwise the spend is Unattributed. Selectors take `*` globs and ignore case, and maps match oldest first. Ingest now captures `utm_id` as `properties.$utm_id`, next to the click ids (`Ket.Ingest.Enrich`). `fbclid` follows the paid-medium rule of `Ket.Query.Channels`; `twclid` maps to `x_ads`. `suggest` ranks the range's unmatched `utm_campaign` values by name similarity per unmapped campaign. `preview` lists the spend campaigns and touches a draft map would match. Both return the reporting `currency`.
+
 ### 10.3 Where ROAS appears
 
 - `/attribution/spend` (§27): the readiness checklist (§10.6), the KPI strip (the env's `kpis`, §10.7, editable in place: pick and order up to 6, each with its compare delta), the table of §10.1 with group-by tabs, goal columns, the Ket/Platform badges and column presets (Default, Goals, Platform-reported, Custom), series charts with the split, the Unattributed row with "Map…" actions.
 - `campaigns.report` (05 §13.3) gains the spend, cost per conversion and ROAS columns when the env has spend.
 - Insight source `ad_spend` (raw spend by day and dimension) and a "ROAS" tile kind on dashboards; `insights.frame` serves both to Grafana.
 - Scripts: `utils.adSpend.report(input)`, `utils.adSpend.diagnose()` (`adSpend: "read"`, `insights: "read"`).
+
+As built (Milestone G, #423):
+
+- `campaigns.report` rows gain `spend`, `cost_per_conversion` and `roas` when the env has spend. A campaign's spend sits on its first row (by normalized name), so it is not counted once per channel.
+- The insight source is the saved-insight kind `ad_spend`: `{group_by, sources, range, viz}` over `ad_spend.query`, run by `insights.run`, and dashboard tiles call `ad_spend.query` over the window's days.
+- The ROAS tile is the view widget `ad_spend.roas` in the new `marketing` area. It shows spend by channel, platform, source or campaign with ROAS, through `ad_spend.report`.
+- **`insights.frame` skipped:** #239 (Grafana frames) is Milestone H, so the frames of both arrive with it.
+- `utils.adSpend.report` is a bridge Op. `diagnose` comes with #544.
 
 ### 10.4 Goals (R-41b)
 
@@ -401,6 +413,14 @@ A report takes 1–10 goals; each becomes a column pair (conversions, cost per c
 - `kind: "table"`: rows of an analytics table or view (`sql_exposed`; imported, ELT or the owner's own) with a column map: `timestamp` (required), `user_id` or `distinct_id` (optional), `utm_source`, `utm_medium`, `utm_campaign`, `utm_content`, `utm_term` (optional), `value` and `currency` (optional), and a SQL `where`. Rows with a mapped person are attributed like events through that person's touchpoints; rows without one use their own UTM columns as their only touchpoint (full credit under every model), so CRM deals or offline orders with UTM columns still join.
 
 At most one goal has `revenue: true` (ROAS; its value comes from `value`, an event property, or the `revenue` table's net revenue of the converting user in the conversion's window, as before) and at most one has `customer: true` (cost per customer; conversions counted `unique`). Goal values in another currency convert with the env's FX table at the conversion's day. The env keeps its default goals in the ad spend settings (§10.7); a report may also pass draft goals that are not saved.
+
+As built (Milestone G, #423): `Ket.AdSpend.Goals`.
+
+- An event goal's condition is a list of insight `filters`, not a KEX `where`: insight filters compile on every backend, and KEX has no SQL compiler. Its value is `value_property` (default `revenue` on the revenue goal) in `currency`, or in the currency named by `currency_property`.
+- A table goal's `where` is structured `[{column, op, value}]` (ops `eq`, `neq`, `gt`, `gte`, `lt`, `lte`, `in`, `nin`), not free SQL, so a goal cannot reach outside its env. Its table must be SQL-exposed.
+- A `saved` goal is one of the settings' default goals, by `key`; the actions of R-42 join when they land.
+- Draft goals are the report's own `goals` input.
+- The `revenue` table as a value source is not used: the revenue goal's own value column or property carries the value.
 
 ### 10.5 Attribution models and the explorer (R-41b)
 
@@ -440,6 +460,8 @@ Env setting `ad_spend` (Ops `ad_spend_settings.get` with `ad_spend:read`, `.upda
 - `kpis`: the KPI strip, 1–6 metrics in order from spend, revenue, ROAS, cost per customer, each goal's conversions and cost per conversion, the reported metrics of §9.8, impressions and clicks (default: spend, the first goal's conversions and cost per conversion, revenue, ROAS).
 - `match_coverage_target` (default 80 %), `filter_test_accounts` (default: the env's test-account setting).
 
+As built (Milestone G, #423): `Ket.AdSpend.Settings` keeps one `ad_spend_settings` row per environment. Goals are normalized with keys; KPIs take `conversions:<goal key>` and `cost_per_conversion:<goal key>`; `reset_aliases` restores the defaults. `test_account_filters` (insight filters) is part of the settings, because the env has no test-account setting yet; `filter_test_accounts` applies them to conversions and touches. The settings page edits aliases per platform (with a reset), goals (JSON), KPIs, the coverage target and the test-account filters. The KPI strip follows `kpis` and is not edited in place on the report.
+
 ## 11. Ops (ad spend)
 
 | Op | Permission | What |
@@ -465,6 +487,8 @@ Env setting `ad_spend` (Ops `ad_spend_settings.get` with `ad_spend:read`, `.upda
 Webhook events: `ad_spend.sync_failed`, `ad_spend.source_degraded`, `ad_spend.api_version_sunsetting`, `ad_spend.token_refresh_failed`. Alert metric catalog (12 §4.2) gains `ad_spend.freshness_hours` per source.
 
 As built (Milestone G, #422): built are `ad_spend_sources.list`, `.get`, `.create`, `.update`, `.delete` (`purge` also deletes its rows), `.sync`, `.backfill` (`resume`), `.repin`, `.runs`, `.get_state`, `.set_state`, plus `ad_spend_sources.versions` and `ad_spend_sources.presets`; `ad_spend.upload`, `.upsert`, `.query` (group by `platform`, `source`, `campaign`, `ad_group`, `ad`, `date`; ≤ 1 100 days), `.delete_range` and `.recompute_fx`; and `integrations.oauth_start` / `.oauth_finish` (org scope, `integrations:write`). `get_state` needs `ad_spend:write` (it can hold tokens) and is audited as a read. Webhook events: `ad_spend.sync_failed` (once per source and day), `ad_spend.source_degraded`, `ad_spend.api_version_sunsetting` and the org event `ad_spend.token_refresh_failed`; alert metric `ad_spend.freshness_hours` (per source and platform) and the event `ad_spend.sync_failed`. Left for #423: `ad_spend.report`, the campaign maps, `ad_spend_settings`, `ad_spend.audit`, `ad_spend.diagnose`, `attribution.*`; for #542: `test_mapping`; for #543: `templates`.
+
+As built (Milestone G, #423): built are `ad_spend.report`, `ad_campaign_maps.list` (paged), `.fields`, `.create`, `.update`, `.delete`, `.suggest` and `.preview`, and `ad_spend_settings.get` and `.update` (audited). `ad_campaign_maps` (`acm_`) and `ad_spend_settings` are Postgres tables in the env backup class. `ad_spend.audit`, `ad_spend.diagnose` and the readiness checklist are #544; `attribution.compare` and `.paths` are #540/#541.
 
 # Part C — Legal documents (H, feature 17)
 
@@ -816,6 +840,15 @@ Objects (`Ket.Storage`): list uploads and unmatched files (7 days), spend upload
 
   As built (Milestone G, #421): routes `/messaging/broadcasts` (list), `/messaging/broadcasts/$broadcastId` (composer; tabs Compose and Runs), `/messaging/broadcasts/$broadcastId/runs` and `/messaging/broadcasts/$broadcastId/runs/$runId`; Audience lists is a second tab of the Broadcasts page (one nav item). The list reads `broadcasts.list` with the new `stats: true` input (the latest run's delivered, clicks, click_rate and, with a goal, goals and goal_rate, from one batched analytics query, `Stats.summaries/3`). "Probability to be best over time" is `prob_series` on `broadcasts.stats` (each variant's posterior per series bucket on cumulative counts, open or click rate metrics only). `broadcasts.runs` takes `run` to read one run (the run page). The composer edits the draft's `broadcast` block locally, saves with `expected_rev`, estimates every edit after 400 ms and keeps run time and recurrence on `broadcasts.schedule` (its dry run feeds the review dialog). The click map matches link shares to the rendered preview's links by URL in order. Recipients show user ids (no `pii:read` needed); the unmatched-rows download needs `pii:read`.
 - **Ad spend** (`/attribution/spend`, `/attribution/spend/sources`, `/attribution/spend/mapping`, `/attribution/spend/settings`): the ROAS report of §10.3 with the readiness checklist, the editable KPI strip, goal columns with Ket and Platform badges, column presets, group-by tabs (channel, channel and source, platform, source, campaign, ad group, ad, UTM medium, content, term) and the series split; sources: connect an install ("Connect with Facebook" for Meta, the version chip with its sunset warning and Repin), upload, sheet URL, object store, analytics table (each with the column-map editor, constants and the live test-mapping preview), script or "From template" (the §9.7 pack with its secrets form), with freshness and runs; mapping: unmapped spend, suggestions and preview, and the Audit tab with issue chips and the two-list map picker; settings: source aliases per platform (default values marked), goals (event, saved or table, with the revenue and customer flags), KPIs, coverage target. Fixes show a diff, apply in one click and offer Undo; "Review N safe changes" lists the batch.
+
+  As built (Milestone G, #423): four pages with the Report, Sources, Mapping and Settings tabs, and an "Ad spend" tab on the attribution pages for `ad_spend:read`.
+
+  - Report: range, model, `group_by`, split, compare and test-account choices kept in the URL; a low-coverage warning that links to Mapping; the KPI strip from `kpis` with deltas; spend and revenue (or spend per split) over time; a `DataGrid` with goal pairs, revenue, ROAS, cost per customer and the reported columns badged "Platform"; the Unattributed and Unpaid rows.
+  - Sources: the #422 sources with a sync action.
+  - Mapping: the maps (create, pause, delete, preview in a sheet) and the suggestions with "Create map".
+  - Settings: §10.7.
+
+  The readiness checklist, the Audit tab and the fixes are #544; connecting and uploading stay on the integrations and API surfaces of #422; column presets and in-place KPI editing were not built (the settings page edits the KPIs). Screenshots in `apps/web/e2e/shots.marketing.ts` (`ad-spend*`).
 - **Attribution explorer** (`/attribution/explorer`): goal picker, models side by side in one table with influenced columns, the model comparison chart, conversion paths with the length filter, and the options of §10.5.
 - **Legal** (`/compliance/legal`, project scope): tabs Documents, Templates, Signatures, Sub-processors, RoPA, Policies, Request pages, Settings.
   - Documents: `DataGrid` (type, party, status, version, effective, expires), a document page with the rendered version, version history with diff, facts-changed notice, Send for signature.
@@ -924,6 +957,8 @@ interface Capabilities { adSpend?: "read" | "write"; annotations?: "read" | "wri
 ```
 
 As built (Milestone G, #422): `AdSpendRow` and `AdSpendUtils` (`upsert`, `query`, `state`, `setState`) and the capability `adSpend` are in `packages/script-types/index.d.ts` and the 03 §7 block; `report` and `diagnose` land with #423.
+
+As built (Milestone G, #423): `AdSpendGoal`, `AdSpendReportQuery`, `AdSpendReport` and `utils.adSpend.report()` (camelCase in, snake_case to the Op) are in `index.d.ts`; `diagnose` lands with #544.
 
 ## 31. Risks and open questions (defaults chosen)
 

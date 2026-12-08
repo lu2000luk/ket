@@ -1,0 +1,207 @@
+defmodule Ket.AdSpend.Roas do
+  @moduledoc """
+  The ROAS side of ad spend (22 §10, #423): the env setting `ad_spend` (`Ket.AdSpend.Settings`), manual campaign
+  maps (`Ket.AdSpend.CampaignMap`) with suggestions and previews, `ad_spend.report` (`Ket.AdSpend.Report`) and
+  the spend columns of `campaigns.report`.
+  """
+  import Ecto.Query, only: [from: 2]
+
+  alias Ket.AdSpend.{CampaignMap, Mapping, Report, Settings}
+  alias Ket.{Error, Repo}
+  alias Ket.Repo.Page
+
+  @max_maps 500
+
+  # --- settings -------------------------------------------------------------------------------------------------
+
+  @doc "The env's ad spend settings (defaults when none are saved)."
+  @spec settings(String.t()) :: Settings.t()
+  def settings(env_id), do: Repo.get_by(Settings, env_id: env_id) || %Settings{env_id: env_id}
+
+  @doc "Updates the settings (the fields given; `source_aliases: nil` restores the defaults). `{:ok, {old, new}}`."
+  @spec update_settings(String.t(), map()) ::
+          {:ok, {Settings.t(), Settings.t()}} | {:error, Error.t()}
+  def update_settings(env_id, attrs) do
+    old = settings(env_id)
+
+    old
+    |> Settings.changeset(attrs)
+    |> Repo.insert_or_update()
+    |> case do
+      {:ok, new} -> {:ok, {old, new}}
+      {:error, cs} -> {:error, Error.from_changeset(cs)}
+    end
+  end
+
+  # --- campaign maps --------------------------------------------------------------------------------------------
+
+  @doc "A page of the env's maps, oldest first (the order they match in)."
+  def page_maps(target, opts) do
+    q = from(m in CampaignMap, where: m.env_id == ^target.env_id)
+    Page.query(q, [asc: :inserted_at, asc: :id], opts[:limit], opts[:after])
+  end
+
+  @doc "One map by `acm_` id."
+  def get_map(target, id) do
+    case Repo.get_by(CampaignMap, id: id, env_id: target.env_id) do
+      nil -> {:error, Error.new(:not_found, "no campaign map #{inspect(id)}")}
+      m -> {:ok, m}
+    end
+  end
+
+  @doc "Creates a map (`Ket.AdSpend.CampaignMap.fields/0`)."
+  def create_map(target, attrs, created_by) do
+    count = Repo.aggregate(from(m in CampaignMap, where: m.env_id == ^target.env_id), :count)
+
+    if count >= @max_maps do
+      {:error, Error.new(:conflict, "at most #{@max_maps} campaign maps per environment")}
+    else
+      %CampaignMap{
+        org_id: target.org_id,
+        project_id: target.project_id,
+        env_id: target.env_id,
+        created_by: created_by
+      }
+      |> CampaignMap.changeset(attrs)
+      |> Repo.insert()
+      |> changeset_error()
+    end
+  end
+
+  @doc "Updates a map: `{:ok, {old, new}}`."
+  def update_map(target, id, attrs) do
+    with {:ok, old} <- get_map(target, id),
+         {:ok, new} <- old |> CampaignMap.changeset(attrs) |> Repo.update() |> changeset_error(),
+         do: {:ok, {old, new}}
+  end
+
+  @doc "Deletes a map."
+  def delete_map(target, id) do
+    with {:ok, m} <- get_map(target, id), do: m |> Repo.delete() |> changeset_error()
+  end
+
+  defp changeset_error({:error, %Ecto.Changeset{} = cs}), do: {:error, Error.from_changeset(cs)}
+  defp changeset_error(other), do: other
+
+  # --- report ---------------------------------------------------------------------------------------------------
+
+  @doc """
+  The env's inputs of a report: settings, enabled maps (with `source_uuid`), reporting currency and FX rates.
+  `extra_maps` (unsaved maps, for previews) come first.
+  """
+  def env(env_id, extra_maps \\ []) do
+    fx = Ket.Revenue.settings(env_id)
+
+    maps =
+      from(m in CampaignMap,
+        where: m.env_id == ^env_id and m.enabled,
+        order_by: [asc: m.inserted_at, asc: m.id]
+      )
+      |> Repo.all()
+
+    %{
+      settings: settings(env_id),
+      maps: Enum.map(extra_maps ++ maps, &with_uuid/1),
+      reporting_currency: fx.reporting_currency || "USD",
+      fx_rates: fx.fx_rates || %{}
+    }
+  end
+
+  defp with_uuid(%{source_id: nil} = m), do: Map.put(m, :source_uuid, nil)
+
+  defp with_uuid(%{source_id: id} = m) do
+    case Ket.ID.decode(id, "ads") do
+      {:ok, bin} -> Map.put(m, :source_uuid, Ecto.UUID.cast!(bin))
+      :error -> Map.put(m, :source_uuid, nil)
+    end
+  end
+
+  @doc "`ad_spend.report` for the target env (`Ket.AdSpend.Report.run/3`)."
+  def report(target, input, opts), do: Report.run(env(target.env_id), input, opts)
+
+  @doc """
+  Map suggestions for the range's unattributed spend (`Ket.AdSpend.Mapping.suggest/4`): at most `limit` (default 20).
+  """
+  def suggest(target, input, opts) do
+    env = env(target.env_id)
+
+    with {:ok, c} <- Report.context(env, input, opts) do
+      {:ok, Mapping.suggest(c.index, c.touches, c.linked_rows, input[:limit] || 20),
+       env.reporting_currency}
+    end
+  end
+
+  @doc """
+  What a map (saved or not) matches in the range: its spend campaigns (by spend) and its touches (by sessions), the
+  top 50 of each, with totals.
+  """
+  def preview(target, map, input, opts) do
+    map = Map.merge(%{id: "acm_preview", name: map[:name]}, map)
+    [compiled] = Mapping.compile_maps([with_uuid(map)])
+
+    env = env(target.env_id)
+
+    with {:ok, c} <- Report.context(env, input, opts) do
+      campaigns =
+        c.index.rows
+        |> Enum.filter(&Mapping.spend_match?(compiled, &1))
+        |> Enum.group_by(&{&1.platform, Mapping.campaign_key(&1)})
+        |> Enum.map(fn {{p, _}, rows} ->
+          r = hd(rows)
+
+          %{
+            platform: p,
+            campaign_id: blank(r.campaign_id),
+            campaign_name: r.campaign_name,
+            spend: Enum.sum_by(rows, & &1.spend) / 1_000_000
+          }
+        end)
+        |> Enum.sort_by(&{-&1.spend, &1.campaign_name})
+
+      touches =
+        c.touches
+        |> Enum.filter(fn {t, _} -> Mapping.touch_match?(compiled, t) end)
+        |> Enum.map(fn {t, n} ->
+          %{
+            utm_source: t.source,
+            utm_medium: t.medium,
+            utm_campaign: t.campaign,
+            utm_id: blank(t.utm_id),
+            sessions: n
+          }
+        end)
+        |> Enum.sort_by(&{-&1.sessions, &1.utm_campaign})
+
+      {:ok,
+       %{
+         currency: env.reporting_currency,
+         spend: Enum.sum_by(campaigns, & &1.spend),
+         sessions: Enum.sum_by(touches, & &1.sessions),
+         campaigns: Enum.take(campaigns, 50),
+         touches: Enum.take(touches, 50)
+       }}
+    end
+  end
+
+  defp blank(""), do: nil
+  defp blank(v), do: v
+
+  @doc """
+  Spend per normalized campaign name in the range (`campaigns.report`): `%{normalized => spend}` (reporting
+  currency, major units), from the spend rows' campaign names and their own `utm_campaign`. Empty when the env has
+  no spend in the range.
+  """
+  def campaign_spend(target, input, opts) do
+    with {:ok, c} <- Report.context(env(target.env_id), input, opts) do
+      {:ok,
+       Enum.reduce(c.index.rows, %{}, fn r, acc ->
+         key =
+           Mapping.normalize(if(r.utm_campaign != "", do: r.utm_campaign, else: r.campaign_name))
+
+         if key == "",
+           do: acc,
+           else: Map.update(acc, key, r.spend / 1_000_000, &(&1 + r.spend / 1_000_000))
+       end)}
+    end
+  end
+end

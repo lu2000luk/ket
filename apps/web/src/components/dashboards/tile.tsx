@@ -199,7 +199,8 @@ export function DashboardTile({
           tile.type !== "text" &&
           tile.type !== "action" &&
           tile.type !== "widget" &&
-          insight.query.kind !== "otel_metric"
+          insight.query.kind !== "otel_metric" &&
+          insight.query.kind !== "ad_spend"
             ? tileExport(tile, insight, ctx, title)
             : null
         }
@@ -249,6 +250,8 @@ export function DashboardTile({
           }
         />
       );
+    if (insight.query.kind === "ad_spend")
+      return <SpendTileBody insight={insight} ctx={ctx} tick={tick} height={bodyPx} />;
     if (insight.query.kind === "otel_metric")
       return (
         <MetricTileBody
@@ -625,6 +628,45 @@ function MetricTileBody({
       fetching={run.isFetching}
       asTable={asTable}
     />
+  );
+}
+
+/** An `ad_spend` insight (22 §10.3): raw spend rows by its dimensions, as a table. */
+function SpendTileBody({
+  insight,
+  ctx,
+  tick,
+  height,
+}: {
+  insight: SavedInsight;
+  ctx: TileContext;
+  tick: number;
+  height: number;
+}) {
+  const run = useOpQuery<{ rows: Record<string, string | number | null>[] }>(
+    "insights.run",
+    { env_id: ctx.envId, id: insight.id, variables: ctx.sqlVariables },
+    { staleTime: 0, refetchOnWindowFocus: false },
+  );
+  useTick(tick, run.refetch);
+  if (run.isError)
+    return <QueryError error={run.error} retry={() => void run.refetch()} className="m-4" />;
+  if (!run.data) return <ChartSkeleton height={Math.max(height - 8, 40)} />;
+  const measures = ["spend", "clicks", "impressions"];
+  // the group columns as the Op names them (campaign_id and campaign_name for campaign, …)
+  const dims = Object.keys(run.data.rows[0] ?? {}).filter(
+    (k) => !measures.includes(k) && !k.endsWith("_micros") && !k.startsWith("platform_conv"),
+  );
+  const columns = [...dims, ...measures];
+  return (
+    <div className="min-h-0 flex-1 overflow-auto p-3">
+      <DataTable
+        caption={insight.name}
+        columns={columns}
+        rows={run.data.rows.map((r) => columns.map((c) => r[c] ?? null))}
+        numeric={(i) => i >= dims.length}
+      />
+    </div>
   );
 }
 

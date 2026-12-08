@@ -1126,6 +1126,9 @@ const attributionOps = {
         converting_sessions: 90,
         conversion_rate: 0.032,
         revenue: 4224,
+        spend: 1840,
+        cost_per_conversion: 19.17,
+        roas: 2.3,
       },
       {
         campaign: "linkedin-retargeting-q4-enterprise-decision-makers",
@@ -1201,6 +1204,225 @@ const attributionOps = {
   "events.list_properties": { properties: [], next: null },
 };
 
+// --- ad spend (22 §10, #423) -----------------------------------------------------------------------------------------
+
+const GOALS = [
+  { key: "purchase", name: "Purchase", kind: "event", revenue: true, customer: false },
+  { key: "signup", name: "Sign-up", kind: "event", revenue: false, customer: true },
+];
+const metrics = (spend: number, buys: number, signups: number, value: number, rep = 1.15) => ({
+  spend,
+  impressions: Math.round(spend * 310),
+  clicks: Math.round(spend * 2.4),
+  goals: {
+    purchase: { conversions: buys, value, cost_per_conversion: buys ? spend / buys : null },
+    signup: {
+      conversions: signups,
+      value: 0,
+      cost_per_conversion: signups ? spend / signups : null,
+    },
+  },
+  revenue: value,
+  roas: spend ? value / spend : null,
+  cost_per_customer: signups ? spend / signups : null,
+  reported_conversions: Math.round(buys * rep),
+  reported_value: value * rep,
+  reported_roas: spend ? (value * rep) / spend : null,
+  reported_cost_per_conversion: buys ? spend / (buys * rep) : null,
+});
+const SPEND_ROWS = [
+  ["google_ads", "brand-search-eu", 4820, 96, 410, 12480],
+  ["meta_ads", "spring-prospecting", 3910, 41, 288, 5330],
+  [
+    "linkedin_ads",
+    "linkedin-retargeting-q4-enterprise-decision-makers-and-it-buyers",
+    2650,
+    9,
+    61,
+    6120,
+  ],
+  ["tiktok_ads", "creator-launch", 1180, 6, 92, 540],
+] as const;
+const spendReport = {
+  model: "last_non_direct",
+  group_by: "campaign",
+  split_by: "none",
+  timezone: "Europe/Rome",
+  currency: "EUR",
+  goals: GOALS,
+  kpis: ["spend", "revenue", "roas", "conversions:purchase", "cost_per_customer"],
+  rows: SPEND_ROWS.map(([platform, campaign, sp, b, su, v], i) => ({
+    key: `${platform}:${campaign}`,
+    label: campaign,
+    platform,
+    campaign,
+    campaign_id: `cmp_${i + 1}`,
+    ...metrics(sp, b, su, v),
+    previous: metrics(sp * 0.88, b - 3, su - 20, v * 0.9),
+    change: { spend: 0.136 },
+  })),
+  unattributed: metrics(740, 0, 0, 0),
+  unpaid: {
+    ...metrics(0, 58, 912, 4210),
+    spend: null,
+    roas: null,
+    cost_per_customer: null,
+    goals: {
+      purchase: { conversions: 58, value: 4210, cost_per_conversion: null },
+      signup: { conversions: 912, value: 0, cost_per_conversion: null },
+    },
+  },
+  totals: { ...metrics(13300, 152, 851, 24470), previous: metrics(11700, 140, 770, 22020) },
+  series: Array.from({ length: 30 }, (_, i) => {
+    const d = new Date(Date.now() - (29 - i) * 86_400_000).toISOString().slice(0, 10);
+    const sp = 380 + 90 * Math.sin(i / 3) + i * 4;
+    const v = sp * (1.6 + 0.5 * Math.cos(i / 4));
+    const b = Math.round(sp / 90);
+    const su = Math.round(sp / 16);
+    const goals = {
+      purchase: { conversions: b, value: v, cost_per_conversion: sp / b },
+      signup: { conversions: su, value: 0, cost_per_conversion: sp / su },
+    };
+    return { date: d, split: null, spend: sp, goals, revenue: v, roas: v / sp };
+  }),
+  coverage: 0.84,
+  coverage_target: 0.9,
+  truncated: false,
+};
+const spendSource = <T extends Record<string, unknown>>(o: T) => ({
+  status: "ok",
+  enabled: true,
+  currency: "EUR",
+  last_success_at: ago(42),
+  last_error: null,
+  last_run: { status: "ok", stats: { written: 412 } },
+  ...o,
+});
+const MAPS = [
+  {
+    id: "acm_brand",
+    name: "Brand search EU",
+    platform: "google_ads",
+    campaign_id: "cmp_1",
+    utm_source: "google",
+    utm_campaign: "brand_eu",
+    enabled: true,
+    inserted_at: ago(9000),
+  },
+  {
+    id: "acm_linkedin",
+    name: "LinkedIn retargeting for enterprise decision makers and IT buyers",
+    platform: "linkedin_ads",
+    campaign_pattern: "linkedin-retargeting-*",
+    utm_source: "linkedin",
+    utm_medium: "paid_social",
+    enabled: false,
+    inserted_at: ago(20000),
+  },
+];
+const adSpendOps = {
+  "ad_spend.report": spendReport,
+  "ad_spend_sources.list": {
+    sources: [
+      spendSource({
+        id: "ads_google",
+        name: "Google Ads (EU account)",
+        kind: "integration",
+        platform: "google_ads",
+      }),
+      spendSource({
+        id: "ads_meta",
+        name: "Meta Ads",
+        kind: "integration",
+        platform: "meta_ads",
+        status: "error",
+        last_error: "token expired",
+        last_success_at: ago(4000),
+      }),
+      spendSource({
+        id: "ads_csv",
+        name: "TikTok and Reddit monthly export uploaded by finance",
+        kind: "upload",
+        platform: null,
+        last_run: null,
+      }),
+      spendSource({
+        id: "ads_sheet",
+        name: "LinkedIn spend sheet",
+        kind: "sheet",
+        platform: "linkedin_ads",
+        currency: "USD",
+      }),
+    ],
+    next: null,
+  },
+  "ad_campaign_maps.list": { maps: MAPS, next: null },
+  "ad_campaign_maps.suggest": {
+    currency: "EUR",
+    suggestions: [
+      {
+        platform: "meta_ads",
+        campaign_id: "cmp_2",
+        campaign_name: "Spring Prospecting",
+        spend: 3910,
+        utm_campaign: "spring_prospecting",
+        sessions: 4210,
+        score: 0.92,
+      },
+      {
+        platform: "tiktok_ads",
+        campaign_id: "cmp_4",
+        campaign_name: "Creator launch (wave 2)",
+        spend: 1180,
+        utm_campaign: "creator-launch-w2",
+        sessions: 610,
+        score: 0.71,
+      },
+    ],
+  },
+  "ad_campaign_maps.preview": {
+    currency: "EUR",
+    spend: 4820,
+    sessions: 3112,
+    campaigns: [
+      {
+        platform: "google_ads",
+        campaign_id: "cmp_1",
+        campaign_name: "Brand search EU",
+        spend: 4820,
+      },
+    ],
+    touches: [
+      {
+        utm_source: "google",
+        utm_medium: "cpc",
+        utm_campaign: "brand_eu",
+        utm_id: null,
+        sessions: 3112,
+      },
+    ],
+  },
+  "ad_spend_settings.get": {
+    source_aliases: {
+      google_ads: ["google", "adwords"],
+      meta_ads: ["facebook", "fb", "instagram", "ig", "meta"],
+    },
+    default_aliases: {
+      google_ads: ["google", "adwords"],
+      meta_ads: ["facebook", "fb", "instagram", "ig", "meta"],
+    },
+    aliases_customized: false,
+    goals: [
+      { kind: "event", name: "Purchase", event: "purchase_completed", revenue: true },
+      { kind: "event", name: "Sign-up", event: "signup_completed", customer: true },
+    ],
+    kpis: ["spend", "revenue", "roas", "conversions:purchase", "cost_per_customer"],
+    match_coverage_target: 90,
+    filter_test_accounts: true,
+    test_account_filters: [{ scope: "user", prop: "email", op: "contains", value: "@acme.com" }],
+  },
+};
+
 const s = (
   name: string,
   route: string,
@@ -1258,4 +1480,9 @@ export const MARKETING_SHOTS: Shot[] = [
   s("attribution", "/attribution?goal=subscription_started", attributionOps),
   s("campaigns", "/attribution/campaigns?goal=subscription_started", attributionOps),
   s("landing-pages", "/attribution/landing-pages", attributionOps),
+  s("ad-spend", "/attribution/spend?compare=previous", adSpendOps),
+  s("ad-spend-sources", "/attribution/spend/sources", adSpendOps),
+  s("ad-spend-mapping", "/attribution/spend/mapping", adSpendOps),
+  s("ad-spend-map-new", "/attribution/spend/mapping", adSpendOps, { click: "New map" }),
+  s("ad-spend-settings", "/attribution/spend/settings", adSpendOps),
 ];

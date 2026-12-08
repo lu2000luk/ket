@@ -1499,12 +1499,37 @@ declare global {
       platformConversions?: number; platformConversionValue?: number;  // value in `currency` major units (22 §9.8)
       utmSource?: string; utmMedium?: string; utmCampaign?: string; utmContent?: string; utmTerm?: string;
     }
+    interface AdSpendGoal {
+      key?: string; name?: string; kind?: "event" | "saved" | "table"; revenue?: boolean; customer?: boolean;
+      event?: string; filters?: ReadonlyArray<JsonObject>; count?: "total" | "unique";
+      valueProperty?: string; currencyProperty?: string; currency?: string;
+      table?: string; columns?: Readonly<Record<string, string>>;
+      where?: ReadonlyArray<{ column: string; op: "eq" | "neq" | "gt" | "gte" | "lt" | "lte" | "in" | "nin"; value: JsonValue }>;
+    }
+    interface AdSpendReportQuery {
+      dateRange: { from: string; to?: string };
+      compare?: "none" | "previous" | "custom"; compareRange?: { from: string; to?: string };
+      model?: "first_touch" | "last_touch" | "last_non_direct"; lookbackDays?: number;
+      goals?: ReadonlyArray<AdSpendGoal>;
+      groupBy?: "channel" | "channel_source" | "platform" | "source" | "campaign" | "ad_group" | "ad" | "utm_medium" | "utm_content" | "utm_term";
+      splitBy?: "none" | "platform" | "campaign"; interval?: "day" | "week";
+      filterTestAccounts?: boolean; includeUnpaid?: boolean; filters?: ReadonlyArray<JsonObject>; limit?: number;
+    }
+    interface AdSpendReport {
+      model: string; groupBy: string; currency: string; goals: ReadonlyArray<JsonObject>; kpis: ReadonlyArray<string>;
+      rows: ReadonlyArray<JsonObject>; unattributed: JsonObject | null; unpaid: JsonObject | null; totals: JsonObject;
+      series: ReadonlyArray<JsonObject>; coverage: number | null; coverageTarget: number; truncated: boolean;
+      splitBy: string; timezone: string;
+    }
     interface AdSpendUtils {
       /** Writes rows to a source (id or name), ≤ 10 000 per call: same (date, campaign, ad group, ad) rows are replaced;
        *  replaceDates also removes the source's other rows of those dates. Needs adSpend: "write". */
       upsert(source: string, rows: ReadonlyArray<AdSpendRow>, opts?: { replaceDates?: boolean }): Promise<{ written: number; rejected: ReadonlyArray<{ index: number; reason: string }> }>;
       /** Spend aggregates in the reporting currency. Needs adSpend: "read". */
       query(q: { from: string; to: string; groupBy?: ReadonlyArray<"platform" | "source" | "campaign" | "ad_group" | "ad" | "date">; sources?: ReadonlyArray<string> }): Promise<ReadonlyArray<JsonObject>>;
+      /** ROAS and cost per conversion: spend joined with Ket's attribution per model (ad_spend.report; keys go
+       *  snake_case). Goals default to the ad spend settings' goals. Needs adSpend: "read" and insights read. */
+      report(q: AdSpendReportQuery): Promise<AdSpendReport>;
       /** The script source's script_state: cursors and rotated refresh tokens; ≤ 16 KiB. Needs adSpend: "write". */
       state(source: string): Promise<JsonValue | null>;
       setState(source: string, value: JsonValue): Promise<void>;

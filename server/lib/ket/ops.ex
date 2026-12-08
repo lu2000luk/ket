@@ -109,9 +109,18 @@ defmodule Ket.Ops do
   alias Ket.Ops.Approvals
 
   @ops [
+    Ket.Ops.AdCampaignMaps.Create,
+    Ket.Ops.AdCampaignMaps.Delete,
+    Ket.Ops.AdCampaignMaps.List,
+    Ket.Ops.AdCampaignMaps.Preview,
+    Ket.Ops.AdCampaignMaps.Suggest,
+    Ket.Ops.AdCampaignMaps.Update,
     Ket.Ops.AdSpend.DeleteRange,
     Ket.Ops.AdSpend.Query,
     Ket.Ops.AdSpend.RecomputeFx,
+    Ket.Ops.AdSpend.Report,
+    Ket.Ops.AdSpendSettings.Get,
+    Ket.Ops.AdSpendSettings.Update,
     Ket.Ops.AdSpend.Upload,
     Ket.Ops.AdSpend.Upsert,
     Ket.Ops.AdSpendSources.Backfill,

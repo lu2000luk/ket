@@ -32,7 +32,8 @@ export interface SavedInsight {
   query:
     | InsightQuery
     | ({ kind: "sql" } & Record<string, unknown>)
-    | ({ kind: "otel_metric" } & Record<string, unknown>);
+    | ({ kind: "otel_metric" } & Record<string, unknown>)
+    | ({ kind: "ad_spend" } & Record<string, unknown>);
   view_name: string | null;
   /** owner item 3n */
   icon?: IconSpec | null;
