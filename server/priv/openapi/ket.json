@@ -5204,6 +5204,99 @@
         "x-struct": "Elixir.Ket.Ops.Referrals.Stats.Output",
         "x-validate": null
       },
+      "AdCampaignMap": {
+        "properties": {
+          "campaign_id": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "campaign_pattern": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "created_by": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "enabled": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "inserted_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "name": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "platform": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "source_id": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "utm_campaign": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "utm_id": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "utm_medium": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "utm_source": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "required": [
+          "id",
+          "enabled"
+        ],
+        "title": "AdCampaignMap",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AdSpend.RoasSchemas.MapView",
+        "x-validate": null
+      },
       "InsightsSummarizeOutput": {
         "properties": {
           "cached": {
@@ -7067,6 +7160,11 @@
             "x-struct": null,
             "x-validate": null
           },
+          "half_life_days": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
           "kind": {
             "type": "string",
             "x-struct": null,
@@ -7095,6 +7193,12 @@
           },
           "totals": {
             "description": "conversions, revenue",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "truncated": {
+            "description": "conversions and touchpoints over the caps of 500 per user, left out",
             "type": "object",
             "x-struct": null,
             "x-validate": null
@@ -14750,6 +14854,122 @@
         "x-struct": "Elixir.Ket.Ops.Events.ListDefinitions.Output",
         "x-validate": null
       },
+      "AttributionCompareOutput": {
+        "properties": {
+          "currency": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "exclude_direct": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "filter_test_accounts": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "goal": {
+            "additionalProperties": true,
+            "description": "key, name, kind",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "group_by": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "half_life_days": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "include_unattributed": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "lookback_days": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "meta": {
+            "additionalProperties": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "models": {
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "repeat_conversions": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "rows": {
+            "description": "key, label, the group_by fields (channel, source, campaign), visitors, influenced_visitors, influenced_conversions, models {model: {conversions, conversion_rate, value, share}}",
+            "items": {
+              "additionalProperties": true,
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "timezone": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "totals": {
+            "additionalProperties": true,
+            "description": "conversions, value, visitors",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "truncated": {
+            "additionalProperties": true,
+            "description": "conversions and touchpoints over the caps of 500 per user, left out",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "unattributed": {
+            "additionalProperties": true,
+            "description": "with include_unattributed: models {model: {conversions, value, share}}",
+            "nullable": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "required": [
+          "models",
+          "rows",
+          "totals",
+          "goal"
+        ],
+        "title": "AttributionCompareOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Attribution.Compare.Output",
+        "x-validate": null
+      },
       "ScriptSchedulesListOutput": {
         "properties": {
           "next": {
@@ -19464,6 +19684,28 @@
         "title": "ConnectorsQueryOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Connectors.Query.Output",
+        "x-validate": null
+      },
+      "AdSpendSourcesTemplatesOutput": {
+        "properties": {
+          "ref": {
+            "description": "the revision compared with",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "templates": {
+            "items": {
+              "$ref": "#/components/schemas/AdSpendTemplate"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AdSpendSourcesTemplatesOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AdSpendSources.Templates.Output",
         "x-validate": null
       },
       "SqlEstimateOutput": {
@@ -26931,6 +27173,32 @@
         "x-struct": "Elixir.Ket.Ops.UiKit.PreviewFiles.Output",
         "x-validate": null
       },
+      "AdCampaignMapsSuggestOutput": {
+        "properties": {
+          "currency": {
+            "description": "the reporting currency of spend",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "suggestions": {
+            "description": "platform, campaign_id, campaign_name, spend (unattributed), utm_campaign, sessions, score (0..1)",
+            "items": {
+              "additionalProperties": true,
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AdCampaignMapsSuggestOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AdCampaignMaps.Suggest.Output",
+        "x-validate": null
+      },
       "GitTreeEntry": {
         "properties": {
           "mode": {
@@ -31110,6 +31378,11 @@
       },
       "CampaignsReportOutput": {
         "properties": {
+          "half_life_days": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
           "kind": {
             "type": "string",
             "x-struct": null,
@@ -31131,7 +31404,7 @@
             "x-validate": null
           },
           "rows": {
-            "description": "campaign (null: no UTM campaign), channel, visitors, sessions, bounce_rate, converting_sessions, conversion_rate, conversions and revenue attributed by model",
+            "description": "campaign (null: no UTM campaign), channel, visitors, sessions, bounce_rate, converting_sessions, conversion_rate, conversions and revenue attributed by model; with ad spend in the range (and ad_spend:read) also spend, cost_per_conversion and roas on the campaign's first row",
             "items": {
               "type": "object",
               "x-struct": null,
@@ -31143,6 +31416,12 @@
           },
           "timezone": {
             "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "truncated": {
+            "description": "conversions and touchpoints over the caps of 500 per user, left out",
+            "type": "object",
             "x-struct": null,
             "x-validate": null
           }
@@ -31983,6 +32262,165 @@
         "title": "EventsTailFrame",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Events.Tail.Output",
+        "x-validate": null
+      },
+      "AdSpendReportOutput": {
+        "properties": {
+          "coverage": {
+            "description": "share of spend mapped to touchpoints",
+            "nullable": true,
+            "type": "number",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "coverage_target": {
+            "type": "number",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "currency": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "goals": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "group_by": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "half_life_days": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "interval": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "kpis": {
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "lookback_days": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "meta": {
+            "additionalProperties": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "model": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "rows": {
+            "description": "key, label, the group_by fields, spend, impressions, clicks, goals {key: {conversions, value, cost_per_conversion}}, revenue, roas, cost_per_customer, reported_conversions, reported_value, reported_roas, reported_cost_per_conversion; with compare also previous and change",
+            "items": {
+              "additionalProperties": true,
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "series": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "split_by": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "timezone": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "totals": {
+            "additionalProperties": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "truncated": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "truncated_counts": {
+            "description": "conversions and touchpoints over the caps of 500 per user, left out",
+            "properties": {
+              "conversions": {
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "touchpoints": {
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "unattributed": {
+            "additionalProperties": true,
+            "nullable": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "unpaid": {
+            "additionalProperties": true,
+            "nullable": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "required": [
+          "rows",
+          "totals",
+          "series",
+          "goals"
+        ],
+        "title": "AdSpendReportOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AdSpend.Report.Output",
         "x-validate": null
       },
       "SharesListOutput": {
@@ -34737,6 +35175,29 @@
         "title": "Maintenance",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Maintenance.Get.Output",
+        "x-validate": null
+      },
+      "AdCampaignMapsListOutput": {
+        "properties": {
+          "maps": {
+            "items": {
+              "$ref": "#/components/schemas/AdCampaignMap"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AdCampaignMapsListOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AdCampaignMaps.List.Output",
         "x-validate": null
       },
       "AiEvalDatasetsHfPreviewOutput": {
@@ -41071,6 +41532,146 @@
         "x-struct": "Elixir.Ket.Ops.Messaging.JourneysNodeTypes.Output",
         "x-validate": null
       },
+      "AdSpendTemplate": {
+        "properties": {
+          "api": {
+            "description": "the platform API and pinned version",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "config": {
+            "description": "optional config vars it reads",
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "content": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "cron": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "hosts": {
+            "description": "the hosts it calls",
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "job": {
+            "description": "its schedules.cron job",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "path": {
+            "description": "where it goes in the project repo",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "repo_content": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "repo_sha": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "script": {
+            "description": "the script's slug",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "secrets": {
+            "description": "the project secrets it needs, and whether this env has a value",
+            "items": {
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "set": {
+                  "type": "boolean",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "sha": {
+            "description": "SHA-256 of the content",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "source_id": {
+            "description": "the source made from it",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "status": {
+            "description": "the repo copy: none, this version, an older shipped version (safe to replace) or edited (never overwritten)",
+            "enum": [
+              "missing",
+              "current",
+              "update_available",
+              "edited"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "title": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "version": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AdSpendTemplate",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AdSpendSources.Templates.Template",
+        "x-validate": null
+      },
       "DsrListOutput": {
         "properties": {
           "next": {
@@ -42229,6 +42830,79 @@
         "title": "CrashRelease",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Releases.ReleaseView",
+        "x-validate": null
+      },
+      "AdSpendSettings": {
+        "properties": {
+          "aliases_customized": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "default_aliases": {
+            "additionalProperties": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "filter_test_accounts": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "goals": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "kpis": {
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "match_coverage_target": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "source_aliases": {
+            "additionalProperties": true,
+            "description": "in effect",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "test_account_filters": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "required": [
+          "source_aliases",
+          "goals",
+          "kpis"
+        ],
+        "title": "AdSpendSettings",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AdSpend.RoasSchemas.SettingsView",
         "x-validate": null
       },
       "AiPromptsGetOutput": {
@@ -44367,6 +45041,112 @@
         "x-struct": "Elixir.Ket.Ops.Messaging.BroadcastsSendTest.Output",
         "x-validate": null
       },
+      "AttributionPathsOutput": {
+        "properties": {
+          "currency": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "exclude_direct": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "filter_test_accounts": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "goal": {
+            "additionalProperties": true,
+            "description": "key, name, kind",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "group_by": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "half_life_days": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "include_unattributed": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "lengths": {
+            "items": {
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "lookback_days": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "meta": {
+            "additionalProperties": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "paths": {
+            "description": "steps (oldest first, repeats folded), length, conversions, value, median_seconds, share",
+            "items": {
+              "additionalProperties": true,
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "repeat_conversions": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "timezone": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "total_conversions": {
+            "description": "conversions with a path (and unattributed ones when included)",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "truncated": {
+            "additionalProperties": true,
+            "description": "conversions and touchpoints over the caps of 500 per user, left out",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "required": [
+          "paths",
+          "total_conversions",
+          "goal"
+        ],
+        "title": "AttributionPathsOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Attribution.Paths.Output",
+        "x-validate": null
+      },
       "OtelTracesGetOutput": {
         "properties": {
           "ai_requests": {
@@ -44866,6 +45646,52 @@
         "title": "AiRoutingRule",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.AI.RoutingRule",
+        "x-validate": null
+      },
+      "AdCampaignMapsPreviewOutput": {
+        "properties": {
+          "campaigns": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "currency": {
+            "description": "the reporting currency of spend",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "sessions": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "spend": {
+            "type": "number",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "touches": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AdCampaignMapsPreviewOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AdCampaignMaps.Preview.Output",
         "x-validate": null
       },
       "AiSatisfactionModelStatus": {
@@ -70452,6 +71278,355 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/environments/{env_id}/attribution/compare": {
+      "post": {
+        "callbacks": {},
+        "description": "For one goal (default the first ad spend default goal; kinds event, saved, table), every attribution model\n(first_touch, last_touch, last_non_direct, linear, time_decay, position_based) side by side per group_by\n(channel, channel_source, source, campaign): conversions (credit sums), conversion_rate (conversions per\nvisitor with a session of that value in date_range), value (the goal's value in the reporting currency) and\nshare, plus influenced_visitors and influenced_conversions (any touch of that value in the lookback before a\nconversion, whatever its credit). Touches are the converting user's sessions within lookback_days (7, 14, 30,\n60, 90, 180; default 30), newest 500 per user. exclude_direct (default true) drops Direct sessions;\ninclude_unattributed (default false) adds conversions without a touch as unattributed; repeat_conversions\n(default false) counts every conversion, else the first per user; filter_test_accounts defaults to the ad\nspend setting.\n",
+        "operationId": "attribution.compare",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "date_range": {
+                    "additionalProperties": false,
+                    "description": "`from`/`to`: relative `-30d` (units m h d w M y; `to` = end of that unit), a date `2026-03-01` (local midnight; as `to` it includes the whole day), a local datetime `2026-03-01T10:00:00` or an ISO 8601 instant with offset. `to: null` = now. `timezone` is an IANA name, default the project's.",
+                    "properties": {
+                      "from": {
+                        "maxLength": 64,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "timezone": {
+                        "maxLength": 64,
+                        "nullable": true,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "to": {
+                        "maxLength": 64,
+                        "nullable": true,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "required": [
+                      "from"
+                    ],
+                    "title": "InsightDateRange",
+                    "type": "object",
+                    "x-struct": "Elixir.Ket.Query.Ast.DateRange",
+                    "x-validate": null
+                  },
+                  "exclude_direct": {
+                    "description": "Direct sessions are no touch (default true)",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "filter_test_accounts": {
+                    "description": "default the ad spend setting",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "filters": {
+                    "description": "on the conversions",
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "group_type": {
+                          "description": "scope group: the group type name; `prop` is then a property of that group",
+                          "maxLength": 64,
+                          "nullable": true,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "op": {
+                          "enum": [
+                            "eq",
+                            "neq",
+                            "in",
+                            "nin",
+                            "contains",
+                            "not_contains",
+                            "regex",
+                            "gt",
+                            "gte",
+                            "lt",
+                            "lte",
+                            "is_set",
+                            "is_not_set",
+                            "between",
+                            "before",
+                            "after"
+                          ],
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "prop": {
+                          "maxLength": 200,
+                          "nullable": true,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "scope": {
+                          "enum": [
+                            "event",
+                            "user",
+                            "session",
+                            "group",
+                            "cohort",
+                            "kv"
+                          ],
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "value": {
+                          "description": "scalar, list (`in`, `nin`, `between`) or a cohort id (scope `cohort`)",
+                          "nullable": true,
+                          "x-struct": null,
+                          "x-validate": null
+                        }
+                      },
+                      "required": [
+                        "scope",
+                        "op"
+                      ],
+                      "title": "InsightFilter",
+                      "type": "object",
+                      "x-struct": "Elixir.Ket.Query.Ast.Filter",
+                      "x-validate": null
+                    },
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "goal": {
+                    "additionalProperties": true,
+                    "description": "default the first ad spend default goal; {key?, name?, kind: event|saved|table, revenue?, customer?}; event: event, filters (insight filters), count (total|unique), value_property, currency_property, currency; saved: key of a default goal; table: table, columns {timestamp, user_id|distinct_id, utm_source, utm_medium, utm_campaign, utm_content, utm_term, value, currency}, where [{column, op (eq neq gt gte lt lte in nin), value}]",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "group_by": {
+                    "description": "default channel",
+                    "enum": [
+                      "channel",
+                      "channel_source",
+                      "source",
+                      "campaign"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "half_life_days": {
+                    "description": "time_decay half-life in days (default 7)",
+                    "maximum": 90,
+                    "minimum": 1,
+                    "nullable": true,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "include_unattributed": {
+                    "description": "keep conversions without a touch (default false)",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "limit": {
+                    "description": "rows, default 50",
+                    "maximum": 200,
+                    "minimum": 1,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "lookback_days": {
+                    "description": "default 30",
+                    "enum": [
+                      7,
+                      14,
+                      30,
+                      60,
+                      90,
+                      180
+                    ],
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "refresh": {
+                    "description": "skip the result cache",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "repeat_conversions": {
+                    "description": "count every conversion (default false: the first per user in the range)",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "date_range"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Attribution.Compare.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "purchases of the last 30 days by channel under every model",
+                    "value": {
+                      "currency": "USD",
+                      "exclude_direct": true,
+                      "filter_test_accounts": true,
+                      "goal": {
+                        "key": "purchase",
+                        "kind": "event",
+                        "name": "Purchase"
+                      },
+                      "group_by": "channel",
+                      "half_life_days": 7,
+                      "include_unattributed": false,
+                      "lookback_days": 30,
+                      "meta": {
+                        "cached": false,
+                        "query_ms": 40
+                      },
+                      "models": [
+                        "first_touch",
+                        "last_touch",
+                        "last_non_direct",
+                        "linear",
+                        "time_decay",
+                        "position_based"
+                      ],
+                      "repeat_conversions": false,
+                      "rows": [
+                        {
+                          "channel": "Paid Search",
+                          "influenced_conversions": 55,
+                          "influenced_visitors": 52,
+                          "key": "Paid Search",
+                          "label": "Paid Search",
+                          "models": {
+                            "first_touch": {
+                              "conversion_rate": 0.0369,
+                              "conversions": 31,
+                              "share": 0.5167,
+                              "value": 1860.0
+                            },
+                            "linear": {
+                              "conversion_rate": 0.0435,
+                              "conversions": 36.5,
+                              "share": 0.6083,
+                              "value": 2190.0
+                            }
+                          },
+                          "visitors": 840
+                        }
+                      ],
+                      "timezone": "UTC",
+                      "totals": {
+                        "conversions": 60,
+                        "value": 3.6e3,
+                        "visitors": 2400
+                      },
+                      "truncated": {
+                        "conversions": 0,
+                        "touchpoints": 0
+                      },
+                      "unattributed": null
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AttributionCompareOutput"
+                }
+              }
+            },
+            "description": "Compare attribution models"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Compare attribution models",
+        "tags": [
+          "insights"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "date_range": {
+                "from": "-30d"
+              },
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "goal": {
+                "event": "purchase",
+                "name": "Purchase"
+              }
+            },
+            "note": "purchases of the last 30 days by channel under every model"
+          }
+        ],
+        "x-ket-permission": "insights:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/environments/{env_id}/ad-spend/delete-range": {
       "post": {
         "callbacks": {},
@@ -86889,6 +88064,468 @@
         "x-ket-scope": "project"
       }
     },
+    "/api/v1/environments/{env_id}/ad-spend/report": {
+      "post": {
+        "callbacks": {},
+        "description": "Ad spend joined with Ket's attribution. Each goal (1-10; default the ad spend settings' goals; kinds event,\nsaved, table) gives conversions and cost per conversion; the goal with revenue: true gives revenue and ROAS,\ncustomer: true cost per customer. Conversions are credited by model (first_touch, last_touch,\nlast_non_direct, linear, time_decay with half_life_days (default 7), position_based 40/20/40) to the user's\nsessions within lookback_days (newest 500 touchpoints and conversions per user; truncated_counts). Spend maps to touchpoints by manual maps\n(ad_campaign_maps), utm_id = campaign id, normalized utm_campaign = campaign name, then platform (click ids,\nsource aliases). Rows by group_by (channel, channel_source, platform, source, campaign, ad_group, ad,\nutm_medium, utm_content, utm_term; null where a side has no key) with the platforms' reported numbers,\nplus unattributed spend, unpaid conversions, totals, series by interval split by platform or campaign, and\nwith compare previous/custom each value's previous and change. Needs insights:read too.\n",
+        "operationId": "ad_spend.report",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "compare": {
+                    "description": "default none",
+                    "enum": [
+                      "none",
+                      "previous",
+                      "custom"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "compare_range": {
+                    "additionalProperties": false,
+                    "description": "compare custom: the other period",
+                    "properties": {
+                      "from": {
+                        "maxLength": 64,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "timezone": {
+                        "maxLength": 64,
+                        "nullable": true,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "to": {
+                        "maxLength": 64,
+                        "nullable": true,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "required": [
+                      "from"
+                    ],
+                    "title": "InsightDateRange",
+                    "type": "object",
+                    "x-struct": "Elixir.Ket.Query.Ast.DateRange",
+                    "x-validate": null
+                  },
+                  "date_range": {
+                    "additionalProperties": false,
+                    "description": "`from`/`to`: relative `-30d` (units m h d w M y; `to` = end of that unit), a date `2026-03-01` (local midnight; as `to` it includes the whole day), a local datetime `2026-03-01T10:00:00` or an ISO 8601 instant with offset. `to: null` = now. `timezone` is an IANA name, default the project's.",
+                    "properties": {
+                      "from": {
+                        "maxLength": 64,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "timezone": {
+                        "maxLength": 64,
+                        "nullable": true,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "to": {
+                        "maxLength": 64,
+                        "nullable": true,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "required": [
+                      "from"
+                    ],
+                    "title": "InsightDateRange",
+                    "type": "object",
+                    "x-struct": "Elixir.Ket.Query.Ast.DateRange",
+                    "x-validate": null
+                  },
+                  "filter_test_accounts": {
+                    "description": "default the ad spend setting (on)",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "filters": {
+                    "description": "on the conversions",
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "group_type": {
+                          "description": "scope group: the group type name; `prop` is then a property of that group",
+                          "maxLength": 64,
+                          "nullable": true,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "op": {
+                          "enum": [
+                            "eq",
+                            "neq",
+                            "in",
+                            "nin",
+                            "contains",
+                            "not_contains",
+                            "regex",
+                            "gt",
+                            "gte",
+                            "lt",
+                            "lte",
+                            "is_set",
+                            "is_not_set",
+                            "between",
+                            "before",
+                            "after"
+                          ],
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "prop": {
+                          "maxLength": 200,
+                          "nullable": true,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "scope": {
+                          "enum": [
+                            "event",
+                            "user",
+                            "session",
+                            "group",
+                            "cohort",
+                            "kv"
+                          ],
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "value": {
+                          "description": "scalar, list (`in`, `nin`, `between`) or a cohort id (scope `cohort`)",
+                          "nullable": true,
+                          "x-struct": null,
+                          "x-validate": null
+                        }
+                      },
+                      "required": [
+                        "scope",
+                        "op"
+                      ],
+                      "title": "InsightFilter",
+                      "type": "object",
+                      "x-struct": "Elixir.Ket.Query.Ast.Filter",
+                      "x-validate": null
+                    },
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "goals": {
+                    "items": {
+                      "additionalProperties": true,
+                      "description": "{key?, name?, kind: event|saved|table, revenue?, customer?}; event: event, filters (insight filters), count (total|unique), value_property, currency_property, currency; saved: key of a default goal; table: table, columns {timestamp, user_id|distinct_id, utm_source, utm_medium, utm_campaign, utm_content, utm_term, value, currency}, where [{column, op (eq neq gt gte lt lte in nin), value}]",
+                      "type": "object",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 10,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "group_by": {
+                    "description": "default campaign",
+                    "enum": [
+                      "channel",
+                      "channel_source",
+                      "platform",
+                      "source",
+                      "campaign",
+                      "ad_group",
+                      "ad",
+                      "utm_medium",
+                      "utm_content",
+                      "utm_term"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "half_life_days": {
+                    "description": "time_decay half-life in days (default 7)",
+                    "maximum": 90,
+                    "minimum": 1,
+                    "nullable": true,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "include_unpaid": {
+                    "description": "default true",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "interval": {
+                    "description": "series bucket, default day",
+                    "enum": [
+                      "day",
+                      "week"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "limit": {
+                    "description": "rows, default 100",
+                    "maximum": 1000,
+                    "minimum": 1,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "lookback_days": {
+                    "description": "default 30",
+                    "maximum": 180,
+                    "minimum": 1,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "model": {
+                    "description": "default last_non_direct",
+                    "enum": [
+                      "first_touch",
+                      "last_touch",
+                      "last_non_direct",
+                      "linear",
+                      "time_decay",
+                      "position_based"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "refresh": {
+                    "description": "skip the result cache",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "split_by": {
+                    "description": "series split, default none",
+                    "enum": [
+                      "none",
+                      "platform",
+                      "campaign"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "date_range"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.AdSpend.Report.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "purchases of the last 30 days by campaign",
+                    "value": {
+                      "coverage": 1.0,
+                      "coverage_target": 0.8,
+                      "currency": "USD",
+                      "goals": [
+                        {
+                          "customer": false,
+                          "key": "purchase",
+                          "kind": "event",
+                          "name": "Purchase",
+                          "revenue": true
+                        }
+                      ],
+                      "group_by": "campaign",
+                      "half_life_days": 7,
+                      "interval": "day",
+                      "kpis": [
+                        "spend",
+                        "conversions:purchase",
+                        "cost_per_conversion:purchase",
+                        "revenue",
+                        "roas"
+                      ],
+                      "lookback_days": 30,
+                      "meta": {
+                        "query_ms": 40
+                      },
+                      "model": "last_non_direct",
+                      "rows": [
+                        {
+                          "campaign": "Winter sale",
+                          "campaign_id": "1234567890",
+                          "clicks": 4100,
+                          "cost_per_customer": null,
+                          "goals": {
+                            "purchase": {
+                              "conversions": 96.0,
+                              "cost_per_conversion": 15.84,
+                              "value": 6080.0
+                            }
+                          },
+                          "impressions": 182000,
+                          "key": "campaign:google_ads:1234567890",
+                          "label": "Winter sale",
+                          "platform": "google_ads",
+                          "reported_conversions": 104.0,
+                          "reported_cost_per_conversion": 14.62,
+                          "reported_roas": 4.21,
+                          "reported_value": 6.4e3,
+                          "revenue": 6080.0,
+                          "roas": 4.0,
+                          "spend": 1520.25
+                        }
+                      ],
+                      "series": [
+                        {
+                          "cost_per_customer": null,
+                          "date": "2026-11-30",
+                          "goals": {
+                            "purchase": {
+                              "conversions": 3.0,
+                              "cost_per_conversion": 16.83
+                            }
+                          },
+                          "revenue": 210.0,
+                          "roas": 4.16,
+                          "spend": 50.5,
+                          "split": null
+                        }
+                      ],
+                      "split_by": "none",
+                      "timezone": "UTC",
+                      "totals": {
+                        "clicks": 4100,
+                        "cost_per_customer": null,
+                        "goals": {
+                          "purchase": {
+                            "conversions": 96.0,
+                            "cost_per_conversion": 15.84,
+                            "value": 6080.0
+                          }
+                        },
+                        "impressions": 182000,
+                        "reported_conversions": 104.0,
+                        "reported_cost_per_conversion": 14.62,
+                        "reported_roas": 4.21,
+                        "reported_value": 6.4e3,
+                        "revenue": 6080.0,
+                        "roas": 4.0,
+                        "spend": 1520.25
+                      },
+                      "truncated": false,
+                      "truncated_counts": {
+                        "conversions": 0,
+                        "touchpoints": 0
+                      },
+                      "unattributed": null,
+                      "unpaid": null
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AdSpendReportOutput"
+                }
+              }
+            },
+            "description": "ROAS and cost per conversion"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "ROAS and cost per conversion",
+        "tags": [
+          "ad_spend"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "date_range": {
+                "from": "-30d"
+              },
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "goals": [
+                {
+                  "event": "purchase",
+                  "name": "Purchase",
+                  "revenue": true
+                }
+              ]
+            },
+            "note": "purchases of the last 30 days by campaign"
+          }
+        ],
+        "x-ket-permission": "ad_spend:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/orgs/{org_id}/keys": {
       "get": {
         "callbacks": {},
@@ -96373,6 +98010,149 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/environments/{env_id}/ad-spend/maps/suggest": {
+      "post": {
+        "callbacks": {},
+        "description": "For spend in date_range that maps to no touchpoint (Unattributed), proposes the unmatched utm_campaign of the sessions most similar to each campaign's name (Jaro similarity ≥ 0.6 on normalized names), best first. Create one with ad_campaign_maps.create (campaign_id or platform + utm_campaign).",
+        "operationId": "ad_campaign_maps.suggest",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "date_range": {
+                    "additionalProperties": false,
+                    "description": "default the last 30 days",
+                    "properties": {
+                      "from": {
+                        "maxLength": 64,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "timezone": {
+                        "maxLength": 64,
+                        "nullable": true,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "to": {
+                        "maxLength": 64,
+                        "nullable": true,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "required": [
+                      "from"
+                    ],
+                    "title": "InsightDateRange",
+                    "type": "object",
+                    "x-struct": "Elixir.Ket.Query.Ast.DateRange",
+                    "x-validate": null
+                  },
+                  "limit": {
+                    "description": "default 20",
+                    "maximum": 100,
+                    "minimum": 1,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.AdCampaignMaps.Suggest.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "unmapped Meta spend",
+                    "value": {
+                      "currency": "USD",
+                      "suggestions": [
+                        {
+                          "campaign_id": "23850000000",
+                          "campaign_name": "Winter Retargeting",
+                          "platform": "meta_ads",
+                          "score": 0.912,
+                          "sessions": 1240,
+                          "spend": 812.4,
+                          "utm_campaign": "winter_retarget"
+                        }
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AdCampaignMapsSuggestOutput"
+                }
+              }
+            },
+            "description": "Suggest campaign maps"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Suggest campaign maps",
+        "tags": [
+          "ad_spend"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "unmapped Meta spend"
+          }
+        ],
+        "x-ket-permission": "ad_spend:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/projects/{project_id}/flag_lifecycle/check": {
       "post": {
         "callbacks": {},
@@ -102951,6 +104731,161 @@
           }
         ],
         "x-ket-permission": "events:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/environments/{env_id}/ad-spend-templates": {
+      "get": {
+        "callbacks": {},
+        "description": "The script source pack: ready-made scripts for tiktok_ads, microsoft_ads, reddit_ads, snapchat_ads,\npinterest_ads and x_ads with version, API, repo path (scripts/ad-spend-<platform>/index.ts), cron job, hosts and\nthe secrets each needs (set: has a value in this env). status compares the repo copy on the env branch (or ref):\nmissing, current, update_available (an older shipped version, safe to replace) or edited (never overwritten:\nshow the diff). To add one: write content to path with git_commits.create on env/<env>, set the secrets, then\nad_spend_sources.create with template. content: true returns the texts.\n",
+        "operationId": "ad_spend_sources.templates",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "include the template's content and, when they differ, the repo copy's (default false)",
+            "in": "query",
+            "name": "content",
+            "required": false,
+            "schema": {
+              "description": "include the template's content and, when they differ, the repo copy's (default false)",
+              "type": "boolean",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "one template",
+            "in": "query",
+            "name": "id",
+            "required": false,
+            "schema": {
+              "description": "one template",
+              "enum": [
+                "tiktok_ads",
+                "microsoft_ads",
+                "reddit_ads",
+                "snapchat_ads",
+                "pinterest_ads",
+                "x_ads"
+              ],
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "the branch or revision to compare with (default the env branch env/<env>)",
+            "in": "query",
+            "name": "ref",
+            "required": false,
+            "schema": {
+              "description": "the branch or revision to compare with (default the env branch env/<env>)",
+              "maxLength": 1024,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "one template, not in the repo yet",
+                    "value": {
+                      "ref": "env/production",
+                      "templates": [
+                        {
+                          "api": "Business API v2.0",
+                          "config": [
+                            "TIKTOK_ADS_API_BASE"
+                          ],
+                          "content": null,
+                          "cron": "7 */6 * * *",
+                          "hosts": [
+                            "business-api.tiktok.com"
+                          ],
+                          "id": "tiktok_ads",
+                          "job": "adSpend",
+                          "path": "scripts/ad-spend-tiktok/index.ts",
+                          "repo_content": null,
+                          "repo_sha": null,
+                          "script": "ad-spend-tiktok",
+                          "secrets": [
+                            {
+                              "name": "TIKTOK_ADS_ACCESS_TOKEN",
+                              "set": true
+                            },
+                            {
+                              "name": "TIKTOK_ADS_ADVERTISER_IDS",
+                              "set": false
+                            }
+                          ],
+                          "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                          "source_id": null,
+                          "status": "missing",
+                          "title": "TikTok Ads",
+                          "version": 1
+                        }
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AdSpendSourcesTemplatesOutput"
+                }
+              }
+            },
+            "description": "List the ad spend script templates"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List the ad spend script templates",
+        "tags": [
+          "ad_spend"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "tiktok_ads"
+            },
+            "note": "one template, not in the repo yet"
+          }
+        ],
+        "x-ket-permission": "ad_spend:read",
         "x-ket-risk": "read",
         "x-ket-scope": "environment"
       }
@@ -110954,6 +112889,293 @@
         "x-ket-risk": "write",
         "x-ket-scope": "org",
         "x-ket-sensitive": true
+      }
+    },
+    "/api/v1/environments/{env_id}/ad-spend/maps/{id}": {
+      "delete": {
+        "callbacks": {},
+        "description": "Deletes a campaign map; reports map its spend by the other rules again (at query time, all history).",
+        "operationId": "ad_campaign_maps.delete",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`acm_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`acm_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "remove a map",
+                    "value": {
+                      "campaign_id": "1234567890",
+                      "campaign_pattern": null,
+                      "created_by": "member:mem_01h455vb4pex5vsknk084sn02q",
+                      "enabled": true,
+                      "id": "acm_01h455vb4pex5vsknk084sn02q",
+                      "inserted_at": "2026-12-01T10:00:00Z",
+                      "name": "Brand search",
+                      "platform": "google_ads",
+                      "source_id": null,
+                      "updated_at": "2026-12-01T10:00:00Z",
+                      "utm_campaign": "brand*",
+                      "utm_id": null,
+                      "utm_medium": null,
+                      "utm_source": "google"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AdCampaignMap"
+                }
+              }
+            },
+            "description": "Delete a campaign map"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Delete a campaign map",
+        "tags": [
+          "ad_spend"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "acm_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "remove a map"
+          }
+        ],
+        "x-ket-permission": "ad_spend:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      },
+      "patch": {
+        "callbacks": {},
+        "description": "Changes a campaign map's selectors, name or enabled flag (fields given; an empty string clears a selector field). Each selector keeps at least one field.",
+        "operationId": "ad_campaign_maps.update",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`acm_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`acm_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "campaign_id": {
+                    "description": "spend selector: campaign id",
+                    "maxLength": 200,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "campaign_pattern": {
+                    "description": "spend selector: campaign name glob (`*`)",
+                    "maxLength": 200,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "enabled": {
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "name": {
+                    "maxLength": 120,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "platform": {
+                    "description": "spend selector: platform, e.g. google_ads",
+                    "maxLength": 40,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "source": {
+                    "description": "spend selector: a spend source (`ads_` id or name)",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "utm_campaign": {
+                    "description": "touch selector: glob",
+                    "maxLength": 200,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "utm_id": {
+                    "description": "touch selector: exact utm_id",
+                    "maxLength": 200,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "utm_medium": {
+                    "description": "touch selector: glob",
+                    "maxLength": 200,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "utm_source": {
+                    "description": "touch selector: glob",
+                    "maxLength": 200,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.AdCampaignMaps.Update.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "pause a map",
+                    "value": {
+                      "campaign_id": "1234567890",
+                      "campaign_pattern": null,
+                      "created_by": "member:mem_01h455vb4pex5vsknk084sn02q",
+                      "enabled": false,
+                      "id": "acm_01h455vb4pex5vsknk084sn02q",
+                      "inserted_at": "2026-12-01T10:00:00Z",
+                      "name": "Brand search",
+                      "platform": "google_ads",
+                      "source_id": null,
+                      "updated_at": "2026-12-01T10:00:00Z",
+                      "utm_campaign": "brand*",
+                      "utm_id": null,
+                      "utm_medium": null,
+                      "utm_source": "google"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AdCampaignMap"
+                }
+              }
+            },
+            "description": "Update a campaign map"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Update a campaign map",
+        "tags": [
+          "ad_spend"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "enabled": false,
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "acm_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "pause a map"
+          }
+        ],
+        "x-ket-permission": "ad_spend:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
       }
     },
     "/api/v1/environments/{env_id}/journeys/{id}/stats": {
@@ -124411,6 +126633,437 @@
         "x-ket-sensitive": true
       }
     },
+    "/api/v1/environments/{env_id}/ad-spend/settings": {
+      "get": {
+        "callbacks": {},
+        "description": "The environment's ad spend settings: utm_source aliases per platform (defaults marked by aliases_customized), the default report goals, the KPI strip, the mapping coverage target (percent) and the test-account filter.",
+        "operationId": "ad_spend_settings.get",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "defaults plus one goal",
+                    "value": {
+                      "aliases_customized": false,
+                      "default_aliases": {
+                        "google_ads": [
+                          "google",
+                          "adwords",
+                          "youtube",
+                          "display",
+                          "gmail",
+                          "google_maps",
+                          "google_discover"
+                        ],
+                        "linkedin_ads": [
+                          "linkedin",
+                          "li"
+                        ],
+                        "meta_ads": [
+                          "facebook",
+                          "fb",
+                          "instagram",
+                          "ig",
+                          "messenger",
+                          "whatsapp",
+                          "audience_network",
+                          "threads"
+                        ],
+                        "microsoft_ads": [
+                          "bing",
+                          "microsoft",
+                          "msads"
+                        ],
+                        "pinterest_ads": [
+                          "pinterest"
+                        ],
+                        "reddit_ads": [
+                          "reddit"
+                        ],
+                        "snapchat_ads": [
+                          "snapchat",
+                          "snap"
+                        ],
+                        "tiktok_ads": [
+                          "tiktok"
+                        ],
+                        "x_ads": [
+                          "x",
+                          "twitter"
+                        ]
+                      },
+                      "filter_test_accounts": true,
+                      "goals": [
+                        {
+                          "event": "purchase",
+                          "key": "purchase",
+                          "kind": "event",
+                          "name": "Purchase",
+                          "revenue": true
+                        }
+                      ],
+                      "kpis": [
+                        "spend",
+                        "conversions:purchase",
+                        "cost_per_conversion:purchase",
+                        "revenue",
+                        "roas"
+                      ],
+                      "match_coverage_target": 80,
+                      "source_aliases": {
+                        "google_ads": [
+                          "google",
+                          "adwords",
+                          "youtube",
+                          "display",
+                          "gmail",
+                          "google_maps",
+                          "google_discover"
+                        ],
+                        "linkedin_ads": [
+                          "linkedin",
+                          "li"
+                        ],
+                        "meta_ads": [
+                          "facebook",
+                          "fb",
+                          "instagram",
+                          "ig",
+                          "messenger",
+                          "whatsapp",
+                          "audience_network",
+                          "threads"
+                        ],
+                        "microsoft_ads": [
+                          "bing",
+                          "microsoft",
+                          "msads"
+                        ],
+                        "pinterest_ads": [
+                          "pinterest"
+                        ],
+                        "reddit_ads": [
+                          "reddit"
+                        ],
+                        "snapchat_ads": [
+                          "snapchat",
+                          "snap"
+                        ],
+                        "tiktok_ads": [
+                          "tiktok"
+                        ],
+                        "x_ads": [
+                          "x",
+                          "twitter"
+                        ]
+                      },
+                      "test_account_filters": []
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AdSpendSettings"
+                }
+              }
+            },
+            "description": "Get the ad spend settings"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Get the ad spend settings",
+        "tags": [
+          "ad_spend"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "defaults plus one goal"
+          }
+        ],
+        "x-ket-permission": "ad_spend:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      },
+      "patch": {
+        "callbacks": {},
+        "description": "Changes the environment's ad spend settings (fields given): source_aliases replaces the aliases (lowercased; a value listed for two platforms is refused), reset_aliases restores the defaults, goals (the default report goals, at most one revenue and one customer goal), kpis (1-6), match_coverage_target, filter_test_accounts and test_account_filters.",
+        "operationId": "ad_spend_settings.update",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "filter_test_accounts": {
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "goals": {
+                    "description": "default goals (not saved goals)",
+                    "items": {
+                      "additionalProperties": true,
+                      "description": "{key?, name?, kind: event|saved|table, revenue?, customer?}; event: event, filters (insight filters), count (total|unique), value_property, currency_property, currency; saved: key of a default goal; table: table, columns {timestamp, user_id|distinct_id, utm_source, utm_medium, utm_campaign, utm_content, utm_term, value, currency}, where [{column, op (eq neq gt gte lt lte in nin), value}]",
+                      "type": "object",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 10,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "kpis": {
+                    "description": "spend, revenue, roas, cost_per_customer, conversions:<goal>, cost_per_conversion:<goal>, reported_conversions, reported_value, reported_roas, reported_cost_per_conversion, impressions, clicks",
+                    "items": {
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 6,
+                    "minItems": 1,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "match_coverage_target": {
+                    "maximum": 100,
+                    "minimum": 0,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "reset_aliases": {
+                    "description": "back to the default aliases",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "source_aliases": {
+                    "additionalProperties": {
+                      "items": {
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "type": "array",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "description": "{platform: [utm_source]} replacing the aliases (a value belongs to one platform)",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "test_account_filters": {
+                    "description": "insight filters that define the test accounts",
+                    "items": {
+                      "additionalProperties": true,
+                      "type": "object",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 20,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.AdSpendSettings.Update.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "Meta's aliases only",
+                    "value": {
+                      "aliases_customized": true,
+                      "default_aliases": {
+                        "google_ads": [
+                          "google",
+                          "adwords",
+                          "youtube",
+                          "display",
+                          "gmail",
+                          "google_maps",
+                          "google_discover"
+                        ],
+                        "linkedin_ads": [
+                          "linkedin",
+                          "li"
+                        ],
+                        "meta_ads": [
+                          "facebook",
+                          "fb",
+                          "instagram",
+                          "ig",
+                          "messenger",
+                          "whatsapp",
+                          "audience_network",
+                          "threads"
+                        ],
+                        "microsoft_ads": [
+                          "bing",
+                          "microsoft",
+                          "msads"
+                        ],
+                        "pinterest_ads": [
+                          "pinterest"
+                        ],
+                        "reddit_ads": [
+                          "reddit"
+                        ],
+                        "snapchat_ads": [
+                          "snapchat",
+                          "snap"
+                        ],
+                        "tiktok_ads": [
+                          "tiktok"
+                        ],
+                        "x_ads": [
+                          "x",
+                          "twitter"
+                        ]
+                      },
+                      "filter_test_accounts": true,
+                      "goals": [
+                        {
+                          "event": "purchase",
+                          "key": "purchase",
+                          "kind": "event",
+                          "name": "Purchase",
+                          "revenue": true
+                        }
+                      ],
+                      "kpis": [
+                        "spend",
+                        "conversions:purchase",
+                        "cost_per_conversion:purchase",
+                        "revenue",
+                        "roas"
+                      ],
+                      "match_coverage_target": 80,
+                      "source_aliases": {
+                        "meta_ads": [
+                          "facebook",
+                          "ig"
+                        ]
+                      },
+                      "test_account_filters": []
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AdSpendSettings"
+                }
+              }
+            },
+            "description": "Update the ad spend settings"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Update the ad spend settings",
+        "tags": [
+          "ad_spend"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "source_aliases": {
+                "meta_ads": [
+                  "facebook",
+                  "ig"
+                ]
+              }
+            },
+            "note": "Meta's aliases only"
+          }
+        ],
+        "x-ket-permission": "ad_spend:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/me": {
       "get": {
         "callbacks": {},
@@ -127462,6 +130115,357 @@
         "x-ket-long-running": true,
         "x-ket-permission": "ad_spend:write",
         "x-ket-risk": "egress",
+        "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/environments/{env_id}/attribution/paths": {
+      "post": {
+        "callbacks": {},
+        "description": "For one goal (default the first ad spend default goal; kinds event, saved, and table with a user_id or\ndistinct_id column), the top paths (limit, at most 100): the ordered channels, sources or campaigns\n(group_by) of the converting user's sessions within lookback_days (7, 14, 30, 60, 90, 180; default 30) before\nthe conversion, consecutive repeats folded, with conversions, value (reporting currency), median_seconds from\nthe first touch to the conversion and share of conversions. lengths filters by path length (1-4, 5 for 5 or\nmore). exclude_direct (default true) drops Direct sessions; include_unattributed (default false) adds\nconversions without a touch as an empty path; repeat_conversions (default false) counts every conversion,\nelse the first per user; filter_test_accounts defaults to the ad spend setting.\n",
+        "operationId": "attribution.paths",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "date_range": {
+                    "additionalProperties": false,
+                    "description": "`from`/`to`: relative `-30d` (units m h d w M y; `to` = end of that unit), a date `2026-03-01` (local midnight; as `to` it includes the whole day), a local datetime `2026-03-01T10:00:00` or an ISO 8601 instant with offset. `to: null` = now. `timezone` is an IANA name, default the project's.",
+                    "properties": {
+                      "from": {
+                        "maxLength": 64,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "timezone": {
+                        "maxLength": 64,
+                        "nullable": true,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "to": {
+                        "maxLength": 64,
+                        "nullable": true,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "required": [
+                      "from"
+                    ],
+                    "title": "InsightDateRange",
+                    "type": "object",
+                    "x-struct": "Elixir.Ket.Query.Ast.DateRange",
+                    "x-validate": null
+                  },
+                  "exclude_direct": {
+                    "description": "Direct sessions are no touch (default true)",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "filter_test_accounts": {
+                    "description": "default the ad spend setting",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "filters": {
+                    "description": "on the conversions",
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "group_type": {
+                          "description": "scope group: the group type name; `prop` is then a property of that group",
+                          "maxLength": 64,
+                          "nullable": true,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "op": {
+                          "enum": [
+                            "eq",
+                            "neq",
+                            "in",
+                            "nin",
+                            "contains",
+                            "not_contains",
+                            "regex",
+                            "gt",
+                            "gte",
+                            "lt",
+                            "lte",
+                            "is_set",
+                            "is_not_set",
+                            "between",
+                            "before",
+                            "after"
+                          ],
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "prop": {
+                          "maxLength": 200,
+                          "nullable": true,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "scope": {
+                          "enum": [
+                            "event",
+                            "user",
+                            "session",
+                            "group",
+                            "cohort",
+                            "kv"
+                          ],
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "value": {
+                          "description": "scalar, list (`in`, `nin`, `between`) or a cohort id (scope `cohort`)",
+                          "nullable": true,
+                          "x-struct": null,
+                          "x-validate": null
+                        }
+                      },
+                      "required": [
+                        "scope",
+                        "op"
+                      ],
+                      "title": "InsightFilter",
+                      "type": "object",
+                      "x-struct": "Elixir.Ket.Query.Ast.Filter",
+                      "x-validate": null
+                    },
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "goal": {
+                    "additionalProperties": true,
+                    "description": "default the first ad spend default goal; {key?, name?, kind: event|saved|table, revenue?, customer?}; event: event, filters (insight filters), count (total|unique), value_property, currency_property, currency; saved: key of a default goal; table: table, columns {timestamp, user_id|distinct_id, utm_source, utm_medium, utm_campaign, utm_content, utm_term, value, currency}, where [{column, op (eq neq gt gte lt lte in nin), value}]",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "group_by": {
+                    "description": "default channel",
+                    "enum": [
+                      "channel",
+                      "source",
+                      "campaign"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "half_life_days": {
+                    "description": "time_decay half-life in days (default 7)",
+                    "maximum": 90,
+                    "minimum": 1,
+                    "nullable": true,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "include_unattributed": {
+                    "description": "keep conversions without a touch (default false)",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "lengths": {
+                    "description": "path lengths to keep; 5 is 5 or more (default all)",
+                    "items": {
+                      "enum": [
+                        1,
+                        2,
+                        3,
+                        4,
+                        5
+                      ],
+                      "type": "integer",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "minItems": 1,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "limit": {
+                    "description": "paths, default 100",
+                    "maximum": 100,
+                    "minimum": 1,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "lookback_days": {
+                    "description": "default 30",
+                    "enum": [
+                      7,
+                      14,
+                      30,
+                      60,
+                      90,
+                      180
+                    ],
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "refresh": {
+                    "description": "skip the result cache",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "repeat_conversions": {
+                    "description": "count every conversion (default false: the first per user in the range)",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "date_range"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Attribution.Paths.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "two- and three-step purchase paths of the last 30 days",
+                    "value": {
+                      "currency": "USD",
+                      "exclude_direct": true,
+                      "filter_test_accounts": true,
+                      "goal": {
+                        "key": "purchase",
+                        "kind": "event",
+                        "name": "Purchase"
+                      },
+                      "group_by": "channel",
+                      "half_life_days": 7,
+                      "include_unattributed": false,
+                      "lengths": [
+                        2,
+                        3
+                      ],
+                      "lookback_days": 30,
+                      "meta": {
+                        "cached": false,
+                        "query_ms": 40
+                      },
+                      "paths": [
+                        {
+                          "conversions": 14,
+                          "length": 2,
+                          "median_seconds": 2.592e5,
+                          "share": 0.2333,
+                          "steps": [
+                            "Organic Search",
+                            "Paid Search"
+                          ],
+                          "value": 840.0
+                        }
+                      ],
+                      "repeat_conversions": false,
+                      "timezone": "UTC",
+                      "total_conversions": 60,
+                      "truncated": {
+                        "conversions": 0,
+                        "touchpoints": 0
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AttributionPathsOutput"
+                }
+              }
+            },
+            "description": "Conversion paths"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Conversion paths",
+        "tags": [
+          "insights"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "date_range": {
+                "from": "-30d"
+              },
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "goal": {
+                "event": "purchase",
+                "name": "Purchase"
+              },
+              "lengths": [
+                2,
+                3
+              ]
+            },
+            "note": "two- and three-step purchase paths of the last 30 days"
+          }
+        ],
+        "x-ket-permission": "insights:read",
+        "x-ket-risk": "read",
         "x-ket-scope": "environment"
       }
     },
@@ -133180,7 +136184,7 @@
     "/api/v1/environments/{env_id}/campaigns-report": {
       "post": {
         "callbacks": {},
-        "description": "One row per (UTM campaign, channel) of the web sessions started in date_range (top limit by sessions,\ndefault 50): visitors, sessions, bounce rate, sessions with a goal and their rate, plus the conversions and\nrevenue that `model` (default last_non_direct, see attribution.report) credits to that campaign and\nchannel. goals are event names or $pageview path globs; filters and exclude_test_accounts as in\ninsights.web; bots are excluded. Campaign null is traffic without utm_campaign.\n",
+        "description": "One row per (UTM campaign, channel) of the web sessions started in date_range (top limit by sessions,\ndefault 50): visitors, sessions, bounce rate, sessions with a goal and their rate, plus the conversions and\nrevenue that `model` (default last_non_direct, see attribution.report) credits to that campaign and\nchannel. goals are event names or $pageview path globs; filters and exclude_test_accounts as in\ninsights.web; bots are excluded. Campaign null is traffic without utm_campaign. With ad spend whose\nnormalized campaign name or utm_campaign matches, the campaign's first row also has spend, cost_per_conversion\nand roas (ad_spend.report maps spend fully).\n",
         "operationId": "campaigns.report",
         "parameters": [
           {
@@ -133361,6 +136365,15 @@
                     "x-struct": null,
                     "x-validate": null
                   },
+                  "half_life_days": {
+                    "description": "time_decay half-life in days (default 7)",
+                    "maximum": 90,
+                    "minimum": 1,
+                    "nullable": true,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
                   "limit": {
                     "description": "rows (default 50)",
                     "maximum": 200,
@@ -133384,7 +136397,10 @@
                     "enum": [
                       "first_touch",
                       "last_touch",
-                      "last_non_direct"
+                      "last_non_direct",
+                      "linear",
+                      "time_decay",
+                      "position_based"
                     ],
                     "type": "string",
                     "x-struct": null,
@@ -133426,6 +136442,7 @@
                   "example1": {
                     "summary": "campaigns of the last 30 days",
                     "value": {
+                      "half_life_days": 7,
                       "kind": "campaigns",
                       "lookback_days": 30,
                       "meta": {
@@ -133445,7 +136462,11 @@
                           "visitors": 3
                         }
                       ],
-                      "timezone": "UTC"
+                      "timezone": "UTC",
+                      "truncated": {
+                        "conversions": 0,
+                        "touchpoints": 0
+                      }
                     }
                   }
                 },
@@ -139216,7 +142237,7 @@
       },
       "post": {
         "callbacks": {},
-        "description": "Creates an ad spend source. kind integration: an install of google_ads, meta_ads or linkedin_ads (integration;\ncapability ad_spend), optional accounts (default all), level, restatement_days (default 7, max 28),\nschedule_hours (default 6), api_version (default the kind's), conversions; it syncs right away and then on\nits schedule. kind upload: files through ad_spend.upload with column_map (a preset such as google_ads or\ntiktok_ads, or fields). kind sheet: an https CSV/XLSX url fetched on the schedule with column_map. kind\nobject_store: file (provider s3, r2, gcs or azure, bucket, prefix, glob, format csv/xlsx/json/ndjson, pick\nlatest or all) and credentials (sealed); unchanged files are skipped by ETag. kind table: table (a table or\nview the SQL editor reads; needs sql:read and pii:read) with column_map fields as {column}, {const} or {expr}.\nkind script: script and job (a schedules.cron job) that write with utils.adSpend.upsert. platform labels\nnon-API sources (default the column_map preset, else other); currency is the default for rows without one.\nCheck a map first with ad_spend_sources.test_mapping.\n",
+        "description": "Creates an ad spend source. kind integration: an install of google_ads, meta_ads or linkedin_ads (integration;\ncapability ad_spend), optional accounts (default all), level, restatement_days (default 7, max 28),\nschedule_hours (default 6), api_version (default the kind's), conversions; it syncs right away and then on\nits schedule. kind upload: files through ad_spend.upload with column_map (a preset such as google_ads or\ntiktok_ads, or fields). kind sheet: an https CSV/XLSX url fetched on the schedule with column_map. kind\nobject_store: file (provider s3, r2, gcs or azure, bucket, prefix, glob, format csv/xlsx/json/ndjson, pick\nlatest or all) and credentials (sealed). kind table: table (a table or view the SQL editor reads; needs\nsql:read and pii:read) with column_map fields as {column}, {const} or {expr}.\nkind script: script and job (a schedules.cron job) that write with utils.adSpend.upsert. platform labels\nnon-API sources (default the column_map preset, else other); currency is the default for rows without one.\ntemplate: a script source of the pack (ad_spend_sources.templates); name and kind optional then. Check a map\nfirst with ad_spend_sources.test_mapping.\n",
         "operationId": "ad_spend_sources.create",
         "parameters": [
           {
@@ -139493,6 +142514,20 @@
                     "x-struct": null,
                     "x-validate": null
                   },
+                  "template": {
+                    "description": "a script template of the pack (ad_spend_sources.templates): kind, name, platform, script and job default to it",
+                    "enum": [
+                      "tiktok_ads",
+                      "microsoft_ads",
+                      "reddit_ads",
+                      "snapchat_ads",
+                      "pinterest_ads",
+                      "x_ads"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
                   "url": {
                     "description": "kind sheet: an https CSV or XLSX URL",
                     "maxLength": 2048,
@@ -139501,10 +142536,6 @@
                     "x-validate": null
                   }
                 },
-                "required": [
-                  "name",
-                  "kind"
-                ],
                 "type": "object",
                 "x-struct": "Elixir.Ket.Ops.AdSpendSources.Create.Input",
                 "x-validate": null
@@ -139605,6 +142636,48 @@
                       "created_by": "member:mem_01h455vb4pex5vsknk084sn02q",
                       "job": "tiktokSpend"
                     }
+                  },
+                  "example3": {
+                    "summary": "from the TikTok template",
+                    "value": {
+                      "enabled": true,
+                      "url": null,
+                      "updated_at": "2026-12-05T06:00:04.000Z",
+                      "has_script_state": false,
+                      "next_sync_at": "2026-12-05T12:00:00.000Z",
+                      "level": "campaign",
+                      "created_at": "2026-12-01T10:00:00.000Z",
+                      "status": "new",
+                      "api_version_sunset": null,
+                      "name": "tiktok_ads",
+                      "last_synced_day": "2026-12-05",
+                      "last_sync_at": "2026-12-05T06:00:04.000Z",
+                      "status_reason": null,
+                      "restatement_days": 7,
+                      "last_success_at": "2026-12-05T06:00:04.000Z",
+                      "platform": "tiktok_ads",
+                      "script": "ad-spend-tiktok",
+                      "column_map": {},
+                      "schedule_hours": 6,
+                      "table": null,
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "template": "tiktok_ads",
+                      "integration_id": null,
+                      "accounts": [],
+                      "last_run": null,
+                      "last_error": null,
+                      "api_version": null,
+                      "kind": "script",
+                      "currency": null,
+                      "id": "ads_01h455vb4pex5vsknk084sn02q",
+                      "conversions": {},
+                      "failures": 0,
+                      "has_credentials": false,
+                      "file": null,
+                      "freshness_hours": 1.5,
+                      "created_by": "member:mem_01h455vb4pex5vsknk084sn02q",
+                      "job": "adSpend"
+                    }
                   }
                 },
                 "schema": {
@@ -139664,6 +142737,13 @@
               "script": "scripts/ad-spend/tiktok_ads.ts"
             },
             "note": "a script source"
+          },
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "template": "tiktok_ads"
+            },
+            "note": "from the TikTok template"
           }
         ],
         "x-ket-permission": "ad_spend:write",
@@ -148176,6 +151256,217 @@
           }
         ],
         "x-ket-permission": "analytics:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/environments/{env_id}/ad-spend/maps/preview": {
+      "post": {
+        "callbacks": {},
+        "description": "What a campaign map (its fields, not saved) matches in date_range: the spend campaigns its spend selector takes (platform, campaign_id, campaign_name, spend) and the session touches its touch selector takes (utm_source, utm_medium, utm_campaign, utm_id, sessions), top 50 of each, with totals.",
+        "operationId": "ad_campaign_maps.preview",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "campaign_id": {
+                    "description": "spend selector: campaign id",
+                    "maxLength": 200,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "campaign_pattern": {
+                    "description": "spend selector: campaign name glob (`*`)",
+                    "maxLength": 200,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "date_range": {
+                    "additionalProperties": false,
+                    "description": "default the last 30 days",
+                    "properties": {
+                      "from": {
+                        "maxLength": 64,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "timezone": {
+                        "maxLength": 64,
+                        "nullable": true,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "to": {
+                        "maxLength": 64,
+                        "nullable": true,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "required": [
+                      "from"
+                    ],
+                    "title": "InsightDateRange",
+                    "type": "object",
+                    "x-struct": "Elixir.Ket.Query.Ast.DateRange",
+                    "x-validate": null
+                  },
+                  "enabled": {
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "name": {
+                    "maxLength": 120,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "platform": {
+                    "description": "spend selector: platform, e.g. google_ads",
+                    "maxLength": 40,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "source": {
+                    "description": "spend selector: a spend source (`ads_` id or name)",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "utm_campaign": {
+                    "description": "touch selector: glob",
+                    "maxLength": 200,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "utm_id": {
+                    "description": "touch selector: exact utm_id",
+                    "maxLength": 200,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "utm_medium": {
+                    "description": "touch selector: glob",
+                    "maxLength": 200,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "utm_source": {
+                    "description": "touch selector: glob",
+                    "maxLength": 200,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.AdCampaignMaps.Preview.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "a map before saving it",
+                    "value": {
+                      "campaigns": [
+                        {
+                          "campaign_id": "1234567890",
+                          "campaign_name": "Brand",
+                          "platform": "google_ads",
+                          "spend": 410.0
+                        }
+                      ],
+                      "currency": "USD",
+                      "sessions": 920,
+                      "spend": 410.0,
+                      "touches": [
+                        {
+                          "sessions": 920,
+                          "utm_campaign": "brand_exact",
+                          "utm_id": null,
+                          "utm_medium": "cpc",
+                          "utm_source": "google"
+                        }
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AdCampaignMapsPreviewOutput"
+                }
+              }
+            },
+            "description": "Preview a campaign map"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Preview a campaign map",
+        "tags": [
+          "ad_spend"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "platform": "google_ads",
+              "utm_campaign": "brand*"
+            },
+            "note": "a map before saving it"
+          }
+        ],
+        "x-ket-permission": "ad_spend:read",
         "x-ket-risk": "read",
         "x-ket-scope": "environment"
       }
@@ -164713,7 +168004,7 @@
     "/api/v1/environments/{env_id}/attribution": {
       "post": {
         "callbacks": {},
-        "description": "Credits each conversion (a goal: an event name or a $pageview path glob) in date_range to one touch per\nmodel: first_touch, last_touch, last_non_direct. Touches are the converting user's sessions (merged users)\nthat started within lookback_days (default 30) before it; a session's channel is the $channel_type rule list\n(AI Assistant included), with its UTM campaign, source and medium. A conversion without a (non-direct)\ntouch counts as Direct. Rows per model are grouped by group_by (channel, campaign, source, source_medium,\nchannel_campaign) with conversions, revenue (sum of the numeric revenue_property, default revenue) and\nshare. filters, exclude_test_accounts and limit as in insights.web; bots are excluded.\n",
+        "description": "Credits each conversion (a goal: an event name or a $pageview path glob) in date_range per model:\nfirst_touch, last_touch, last_non_direct (one touch), linear (1/n each), time_decay (2^(-days/half_life_days),\ndefault 7, normalized), position_based (40% first, 40% last, 20% shared by the middle). Touches are the\nconverting user's sessions (merged users) that started within lookback_days (default 30) before it, the\nnewest 500 per user (and 500 conversions; the rest in truncated); a session's channel is the $channel_type\nrule list, with its UTM campaign, source and medium. A conversion without a (non-direct) touch counts as\nDirect. Conversions are credit sums. Rows per model are grouped by group_by (channel, campaign, source, source_medium,\nchannel_campaign) with conversions, revenue (sum of the numeric revenue_property, default revenue) and\nshare. filters, exclude_test_accounts and limit as in insights.web; bots are excluded.\n",
         "operationId": "attribution.report",
         "parameters": [
           {
@@ -164907,6 +168198,15 @@
                     "x-struct": null,
                     "x-validate": null
                   },
+                  "half_life_days": {
+                    "description": "time_decay half-life in days (default 7)",
+                    "maximum": 90,
+                    "minimum": 1,
+                    "nullable": true,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
                   "limit": {
                     "description": "rows (default 50)",
                     "maximum": 200,
@@ -164926,12 +168226,15 @@
                     "x-validate": null
                   },
                   "models": {
-                    "description": "default all three",
+                    "description": "default all six",
                     "items": {
                       "enum": [
                         "first_touch",
                         "last_touch",
-                        "last_non_direct"
+                        "last_non_direct",
+                        "linear",
+                        "time_decay",
+                        "position_based"
                       ],
                       "type": "string",
                       "x-struct": null,
@@ -164978,6 +168281,7 @@
                     "summary": "purchases of the last 30 days by channel",
                     "value": {
                       "group_by": "channel",
+                      "half_life_days": 7,
                       "kind": "attribution",
                       "lookback_days": 30,
                       "meta": {
@@ -164999,12 +168303,24 @@
                             "revenue": 220.0,
                             "share": 0.5833
                           }
+                        ],
+                        "linear": [
+                          {
+                            "channel": "Paid Search",
+                            "conversions": 6.5,
+                            "revenue": 190.0,
+                            "share": 0.5417
+                          }
                         ]
                       },
                       "timezone": "UTC",
                       "totals": {
                         "conversions": 12,
                         "revenue": 340.0
+                      },
+                      "truncated": {
+                        "conversions": 0,
+                        "touchpoints": 0
                       }
                     }
                   }
@@ -165805,7 +169121,7 @@
     "/api/v1/environments/{env_id}/insights/{id}/run": {
       "post": {
         "callbacks": {},
-        "description": "Runs a saved insight in this environment and returns its result: an insight AST as insights.query does, a SQL\ninsight as sql.query does (as the environment's ClickHouse user; it also needs sql:read), with its declared\nparams (`params` overrides their defaults) and dashboard `variables`, an `otel_metric` insight as\notel_metrics.query does (it also needs analytics:read) over `variables` date_from/date_to (default the last 24\nhours). Cached like the direct calls.\n",
+        "description": "Runs a saved insight in this environment and returns its result: an insight AST as insights.query does, a SQL\ninsight as sql.query does (as the environment's ClickHouse user; it also needs sql:read), with its declared\nparams (`params` overrides their defaults) and dashboard `variables`, an `otel_metric` insight as\notel_metrics.query does (it also needs analytics:read) over `variables` date_from/date_to (default the last 24\nhours), an `ad_spend` insight as ad_spend.query does (it also needs ad_spend:read; default its range, else 30\ndays). Cached like the direct calls.\n",
         "operationId": "insights.run",
         "parameters": [
           {
@@ -184740,6 +188056,304 @@
         "tags": [
           "edge"
         ]
+      }
+    },
+    "/api/v1/environments/{env_id}/ad-spend/maps": {
+      "get": {
+        "callbacks": {},
+        "description": "The environment's manual campaign maps in match order (oldest first; the first match wins): a spend selector (source, platform, campaign_id, campaign_pattern) and a touch selector (utm_source, utm_medium, utm_campaign globs, utm_id). Paged with limit/after.",
+        "operationId": "ad_campaign_maps.list",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "every map",
+                    "value": {
+                      "maps": [
+                        {
+                          "campaign_id": "1234567890",
+                          "campaign_pattern": null,
+                          "created_by": "member:mem_01h455vb4pex5vsknk084sn02q",
+                          "enabled": true,
+                          "id": "acm_01h455vb4pex5vsknk084sn02q",
+                          "inserted_at": "2026-12-01T10:00:00Z",
+                          "name": "Brand search",
+                          "platform": "google_ads",
+                          "source_id": null,
+                          "updated_at": "2026-12-01T10:00:00Z",
+                          "utm_campaign": "brand*",
+                          "utm_id": null,
+                          "utm_medium": null,
+                          "utm_source": "google"
+                        }
+                      ],
+                      "next": null
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AdCampaignMapsListOutput"
+                }
+              }
+            },
+            "description": "List campaign maps"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List campaign maps",
+        "tags": [
+          "ad_spend"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "every map"
+          }
+        ],
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "maps"
+        },
+        "x-ket-permission": "ad_spend:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      },
+      "post": {
+        "callbacks": {},
+        "description": "Maps spend to touchpoints by hand (rule 1 of the ad spend mapping, before utm_id, name and platform): spend rows matching the spend selector (source, platform, campaign_id, campaign_pattern; at least one) meet sessions matching the touch selector (utm_source, utm_medium, utm_campaign globs with *, utm_id; at least one). Applies at query time to all history. ad_campaign_maps.preview shows the matches first.",
+        "operationId": "ad_campaign_maps.create",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "campaign_id": {
+                    "description": "spend selector: campaign id",
+                    "maxLength": 200,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "campaign_pattern": {
+                    "description": "spend selector: campaign name glob (`*`)",
+                    "maxLength": 200,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "enabled": {
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "name": {
+                    "maxLength": 120,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "platform": {
+                    "description": "spend selector: platform, e.g. google_ads",
+                    "maxLength": 40,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "source": {
+                    "description": "spend selector: a spend source (`ads_` id or name)",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "utm_campaign": {
+                    "description": "touch selector: glob",
+                    "maxLength": 200,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "utm_id": {
+                    "description": "touch selector: exact utm_id",
+                    "maxLength": 200,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "utm_medium": {
+                    "description": "touch selector: glob",
+                    "maxLength": 200,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "utm_source": {
+                    "description": "touch selector: glob",
+                    "maxLength": 200,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.AdCampaignMaps.Create.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "a Google campaign to its brand UTM campaigns",
+                    "value": {
+                      "campaign_id": "1234567890",
+                      "campaign_pattern": null,
+                      "created_by": "member:mem_01h455vb4pex5vsknk084sn02q",
+                      "enabled": true,
+                      "id": "acm_01h455vb4pex5vsknk084sn02q",
+                      "inserted_at": "2026-12-01T10:00:00Z",
+                      "name": "Brand search",
+                      "platform": "google_ads",
+                      "source_id": null,
+                      "updated_at": "2026-12-01T10:00:00Z",
+                      "utm_campaign": "brand*",
+                      "utm_id": null,
+                      "utm_medium": null,
+                      "utm_source": "google"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AdCampaignMap"
+                }
+              }
+            },
+            "description": "Create a campaign map"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Create a campaign map",
+        "tags": [
+          "ad_spend"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "campaign_id": "1234567890",
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "name": "Brand search",
+              "platform": "google_ads",
+              "utm_campaign": "brand*",
+              "utm_source": "google"
+            },
+            "note": "a Google campaign to its brand UTM campaigns"
+          }
+        ],
+        "x-ket-permission": "ad_spend:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
       }
     },
     "/api/v1/environments/{env_id}/adhoc_exports/{id}/download": {

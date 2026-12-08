@@ -898,10 +898,17 @@ var trace = {
 };
 var duration = (ms) => (n) => n * ms;
 var snake = (k) => k.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`);
+var snakeKeys = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [snake(k), v]));
+var camelKeys = (o) => Object.fromEntries(
+  Object.entries(o).map(([k, v]) => [
+    k.replace(/_([a-z])/g, (_, c) => c.toUpperCase()),
+    v
+  ])
+);
 var adSpend = {
   upsert: (source, rows, o = {}) => cur().call("ad_spend.upsert", {
     source,
-    rows: rows.map((r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [snake(k), v]))),
+    rows: rows.map(snakeKeys),
     replace_dates: o.replaceDates
   }),
   query: async (q) => (await cur().call("ad_spend.query", {
@@ -910,6 +917,13 @@ var adSpend = {
     group_by: q.groupBy,
     sources: q.sources
   })).rows,
+  // goal keys (valueProperty…) go snake_case too; their `columns`/`filters` values stay as given
+  report: async (q) => camelKeys(
+    await cur().call("ad_spend.report", {
+      ...snakeKeys(q),
+      ...Array.isArray(q.goals) ? { goals: q.goals.map(snakeKeys) } : {}
+    })
+  ),
   state: async (source) => (await cur().call("ad_spend_sources.get_state", { id: source })).state ?? null,
   setState: async (source, value) => {
     await cur().call("ad_spend_sources.set_state", { id: source, state: value });
