@@ -150,13 +150,33 @@ defmodule Ket.Agent.Tools do
     %{
       "name" => "workspace_propose",
       "description" =>
-        "Propose a change to the SQL editor or the visual query builder the member has open (a workspace block of kind sql or query_builder): text (the complete new query, with its dialect) for the editor, or state (a complete builder state, the sql_build format) for the builder, plus a one-line summary. The member sees the diff against the page and accepts it or rejects it; the run waits for the decision. Accepting only changes the page: nothing is saved or run.",
+        "Propose a change to the SQL editor, the visual query builder or the UI Kit editor the member has open (a workspace block of kind sql, query_builder or ui_kit): text (the complete new query, with its dialect) for the editor, state (a complete builder state, the sql_build format) for the builder, or files (path => complete new content; delete lists removed paths) for a UI Kit item, plus a one-line summary. The member sees the diff against the page and accepts it or rejects it; the run waits for the decision. Accepting only changes the page: nothing is saved or run.",
       "parameters" => %{
         "type" => "object",
         "properties" => %{
           "text" => %{"type" => "string", "description" => "the complete new query"},
           "dialect" => %{"type" => "string", "enum" => @ws_dialects},
           "state" => %{"type" => "object", "description" => "the complete new builder state"},
+          "files" => %{
+            "type" => "object",
+            "additionalProperties" => %{"type" => "string"},
+            "description" => "ui_kit: changed and new files, path => complete content"
+          },
+          "delete" => %{
+            "type" => "array",
+            "items" => %{"type" => "string"},
+            "description" => "ui_kit: paths to remove"
+          },
+          "checks" => %{
+            "type" => "string",
+            "description" => "ui_kit: the compile and accessibility result, one line"
+          },
+          "screenshots" => %{
+            "type" => "array",
+            "items" => %{"type" => "string"},
+            "description" =>
+              "ui_kit: call ids of the ui_preview_snapshot calls that show the result"
+          },
           "summary" => %{"type" => "string", "description" => "what changes, in one line"}
         },
         "required" => ["summary"]
@@ -164,14 +184,59 @@ defmodule Ket.Agent.Tools do
     }
   ]
 
+  # 19 §12: tools the open UI Kit editor runs (a card the dashboard answers); offered only to a ui_kit workspace run
+  @devices ~w(phone tablet desktop android)
+  @client [
+    %{
+      "name" => "ui_preview_snapshot",
+      "description" =>
+        "Screenshot the UI Kit item in the editor's live preview: the editor buffer with files (path => complete content) over it, compiled, in the device frame, color scheme and fixture state given. Returns the image and the compile status.",
+      "parameters" => %{
+        "type" => "object",
+        "properties" => %{
+          "files" => %{"type" => "object", "additionalProperties" => %{"type" => "string"}},
+          "delete" => %{"type" => "array", "items" => %{"type" => "string"}},
+          "device" => %{"type" => "string", "enum" => @devices},
+          "scheme" => %{"type" => "string", "enum" => ["light", "dark"]},
+          "fixture" => %{
+            "type" => "string",
+            "description" => "a fixtures/<name>.json state; default the first"
+          }
+        },
+        "required" => ["device", "scheme"]
+      }
+    },
+    %{
+      "name" => "ui_a11y_check",
+      "description" =>
+        "Run the accessibility checks on the UI Kit item in the editor's preview (the buffer with files over it): contrast of every text over its background (WCAG AA), target size, accessible names, alt text, dialog labels, modal focus trap, reduced motion, plus the compile diagnostics. Returns the failures (an empty list passes).",
+      "parameters" => %{
+        "type" => "object",
+        "properties" => %{
+          "files" => %{"type" => "object", "additionalProperties" => %{"type" => "string"}},
+          "delete" => %{"type" => "array", "items" => %{"type" => "string"}},
+          "scheme" => %{"type" => "string", "enum" => ["light", "dark"]},
+          "fixture" => %{"type" => "string"}
+        }
+      }
+    }
+  ]
+
   @doc "The agent-local tool names."
-  def local_names, do: Enum.map(@local, & &1["name"])
+  def local_names, do: Enum.map(@local ++ @client, & &1["name"])
+
+  @doc "The dashboard-side tools of a UI Kit editor run (19 §12)."
+  def client_names, do: Enum.map(@client, & &1["name"])
 
   @doc """
   The run's tools: `{tools, index}`, `tools` the OpenAI Chat `tools` array, `index` `%{name => :local | op}`.
+  `opts`: `ui_kit: true` adds the UI Kit editor's dashboard-side tools (a run started from a ui_kit workspace).
   """
-  @spec definitions(atom(), Ket.Actor.t()) :: {[map()], %{String.t() => :local | map()}}
-  def definitions(mode, actor) do
+  @spec definitions(atom(), Ket.Actor.t(), keyword()) ::
+          {[map()], %{String.t() => :local | map()}}
+  def definitions(mode, actor, opts \\ []) do
+    local = if opts[:ui_kit], do: @local ++ @client, else: @local
+
     ops =
       for t <- catalog().tools(),
           {:ok, _, op} = catalog().fetch(t["name"]),
@@ -181,7 +246,7 @@ defmodule Ket.Agent.Tools do
     ops = Enum.sort_by(ops, fn {t, op} -> {group(op), to_string(op.toolset), t["name"]} end)
 
     tools =
-      Enum.map(@local, &function/1) ++
+      Enum.map(local, &function/1) ++
         Enum.map(ops, fn {t, _} ->
           function(%{
             "name" => t["name"],
@@ -192,7 +257,7 @@ defmodule Ket.Agent.Tools do
 
     index =
       Map.merge(
-        Map.new(@local, &{&1["name"], :local}),
+        Map.new(local, &{&1["name"], :local}),
         Map.new(ops, fn {t, op} -> {t["name"], op} end)
       )
 
@@ -217,7 +282,9 @@ defmodule Ket.Agent.Tools do
     * `{:done, %{ok, content, summary, ms, result_ref?, stored?}}` — the tool ran (or was refused)
     * `{:pending, %{proposal_id, op, input, risk, policy, dry_run, undo}}` — an approval card (`action_proposals`)
     * `{:ask, %{text, choices, allow_free_text}}` — `agent_ask`
-    * `{:workspace, %{"text", "dialect", "summary"} | %{"state", "query", "summary"}}` — `workspace_propose`
+    * `{:workspace, %{"text", "dialect", "summary"} | %{"state", "query", "summary"} | %{"files", "delete",
+      "summary", "checks", "screenshots"}}` — `workspace_propose`
+    * `{:client, %{"tool", "input"}}` — a dashboard-side tool of the UI Kit editor (19 §12)
     * `{:plan, items}` — `agent_plan`
   """
   @spec execute(map(), String.t(), map()) :: {atom(), term()}
@@ -310,6 +377,15 @@ defmodule Ket.Agent.Tools do
     end
   end
 
+  defp local(_ctx, name, %{} = a) when name in ["ui_preview_snapshot", "ui_a11y_check"] do
+    with {:ok, files} <- ws_files(a["files"] || %{}),
+         {:ok, delete} <- ws_paths(a["delete"] || []) do
+      {:client, %{"tool" => name, "input" => client_input(name, a, files, delete)}}
+    else
+      {:error, why} -> refused(:invalid_input, "#{name}: " <> why)
+    end
+  end
+
   defp local(_ctx, name, _args), do: refused(:invalid_input, "#{name}: invalid arguments")
 
   # a change for the page's buffer: the editor's text, or a builder state checked as sql.build would (its canonical
@@ -317,12 +393,87 @@ defmodule Ket.Agent.Tools do
   defp workspace_change(a) do
     summary = a["summary"] |> scalar() |> String.slice(0, 500)
 
-    case {a["text"], a["state"]} do
-      {text, nil} when is_binary(text) -> proposed_text(text, a["dialect"] || "ketql", summary)
-      {nil, %{} = state} -> proposed_state(state, summary)
-      _ -> {:error, "give either text (the complete query) or state (a builder state)"}
+    case {a["text"], a["state"], a["files"]} do
+      {text, nil, nil} when is_binary(text) ->
+        proposed_text(text, a["dialect"] || "ketql", summary)
+
+      {nil, %{} = state, nil} ->
+        proposed_state(state, summary)
+
+      {nil, nil, %{} = files} ->
+        proposed_files(files, a, summary)
+
+      _ ->
+        {:error,
+         "give one of text (the complete query), state (a builder state) or files (UI Kit item files)"}
     end
   end
+
+  defp client_input(name, a, files, delete) do
+    input = %{
+      "files" => files,
+      "delete" => delete,
+      "scheme" => if(a["scheme"] == "dark", do: "dark", else: "light"),
+      "fixture" => if(is_binary(a["fixture"]), do: String.slice(a["fixture"], 0, 200))
+    }
+
+    if name == "ui_preview_snapshot",
+      do: Map.put(input, "device", if(a["device"] in @devices, do: a["device"], else: "phone")),
+      else: input
+  end
+
+  # 19 §12: a UI Kit item's changed files with the check line and the snapshots that show them
+  defp proposed_files(files, a, summary) do
+    with {:ok, files} <- ws_files(files),
+         {:ok, delete} <- ws_paths(a["delete"] || []),
+         :ok <-
+           if(files == %{} and delete == [],
+             do: {:error, "files and delete are both empty"},
+             else: :ok
+           ) do
+      shots = for id <- List.wrap(a["screenshots"]), is_binary(id), do: String.slice(id, 0, 200)
+
+      {:ok,
+       %{
+         "files" => files,
+         "delete" => delete,
+         "summary" => summary,
+         "checks" => a["checks"] |> scalar() |> String.slice(0, 1_000),
+         "screenshots" => Enum.take(shots, 8)
+       }}
+    end
+  end
+
+  defp ws_files(files) when is_map(files) do
+    cond do
+      map_size(files) > 200 ->
+        {:error, "more than 200 files"}
+
+      not Enum.all?(files, fn {p, b} -> is_binary(b) and item_path?(p) end) ->
+        {:error, "files must map relative paths inside the item to text"}
+
+      files |> Map.values() |> Enum.map(&byte_size/1) |> Enum.sum() > @ws_text_max ->
+        {:error, "files are over 256 KiB"}
+
+      true ->
+        {:ok, files}
+    end
+  end
+
+  defp ws_files(_files), do: {:error, "files must be an object of path => content"}
+
+  defp ws_paths(paths) when is_list(paths) and length(paths) <= 200 do
+    if Enum.all?(paths, &item_path?/1),
+      do: {:ok, paths},
+      else: {:error, "delete must list relative paths inside the item"}
+  end
+
+  defp ws_paths(_paths), do: {:error, "delete must be a list of at most 200 paths"}
+
+  defp item_path?(p),
+    do:
+      is_binary(p) and p != "" and byte_size(p) <= 1024 and not String.starts_with?(p, "/") and
+        ".." not in String.split(p, "/")
 
   defp proposed_text(text, dialect, summary) do
     cond do

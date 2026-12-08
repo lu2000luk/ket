@@ -13,8 +13,12 @@ defmodule Ket.Agent.Workspace do
     * `%{"kind" => "script", "script_id", "slug", "branch", "files" => %{path => text}, "entry"}`
     * `%{"kind" => "sql", "query", "dialect", "selection", "error", "last_result_meta"}`
     * `%{"kind" => "query_builder", "state", "generated_query", "error"}`
+    * `%{"kind" => "ui_kit", "project_id", "item", "path", "ui_kind", "branch", "entry", "files", "preview",
+      "problems", "site_image"}` (19 §12): `preview` true when the editor can run the dashboard-side tools
+      `ui_preview_snapshot` and `ui_a11y_check`; `site_image` a screenshot of the customer's site to match, sent
+      to the model as an image
 
-  The SQL kinds change only through `workspace_propose` (a card the member accepts into the page); the agent's own
+  The SQL and UI Kit kinds change only through `workspace_propose` (a card the member accepts into the page); the agent's own
   queries run read-only as the member.
   """
 
@@ -119,7 +123,71 @@ defmodule Ket.Agent.Workspace do
     """
   end
 
+  def text(%{"kind" => "ui_kit"} = ws) do
+    files = if is_map(ws["files"]), do: ws["files"], else: %{}
+    path = str(ws["path"])
+    kind = str(ws["ui_kind"])
+
+    listing =
+      files
+      |> Enum.sort_by(&elem(&1, 0))
+      |> Enum.map_join("\n", fn {p, body} ->
+        f = fence(body)
+        "--- #{p}\n#{f}\n#{body}\n#{f}"
+      end)
+
+    """
+    <workspace kind="ui_kit" project_id="#{ws["project_id"]}" item="#{path}" ui_kind="#{kind}" branch="#{ws["branch"]}">
+    The member has UI Kit item #{path} (a #{kind}) open in the UI Kit editor; the files below are the editor's \
+    buffer (it may hold unsaved edits), paths relative to the item. Starters: ops_call ui_kit.starters \
+    {project_id, kind: "#{kind}"}. Compile: ops_call ui_kit.compile {project_id: "#{ws["project_id"]}", \
+    item: "#{path}", ref: "#{ws["branch"]}", files: [{path, content}, ...]} with every file you change (delete: true \
+    removes one); fix every error diagnostic and compile again.
+    #{ui_tools(ws["preview"] == true)}
+    Then propose the result with workspace_propose {files: {path: complete new content} for the changed and new \
+    files, delete: [paths], summary, checks: the check result in one line, screenshots: the call ids of the \
+    snapshots that show it}. The member sees the diff and the screenshots and accepts it into the editor (nothing \
+    is saved: Save commits it). Fix rounds: at most 3; then propose what you have and say what still fails.
+    #{problems(ws["problems"])}Files (entry #{ws["entry"] || "index.tsx"}):
+    #{listing}
+    </workspace>
+    """
+  end
+
   def text(_ws), do: nil
+
+  @doc "`v` when it is a base64 PNG, JPEG or WebP data URL of at most 2 MB (a screenshot), else nil."
+  @spec image(term()) :: String.t() | nil
+  def image(v) when is_binary(v) and byte_size(v) <= 2_000_000 do
+    if Regex.match?(~r"\Adata:image/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+\z", v), do: v
+  end
+
+  def image(_v), do: nil
+
+  defp ui_tools(true),
+    do:
+      "The editor is open, so you can see the UI: ui_preview_snapshot {files, device, scheme, fixture} renders " <>
+        "the buffer with your changed files over it and returns a screenshot; ui_a11y_check {files, scheme} runs " <>
+        "the accessibility checks (contrast, target size, names, alt text, dialog labels, focus trap, reduced " <>
+        "motion) inside the preview. After a clean compile, snapshot light and dark at phone and desktop and run " <>
+        "the check in both schemes; fix what looks wrong or fails."
+
+  defp ui_tools(_),
+    do:
+      "No preview is open: the compile diagnostics (kind contract, budget, tsc) are the checks; screenshots are " <>
+        "not available."
+
+  defp problems([_ | _] = ps) do
+    lines =
+      ps
+      |> Enum.filter(&is_binary/1)
+      |> Enum.take(50)
+      |> Enum.map_join("\n", &("- " <> String.slice(&1, 0, 500)))
+
+    "Problems the editor shows now:\n#{lines}\n"
+  end
+
+  defp problems(_ps), do: ""
 
   defp str(s) when is_binary(s), do: s
   defp str(_s), do: ""

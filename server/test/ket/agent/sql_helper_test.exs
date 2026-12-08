@@ -95,8 +95,8 @@ defmodule Ket.Agent.SQLHelperTest do
 
     test "refuses what the page cannot take" do
       for {args, why} <- [
-            {%{"summary" => "x"}, "give either text"},
-            {%{"text" => "SELECT 1", "state" => @state}, "give either text"},
+            {%{"summary" => "x"}, "give one of text"},
+            {%{"text" => "SELECT 1", "state" => @state}, "give one of text"},
             {%{"text" => "  "}, "text is empty"},
             {%{"text" => String.duplicate("x", 262_145)}, "over 256 KiB"},
             {%{"text" => "SELECT 1", "dialect" => "mysql"}, "dialect must be one of"},

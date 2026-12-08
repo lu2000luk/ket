@@ -59,7 +59,7 @@ defmodule Ket.Agent do
   import Cachex.Spec, only: [hook: 1]
 
   alias Ket.{Actor, Authz, Error}
-  alias Ket.Agent.{AgentRun, Run, Store}
+  alias Ket.Agent.{AgentRun, Run, Store, Workspace}
   alias Ket.Agent.Jobs.{AnomalyScan, Digest}
   alias Ket.AI.{AgentModels, Aliases, Snapshot}
 
@@ -348,13 +348,27 @@ defmodule Ket.Agent do
 
   # the scratch or script the member works on (08 §13 agent helpers), sent with the message as text the model reads
   defp workspace_ok(%{workspace: %{} = ws}) do
-    if byte_size(Jason.encode!(ws)) > @workspace_max,
-      do:
+    {image, rest} = Map.pop(ws, :site_image)
+
+    cond do
+      byte_size(Jason.encode!(rest)) > @workspace_max ->
         {:error,
          Error.new(:invalid_input, "workspace is over #{div(@workspace_max, 1024)} KiB", %{
            field: "workspace"
-         })},
-      else: :ok
+         })}
+
+      # 19 §12: the customer's site screenshot is counted on its own (up to 2 MB)
+      image != nil and Workspace.image(image) == nil ->
+        {:error,
+         Error.new(
+           :invalid_input,
+           "workspace.site_image must be a PNG, JPEG or WebP data URL of at most 2 MB",
+           %{field: "workspace.site_image"}
+         )}
+
+      true ->
+        :ok
+    end
   end
 
   defp workspace_ok(_attrs), do: :ok

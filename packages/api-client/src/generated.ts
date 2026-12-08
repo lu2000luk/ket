@@ -8314,7 +8314,7 @@ export interface Ops {
       page_context?: { [key: string]: unknown };
       /** `agr_...` */
       run_id: string;
-      /** the scratch, script, SQL query or builder state open in the dashboard (08 §13, 15 §8.2): the agent reads it and edits it through its tools */
+      /** the scratch, script, SQL query, builder state or UI Kit item open in the dashboard (08 §13, 15 §8.2, 19 §12): the agent reads it and edits it through its tools */
       workspace?: {
         /** scratch: the member allows writes */
         allow_writes?: boolean;
@@ -8336,21 +8336,35 @@ export interface Ops {
         files?: { [key: string]: string };
         /** query_builder: the KetQL it builds */
         generated_query?: string;
-        kind: "scratch" | "script" | "sql" | "query_builder";
+        /** ui_kit: `uik_...` */
+        item?: string;
+        kind: "scratch" | "script" | "sql" | "query_builder" | "ui_kit";
         lang?: "ts" | "js";
         /** sql: the last result's shape {columns, rows, truncated, query_ms} */
         last_result_meta?: { [key: string]: unknown };
+        /** ui_kit: the item's repo path (ui/<kind>/<name>) */
+        path?: string;
+        /** ui_kit: the editor's preview is open, so the agent may call ui_preview_snapshot and ui_a11y_check */
+        preview?: boolean;
+        /** ui_kit: the editor's failing checks and diagnostics, one line each */
+        problems?: Array<string>;
+        /** ui_kit: `prj_...` */
+        project_id?: string;
         /** sql: the editor's text */
         query?: string;
         /** script: `scr_...` */
         script_id?: string;
         /** sql: the selected text */
         selection?: string;
+        /** ui_kit: a screenshot of the customer's site to match (PNG, JPEG or WebP data URL), sent as an image */
+        site_image?: string;
         slug?: string;
         /** scratch: the source */
         source?: string;
         /** query_builder: the builder state (sql.build) */
         state?: { [key: string]: unknown };
+        /** ui_kit: the item's kind */
+        ui_kind?: string;
       };
     };
     output: Schemas["AgentRun"];
@@ -8365,7 +8379,13 @@ export interface Ops {
       env_id: string;
       /** why (told to the agent on reject) */
       note?: string;
-      /** `prp_...` of a pending card, or `wsp_...` of a workspace proposal */
+      /** a dashboard-side tool card (`wsc_...`): what the tool returned, given to the agent as its result */
+      output?: {
+        /** a PNG, JPEG or WebP data URL */
+        image?: string;
+        text: string;
+      };
+      /** `prp_...` of a pending card, `wsp_...` of a workspace proposal or `wsc_...` of a dashboard-side tool */
       proposal_id: string;
       /** `agr_...` */
       run_id: string;
@@ -8425,7 +8445,7 @@ export interface Ops {
       page_context?: { [key: string]: unknown };
       plan_first?: boolean;
       title?: string;
-      /** the scratch, script, SQL query or builder state open in the dashboard (08 §13, 15 §8.2): the agent reads it and edits it through its tools */
+      /** the scratch, script, SQL query, builder state or UI Kit item open in the dashboard (08 §13, 15 §8.2, 19 §12): the agent reads it and edits it through its tools */
       workspace?: {
         /** scratch: the member allows writes */
         allow_writes?: boolean;
@@ -8447,21 +8467,35 @@ export interface Ops {
         files?: { [key: string]: string };
         /** query_builder: the KetQL it builds */
         generated_query?: string;
-        kind: "scratch" | "script" | "sql" | "query_builder";
+        /** ui_kit: `uik_...` */
+        item?: string;
+        kind: "scratch" | "script" | "sql" | "query_builder" | "ui_kit";
         lang?: "ts" | "js";
         /** sql: the last result's shape {columns, rows, truncated, query_ms} */
         last_result_meta?: { [key: string]: unknown };
+        /** ui_kit: the item's repo path (ui/<kind>/<name>) */
+        path?: string;
+        /** ui_kit: the editor's preview is open, so the agent may call ui_preview_snapshot and ui_a11y_check */
+        preview?: boolean;
+        /** ui_kit: the editor's failing checks and diagnostics, one line each */
+        problems?: Array<string>;
+        /** ui_kit: `prj_...` */
+        project_id?: string;
         /** sql: the editor's text */
         query?: string;
         /** script: `scr_...` */
         script_id?: string;
         /** sql: the selected text */
         selection?: string;
+        /** ui_kit: a screenshot of the customer's site to match (PNG, JPEG or WebP data URL), sent as an image */
+        site_image?: string;
         slug?: string;
         /** scratch: the source */
         source?: string;
         /** query_builder: the builder state (sql.build) */
         state?: { [key: string]: unknown };
+        /** ui_kit: the item's kind */
+        ui_kind?: string;
       };
     };
     output: Schemas["AgentRun"];

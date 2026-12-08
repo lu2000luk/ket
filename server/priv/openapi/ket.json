@@ -107107,7 +107107,7 @@
                   },
                   "workspace": {
                     "additionalProperties": false,
-                    "description": "the scratch, script, SQL query or builder state open in the dashboard (08 §13, 15 §8.2): the agent reads it and edits it through its tools",
+                    "description": "the scratch, script, SQL query, builder state or UI Kit item open in the dashboard (08 §13, 15 §8.2, 19 §12): the agent reads it and edits it through its tools",
                     "properties": {
                       "allow_writes": {
                         "description": "scratch: the member allows writes",
@@ -107202,12 +107202,20 @@
                         "x-struct": null,
                         "x-validate": null
                       },
+                      "item": {
+                        "description": "ui_kit: `uik_...`",
+                        "maxLength": 200,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
                       "kind": {
                         "enum": [
                           "scratch",
                           "script",
                           "sql",
-                          "query_builder"
+                          "query_builder",
+                          "ui_kit"
                         ],
                         "type": "string",
                         "x-struct": null,
@@ -107226,6 +107234,39 @@
                         "additionalProperties": true,
                         "description": "sql: the last result's shape {columns, rows, truncated, query_ms}",
                         "type": "object",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "path": {
+                        "description": "ui_kit: the item's repo path (ui/<kind>/<name>)",
+                        "maxLength": 1024,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "preview": {
+                        "description": "ui_kit: the editor's preview is open, so the agent may call ui_preview_snapshot and ui_a11y_check",
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "problems": {
+                        "description": "ui_kit: the editor's failing checks and diagnostics, one line each",
+                        "items": {
+                          "maxLength": 1000,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "maxItems": 100,
+                        "type": "array",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "project_id": {
+                        "description": "ui_kit: `prj_...`",
+                        "maxLength": 200,
+                        "type": "string",
                         "x-struct": null,
                         "x-validate": null
                       },
@@ -107250,6 +107291,13 @@
                         "x-struct": null,
                         "x-validate": null
                       },
+                      "site_image": {
+                        "description": "ui_kit: a screenshot of the customer's site to match (PNG, JPEG or WebP data URL), sent as an image",
+                        "maxLength": 2000000,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
                       "slug": {
                         "maxLength": 200,
                         "type": "string",
@@ -107267,6 +107315,13 @@
                         "additionalProperties": true,
                         "description": "query_builder: the builder state (sql.build)",
                         "type": "object",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "ui_kind": {
+                        "description": "ui_kit: the item's kind",
+                        "maxLength": 64,
+                        "type": "string",
                         "x-struct": null,
                         "x-validate": null
                       }
@@ -110035,7 +110090,7 @@
                   },
                   "workspace": {
                     "additionalProperties": false,
-                    "description": "the scratch, script, SQL query or builder state open in the dashboard (08 §13, 15 §8.2): the agent reads it and edits it through its tools",
+                    "description": "the scratch, script, SQL query, builder state or UI Kit item open in the dashboard (08 §13, 15 §8.2, 19 §12): the agent reads it and edits it through its tools",
                     "properties": {
                       "allow_writes": {
                         "description": "scratch: the member allows writes",
@@ -110130,12 +110185,20 @@
                         "x-struct": null,
                         "x-validate": null
                       },
+                      "item": {
+                        "description": "ui_kit: `uik_...`",
+                        "maxLength": 200,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
                       "kind": {
                         "enum": [
                           "scratch",
                           "script",
                           "sql",
-                          "query_builder"
+                          "query_builder",
+                          "ui_kit"
                         ],
                         "type": "string",
                         "x-struct": null,
@@ -110154,6 +110217,39 @@
                         "additionalProperties": true,
                         "description": "sql: the last result's shape {columns, rows, truncated, query_ms}",
                         "type": "object",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "path": {
+                        "description": "ui_kit: the item's repo path (ui/<kind>/<name>)",
+                        "maxLength": 1024,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "preview": {
+                        "description": "ui_kit: the editor's preview is open, so the agent may call ui_preview_snapshot and ui_a11y_check",
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "problems": {
+                        "description": "ui_kit: the editor's failing checks and diagnostics, one line each",
+                        "items": {
+                          "maxLength": 1000,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "maxItems": 100,
+                        "type": "array",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "project_id": {
+                        "description": "ui_kit: `prj_...`",
+                        "maxLength": 200,
+                        "type": "string",
                         "x-struct": null,
                         "x-validate": null
                       },
@@ -110178,6 +110274,13 @@
                         "x-struct": null,
                         "x-validate": null
                       },
+                      "site_image": {
+                        "description": "ui_kit: a screenshot of the customer's site to match (PNG, JPEG or WebP data URL), sent as an image",
+                        "maxLength": 2000000,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
                       "slug": {
                         "maxLength": 200,
                         "type": "string",
@@ -110195,6 +110298,13 @@
                         "additionalProperties": true,
                         "description": "query_builder: the builder state (sql.build)",
                         "type": "object",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "ui_kind": {
+                        "description": "ui_kit: the item's kind",
+                        "maxLength": 64,
+                        "type": "string",
                         "x-struct": null,
                         "x-validate": null
                       }
@@ -156481,7 +156591,7 @@
     "/api/v1/environments/{env_id}/agent/runs/{run_id}/proposals/{proposal_id}/decide": {
       "post": {
         "callbacks": {},
-        "description": "The run's member decides one pending card of their agent run (07 §5.7). approve applies the change as the agent\non the member's behalf (audited with the proposal id; an irreversible change also needs confirm = the\nenvironment slug) and records how to undo it; reject answers the agent \"not applied\" with the note. Once no\ncard of the turn is pending, the run continues with the results. A workspace proposal (`wsp_...`, the agent's\nworkspace_propose for the SQL editor or the query builder, 15 §8.2) changes nothing here: approve tells the agent\nthe member accepted it into the page, which the dashboard applies. Member dashboard sessions only: models, keys\nand tokens cannot decide.\n",
+        "description": "The run's member decides one pending card of their agent run (07 §5.7). approve applies the change as the agent\non the member's behalf (audited with the proposal id; an irreversible change also needs confirm = the\nenvironment slug) and records how to undo it; reject answers the agent \"not applied\" with the note. Once no\ncard of the turn is pending, the run continues with the results. A workspace proposal (`wsp_...`, the agent's\nworkspace_propose for the SQL editor, the query builder or the UI Kit editor) changes nothing here: approve\ntells the agent the member accepted it into the page, which the dashboard applies. A dashboard-side tool card\n(`wsc_...`, ui_preview_snapshot or ui_a11y_check, 19 §12) is answered by the open editor: approve with output\n{text, image} as the tool's result, reject when it cannot run. Member dashboard sessions only: models, keys\nand tokens cannot decide.\n",
         "operationId": "agent.proposals_decide",
         "parameters": [
           {
@@ -156509,12 +156619,12 @@
             }
           },
           {
-            "description": "`prp_...` of a pending card, or `wsp_...` of a workspace proposal",
+            "description": "`prp_...` of a pending card, `wsp_...` of a workspace proposal or `wsc_...` of a dashboard-side tool",
             "in": "path",
             "name": "proposal_id",
             "required": true,
             "schema": {
-              "description": "`prp_...` of a pending card, or `wsp_...` of a workspace proposal",
+              "description": "`prp_...` of a pending card, `wsp_...` of a workspace proposal or `wsc_...` of a dashboard-side tool",
               "type": "string",
               "x-struct": null,
               "x-validate": null
@@ -156547,6 +156657,31 @@
                     "description": "why (told to the agent on reject)",
                     "maxLength": 500,
                     "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "output": {
+                    "additionalProperties": false,
+                    "description": "a dashboard-side tool card (`wsc_...`): what the tool returned, given to the agent as its result",
+                    "properties": {
+                      "image": {
+                        "description": "a PNG, JPEG or WebP data URL",
+                        "maxLength": 2000000,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "text": {
+                        "maxLength": 32000,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "required": [
+                      "text"
+                    ],
+                    "type": "object",
                     "x-struct": null,
                     "x-validate": null
                   }

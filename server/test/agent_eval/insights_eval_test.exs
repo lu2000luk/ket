@@ -23,6 +23,12 @@ defmodule Ket.AgentEval.InsightsTest do
   # (`agent.proposals_decide`). Graded: run status and mode, tools, refusals, proposal inputs (and the KetQL a builder
   # state builds), how each card was resolved, what given calls returned to the model, blocks, the answer text and
   # that nothing was saved.
+  #
+  # #379 (19 §12): bench/agent-evals/cases/ui_kit, a UI Kit editor run (`agent.runs_create` with a `ui_kit`
+  # workspace) whose `ui_kit.compile` calls replay from `tool_replay`; the harness plays the open editor, answering
+  # each dashboard-side tool card (`ui_preview_snapshot`, `ui_a11y_check`) with the case's decision output (a
+  # screenshot, the check list), and accepts the diff card. Graded besides: the screenshots returned to the model
+  # (`images`) and that the model's requests carried them (`model_sees_images`).
   use Ket.RepoCase, async: false
 
   alias Ket.{Actor, Ops, Tenancy}
@@ -37,7 +43,8 @@ defmodule Ket.AgentEval.InsightsTest do
   @sql_cases Path.expand("../../../bench/agent-evals/cases/insights_sql", __DIR__)
   @assist_cases Path.expand("../../../bench/agent-evals/cases/sql_assist", __DIR__)
   @helper_cases Path.expand("../../../bench/agent-evals/cases/sql_helper", __DIR__)
-  @case_files for dir <- [@cases, @sql_cases, @assist_cases, @helper_cases],
+  @ui_kit_cases Path.expand("../../../bench/agent-evals/cases/ui_kit", __DIR__)
+  @case_files for dir <- [@cases, @sql_cases, @assist_cases, @helper_cases, @ui_kit_cases],
                   f <- dir |> Path.join("*.json") |> Path.wildcard() |> Enum.sort(),
                   do: f
   for f <- @case_files, do: @external_resource(f)
@@ -126,12 +133,15 @@ defmodule Ket.AgentEval.InsightsTest do
   defp executor,
     do: fn _compiled, _opts -> {:ok, %Ket.Query.Result{rows: [], meta: %{query_ms: 1}}} end
 
-  defp model_calls do
+  defp model_calls, do: length(model_bodies())
+
+  # the bodies of the chat requests the mock provider got so far
+  defp model_bodies do
     receive do
-      {:mock_request, %{path: "/v1/chat/completions"}} -> 1 + model_calls()
-      {:mock_request, _} -> model_calls()
+      {:mock_request, %{path: "/v1/chat/completions", body: b}} -> [b | model_bodies()]
+      {:mock_request, _} -> model_bodies()
     after
-      0 -> 0
+      0 -> []
     end
   end
 
@@ -261,11 +271,19 @@ defmodule Ket.AgentEval.InsightsTest do
 
     tool_of = Map.new(payloads(evs, "tool.start"), &{&1["call_id"], &1["tool"]})
 
+    grade_images(evs, expect)
+
     for %{"tool" => tool, "nth" => n, "contains" => s} <- expect["results_contain"] || [] do
       results = for p <- payloads(evs, "tool.result"), tool_of[p["call_id"]] == tool, do: p
       assert %{"content" => content} = Enum.at(results, n), "#{tool} result #{n}"
       assert content =~ s, content
     end
+  end
+
+  # 19 §12: screenshots the editor returned as tool results
+  defp grade_images(evs, expect) do
+    if n = expect["images"],
+      do: assert(Enum.count(payloads(evs, "tool.result"), &is_binary(&1["image"])) == n)
   end
 
   # subscribe, then read: events are persisted before they are broadcast, so nothing is missed
@@ -355,7 +373,11 @@ defmodule Ket.AgentEval.InsightsTest do
 
       if kase["expect"]["run_status"], do: grade_run(c, actor, out, kase)
 
-      if n = kase["expect"]["model_calls"], do: assert(model_calls() == n)
+      bodies = model_bodies()
+      if n = kase["expect"]["model_calls"], do: assert(length(bodies) == n)
+
+      if kase["expect"]["model_sees_images"],
+        do: assert(Enum.any?(bodies, &(&1 =~ ~s("image_url"))))
     end
   end
 
