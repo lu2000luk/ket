@@ -12366,6 +12366,56 @@
         "x-struct": "Elixir.Ket.Ops.Messaging.SuppressionsList.Output",
         "x-validate": null
       },
+      "VerifiedDomain": {
+        "properties": {
+          "checked_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "domain": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "description": "`dom_` id",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "txt_record": {
+            "description": "the DNS TXT value to publish on the domain",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "verified": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "verified_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "VerifiedDomain",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.SSO.Domain",
+        "x-validate": null
+      },
       "DocsSearchOutput": {
         "properties": {
           "results": {
@@ -16406,6 +16456,22 @@
         "x-struct": "Elixir.Ket.Ops.Policies.Fit.Output",
         "x-validate": null
       },
+      "VerifiedDomainsListOutput": {
+        "properties": {
+          "domains": {
+            "items": {
+              "$ref": "#/components/schemas/VerifiedDomain"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "VerifiedDomainsListOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.VerifiedDomains.List.Output",
+        "x-validate": null
+      },
       "AiPromptsListVersionsOutput": {
         "properties": {
           "next": {
@@ -19358,6 +19424,29 @@
         "title": "AdSpendDeleteRangeOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.AdSpend.DeleteRange.Output",
+        "x-validate": null
+      },
+      "SSOConnectionsListOutput": {
+        "properties": {
+          "connections": {
+            "items": {
+              "$ref": "#/components/schemas/SSOConnection"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "SSOConnectionsListOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.SSOConnections.List.Output",
         "x-validate": null
       },
       "MembersListOutput": {
@@ -35424,6 +35513,49 @@
         "x-struct": "Elixir.Ket.Ops.AI.EvalDatasets.AddItems.Output",
         "x-validate": null
       },
+      "SSOConnectionsTestOutput": {
+        "properties": {
+          "authorization_endpoint": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "error": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "issuer": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "jwks_uri": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "ok": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "token_endpoint": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "SSOConnectionsTestOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.SSOConnections.Test.Output",
+        "x-validate": null
+      },
       "Maintenance": {
         "properties": {
           "envs": {
@@ -36134,6 +36266,145 @@
         "title": "JourneysVersionsOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Messaging.JourneysVersions.Output",
+        "x-validate": null
+      },
+      "SSOConnection": {
+        "properties": {
+          "allowed_domains": {
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "client_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "default_role": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "email_claim": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "enabled": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "enforced": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "groups_claim": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "has_client_secret": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "description": "`sso_` id",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "issuer": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "jit_enabled": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "last_login_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "name": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "name_claim": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "protocol": {
+            "enum": [
+              "oidc",
+              "saml"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "redirect_uri": {
+            "description": "the callback URL to register at the IdP",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "require_email_verified": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "role_map": {
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "scopes": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "sign_in_path": {
+            "description": "the path that starts a sign-in with this org's SSO",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "token_auth": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "SSOConnection",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.SSO.Schemas",
         "x-validate": null
       },
       "FlagScheduledChange": {
@@ -40879,6 +41150,36 @@
         "title": "SyncDestination",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.CrmSync.DestinationSchema",
+        "x-validate": null
+      },
+      "OrgSecurity": {
+        "properties": {
+          "members": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "members_without_2fa": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "require_2fa": {
+            "description": "members must have two-factor sign-in to act in the org (SSO sessions count as the IdP's)",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "sso_enforced": {
+            "description": "an enabled SSO connection enforces SSO",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "OrgSecurity",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.SSO.OrgSecurity",
         "x-validate": null
       },
       "ScriptsScratchRun": {
@@ -46959,6 +47260,12 @@
           "role": {
             "description": "org role: owner, admin, member, viewer",
             "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "two_factor": {
+            "description": "the member signs in with a second factor (TOTP)",
+            "type": "boolean",
             "x-struct": null,
             "x-validate": null
           }
@@ -58039,6 +58346,102 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/orgs/{org_id}/sso/domains/{id}": {
+      "delete": {
+        "callbacks": {},
+        "description": "Removes the org's claim on a domain: the login page no longer finds the org's SSO from it.",
+        "operationId": "verified_domains.delete",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`dom_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`dom_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "release",
+                    "value": {
+                      "checked_at": "2026-03-01T10:05:00.000Z",
+                      "created_at": "2026-03-01T10:00:00.000Z",
+                      "domain": "acme.com",
+                      "id": "dom_01h455vb4pex5vsknk084sn02q",
+                      "txt_record": "ket-verification=Zm9vYmFyYmF6cXV4cXV1eA",
+                      "verified": true,
+                      "verified_at": "2026-03-01T10:05:00.000Z"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/VerifiedDomain"
+                }
+              }
+            },
+            "description": "Release an email domain"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Release an email domain",
+        "tags": [
+          "projects"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "id": "dom_01h455vb4pex5vsknk084sn02q",
+              "org_id": "org_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "release"
+          }
+        ],
+        "x-ket-permission": "members:admin",
+        "x-ket-risk": "destructive",
+        "x-ket-scope": "org"
+      }
+    },
     "/api/v1/environments/{env_id}/request-traces/{id}": {
       "get": {
         "callbacks": {},
@@ -61827,6 +62230,185 @@
         "x-ket-permission": "flags:write",
         "x-ket-risk": "write",
         "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/orgs/{org_id}/security": {
+      "get": {
+        "callbacks": {},
+        "description": "The org's sign-in rules: whether members need two-factor sign-in, whether an SSO connection enforces SSO, and\nhow many members have no second factor yet.\n",
+        "operationId": "org_security.get",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "2FA required, two members still without it",
+                    "value": {
+                      "members": 12,
+                      "members_without_2fa": 2,
+                      "require_2fa": true,
+                      "sso_enforced": false
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/OrgSecurity"
+                }
+              }
+            },
+            "description": "Get the org's sign-in rules"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Get the org's sign-in rules",
+        "tags": [
+          "projects"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "org_id": "org_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "2FA required, two members still without it"
+          }
+        ],
+        "x-ket-permission": "members:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
+      },
+      "patch": {
+        "callbacks": {},
+        "description": "Turns the org's two-factor requirement on or off. While it is on, dashboard sessions of members without a\nsecond factor are refused in the org (`403 two_factor_required`) until they turn it on in their account\nsecurity settings; SSO sessions pass (the IdP owns the factors). API keys and tokens are not affected.\n",
+        "operationId": "org_security.update",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "require_2fa": {
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.OrgSecurity.Update.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "require 2FA",
+                    "value": {
+                      "members": 12,
+                      "members_without_2fa": 2,
+                      "require_2fa": true,
+                      "sso_enforced": false
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/OrgSecurity"
+                }
+              }
+            },
+            "description": "Require two-factor sign-in in the org"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Require two-factor sign-in in the org",
+        "tags": [
+          "projects"
+        ],
+        "x-ket-confirm": "always",
+        "x-ket-errors": [
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "reauth_required",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "org_id": "org_01h455vb4pex5vsknk084sn02q",
+              "require_2fa": true
+            },
+            "note": "require 2FA"
+          }
+        ],
+        "x-ket-permission": "members:admin",
+        "x-ket-risk": "write",
+        "x-ket-scope": "org",
+        "x-ket-sensitive": true
       }
     },
     "/api/v1/environments/{env_id}/users/{user_id}/groups": {
@@ -101764,6 +102346,403 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/orgs/{org_id}/sso/connections": {
+      "get": {
+        "callbacks": {},
+        "description": "The org's single sign-on connections (OpenID Connect), oldest first, paged with limit/after: issuer, client id,\nclaim mapping, JIT provisioning, enforcement, and the redirect URI to register at the IdP. Client secrets are\nnever returned.\n",
+        "operationId": "sso_connections.list",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "one Okta connection",
+                    "value": {
+                      "connections": [
+                        {
+                          "allowed_domains": [
+                            "acme.com"
+                          ],
+                          "client_id": "0oa1b2c3d4",
+                          "created_at": "2026-03-01T10:00:00.000Z",
+                          "default_role": "member",
+                          "email_claim": "email",
+                          "enabled": true,
+                          "enforced": false,
+                          "groups_claim": "groups",
+                          "has_client_secret": true,
+                          "id": "sso_01h455vb4pex5vsknk084sn02q",
+                          "issuer": "https://acme.okta.com",
+                          "jit_enabled": true,
+                          "last_login_at": null,
+                          "name": "Okta",
+                          "name_claim": "name",
+                          "protocol": "oidc",
+                          "redirect_uri": "https://ket.acme.com/oauth/oidc/callback",
+                          "require_email_verified": true,
+                          "role_map": {
+                            "ket-admins": "admin"
+                          },
+                          "scopes": "openid email profile",
+                          "sign_in_path": "/api/v1/session/sso/acme",
+                          "token_auth": "client_secret_basic",
+                          "updated_at": "2026-03-01T10:00:00.000Z"
+                        }
+                      ],
+                      "next": null
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/SSOConnectionsListOutput"
+                }
+              }
+            },
+            "description": "List SSO connections"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List SSO connections",
+        "tags": [
+          "projects"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "org_id": "org_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "one Okta connection"
+          }
+        ],
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "connections"
+        },
+        "x-ket-permission": "members:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
+      },
+      "post": {
+        "callbacks": {},
+        "description": "Connects an OpenID Connect identity provider (Okta, Entra ID, Google Workspace, Keycloak, Authentik, ...) to the\norg: members sign in at the IdP (authorization code + PKCE, ID token checked against the IdP's keys). Register\nthe answered `redirect_uri` at the IdP. `jit_enabled` creates members on first sign-in with `default_role`;\n`role_map` maps IdP groups to org roles; `enforced` refuses password sign-in for the org's members (owners\nexempt as break-glass). Verify the members' email domain (verified_domains) so the login page can find the IdP\nfrom an email.\n",
+        "operationId": "sso_connections.create",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "allowed_domains": {
+                    "description": "email domains that may sign in (empty: any)",
+                    "items": {
+                      "maxLength": 253,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 100,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "client_id": {
+                    "maxLength": 500,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "client_secret": {
+                    "description": "write-only",
+                    "maxLength": 2048,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "default_role": {
+                    "enum": [
+                      "admin",
+                      "member",
+                      "viewer"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "email_claim": {
+                    "description": "default `email`",
+                    "maxLength": 100,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "enabled": {
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "enforced": {
+                    "description": "members must sign in through SSO; password sign-in and password sessions are refused (owners exempt)",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "groups_claim": {
+                    "description": "default `groups`",
+                    "maxLength": 100,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "issuer": {
+                    "description": "the IdP's issuer URL; `<issuer>/.well-known/openid-configuration` must answer",
+                    "maxLength": 500,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "jit_enabled": {
+                    "description": "create unknown members on first sign-in",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "name": {
+                    "maxLength": 100,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "name_claim": {
+                    "description": "default `name`",
+                    "maxLength": 100,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "require_email_verified": {
+                    "description": "refuse emails the IdP has not verified (`email_verified`); default true",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "role_map": {
+                    "additionalProperties": {
+                      "enum": [
+                        "admin",
+                        "member",
+                        "viewer"
+                      ],
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "description": "IdP group → org role, applied on every SSO sign-in (the highest wins; owners keep their role)",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "scopes": {
+                    "description": "default `openid email profile`",
+                    "maxLength": 500,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "token_auth": {
+                    "enum": [
+                      "client_secret_basic",
+                      "client_secret_post"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "issuer",
+                  "client_id"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.SSOConnections.Create.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "Okta with JIT provisioning",
+                    "value": {
+                      "allowed_domains": [
+                        "acme.com"
+                      ],
+                      "client_id": "0oa1b2c3d4",
+                      "created_at": "2026-03-01T10:00:00.000Z",
+                      "default_role": "member",
+                      "email_claim": "email",
+                      "enabled": true,
+                      "enforced": false,
+                      "groups_claim": "groups",
+                      "has_client_secret": true,
+                      "id": "sso_01h455vb4pex5vsknk084sn02q",
+                      "issuer": "https://acme.okta.com",
+                      "jit_enabled": true,
+                      "last_login_at": null,
+                      "name": "Okta",
+                      "name_claim": "name",
+                      "protocol": "oidc",
+                      "redirect_uri": "https://ket.acme.com/oauth/oidc/callback",
+                      "require_email_verified": true,
+                      "role_map": {
+                        "ket-admins": "admin"
+                      },
+                      "scopes": "openid email profile",
+                      "sign_in_path": "/api/v1/session/sso/acme",
+                      "token_auth": "client_secret_basic",
+                      "updated_at": "2026-03-01T10:00:00.000Z"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/SSOConnection"
+                }
+              }
+            },
+            "description": "Create an SSO connection"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Create an SSO connection",
+        "tags": [
+          "projects"
+        ],
+        "x-ket-confirm": "always",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "reauth_required",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "allowed_domains": [
+                "acme.com"
+              ],
+              "client_id": "0oa1b2c3d4",
+              "client_secret": "a-client-secret",
+              "issuer": "https://acme.okta.com",
+              "name": "Okta",
+              "org_id": "org_01h455vb4pex5vsknk084sn02q",
+              "role_map": {
+                "ket-admins": "admin"
+              }
+            },
+            "note": "Okta with JIT provisioning"
+          }
+        ],
+        "x-ket-permission": "members:admin",
+        "x-ket-risk": "write",
+        "x-ket-scope": "org",
+        "x-ket-sensitive": true
+      }
+    },
     "/api/v1/me/password": {
       "post": {
         "callbacks": {},
@@ -103582,6 +104561,103 @@
         "x-ket-permission": "events:read",
         "x-ket-risk": "read",
         "x-ket-scope": "project"
+      }
+    },
+    "/api/v1/orgs/{org_id}/sso/domains/{id}/verify": {
+      "post": {
+        "callbacks": {},
+        "description": "Looks up the domain's DNS TXT records now and marks it verified when the `ket-verification=` record is there\n(`verified: false` when it is not, e.g. DNS has not propagated yet: try again later). A domain whose record was\nremoved loses its verification on the next check.\n",
+        "operationId": "verified_domains.verify",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`dom_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`dom_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "found",
+                    "value": {
+                      "checked_at": "2026-03-01T10:05:00.000Z",
+                      "created_at": "2026-03-01T10:00:00.000Z",
+                      "domain": "acme.com",
+                      "id": "dom_01h455vb4pex5vsknk084sn02q",
+                      "txt_record": "ket-verification=Zm9vYmFyYmF6cXV4cXV1eA",
+                      "verified": true,
+                      "verified_at": "2026-03-01T10:05:00.000Z"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/VerifiedDomain"
+                }
+              }
+            },
+            "description": "Check a domain's TXT record"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Check a domain's TXT record",
+        "tags": [
+          "projects"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "id": "dom_01h455vb4pex5vsknk084sn02q",
+              "org_id": "org_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "found"
+          }
+        ],
+        "x-ket-permission": "members:admin",
+        "x-ket-risk": "egress",
+        "x-ket-scope": "org"
       }
     },
     "/api/v1/projects/{project_id}/ai/satisfaction/model/evaluate": {
@@ -123426,7 +124502,8 @@
                       ],
                       "id": "mem_01h455vb4pex5vsknk084sn02q",
                       "name": "Ada",
-                      "role": "member"
+                      "role": "member",
+                      "two_factor": true
                     }
                   }
                 },
@@ -162933,6 +164010,497 @@
         ]
       }
     },
+    "/api/v1/orgs/{org_id}/sso/connections/{id}": {
+      "delete": {
+        "callbacks": {},
+        "description": "Deletes an SSO connection. Members it created keep their accounts and can sign in another way (an owner can\nreset a password with `ket admin create --reset`); enforcement through it ends.\n",
+        "operationId": "sso_connections.delete",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`sso_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`sso_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "delete",
+                    "value": {
+                      "allowed_domains": [
+                        "acme.com"
+                      ],
+                      "client_id": "0oa1b2c3d4",
+                      "created_at": "2026-03-01T10:00:00.000Z",
+                      "default_role": "member",
+                      "email_claim": "email",
+                      "enabled": true,
+                      "enforced": false,
+                      "groups_claim": "groups",
+                      "has_client_secret": true,
+                      "id": "sso_01h455vb4pex5vsknk084sn02q",
+                      "issuer": "https://acme.okta.com",
+                      "jit_enabled": true,
+                      "last_login_at": null,
+                      "name": "Okta",
+                      "name_claim": "name",
+                      "protocol": "oidc",
+                      "redirect_uri": "https://ket.acme.com/oauth/oidc/callback",
+                      "require_email_verified": true,
+                      "role_map": {
+                        "ket-admins": "admin"
+                      },
+                      "scopes": "openid email profile",
+                      "sign_in_path": "/api/v1/session/sso/acme",
+                      "token_auth": "client_secret_basic",
+                      "updated_at": "2026-03-01T10:00:00.000Z"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/SSOConnection"
+                }
+              }
+            },
+            "description": "Delete an SSO connection"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Delete an SSO connection",
+        "tags": [
+          "projects"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "reauth_required",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "id": "sso_01h455vb4pex5vsknk084sn02q",
+              "org_id": "org_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "delete"
+          }
+        ],
+        "x-ket-permission": "members:admin",
+        "x-ket-risk": "destructive",
+        "x-ket-scope": "org",
+        "x-ket-sensitive": true
+      },
+      "get": {
+        "callbacks": {},
+        "description": "One SSO connection of the org. The client secret is never returned.",
+        "operationId": "sso_connections.get",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`sso_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`sso_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "one",
+                    "value": {
+                      "allowed_domains": [
+                        "acme.com"
+                      ],
+                      "client_id": "0oa1b2c3d4",
+                      "created_at": "2026-03-01T10:00:00.000Z",
+                      "default_role": "member",
+                      "email_claim": "email",
+                      "enabled": true,
+                      "enforced": false,
+                      "groups_claim": "groups",
+                      "has_client_secret": true,
+                      "id": "sso_01h455vb4pex5vsknk084sn02q",
+                      "issuer": "https://acme.okta.com",
+                      "jit_enabled": true,
+                      "last_login_at": null,
+                      "name": "Okta",
+                      "name_claim": "name",
+                      "protocol": "oidc",
+                      "redirect_uri": "https://ket.acme.com/oauth/oidc/callback",
+                      "require_email_verified": true,
+                      "role_map": {
+                        "ket-admins": "admin"
+                      },
+                      "scopes": "openid email profile",
+                      "sign_in_path": "/api/v1/session/sso/acme",
+                      "token_auth": "client_secret_basic",
+                      "updated_at": "2026-03-01T10:00:00.000Z"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/SSOConnection"
+                }
+              }
+            },
+            "description": "Get an SSO connection"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Get an SSO connection",
+        "tags": [
+          "projects"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "id": "sso_01h455vb4pex5vsknk084sn02q",
+              "org_id": "org_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "one"
+          }
+        ],
+        "x-ket-permission": "members:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
+      },
+      "patch": {
+        "callbacks": {},
+        "description": "Changes an SSO connection: issuer, client, claims, role mapping, JIT, enforcement, or turns it off (enabled\nfalse). A given client_secret replaces the stored one. Enforcing SSO ends nothing at once: password sessions are\nrefused in the org from their next call.\n",
+        "operationId": "sso_connections.update",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`sso_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`sso_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "allowed_domains": {
+                    "description": "email domains that may sign in (empty: any)",
+                    "items": {
+                      "maxLength": 253,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 100,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "client_id": {
+                    "maxLength": 500,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "client_secret": {
+                    "description": "write-only",
+                    "maxLength": 2048,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "default_role": {
+                    "enum": [
+                      "admin",
+                      "member",
+                      "viewer"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "email_claim": {
+                    "description": "default `email`",
+                    "maxLength": 100,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "enabled": {
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "enforced": {
+                    "description": "members must sign in through SSO; password sign-in and password sessions are refused (owners exempt)",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "groups_claim": {
+                    "description": "default `groups`",
+                    "maxLength": 100,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "issuer": {
+                    "description": "the IdP's issuer URL; `<issuer>/.well-known/openid-configuration` must answer",
+                    "maxLength": 500,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "jit_enabled": {
+                    "description": "create unknown members on first sign-in",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "name": {
+                    "maxLength": 100,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "name_claim": {
+                    "description": "default `name`",
+                    "maxLength": 100,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "require_email_verified": {
+                    "description": "refuse emails the IdP has not verified (`email_verified`); default true",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "role_map": {
+                    "additionalProperties": {
+                      "enum": [
+                        "admin",
+                        "member",
+                        "viewer"
+                      ],
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "description": "IdP group → org role, applied on every SSO sign-in (the highest wins; owners keep their role)",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "scopes": {
+                    "description": "default `openid email profile`",
+                    "maxLength": 500,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "token_auth": {
+                    "enum": [
+                      "client_secret_basic",
+                      "client_secret_post"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.SSOConnections.Update.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "enforce SSO",
+                    "value": {
+                      "allowed_domains": [
+                        "acme.com"
+                      ],
+                      "client_id": "0oa1b2c3d4",
+                      "created_at": "2026-03-01T10:00:00.000Z",
+                      "default_role": "member",
+                      "email_claim": "email",
+                      "enabled": true,
+                      "enforced": true,
+                      "groups_claim": "groups",
+                      "has_client_secret": true,
+                      "id": "sso_01h455vb4pex5vsknk084sn02q",
+                      "issuer": "https://acme.okta.com",
+                      "jit_enabled": true,
+                      "last_login_at": null,
+                      "name": "Okta",
+                      "name_claim": "name",
+                      "protocol": "oidc",
+                      "redirect_uri": "https://ket.acme.com/oauth/oidc/callback",
+                      "require_email_verified": true,
+                      "role_map": {
+                        "ket-admins": "admin"
+                      },
+                      "scopes": "openid email profile",
+                      "sign_in_path": "/api/v1/session/sso/acme",
+                      "token_auth": "client_secret_basic",
+                      "updated_at": "2026-03-01T10:00:00.000Z"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/SSOConnection"
+                }
+              }
+            },
+            "description": "Update an SSO connection"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Update an SSO connection",
+        "tags": [
+          "projects"
+        ],
+        "x-ket-confirm": "always",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "reauth_required",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "enforced": true,
+              "id": "sso_01h455vb4pex5vsknk084sn02q",
+              "org_id": "org_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "enforce SSO"
+          }
+        ],
+        "x-ket-permission": "members:admin",
+        "x-ket-risk": "write",
+        "x-ket-scope": "org",
+        "x-ket-sensitive": true
+      }
+    },
     "/l/{slug}": {
       "get": {
         "callbacks": {},
@@ -168282,6 +169850,101 @@
         ]
       }
     },
+    "/api/v1/orgs/{org_id}/sso/connections/{id}/test": {
+      "post": {
+        "callbacks": {},
+        "description": "Fetches the IdP's OpenID discovery document and checks it names the configured issuer and the authorization,\ntoken and JWKS endpoints. A sign-in through the connection is the full test.\n",
+        "operationId": "sso_connections.test",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`sso_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`sso_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "the IdP answers",
+                    "value": {
+                      "authorization_endpoint": "https://acme.okta.com/oauth2/v1/authorize",
+                      "error": null,
+                      "issuer": "https://acme.okta.com",
+                      "jwks_uri": "https://acme.okta.com/oauth2/v1/keys",
+                      "ok": true,
+                      "token_endpoint": "https://acme.okta.com/oauth2/v1/token"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/SSOConnectionsTestOutput"
+                }
+              }
+            },
+            "description": "Test an SSO connection"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Test an SSO connection",
+        "tags": [
+          "projects"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "id": "sso_01h455vb4pex5vsknk084sn02q",
+              "org_id": "org_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "the IdP answers"
+          }
+        ],
+        "x-ket-permission": "members:admin",
+        "x-ket-risk": "egress",
+        "x-ket-scope": "org"
+      }
+    },
     "/api/v1/environments/{env_id}/ai/conversations": {
       "get": {
         "callbacks": {},
@@ -169240,6 +170903,198 @@
         "x-ket-permission": "messaging:send",
         "x-ket-risk": "write",
         "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/orgs/{org_id}/sso/domains": {
+      "get": {
+        "callbacks": {},
+        "description": "The email domains the org claims, by name, with their verification TXT record and state. A verified domain\nlets the login page find the org's SSO from an email, and lets SSO add existing Ket members with that domain.\nAn org has at most 100 domains.\n",
+        "operationId": "verified_domains.list",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "one verified",
+                    "value": {
+                      "domains": [
+                        {
+                          "checked_at": "2026-03-01T10:05:00.000Z",
+                          "created_at": "2026-03-01T10:00:00.000Z",
+                          "domain": "acme.com",
+                          "id": "dom_01h455vb4pex5vsknk084sn02q",
+                          "txt_record": "ket-verification=Zm9vYmFyYmF6cXV4cXV1eA",
+                          "verified": true,
+                          "verified_at": "2026-03-01T10:05:00.000Z"
+                        }
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/VerifiedDomainsListOutput"
+                }
+              }
+            },
+            "description": "List the org's email domains"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List the org's email domains",
+        "tags": [
+          "projects"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "org_id": "org_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "one verified"
+          }
+        ],
+        "x-ket-permission": "members:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
+      },
+      "post": {
+        "callbacks": {},
+        "description": "Claims an email domain for the org and answers the TXT record to publish on it\n(`ket-verification=<token>`); then call verified_domains.verify. A domain belongs to one org.\n",
+        "operationId": "verified_domains.create",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "domain": {
+                    "maxLength": 253,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "domain"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.VerifiedDomains.Create.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "claim acme.com",
+                    "value": {
+                      "checked_at": null,
+                      "created_at": "2026-03-01T10:00:00.000Z",
+                      "domain": "acme.com",
+                      "id": "dom_01h455vb4pex5vsknk084sn02q",
+                      "txt_record": "ket-verification=Zm9vYmFyYmF6cXV4cXV1eA",
+                      "verified": false,
+                      "verified_at": null
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/VerifiedDomain"
+                }
+              }
+            },
+            "description": "Claim an email domain"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Claim an email domain",
+        "tags": [
+          "projects"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "domain": "acme.com",
+              "org_id": "org_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "claim acme.com"
+          }
+        ],
+        "x-ket-permission": "members:admin",
+        "x-ket-risk": "write",
+        "x-ket-scope": "org"
       }
     },
     "/api/v1/environments/{env_id}/ai/resolve": {
@@ -176734,7 +178589,8 @@
                           ],
                           "id": "mem_01h455vb4pex5vsknk084sn02q",
                           "name": "Ada",
-                          "role": "member"
+                          "role": "member",
+                          "two_factor": true
                         }
                       ],
                       "next": null,

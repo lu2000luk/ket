@@ -174,6 +174,10 @@ defmodule KetWeb.PathDispatch do
        when seg in ["authorize", "token", "register", "revoke"],
        do: serve(conn, roles, :api, fn -> OAuth.call(conn) end)
 
+  # the OIDC SSO callback (08 §9.3): the IdP redirects the browser here
+  defp route(%{path_info: ["oauth", "oidc", "callback"]} = conn, roles),
+    do: serve(conn, roles, :api, fn -> Session.call(conn, ["sso", "callback"]) end)
+
   # the consent screen's session routes (07 §4.10)
   defp route(%{path_info: ["api", "v1", "oauth", _]} = conn, roles),
     do: serve(conn, roles, :api, fn -> OAuth.call(conn) end)
