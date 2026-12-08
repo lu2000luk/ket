@@ -471,8 +471,7 @@ defmodule Ket.Messaging.Journeys.Engine do
   defp transition(e, _v, _node_id, _node, {:next, port, target, changes}),
     do: advance(e, target, port, changes)
 
-  defp transition(_e, _v, _node_id, _node, {:wait, target, until, port}),
-    do: wait(target, until, port)
+  defp transition(_e, _v, _node_id, _node, w) when elem(w, 0) == :wait, do: wait(w)
 
   defp transition(_e, _v, node_id, _node, {:await, event, timeout_at}),
     do: await(node_id, event, timeout_at)
@@ -498,10 +497,13 @@ defmodule Ket.Messaging.Journeys.Engine do
   defp vars(_e, %{vars: v}) when is_map(v), do: v
   defp vars(e, _), do: e.vars
 
-  defp wait(nil, _until, port), do: {[state: "completed"], nil, port, "ok", %{}}
+  # {:wait, target, until, port} or with the next job's extra args
+  defp wait({:wait, target, until, port}), do: wait({:wait, target, until, port, %{}})
+  defp wait({:wait, nil, _until, port, _extra}), do: {[state: "completed"], nil, port, "ok", %{}}
 
-  defp wait(target, until, port),
-    do: {[node: target, state: "waiting", next_at: until], {target, until, %{}}, port, "ok", %{}}
+  defp wait({:wait, target, until, port, extra}),
+    do:
+      {[node: target, state: "waiting", next_at: until], {target, until, extra}, port, "ok", %{}}
 
   # the wait_until node stays current at step_seq + 1; its timeout job has the same step_seq
   defp await(node_id, event, timeout_at),

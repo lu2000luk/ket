@@ -1,6 +1,7 @@
 // The pure marketing helpers: provider forms from JSON Schema, secret splitting, UTM targets, durations, keys.
 import { describe, expect, it } from "vitest";
 import {
+  bodiesOf,
   bodyFormat,
   formatMs,
   KEY_RE,
@@ -125,6 +126,10 @@ describe("keys and values", () => {
     const react = switchBody({ subject: "Hi", mjml: "<mjml/>", text: "t" }, "tsx");
     expect(react).toEqual({ subject: "Hi", text: "t", tsx: REACT_EMAIL_STARTER });
     expect(switchBody(react, "mjml")).toEqual({ subject: "Hi", text: "t", mjml: "" });
+    // switching back restores the body kept aside (MJML → React → MJML loses nothing)
+    const kept = bodiesOf({ subject: "Hi", mjml: "<mjml/>", text: "t" });
+    expect(kept).toEqual({ mjml: "<mjml/>" });
+    expect(switchBody(react, "mjml", kept)).toEqual({ subject: "Hi", text: "t", mjml: "<mjml/>" });
     expect(renderMode(REACT_EMAIL_STARTER)).toBe("static");
     const pm = "---\nsubject: x\nrender: per_message\n---\nexport default () => null;";
     expect(renderMode(pm)).toBe("per_message");

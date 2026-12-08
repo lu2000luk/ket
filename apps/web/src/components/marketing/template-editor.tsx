@@ -32,6 +32,7 @@ import { isMac } from "@/lib/actions";
 import { useOpQuery } from "@/lib/api";
 import { type MessageKey, t } from "@/lib/i18n";
 import {
+  bodiesOf,
   bodyFormat,
   type EmailBody,
   namespaceCompletions,
@@ -89,7 +90,8 @@ export function TemplateEditor({
 }) {
   const { project } = useScope();
   const repo = tpl.source === "repo";
-  const write = can(project, "messaging:write") && !repo;
+  const member = can(project, "messaging:write");
+  const write = member && !repo;
   const mjml = caps?.mjml ?? true;
   const locales = Object.keys(draft.locales ?? {});
   const values = draft.locales?.[locale] ?? {};
@@ -98,10 +100,14 @@ export function TemplateEditor({
   const react = body === "tsx";
   const parts = partsOf(caps, tpl.channel, mjml, body);
   const oneLine = parts.filter((p) => ONE_LINE.has(p));
-  const code = [...parts.filter((p) => !ONE_LINE.has(p)), ...(react ? [OUTPUT] : [])];
+  // the HTML output comes from templates.validate (messaging:write), also for read-only repo templates
+  const code = [...parts.filter((p) => !ONE_LINE.has(p)), ...(react && member ? [OUTPUT] : [])];
   const [picked, setPart] = useState(code[0] ?? "json");
   const part = code.includes(picked) ? picked : (code[0] ?? "json");
   const [adding, setAdding] = useState(false);
+  // bodies switched away from, per locale, until the editor closes: switching back restores them; only the
+  // active body is saved
+  const [kept, setKept] = useState<Record<string, Record<string, string>>>({});
   const setValues = (next: Record<string, string>) =>
     setDraft({ ...draft, locales: { ...draft.locales, [locale]: next } });
   const set = (p: string, v: string) => setValues({ ...values, [p]: v });
@@ -115,7 +121,7 @@ export function TemplateEditor({
   const validation = useOpQuery<TemplateValidation>(
     "templates.validate",
     { project_id: project.id, key: tpl.key, channel: tpl.channel, content: checked },
-    { enabled: write && locales.length > 0, staleTime: Number.POSITIVE_INFINITY },
+    { enabled: member && locales.length > 0, staleTime: Number.POSITIVE_INFINITY },
   );
   const issues = validation.data?.errors ?? [];
   const other = issues.filter((i) => !i.part || !parts.includes(i.part));
@@ -151,7 +157,9 @@ export function TemplateEditor({
             value={body ?? "mjml"}
             mjml={mjml}
             onChange={(to) => {
-              setValues(switchBody(values, to));
+              const aside = { ...kept[locale], ...bodiesOf(values) };
+              setKept({ ...kept, [locale]: aside });
+              setValues(switchBody(values, to, aside));
               setPart(to);
             }}
           />
@@ -236,7 +244,11 @@ export function TemplateEditor({
             />
           ) : (
             <p className="rounded-lg border border-dashed px-4 py-10 text-center text-body text-muted-foreground">
-              {validation.isFetching ? t("mk.compiling") : t("mk.output_empty")}
+              {validation.isFetching
+                ? t("mk.compiling")
+                : write
+                  ? t("mk.output_empty")
+                  : t("mk.output_none")}
             </p>
           )
         ) : (
@@ -561,15 +573,28 @@ function PreviewBody({ preview: p, view }: { preview: Preview; view: View }) {
         {p.text ?? ""}
       </pre>
     );
+  return <PreviewFrame key={view} html={p.html} view={view} />;
+}
+
+/** The rendered HTML, as tall as the message (at least 16rem), so a short email leaves no empty frame. */
+function PreviewFrame({ html, view }: { html: string; view: View }) {
+  const [height, setHeight] = useState<number | null>(null);
   return (
     <div className="flex justify-center bg-muted/40 p-4">
       <iframe
         title={t("mk.preview_frame")}
-        // no scripts, forms or navigation inside a rendered message
-        sandbox=""
-        srcDoc={previewDoc(p.html)}
+        // no scripts, forms or navigation inside a rendered message; same origin only so the height can be read
+        sandbox="allow-same-origin"
+        srcDoc={previewDoc(html)}
+        onLoad={(e) => {
+          const doc = e.currentTarget.contentDocument;
+          // the body's bottom, not the document's scrollHeight (that is never below the frame's own height)
+          setHeight(doc?.body ? Math.ceil(doc.body.getBoundingClientRect().bottom) + 8 : null);
+        }}
+        style={height ? { height: Math.max(height, 256) } : undefined}
         className={cn(
-          "h-[36rem] rounded-lg border",
+          "rounded-lg border",
+          !height && "h-[36rem]",
           view === "mobile" ? "w-[375px] max-w-full" : "w-full",
         )}
       />

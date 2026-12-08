@@ -658,12 +658,26 @@ export function bodyFormat(values: Record<string, string>, mjml: boolean): Email
   return mjml ? "mjml" : "html";
 }
 
-/** The locale's parts with its body switched to `to`, keeping the other parts (a new React body starts from the starter). */
-export function switchBody(values: Record<string, string>, to: EmailBody): Record<string, string> {
+/**
+ * The locale's parts with its body switched to `to`, keeping the other parts. The body comes back from `kept` (bodies
+ * switched away from earlier, so MJML → React → MJML loses nothing); a new React body starts from the starter.
+ */
+export function switchBody(
+  values: Record<string, string>,
+  to: EmailBody,
+  kept: Record<string, string> = {},
+): Record<string, string> {
   const rest = Object.fromEntries(
     Object.entries(values).filter(([k]) => !EMAIL_BODIES.includes(k as EmailBody)),
   );
-  return { ...rest, [to]: values[to] ?? (to === "tsx" ? REACT_EMAIL_STARTER : "") };
+  return { ...rest, [to]: values[to] ?? kept[to] ?? (to === "tsx" ? REACT_EMAIL_STARTER : "") };
+}
+
+/** The email bodies of a locale's parts (what switching away from a body keeps aside). */
+export function bodiesOf(values: Record<string, string>): Record<string, string> {
+  return Object.fromEntries(
+    Object.entries(values).filter(([k]) => EMAIL_BODIES.includes(k as EmailBody)),
+  );
 }
 
 /** The render mode a React email's front matter asks for (`render: per_message`), static by default. */

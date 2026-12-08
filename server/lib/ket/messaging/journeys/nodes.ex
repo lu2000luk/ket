@@ -1,9 +1,10 @@
 defmodule Ket.Messaging.Journeys.Nodes do
   @moduledoc """
   What each built-in node type does when a step job reaches it (05 §11.1), as a result for
-  `Ket.Messaging.Journeys.Engine`: `{:next, port, target, changes}`, `{:wait, target, until, port}`,
-  `{:await, event, timeout_at}`, `{:done, state, port}`, `{:durable, input}` (a durable custom node) or
-  `{:error, reason}` / `{:error, reason, detail}` (the node's error, then the journey's `on_error`). Every side effect is idempotent under the step key, so a re-run step replays it:
+  `Ket.Messaging.Journeys.Engine`: `{:next, port, target, changes}`, `{:wait, target, until, port}` (or with the
+  next step job's extra args as a fifth element), `{:await, event, timeout_at}`, `{:done, state, port}`,
+  `{:durable, input}` (a durable custom node) or `{:error, reason}` / `{:error, reason, detail}` (the node's error,
+  then the journey's `on_error`). Every side effect is idempotent under the step key, so a re-run step replays it:
 
     * `wait`: `duration_ms`, or `until_local_time` (the next HH:MM in the user's `$timezone`, else the project's);
     * `wait_until`: waits for `event` until `timeout_ms` (port `event` or `timeout`);
@@ -11,8 +12,9 @@ defmodule Ket.Messaging.Journeys.Nodes do
     * `split`: hash of `ket1.<journey id>.j.<usr_id>` against the arm weights (port = arm key; the arm is kept in
       `vars["$splits"]`);
     * `send`: one message through `Ket.Messaging.Send.deliver/2` (dedupe key = step key; port = the decision:
-      `queued`, `deferred`, `suppressed`, `failed`); test mode: email to the member's own address, other channels
-      skipped (port `skipped`);
+      `queued`, `deferred`, `suppressed`, `failed`); a per-message render the sandbox could not run now waits and
+      re-runs the node (port `retry`, 5 times, backoff from 30 s), then fails; test mode: email to the member's
+      own address, other channels skipped (port `skipped`);
     * `in_app`: an entry in the user's `$inbox` (at most 20, each with its TTL; an in-app message key or a `srv_`);
     * `action`: `kv.set`, `kv.delete` (User Store, `idem` = step key), `flag.override` (a per-user override with an
       optional TTL), `event.track` (an event of the user, deterministic uuid), `webhook` (the journey's data
@@ -27,11 +29,12 @@ defmodule Ket.Messaging.Journeys.Nodes do
 
   In test mode waits are compressed ×1/1000 (at least 1 s).
   """
-  alias Ket.Actor
+  alias Ket.{Actor, Error}
   alias Ket.Flags.{Hash, Overrides}
   alias Ket.Messaging.Journeys.{CustomNodes, Engine}
   alias Ket.Messaging.{QuietHours, Send}
 
+  @render_retries 5
   @inbox "$inbox"
   @inbox_max 20
   @inbox_ttl_ms 30 * 86_400_000
@@ -189,19 +192,31 @@ defmodule Ket.Messaging.Journeys.Nodes do
 
     if s.e.test and not is_binary(s.e.test_to),
       do: {:error, "test mode needs the member's email address"},
-      else: sent(Send.deliver(send, now: s.now), n)
+      else: sent(Send.deliver(send, now: s.now), n, s)
   end
 
   defp source(%{e: %{test: true}}), do: "test"
   defp source(%{j: %{kind: "broadcast"}}), do: "broadcast"
   defp source(_s), do: "journey"
 
-  defp sent({:ok, r}, n),
+  defp sent({:ok, r}, n, _s),
     do:
       {:next, r.status, n["next"],
        %{detail: %{"delivery_id" => r.delivery_id, "reason" => r.reason}}}
 
-  defp sent({:error, e}, _n), do: {:error, e.message}
+  # the sandbox was busy or down: nothing was recorded, so the node re-runs later under a new step key
+  defp sent({:error, %Error{code: :unavailable} = e}, _n, s) do
+    tries = (s[:args] || %{})["render_retry"] || 0
+
+    if tries < @render_retries do
+      at = DateTime.add(s.now, compress(30_000 * 2 ** tries, s.e.test), :millisecond)
+      {:wait, s.node_id, at, "retry", %{"render_retry" => tries + 1}}
+    else
+      {:error, e.message}
+    end
+  end
+
+  defp sent({:error, e}, _n, _s), do: {:error, e.message}
 
   # the profile the seam gives (tests), else nil: the pipeline reads it
   defp send_profile(e) do

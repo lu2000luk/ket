@@ -101,7 +101,8 @@ defmodule Ket.Messaging.Send do
   @doc """
   Runs steps 1–8 and records the outcome. `opts`: `now` (a `DateTime`, tests), `jitter` (false: no quiet-hour
   jitter). `{:ok, %{delivery_id, status, reason, replayed}}`; an invalid send, an unknown env or a channel without
-  a connection is an error and records nothing.
+  a connection is an error and records nothing, as is a per-message render the sandbox could not run now
+  (`unavailable`: busy, slow or not running; retry later).
   """
   @spec deliver(t(), keyword()) :: {:ok, result()} | {:error, Error.t()}
   def deliver(%__MODULE__{} = s, opts \\ []) do
@@ -232,7 +233,7 @@ defmodule Ket.Messaging.Send do
       vars: s.vars
     }
 
-    {status, reason, st} =
+    outcome =
       with {:ok, st} <- address(s, st),
            :ok <- consent(s, st),
            :ok <- topic(s, env, st),
@@ -246,9 +247,18 @@ defmodule Ket.Messaging.Send do
         {:suppressed, reason, st} -> {"suppressed", reason, st}
         {:suppressed, reason} -> {"suppressed", reason, st}
         {:failed, reason, st} -> {"failed", reason, st}
+        {:retry, e, st} -> {:retry, e, st}
       end
 
-    record(s, env, conn, st, status, reason)
+    case outcome do
+      # the sandbox was busy or down: nothing is recorded, the caller retries (a journey step waits and re-runs)
+      {:retry, e, st} ->
+        release_cap(s, st)
+        {:error, e}
+
+      {status, reason, st} ->
+        record(s, env, conn, st, status, reason)
+    end
   end
 
   # 2 address
@@ -448,6 +458,9 @@ defmodule Ket.Messaging.Send do
       {:ok, m} ->
         rendered = Map.drop(m, ["unknown_vars"]) |> Map.reject(fn {_, x} -> is_nil(x) end)
         {:ok, Map.put(st, :message, Map.merge(s.message, rendered))}
+
+      {:error, %Error{code: :unavailable} = e} ->
+        {:retry, e, st}
 
       {:error, e} ->
         Logger.info("messaging: template #{t.key} v#{v.version} failed to render: #{e.message}")
