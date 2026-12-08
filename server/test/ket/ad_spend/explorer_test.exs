@@ -5,6 +5,7 @@ defmodule Ket.AdSpend.ExplorerTest do
   use Ket.AnalyticsCase
 
   alias Ket.AdSpend.{Explorer, Settings}
+  alias Ket.Query.Attribution
   alias Ket.QueryFixture, as: F
 
   @now ~U[2026-06-01 00:00:00Z]
@@ -155,7 +156,7 @@ defmodule Ket.AdSpend.ExplorerTest do
       assert_in_delta conv(org, "position_based"), 0.4, 1.0e-9
       assert_in_delta conv(ps, "position_based"), 0.6, 1.0e-9
       assert_in_delta ps.models["linear"].value, 200 / 3, 1.0e-6
-      for m <- Ket.Query.Attribution.models(), do: assert(conv(soc, m) == 1)
+      for m <- Attribution.models(), do: assert(conv(soc, m) == 1)
 
       # influenced: any touch before the conversion, whatever the credit
       assert {org.influenced_visitors, org.influenced_conversions} == {1, 1}

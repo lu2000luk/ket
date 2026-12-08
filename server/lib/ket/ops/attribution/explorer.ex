@@ -1,7 +1,7 @@
 defmodule Ket.Ops.Attribution.ExplorerSchemas do
   @moduledoc false
   # the shared input of attribution.compare and attribution.paths (22 §10.5, #541)
-  alias Ket.AdSpend.Explorer
+  alias Ket.AdSpend.{Explorer, Roas}
   alias Ket.Ops.AdSpend.RoasSchemas
   alias Ket.Query.{Ast, Attribution}
   alias OpenApiSpex.Schema
@@ -89,7 +89,7 @@ defmodule Ket.Ops.Attribution.ExplorerSchemas do
   # one Explorer call with the env's settings and the report execution options
   def run(fun, actor, input, opts) do
     input = Map.from_struct(input)
-    fun.(Ket.AdSpend.Roas.env(opts[:target].env_id), input, RoasSchemas.exec(actor, input, opts))
+    fun.(Roas.env(opts[:target].env_id), input, RoasSchemas.exec(actor, input, opts))
   end
 end
 
