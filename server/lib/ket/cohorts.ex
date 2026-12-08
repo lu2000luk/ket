@@ -713,7 +713,7 @@ defmodule Ket.Cohorts do
   defp app_ids_page(ch, chunk) do
     sql = """
     SELECT toString(u), app FROM (
-      SELECT #{ch.ctx.canon_fn}(user_id) AS u, argMaxIfMerge(app_user_id) AS app
+      SELECT #{ch.ctx.canon_fn}(user_id) AS u, #{Ket.Analytics.dialect().merge(:arg_max_if, "app_user_id")} AS app
       FROM #{ch.ctx.database}.users
       WHERE env_id = {env:UUID} AND #{ch.ctx.canon_fn}(user_id) IN {ids:Array(UUID)}
       GROUP BY u
@@ -836,18 +836,19 @@ defmodule Ket.Cohorts do
   defp write_traits(ch, ranked) do
     db = ch.ctx.database
     canon = ch.ctx.canon_fn
+    d = Ket.Analytics.dialect()
     rank = Enum.map_join(ranked, " ", fn {i, _, _} -> "WHEN {c#{i}:UUID} THEN #{i}" end)
     value = Enum.map_join(ranked, " ", fn {i, _, _} -> "WHEN #{i} THEN {v#{i}:String}" end)
 
     seg = """
     SELECT user_id AS u, CASE min(r) #{value} END AS v FROM (
-      SELECT user_id, CASE cohort_id #{rank} END AS r FROM #{Ket.Analytics.dialect().final("#{db}.cohort_members")}
+      SELECT user_id, CASE cohort_id #{rank} END AS r FROM #{d.final("#{db}.cohort_members")}
       WHERE env_id = {env:UUID} AND cohort_id IN {ids:Array(UUID)} AND is_deleted = 0
     ) GROUP BY user_id
     """
 
     current = """
-    SELECT #{canon}(user_id) AS u, argMax(value, version) AS v, argMax(is_deleted, version) AS d
+    SELECT #{canon}(user_id) AS u, #{d.arg_max("value", "version", nil)} AS v, #{d.arg_max("is_deleted", "version", nil)} AS d
     FROM #{db}.user_properties WHERE env_id = {env:UUID} AND key = {k:String} GROUP BY u
     """
 
@@ -1166,7 +1167,7 @@ defmodule Ket.Cohorts do
            query(
              ch,
              """
-             SELECT toString(user_id) FROM #{ch.ctx.database}.cohort_members FINAL
+             SELECT toString(user_id) FROM #{members(ch)}
              WHERE env_id = {env:UUID} AND cohort_id = {coh:UUID} AND is_deleted = 0 AND user_id > {after:UUID}
              ORDER BY user_id LIMIT {n:UInt64}
              """,
@@ -1195,7 +1196,7 @@ defmodule Ket.Cohorts do
            query(
              ch,
              """
-             SELECT toString(user_id) FROM #{ch.ctx.database}.cohort_members FINAL
+             SELECT toString(user_id) FROM #{members(ch)}
              WHERE env_id = {env:UUID} AND cohort_id = {coh:UUID} AND is_deleted = 0 AND user_id IN {ids:Array(UUID)}
              """,
              %{"env" => ch.ctx.env_id, "coh" => ch.cohort, "ids" => uuids},
@@ -1224,7 +1225,7 @@ defmodule Ket.Cohorts do
              ch,
              """
              SELECT toString(u), app FROM (
-               SELECT #{ch.ctx.canon_fn}(user_id) AS u, argMaxIfMerge(app_user_id) AS app
+               SELECT #{ch.ctx.canon_fn}(user_id) AS u, #{Ket.Analytics.dialect().merge(:arg_max_if, "app_user_id")} AS app
                FROM #{ch.ctx.database}.users
                WHERE env_id = {env:UUID} AND #{ch.ctx.canon_fn}(user_id) IN {ids:Array(UUID)}
                GROUP BY u

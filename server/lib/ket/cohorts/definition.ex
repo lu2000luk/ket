@@ -272,7 +272,9 @@ defmodule Ket.Cohorts.Definition do
     {to, params} = Params.bind(params, offset, "Int64")
     {x, params} = Params.bind(params, @internal, "Array(String)")
     window = " AND day > #{ago(from)} AND day <= #{ago(to)}"
-    {window, having, neg, params} = count(op, n, window, params, "uniqExact(day)")
+
+    {window, having, neg, params} =
+      count(op, n, window, params, Ket.Analytics.dialect().uniq("day", :exact, nil))
 
     sub = """
     SELECT #{ctx.canon_fn}(user_id) FROM #{ctx.database}.user_event_counts
