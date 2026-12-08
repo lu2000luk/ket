@@ -51,6 +51,17 @@ const GROUPS: { title: () => string; description?: () => string; fields: () => F
         ],
       },
       {
+        name: "primary_source",
+        label: t("settings.primary_source"),
+        kind: "select",
+        options: [
+          { value: "sdk", label: t("source.sdk") },
+          { value: "all", label: t("source.all") },
+          { value: "import:posthog", label: t("source.posthog") },
+        ],
+        help: t("settings.primary_source_help"),
+      },
+      {
         name: "strict_schema",
         label: t("settings.strict_schema"),
         kind: "bool",
