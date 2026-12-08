@@ -29,6 +29,14 @@ defmodule Ket.Messaging.Templates.ReactEmail do
   @max_body 1024 * 1024
   @token ~r/\[\[ket([0-9a-f]+):([0-9a-f]*)\]\]/i
   @seg "ketseg"
+  # a busy, cold or absent sandbox: the send can be retried, unlike a render exception
+  @transient [
+    :script_timeout,
+    :script_overloaded,
+    :script_unavailable,
+    :script_crashed,
+    :unavailable
+  ]
 
   @worker """
   import { WorkerEntrypoint } from "cloudflare:workers";
@@ -100,7 +108,8 @@ defmodule Ket.Messaging.Templates.ReactEmail do
   @doc """
   Renders the `per_message` bundle `file` of project `pid` for one recipient (`data`: the template namespace).
   `{:ok, %{"html" => liquid, "text" => liquid}, segments}`: Liquid sources to render over `data` merged with
-  `%{"ketseg" => segments}`, or `{:error, %Ket.Error{}}`.
+  `%{"ketseg" => segments}`, or `{:error, %Ket.Error{}}`: code `unavailable` when the sandbox was busy, slow or
+  not running (retry later), `render_failed` when the component itself failed.
   """
   @spec render_message(String.t(), String.t(), map()) ::
           {:ok, map(), map()} | {:error, Error.t()}
@@ -116,6 +125,9 @@ defmodule Ket.Messaging.Templates.ReactEmail do
 
       {:ok, _} ->
         {:error, Error.new(:render_failed, "the React render returned no HTML")}
+
+      {:error, %Error{code: c} = e} when c in @transient ->
+        {:error, %{e | code: :unavailable, status: 503}}
 
       {:error, _} = e ->
         e

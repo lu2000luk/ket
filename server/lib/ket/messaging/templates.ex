@@ -463,6 +463,9 @@ defmodule Ket.Messaging.Templates do
         {:ok, Map.merge(parts, Map.take(out, fresh)),
          Map.put(data, ReactEmail.segment_root(), segments), fresh}
 
+      {:error, %Error{code: :unavailable}} = e ->
+        e
+
       {:error, e} ->
         {:error,
          Compile.invalid([

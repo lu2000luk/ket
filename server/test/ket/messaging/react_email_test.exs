@@ -242,6 +242,17 @@ defmodule Ket.Messaging.ReactEmailTest do
     assert ok["html"] =~ "Name: {{ ket.preferences_url }} [[ket00:7b7b20757365722e6964207d7d]]"
   end
 
+  test "a per-message render without a running sandbox is unavailable (retryable), not a template error",
+       c do
+    {t, v} = create!(c, "cold", %{"en" => %{"tsx" => tsx("per_message")}})
+    :ok = stop_supervised(Runtime)
+
+    assert {:error, %{code: :unavailable}} =
+             Templates.render(t, v, input(c, %{}, %{"items" => [], "team" => "x"}),
+               hook_user: false
+             )
+  end
+
   test "compile errors point at the TSX line; validate returns the HTML output per locale", c do
     bad = String.replace(tsx("static"), ~s(from "react-email"), ~s(from "left-pad"))
 
