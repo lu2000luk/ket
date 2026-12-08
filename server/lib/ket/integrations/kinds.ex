@@ -22,6 +22,7 @@ defmodule Ket.Integrations.Kinds do
     "alertmanager" => Channels.Alertmanager,
     "script_job" => ScriptJob,
     "otlp" => Ket.Integrations.Kinds.Otlp,
+    "posthog" => Ket.Integrations.Kinds.PostHog,
     "s3" => BackupTargets.S3,
     "r2" => BackupTargets.R2,
     "hf_bucket" => BackupTargets.HFBucket,
