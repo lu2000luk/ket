@@ -466,6 +466,7 @@ function makeUser(inv, snap) {
   };
 }
 var modelId = (m) => typeof m === "string" ? m : m.id ?? m.alias;
+var inference = (inv, kind, model, body, opts) => inv.call("ai.inference", { kind, model: modelId(model), body, timeout_ms: opts?.timeoutMs });
 var aliasName = (m) => typeof m === "string" ? m : m.alias ?? m.id;
 var crashFx = {
   setPriority: (v) => ({ t: "crash.set_priority", v }),
@@ -609,6 +610,8 @@ async function buildCtx(inv, call) {
       ])
     ),
     waitUntil: (p) => inv.track(p),
+    textModelInference: (model, request, opts) => inference(inv, "chat", model, request, opts),
+    embeddingModelInference: (model, request, opts) => inference(inv, "embeddings", model, request, opts),
     toJSON: () => snap
   };
   const reg = ctx.models;
