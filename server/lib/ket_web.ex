@@ -43,6 +43,7 @@ defmodule KetWeb do
       Ket.Telemetry,
       Ket.Trace,
       Ket.Traces,
+      Ket.UiKit,
       Ket.UserKV,
       Ket.Webhooks
     ],

@@ -103,3 +103,22 @@ defmodule Ket.UiKit.VendorPackage do
     field :inserted_at, :utc_datetime_usec
   end
 end
+
+defmodule Ket.UiKit.PreviewLink do
+  @moduledoc """
+  A preview link (`ui_preview_links`, `uip_`, 19 §13.6): one env, one version and variant, until `expires_at`
+  (24 h at most). Its id is the token a page passes as `?ket_ui_preview=`; revoking deletes the row.
+  """
+  use Ecto.Schema
+
+  @type t :: %__MODULE__{}
+
+  @primary_key {:id, Ket.ID.Type, prefix: "uip", autogenerate: true}
+  schema "ui_preview_links" do
+    field :env_id, Ket.ID.Type, prefix: "env"
+    field :version_id, Ket.ID.Type, prefix: "uiv"
+    field :variant, :string
+    field :created_by, :string
+    field :expires_at, :utc_datetime_usec
+  end
+end
