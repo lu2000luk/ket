@@ -12,6 +12,13 @@ defmodule Ket.Ops.Cohorts.Cohort do
       name: %Schema{type: :string},
       description: %Schema{type: :string, nullable: true},
       kind: %Schema{type: :string, enum: ["dynamic", "static"]},
+      key: %Schema{
+        type: :string,
+        nullable: true,
+        description:
+          "`$cohort_key` and the cohorts.entered/left hook key; `$...` = built-in lifecycle"
+      },
+      emit_events: %Schema{type: :boolean, description: "emits $cohort_entered / $cohort_exited"},
       definition: %Schema{
         type: :object,
         description:
@@ -28,7 +35,7 @@ defmodule Ket.Ops.Cohorts.Cohort do
     }
   })
 
-  @fields [:id, :project_id, :name, :description, :kind, :definition]
+  @fields [:id, :project_id, :name, :description, :kind, :key, :emit_events, :definition]
 
   @doc false
   def render(c, full? \\ true) do
@@ -56,9 +63,27 @@ defmodule Ket.Ops.Cohorts.Cohort do
       (a user property, any insight filter operator), {"scope": "cohort", "op": "in"|"nin", "value": "coh_..."}
       (nesting depth <= 3) or {"scope": "behavior", "event", "op": "gte"|"gt"|"lt"|"lte"|"eq", "value": count,
       "days": 1..1100} ("did event N times in the last D days"; lt 1 = did not do) or {"scope": "behavior",
-      "event", "op": "first", "days"} (first did it in the last D days). static: {"id_type":
+      "event", "op": "first", "days"} (first did it in the last D days) or {"scope": "behavior", "event", "op":
+      "first_seen_within", "within_days"} or {"scope": "activity", "op": "gte"|..., "value": active days, "days",
+      "offset_days"} (distinct days with any event in the D days ending offset_days ago) or {"scope": "activity",
+      "op": "first", "days"} (first seen in the last D days). static: {"id_type":
       "app_user_id"|"distinct_id", "ids": [...]} (up to 100000).
       """
+    }
+
+  @doc false
+  def flag_properties,
+    do: %{
+      key: %Schema{
+        type: :string,
+        pattern: "^[A-Za-z0-9][A-Za-z0-9_.-]{0,99}$",
+        description: "unique in the project: $cohort_key and the cohorts.entered/left hook key"
+      },
+      emit_events: %Schema{
+        type: :boolean,
+        description:
+          "emit $cohort_entered / $cohort_exited events ($cohort, $cohort_key) for users who enter or leave"
+      }
     }
 
   @doc false
