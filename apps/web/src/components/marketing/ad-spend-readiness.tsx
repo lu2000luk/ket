@@ -87,7 +87,7 @@ export function ReadinessPanel({ d }: { d: Diagnosis | undefined }) {
               <li
                 key={i.key}
                 className={
-                  i.ok ? "h-1.5 w-5 rounded-full bg-success" : "h-1.5 w-5 rounded-full bg-muted"
+                  i.ok ? "h-1.5 w-5 rounded-full bg-success" : "h-1.5 w-5 rounded-full bg-input"
                 }
               />
             ))}

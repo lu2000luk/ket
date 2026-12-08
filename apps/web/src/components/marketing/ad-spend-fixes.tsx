@@ -133,6 +133,24 @@ const short = (v: unknown): string => {
   return String(v);
 };
 
+/** A diff path in user words (the raw path stays in the tooltip). */
+function pathLabel(path: string): string {
+  const [head, ...rest] = path.split(".");
+  if (head === "ad_campaign_maps") return t("as.diff_map");
+  if (head === "goals") return t("as.diff_goals");
+  if (head === "source_aliases") return t("as.diff_aliases", { platform: platformName(rest[0]) });
+  if (head === "sources" && rest.at(-1) === "api_version")
+    return t("as.diff_version", { name: rest.slice(0, -1).join(".") });
+  if (head === "sources") return rest.join(".");
+  return path;
+}
+
+const PathLabel = ({ path }: { path: string }) => (
+  <span className="text-muted-foreground" title={path}>
+    {pathLabel(path)}
+  </span>
+);
+
 /** One preview line: string lists show what is added and removed, the rest before → after. */
 function DiffLine({ d }: { d: FixDiff }) {
   const strings = (x: unknown) => Array.isArray(x) && x.every((y) => typeof y === "string");
@@ -143,7 +161,7 @@ function DiffLine({ d }: { d: FixDiff }) {
     const removed = before.filter((x) => !after.includes(x));
     return (
       <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
-        <span className="text-muted-foreground">{d.path}</span>
+        <PathLabel path={d.path} />
         {added.map((x) => (
           <span key={`+${x}`} className="font-mono text-mono text-success-foreground">
             + {x}
@@ -159,7 +177,7 @@ function DiffLine({ d }: { d: FixDiff }) {
   }
   return (
     <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
-      <span className="text-muted-foreground">{d.path}</span>
+      <PathLabel path={d.path} />
       {d.before != null && (
         <span className="min-w-0 break-words line-through">{short(d.before)}</span>
       )}

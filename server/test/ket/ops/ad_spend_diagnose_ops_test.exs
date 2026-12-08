@@ -114,9 +114,9 @@ defmodule Ket.Ops.AdSpendDiagnoseOpsTest do
     d = diagnose(c)
     assert [fix] = item(d, "revenue_goal").fixes
 
-    assert fix.preview == [
-             %{path: "goals", before: Roas.settings(c.env).goals, after: fix.input.goals}
-           ]
+    before = Roas.settings(c.env).goals
+    assert [%{path: "goals", before: ^before, after: [_, %{"revenue" => true}]}] = fix.preview
+    assert fix.input.goal_flags == [%{key: "buy", flag: "revenue", value: true}]
 
     apply!(c, fix)
 
@@ -127,7 +127,53 @@ defmodule Ket.Ops.AdSpendDiagnoseOpsTest do
 
     # the customer goal goes to the first goal without revenue
     assert [cust] = item(diagnose(c), "customer_goal").fixes
-    assert [%{"customer" => true, "key" => "signup"}, _] = cust.input.goals
+    assert cust.input.goal_flags == [%{key: "signup", flag: "customer", value: true}]
+  end
+
+  test "settings fixes from one snapshot add up in a batch and undo in reverse", c do
+    goals = [
+      %{"name" => "Signup", "event" => "signup"},
+      %{"name" => "Buy", "event" => "purchase_completed"}
+    ]
+
+    assert {:ok, _} = Ops.run("ad_spend_settings.update", c.admin, %{env_id: c.env, goals: goals})
+    d = diagnose(c)
+    assert [rev] = item(d, "revenue_goal").fixes
+    assert [cust] = item(d, "customer_goal").fixes
+    s = Roas.settings(c.env)
+
+    fixes = [
+      Fixes.add_source_alias(c.env, s, "linkedin_ads", "lnkd"),
+      Fixes.add_source_alias(c.env, s, "microsoft_ads", "bingads"),
+      rev,
+      cust
+    ]
+
+    for f <- fixes, do: apply!(c, f)
+
+    s = Roas.settings(c.env)
+    assert "lnkd" in s.source_aliases["linkedin_ads"]
+    assert "bingads" in s.source_aliases["microsoft_ads"]
+
+    assert [%{"key" => "signup", "customer" => true}, %{"key" => "buy", "revenue" => true}] =
+             s.goals
+
+    # each undo removes only its own change, whatever was applied after it
+    undo!(c, hd(fixes), nil)
+    s = Roas.settings(c.env)
+    refute "lnkd" in s.source_aliases["linkedin_ads"]
+    assert "bingads" in s.source_aliases["microsoft_ads"]
+
+    for f <- Enum.reverse(tl(fixes)), do: undo!(c, f, nil)
+    s = Roas.settings(c.env)
+    assert s.source_aliases == nil
+    assert Enum.all?(s.goals, &(&1["revenue"] != true and &1["customer"] != true))
+
+    assert {:error, %{code: :invalid_input}} =
+             Ops.run("ad_spend_settings.update", c.admin, %{
+               env_id: c.env,
+               goal_flags: [%{key: "nope", flag: "revenue", value: true}]
+             })
   end
 
   test "alias and map fixes apply and undo; the safe batch runs them in sequence", c do
@@ -168,7 +214,7 @@ defmodule Ket.Ops.AdSpendDiagnoseOpsTest do
              })
 
     f = Fixes.add_source_alias(c.env, Roas.settings(c.env), "meta_ads", "ig")
-    assert f.undo.input == %{env_id: c.env, source_aliases: %{"meta_ads" => ["fb"]}}
+    assert f.undo.input == %{env_id: c.env, remove_source_aliases: %{"meta_ads" => ["ig"]}}
     apply!(c, f)
     undo!(c, f, nil)
     assert Roas.settings(c.env).source_aliases == %{"meta_ads" => ["fb"]}

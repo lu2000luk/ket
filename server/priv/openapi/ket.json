@@ -126830,7 +126830,7 @@
       },
       "patch": {
         "callbacks": {},
-        "description": "Changes the environment's ad spend settings (fields given): source_aliases replaces the aliases (lowercased; a value listed for two platforms is refused), reset_aliases restores the defaults, goals (the default report goals, at most one revenue and one customer goal), kpis (1-6), match_coverage_target, filter_test_accounts and test_account_filters.",
+        "description": "Changes the environment's ad spend settings (fields given): source_aliases replaces the aliases (lowercased; a value listed for two platforms is refused), reset_aliases restores the defaults, goals (the default report goals, at most one revenue and one customer goal), kpis (1-6), match_coverage_target, filter_test_accounts and test_account_filters. add_source_aliases, remove_source_aliases and goal_flags patch the current aliases and goals instead of replacing them.",
         "operationId": "ad_spend_settings.update",
         "parameters": [
           {
@@ -126852,8 +126852,63 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "add_source_aliases": {
+                    "additionalProperties": {
+                      "items": {
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "type": "array",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "description": "{platform: [utm_source]} added to the aliases in effect",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
                   "filter_test_accounts": {
                     "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "goal_flags": {
+                    "description": "sets revenue or customer on default goals by key, keeping the rest",
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "flag": {
+                          "enum": [
+                            "revenue",
+                            "customer"
+                          ],
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "key": {
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "value": {
+                          "type": "boolean",
+                          "x-struct": null,
+                          "x-validate": null
+                        }
+                      },
+                      "required": [
+                        "key",
+                        "flag",
+                        "value"
+                      ],
+                      "type": "object",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 10,
+                    "type": "array",
                     "x-struct": null,
                     "x-validate": null
                   },
@@ -126888,6 +126943,22 @@
                     "maximum": 100,
                     "minimum": 0,
                     "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "remove_source_aliases": {
+                    "additionalProperties": {
+                      "items": {
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "type": "array",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "description": "{platform: [utm_source]} removed from the aliases in effect",
+                    "type": "object",
                     "x-struct": null,
                     "x-validate": null
                   },

@@ -178,15 +178,7 @@ defmodule Ket.AdSpend.Diagnose do
   end
 
   defp flag(d, goals, i, field, kind, title),
-    do: [
-      Fixes.goals(
-        kind,
-        title,
-        d.env_id,
-        goals,
-        List.update_at(goals, i, &Map.put(&1, field, true))
-      )
-    ]
+    do: [Fixes.goal_flag(kind, title, d.env_id, goals, i, field)]
 
   defp name(goals, i), do: Enum.at(goals, i)["name"] || Enum.at(goals, i)["key"]
 

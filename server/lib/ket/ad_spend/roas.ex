@@ -34,6 +34,66 @@ defmodule Ket.AdSpend.Roas do
     end
   end
 
+  @doc """
+  Folds the patch inputs of `ad_spend_settings.update` into `attrs` against the settings stored now, so fixes made
+  from one snapshot do not overwrite each other: `add_source_aliases` / `remove_source_aliases`
+  (`%{platform => [value]}`; aliases equal to the defaults are stored as nil) and `goal_flags`
+  (`[%{key, flag, value}]`).
+  """
+  @spec patch_settings(String.t(), map(), map()) :: {:ok, map()} | {:error, Error.t()}
+  def patch_settings(env_id, attrs, patches) do
+    s = settings(env_id)
+    add = patches[:add_source_aliases]
+    remove = patches[:remove_source_aliases]
+    flags = patches[:goal_flags]
+
+    attrs =
+      if add || remove,
+        do: Map.put(attrs, "source_aliases", patch_aliases(Settings.aliases(s), add, remove)),
+        else: attrs
+
+    if flags,
+      do: patch_goals(attrs, attrs["goals"] || s.goals || [], flags),
+      else: {:ok, attrs}
+  end
+
+  defp patch_aliases(aliases, add, remove) do
+    added =
+      Enum.reduce(add || %{}, aliases, fn {p, vals}, acc ->
+        Map.update(acc, to_string(p), vals, &(&1 ++ vals))
+      end)
+
+    removed =
+      Enum.reduce(remove || %{}, added, fn {p, vals}, acc ->
+        p = to_string(p)
+        vals = Enum.map(vals, &String.downcase(String.trim(&1)))
+
+        case Map.get(acc, p) do
+          nil -> acc
+          list -> drop_empty(acc, p, list -- vals, Mapping.default_aliases())
+        end
+      end)
+
+    if removed == Mapping.default_aliases(), do: nil, else: removed
+  end
+
+  # a platform emptied by a removal goes away unless the defaults list it
+  defp drop_empty(acc, p, [], defaults) when not is_map_key(defaults, p), do: Map.delete(acc, p)
+  defp drop_empty(acc, p, list, _), do: Map.put(acc, p, list)
+
+  defp patch_goals(attrs, goals, flags) do
+    Enum.reduce_while(flags, {:ok, goals}, fn f, {:ok, acc} ->
+      case Enum.find_index(acc, &(&1["key"] == f.key)) do
+        nil -> {:halt, {:error, Error.new(:invalid_input, "no default goal #{inspect(f.key)}")}}
+        i -> {:cont, {:ok, List.update_at(acc, i, &Map.put(&1, f.flag, f.value))}}
+      end
+    end)
+    |> case do
+      {:ok, goals} -> {:ok, Map.put(attrs, "goals", goals)}
+      err -> err
+    end
+  end
+
   # --- campaign maps --------------------------------------------------------------------------------------------
 
   @doc "A page of the env's maps, oldest first (the order they match in)."
