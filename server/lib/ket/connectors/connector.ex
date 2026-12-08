@@ -7,7 +7,18 @@ defmodule Ket.Connectors.Connector do
 
   @type t :: %__MODULE__{}
 
-  @kinds [:postgres, :mysql, :redis, :mongodb, :sqlite, :clickhouse, :http]
+  @kinds [
+    :postgres,
+    :mysql,
+    :redis,
+    :mongodb,
+    :sqlite,
+    :clickhouse,
+    :http,
+    :prometheus,
+    :loki,
+    :tempo
+  ]
 
   schema "connectors" do
     field :org_id, Ket.ID.Type, prefix: "org"
