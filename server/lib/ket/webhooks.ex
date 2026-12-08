@@ -509,7 +509,7 @@ defmodule Ket.Webhooks do
     "broadcast.run_failed" => %{
       description:
         "A broadcast run stopped: its plan or send job failed on every attempt; `run.error` says why. Recipients " <>
-          "already sent keep their deliveries.",
+          "already sent keep their deliveries; queued pages not yet sent are dropped.",
       example: %{
         broadcast_id: "jrn_01h455vb4pex5vsknk084sn02q",
         key: "december-newsletter",
