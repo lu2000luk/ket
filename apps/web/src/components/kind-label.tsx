@@ -35,6 +35,19 @@ const NAME: Record<string, string> = {
   number: "Number",
   boolean: "Boolean",
   json: "JSON",
+  ses: "Amazon SES",
+  postmark: "Postmark",
+  resend: "Resend",
+  sendgrid: "SendGrid",
+  mailgun: "Mailgun",
+  smtp: "SMTP",
+  webhook: "Webhook",
+  slack: "Slack",
+  discord: "Discord",
+  hubspot: "HubSpot",
+  salesforce: "Salesforce",
+  intercom: "Intercom",
+  twenty: "Twenty",
 };
 const name = (v: string) => NAME[v] ?? v;
 
@@ -72,6 +85,21 @@ const SETS = {
   revenue: { values: ["stripe", "app_store", "play"] as const, label: name },
   sql_dialect: { values: ["ketql", "clickhouse", "duckdb", "doris"] as const, label: name },
   var_type: { values: ["string", "number", "boolean", "json"] as const, label: name },
+  messaging_provider: {
+    values: [
+      "ses",
+      "postmark",
+      "resend",
+      "sendgrid",
+      "mailgun",
+      "smtp",
+      "webhook",
+      "slack",
+      "discord",
+    ] as const,
+    label: name,
+  },
+  crm: { values: ["hubspot", "salesforce", "intercom", "twenty", "webhook"] as const, label: name },
 } satisfies Record<string, { values: readonly string[]; label: (v: string) => string }>;
 
 export type KindSet = keyof typeof SETS;

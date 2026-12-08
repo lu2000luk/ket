@@ -22,6 +22,8 @@ const PROJECT_LEVEL = [
   "events/definitions",
   "ai/models",
   "ai/prompts",
+  "messaging/templates",
+  "offers",
 ];
 // env-level pages under a project-level area (08 §2.5 level E): keep the page, drop the resource id
 const ENV_LEVEL = ["settings/keys"];
