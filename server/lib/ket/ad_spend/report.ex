@@ -103,6 +103,27 @@ defmodule Ket.AdSpend.Report do
     end
   end
 
+  @doc """
+  The events of a range that carry a `revenue` property most often (`add_goal` fixes, #544):
+  `{:ok, [{event, count}]}`, at most 5.
+  """
+  @spec revenue_events(map, keyword) :: {:ok, [{String.t(), integer}]} | {:error, Error.t()}
+  def revenue_events(input, opts) do
+    {exec, ctx_opts} = Keyword.split(opts, [:conn, :cache, :config_version, :executor])
+    ctx_opts = Keyword.put(ctx_opts, :op, "ad_spend.diagnose")
+
+    with {:ok, q, prep, ctx} <- Q.prepare(Map.take(input, [:date_range]), ctx_opts),
+         {:ok, [res]} <-
+           run_compiled(
+             Q.compile(q, prep, ctx, :current, %{}, [:revenue_events]),
+             prep,
+             ctx,
+             exec
+           ) do
+      {:ok, for([e, n] <- res.rows, do: {to_string(e), int(n)})}
+    end
+  end
+
   # --- input ----------------------------------------------------------------------------------------------------
 
   defp params(input, settings) do

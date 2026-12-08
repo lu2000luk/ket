@@ -149,7 +149,9 @@ defmodule Ket.AdSpend.MappingPreviewTest do
       }
     }
 
-    p = MappingPreview.preview(Files.read(csv, map), @defaults, @fx, %{input: "upload", file: nil})
+    p =
+      MappingPreview.preview(Files.read(csv, map), @defaults, @fx, %{input: "upload", file: nil})
+
     assert p.rows_read == 6 and p.valid == 2 and p.rejected == 4 and p.blocking
 
     assert [

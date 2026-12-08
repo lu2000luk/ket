@@ -2,11 +2,12 @@ defmodule Ket.AdSpend.Roas do
   @moduledoc """
   The ROAS side of ad spend (22 §10, #423): the env setting `ad_spend` (`Ket.AdSpend.Settings`), manual campaign
   maps (`Ket.AdSpend.CampaignMap`) with suggestions and previews, `ad_spend.report` (`Ket.AdSpend.Report`) and
-  the spend columns of `campaigns.report`.
+  the spend columns of `campaigns.report`; the UTM audit and `ad_spend.diagnose` (#544, `Ket.AdSpend.Audit`,
+  `Ket.AdSpend.Diagnose`).
   """
   import Ecto.Query, only: [from: 2]
 
-  alias Ket.AdSpend.{CampaignMap, Mapping, Report, Settings}
+  alias Ket.AdSpend.{Audit, CampaignMap, Diagnose, Mapping, Report, Settings, Source}
   alias Ket.{Error, Repo}
   alias Ket.Repo.Page
 
@@ -202,6 +203,64 @@ defmodule Ket.AdSpend.Roas do
            do: acc,
            else: Map.update(acc, key, r.spend / 1_000_000, &(&1 + r.spend / 1_000_000))
        end)}
+    end
+  end
+
+  # --- audit and diagnose (#544) --------------------------------------------------------------------------------
+
+  @doc "`ad_spend.audit`: the UTM audit of the range (`Ket.AdSpend.Audit.run/2`) with the reporting `currency`."
+  def audit(target, input, opts) do
+    env = Map.put(env(target.env_id), :env_id, target.env_id)
+
+    with {:ok, c} <- Report.context(env, input, opts),
+         do: {:ok, Map.put(Audit.run(env, c), :currency, env.reporting_currency)}
+  end
+
+  @doc """
+  `ad_spend.diagnose` (`Ket.AdSpend.Diagnose.build/1`): readiness, source health, coverage, the audit's counts,
+  platforms detected in the last 7 days and the fixes. An analytics error leaves the app-DB parts and names it in
+  `analytics_error`.
+  """
+  def diagnose(target, input, opts) do
+    env = Map.put(env(target.env_id), :env_id, target.env_id)
+
+    sources =
+      Repo.all(
+        from(s in Source,
+          where: s.env_id == ^target.env_id,
+          order_by: [asc: s.inserted_at, asc: s.id]
+        )
+      )
+
+    base = %{
+      env_id: target.env_id,
+      settings: env.settings,
+      sources: sources,
+      currency: env.reporting_currency,
+      now: Keyword.get(opts, :now) || DateTime.utc_now()
+    }
+
+    analytics =
+      case analytics(env, input, opts) do
+        {:ok, a} -> Map.put(a, :analytics_error, nil)
+        {:error, e} -> %{audit: nil, recent: [], revenue_events: [], analytics_error: e.message}
+      end
+
+    {:ok, Diagnose.build(Map.merge(base, analytics))}
+  end
+
+  defp analytics(env, input, opts) do
+    goals = env.settings.goals || []
+    revenue? = Enum.any?(goals, &(&1["revenue"] == true))
+
+    with {:ok, c} <- Report.context(env, input, opts),
+         {:ok, recent} <- Report.context(env, %{date_range: %{from: "-7d"}}, opts),
+         {:ok, events} <-
+           if(revenue?,
+             do: {:ok, []},
+             else: Report.revenue_events(%{date_range: %{from: "-30d"}}, opts)
+           ) do
+      {:ok, %{audit: Audit.run(env, c), recent: recent.touches, revenue_events: events}}
     end
   end
 end
