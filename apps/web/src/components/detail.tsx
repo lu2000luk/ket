@@ -131,13 +131,13 @@ export function Mono({
       <CopyValue
         value={typeof copy === "string" ? copy : children}
         className={className}
-        textClassName="text-mono"
+        textClassName="font-mono text-mono"
       >
         {children}
       </CopyValue>
     );
   return (
-    <span title={children} className={cn("block min-w-0 truncate text-mono", className)}>
+    <span title={children} className={cn("block min-w-0 truncate font-mono text-mono", className)}>
       {children}
     </span>
   );

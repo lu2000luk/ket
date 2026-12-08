@@ -275,7 +275,10 @@ export function ConnectionSheet({
           )}
           {c.callback_path && (
             <F label={t("mk.callback_url")} hint={t("mk.callback_hint")}>
-              <CopyValue value={`${location.origin}${c.callback_path}`} textClassName="text-mono">
+              <CopyValue
+                value={`${location.origin}${c.callback_path}`}
+                textClassName="font-mono text-mono"
+              >
                 {`${location.origin}${c.callback_path}`}
               </CopyValue>
             </F>

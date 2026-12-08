@@ -37,6 +37,7 @@ import {
   utmTarget,
 } from "@/lib/marketing";
 import { can } from "@/lib/session";
+import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/$org/$project/$env/messaging/links")({
   head: () => ({ meta: [{ title: `${t("mk.links")} · Ket` }] }),
@@ -112,7 +113,9 @@ function Links({
       title: (l) => l.name ?? l.slug,
       cell: (l) => (
         <span className="flex min-w-0 flex-col">
-          <span className="truncate font-medium">{l.name ?? l.slug}</span>
+          <span className={cn("truncate font-medium", !l.name && "font-mono")}>
+            {l.name ?? l.slug}
+          </span>
           <span className="truncate text-meta text-muted-foreground">{l.destination_url}</span>
         </span>
       ),
@@ -121,7 +124,7 @@ function Links({
       id: "url",
       header: t("mk.short_url"),
       cell: (l) => (
-        <CopyValue value={l.url} textClassName="text-mono">
+        <CopyValue value={l.url} textClassName="font-mono text-mono">
           {l.url.replace(/^https?:\/\//, "")}
         </CopyValue>
       ),
@@ -329,7 +332,7 @@ function LinkSheet({ link, onClose }: { link: TrackedLink | null; onClose: () =>
             </fieldset>
             {target && (
               <F label={t("mk.final_url")} wide>
-                <CopyValue value={target} textClassName="text-mono break-all">
+                <CopyValue value={target} textClassName="font-mono text-mono break-all">
                   {target}
                 </CopyValue>
               </F>
