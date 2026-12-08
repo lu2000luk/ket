@@ -90,7 +90,8 @@ defmodule Ket.Messaging.Broadcasts.Stats do
   @doc """
   Light stats of the runs `run_ids` (`bcr_`) of environment `env_id` for the broadcasts list: `%{run_id =>
   %{delivered, clicks, click_rate}}` (unique recipients, as `run/2`), plus `goals` and `goal_rate` (conversions per
-  non-holdout recipient) for runs with a goal. One deliveries query for all runs, then one goal query per run with a goal.
+  non-holdout recipient) for runs with a goal. One deliveries query and one goal query for all runs; only a goal
+  with a KEX `where` (evaluated per event in Elixir) takes a query of its own.
   """
   @spec summaries(String.t(), [String.t()], keyword()) ::
           {:ok, %{String.t() => map()}} | {:error, Error.t()}
@@ -104,27 +105,114 @@ defmodule Ket.Messaging.Broadcasts.Stats do
       |> Enum.with_index()
 
     with {:ok, st} <- Audience.st(env_id, opts),
-         {:ok, rows} <- Audience.query(st, summary_sql(st, runs), summary_params(st, runs)) do
+         {:ok, rows} <- Audience.query(st, summary_sql(st, runs), summary_params(st, runs)),
+         {:ok, goals} <- summary_goals(runs, st) do
       counts = Map.new(rows, fn [i | vals] -> {int(i), Enum.map(vals, &int/1)} end)
-      Enum.reduce_while(runs, {:ok, %{}}, &add_summary(&1, &2, st, counts))
+
+      {:ok,
+       Map.new(runs, fn {r, i} ->
+         {r.id, summary(r, Map.get(counts, i, [0, 0]), goals[i])}
+       end)}
     end
   end
 
-  defp add_summary({r, i}, {:ok, acc}, st, counts) do
-    case summary(r, st, Map.get(counts, i, [0, 0])) do
-      {:ok, one} -> {:cont, {:ok, Map.put(acc, r.id, one)}}
+  defp summary(r, [dl, cl], goals) do
+    base = %{delivered: dl, clicks: cl, click_rate: ratio(cl, dl)}
+    if goals, do: Map.merge(base, goal_summary(r, goals)), else: base
+  end
+
+  # `%{run index => goals}` (as `goals/3`) of the runs with a goal: one aggregate query for every goal without a
+  # `where`, one `goals/3` per goal with one
+  defp summary_goals(runs, st) do
+    with_goal = Enum.filter(runs, fn {r, _} -> goal_event(r) end)
+    {kex, plain} = Enum.split_with(with_goal, fn {r, _} -> goal_where(r) end)
+
+    with {:ok, acc} <- plain_goals(plain, st),
+         do: Enum.reduce_while(kex, {:ok, acc}, &add_kex_goals(&1, &2, st))
+  end
+
+  defp add_kex_goals({r, i}, {:ok, acc}, st) do
+    case goals(r, st, params(r, st)) do
+      {:ok, g} -> {:cont, {:ok, Map.put(acc, i, g)}}
       {:error, _} = e -> {:halt, e}
     end
   end
 
-  defp summary(r, st, [dl, cl]) do
-    base = %{delivered: dl, clicks: cl, click_rate: ratio(cl, dl)}
+  defp goal_event(%{config: %{"goal" => %{"event" => e}}}) when is_binary(e), do: e
+  defp goal_event(_r), do: nil
 
-    case goals(r, st, params(r, st)) do
-      {:ok, nil} -> {:ok, base}
-      {:ok, g} -> {:ok, Map.merge(base, goal_summary(r, g))}
-      {:error, _} = e -> e
+  defp goal_where(%{config: %{"goal" => %{"where" => w}}}) when is_binary(w) and w != "", do: w
+  defp goal_where(_r), do: nil
+
+  defp plain_goals([], _st), do: {:ok, %{}}
+
+  defp plain_goals(runs, st) do
+    d = Ket.Analytics.dialect()
+    now = DateTime.to_unix(DateTime.utc_now(), :millisecond) + 1
+
+    p =
+      Enum.reduce(runs, summary_params(st, runs), fn {r, i}, p ->
+        goal = r.config["goal"]
+        within = goal["within_ms"] || 604_800_000
+        upto = DateTime.to_unix(r.completed_at || DateTime.utc_now(), :millisecond) + within
+
+        Map.merge(p, %{
+          "g#{i}" => goal["event"],
+          "f#{i}" => DateTime.to_unix(r.at, :millisecond),
+          "t#{i}" => min(upto, now),
+          "w#{i}" => within
+        })
+      end)
+
+    is = Enum.map(runs, &elem(&1, 1))
+
+    p =
+      Map.merge(p, %{
+        "from" => Enum.min(Enum.map(is, &p["f#{&1}"])),
+        "to" => Enum.max(Enum.map(is, &p["t#{&1}"]))
+      })
+
+    with {:ok, rows} <- Audience.query(st, plain_goals_sql(st, d, is), p) do
+      by_run =
+        Enum.group_by(rows, fn [i | _] -> int(i) end, fn [_, ph, v, n] ->
+          {{ph, v}, %{"goals" => int(n)}}
+        end)
+
+      {:ok, Map.new(runs, fn {r, i} -> {i, %{by: bucket(r, Map.new(by_run[i] || []))}} end)}
     end
+  end
+
+  # the aggregate path of `goals/3` for several runs at once: recipients tagged with their run's index, each joined
+  # to its own goal event and window
+  defp plain_goals_sql(st, d, is) do
+    tag = Enum.map_join(is, " ", &"WHEN run_id = {r#{&1}:UUID} THEN #{&1}")
+    runs = Enum.map_join(is, ", ", &"{r#{&1}:UUID}")
+    events = Enum.map_join(is, ", ", &"{g#{&1}:String}")
+
+    per_run =
+      Enum.map_join(is, " OR ", fn i ->
+        "(r.ri = #{i} AND g.event = {g#{i}:String} AND g.ts_ms >= {f#{i}:Int64} AND g.ts_ms < {t#{i}:Int64} " <>
+          "AND g.ts_ms - r.slot_ms <= {w#{i}:Int64})"
+      end)
+
+    """
+    SELECT ri, phase, variant, count(*) FROM (
+      SELECT r.ri AS ri, r.user_id AS uid, r.phase AS phase, r.variant AS variant
+      FROM (
+        SELECT CASE #{tag} END AS ri, user_id, phase, variant, #{d.to_unix_ms("slot_at")} AS slot_ms
+        FROM #{d.final(table(st, "broadcast_recipients"))}
+        WHERE env_id = {env:UUID} AND run_id IN (#{runs})
+      ) AS r
+      INNER JOIN (
+        SELECT #{st.ctx.canon_fn}(user_id) AS uid, event, #{d.to_unix_ms("ts")} AS ts_ms
+        FROM #{table(st, "events")}
+        WHERE env_id = {env:UUID} AND event IN (#{events})
+          AND ts >= #{d.from_unix_ms("{from:Int64}")} AND ts < #{d.from_unix_ms("{to:Int64}")}
+      ) AS g ON g.uid = r.user_id
+      WHERE g.ts_ms >= r.slot_ms AND (#{per_run})
+      GROUP BY r.ri, r.user_id, r.phase, r.variant
+    ) AS c GROUP BY ri, phase, variant
+    """
   end
 
   # every run's deliveries folded per delivery, tagged with the run's index `ri` (a literal, whatever the backend's

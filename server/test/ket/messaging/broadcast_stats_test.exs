@@ -63,12 +63,12 @@ defmodule Ket.Messaging.BroadcastStatsTest do
     Ecto.UUID.load!(bin)
   end
 
-  defp run!(c, goal) do
+  defp run!(c, goal, n \\ 1) do
     Repo.insert!(%BroadcastRun{
       id: Ket.ID.generate("bcr"),
       env_id: c.env,
       journey_id: c.j.id,
-      run: 1,
+      run: n,
       version: 1,
       status: "completed",
       at: %{c.at | microsecond: {0, 6}},
@@ -92,6 +92,11 @@ defmodule Ket.Messaging.BroadcastStatsTest do
 
   # users 1–4 get variant a, 5–8 variant b, 9–10 are the holdout
   defp seed!(c, r) do
+    seed_recipients!(c, r)
+    seed_events!(c, r)
+  end
+
+  defp seed_recipients!(c, r) do
     run = Ecto.UUID.dump!(uuid(r.id, "bcr"))
     env = Ecto.UUID.dump!(c.envu)
     jrn = Ecto.UUID.dump!(uuid(c.j.id, "jrn"))
@@ -115,6 +120,11 @@ defmodule Ket.Messaging.BroadcastStatsTest do
       retention_days),
       recipients
     )
+  end
+
+  defp seed_events!(c, r) do
+    run = Ecto.UUID.dump!(uuid(r.id, "bcr"))
+    env = Ecto.UUID.dump!(c.envu)
 
     # {user, variant, [{status, reason, minutes after the slot, link_index, machine_open}]}
     sends = [
@@ -352,6 +362,32 @@ defmodule Ket.Messaging.BroadcastStatsTest do
 
     {:ok, sum} = Stats.summaries(c.env, [r.id])
     assert sum[r.id] == %{delivered: 5, clicks: 2, click_rate: 0.4, goals: 2, goal_rate: 0.25}
+
+    # review g421 #1: several runs' goals in one query (each with its own event window), a KEX goal on its own;
+    # the numbers match the run page's
+    short = run!(c, %{@goal | "within_ms" => 5_400_000}, 2)
+    kex = run!(c, Map.put(@goal, "where", "event.props.amount > 40"), 3)
+    none = run!(c, nil, 4)
+    Enum.each([short, kex, none], &seed_recipients!(c, &1))
+
+    {:ok, many} = Stats.summaries(c.env, [r.id, short.id, kex.id, none.id])
+    assert many[r.id] == sum[r.id]
+
+    assert many[short.id] == %{
+             delivered: 0,
+             clicks: 0,
+             click_rate: 0.0,
+             goals: 1,
+             goal_rate: 0.125
+           }
+
+    assert many[kex.id] == %{delivered: 0, clicks: 0, click_rate: 0.0, goals: 1, goal_rate: 0.125}
+    assert many[none.id] == %{delivered: 0, clicks: 0, click_rate: 0.0}
+
+    for x <- [short, kex] do
+      {:ok, s} = Stats.run(x, series: false)
+      assert s.totals.goals == many[x.id].goals
+    end
 
     # broadcasts.list with stats: the latest send_broadcast run's numbers on the row
     Repo.update!(Ecto.Changeset.change(c.j, last_run: %{"run" => 1, "run_id" => r.id}))

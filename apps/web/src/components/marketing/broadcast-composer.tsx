@@ -164,7 +164,7 @@ export function Composer({
           />
         </Step>
       </div>
-      <aside className="lg:sticky lg:top-6">
+      <aside className="order-first lg:sticky lg:top-6 lg:order-none">
         <SummaryRail block={block} estimate={estimate} pending={est.isFetching} when={when} />
       </aside>
     </div>
@@ -252,6 +252,16 @@ function ContentStep({
           </TabsList>
         </Tabs>
         <div className="flex items-center gap-2">
+          {write && ch && block.channels.length > 1 && (
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label={t("bc.remove_channel", { channel: label("channel", ch.channel) })}
+              onClick={() => setChannels(block.channels.filter((c) => c.channel !== ch.channel))}
+            >
+              <X aria-hidden />
+            </Button>
+          )}
           {block.channels.length > 1 && (
             <Choice
               label={t("bc.delivery")}
@@ -329,17 +339,6 @@ function ContentStep({
               ]}
             />
           </F>
-          {write && block.channels.length > 1 && (
-            <Button
-              variant="ghost"
-              size="sm"
-              className="justify-self-start sm:col-span-2"
-              onClick={() => setChannels(block.channels.filter((c) => c.channel !== ch.channel))}
-            >
-              <X aria-hidden />
-              {t("bc.remove_channel", { channel: label("channel", ch.channel) })}
-            </Button>
-          )}
         </div>
       )}
       <div className="flex min-w-0 flex-wrap items-center gap-2 border-t pt-4">
@@ -352,6 +351,20 @@ function ContentStep({
             ))}
           </TabsList>
         </Tabs>
+        {write && v && block.variants.length > 1 && (
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label={t("bc.remove_variant", { name: v.name || v.key.toUpperCase() })}
+            onClick={() => {
+              const next = removeVariant(block, v.key);
+              setBlock(next);
+              setVariant(next.variants[0].key);
+            }}
+          >
+            <X aria-hidden />
+          </Button>
+        )}
         {write && block.variants.length < 8 && (
           <Button
             variant="ghost"
@@ -426,21 +439,6 @@ function ContentStep({
                 </OptionalField>
               </OptionalFields>
             </div>
-          )}
-          {write && block.variants.length > 1 && (
-            <Button
-              variant="ghost"
-              size="sm"
-              className="justify-self-start sm:col-span-2"
-              onClick={() => {
-                const next = removeVariant(block, v.key);
-                setBlock(next);
-                setVariant(next.variants[0].key);
-              }}
-            >
-              <X aria-hidden />
-              {t("bc.remove_variant", { name: v.name || v.key.toUpperCase() })}
-            </Button>
           )}
         </div>
       )}
