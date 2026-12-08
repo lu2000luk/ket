@@ -465,19 +465,19 @@ defmodule Ket.Messaging.Broadcasts do
   end
 
   defp pages(st, after_id, planned, left) do
-    case members(st.j.env_id, st.cohort, after_id) do
+    case members(st.j.env_id, st.cohort, after_id, left * @page) do
       {:ok, %{members: []}} ->
         done(st, planned)
 
       {:ok, page} ->
-        queue_chunk(st, page, planned, left)
+        queue_chunks(st, Enum.chunk_every(page.members, @page), page[:next], planned, left)
 
       {:error, e} ->
         {:error, if(is_struct(e, Error), do: e.message, else: inspect(e))}
     end
   end
 
-  defp queue_chunk(st, %{members: ids} = page, planned, left) do
+  defp queue_chunks(st, [ids | rest], next, planned, left) do
     args = %{
       "journey_id" => st.j.id,
       "run" => st.run,
@@ -487,12 +487,14 @@ defmodule Ket.Messaging.Broadcasts do
     }
 
     st2 = %{st | page: st.page + 1}
+    planned = planned + length(ids)
 
     job = BroadcastChunk.new(args, if(st.gap > 0, do: [schedule_in: st.page * st.gap], else: []))
 
-    case {Oban.insert(job), page[:next]} do
-      {{:ok, _}, nil} -> done(st2, planned + length(ids))
-      {{:ok, _}, next} -> pages(st2, next, planned + length(ids), left - 1)
+    case Oban.insert(job) do
+      {:ok, _} when rest != [] -> queue_chunks(st2, rest, next, planned, left - 1)
+      {:ok, _} when next == nil -> done(st2, planned)
+      {:ok, _} -> pages(st2, next, planned, left - 1)
       _ -> {:error, "the broadcast chunk could not be queued"}
     end
   end
@@ -529,9 +531,11 @@ defmodule Ket.Messaging.Broadcasts do
     end
   end
 
-  defp members(env_id, {:audience, a}, after_id), do: Audience.page(env_id, a, after_id)
+  # one audience query fills every chunk of this plan job (an audience page re-runs the whole audience SQL)
+  defp members(env_id, {:audience, a}, after_id, n),
+    do: Audience.page(env_id, a, after_id, limit: n)
 
-  defp members(env_id, cohort, after_id) do
+  defp members(env_id, cohort, after_id, _n) do
     case Application.get_env(:ket, __MODULE__, [])[:members] do
       f when is_function(f, 3) ->
         f.(env_id, cohort, after_id)

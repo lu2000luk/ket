@@ -221,7 +221,8 @@ defmodule Ket.Ops.Messaging.EnrollmentView do
     }
   })
 
-  def render(e),
+  @doc "`mask?`: the caller lacks pii:read, so the uploaded list columns in `vars[\"$list\"]` are masked."
+  def render(e, mask? \\ false),
     do: %{
       id: e.id,
       journey_id: e.journey_id,
@@ -233,13 +234,19 @@ defmodule Ket.Ops.Messaging.EnrollmentView do
       state: e.state,
       waiting_for: e.waiting_for,
       next_at: e.next_at,
-      vars: e.vars,
+      vars: vars(e.vars, mask?),
       goal_reached_at: e.goal_reached_at,
       test: e.test,
       trace: e.trace,
       created_at: e.inserted_at,
       updated_at: e.updated_at
     }
+
+  # list columns are free-form uploaded data (audience_lists.members masks them the same way)
+  defp vars(%{"$list" => %{} = l} = v, true),
+    do: %{v | "$list" => Map.new(l, fn {k, _} -> {k, "[pii]"} end)}
+
+  defp vars(v, _mask?), do: v
 
   def example(over \\ %{}),
     do:
@@ -1074,6 +1081,7 @@ defmodule Ket.Ops.Messaging.JourneysTestRun do
     http: {:get, "/api/v1/environments/:env_id/journey_test_runs/:id"},
     risk: :read,
     toolset: :messaging,
+    pii_output: true,
     examples: [
       %{
         input: %{env_id: Schemas.env_example(), id: V.enr_example()},
@@ -1103,7 +1111,7 @@ defmodule Ket.Ops.Messaging.JourneysTestRun do
   @impl true
   def run(_actor, input, opts) do
     with {:ok, e} <- Journeys.test_run(opts[:target].env_id, input.id),
-         do: {:ok, EnrollmentView.render(e)}
+         do: {:ok, EnrollmentView.render(e, opts[:mask_pii] != nil)}
   end
 end
 
@@ -1496,6 +1504,7 @@ defmodule Ket.Ops.Messaging.JourneysEnrollments do
     http: {:get, "/api/v1/environments/:env_id/journeys/:id/enrollments"},
     risk: :read,
     toolset: :messaging,
+    pii_output: true,
     examples: [
       %{
         input: %{env_id: Schemas.env_example(), id: "onboarding", state: "waiting"},
@@ -1511,7 +1520,12 @@ defmodule Ket.Ops.Messaging.JourneysEnrollments do
     with :ok <- user_id(input.user_id),
          {:ok, j} <- Journeys.get(opts[:target].env_id, input.id),
          {:ok, {es, next}} <- Journeys.enrollments(j, filters, Page.opts(input)),
-         do: {:ok, %{enrollments: Enum.map(es, &EnrollmentView.render/1), next: next}}
+         do:
+           {:ok,
+            %{
+              enrollments: Enum.map(es, &EnrollmentView.render(&1, opts[:mask_pii] != nil)),
+              next: next
+            }}
   end
 
   defp user_id(nil), do: :ok

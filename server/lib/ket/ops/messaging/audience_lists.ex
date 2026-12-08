@@ -709,7 +709,7 @@ defmodule Ket.Ops.Messaging.AudienceListsPreview do
     description:
       "Parses the first 20 rows of a file (content) or of a URL list's URL (id) and returns the detected format, " <>
         "encoding, delimiter, header and columns with a suggested identifier column and kind, for the mapping " <>
-        "step. Nothing is stored.",
+        "step. Nothing is stored. The rows of a URL list (id) are masked without pii:read.",
     permission: "messaging:write",
     scope: :environment,
     input: Input,
@@ -718,6 +718,7 @@ defmodule Ket.Ops.Messaging.AudienceListsPreview do
     risk: :read,
     toolset: :messaging,
     sensitive_inputs: [:content],
+    pii_output: true,
     examples: [
       %{
         input: %{env_id: Schemas.env_example(), content: "Email;Name\nada@example.com;Ada\n"},
@@ -757,12 +758,19 @@ defmodule Ket.Ops.Messaging.AudienceListsPreview do
           }
           |> Map.reject(fn {_, v} -> is_nil(v) end)
 
-        AudienceLists.preview(opts[:target], attrs)
+        with {:ok, p} <- AudienceLists.preview(opts[:target], attrs),
+             do: {:ok, mask_rows(p, input.id != nil and opts[:mask_pii] != nil)}
 
       :error ->
         {:error, Ket.Error.new(:invalid_input, "content is not base64", %{field: "content"})}
     end
   end
+
+  # the rows of a stored URL list are end-user data the caller did not supply: masked without pii:read
+  defp mask_rows(p, true),
+    do: %{p | rows: Enum.map(p.rows, fn r -> Enum.map(r, &(&1 && "[pii]")) end)}
+
+  defp mask_rows(p, false), do: p
 end
 
 defmodule Ket.Ops.Messaging.AudienceListsMembers do

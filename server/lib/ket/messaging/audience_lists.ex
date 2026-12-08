@@ -316,6 +316,10 @@ defmodule Ket.Messaging.AudienceLists do
     end
   end
 
+  # list URLs are https only (AudienceList.validate_url): a redirect must stay on https too
+  defp redirect("https://" <> _ = url, hops), do: http_get(url, hops)
+  defp redirect(_url, _hops), do: {:error, "the list URL redirected to a non-https URL"}
+
   defp http_get(_url, 0), do: {:error, "too many redirects"}
 
   defp http_get(url, hops) do
@@ -328,7 +332,7 @@ defmodule Ket.Messaging.AudienceLists do
 
       {:ok, %{status: s, headers: h}} when s in [301, 302, 303, 307, 308] ->
         case List.keyfind(h, "location", 0) do
-          {_, loc} -> http_get(URI.merge(url, loc) |> to_string(), hops - 1)
+          {_, loc} -> redirect(URI.merge(url, loc) |> to_string(), hops - 1)
           nil -> {:error, "HTTP #{s} without a location"}
         end
 
@@ -617,11 +621,15 @@ defmodule Ket.Messaging.AudienceLists do
     events = Enum.flat_map(made, fn {anon, v, a} -> profile_events(ctx, anon, prop, v, a) end)
 
     case emit(ctx.l.env_id, events) do
-      :ok ->
-        created =
-          for {anon, v, a} <- made, do: {uuid_of(ctx.l.env_id, "anonymous_id", anon), v, a}
+      {:ok, rejected} ->
+        # a profile whose $consent or $set event ingest rejected was not created: it stays unmatched
+        {bad, ok} =
+          rows |> Enum.zip(made) |> Enum.split_with(fn {_, {anon, _, _}} -> anon in rejected end)
 
-        {created, []}
+        created =
+          for {_, {anon, v, a}} <- ok, do: {uuid_of(ctx.l.env_id, "anonymous_id", anon), v, a}
+
+        {created, Enum.map(bad, &elem(&1, 0))}
 
       :error ->
         {[], rows}
@@ -662,17 +670,18 @@ defmodule Ket.Messaging.AudienceLists do
   defp event_uuid(parts),
     do: :sha256 |> :crypto.hash(Enum.join(parts, "|")) |> binary_part(0, 16) |> Ecto.UUID.load!()
 
+  # {:ok, anonymous ids with a rejected event} | :error
   defp emit(env_id, events) do
     events
     |> Enum.chunk_every(@emit_batch)
-    |> Enum.reduce_while(:ok, fn batch, :ok ->
+    |> Enum.reduce_while({:ok, MapSet.new()}, fn batch, {:ok, bad} ->
       case emitter().(env_id, batch) do
         {:ok, %{rejected: []}} ->
-          {:cont, :ok}
+          {:cont, {:ok, bad}}
 
         {:ok, %{rejected: r}} ->
           Logger.warning("audience list profiles: #{length(r)} events rejected")
-          {:cont, :ok}
+          {:cont, {:ok, Enum.reduce(r, bad, &rejected_anon(&1, batch, &2))}}
 
         other ->
           Logger.warning("audience list profiles not created: #{inspect(other)}")
@@ -680,6 +689,11 @@ defmodule Ket.Messaging.AudienceLists do
       end
     end)
   end
+
+  defp rejected_anon(%{index: i}, batch, bad) when is_integer(i),
+    do: MapSet.put(bad, Enum.at(batch, i)["anonymous_id"])
+
+  defp rejected_anon(_r, _batch, bad), do: bad
 
   defp emitter, do: Application.get_env(:ket, __MODULE__, [])[:emit] || (&append_server/2)
 
