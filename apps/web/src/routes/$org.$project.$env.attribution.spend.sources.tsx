@@ -2,11 +2,13 @@
 // its status, freshness and last run; a sync runs one now. "Add source → From template" (22 §9.7): pick a platform
 // of the script source pack, commit its script to the env branch (git_commits.create, the script editor's save path),
 // fill the secrets it names and create the source. A newer template shows as "Template updated" with the diff; an
-// edited copy is never overwritten.
+// edited copy is never overwritten. "Add source → Sheet / Object store / Analytics table" and "Edit mapping" open
+// the column-map editor with its live preview (22 §9.6, #542).
 import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { ChevronDown, RefreshCw, Wallet } from "lucide-react";
 import { type FormEvent, useState } from "react";
+import { MappingSheet, type NewKind, NewSourceSheet } from "@/components/ad-spend/source-sheet";
 import { UnifiedDiff } from "@/components/agent/parts";
 import { type Column, DataGrid } from "@/components/data-grid";
 import { platformName, spendCrumbs, spendTabs } from "@/components/marketing/ad-spend";
@@ -27,7 +29,8 @@ import {
 } from "@/components/ui/dialog";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Menu, MenuItem, MenuPopup, MenuTrigger } from "@/components/ui/menu";
+import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "@/components/ui/menu";
+import type { ColumnMap } from "@/lib/ad-spend";
 import { ApiError, invalidateOp, useApi, useOpQuery } from "@/lib/api";
 import { useOpPages } from "@/lib/data";
 import { hunks, lineDiff } from "@/lib/diff";
@@ -64,7 +67,10 @@ interface Source {
   freshness_hours?: number | null;
   last_error?: string | null;
   last_run?: { status: string; stats?: Record<string, unknown> } | null;
+  column_map?: ColumnMap | null;
 }
+
+const MAPPED = new Set(["upload", "sheet", "object_store", "table"]);
 
 function SourcesPage() {
   const { org, project, env } = useScope();
@@ -80,19 +86,31 @@ function SourcesPage() {
     { enabled: allowed },
   );
   const [open, setOpen] = useState(false);
+  const [adding, setAdding] = useState<NewKind | null>(null);
+  const [mapping, setMapping] = useState<Source | null>(null);
   const sync = useSave("ad_spend_sources.sync", undefined, t("mk.spend_sync_started"));
   if (!allowed) return <NoAccess />;
   const base = `/${org.slug}/${project.slug}/${env.slug}`;
   const write = can(project, "ad_spend:write");
   const byTemplate = new Map((templates.data?.templates ?? []).map((tp) => [tp.id, tp]));
-  const add = write && can(project, "scripts:write") && (
+  // a table source copies values the SQL editor reads: it needs sql:read and pii:read too
+  const tables = can(project, "sql:read") && can(project, "pii:read");
+  const add = write && (
     <Menu>
       <MenuTrigger render={<Button />}>
         {t("ads.add")}
         <ChevronDown aria-hidden />
       </MenuTrigger>
       <MenuPopup align="end">
-        <MenuItem onClick={() => setOpen(true)}>{t("ads.from_template")}</MenuItem>
+        {can(project, "scripts:write") && (
+          <>
+            <MenuItem onClick={() => setOpen(true)}>{t("ads.from_template")}</MenuItem>
+            <MenuSeparator />
+          </>
+        )}
+        <MenuItem onClick={() => setAdding("sheet")}>{t("ads.kind_sheet")}</MenuItem>
+        <MenuItem onClick={() => setAdding("object_store")}>{t("ads.kind_object_store")}</MenuItem>
+        {tables && <MenuItem onClick={() => setAdding("table")}>{t("ads.kind_table")}</MenuItem>}
       </MenuPopup>
     </Menu>
   );
@@ -164,18 +182,26 @@ function SourcesPage() {
             label: t("mk.actions"),
             sticky: true,
             hideable: false,
-            cell: (s) =>
-              s.kind === "upload" ? null : (
-                <Button
-                  size="xs"
-                  variant="ghost"
-                  disabled={sync.isPending || !s.enabled}
-                  onClick={() => sync.mutate({ env_id: env.id, id: s.id })}
-                >
-                  <RefreshCw aria-hidden />
-                  {t("mk.spend_sync")}
-                </Button>
-              ),
+            cell: (s) => (
+              <span className="flex items-center justify-end gap-1">
+                {MAPPED.has(s.kind) && (s.kind !== "table" || tables) && (
+                  <Button size="xs" variant="ghost" onClick={() => setMapping(s)}>
+                    {t("ads.edit_mapping")}
+                  </Button>
+                )}
+                {s.kind !== "upload" && (
+                  <Button
+                    size="xs"
+                    variant="ghost"
+                    disabled={sync.isPending || !s.enabled}
+                    onClick={() => sync.mutate({ env_id: env.id, id: s.id })}
+                  >
+                    <RefreshCw aria-hidden />
+                    {t("mk.spend_sync")}
+                  </Button>
+                )}
+              </span>
+            ),
           },
         ] as Column<Source>[])
       : []),
@@ -210,6 +236,8 @@ function SourcesPage() {
         />
       )}
       {open && <TemplateDialog onClose={() => setOpen(false)} />}
+      {adding && <NewSourceSheet kind={adding} onClose={() => setAdding(null)} />}
+      {mapping && <MappingSheet source={mapping} onClose={() => setMapping(null)} />}
     </Page>
   );
 }
