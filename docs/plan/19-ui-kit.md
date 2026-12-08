@@ -573,6 +573,8 @@ A locale matrix (keys × locales, missing in red, inline edit, "Translate with a
 
 `docs/guides/ui-kit/` with: overview (kinds, contracts, bindings, fallback), writing UIs in HTML and in TSX, Tailwind and motion in UIs, survey templates and kits (custom input types), React emails (static vs per-message), variants and locales, preview on your site, CSP and SRI on the customer's site, the size budgets, Android webview host, vendoring more packages; reference pages for `ui.json`, `kit.json`, the binding syntax and `@ket/ui-kit`.
 
+**As built (Milestone G, #382).** Guides in `docs/guides/ui-kit/` (README overview with kinds, contracts, the flow, fallback, events and Ops; `html-and-tsx`, `tailwind-and-motion`, `surveys`, `react-emails`, `variants-and-locales`, `preview`, `csp-and-sri`, `budgets`, `android`, `vendoring`, plus `script-props` for the `ui.props` hook), references in `docs/reference/ui-kit/` (`ui-json`, `kit-json`, `bindings` with the descriptor shape, `ui-kit-api` with the SDK side), linked from both docs indexes. TSX and HTML examples are `tsx`/`html` fences; the `ui.props` script example is a checked `ts` block (plan-types); browser SDK fragments are `ts nocheck`. The docs describe what #373–#378 and #381 built; the UI Kit page and agent (#379, #380) are left to their rows.
+
 ## 19. Risks and open questions (defaults chosen)
 
 1. **Default runtime** — Preact 11.2.0 with compat, React opt-in per item. Alternative: React everywhere (simpler mental model, ~60 KB more per page).

@@ -58,3 +58,4 @@ call site moves on, `retry` = retried as a job. Timeouts are default / max.
 | `ai.onRequest.resolveAlias` | `ai.onRequest.resolveAlias` | ai | 20 ms / 200 ms | open | routing | `AliasResolution` | — | effects: — | v1 |
 | `messaging.provider.send:<key>` | `messaging.provider(slug, def).send` | messaging | 10 s / 30 s | closed | the delivery status | `ProviderSendResult` | — | none (sync only) | v1 |
 | `messaging.provider.callback:<key>` | `messaging.provider(slug, def).callback` | messaging | 2 s / 10 s | closed | the HTTP answer to the provider | `ProviderCallbackResult` | — | none (sync only) | v1 |
+| `ui.props:<key>` | `ui.item(path).props` | ui | 200 ms / 1 s | open | the UI shows (fail-open: the static props stand) | `UiPropsResult \| undefined` | — | effects: — | v1 |
