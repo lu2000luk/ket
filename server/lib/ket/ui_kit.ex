@@ -16,6 +16,9 @@ defmodule Ket.UiKit do
 
   - `Ket.UiKit.Delivery` (#375): descriptors for `include: ["ui"]`, the `/u/v1/` files and preview links (`uip_`).
 
+  - `Ket.UiKit.Props` (#377): script-driven props (`ui.props:<item path>`, 19 §8) for `POST /f/v1/ui/props` and
+    the `ui_kit.props` Op.
+
   Kits and the dashboard area are #376–#380.
   """
   use Boundary,
@@ -41,6 +44,7 @@ defmodule Ket.UiKit do
       Item,
       Manifest,
       PreviewLink,
+      Props,
       Source,
       Tailwind,
       Vendor,

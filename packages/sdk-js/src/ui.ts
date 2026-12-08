@@ -80,28 +80,47 @@ export function createUi(api: KetPluginApi): KetUi {
     return p;
   };
 
-  async function load() {
+  // a POST to the flag edge with the user's context (and the preview token) as `context`
+  const edge = (path: string, body: Record<string, unknown>, ms: number) => {
     const s = api.state();
-    try {
-      const res = await fetch(`${s.host}/f/v1/evaluate`, {
-        method: "POST",
-        headers: {
-          authorization: `Bearer ${s.key}`,
-          "content-type": "application/json",
-          ...(s.userToken && s.appUserId ? { "ket-user-token": s.userToken } : {}),
+    return fetch(`${s.host}${path}`, {
+      method: "POST",
+      headers: {
+        authorization: `Bearer ${s.key}`,
+        "content-type": "application/json",
+        ...(s.userToken && s.appUserId ? { "ket-user-token": s.userToken } : {}),
+      },
+      signal: timeoutSignal(ms),
+      body: JSON.stringify({
+        context: {
+          user: { anonymousId: s.anonymousId, ...(s.appUserId ? { appId: s.appUserId } : {}) },
+          ...(typeof navigator !== "undefined" ? { locale: navigator.language } : {}),
         },
-        signal: timeoutSignal(10_000),
-        body: JSON.stringify({
-          context: {
-            user: { anonymousId: s.anonymousId, ...(s.appUserId ? { appId: s.appUserId } : {}) },
-            ...(typeof navigator !== "undefined" ? { locale: navigator.language } : {}),
-          },
-          keys: [],
-          exposures: "none",
-          include: ["ui"],
-          ...(preview ? { ui_preview: preview } : {}),
-        }),
-      });
+        ...body,
+        ...(preview ? { ui_preview: preview } : {}),
+      }),
+    });
+  };
+
+  // 19 §8: an item with `props: "script"` asks for its props when it is about to show; fail-open (static props)
+  const scriptProps = (slot: string): Promise<Record<string, unknown> | undefined> =>
+    edge("/f/v1/ui/props", { slot }, uo.propsTimeoutMs ?? 1500)
+      .then((r) => (r.ok ? r.json() : undefined))
+      .then(
+        (j) => (j?.props && typeof j.props === "object" ? j.props : undefined),
+        (e) => {
+          api.log(`UI ${slot} props failed, using the static ones`, e);
+          return undefined;
+        },
+      );
+
+  async function load() {
+    try {
+      const res = await edge(
+        "/f/v1/evaluate",
+        { keys: [], exposures: "none", include: ["ui"] },
+        10_000,
+      );
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const j = await res.json();
       ds = j.ui && typeof j.ui === "object" ? j.ui : {};
@@ -197,7 +216,9 @@ export function createUi(api: KetPluginApi): KetUi {
         if (closeOn.includes(n)) await close();
         return r;
       };
-    const props = { ...d.data, ...so.props };
+    // script props load beside the files; the caller's (the kind's contract) win over both
+    const extraP = d.props === "script" ? scriptProps(slot) : undefined;
+    let base: Record<string, unknown> = { ...d.data };
     const env = {
       locale: d.locale ?? (typeof navigator !== "undefined" ? navigator.language : "en"),
       dir: d.dir ?? "ltr",
@@ -214,7 +235,9 @@ export function createUi(api: KetPluginApi): KetUi {
     try {
       await Promise.race([
         (async () => {
-          const f = await fetchFiles(d);
+          const [f, extra] = await Promise.all([fetchFiles(d), extraP]);
+          base = { ...base, ...extra };
+          const props = { ...base, ...so.props };
           const common = {
             css: f.css,
             look: uiLook(look),
@@ -254,7 +277,7 @@ export function createUi(api: KetPluginApi): KetUi {
     emit("$ui_shown", { $ui_load_ms: Date.now() - t0 });
     return {
       custom: true,
-      update: (p) => mounted?.update({ ...d.data, ...p }),
+      update: (p) => mounted?.update({ ...base, ...p }),
       close,
     };
   }
@@ -275,6 +298,7 @@ export function createUi(api: KetPluginApi): KetUi {
     const el = document.createElement("iframe");
     el.setAttribute("sandbox", "allow-scripts allow-forms");
     el.setAttribute("title", d.kind);
+    el.setAttribute("data-ket-ui", d.id);
     el.src = `${base}frame.html`;
     el.style.cssText =
       "position:fixed;inset:0;width:100%;height:100%;border:0;background:transparent;z-index:2147483000";

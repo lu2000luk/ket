@@ -1078,6 +1078,8 @@ export function init(key: `ket_pk_${string}`, o: KetOptions): Ket {
             crashOpts ?? { globalHandlers: false, breadcrumbs: false },
             (crash) => {
               lastCrash = crash.event_id;
+              const x = crash.exception?.at(-1);
+              lastSummary = x ? `${x.type}: ${x.value}` : crash.message;
               // 06 §3.1: the crash report dialog after an unhandled crash, when the app opted in.
               if (
                 fbo.crashDialog &&
@@ -1106,6 +1108,8 @@ export function init(key: `ket_pk_${string}`, o: KetOptions): Ket {
   // ---- feedback (06 §3.1): sending and the widget (with @ket/ui) are lazy chunks ------------
   const fbo = o.feedback ?? {};
   let lastCrash: string | undefined;
+  /** "Type: message" of that crash, for a custom crash dialog (19 §3). */
+  let lastSummary: string | undefined;
   /** The crash dialog opens at most once per page load (a crash loop must not reopen it). */
   let crashDialogShown = false;
   let fbP: Promise<typeof import("./feedback.ts")> | undefined;
@@ -1115,8 +1119,13 @@ export function init(key: `ket_pk_${string}`, o: KetOptions): Ket {
   const widget = () =>
     (widgetP ??= import("./feedback-widget.ts").then(
       (m) => {
-        const w = m.feedbackWidget(ket, fbo.widget);
+        // with custom UIs on, the trigger opens through ket.feedback.open (a bound widget, else this one)
+        const w = m.feedbackWidget(
+          ket,
+          uiOn ? { ...fbo.widget, onTrigger: () => void ket.feedback.open() } : fbo.widget,
+        );
         teardowns.add(w.destroy);
+        if (uiOn && w.trigger) teardowns.add(ket.ui.intent(w.trigger, "feedback_widget"));
         return w;
       },
       (e) => {
@@ -1164,6 +1173,64 @@ export function init(key: `ket_pk_${string}`, o: KetOptions): Ket {
     }));
   const withUi = async <T>(fn: (u: UiInst) => T | Promise<T>, off: () => T | Promise<T>) =>
     uiOn ? fn(await loadUi()) : off();
+  // 19 §3: a bound feedback widget or crash dialog of the UI Kit replaces the built-in one, which is its fallback;
+  // its actions send through ket.feedback (the same envelope endpoint)
+  type FbOpen = import("@ket/ui/feedback").OpenOptions;
+  type FbSubmit = {
+    kind?: string;
+    text?: string;
+    message?: string;
+    sentiment?: string;
+    email?: string;
+    screenshot?: Blob;
+  };
+  const openFeedback = async (op: FbOpen = {}) => {
+    const crash = op.mode === "crash";
+    const slot = crash ? "crash_dialog" : "feedback_widget";
+    const builtin = async () => (await widget()).open(op);
+    if (!uiOn || typeof document === "undefined") return builtin();
+    const u = await loadUi();
+    await u.ready();
+    if (!u.descriptor(slot)) return builtin();
+    const submit = (r: FbSubmit = {}) =>
+      ket.feedback.send({
+        message: r.text ?? r.message ?? "",
+        kind: crash ? "bug" : (r.kind ?? op.kind),
+        sentiment: r.sentiment ?? op.sentiment,
+        email: r.email ?? op.email,
+        screenshot: crash ? undefined : r.screenshot,
+        links: op.links,
+        metadata: op.metadata,
+        source: op.source ?? (crash ? "crash_dialog" : "widget"),
+      });
+    const common = { title: op.title, subtitle: op.subtitle, email: op.email };
+    await u.show(slot, {
+      props: crash
+        ? { ...common, crashId: op.links?.crashId ?? null, summary: lastSummary ?? "" }
+        : {
+            ...common,
+            config: await ket.feedback.config().catch(() => null),
+            kind: op.kind,
+            sentiment: op.sentiment,
+            message: op.message,
+          },
+      actions: {
+        submit,
+        close: () => {},
+        dismiss: () => {},
+        ...(crash
+          ? {}
+          : {
+              captureScreenshot: (o?: { mask?: string }) =>
+                import("@ket/ui/feedback").then((m) =>
+                  m.captureScreenshot({ ...fbo.widget, ...o }),
+                ),
+            }),
+      },
+      closeOn: ["submit", "close", "dismiss"],
+      fallback: builtin,
+    });
+  };
 
   const identityChanged = (clear = false) => {
     void inAppP?.then((a) => a.reset());
@@ -1354,7 +1421,7 @@ export function init(key: `ket_pk_${string}`, o: KetOptions): Ket {
     feedback: {
       send: async (f) => (await loadFb()).send(api(), f),
       config: async () => (await loadFb()).config(api()),
-      open: async (op) => (await widget()).open(op),
+      open: (op) => openFeedback(op),
       close: () => void widgetP?.then((w) => w.close()),
     },
     surveys: {

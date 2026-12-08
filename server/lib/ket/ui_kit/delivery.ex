@@ -229,6 +229,10 @@ defmodule Ket.UiKit.Delivery do
     if l in rtl or lang in rtl or lang in ~w(ar he fa ur), do: "rtl", else: "ltr"
   end
 
+  @doc "The descriptor of `slot` (`in_app:<key>`, `survey:<id>`, …) in `descriptors`, else its base slot's, else nil."
+  def pick(descriptors, slot) when is_binary(slot),
+    do: descriptors[slot] || descriptors[slot |> String.split(":", parts: 2) |> hd()]
+
   @doc """
   The env's survey UI for served survey `survey_id` (19 §7.1, §9.2: the `ui` key of a served survey), from
   `descriptors`: the template is the `survey:<id>` binding, else the survey's own `ui.template` item (`items`, its

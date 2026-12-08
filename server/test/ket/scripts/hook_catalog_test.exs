@@ -14,12 +14,13 @@ defmodule Ket.Scripts.HookCatalogTest do
               ai.provider.convertError ai.onResponse ai.satisfactionEstimated ai.budgetExceeded ai.eval.score
               flags.evaluate schedules.cron jobs.run computed.compute http.route webhooks.receive
               messaging.beforeSend journeys.node insights.transform policies.target policies.decide
-              dataset.preprocess ai.onRequest.resolveAlias messaging.provider.send messaging.provider.callback)
+              dataset.preprocess ai.onRequest.resolveAlias messaging.provider.send messaging.provider.callback
+              ui.props)
 
   @keyed ~w(events.trigger cohorts.entered cohorts.left ai.provider.convertRequest ai.provider.convertResponse
             ai.provider.convertStream ai.provider.convertError flags.evaluate schedules.cron jobs.run
             computed.compute http.route webhooks.receive journeys.node insights.transform policies.target
-            policies.decide messaging.provider.send messaging.provider.callback)
+            policies.decide messaging.provider.send messaging.provider.callback ui.props)
 
   @sync_only ~w(ai.provider.convertRequest ai.provider.convertResponse ai.provider.convertStream
                 ai.provider.convertError journeys.node insights.transform dataset.preprocess messaging.provider.send
@@ -65,7 +66,7 @@ defmodule Ket.Scripts.HookCatalogTest do
       assert Map.keys(f) |> Enum.sort() ==
                Enum.sort(
                  ~w(id index api fires call_site keyed? request_path? always_durable? no_background
-                            sync background ctx_schema ops_allowed max_handlers tier cacheable? dep_roots)a
+                            sync background ctx_schema ops_allowed max_handlers tier cacheable? dep_roots test)a
                )
 
       assert Map.keys(f.sync) |> Enum.sort() ==
