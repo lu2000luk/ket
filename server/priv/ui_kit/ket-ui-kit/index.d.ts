@@ -167,6 +167,22 @@ export type MotionPreset =
   | "spring-bouncy"
   | "sheet"
   | (string & {});
+/** A preset, or a tuned motion from the UI Kit curve editor (a cubic-bezier easing or a spring). */
+export type MotionSpec =
+  | MotionPreset
+  | {
+      preset?: MotionPreset;
+      duration?: number;
+      easing?: string;
+      spring?: { stiffness?: number; damping?: number; mass?: number };
+      /** ms between the children of `[data-ket-list]` elements */
+      stagger?: number;
+    };
+export declare function springEasing(s?: {
+  stiffness?: number;
+  damping?: number;
+  mass?: number;
+}): [easing: string, ms: number];
 export interface HtmlUi {
   kind: "html";
   html: string;
@@ -209,7 +225,7 @@ export interface MountOptions {
   actions?: Record<string, (...args: never[]) => unknown>;
   track?(name: string, props?: Record<string, unknown>): void;
   modal?: boolean;
-  motion?: { enter?: MotionPreset; exit?: MotionPreset };
+  motion?: { enter?: MotionSpec; exit?: MotionSpec };
   id?: string;
 }
 export interface MountedUi {
@@ -220,7 +236,7 @@ export interface MountedUi {
 export declare const presets: Record<string, readonly [Keyframe[], number, string] | null>;
 export declare function animate(
   el: Element,
-  preset: MotionPreset | undefined,
+  preset: MotionSpec | undefined,
   out?: boolean,
   reduced?: boolean,
 ): Promise<void>;

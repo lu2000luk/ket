@@ -150,6 +150,10 @@ import { Route as OrgProjectEnvSurveysIndexRouteImport } from './routes/$org.$pr
 import { Route as OrgProjectEnvSurveysSurveyIdRouteImport } from './routes/$org.$project.$env.surveys.$surveyId'
 import { Route as OrgProjectEnvTracesIndexRouteImport } from './routes/$org.$project.$env.traces.index'
 import { Route as OrgProjectEnvTracesTraceIdRouteImport } from './routes/$org.$project.$env.traces.$traceId'
+import { Route as OrgProjectEnvUiKitIndexRouteImport } from './routes/$org.$project.$env.ui-kit.index'
+import { Route as OrgProjectEnvUiKitItemIdRouteImport } from './routes/$org.$project.$env.ui-kit.$itemId'
+import { Route as OrgProjectEnvUiKitBindingsRouteImport } from './routes/$org.$project.$env.ui-kit.bindings'
+import { Route as OrgProjectEnvUiKitStartersRouteImport } from './routes/$org.$project.$env.ui-kit.starters'
 import { Route as OrgProjectEnvUsersIndexRouteImport } from './routes/$org.$project.$env.users.index'
 import { Route as OrgProjectEnvUsersUserIdRouteImport } from './routes/$org.$project.$env.users.$userId'
 import { Route as OrgProjectEnvWebIndexRouteImport } from './routes/$org.$project.$env.web.index'
@@ -991,6 +995,29 @@ const OrgProjectEnvTracesTraceIdRoute =
     path: '/traces/$traceId',
     getParentRoute: () => OrgProjectEnvRoute,
   } as any)
+const OrgProjectEnvUiKitIndexRoute = OrgProjectEnvUiKitIndexRouteImport.update({
+  id: '/ui-kit/',
+  path: '/ui-kit/',
+  getParentRoute: () => OrgProjectEnvRoute,
+} as any)
+const OrgProjectEnvUiKitItemIdRoute =
+  OrgProjectEnvUiKitItemIdRouteImport.update({
+    id: '/ui-kit/$itemId',
+    path: '/ui-kit/$itemId',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
+const OrgProjectEnvUiKitBindingsRoute =
+  OrgProjectEnvUiKitBindingsRouteImport.update({
+    id: '/ui-kit/bindings',
+    path: '/ui-kit/bindings',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
+const OrgProjectEnvUiKitStartersRoute =
+  OrgProjectEnvUiKitStartersRouteImport.update({
+    id: '/ui-kit/starters',
+    path: '/ui-kit/starters',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
 const OrgProjectEnvUsersIndexRoute = OrgProjectEnvUsersIndexRouteImport.update({
   id: '/users/',
   path: '/users/',
@@ -1450,6 +1477,9 @@ export interface FileRoutesByFullPath {
   '/$org/$project/$env/settings/widgets': typeof OrgProjectEnvSettingsWidgetsRoute
   '/$org/$project/$env/surveys/$surveyId': typeof OrgProjectEnvSurveysSurveyIdRoute
   '/$org/$project/$env/traces/$traceId': typeof OrgProjectEnvTracesTraceIdRoute
+  '/$org/$project/$env/ui-kit/$itemId': typeof OrgProjectEnvUiKitItemIdRoute
+  '/$org/$project/$env/ui-kit/bindings': typeof OrgProjectEnvUiKitBindingsRoute
+  '/$org/$project/$env/ui-kit/starters': typeof OrgProjectEnvUiKitStartersRoute
   '/$org/$project/$env/users/$userId': typeof OrgProjectEnvUsersUserIdRoute
   '/$org/$project/$env/web/explore': typeof OrgProjectEnvWebExploreRoute
   '/$org/$project/$env/webhooks/$webhookId': typeof OrgProjectEnvWebhooksWebhookIdRoute
@@ -1476,6 +1506,7 @@ export interface FileRoutesByFullPath {
   '/$org/$project/$env/scripts/': typeof OrgProjectEnvScriptsIndexRoute
   '/$org/$project/$env/surveys/': typeof OrgProjectEnvSurveysIndexRoute
   '/$org/$project/$env/traces/': typeof OrgProjectEnvTracesIndexRoute
+  '/$org/$project/$env/ui-kit/': typeof OrgProjectEnvUiKitIndexRoute
   '/$org/$project/$env/users/': typeof OrgProjectEnvUsersIndexRoute
   '/$org/$project/$env/web/': typeof OrgProjectEnvWebIndexRoute
   '/$org/$project/$env/webhooks/': typeof OrgProjectEnvWebhooksIndexRoute
@@ -1642,6 +1673,9 @@ export interface FileRoutesByTo {
   '/$org/$project/$env/settings/widgets': typeof OrgProjectEnvSettingsWidgetsRoute
   '/$org/$project/$env/surveys/$surveyId': typeof OrgProjectEnvSurveysSurveyIdRoute
   '/$org/$project/$env/traces/$traceId': typeof OrgProjectEnvTracesTraceIdRoute
+  '/$org/$project/$env/ui-kit/$itemId': typeof OrgProjectEnvUiKitItemIdRoute
+  '/$org/$project/$env/ui-kit/bindings': typeof OrgProjectEnvUiKitBindingsRoute
+  '/$org/$project/$env/ui-kit/starters': typeof OrgProjectEnvUiKitStartersRoute
   '/$org/$project/$env/users/$userId': typeof OrgProjectEnvUsersUserIdRoute
   '/$org/$project/$env/web/explore': typeof OrgProjectEnvWebExploreRoute
   '/$org/$project/$env/webhooks/$webhookId': typeof OrgProjectEnvWebhooksWebhookIdRoute
@@ -1668,6 +1702,7 @@ export interface FileRoutesByTo {
   '/$org/$project/$env/scripts': typeof OrgProjectEnvScriptsIndexRoute
   '/$org/$project/$env/surveys': typeof OrgProjectEnvSurveysIndexRoute
   '/$org/$project/$env/traces': typeof OrgProjectEnvTracesIndexRoute
+  '/$org/$project/$env/ui-kit': typeof OrgProjectEnvUiKitIndexRoute
   '/$org/$project/$env/users': typeof OrgProjectEnvUsersIndexRoute
   '/$org/$project/$env/web': typeof OrgProjectEnvWebIndexRoute
   '/$org/$project/$env/webhooks': typeof OrgProjectEnvWebhooksIndexRoute
@@ -1843,6 +1878,9 @@ export interface FileRoutesById {
   '/$org/$project/$env/settings/widgets': typeof OrgProjectEnvSettingsWidgetsRoute
   '/$org/$project/$env/surveys/$surveyId': typeof OrgProjectEnvSurveysSurveyIdRoute
   '/$org/$project/$env/traces/$traceId': typeof OrgProjectEnvTracesTraceIdRoute
+  '/$org/$project/$env/ui-kit/$itemId': typeof OrgProjectEnvUiKitItemIdRoute
+  '/$org/$project/$env/ui-kit/bindings': typeof OrgProjectEnvUiKitBindingsRoute
+  '/$org/$project/$env/ui-kit/starters': typeof OrgProjectEnvUiKitStartersRoute
   '/$org/$project/$env/users/$userId': typeof OrgProjectEnvUsersUserIdRoute
   '/$org/$project/$env/web/explore': typeof OrgProjectEnvWebExploreRoute
   '/$org/$project/$env/webhooks/$webhookId': typeof OrgProjectEnvWebhooksWebhookIdRoute
@@ -1869,6 +1907,7 @@ export interface FileRoutesById {
   '/$org/$project/$env/scripts/': typeof OrgProjectEnvScriptsIndexRoute
   '/$org/$project/$env/surveys/': typeof OrgProjectEnvSurveysIndexRoute
   '/$org/$project/$env/traces/': typeof OrgProjectEnvTracesIndexRoute
+  '/$org/$project/$env/ui-kit/': typeof OrgProjectEnvUiKitIndexRoute
   '/$org/$project/$env/users/': typeof OrgProjectEnvUsersIndexRoute
   '/$org/$project/$env/web/': typeof OrgProjectEnvWebIndexRoute
   '/$org/$project/$env/webhooks/': typeof OrgProjectEnvWebhooksIndexRoute
@@ -2045,6 +2084,9 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/settings/widgets'
     | '/$org/$project/$env/surveys/$surveyId'
     | '/$org/$project/$env/traces/$traceId'
+    | '/$org/$project/$env/ui-kit/$itemId'
+    | '/$org/$project/$env/ui-kit/bindings'
+    | '/$org/$project/$env/ui-kit/starters'
     | '/$org/$project/$env/users/$userId'
     | '/$org/$project/$env/web/explore'
     | '/$org/$project/$env/webhooks/$webhookId'
@@ -2071,6 +2113,7 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/scripts/'
     | '/$org/$project/$env/surveys/'
     | '/$org/$project/$env/traces/'
+    | '/$org/$project/$env/ui-kit/'
     | '/$org/$project/$env/users/'
     | '/$org/$project/$env/web/'
     | '/$org/$project/$env/webhooks/'
@@ -2237,6 +2280,9 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/settings/widgets'
     | '/$org/$project/$env/surveys/$surveyId'
     | '/$org/$project/$env/traces/$traceId'
+    | '/$org/$project/$env/ui-kit/$itemId'
+    | '/$org/$project/$env/ui-kit/bindings'
+    | '/$org/$project/$env/ui-kit/starters'
     | '/$org/$project/$env/users/$userId'
     | '/$org/$project/$env/web/explore'
     | '/$org/$project/$env/webhooks/$webhookId'
@@ -2263,6 +2309,7 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/scripts'
     | '/$org/$project/$env/surveys'
     | '/$org/$project/$env/traces'
+    | '/$org/$project/$env/ui-kit'
     | '/$org/$project/$env/users'
     | '/$org/$project/$env/web'
     | '/$org/$project/$env/webhooks'
@@ -2437,6 +2484,9 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/settings/widgets'
     | '/$org/$project/$env/surveys/$surveyId'
     | '/$org/$project/$env/traces/$traceId'
+    | '/$org/$project/$env/ui-kit/$itemId'
+    | '/$org/$project/$env/ui-kit/bindings'
+    | '/$org/$project/$env/ui-kit/starters'
     | '/$org/$project/$env/users/$userId'
     | '/$org/$project/$env/web/explore'
     | '/$org/$project/$env/webhooks/$webhookId'
@@ -2463,6 +2513,7 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/scripts/'
     | '/$org/$project/$env/surveys/'
     | '/$org/$project/$env/traces/'
+    | '/$org/$project/$env/ui-kit/'
     | '/$org/$project/$env/users/'
     | '/$org/$project/$env/web/'
     | '/$org/$project/$env/webhooks/'
@@ -3522,6 +3573,34 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OrgProjectEnvTracesTraceIdRouteImport
       parentRoute: typeof OrgProjectEnvRoute
     }
+    '/$org/$project/$env/ui-kit/': {
+      id: '/$org/$project/$env/ui-kit/'
+      path: '/ui-kit'
+      fullPath: '/$org/$project/$env/ui-kit/'
+      preLoaderRoute: typeof OrgProjectEnvUiKitIndexRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/ui-kit/$itemId': {
+      id: '/$org/$project/$env/ui-kit/$itemId'
+      path: '/ui-kit/$itemId'
+      fullPath: '/$org/$project/$env/ui-kit/$itemId'
+      preLoaderRoute: typeof OrgProjectEnvUiKitItemIdRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/ui-kit/bindings': {
+      id: '/$org/$project/$env/ui-kit/bindings'
+      path: '/ui-kit/bindings'
+      fullPath: '/$org/$project/$env/ui-kit/bindings'
+      preLoaderRoute: typeof OrgProjectEnvUiKitBindingsRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/ui-kit/starters': {
+      id: '/$org/$project/$env/ui-kit/starters'
+      path: '/ui-kit/starters'
+      fullPath: '/$org/$project/$env/ui-kit/starters'
+      preLoaderRoute: typeof OrgProjectEnvUiKitStartersRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
     '/$org/$project/$env/users/': {
       id: '/$org/$project/$env/users/'
       path: '/users'
@@ -4082,6 +4161,9 @@ interface OrgProjectEnvRouteChildren {
   OrgProjectEnvSettingsWidgetsRoute: typeof OrgProjectEnvSettingsWidgetsRoute
   OrgProjectEnvSurveysSurveyIdRoute: typeof OrgProjectEnvSurveysSurveyIdRoute
   OrgProjectEnvTracesTraceIdRoute: typeof OrgProjectEnvTracesTraceIdRoute
+  OrgProjectEnvUiKitItemIdRoute: typeof OrgProjectEnvUiKitItemIdRoute
+  OrgProjectEnvUiKitBindingsRoute: typeof OrgProjectEnvUiKitBindingsRoute
+  OrgProjectEnvUiKitStartersRoute: typeof OrgProjectEnvUiKitStartersRoute
   OrgProjectEnvUsersUserIdRoute: typeof OrgProjectEnvUsersUserIdRoute
   OrgProjectEnvWebExploreRoute: typeof OrgProjectEnvWebExploreRoute
   OrgProjectEnvWebhooksWebhookIdRoute: typeof OrgProjectEnvWebhooksWebhookIdRoute
@@ -4108,6 +4190,7 @@ interface OrgProjectEnvRouteChildren {
   OrgProjectEnvScriptsIndexRoute: typeof OrgProjectEnvScriptsIndexRoute
   OrgProjectEnvSurveysIndexRoute: typeof OrgProjectEnvSurveysIndexRoute
   OrgProjectEnvTracesIndexRoute: typeof OrgProjectEnvTracesIndexRoute
+  OrgProjectEnvUiKitIndexRoute: typeof OrgProjectEnvUiKitIndexRoute
   OrgProjectEnvUsersIndexRoute: typeof OrgProjectEnvUsersIndexRoute
   OrgProjectEnvWebIndexRoute: typeof OrgProjectEnvWebIndexRoute
   OrgProjectEnvWebhooksIndexRoute: typeof OrgProjectEnvWebhooksIndexRoute
@@ -4234,6 +4317,9 @@ const OrgProjectEnvRouteChildren: OrgProjectEnvRouteChildren = {
   OrgProjectEnvSettingsWidgetsRoute: OrgProjectEnvSettingsWidgetsRoute,
   OrgProjectEnvSurveysSurveyIdRoute: OrgProjectEnvSurveysSurveyIdRoute,
   OrgProjectEnvTracesTraceIdRoute: OrgProjectEnvTracesTraceIdRoute,
+  OrgProjectEnvUiKitItemIdRoute: OrgProjectEnvUiKitItemIdRoute,
+  OrgProjectEnvUiKitBindingsRoute: OrgProjectEnvUiKitBindingsRoute,
+  OrgProjectEnvUiKitStartersRoute: OrgProjectEnvUiKitStartersRoute,
   OrgProjectEnvUsersUserIdRoute: OrgProjectEnvUsersUserIdRoute,
   OrgProjectEnvWebExploreRoute: OrgProjectEnvWebExploreRoute,
   OrgProjectEnvWebhooksWebhookIdRoute: OrgProjectEnvWebhooksWebhookIdRoute,
@@ -4260,6 +4346,7 @@ const OrgProjectEnvRouteChildren: OrgProjectEnvRouteChildren = {
   OrgProjectEnvScriptsIndexRoute: OrgProjectEnvScriptsIndexRoute,
   OrgProjectEnvSurveysIndexRoute: OrgProjectEnvSurveysIndexRoute,
   OrgProjectEnvTracesIndexRoute: OrgProjectEnvTracesIndexRoute,
+  OrgProjectEnvUiKitIndexRoute: OrgProjectEnvUiKitIndexRoute,
   OrgProjectEnvUsersIndexRoute: OrgProjectEnvUsersIndexRoute,
   OrgProjectEnvWebIndexRoute: OrgProjectEnvWebIndexRoute,
   OrgProjectEnvWebhooksIndexRoute: OrgProjectEnvWebhooksIndexRoute,

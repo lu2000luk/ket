@@ -3,7 +3,7 @@
 //  - /emoji/* : the Twemoji files, named by code point (new art only with a Twemoji upgrade): 1 week
 //  - precompressed .br/.gz picked by Accept-Encoding
 //  - any other GET without a static-file extension (so /releases/web@1.4.3 too) falls back to _shell.html (200, no-cache)
-//  - strict CSP on every response
+//  - strict CSP on every response; /ui-preview.html (the UI Kit preview frame) gets PREVIEW_CSP
 
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { createServer } from "node:http";
@@ -30,10 +30,24 @@ export const CSP = [
   "img-src 'self' data: blob:",
   "connect-src 'self'",
   "worker-src 'self'",
+  "frame-src 'self'",
   "manifest-src 'self'",
   "base-uri 'none'",
   "form-action 'self'",
   "frame-ancestors 'none'",
+].join("; ");
+// The UI Kit preview frame (public/ui-preview.html, sandboxed: opaque origin) imports the compiled item as data: modules
+// and its CSS as inline styles; only the dashboard may frame it.
+export const PREVIEW_CSP = [
+  "default-src 'none'",
+  "script-src 'self' data: blob:",
+  "style-src 'self' 'unsafe-inline' data: blob:",
+  "font-src data: blob:",
+  "img-src data: blob:",
+  "media-src data: blob:",
+  "base-uri 'none'",
+  "form-action 'none'",
+  "frame-ancestors 'self'",
 ].join("; ");
 
 function pick(path) {
@@ -47,7 +61,7 @@ createServer((req, res) => {
   if (!file && !path.startsWith("/assets/") && !(extname(path) in TYPES))
     file = pick("/_shell.html");
   const base = {
-    "Content-Security-Policy": CSP,
+    "Content-Security-Policy": path === "/ui-preview.html" ? PREVIEW_CSP : CSP,
     "X-Content-Type-Options": "nosniff",
     Vary: "Accept-Encoding",
   };

@@ -69,6 +69,7 @@ import {
   Server,
   Settings,
   Settings2,
+  Shapes,
   Share2,
   ShieldCheck,
   ShieldHalf,
@@ -316,6 +317,14 @@ const ALL_NAV: NavSection[] = [
         also: ["/feedback/clusters"],
       },
       { to: "/surveys", label: "nav.surveys", icon: ClipboardList, perm: "surveys:read" },
+      {
+        to: "/ui-kit",
+        label: "nav.ui_kit",
+        icon: Shapes,
+        perm: "ui:read",
+        // Starters and Bindings are tabs of the gallery; an item's editor is below it
+        also: ["/ui-kit/starters", "/ui-kit/bindings"],
+      },
     ],
   },
   {

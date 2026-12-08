@@ -507,6 +507,15 @@ A locale matrix (keys × locales, missing in red, inline edit, "Translate with a
 - **Preview on my site**: Op ui_kit.preview_link creates a signed link token (`uip_…`, 24 h, one env, one version and variant); opening the customer's page with `?ket_ui_preview=<token>` makes the SDK show that version of the item in place (a small "Preview" pill offers Close and Replay), ignoring eligibility and caps, sending no events. A **bookmarklet** does the same on any page that already runs the SDK. The token is checked by the server when the SDK asks for the descriptor; expired or revoked tokens show nothing.
 - **Get code**: the SDK snippet with `ui` enabled, `<KetUi slot=… />` for React apps, the nonce option for strict CSP, and a download of the item's files.
 
+**As built (Milestone G, #380).** Routes `ui-kit` (gallery), `ui-kit/starters`, `ui-kit/bindings` and `ui-kit/$itemId` (editor), `apps/web/src/components/ui-kit/`. Where it differs from the text above:
+- Thumbnails are live, not stored: each card compiles its item (`ui_kit.compile` with `inline`) when it scrolls into view and renders it in a still preview frame (a 640 px host, the dashboard's scheme). No thumbnail asset is captured.
+- The preview frame is a static page, `apps/web/public/ui-preview.{html,js}`, framed with `sandbox="allow-scripts"` (opaque origin). The compiled entry is imported as `data:` modules, which the dashboard CSP forbids, so that page has its own CSP: `default-src 'none'; script-src 'self' data: blob:; style-src 'self' 'unsafe-inline' data: blob:; font-src data: blob:; img-src data: blob:; media-src data: blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'`, and the dashboard CSP adds `frame-src 'self'`. `apps/web/e2e/serve.mjs` serves both; the Phoenix SPA plug must do the same.
+- The accessibility checker runs Ket's own checks inside the frame (contrast of text over its real background, target size, accessible names, alt text, dialog labels, modal focus trap, reduced motion) plus the compile diagnostics. axe-core is not bundled.
+- Motion presets live in `ui.json` `motion` (`enter`/`exit`: preset, easing, duration, stagger, or a spring `{stiffness, damping, mass}`); `@ket/ui-kit` gains `springEasing` and `motionSpec`, which turn a spring into a CSS `linear()` easing so both runtimes share it.
+- Deploy writes the saved files to `env/<slug>` with ui_kit.update_files (a deploy request where the env is protected). History "Restore" loads the old files into the editor as unsaved changes; saving makes the new commit.
+- The Look popover previews accent, background, contrast and radius; saving them as the env look or item defaults is not built. Zoom and a custom width are not built. "Create with agent" and the Agent tab are #379.
+- The locale matrix has an AI wand per key and per locale (all missing keys): ui_kit.translate (§14) drafts, the cells show the drafts to review and edit, and Save commits them.
+
 ## 14. Ops (registry: REST, OpenAPI, MCP, agent tools; R-3)
 
 | Op | Permission | Effect |
@@ -533,6 +542,12 @@ A locale matrix (keys × locales, missing in red, inline edit, "Translate with a
 - ui_kit.revoke_preview_link: `DELETE …/preview-links/:id`.
 - ui_kit.preview_links (added): `GET …/preview-links`, the live links, paged.
 - ui_kit.preview_files (added, #376): see §9 as built.
+
+**As built (Milestone G, #380).**
+- ui_kit.starters: `GET /api/v1/projects/:project_id/ui-kit/starters`, `{kind?, content? (default true)}`. Per shown kind the default source and six designs (minimal, soft, glass, bold, compact, playful), id `<kind>/<design>`, with files, strings and a preview fixture.
+- ui_kit.create takes `starter` (a starter id of the same kind) to start from a designed starter instead of the scaffold.
+- ui_kit.compile takes `inline: true` to also return every compiled file's content in `build.inline` (the live preview).
+- ui_kit.translate (added, owner feedback): `POST /api/v1/environments/:env_id/ui-kit/translate`, `ui:write`, audited. `{item, locale, source_locale?, keys?, strings?, ref?, instruction?}`; one `ket.agent.fast` call through `Ket.AI.AgentCall`. A translation that changes ICU arguments, plural/select keys, `{{ name }}` or `%s` placeholders comes back in `rejected`. Nothing is saved.
 
 `ui` is a new permission resource (`read`, `write`, `deploy`), granted like `scripts` in the built-in roles (developer: read/write; project_admin and above: deploy). Scripts may call the read Ops. `$ui_*` events are internal events (02 §3) for analytics and experiments.
 

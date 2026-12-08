@@ -52,6 +52,11 @@ defmodule Ket.Ops.UiKit.Compile do
           type: :string,
           enum: ["required", "advisory", "off"],
           description: "default: the project's ui.require_typecheck"
+        },
+        inline: %Schema{
+          type: :boolean,
+          description:
+            "also return every compiled file's content in build.inline (the dashboard's live preview)"
         }
       },
       required: [:project_id, :item],
@@ -86,7 +91,7 @@ defmodule Ket.Ops.UiKit.Compile do
           nullable: true,
           additionalProperties: true,
           description:
-            "entry, chunks, css, assets [{path, file, bytes}], runtime {family, imports, files}, integrity {file: sha384}, sizes {js_gz, css_gz, total_gz, runtime_gz, assets, budget_kb}, modules [{path, bytes}]"
+            "entry, chunks, css, assets [{path, file, bytes}], runtime {family, imports, files}, integrity {file: sha384}, sizes {js_gz, css_gz, total_gz, runtime_gz, assets, budget_kb}, modules [{path, bytes}]; with inline: inline {file: {encoding, content}}"
         }
       }
     })
@@ -101,8 +106,8 @@ defmodule Ket.Ops.UiKit.Compile do
     item is a `uik_` id or repo path; the files are those at ref (default HEAD) or, without ref, at env_id's deployed
     commit, with files applied over them (content, or delete true): unsaved editor changes, or every file of a new
     item not pushed yet (ui/<kind>/<name> or templates/<key>/email.tsx). Without files the compiled files are stored
-    and build lists them by content hash with SRI. status failed when any diagnostic is an error. Nothing is fetched
-    from the network.
+    and build lists them by content hash with SRI; inline true also returns their contents (build.inline) for a
+    preview. status failed when any diagnostic is an error. Nothing is fetched from the network.
     """,
     permission: "ui:read",
     scope: :project,
@@ -184,7 +189,8 @@ defmodule Ket.Ops.UiKit.Compile do
              manifest: out,
              components: Source.component_files_of(pid, files, items),
              typecheck: typecheck(pid, input.typecheck),
-             store: input.files in [nil, []]
+             store: input.files in [nil, []],
+             inline: input.inline == true
            }) do
       {"ready", warnings ++ cwarn, build}
     else

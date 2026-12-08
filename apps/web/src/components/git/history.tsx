@@ -287,7 +287,8 @@ export function CommitView({
 const DIFF_FILE_LINES = 500;
 const DIFF_TOTAL_LINES = 2000;
 
-function DiffFiles({
+/** The files of a diff (also the UI Kit history, which has no layout switch: no `search`). */
+export function DiffFiles({
   data,
   layout,
   search,
@@ -295,7 +296,7 @@ function DiffFiles({
 }: {
   data: Out<"git_commits.get">;
   layout: DiffLayout;
-  search: GitSearch;
+  search?: GitSearch;
   viewAt: string;
 }) {
   const files = data.files ?? [];
@@ -312,9 +313,11 @@ function DiffFiles({
             −{formatNumber(data.deletions ?? 0)}
           </span>
         </p>
-        <div className="ms-auto">
-          <LayoutSwitch layout={layout} search={search} />
-        </div>
+        {search && (
+          <div className="ms-auto">
+            <LayoutSwitch layout={layout} search={search} />
+          </div>
+        )}
       </div>
       {data.truncated && (
         <p className="text-body text-muted-foreground">{t("repo.files_truncated")}</p>
