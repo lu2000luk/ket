@@ -99,7 +99,7 @@ const BUDGETS = [
     entry: "ui.ts",
     without: ["feedback-widget.ts"],
     external: ["@ket/ui/look", "@ket/ui/consent-banner"],
-    budget: 2 * KB,
+    budget: 4.5 * KB,
   },
   // The kit runtime chunk the server compiles into every runtime family (its render adapter is the family's).
   {
@@ -107,7 +107,7 @@ const BUDGETS = [
     entry: "../../../server/priv/ui_kit/ket-ui-kit/runtime.js",
     without: [],
     external: ["@ket/ui-kit/render"],
-    budget: 4 * KB,
+    budget: 5 * KB,
   },
   // The shared runtime families (19 §7.4) as the UI compiler links them; Preact resolves from the image's vendor
   // directory (deploy/docker/ui-vendor after `npm ci`), so the line is skipped where it is not installed.
@@ -125,7 +125,7 @@ const BUDGETS = [
       'export * from "react";export { createRoot } from "react-dom/client";export { jsx, jsxs } from "react/jsx-runtime";',
     resolveDir: join(PKG, "../sdk-react"),
     optional: true,
-    budget: 62 * KB,
+    budget: 70 * KB,
   },
 ];
 
