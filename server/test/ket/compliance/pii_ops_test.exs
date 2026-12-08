@@ -146,11 +146,13 @@ defmodule Ket.Compliance.PIIOpsTest do
              })
 
     refute EnvConfig.get(c.prod.id).pii_policy.skip_flag_props
+
     assert {:error, %{code: :invalid_input}} =
              Ops.run("pii_rules.update", c.admin, %{
                "env_id" => c.prod.id,
                "skip_flag_props" => "no"
              })
+
     refute :phone in policy.detectors
 
     # a second update merges actions

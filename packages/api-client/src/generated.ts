@@ -7171,6 +7171,8 @@ export interface Schemas {
     next?: string | null;
     /** a production env: secret detectors stay on and secrets are always redacted or dropped */
     production?: boolean;
+    /** skip the PII scan of the top-level $flag and $variant event properties (default true; false scans them) */
+    skip_flag_props?: boolean;
   };
   PiiRulesTestResult: {
     /** a drop_event rule matched: the item would not be stored */
@@ -21302,6 +21304,8 @@ export interface Ops {
           pattern: string;
         }>;
         disabled?: Array<string>;
+        /** skip the PII scan of the top-level $flag and $variant event properties (default true; false scans them) */
+        skip_flag_props?: boolean;
       };
       /** sample text */
       text?: string;
@@ -21326,6 +21330,8 @@ export interface Ops {
       disabled?: Array<string>;
       /** Environment id (`env_...`) */
       env_id: string;
+      /** skip the PII scan of the top-level $flag and $variant event properties (default true; false scans them) */
+      skip_flag_props?: boolean;
     };
     output: Schemas["PiiRules"];
   };
