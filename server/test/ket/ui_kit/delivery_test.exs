@@ -254,6 +254,41 @@ defmodule Ket.UiKit.DeliveryTest do
     end
   end
 
+  describe "cache" do
+    test "descriptors and the file set come from the cache; a miss never reloads; writes invalidate",
+         c do
+      v = deploy!(c)
+      entry = v.output["build"]["entry"]
+      assert Delivery.served?(c.env, entry)
+      assert %{"consent_banner" => _} = Delivery.descriptors(c.env)
+
+      # rows changed behind the cache's back stay unseen until an invalidation
+      rows = Repo.all(Ket.UiKit.EnvVersion)
+      Repo.delete_all(Ket.UiKit.EnvVersion)
+      assert Delivery.served?(c.env, entry)
+      assert %{"consent_banner" => _} = Delivery.descriptors(c.env)
+      assert Delivery.variant_flags(c.env) == ["banner-test"]
+
+      :ok = Delivery.invalidate(c.env)
+      refute Delivery.served?(c.env, entry)
+      assert Delivery.descriptors(c.env) == %{}
+
+      # an unknown name (and here the entry) is a miss in the cached set, not a reload
+      Repo.insert_all(
+        Ket.UiKit.EnvVersion,
+        Enum.map(rows, &Map.take(&1, [:env_id, :item_id, :version_id, :commit_sha, :updated_at]))
+      )
+
+      refute Delivery.served?(c.env, String.duplicate("b", 64) <> ".js")
+      refute Delivery.served?(c.env, entry)
+
+      # unbind invalidates
+      assert {:ok, _} = Ket.UiKit.unbind(c.env, "consent_banner")
+      assert Delivery.served?(c.env, entry)
+      assert Delivery.descriptors(c.env) == %{}
+    end
+  end
+
   describe "preview links" do
     test "create, show in place of the slot, list, revoke; the version's files are served", c do
       v = deploy!(c)

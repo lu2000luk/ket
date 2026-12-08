@@ -22,7 +22,7 @@ defmodule Ket.UiKit.Source do
 
   alias Ket.{Authz, Git, Repo}
   alias Ket.Git.{Object, Store}
-  alias Ket.UiKit.{Compile, EnvVersion, Item, Manifest, Vendor, Version}
+  alias Ket.UiKit.{Compile, Delivery, EnvVersion, Item, Manifest, Vendor, Version}
 
   @slug ~r/\A[a-z0-9][a-z0-9_-]{0,63}\z/
   @web_kinds Manifest.kinds() -- ["email"]
@@ -609,6 +609,6 @@ defmodule Ket.UiKit.Source do
 
     Repo.delete_all(from(e in EnvVersion, where: e.env_id == ^env.id))
     if rows != [], do: Repo.insert_all(EnvVersion, rows)
-    :ok
+    Delivery.invalidate(env.id)
   end
 end

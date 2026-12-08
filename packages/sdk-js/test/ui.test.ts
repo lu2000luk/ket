@@ -21,7 +21,9 @@ describe("kit runtime", () => {
       <p data-ket-if="step == 1 && !done">first</p>
       <button data-ket-action="grantAll" data-ket-arg="all">ok</button>
       <form data-ket-action="save"><input name="analytics" value="on"><button>save</button></form>
-      <input id="t" data-ket-input="why">`;
+      <input id="t" data-ket-input="why">
+      <i id="code" onclick="{{ strings.title }}" style="{{ strings.title }}" srcdoc="{{ x }}"></i>
+      <object id="obj" data="{{ links.bad }}"></object>`;
     const props = {
       strings: { title: "<b>Hi</b>" },
       links: { bad: "javascript:alert(1)", policy: "https://x.test/p" },
@@ -36,6 +38,9 @@ describe("kit runtime", () => {
     expect(root.querySelector("h2 b")).toBeNull();
     expect(root.querySelector("a")?.hasAttribute("href")).toBe(false);
     expect(root.querySelector("#ok")?.getAttribute("href")).toBe("https://x.test/p");
+    // props never become code: event handlers, srcdoc and style bindings are dropped; data is a URL
+    expect(root.querySelector("#code")?.attributes.length).toBe(1);
+    expect(root.querySelector("#obj")?.hasAttribute("data")).toBe(false);
     expect([...root.querySelectorAll("li")].map((l) => l.textContent)).toEqual(["0:A", "1:B"]);
     expect(root.querySelector("p")?.textContent).toBe("first");
     expect((root.querySelector("#t") as HTMLInputElement).value).toBe("because");
@@ -252,6 +257,15 @@ describe("ket.ui (the loader)", () => {
     const el = document.querySelector("iframe") as HTMLIFrameElement;
     expect(el.getAttribute("src")).toMatch(/\/u\/v1\/ket_pk_[^/]+\/frame\.html$/);
     expect(el.getAttribute("sandbox")).toBe("allow-scripts allow-forms");
+    // a non-modal item takes the pointer only over the box its frame reports
+    expect(el.style.clipPath).toBe("inset(100%)");
+    dispatchEvent(
+      new MessageEvent("message", {
+        data: { t: "ket-ui:box", x: 10, y: 20, w: 100, h: 50 },
+        source: el.contentWindow,
+      }),
+    );
+    expect(el.style.clipPath).toBe("inset(20px 0px 0px 10px)");
     // the frame never answers here: the deadline shows the built-in UI
     expect((await shown).custom).toBe(false);
     expect(fallback).toHaveBeenCalledTimes(1);
