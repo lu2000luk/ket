@@ -150,8 +150,11 @@ describe("ket.surveys with a UI Kit template (19 §9)", () => {
     await actions.next();
     expect(seen.at(-1)).toMatchObject({ step: 1, answers: { nps: 3 } });
     actions.answer("why", "Slow");
-    await actions.next();
+    // a double click (next on the last question plus the template's own submit) sends once
+    await Promise.all([actions.next(), actions.submit()]);
+    await actions.submit();
     await vi.waitFor(() => expect(edge.reqs.some((r) => r.path === "/i/v1/envelope")).toBe(true));
+    expect(edge.reqs.filter((r) => r.path === "/i/v1/envelope")).toHaveLength(1);
     const env = edge.reqs.find((r) => r.path === "/i/v1/envelope") as Req;
     const item = JSON.parse((await (env.body as unknown as Blob).text()).split("\n")[2]);
     expect(item).toMatchObject({

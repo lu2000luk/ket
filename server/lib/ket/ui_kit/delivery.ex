@@ -232,11 +232,19 @@ defmodule Ket.UiKit.Delivery do
   end
 
   defp own_descriptor(env_id, item_id, locale) when is_binary(env_id) and is_binary(item_id) do
-    with %Item{} = item <- Repo.get(Item, item_id),
-         %Version{} = v <- Ket.UiKit.env_version(env_id, item_id) do
-      descriptor(item, v, nil, locale)
-    else
-      _ -> nil
+    # one query: this runs on the /f/v1/evaluate hot path for each served survey
+    from(i in Item,
+      join: e in EnvVersion,
+      on: e.item_id == i.id and e.env_id == ^env_id,
+      join: v in Version,
+      on: v.id == e.version_id,
+      where: i.id == ^item_id,
+      select: {i, v}
+    )
+    |> Repo.one()
+    |> case do
+      {item, v} -> descriptor(item, v, nil, locale)
+      nil -> nil
     end
   end
 
