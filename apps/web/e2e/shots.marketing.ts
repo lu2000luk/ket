@@ -1264,13 +1264,13 @@ const fixAlias = {
   safe: true,
   title: "Add utm_source alias",
   op: "ad_spend_settings.update",
-  input: { env_id: "env_production", source_aliases: { linkedin_ads: ["linkedin", "li"] } },
+  input: { env_id: "env_production", add_source_aliases: { linkedin_ads: ["li"] } },
   preview: [
     { path: "source_aliases.linkedin_ads", before: ["linkedin"], after: ["linkedin", "li"] },
   ],
   undo: {
     op: "ad_spend_settings.update",
-    input: { env_id: "env_production", reset_aliases: true },
+    input: { env_id: "env_production", remove_source_aliases: { linkedin_ads: ["li"] } },
     from_result: [],
   },
   page: null,

@@ -282,7 +282,7 @@ function IssuePanel({
   const hint = i.samples.some((x) => x.hint === "tracking_template");
   return (
     <Section title={t(`as.issue_${i.type}`)} description={facts}>
-      <Panel className="flex flex-col gap-3 p-4">
+      <div className="flex flex-col gap-3">
         <DataTable
           caption={t(`as.issue_${i.type}`)}
           columns={table.columns}
@@ -293,13 +293,13 @@ function IssuePanel({
           <p className="text-meta text-muted-foreground">{t("as.hint_tracking_template")}</p>
         )}
         {i.fixes.length > 0 && (
-          <div className="flex flex-col gap-3 border-t pt-3">
+          <div className="flex flex-col gap-3">
             {i.fixes.map((f) => (
               <FixRow key={f.id} fix={f} write={write} applier={applier} />
             ))}
           </div>
         )}
-      </Panel>
+      </div>
     </Section>
   );
 }
