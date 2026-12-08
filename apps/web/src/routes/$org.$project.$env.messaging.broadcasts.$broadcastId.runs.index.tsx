@@ -69,6 +69,8 @@ function RunsPage() {
       id: "mode",
       header: t("bc.ab_mode"),
       hideable: true,
+      // the winner column already says a run tested; shown on demand so Completed fits at 1280
+      defaultHidden: true,
       cell: (r) => (r.mode ? t(`bc.mode_${r.mode}`) : "—"),
     },
     {
