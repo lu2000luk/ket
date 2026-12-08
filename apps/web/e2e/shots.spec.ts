@@ -35,6 +35,8 @@ function overflowProblems(): string[] {
     if (!(el instanceof HTMLElement) || el.clientWidth <= 2) continue;
     // Monaco's own scroll layers are huge clipped boxes by design
     if (el.closest(".monaco-editor")) continue;
+    // so does the journey canvas: cards past the viewport are panned to, not clipped content
+    if (el.closest(".react-flow")) continue;
     if (el.scrollWidth <= el.clientWidth + 1) continue;
     const cs = getComputedStyle(el);
     if (cs.overflowX !== "hidden" && cs.overflowX !== "clip") continue;

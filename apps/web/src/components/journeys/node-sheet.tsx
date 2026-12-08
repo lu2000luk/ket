@@ -14,8 +14,8 @@ import {
   type CustomNodeType,
 } from "@/components/journeys/custom-node-form";
 import { TypeIcon, typeName } from "@/components/journeys/palette";
-import { CohortPicker, F, TemplatePicker, useScope } from "@/components/marketing/shared";
 import { MessagePreview } from "@/components/marketing/message-preview";
+import { CohortPicker, F, TemplatePicker, useScope } from "@/components/marketing/shared";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
@@ -58,7 +58,11 @@ export function NodeSheet(p: SheetProps) {
   const title = trigger ? t("journeys.trigger") : typeName(n?.type ?? "", p.defs, n?.node);
   const errs = fieldErrors(p.issues);
   const setNode = (patch: Partial<JNode>, key: string) =>
-    n && p.onChange({ ...p.graph, nodes: { ...p.graph.nodes, [p.id]: { ...n, ...patch } } }, `${p.id}.${key}`);
+    n &&
+    p.onChange(
+      { ...p.graph, nodes: { ...p.graph.nodes, [p.id]: { ...n, ...patch } } },
+      `${p.id}.${key}`,
+    );
   const setGraph = (patch: Partial<JourneyGraph>, key: string) =>
     p.onChange({ ...p.graph, ...patch }, `$journey.${key}`);
   return (
@@ -70,7 +74,13 @@ export function NodeSheet(p: SheetProps) {
         {trigger ? null : <TypeIcon type={n?.type ?? ""} def={def} />}
         <h2 className="min-w-0 flex-1 truncate font-medium text-body">{title}</h2>
         {!trigger && <span className="font-mono text-meta text-muted-foreground">{p.id}</span>}
-        <Button size="icon-sm" variant="ghost" aria-label={t("common.close")} shortcut="Esc" onClick={p.onClose}>
+        <Button
+          size="icon-sm"
+          variant="ghost"
+          aria-label={t("common.close")}
+          shortcut="Esc"
+          onClick={p.onClose}
+        >
           <X />
         </Button>
       </header>
@@ -81,7 +91,15 @@ export function NodeSheet(p: SheetProps) {
         {trigger ? (
           <TriggerForm graph={p.graph} kind={p.kind} errors={errs} set={setGraph} />
         ) : n?.type === "custom" ? (
-          <CustomForm id={p.id} n={n} def={def} graph={p.graph} defs={p.defs} issues={p.issues} set={setNode} />
+          <CustomForm
+            id={p.id}
+            n={n}
+            def={def}
+            graph={p.graph}
+            defs={p.defs}
+            issues={p.issues}
+            set={setNode}
+          />
         ) : (
           n && <BuiltinForm n={n} errors={errs} set={setNode} />
         )}
@@ -162,7 +180,10 @@ function DurationInput({
             setUnit(Number(u));
             if (ms !== undefined) onChange(Math.round((ms / unit) * Number(u)));
           }}
-          options={UNITS.map(([u, s]) => ({ value: String(u), label: t(`journeys.unit_${s}` as MessageKey) }))}
+          options={UNITS.map(([u, s]) => ({
+            value: String(u),
+            label: t(`journeys.unit_${s}` as MessageKey),
+          }))}
         />
       </div>
     </F>
@@ -211,7 +232,9 @@ function Json({
   onChange: (v: unknown) => void;
   error?: string;
 }) {
-  const [text, setText] = useState(() => (value === undefined ? "" : JSON.stringify(value, null, 2)));
+  const [text, setText] = useState(() =>
+    value === undefined ? "" : JSON.stringify(value, null, 2),
+  );
   const [bad, setBad] = useState(false);
   return (
     <F label={label} hint={bad ? t("journeys.json_invalid") : error}>
@@ -255,13 +278,16 @@ function TriggerForm({
   const { project } = useScope();
   const tr = (g.trigger ?? { type: "api" }) as Record<string, unknown>;
   const entry = (g.entry ?? {}) as Record<string, unknown>;
-  const setTr = (patch: Record<string, unknown>, key: string) => set({ trigger: { ...tr, ...patch } }, `trigger.${key}`);
+  const setTr = (patch: Record<string, unknown>, key: string) =>
+    set({ trigger: { ...tr, ...patch } }, `trigger.${key}`);
   const setEntry = (patch: Record<string, unknown>, key: string) =>
     set({ entry: { ...entry, ...patch } }, `entry.${key}`);
   const reentry = entry.reentry;
   const reentryMode =
     typeof reentry === "object" && reentry !== null ? "cooldown" : String(reentry ?? "never");
-  const types = TRIGGERS.filter((x) => (kind === "broadcast" ? x === "broadcast" : x !== "broadcast"));
+  const types = TRIGGERS.filter((x) =>
+    kind === "broadcast" ? x === "broadcast" : x !== "broadcast",
+  );
   return (
     <>
       <F label={t("journeys.trigger_type")} hint={errors.trigger}>
@@ -270,7 +296,10 @@ function TriggerForm({
           className="w-full"
           value={String(tr.type ?? "api")}
           onChange={(v) => set({ trigger: { type: v } }, "trigger.type")}
-          options={types.map((x) => ({ value: x, label: t(`journeys.trigger_${x}` as MessageKey) }))}
+          options={types.map((x) => ({
+            value: x,
+            label: t(`journeys.trigger_${x}` as MessageKey),
+          }))}
         />
       </F>
       {tr.type === "event" && (
@@ -327,7 +356,9 @@ function TriggerForm({
           max={10}
           className="w-28 tabular-nums"
           value={String(entry.max_concurrent_per_user ?? 1)}
-          onChange={(e) => setEntry({ max_concurrent_per_user: Number(e.target.value) || 1 }, "max")}
+          onChange={(e) =>
+            setEntry({ max_concurrent_per_user: Number(e.target.value) || 1 }, "max")
+          }
         />
       </F>
       <KexInput
@@ -340,7 +371,9 @@ function TriggerForm({
       <label className="flex items-center gap-2 text-body">
         <Switch
           checked={entry.consent_purpose === "marketing"}
-          onCheckedChange={(on) => setEntry({ consent_purpose: on ? "marketing" : undefined }, "consent")}
+          onCheckedChange={(on) =>
+            setEntry({ consent_purpose: on ? "marketing" : undefined }, "consent")
+          }
         />
         {t("journeys.marketing_consent")}
       </label>
@@ -379,13 +412,17 @@ function TriggerForm({
             label={t("journeys.goal_within")}
             optional
             value={g.goal.within_ms ?? undefined}
-            onChange={(ms) => set({ goal: { ...(g.goal ?? { event: "" }), within_ms: ms ?? null } }, "goal_within")}
+            onChange={(ms) =>
+              set({ goal: { ...(g.goal ?? { event: "" }), within_ms: ms ?? null } }, "goal_within")
+            }
           />
           {/* biome-ignore lint/a11y/noLabelWithoutControl: the Switch renders the control inside the label */}
           <label className="flex items-center gap-2 text-body">
             <Switch
               checked={g.goal.exit === true}
-              onCheckedChange={(on) => set({ goal: { ...(g.goal ?? { event: "" }), exit: on } }, "goal_exit")}
+              onCheckedChange={(on) =>
+                set({ goal: { ...(g.goal ?? { event: "" }), exit: on } }, "goal_exit")
+              }
             />
             {t("journeys.goal_exit")}
           </label>
@@ -397,7 +434,10 @@ function TriggerForm({
           className="w-full"
           value={g.on_error ?? "fail"}
           onChange={(v) => set({ on_error: v as "fail" | "exit" }, "on_error")}
-          options={["fail", "exit"].map((x) => ({ value: x, label: t(`journeys.on_error_${x}` as MessageKey) }))}
+          options={["fail", "exit"].map((x) => ({
+            value: x,
+            label: t(`journeys.on_error_${x}` as MessageKey),
+          }))}
         />
       </F>
     </>
@@ -448,7 +488,10 @@ function BuiltinForm({
               onChange={(ms) => set({ duration_ms: ms }, "duration_ms")}
             />
           ) : (
-            <F label={t("journeys.local_time")} hint={errors.duration_ms ?? t("journeys.local_time_hint")}>
+            <F
+              label={t("journeys.local_time")}
+              hint={errors.duration_ms ?? t("journeys.local_time_hint")}
+            >
               <Input
                 type="time"
                 className="w-32"
@@ -480,7 +523,10 @@ function BuiltinForm({
         </>
       );
     case "branch": {
-      const cases = (Array.isArray(n.cases) ? n.cases : []) as { if?: string; next?: string | null }[];
+      const cases = (Array.isArray(n.cases) ? n.cases : []) as {
+        if?: string;
+        next?: string | null;
+      }[];
       const put = (list: typeof cases, key: string) => set({ cases: list }, key);
       return (
         <>
@@ -492,10 +538,17 @@ function BuiltinForm({
                   projectId={project.id}
                   label={t("journeys.case_n", { n: i + 1 })}
                   value={c.if ?? ""}
-                  onChange={(v) => put(cases.map((x, j) => (j === i ? { ...x, if: v } : x)), `case.${i}`)}
+                  onChange={(v) =>
+                    put(
+                      cases.map((x, j) => (j === i ? { ...x, if: v } : x)),
+                      `case.${i}`,
+                    )
+                  }
                 />
                 {errors[`cases.${i}.if`] && (
-                  <p className="mt-1 text-meta text-destructive-foreground">{errors[`cases.${i}.if`]}</p>
+                  <p className="mt-1 text-meta text-destructive-foreground">
+                    {errors[`cases.${i}.if`]}
+                  </p>
                 )}
               </div>
               <Button
@@ -504,7 +557,12 @@ function BuiltinForm({
                 className="mt-6"
                 aria-label={t("journeys.remove_case", { n: i + 1 })}
                 disabled={cases.length <= 1}
-                onClick={() => put(cases.filter((_, j) => j !== i), "cases")}
+                onClick={() =>
+                  put(
+                    cases.filter((_, j) => j !== i),
+                    "cases",
+                  )
+                }
               >
                 <Trash2 />
               </Button>
@@ -525,7 +583,11 @@ function BuiltinForm({
       );
     }
     case "split": {
-      const arms = (Array.isArray(n.arms) ? n.arms : []) as { key?: string; weight?: number; next?: string | null }[];
+      const arms = (Array.isArray(n.arms) ? n.arms : []) as {
+        key?: string;
+        weight?: number;
+        next?: string | null;
+      }[];
       const total = arms.reduce((a, x) => a + (x.weight ?? 0), 0);
       const put = (list: typeof arms, key: string) => set({ arms: list }, key);
       return (
@@ -537,7 +599,12 @@ function BuiltinForm({
                 <Input
                   className="w-28 font-mono"
                   value={a.key ?? ""}
-                  onChange={(e) => put(arms.map((x, j) => (j === i ? { ...x, key: e.target.value } : x)), `arm.${i}.key`)}
+                  onChange={(e) =>
+                    put(
+                      arms.map((x, j) => (j === i ? { ...x, key: e.target.value } : x)),
+                      `arm.${i}.key`,
+                    )
+                  }
                 />
               </F>
               <F label={t("journeys.arm_weight")}>
@@ -551,7 +618,12 @@ function BuiltinForm({
                   onChange={(e) =>
                     put(
                       arms.map((x, j) =>
-                        j === i ? { ...x, weight: Math.round((Number(e.target.value) / 100) * SPLIT_TOTAL) } : x,
+                        j === i
+                          ? {
+                              ...x,
+                              weight: Math.round((Number(e.target.value) / 100) * SPLIT_TOTAL),
+                            }
+                          : x,
                       ),
                       `arm.${i}.weight`,
                     )
@@ -564,7 +636,12 @@ function BuiltinForm({
                 className="mb-1"
                 aria-label={t("journeys.remove_arm", { key: a.key ?? String(i + 1) })}
                 disabled={arms.length <= 2}
-                onClick={() => put(arms.filter((_, j) => j !== i), "arms")}
+                onClick={() =>
+                  put(
+                    arms.filter((_, j) => j !== i),
+                    "arms",
+                  )
+                }
               >
                 <Trash2 />
               </Button>
@@ -572,7 +649,8 @@ function BuiltinForm({
           ))}
           {(errors.arms || total !== SPLIT_TOTAL) && (
             <p className="text-meta text-destructive-foreground">
-              {errors.arms ?? t("journeys.weights_total", { n: Math.round((total / SPLIT_TOTAL) * 1000) / 10 })}
+              {errors.arms ??
+                t("journeys.weights_total", { n: Math.round((total / SPLIT_TOTAL) * 1000) / 10 })}
             </p>
           )}
           <Button
@@ -581,7 +659,10 @@ function BuiltinForm({
             className="self-start"
             disabled={arms.length >= 10}
             onClick={() =>
-              put([...arms, { key: String.fromCharCode(97 + arms.length), weight: 0, next: null }], "arms")
+              put(
+                [...arms, { key: String.fromCharCode(97 + arms.length), weight: 0, next: null }],
+                "arms",
+              )
             }
           >
             <Plus aria-hidden />
@@ -602,7 +683,12 @@ function BuiltinForm({
               className="w-full"
               value={survey ? "survey" : "message"}
               onChange={(v) =>
-                set(v === "survey" ? { survey: "", message: undefined } : { message: "", survey: undefined }, "kind")
+                set(
+                  v === "survey"
+                    ? { survey: "", message: undefined }
+                    : { message: "", survey: undefined },
+                  "kind",
+                )
               }
               options={[
                 { value: "message", label: t("journeys.in_app_message") },
@@ -652,7 +738,11 @@ function BuiltinForm({
             placeholder="winback"
             onChange={(v) => set({ offer: v }, "offer")}
           />
-          <Json label={t("journeys.offer_value")} value={n.value} onChange={(v) => set({ value: v }, "value")} />
+          <Json
+            label={t("journeys.offer_value")}
+            value={n.value}
+            onChange={(v) => set({ value: v }, "value")}
+          />
           <DurationInput
             label={t("journeys.ttl")}
             optional
@@ -694,15 +784,26 @@ function SendForm({
           className="w-full"
           value={channel}
           onChange={(v) => set({ channel: v, template: "" }, "channel")}
-          options={CHANNELS.map((c) => ({ value: c, label: t(`mk.channel_${c}` as MessageKey) ?? c }))}
+          options={CHANNELS.map((c) => ({
+            value: c,
+            label: t(`mk.channel_${c}` as MessageKey) ?? c,
+          }))}
         />
       </F>
       <F label={t("journeys.template")} hint={errors.template}>
-        <TemplatePicker value={template} channel={channel} onChange={(v) => set({ template: v ?? "" }, "template")} />
+        <TemplatePicker
+          value={template}
+          channel={channel}
+          onChange={(v) => set({ template: v ?? "" }, "template")}
+        />
       </F>
       {template && preview.data && (
         <div className="h-64 overflow-hidden rounded-lg border">
-          <MessagePreview preview={preview.data} view={channel === "email" ? "desktop" : "text"} stale={preview.isFetching} />
+          <MessagePreview
+            preview={preview.data}
+            view={channel === "email" ? "desktop" : "text"}
+            stale={preview.isFetching}
+          />
         </div>
       )}
       <Text
@@ -765,35 +866,99 @@ function ActionForm({
           className="w-full"
           value={action}
           onChange={(v) => set(base(v), "action")}
-          options={ACTIONS.map((a) => ({ value: a, label: t(`journeys.action_${a.replace(".", "_")}` as MessageKey) }))}
+          options={ACTIONS.map((a) => ({
+            value: a,
+            label: t(`journeys.action_${a.replace(".", "_")}` as MessageKey),
+          }))}
         />
       </F>
       {(action === "kv.set" || action === "kv.delete") && (
-        <Text label={t("journeys.kv_key")} mono value={n.key} error={errors.key} placeholder="onboarding_step" onChange={(v) => set({ key: v }, "key")} />
+        <Text
+          label={t("journeys.kv_key")}
+          mono
+          value={n.key}
+          error={errors.key}
+          placeholder="onboarding_step"
+          onChange={(v) => set({ key: v }, "key")}
+        />
       )}
       {action === "kv.set" && (
         <>
-          <Json key={action} label={t("journeys.kv_value")} value={n.value} onChange={(v) => set({ value: v }, "value")} />
-          <DurationInput label={t("journeys.ttl")} optional value={n.ttl_ms} onChange={(ms) => set({ ttl_ms: ms }, "ttl_ms")} />
+          <Json
+            key={action}
+            label={t("journeys.kv_value")}
+            value={n.value}
+            onChange={(v) => set({ value: v }, "value")}
+          />
+          <DurationInput
+            label={t("journeys.ttl")}
+            optional
+            value={n.ttl_ms}
+            onChange={(ms) => set({ ttl_ms: ms }, "ttl_ms")}
+          />
         </>
       )}
       {action === "flag.override" && (
         <>
-          <Text label={t("journeys.flag")} mono value={n.flag} error={errors.flag} placeholder="new-checkout" onChange={(v) => set({ flag: v }, "flag")} />
-          <Text label={t("journeys.variant")} mono value={n.variant} error={errors.variant} placeholder="on" onChange={(v) => set({ variant: v }, "variant")} />
-          <DurationInput label={t("journeys.ttl")} optional value={n.ttl_ms} onChange={(ms) => set({ ttl_ms: ms }, "ttl_ms")} />
+          <Text
+            label={t("journeys.flag")}
+            mono
+            value={n.flag}
+            error={errors.flag}
+            placeholder="new-checkout"
+            onChange={(v) => set({ flag: v }, "flag")}
+          />
+          <Text
+            label={t("journeys.variant")}
+            mono
+            value={n.variant}
+            error={errors.variant}
+            placeholder="on"
+            onChange={(v) => set({ variant: v }, "variant")}
+          />
+          <DurationInput
+            label={t("journeys.ttl")}
+            optional
+            value={n.ttl_ms}
+            onChange={(ms) => set({ ttl_ms: ms }, "ttl_ms")}
+          />
         </>
       )}
       {action === "event.track" && (
         <>
-          <Text label={t("journeys.event")} mono value={n.event} error={errors.event} placeholder="nudge_sent" onChange={(v) => set({ event: v }, "event")} />
-          <Json key={action} label={t("journeys.properties")} value={n.properties} onChange={(v) => set({ properties: v }, "properties")} />
+          <Text
+            label={t("journeys.event")}
+            mono
+            value={n.event}
+            error={errors.event}
+            placeholder="nudge_sent"
+            onChange={(v) => set({ event: v }, "event")}
+          />
+          <Json
+            key={action}
+            label={t("journeys.properties")}
+            value={n.properties}
+            onChange={(v) => set({ properties: v }, "properties")}
+          />
         </>
       )}
       {action === "webhook" && (
         <>
-          <Text label={t("journeys.connection")} mono value={n.connection} error={errors.connection} placeholder="chn_…" onChange={(v) => set({ connection: v }, "connection")} />
-          <Json key={action} label={t("journeys.webhook_data")} value={n.data} error={errors.data} onChange={(v) => set({ data: v }, "data")} />
+          <Text
+            label={t("journeys.connection")}
+            mono
+            value={n.connection}
+            error={errors.connection}
+            placeholder="chn_…"
+            onChange={(v) => set({ connection: v }, "connection")}
+          />
+          <Json
+            key={action}
+            label={t("journeys.webhook_data")}
+            value={n.data}
+            error={errors.data}
+            onChange={(v) => set({ data: v }, "data")}
+          />
         </>
       )}
     </>
@@ -870,7 +1035,8 @@ export function upstreamCustom(g: JourneyGraph, id: string, defs: NodeTypeDef[])
 
 function refsOf(n: JNode): Record<string, string | null> {
   const out: Record<string, string | null> = {};
-  for (const k of ["next", "timeout_next", "else"]) if (typeof n[k] === "string") out[k] = n[k] as string;
+  for (const k of ["next", "timeout_next", "else"])
+    if (typeof n[k] === "string") out[k] = n[k] as string;
   for (const [k, list] of [
     ["cases", n.cases],
     ["arms", n.arms],
@@ -879,6 +1045,7 @@ function refsOf(n: JNode): Record<string, string | null> {
       list.forEach((c: { next?: string | null }, i: number) => {
         out[`${k}.${i}`] = c?.next ?? null;
       });
-  for (const [p, v] of Object.entries((n.ports as Record<string, string | null>) ?? {})) out[`ports.${p}`] = v;
+  for (const [p, v] of Object.entries((n.ports as Record<string, string | null>) ?? {}))
+    out[`ports.${p}`] = v;
   return out;
 }

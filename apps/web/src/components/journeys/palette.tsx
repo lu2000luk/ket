@@ -7,9 +7,9 @@ import {
   Gift,
   Hourglass,
   LogOut,
+  type LucideIcon,
   Mail,
   MessageSquare,
-  type LucideIcon,
   Shuffle,
   Split,
   Zap,
@@ -56,7 +56,9 @@ export function typeName(type: string, defs: NodeTypeDef[], node?: unknown): str
     const d = defs.find((x) => x.custom === true && x.node === node);
     return d?.name ?? String(node ?? t("journeys.type_custom"));
   }
-  return defs.find((x) => x.type === type && !x.custom)?.name ?? t(`journeys.type_${type}` as MessageKey);
+  return (
+    defs.find((x) => x.type === type && !x.custom)?.name ?? t(`journeys.type_${type}` as MessageKey)
+  );
 }
 
 export function TypeIcon({
@@ -144,9 +146,12 @@ export function Palette({
         className="-mx-1 flex max-h-80 flex-col overflow-y-auto"
       >
         {groups.length === 0 && (
-          <p className="px-2 py-1.5 text-body text-muted-foreground">{t("journeys.palette_none")}</p>
+          <p className="px-2 py-1.5 text-body text-muted-foreground">
+            {t("journeys.palette_none")}
+          </p>
         )}
         {groups.map((g) => (
+          // biome-ignore lint/a11y/useSemanticElements: an ARIA group of options inside a listbox, not a form fieldset
           <div key={g.title} role="group" aria-label={t(g.title)} className="flex flex-col">
             <div className="px-2 pt-2 pb-1 font-medium text-meta text-muted-foreground">
               {t(g.title)}

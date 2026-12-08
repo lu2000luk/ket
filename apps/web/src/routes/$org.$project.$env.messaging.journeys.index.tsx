@@ -73,7 +73,10 @@ function JourneysPage() {
       id: "status",
       header: t("mk.status"),
       cell: (j) => (
-        <StatusBadge tone={STATUS_TONE[j.status]} label={t(`journeys.status_${j.status}` as MessageKey)} />
+        <StatusBadge
+          tone={STATUS_TONE[j.status]}
+          label={t(`journeys.status_${j.status}` as MessageKey)}
+        />
       ),
     },
     {
@@ -85,7 +88,9 @@ function JourneysPage() {
         return (
           <span className="truncate">
             {t(`journeys.trigger_${tr?.type ?? "api"}` as MessageKey)}
-            {tr?.event && <span className="ms-1.5 font-mono text-meta text-muted-foreground">{tr.event}</span>}
+            {tr?.event && (
+              <span className="ms-1.5 font-mono text-meta text-muted-foreground">{tr.event}</span>
+            )}
           </span>
         );
       },
@@ -121,7 +126,9 @@ function JourneysPage() {
           <RowMenu label={t("mk.actions_of", { name: j.name })}>
             <MenuItem onClick={() => open(j)}>{t("mk.open")}</MenuItem>
             {j.status === "live" && (
-              <MenuItem onClick={() => pause.mutate({ env_id: env.id, id: j.id })}>{t("mk.pause")}</MenuItem>
+              <MenuItem onClick={() => pause.mutate({ env_id: env.id, id: j.id })}>
+                {t("mk.pause")}
+              </MenuItem>
             )}
             {j.status === "paused" && (
               <MenuItem onClick={() => resume.mutate({ env_id: env.id, id: j.id })}>
@@ -218,7 +225,13 @@ function JourneysPage() {
   );
 }
 
-function CreateJourney({ onClose, onCreated }: { onClose: () => void; onCreated: (j: Journey) => void }) {
+function CreateJourney({
+  onClose,
+  onCreated,
+}: {
+  onClose: () => void;
+  onCreated: (j: Journey) => void;
+}) {
   const { env } = useScope();
   const [name, setName] = useState("");
   const [key, setKey] = useState("");

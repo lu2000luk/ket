@@ -5,8 +5,9 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { FlaskConical } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
-import { ExecutionView, type TraceEntry } from "@/components/journeys/execution-view";
+import { useDebounced } from "@/components/flags/kex-input";
 import type { ChangeKind } from "@/components/journeys/canvas";
+import { ExecutionView, type TraceEntry } from "@/components/journeys/execution-view";
 import { NodeSheet } from "@/components/journeys/node-sheet";
 import { F, useScope } from "@/components/marketing/shared";
 import { Page, PageHeader } from "@/components/page";
@@ -45,7 +46,6 @@ import {
 import { STATUS_TONE } from "@/lib/marketing";
 import { can } from "@/lib/session";
 import { toast } from "@/lib/toast";
-import { useDebounced } from "@/components/flags/kex-input";
 
 export const Route = createFileRoute("/$org/$project/$env/messaging/journeys/$journeyId")({
   head: () => ({ meta: [{ title: `${t("journeys.title")} · Ket` }] }),
@@ -130,7 +130,8 @@ function Builder({
     setH((x) => commit(x, next, !same));
   }, []);
   const checkpoint = useCallback(
-    () => setH((x) => ({ past: [...x.past, x.present].slice(-100), present: x.present, future: [] })),
+    () =>
+      setH((x) => ({ past: [...x.past, x.present].slice(-100), present: x.present, future: [] })),
     [],
   );
 
@@ -211,10 +212,9 @@ function Builder({
   );
 
   const openNode = (id: string) => setPanel({ kind: "node", id });
-  const sheetId = panel?.kind === "node" && (panel.id === TRIGGER || graph.nodes[panel.id]) ? panel.id : null;
-  const nodeIssues = (validation.data?.errors ?? []).filter(
-    (i) => (i.node ?? TRIGGER) === sheetId,
-  );
+  const sheetId =
+    panel?.kind === "node" && (panel.id === TRIGGER || graph.nodes[panel.id]) ? panel.id : null;
+  const nodeIssues = (validation.data?.errors ?? []).filter((i) => (i.node ?? TRIGGER) === sheetId);
   const nErrors = validation.data?.errors.length ?? 0;
   const saveText: Record<SaveState, MessageKey> = {
     saved: "journeys.saved",
@@ -236,10 +236,17 @@ function Builder({
         ]}
         meta={
           <>
-            <StatusBadge tone={STATUS_TONE[j.status]} label={t(`journeys.status_${j.status}` as MessageKey)} />
+            <StatusBadge
+              tone={STATUS_TONE[j.status]}
+              label={t(`journeys.status_${j.status}` as MessageKey)}
+            />
             {j.live_version != null && <span>{t("journeys.version", { v: j.live_version })}</span>}
             <span className="font-mono">{j.key}</span>
-            {write && <span aria-live="polite">{t(saveText[dirty && save === "saved" ? "dirty" : save])}</span>}
+            {write && (
+              <span aria-live="polite">
+                {t(saveText[dirty && save === "saved" ? "dirty" : save])}
+              </span>
+            )}
             {save === "conflict" && (
               <Button size="xs" variant="ghost" onClick={reload}>
                 {t("journeys.reload")}
@@ -250,7 +257,11 @@ function Builder({
         actions={
           <>
             {write && (
-              <Button variant="outline" onClick={() => setTesting(true)} disabled={dirty || nErrors > 0}>
+              <Button
+                variant="outline"
+                onClick={() => setTesting(true)}
+                disabled={dirty || nErrors > 0}
+              >
                 <FlaskConical aria-hidden />
                 {t("journeys.test")}
               </Button>
@@ -265,9 +276,15 @@ function Builder({
         overflow={
           write && (
             <>
-              {run && <MenuItem onClick={() => setPanel({ kind: "run" })}>{t("journeys.last_run")}</MenuItem>}
+              {run && (
+                <MenuItem onClick={() => setPanel({ kind: "run" })}>
+                  {t("journeys.last_run")}
+                </MenuItem>
+              )}
               {j.status === "live" && (
-                <MenuItem onClick={() => pause.mutate({ env_id: env.id, id: j.id })}>{t("mk.pause")}</MenuItem>
+                <MenuItem onClick={() => pause.mutate({ env_id: env.id, id: j.id })}>
+                  {t("mk.pause")}
+                </MenuItem>
               )}
               {j.status === "paused" && (
                 <MenuItem onClick={() => resume.mutate({ env_id: env.id, id: j.id })}>
@@ -326,7 +343,9 @@ function Builder({
                 className="flex h-full flex-col border-s bg-background"
               >
                 <header className="flex h-12 shrink-0 items-center gap-2 border-b px-4">
-                  <h2 className="min-w-0 flex-1 truncate font-medium text-body">{t("journeys.test_run")}</h2>
+                  <h2 className="min-w-0 flex-1 truncate font-medium text-body">
+                    {t("journeys.test_run")}
+                  </h2>
                   {runQ.data?.state && <StatusBadge status={runQ.data.state} />}
                   <Button size="sm" variant="ghost" onClick={() => setPanel(null)}>
                     {t("common.close")}
@@ -430,7 +449,10 @@ function TestDialog({
               />
             </F>
             {tr?.type === "event" && (
-              <F label={t("journeys.test_event_props")} hint={bad ? t("journeys.json_invalid") : undefined}>
+              <F
+                label={t("journeys.test_event_props")}
+                hint={bad ? t("journeys.json_invalid") : undefined}
+              >
                 <Textarea
                   rows={3}
                   className="font-mono text-mono"
@@ -459,7 +481,9 @@ function TestDialog({
 
 function PublishDialog({ journey: j, onClose }: { journey: Journey; onClose: () => void }) {
   const { env } = useScope();
-  const dry = useOpQuery<{ estimate?: { audience?: number | null; entries_per_day?: number | null } }>(
+  const dry = useOpQuery<{
+    estimate?: { audience?: number | null; entries_per_day?: number | null };
+  }>(
     "journeys.publish",
     { env_id: env.id, id: j.id, dry_run: true },
     { retry: false, staleTime: 0 },
@@ -487,7 +511,11 @@ function PublishDialog({ journey: j, onClose }: { journey: Journey; onClose: () 
               <div className="flex flex-col gap-0.5">
                 <dt className="text-meta text-muted-foreground">{t("journeys.entries_per_day")}</dt>
                 <dd className="tabular-nums">
-                  {est?.entries_per_day != null ? formatNumber(est.entries_per_day) : dry.isPending ? "…" : "—"}
+                  {est?.entries_per_day != null
+                    ? formatNumber(est.entries_per_day)
+                    : dry.isPending
+                      ? "…"
+                      : "—"}
                 </dd>
               </div>
             </dl>

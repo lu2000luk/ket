@@ -157,23 +157,28 @@ function Inner(p: CanvasProps) {
   const edges = useMemo(() => edgesOf(g, defs), [g, defs]);
   const nodes = useMemo<Card[]>(() => {
     const wired = new Map<string, Set<string>>();
-    for (const e of edges) wired.set(e.source, (wired.get(e.source) ?? new Set()).add(e.sourceHandle));
+    for (const e of edges)
+      wired.set(e.source, (wired.get(e.source) ?? new Set()).add(e.sourceHandle));
     const bad = (id: string, n: JNode | null) =>
       new Set(
         (errorsBy.get(id) ?? [])
           .map((i) => issuePort(n, i.field, defs))
           .filter((x): x is string => !!x),
       );
+    const triggerTitle = t(
+      `journeys.trigger_${String(g.trigger?.type ?? "api")}` as "journeys.trigger_api",
+    );
     const trig: Card = {
       id: TRIGGER,
       type: "card",
+      ariaLabel: triggerTitle,
       position: g.canvas?.trigger ?? { x: 0, y: 0 },
       selected: selected.has(TRIGGER),
       deletable: false,
       data: {
         id: TRIGGER,
         node: null,
-        title: t(`journeys.trigger_${String(g.trigger?.type ?? "api")}` as "journeys.trigger_api"),
+        title: triggerTitle,
         line: triggerSummary(g.trigger),
         ports: [{ id: "start", label: null, stat: null }],
         wired: wired.get(TRIGGER) ?? new Set(),
@@ -187,6 +192,7 @@ function Inner(p: CanvasProps) {
       ...Object.entries(g.nodes).map(([id, n], i) => ({
         id,
         type: "card" as const,
+        ariaLabel: `${typeName(n.type, defs, n.node)} ${id}`,
         position: n.canvas ?? { x: 320 * (i + 1), y: 0 },
         selected: selected.has(id),
         data: {
@@ -275,7 +281,8 @@ function Inner(p: CanvasProps) {
 
   const onConnectEnd: OnConnectEnd = useCallback(
     (e, s) => {
-      if (p.readOnly || s.isValid || s.toNode || !s.fromNode || s.fromHandle?.type !== "source") return;
+      if (p.readOnly || s.isValid || s.toNode || !s.fromNode || s.fromHandle?.type !== "source")
+        return;
       const pt = "changedTouches" in e ? e.changedTouches[0] : e;
       setPalette({
         screen: { x: pt.clientX, y: pt.clientY },
@@ -324,8 +331,7 @@ function Inner(p: CanvasProps) {
     };
     if (mod && k === "z") return run(e.shiftKey ? p.onRedo : p.onUndo);
     if (mod && k === "y") return run(p.onRedo);
-    if (mod && k === "a")
-      return run(() => p.onSelect([TRIGGER, ...Object.keys(g.nodes)]));
+    if (mod && k === "a") return run(() => p.onSelect([TRIGGER, ...Object.keys(g.nodes)]));
     if (mod && k === "c" && p.selected.length)
       return run(() => {
         clipboard = copyNodes(g, p.selected, defs);
@@ -358,9 +364,9 @@ function Inner(p: CanvasProps) {
 
   return (
     <Ctx.Provider value={{ showStats: !!p.showStats && !!p.stats }}>
-      {/* biome-ignore lint/a11y/noNoninteractiveTabindex: the canvas takes focus so its shortcuts apply only there */}
       <div
         ref={wrap}
+        // biome-ignore lint/a11y/noNoninteractiveTabindex: the canvas takes focus so its shortcuts apply only there
         tabIndex={0}
         role="application"
         aria-label={t("journeys.canvas")}
@@ -419,7 +425,7 @@ function Inner(p: CanvasProps) {
           multiSelectionKeyCode={["Meta", "Control"]}
           disableKeyboardA11y
           fitView
-          fitViewOptions={{ padding: 0.2, maxZoom: 1 }}
+          fitViewOptions={{ padding: 0.2, maxZoom: 1, minZoom: 0.7 }}
           minZoom={0.2}
           maxZoom={2}
           proOptions={{ hideAttribution: true }}
@@ -569,7 +575,9 @@ function Problems({ errors, onPick }: { errors: Issue[]; onPick: (node: string) 
         onClick={() => setOpen(true)}
       >
         <CircleAlert aria-hidden />
-        {t("journeys.problems", { n: errors.length })}
+        {t(errors.length === 1 ? "journeys.problems_one" : "journeys.problems", {
+          n: errors.length,
+        })}
       </Button>
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverPopup anchor={btn} side="top" align="start" className="w-96">
@@ -613,7 +621,6 @@ function CardNode({ data: d, selected }: NodeProps<Card>) {
   return (
     <div
       data-node={d.id}
-      aria-label={`${d.title}${trigger ? "" : ` ${d.id}`}`}
       style={{ width: size.width }}
       className={cn(
         "journey-card relative flex flex-col rounded-lg border bg-background text-body",
@@ -626,10 +633,17 @@ function CardNode({ data: d, selected }: NodeProps<Card>) {
       {showStats && st && (
         <div className="absolute -top-6 start-0 flex items-center gap-2 font-mono text-meta text-muted-foreground tabular-nums">
           <span title={t("journeys.stat_entered")}>{formatNumber(st.entered ?? 0)}</span>
-          {!!st.active && <span title={t("journeys.stat_active")}>· {formatNumber(st.active)} {t("journeys.stat_here")}</span>}
+          {!!st.active && (
+            <span title={t("journeys.stat_active")}>
+              · {formatNumber(st.active)} {t("journeys.stat_here")}
+            </span>
+          )}
           {!!st.errors && (
             <span className="text-destructive-foreground">
-              · {t("journeys.stat_errors", { n: formatNumber(st.errors) })}
+              ·{" "}
+              {t(st.errors === 1 ? "journeys.stat_errors_one" : "journeys.stat_errors", {
+                n: formatNumber(st.errors),
+              })}
             </span>
           )}
         </div>
@@ -654,13 +668,19 @@ function CardNode({ data: d, selected }: NodeProps<Card>) {
           <Tip label={d.issues.map((i) => i.message).join("\n")}>
             <CircleAlert
               role="img"
-              aria-label={t("journeys.node_errors", { n: d.issues.length })}
+              aria-label={t(
+                d.issues.length === 1 ? "journeys.node_errors_one" : "journeys.node_errors",
+                {
+                  n: d.issues.length,
+                },
+              )}
               className="size-4 shrink-0 text-destructive-foreground"
             />
           </Tip>
         )}
         {lastRun && (
           <span
+            role="img"
             aria-label={t("journeys.ran", { status: lastRun.status ?? "ok" })}
             className={cn(
               "size-2 shrink-0 rounded-full",
@@ -688,7 +708,10 @@ function CardNode({ data: d, selected }: NodeProps<Card>) {
         d.ports.length > 0 && (
           <div className="flex flex-col border-t py-0.5">
             {d.ports.map((port) => (
-              <div key={port.id} className="relative flex h-6 items-center justify-end gap-2 pe-3 ps-3">
+              <div
+                key={port.id}
+                className="relative flex h-6 items-center justify-end gap-2 pe-3 ps-3"
+              >
                 {showStats && st?.ports && port.stat && (
                   <span className="me-auto font-mono text-meta text-muted-foreground tabular-nums">
                     {formatNumber(st.ports[port.stat] ?? 0)}
@@ -697,7 +720,9 @@ function CardNode({ data: d, selected }: NodeProps<Card>) {
                 <span
                   className={cn(
                     "min-w-0 truncate font-mono text-meta",
-                    d.badPorts.has(port.id) ? "text-destructive-foreground" : "text-muted-foreground",
+                    d.badPorts.has(port.id)
+                      ? "text-destructive-foreground"
+                      : "text-muted-foreground",
                   )}
                 >
                   {port.label}

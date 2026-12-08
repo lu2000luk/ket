@@ -127,7 +127,11 @@ export function portsOf(n: JNode, defs: NodeTypeDef[] = []): Port[] {
     case "branch": {
       const cases = Array.isArray(n.cases) ? (n.cases as { if?: string }[]) : [];
       return [
-        ...cases.map((c, i) => ({ id: `cases.${i}`, label: c.if || `case ${i + 1}`, stat: `case_${i}` })),
+        ...cases.map((c, i) => ({
+          id: `cases.${i}`,
+          label: c.if || `case ${i + 1}`,
+          stat: `case_${i}`,
+        })),
         { id: "else", label: "else", stat: "else" },
       ];
     }
@@ -159,7 +163,8 @@ export function targetOf(n: JNode, port: string): string | null {
     const list = n[head] as { next?: string | null }[] | undefined;
     return list?.[Number(idx)]?.next ?? null;
   }
-  if (head === "ports") return ((n.ports as Record<string, string | null>) ?? {})[idx] ?? null;
+  if (head === "ports")
+    return (n.ports as Record<string, string | null> | undefined)?.[idx] ?? null;
   return (n[head] as string | null | undefined) ?? null;
 }
 
@@ -183,7 +188,8 @@ export function edgesOf(g: JourneyGraph, defs: NodeTypeDef[] = []) {
   for (const [id, n] of Object.entries(g.nodes))
     for (const p of portsOf(n, defs)) {
       const t = targetOf(n, p.id);
-      if (t && g.nodes[t]) out.push({ id: `${id}:${p.id}`, source: id, sourceHandle: p.id, target: t });
+      if (t && g.nodes[t])
+        out.push({ id: `${id}:${p.id}`, source: id, sourceHandle: p.id, target: t });
     }
   return out;
 }
@@ -348,7 +354,10 @@ export function pasteNodes(
       if (t) n = setTarget(n, p.id, rename.get(t) ?? null);
     }
     const c = src.canvas ?? { x: 0, y: 0 };
-    nodes[rename.get(old) as string] = { ...n, canvas: round({ x: c.x + offset.x, y: c.y + offset.y }) };
+    nodes[rename.get(old) as string] = {
+      ...n,
+      canvas: round({ x: c.x + offset.x, y: c.y + offset.y }),
+    };
   }
   return { graph: { ...g, nodes }, ids: [...rename.values()] };
 }
