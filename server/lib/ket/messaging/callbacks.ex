@@ -5,7 +5,7 @@ defmodule Ket.Messaging.Callbacks do
 
     * `ses`: an SNS message (SES event publishing or identity notifications): RSA signature (`SignatureVersion` 1
       SHA1 or 2 SHA256) over the SNS string-to-sign, certificate from `https://sns.<region>.amazonaws.com/….pem`
-      (fetched once per URL); the config's `topic_arn`, when set, must match; a `SubscriptionConfirmation` is
+      (fetched once per URL); the config's `topic_arn` is required and must match; a `SubscriptionConfirmation` is
       confirmed by fetching its `SubscribeURL` (an SNS host too);
     * `postmark`: HTTP basic auth with `webhook_user` / `webhook_password`;
     * `resend`: Svix signature (`svix-id`, `svix-timestamp`, `svix-signature`, the `whsec_` `webhook_secret`;
@@ -87,7 +87,9 @@ defmodule Ket.Messaging.Callbacks do
   end
 
   defp verify("ses", c, _s, _h, body) do
-    with {:ok, %{"Type" => type} = m} <- json(body),
+    # any AWS account can sign SNS messages for its own topic: the configured topic is the credential
+    with {:ok, _} <- need(c.config["topic_arn"]),
+         {:ok, %{"Type" => type} = m} <- json(body),
          :ok <- sns_signed(m),
          :ok <- topic(c, m) do
       sns_message(type, m)
@@ -250,13 +252,11 @@ defmodule Ket.Messaging.Callbacks do
     end
   end
 
-  defp topic(%{config: %{"topic_arn" => arn}}, m) when is_binary(arn) and arn != "" do
+  defp topic(%{config: %{"topic_arn" => arn}}, m) do
     if m["TopicArn"] == arn,
       do: :ok,
       else: {:error, Error.new(:forbidden, "unexpected SNS topic")}
   end
-
-  defp topic(_c, _m), do: :ok
 
   # --- provider events → `%{id, status, bounce, email}` -------------------------------------------------------------
 
