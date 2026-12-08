@@ -65,9 +65,24 @@ defmodule Ket.AdSpend.Store do
       for r <- rows,
           do: [env, src, r.date] ++ Enum.map(@fields, &Map.fetch!(r, &1)) ++ [now, version]
 
-    with :ok <- insert(data),
+    with :ok <- insert(data) |> undo_partial(env_id, source_id, version),
          :ok <- replace(env_id, source_id, rows, replace, version),
          do: {:ok, length(rows)}
+  end
+
+  # a failed chunk leaves earlier chunks of this version written: remove them so nothing of the run stays
+  defp undo_partial(:ok, _env_id, _source_id, _version), do: :ok
+
+  defp undo_partial(error, env_id, source_id, version) do
+    _ =
+      Ket.Analytics.delete(
+        @table,
+        {"env_id = {env:UUID} AND source_id = {src:UUID} AND version = {v:UInt64}",
+         %{"env" => uuid(env_id, "env"), "src" => uuid(source_id, "ads"), "v" => version}},
+        conn: conn(:write)
+      )
+
+    error
   end
 
   defp insert([]), do: :ok

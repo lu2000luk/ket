@@ -310,9 +310,19 @@ defmodule Ket.Ops.AdSpendSources.Delete do
     ]
 
   @impl true
-  def run(_actor, input, opts) do
-    with {:ok, s} <- AdSpend.delete(opts[:target], input.id, input.purge == true),
-         do: {:ok, Schemas.source(s), %{id: [s.id, nil], purge: [nil, input.purge == true]}}
+  def run(actor, input, opts) do
+    purge = input.purge == true
+
+    # purge wipes every date of the source, the same as ad_spend.delete_range
+    with :ok <- purge_allowed(actor, purge, opts[:target]),
+         {:ok, s} <- AdSpend.delete(opts[:target], input.id, purge),
+         do: {:ok, Schemas.source(s), %{id: [s.id, nil], purge: [nil, purge]}}
+  end
+
+  defp purge_allowed(actor, purge, target) do
+    if not purge or Ket.Authz.can?(actor, "ad_spend:delete", target),
+      do: :ok,
+      else: {:error, Ket.Error.new(:forbidden, "purge needs ad_spend:delete")}
   end
 end
 

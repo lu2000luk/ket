@@ -290,6 +290,19 @@ defmodule Ket.AdSpendTest do
 
     assert {:error, %{code: :invalid_input}} =
              AdSpend.create(c.t, %{"name" => "bucket", "kind" => "object_store"}, "test")
+
+    # purging a source's rows is a delete: ad_spend:write alone may not
+    writer = %{c.admin | scopes: ["ad_spend:write"]}
+
+    assert {:error, %{code: :forbidden}} =
+             Ops.run("ad_spend_sources.delete", writer, %{env_id: c.env, id: id, purge: true})
+
+    assert {:ok, %{id: ^id}} =
+             Ops.run("ad_spend_sources.delete", %{writer | scopes: ["ad_spend:delete"]}, %{
+               env_id: c.env,
+               id: id,
+               purge: true
+             })
   end
 
   test "recompute_fx rewrites the reporting currency with today's FX table", c do
