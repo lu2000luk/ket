@@ -14,7 +14,8 @@ defmodule Ket.Messaging.Broadcasts.SendTime do
       window_ms]` (ties: earliest). Users with fewer than `min_signals` signal events get the audience's aggregate
       histogram (`audience_best`, from a deterministic sample of #{2_000} audience members) or the start (`at`).
 
-  The phase start is `at`, except the remainder of `test_then_winner`, which starts `ab.decide_after_ms` later. The
+  The phase start is `at`, except the remainder of `test_then_winner`, which starts `ab.decide_after_ms` later
+  (`window_ms + decide_after_ms` later under `recipient_local`, whose test slots spread over the window). The
   test phase never uses STO (22 §7.3): under `sto` its slots are `at`. Holdout slots are `at`. Quiet hours and caps
   still apply at send (`Ket.Messaging.Send`).
 
@@ -28,6 +29,7 @@ defmodule Ket.Messaging.Broadcasts.SendTime do
   alias Ket.Query.Prop
 
   @quarter_ms 900_000
+  @hour_ms 3_600_000
   @day_ms 86_400_000
   @lookback_ms 90 * @day_ms
   @half_life_ms 30 * @day_ms
@@ -137,9 +139,13 @@ defmodule Ket.Messaging.Broadcasts.SendTime do
   end
 
   defp start(%{test_then_winner: true} = ctx, "remainder"),
-    do: DateTime.add(ctx.at, ctx.decide_after_ms, :millisecond)
+    do: DateTime.add(ctx.at, remainder_delay(ctx), :millisecond)
 
   defp start(ctx, _phase), do: ctx.at
+
+  # recipient_local test slots spread over `window_ms` and the decision waits for the last of them
+  defp remainder_delay(%{time: "recipient_local"} = ctx), do: ctx.window_ms + ctx.decide_after_ms
+  defp remainder_delay(ctx), do: ctx.decide_after_ms
 
   defp wall(ctx), do: ctx.at |> DateTime.shift_zone!(ctx.project_tz) |> DateTime.to_time()
 
@@ -186,17 +192,46 @@ defmodule Ket.Messaging.Broadcasts.SendTime do
     from_ms = DateTime.to_unix(from, :millisecond)
     first = ceil_quarter(from_ms)
 
-    {ms, _} =
+    {ms, _, _} =
       first
       |> Stream.iterate(&(&1 + @quarter_ms))
       |> Stream.take_while(&(&1 <= from_ms + window_ms))
-      |> Enum.reduce({first, -1.0}, fn t, {best_t, best_s} ->
-        s = Map.get(h, bin(DateTime.from_unix!(t, :millisecond), tz), 0.0)
-        if s > best_s, do: {t, s}, else: {best_t, best_s}
+      |> Enum.reduce({first, -1.0, %{}}, fn t, {best_t, best_s, offs} ->
+        {b, offs} = quarter_bin(t, tz, offs)
+        s = Map.get(h, b, 0.0)
+        if s > best_s, do: {t, s, offs}, else: {best_t, best_s, offs}
       end)
 
     DateTime.from_unix!(ms, :millisecond)
   end
+
+  # the bin of `t` with one zone lookup per UTC hour boundary (`offs` caches them); an hour whose two boundaries
+  # differ holds an offset change, so its quarters take the exact zone shift
+  defp quarter_bin(t, tz, offs) do
+    h0 = div(t, @hour_ms) * @hour_ms
+    {o0, offs} = offset_at(h0, tz, offs)
+    {o1, offs} = offset_at(h0 + @hour_ms, tz, offs)
+
+    if o0 == o1,
+      do: {local_bin(t + o0), offs},
+      else: {bin(DateTime.from_unix!(t, :millisecond), tz), offs}
+  end
+
+  defp offset_at(ms, tz, offs) do
+    case offs do
+      %{^ms => o} ->
+        {o, offs}
+
+      _ ->
+        l = ms |> DateTime.from_unix!(:millisecond) |> DateTime.shift_zone!(tz)
+        o = (l.utc_offset + l.std_offset) * 1000
+        {o, Map.put(offs, ms, o)}
+    end
+  end
+
+  # 1970-01-01 was a Thursday (bin day 3)
+  defp local_bin(local_ms),
+    do: rem(div(local_ms, @day_ms) + 3, 7) * 24 + rem(div(local_ms, @hour_ms), 24)
 
   defp ceil_quarter(ms), do: div(ms + @quarter_ms - 1, @quarter_ms) * @quarter_ms
 
@@ -250,7 +285,8 @@ defmodule Ket.Messaging.Broadcasts.SendTime do
     SELECT #{d.str("eu")}, tz FROM (
       SELECT #{canon}(user_id) AS eu, #{d.arg_max("timezone", "ts", "timezone != ''")} AS tz
       FROM #{db}.events
-      WHERE env_id = {env:UUID} AND ts >= #{d.from_unix_ms("{from:Int64}")} AND #{us}
+      WHERE env_id = {env:UUID} AND ts >= #{d.from_unix_ms("{from:Int64}")} AND timezone != ''
+        AND #{d.in_list("#{canon}(user_id)", "{rest:Array(UUID)}")}
       GROUP BY eu
     )
     """
@@ -262,11 +298,24 @@ defmodule Ket.Messaging.Broadcasts.SendTime do
     }
 
     with {:ok, p} <- Audience.query(st, props, params),
-         {:ok, dv} <- Audience.query(st, device, params) do
-      p = Map.new(p, fn [u, z] -> {Audience.usr(u), z} end)
-      dv = Map.new(dv, fn [u, z] -> {Audience.usr(u), z} end)
+         p = Map.new(p, fn [u, z] -> {Audience.usr(u), z} end),
+         {:ok, dv} <-
+           device_zones(st, device, params, Enum.reject(users, &QuietHours.zone?(p[&1]))) do
       {:ok, Map.new(users, &{&1, zone([p[&1], dv[&1]], ctx.project_tz)})}
     end
+  end
+
+  # the events scan only for users without a valid `$timezone`
+  defp device_zones(_st, _sql, _params, []), do: {:ok, %{}}
+
+  defp device_zones(st, sql, params, rest) do
+    params =
+      params
+      |> Map.take(["env", "from"])
+      |> Map.put("rest", Enum.map(rest, &Audience.uuid!(&1, "usr")))
+
+    with {:ok, dv} <- Audience.query(st, sql, params),
+         do: {:ok, Map.new(dv, fn [u, z] -> {Audience.usr(u), z} end)}
   end
 
   defp zone(candidates, fallback), do: Enum.find(candidates, &QuietHours.zone?/1) || fallback

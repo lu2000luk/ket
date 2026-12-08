@@ -755,6 +755,40 @@ defmodule Ket.Messaging.BroadcastRunsTest do
     end
   end
 
+  test "recipient_local with test_then_winner: remainder slots fall after the test window and the decision",
+       c do
+    at = Agent.get(c.clock, & &1)
+    tz!(c, 1, "Asia/Tokyo")
+    tz!(c, 2, "America/New_York")
+
+    b =
+      block(%{
+        "ab" => %{
+          "mode" => "test_then_winner",
+          "test_fraction" => 50_000,
+          "decide_after_ms" => 3_600_000,
+          "min_per_variant" => 1
+        },
+        "schedule" => %{"time" => "recipient_local"}
+      })
+
+    schedule!(c, "localab", b)
+    [:ok] = step(:plan)
+    {test, rest} = Enum.split_with(recipients(c, "localab"), &(&1.phase == "test"))
+    assert test != [] and rest != []
+
+    for x <- test do
+      ms = DateTime.diff(x.slot_at, at, :millisecond)
+      assert ms >= 0 and ms <= 86_400_000
+    end
+
+    # the last test slot can be `at + 24 h`; the decision comes `decide_after_ms` after it
+    for x <- rest do
+      ms = DateTime.diff(x.slot_at, at, :millisecond)
+      assert ms >= 86_400_000 + 3_600_000 and ms <= 2 * 86_400_000 + 3_600_000
+    end
+  end
+
   test "a slot inside quiet hours defers at send", c do
     at = Agent.get(c.clock, & &1)
     hhmm = fn t -> t |> DateTime.to_time() |> Time.to_string() |> String.slice(0, 5) end
