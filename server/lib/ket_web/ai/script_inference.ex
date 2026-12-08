@@ -165,11 +165,16 @@ defmodule KetWeb.AI.ScriptInference do
       |> Plug.Conn.put_req_header("ket-timeout-ms", Integer.to_string(timeout))
       |> user(call[:app_user])
 
-    # in its own process: the in-memory conn's messages and any crash stay there
+    # in its own process so the in-memory conn's messages stay there; Task.async links, so a crash is caught in the
+    # task (an exit would kill the bridge request) and becomes a 500, with no unscrubbed crash report of the prompt
     task =
       Task.async(fn ->
-        c = Proxy.call(conn, auth, format, [], rid)
-        {c.status, c.resp_headers, c.resp_body || ""}
+        try do
+          c = Proxy.call(conn, auth, format, [], rid)
+          {c.status, c.resp_headers, c.resp_body || ""}
+        catch
+          _kind, _reason -> {500, [], ""}
+        end
       end)
 
     case Task.yield(task, timeout + @slack_ms) || Task.shutdown(task, :brutal_kill) do

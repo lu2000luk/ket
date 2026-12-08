@@ -163,6 +163,12 @@ defmodule KetWeb.AI.ScriptInferenceTest do
              SI.inference(c.call, chat("oai/gpt;status=400"))
   end
 
+  test "a crash inside the proxy is upstream_error, not an exit of the caller", c do
+    # Map.new(:broken) raises in the proxy's config read; setup's on_exit restores the env
+    Application.put_env(:ket, Ket.AI, :broken)
+    assert {:error, %{code: :upstream_error}} = SI.inference(c.call, chat("oai/gpt"))
+  end
+
   test "no time left is deadline_exceeded; provider hooks are refused (recursion)", c do
     late = %{c.call | deadline_mono_ms: System.monotonic_time(:millisecond) + 5}
     assert {:error, %{code: :deadline_exceeded}} = SI.inference(late, chat("oai/gpt"))
