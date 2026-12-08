@@ -120,6 +120,8 @@ public fun Ket.Companion.init(context: Context, key: String, config: KetConfig):
         online = { online(cm) },
         logger = { Log.d("Ket", it) },
         crashDir = if (disk) File(app.filesDir, "$name-crashes") else null,
+        // content-addressed public files (19 §7.7), shared by every instance: a UI shown once shows offline
+        uiDir = if (disk) File(app.cacheDir, "ket-ui") else null,
         onShutdown = {
             synchronized(instances) { instances.remove(name) }
             lifecycle?.let { (app as? Application)?.unregisterActivityLifecycleCallbacks(it) }

@@ -10,7 +10,7 @@ const port = Number(
 
 export default defineConfig({
   testDir: ".",
-  testMatch: "ui-lazy.sdk.ts",
+  testMatch: "*.sdk.ts",
   workers: 1,
   use: { channel: "chrome", baseURL: `http://localhost:${port}` },
   webServer: {

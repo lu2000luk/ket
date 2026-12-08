@@ -8,12 +8,12 @@ defmodule KetWeb.Edge.Flags do
 
   | Route | Auth | Body → response |
   |---|---|---|
-  | `POST /f/v1/evaluate` | pk (+ token) or sk | `{"context", "keys"?, "client_only"?, "exposures"?: "auto" \\| "all" \\| "none", "include"?: ["surveys", "messages", "inbox", "offers", "ui"], "ui_preview"?}` → `{"version", "flags": {key: result}, "surveys"?, "messages"?, "inbox"?, "ui"?, "ui_look"?}` |
+  | `POST /f/v1/evaluate` | pk (+ token) or sk | `{"context", "keys"?, "client_only"?, "exposures"?: "auto" \\| "all" \\| "none", "include"?: ["surveys", "messages", "inbox", "offers", "ui"], "ui_preview"?, "ui_platform"?: "web" \| "android"\| "android"}` → `{"version", "flags": {key: result}, "surveys"?, "messages"?, "inbox"?, "ui"?, "ui_look"?}` |
   | `GET /f/v1/rules` | sk | the §4.3 payload, gzip (`content-encoding: gzip` unless the client does not accept it); `ETag`, `If-None-Match` → 304 |
   | `POST /f/v1/exposures` | pk (+ token) or sk | `{"context", "exposures": [{"key", "variant", "reason"?, "ruleId"?, "fv"?, "unit"?, "ts"?}]}` → `{"accepted"}` |
   | `POST /f/v1/overrides` | sk | `{"user": {"appId"}, "key", "variant" \\| null,"ttlMs"?}` → `{"key", "variant", "expiresAt"}` |
   | `POST /f/v1/ui/props` | pk (+ token) or sk | `{"slot", "context"?, "ui_preview"?}` → `{"props", "source": "script" \| "static", "reason"?}` (19 §8, `Ket.UiKit.Props`: the `ui.props:<item path>` hook of the UI bound to the slot, fail-open) |
-  | `GET /f/v1/bootstrap` | pk or sk (`?region=` for an SSR bootstrap; `?include=ui&anonymous_id=&app_id=&locale=&ui_preview=`) | → `{"consent_region", "consent_mode", "gpc", "banner", "ui"?}` (06 §5.3.1, `Ket.Compliance.Banner.bootstrap/2`; `banner.look` is the widget studio's look) |
+  | `GET /f/v1/bootstrap` | pk or sk (`?region=` for an SSR bootstrap; `?include=ui&anonymous_id=&app_id=&locale=&ui_preview=&ui_platform=`) | → `{"consent_region", "consent_mode", "gpc", "banner", "ui"?}` (06 §5.3.1, `Ket.Compliance.Banner.bootstrap/2`; `banner.look` is the widget studio's look) |
 
   `/f/v1/overrides` is the server SDK's `setUserOverride` (05 §19): the Op `flags.set_user_override` (or, with
   `"variant": null`, `flags.clear_user_override`) run as the key, audited like any API call.
@@ -33,7 +33,8 @@ defmodule KetWeb.Edge.Flags do
   `Ket.Growth.Offers.for_request/3`: a pk, or an sk with `client_only`, sees client-visible offers only; an
   unverified pk caller claiming an `appId` gets `[]`). `include: ["ui"]` adds `ui`, the descriptors of
   the env's custom UIs (19 §7.1, `Ket.UiKit.Delivery.descriptors/2`: variants resolved for the user, whose flag
-  exposures are recorded with source `ui`; a live `ui_preview` token's version replaces its slot), and `ui_look`
+  exposures are recorded with source `ui`; a live `ui_preview` token's version replaces its slot; `ui_platform`
+  `android`, sent by the Android SDK's webview host (19 §7.7), keeps only items whose `platforms` include it), and `ui_look`
   (the env's widget look inputs); served surveys carry their `ui` (template and kit descriptors) whenever a UI is
   bound for them.
 
@@ -66,6 +67,8 @@ defmodule KetWeb.Edge.Flags do
   @max_items 1000
   @dedupe_ms 3_600_000
   @modes ~w(auto all none)
+  # 19 §7.7: the clients a custom UI can render on
+  @ui_platforms ~w(web android)
 
   @doc "Serves a `/f/v1/…` request."
   def call(%{path_info: ["f", "v1" | path]} = conn) do
@@ -191,7 +194,7 @@ defmodule KetWeb.Edge.Flags do
       |> Map.reject(fn {_, v} -> is_nil(v) end)
 
     ctx = %{"user" => user, "locale" => str(q["locale"])}
-    {ui, exposed} = ui(conn, a, ctx, q)
+    {ui, exposed} = ui(conn, a, ctx, Map.put(q, "ui_platform", platform(q["ui_platform"])))
     {Map.put(body, :ui, ui), exposed, ctx}
   end
 
@@ -205,7 +208,8 @@ defmodule KetWeb.Edge.Flags do
       Delivery.descriptors(a.env_id,
         variant: variant,
         locale: locale(conn, ctx),
-        preview: str(q["ui_preview"])
+        preview: str(q["ui_preview"]),
+        platform: q["ui_platform"]
       )
 
     {ui, for({_, r} <- results, r.variant != nil, do: r)}
@@ -230,6 +234,10 @@ defmodule KetWeb.Edge.Flags do
         end
     end
   end
+
+  # an unknown bootstrap value is the web, like an absent one
+  defp platform(p) when p in @ui_platforms, do: p
+  defp platform(_), do: nil
 
   defp locale(conn, ctx) do
     with nil <- str(ctx["locale"]),
@@ -308,7 +316,11 @@ defmodule KetWeb.Edge.Flags do
 
       {ui, ui_exposed} =
         if "ui" in req.include or (surveys != nil and surveys != []),
-          do: ui(conn, a, req.context, %{"ui_preview" => req.ui_preview}),
+          do:
+            ui(conn, a, req.context, %{
+              "ui_preview" => req.ui_preview,
+              "ui_platform" => req.ui_platform
+            }),
           else: {nil, []}
 
       body =
@@ -434,15 +446,25 @@ defmodule KetWeb.Edge.Flags do
          {:client_only, co} when is_boolean(co) <-
            {:client_only, Map.get(b, "client_only", false)},
          {:include, inc} when is_list(inc) <- {:include, Map.get(b, "include", [])},
-         {:ui_preview, pv} when is_nil(pv) or is_binary(pv) <- {:ui_preview, b["ui_preview"]} do
+         {:ui_preview, pv} when is_nil(pv) or is_binary(pv) <- {:ui_preview, b["ui_preview"]},
+         {:ui_platform, pl} when pl in [nil | @ui_platforms] <- {:ui_platform, b["ui_platform"]} do
       {:ok,
-       %{context: ctx, keys: keys, mode: mode, client_only: co, include: inc, ui_preview: pv}}
+       %{
+         context: ctx,
+         keys: keys,
+         mode: mode,
+         client_only: co,
+         include: inc,
+         ui_preview: pv,
+         ui_platform: pl
+       }}
     else
       {:error, _} = error -> error
       {:mode, _} -> {:error, invalid(~s(exposures must be "auto", "all" or "none"))}
       {:client_only, _} -> {:error, invalid("client_only must be a boolean")}
       {:include, _} -> {:error, invalid("include must be a list")}
       {:ui_preview, _} -> {:error, invalid("ui_preview must be a uip_ token")}
+      {:ui_platform, _} -> {:error, invalid(~s(ui_platform must be "web" or "android"))}
     end
   end
 

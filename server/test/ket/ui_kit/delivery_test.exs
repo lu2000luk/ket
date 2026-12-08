@@ -61,10 +61,12 @@ defmodule Ket.UiKit.DeliveryTest do
     Map.merge(c, %{pk: pk, sk: sk})
   end
 
-  defp banner do
+  defp banner(platforms) do
+    pl = if platforms, do: ~s("platforms": #{Jason.encode!(platforms)}, ), else: ""
+
     files = %{
       "ui.json" =>
-        ~s({"title": "Soft", "locales": {"default": "en", "rtl": ["ar"]}, "motion": {"enter": "fade"},
+        ~s({#{pl}"title": "Soft", "locales": {"default": "en", "rtl": ["ar"]}, "motion": {"enter": "fade"},
             "variants": {"bold": {"props": {"accent": "red"}}}}),
       "index.tsx" => @banner_tsx,
       "strings/en.json" => ~s({"ok": "OK", "deny": "No"}),
@@ -76,13 +78,13 @@ defmodule Ket.UiKit.DeliveryTest do
     for {p, b} <- files, do: %{path: "ui/consent_banner/soft/" <> p, content: b}
   end
 
-  defp deploy!(c) do
+  defp deploy!(c, platforms \\ nil) do
     {:ok, _} =
       Ops.run("git_commits.create", c.admin, %{
         project_id: c.project,
         branch: "env/prod",
         message: "t",
-        files: banner()
+        files: banner(platforms)
       })
 
     {:ok, _} =
@@ -251,6 +253,43 @@ defmodule Ket.UiKit.DeliveryTest do
       conn = get_file(c.pk, "frame.html")
       assert conn.status == 200 and conn.resp_body =~ ~s(src="frame.js")
       assert get_file(c.pk, "frame.js").resp_body =~ "ket-ui:init"
+    end
+  end
+
+  defp ui_for(c, platform) do
+    body = %{"context" => %{}, "keys" => [], "include" => ["ui"], "ui_platform" => platform}
+
+    conn(:post, "/f/v1/evaluate", Jason.encode!(body))
+    |> put_req_header("authorization", "Bearer " <> c.pk)
+    |> dispatch()
+  end
+
+  defp boot_for(c, platform) do
+    conn(:get, "/f/v1/bootstrap?include=ui&anonymous_id=a1&ui_platform=#{platform}")
+    |> put_req_header("authorization", "Bearer " <> c.pk)
+    |> dispatch()
+    |> Map.fetch!(:resp_body)
+    |> Jason.decode!()
+    |> Map.fetch!("ui")
+  end
+
+  describe "ui_platform (19 §7.7)" do
+    test "a web-only item is left out for android clients; a bad platform is refused", c do
+      deploy!(c)
+      assert %{"consent_banner" => _} = Jason.decode!(ui_for(c, "web").resp_body)["ui"]
+      assert Jason.decode!(ui_for(c, "android").resp_body)["ui"] == %{}
+      assert boot_for(c, "android") == %{}
+      # an unknown bootstrap value is the web
+      assert %{"consent_banner" => _} = boot_for(c, "ios")
+      assert ui_for(c, "ios").status == 400
+    end
+
+    test "an item whose platforms include android is served to both", c do
+      deploy!(c, ["web", "android"])
+      assert %{"consent_banner" => d} = Jason.decode!(ui_for(c, "android").resp_body)["ui"]
+      assert %{"consent_banner" => ^d} = Jason.decode!(ui_for(c, "web").resp_body)["ui"]
+      assert %{"consent_banner" => _} = boot_for(c, "android")
+      assert get_file(c.pk, d["js"]).status == 200
     end
   end
 
