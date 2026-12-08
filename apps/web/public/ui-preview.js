@@ -3,7 +3,7 @@
 // (the dashboard CSP blocks the data: module imports a preview needs). The parent posts `mount` with the item entry
 // as a data URL, its CSS, look, strings, env and props; the page draws the host backdrop, mounts the item through its
 // kit runtime (`__ket_mount`, Shadow DOM like on the customer site), plays survey steps locally, reports every action,
-// runs the accessibility checks on request, overlays the focus order and takes screenshots for the agent (#379).
+// runs the accessibility checks (Ket's own plus axe-core) on request, overlays the focus order and takes screenshots for the agent (#379).
 
 const post = (m) => parent.postMessage(Object.assign({ ketUiPreview: 1 }, m), "*");
 const stage = document.getElementById("stage");
@@ -244,10 +244,61 @@ function checks() {
   return out;
 }
 
+// --- libraries the parent posts (19 §12, §13.4): axe-core 4.14.1 and modern-screenshot 4.7.0 -----------------
+// This page is an opaque origin, so the dashboard posts their source once per load; each runs from a blob: URL.
+let axeLib = null;
+let shotLib = null;
+function load(libs) {
+  if (!libs) return;
+  const url = (code) => URL.createObjectURL(new Blob([code], { type: "text/javascript" }));
+  if (!axeLib && libs.axe)
+    axeLib = new Promise((resolve, reject) => {
+      const s = document.createElement("script");
+      s.src = url(libs.axe);
+      s.onload = () =>
+        window.axe ? resolve(window.axe) : reject(new Error("axe-core did not load"));
+      s.onerror = () => reject(new Error("axe-core did not load"));
+      document.head.append(s);
+    });
+  if (!shotLib && libs.shot) shotLib = import(url(libs.shot));
+}
+
+// axe-core over the stage (the item's open shadow root included); color contrast and target size stay Ket's
+// checks (they read the item's real background and the device frame), the rest are axe rules
+// (and page-level rules: an item is a fragment of the customer's page, not a page)
+const AXE_SKIP = Object.fromEntries(
+  [
+    "color-contrast",
+    "target-size",
+    "region",
+    "landmark-one-main",
+    "page-has-heading-one",
+    "bypass",
+    "document-title",
+    "html-has-lang",
+  ].map((r) => [r, { enabled: false }]),
+);
+async function axeChecks() {
+  if (!axeLib) return [];
+  try {
+    const axe = await axeLib;
+    const r = await axe.run(stage, { resultTypes: ["violations"], rules: AXE_SKIP });
+    return r.violations.flatMap((v) =>
+      v.nodes.slice(0, 5).map((n) => ({
+        rule: "axe",
+        severity: v.impact === "critical" || v.impact === "serious" ? "error" : "warning",
+        text: `${v.help}: ${[].concat(...n.target).join(" ")}`.slice(0, 200),
+        value: v.id,
+      })),
+    );
+  } catch {
+    return [];
+  }
+}
+
 // --- screenshot (19 §12 ui_preview_snapshot) ---------------------------------------------------------------
-// The page as the member sees it (backdrop and item, shadow tree included), each element cloned with its computed
-// style into an SVG foreignObject drawn on a canvas.
-// shortcut: ::before/::after content and blob: images are not captured; bundle modern-screenshot here if they matter.
+// The page as the member sees it (backdrop and item, shadow tree included) through modern-screenshot; without it
+// (not posted, or it failed) each element is cloned with its computed style into an SVG foreignObject on a canvas.
 const XHTML = "http://www.w3.org/1999/xhtml";
 function styled(src) {
   if (src.nodeType === 3) return document.createTextNode(src.textContent);
@@ -280,6 +331,25 @@ function styled(src) {
   return el;
 }
 async function snap() {
+  if (shotLib) {
+    try {
+      const { domToCanvas } = await shotLib;
+      const c = await domToCanvas(document.body, {
+        width: innerWidth,
+        height: innerHeight,
+        backgroundColor: cur?.env.scheme === "dark" ? "#0f1115" : "#ffffff",
+        filter: (n) => !(n instanceof Element && n.id === "ov"),
+      });
+      const png = c.toDataURL("image/png");
+      return png.length <= 1_900_000 ? png : c.toDataURL("image/jpeg", 0.8);
+    } catch {
+      // fall through to the built-in serializer
+    }
+  }
+  return snapSvg();
+}
+
+async function snapSvg() {
   const w = innerWidth;
   const h = innerHeight;
   const root = styled(document.body);
@@ -304,11 +374,17 @@ async function snap() {
 addEventListener("message", (e) => {
   const d = e.data;
   if (e.source !== parent || !d || d.ketUiHost !== 1) return;
+  load(d.libs);
   if (d.t === "mount") mount(d);
   else if (d.t === "rate") rate(d.rate);
   else if (d.t === "order") order(d.on);
-  else if (d.t === "check") post({ t: "checks", id: d.id, results: handle ? checks() : [] });
-  else if (d.t === "snap")
+  else if (d.t === "check") {
+    if (!handle) post({ t: "checks", id: d.id, results: [] });
+    else {
+      const own = checks();
+      axeChecks().then((more) => post({ t: "checks", id: d.id, results: own.concat(more) }));
+    }
+  } else if (d.t === "snap")
     snap().then(
       (url) => post({ t: "snap", id: d.id, url }),
       (err) => post({ t: "snap", id: d.id, url: null, message: String(err?.message || err) }),

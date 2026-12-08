@@ -1,0 +1,55 @@
+/* The journey canvas on @xyflow/react's base.css (05 §11.9): tokens only, no shadows (DESIGN.md). */
+.journey-canvas .react-flow {
+  --xy-background-pattern-color: var(--gray-500);
+  background: var(--frame);
+}
+.journey-canvas .react-flow__node {
+  cursor: grab;
+}
+.journey-canvas .react-flow__node.dragging {
+  cursor: grabbing;
+}
+.journey-canvas .react-flow__edge-path,
+.journey-canvas .react-flow__connection-path {
+  stroke: var(--gray-700);
+  stroke-width: 1.5;
+}
+.journey-canvas .journey-edge-ran .react-flow__edge-path {
+  stroke: var(--success);
+  stroke-width: 2;
+}
+.journey-canvas .react-flow__edge.selected .react-flow__edge-path,
+.journey-canvas .react-flow__edge:focus-visible .react-flow__edge-path {
+  stroke: var(--foreground);
+  stroke-width: 2;
+}
+.journey-canvas .journey-handle {
+  width: 10px;
+  height: 10px;
+  border-radius: 9999px;
+  border: 1.5px solid var(--gray-800);
+  background: var(--gray-800);
+}
+.journey-canvas .journey-handle.journey-handle-open {
+  background: var(--background);
+}
+.journey-canvas .journey-handle.journey-handle-bad {
+  border-color: var(--destructive);
+}
+.journey-canvas .journey-handle.journey-handle-bad.journey-handle-open {
+  background: var(--background);
+}
+.journey-canvas .journey-handle.journey-handle-in {
+  background: var(--background);
+  border-color: var(--gray-700);
+}
+.journey-canvas .react-flow__handle.connectingto,
+.journey-canvas .react-flow__handle.valid {
+  border-color: var(--brand);
+  background: var(--brand);
+}
+.journey-canvas .react-flow__selection,
+.journey-canvas .react-flow__nodesselection-rect {
+  background: color-mix(in oklch, var(--brand) 8%, transparent);
+  border: 1px solid var(--brand);
+}

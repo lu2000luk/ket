@@ -6,7 +6,8 @@ defmodule Ket.Compliance.PII.Policy do
 
       %{"actions" => %{"contact" => %{"event_props" => "hash"}},   # class → context → action, over the defaults
         "disabled" => ["phone"],                                    # built-in detectors that do not run
-        "custom" => [%{"name" => "order_ref", "class" => "contact", "pattern" => "ORD-\\\\d{6}"}]}
+        "custom" => [%{"name" => "order_ref", "class" => "contact", "pattern" => "ORD-\\\\d{6}"}],
+        "skip_flag_props" => false}                                 # scan $flag/$variant too (default: skipped)
 
   Defaults (the 06 §5.4.2 table): `secret` is redacted everywhere; `contact` is redacted except in feedback
   (`flag_only`) and in the declared person traits of event props (`$email`, `email`, `$phone`, `phone`, kept);
@@ -49,6 +50,7 @@ defmodule Ket.Compliance.PII.Policy do
             custom: [],
             pepper: "",
             production?: false,
+            skip_flag_props: true,
             traits: MapSet.new(@traits)
 
   @type class :: :secret | :contact | :identifier
@@ -60,6 +62,7 @@ defmodule Ket.Compliance.PII.Policy do
           custom: [{String.t(), class(), term()}],
           pepper: binary(),
           production?: boolean(),
+          skip_flag_props: boolean(),
           traits: MapSet.t(String.t())
         }
 
@@ -101,7 +104,8 @@ defmodule Ket.Compliance.PII.Policy do
       detectors: enabled(rules["disabled"], production?),
       custom: custom(rules["custom"]),
       pepper: pepper(env_id),
-      production?: production?
+      production?: production?,
+      skip_flag_props: rules["skip_flag_props"] != false
     }
   end
 
@@ -133,10 +137,14 @@ defmodule Ket.Compliance.PII.Policy do
     errors =
       action_errors(rules["actions"] || %{}, production?) ++
         disabled_errors(rules["disabled"] || [], production?) ++
-        custom_errors(rules["custom"] || [])
+        custom_errors(rules["custom"] || []) ++
+        skip_errors(rules["skip_flag_props"])
 
     if errors == [], do: :ok, else: {:error, errors}
   end
+
+  defp skip_errors(v) when is_boolean(v) or is_nil(v), do: []
+  defp skip_errors(_), do: [err("/skip_flag_props", "must be a boolean")]
 
   # -- compile
 

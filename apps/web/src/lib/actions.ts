@@ -37,6 +37,18 @@ export const ACTIONS: Action[] = [
   // bound by the request flamegraph (components/requests/flamegraph.tsx)
   { id: "flame:fit", label: "reqtrace.fit", keys: ["F"], local: true },
   { id: "flame:zoom", label: "reqtrace.zoom", keys: ["Z"], local: true },
+  // bound by the journey canvas (components/journeys/canvas.tsx) while it has focus
+  { id: "journey:palette", label: "journeys.add_node", keys: ["/"], local: true },
+  { id: "journey:open", label: "journeys.open", keys: ["Enter"], local: true },
+  { id: "journey:delete", label: "journeys.delete", keys: ["Delete"], local: true },
+  { id: "journey:move", label: "journeys.move", keys: ["←", "↑", "→", "↓"], local: true },
+  { id: "journey:copy", label: "journeys.copy", keys: ["Mod", "C"], local: true },
+  { id: "journey:paste", label: "journeys.paste", keys: ["Mod", "V"], local: true },
+  { id: "journey:duplicate", label: "journeys.duplicate", keys: ["Mod", "D"], local: true },
+  { id: "journey:select_all", label: "journeys.select_all", keys: ["Mod", "A"], local: true },
+  { id: "journey:undo", label: "journeys.undo", keys: ["Mod", "Z"], local: true },
+  { id: "journey:redo", label: "journeys.redo", keys: ["Mod", "Shift", "Z"], local: true },
+  { id: "journey:fit", label: "journeys.fit", keys: ["F"], local: true },
   { id: "go:/", label: "nav.overview", keys: ["G", "H"] },
   ...NAV_ITEMS.filter((i) => i.key).map((i) => ({
     id: `go:${i.to}`,

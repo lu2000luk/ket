@@ -1828,6 +1828,8 @@ The builder is a **free canvas** on `@xyflow/react` 12.x: members drag nodes fro
 - validation errors from `journeys.validate` appear on the nodes and ports they concern; unwired ports are drawn open;
 - live stats per node and port overlay the canvas for published versions; test-mode runs open the execution view (input/output per node, §11.1.1).
 
+As built (G leftovers, #215): `@xyflow/react` 12.12.1 and `@dagrejs/dagre` 3.1.3. The draft graph is the one source of truth (`apps/web/src/lib/journeys.ts`, pure edits); React Flow nodes are derived from it. The trigger card's position lives in a builder-only top-level `canvas: {trigger: {x, y}}` (the engine ignores it like node `canvas`). The draft autosaves 800 ms after the last edit through `journeys.update_draft` with `expected_rev`; a conflict offers a reload. `journeys.validate` runs on the same debounced draft, `journeys.stats` (toggle) on the live version, and Test (`journeys.test_run`, polled every second until it ends) highlights the visited nodes and edges and opens the run in the execution view. Undo keeps 100 steps; a drag is one step; sheet edits of one field within a second merge. Keys add `Mod+Shift+Z`/`Mod+Y` redo, `Mod+A` select all and `Shift`+arrows (40 px; arrows move 8 px). An edge dropped on empty canvas opens the palette there and wires the new node. Publish needs a saved draft without errors and shows `journeys.publish` `dry_run` (audience, entries per day) first.
+
 Open questions — none (preference center: Ket-hosted, OD-51; send-time optimization: later, §1).
 
 Risks

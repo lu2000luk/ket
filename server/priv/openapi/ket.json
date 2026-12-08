@@ -26174,6 +26174,12 @@
             "type": "boolean",
             "x-struct": null,
             "x-validate": null
+          },
+          "skip_flag_props": {
+            "description": "skip the PII scan of the top-level $flag and $variant event properties (default true; false scans them)",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
           }
         },
         "title": "PiiRules",
@@ -114756,7 +114762,8 @@
                       ],
                       "env_id": "env_01h455vb4pex5vsknk084sn02q",
                       "next": "WzBd",
-                      "production": true
+                      "production": true,
+                      "skip_flag_props": true
                     }
                   }
                 },
@@ -114810,7 +114817,7 @@
       },
       "patch": {
         "callbacks": {},
-        "description": "Changes how ingest handles PII found in an environment: `actions` (class → context → action, merged over the\nstored rules; contexts event_props, crash, breadcrumbs, feedback, ai_outbound; actions redact, hash = a keyed\npseudonym so funnels still work, drop_property, drop_event, flag_only = keep and add $pii_detected, keep),\n`disabled` (built-in detectors that do not run) and `custom` (up to 50 regex detectors with a name and a class).\nProduction environments refuse disabling secret detectors or weakening secrets. Applies to data ingested after\nthe change; try rules first with pii_rules.test.\n",
+        "description": "Changes how ingest handles PII found in an environment: `actions` (class → context → action, merged over the\nstored rules; contexts event_props, crash, breadcrumbs, feedback, ai_outbound; actions redact, hash = a keyed\npseudonym so funnels still work, drop_property, drop_event, flag_only = keep and add $pii_detected, keep),\n`disabled` (built-in detectors that do not run), `custom` (up to 50 regex detectors with a name and a class) and\n`skip_flag_props` (false also scans the $flag and $variant properties; skipped by default).\nProduction environments refuse disabling secret detectors or weakening secrets. Applies to data ingested after\nthe change; try rules first with pii_rules.test.\n",
         "operationId": "pii_rules.update",
         "parameters": [
           {
@@ -114911,6 +114918,12 @@
                     "type": "array",
                     "x-struct": null,
                     "x-validate": null
+                  },
+                  "skip_flag_props": {
+                    "description": "skip the PII scan of the top-level $flag and $variant event properties (default true; false scans them)",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
                   }
                 },
                 "type": "object",
@@ -114947,7 +114960,8 @@
                       ],
                       "env_id": "env_01h455vb4pex5vsknk084sn02q",
                       "next": null,
-                      "production": true
+                      "production": true,
+                      "skip_flag_props": true
                     }
                   }
                 },
@@ -146316,6 +146330,12 @@
                         },
                         "maxItems": 11,
                         "type": "array",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "skip_flag_props": {
+                        "description": "skip the PII scan of the top-level $flag and $variant event properties (default true; false scans them)",
+                        "type": "boolean",
                         "x-struct": null,
                         "x-validate": null
                       }

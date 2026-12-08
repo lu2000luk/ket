@@ -96,6 +96,9 @@ defmodule Ket.Ingest.Enrich do
                   $device_id $session_id $window_id $pageview_id $insert_id $anon_distinct_id $client
                   $geoip_disable $pii_detected $groups)
              )
+  # flag exposure keys (`$flag`, `$variant`): skipped too unless the env's PII rules set `skip_flag_props: false`
+  # (owner ruling 2026-12-08: flag and variant keys can look like card numbers)
+  @scan_skip_flags MapSet.union(@scan_skip, MapSet.new(~w($flag $variant)))
   @registry_key ~r/\A[a-z][a-z0-9_]{0,31}\z/
   @int32 2_147_483_647
   @max_ip_text 64
@@ -290,10 +293,8 @@ defmodule Ket.Ingest.Enrich do
   defp scan(ev, props, cfg) do
     policy = cfg.pii_policy
 
-    skip =
-      if cfg.pii == %{},
-        do: @scan_skip,
-        else: MapSet.union(@scan_skip, MapSet.new(Map.keys(cfg.pii)))
+    skip = if policy.skip_flag_props, do: @scan_skip_flags, else: @scan_skip
+    skip = if cfg.pii == %{}, do: skip, else: MapSet.union(skip, MapSet.new(Map.keys(cfg.pii)))
 
     {new_props, fp} = PII.scrub(props, :event_props, policy, top_skip: skip)
     {set, fs} = scan_text(elem(ev, 9), policy, skip, "$set")

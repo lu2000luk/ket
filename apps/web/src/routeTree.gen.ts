@@ -201,6 +201,8 @@ import { Route as OrgProjectEnvMessagingCrmIndexRouteImport } from './routes/$or
 import { Route as OrgProjectEnvMessagingCrmSyncIdRouteImport } from './routes/$org.$project.$env.messaging.crm.$syncId'
 import { Route as OrgProjectEnvMessagingInAppIndexRouteImport } from './routes/$org.$project.$env.messaging.in-app.index'
 import { Route as OrgProjectEnvMessagingInAppMessageIdRouteImport } from './routes/$org.$project.$env.messaging.in-app.$messageId'
+import { Route as OrgProjectEnvMessagingJourneysIndexRouteImport } from './routes/$org.$project.$env.messaging.journeys.index'
+import { Route as OrgProjectEnvMessagingJourneysJourneyIdRouteImport } from './routes/$org.$project.$env.messaging.journeys.$journeyId'
 import { Route as OrgProjectEnvMessagingTemplatesIndexRouteImport } from './routes/$org.$project.$env.messaging.templates.index'
 import { Route as OrgProjectEnvMessagingTemplatesTemplateIdRouteImport } from './routes/$org.$project.$env.messaging.templates.$templateId'
 import { Route as OrgProjectEnvReportsReportIdIndexRouteImport } from './routes/$org.$project.$env.reports.$reportId.index'
@@ -1307,6 +1309,18 @@ const OrgProjectEnvMessagingInAppMessageIdRoute =
     path: '/messaging/in-app/$messageId',
     getParentRoute: () => OrgProjectEnvRoute,
   } as any)
+const OrgProjectEnvMessagingJourneysIndexRoute =
+  OrgProjectEnvMessagingJourneysIndexRouteImport.update({
+    id: '/messaging/journeys/',
+    path: '/messaging/journeys/',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
+const OrgProjectEnvMessagingJourneysJourneyIdRoute =
+  OrgProjectEnvMessagingJourneysJourneyIdRouteImport.update({
+    id: '/messaging/journeys/$journeyId',
+    path: '/messaging/journeys/$journeyId',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
 const OrgProjectEnvMessagingTemplatesIndexRoute =
   OrgProjectEnvMessagingTemplatesIndexRouteImport.update({
     id: '/messaging/templates/',
@@ -1605,6 +1619,7 @@ export interface FileRoutesByFullPath {
   '/$org/$project/$env/groups/$groupType/$groupKey': typeof OrgProjectEnvGroupsGroupTypeGroupKeyRoute
   '/$org/$project/$env/messaging/crm/$syncId': typeof OrgProjectEnvMessagingCrmSyncIdRoute
   '/$org/$project/$env/messaging/in-app/$messageId': typeof OrgProjectEnvMessagingInAppMessageIdRoute
+  '/$org/$project/$env/messaging/journeys/$journeyId': typeof OrgProjectEnvMessagingJourneysJourneyIdRoute
   '/$org/$project/$env/messaging/templates/$templateId': typeof OrgProjectEnvMessagingTemplatesTemplateIdRoute
   '/$org/$project/$env/scripts/$scriptId/deployments': typeof OrgProjectEnvScriptsScriptIdDeploymentsRoute
   '/$org/$project/$env/scripts/$scriptId/invocations': typeof OrgProjectEnvScriptsScriptIdInvocationsRoute
@@ -1627,6 +1642,7 @@ export interface FileRoutesByFullPath {
   '/$org/$project/$env/messaging/broadcasts/': typeof OrgProjectEnvMessagingBroadcastsIndexRoute
   '/$org/$project/$env/messaging/crm/': typeof OrgProjectEnvMessagingCrmIndexRoute
   '/$org/$project/$env/messaging/in-app/': typeof OrgProjectEnvMessagingInAppIndexRoute
+  '/$org/$project/$env/messaging/journeys/': typeof OrgProjectEnvMessagingJourneysIndexRoute
   '/$org/$project/$env/messaging/templates/': typeof OrgProjectEnvMessagingTemplatesIndexRoute
   '/$org/$project/$env/reports/$reportId/': typeof OrgProjectEnvReportsReportIdIndexRoute
   '/$org/$project/$env/scripts/$scriptId/': typeof OrgProjectEnvScriptsScriptIdIndexRoute
@@ -1811,6 +1827,7 @@ export interface FileRoutesByTo {
   '/$org/$project/$env/groups/$groupType/$groupKey': typeof OrgProjectEnvGroupsGroupTypeGroupKeyRoute
   '/$org/$project/$env/messaging/crm/$syncId': typeof OrgProjectEnvMessagingCrmSyncIdRoute
   '/$org/$project/$env/messaging/in-app/$messageId': typeof OrgProjectEnvMessagingInAppMessageIdRoute
+  '/$org/$project/$env/messaging/journeys/$journeyId': typeof OrgProjectEnvMessagingJourneysJourneyIdRoute
   '/$org/$project/$env/messaging/templates/$templateId': typeof OrgProjectEnvMessagingTemplatesTemplateIdRoute
   '/$org/$project/$env/scripts/$scriptId/deployments': typeof OrgProjectEnvScriptsScriptIdDeploymentsRoute
   '/$org/$project/$env/scripts/$scriptId/invocations': typeof OrgProjectEnvScriptsScriptIdInvocationsRoute
@@ -1833,6 +1850,7 @@ export interface FileRoutesByTo {
   '/$org/$project/$env/messaging/broadcasts': typeof OrgProjectEnvMessagingBroadcastsIndexRoute
   '/$org/$project/$env/messaging/crm': typeof OrgProjectEnvMessagingCrmIndexRoute
   '/$org/$project/$env/messaging/in-app': typeof OrgProjectEnvMessagingInAppIndexRoute
+  '/$org/$project/$env/messaging/journeys': typeof OrgProjectEnvMessagingJourneysIndexRoute
   '/$org/$project/$env/messaging/templates': typeof OrgProjectEnvMessagingTemplatesIndexRoute
   '/$org/$project/$env/reports/$reportId': typeof OrgProjectEnvReportsReportIdIndexRoute
   '/$org/$project/$env/scripts/$scriptId': typeof OrgProjectEnvScriptsScriptIdIndexRoute
@@ -2026,6 +2044,7 @@ export interface FileRoutesById {
   '/$org/$project/$env/groups/$groupType/$groupKey': typeof OrgProjectEnvGroupsGroupTypeGroupKeyRoute
   '/$org/$project/$env/messaging/crm/$syncId': typeof OrgProjectEnvMessagingCrmSyncIdRoute
   '/$org/$project/$env/messaging/in-app/$messageId': typeof OrgProjectEnvMessagingInAppMessageIdRoute
+  '/$org/$project/$env/messaging/journeys/$journeyId': typeof OrgProjectEnvMessagingJourneysJourneyIdRoute
   '/$org/$project/$env/messaging/templates/$templateId': typeof OrgProjectEnvMessagingTemplatesTemplateIdRoute
   '/$org/$project/$env/scripts/$scriptId/deployments': typeof OrgProjectEnvScriptsScriptIdDeploymentsRoute
   '/$org/$project/$env/scripts/$scriptId/invocations': typeof OrgProjectEnvScriptsScriptIdInvocationsRoute
@@ -2048,6 +2067,7 @@ export interface FileRoutesById {
   '/$org/$project/$env/messaging/broadcasts/': typeof OrgProjectEnvMessagingBroadcastsIndexRoute
   '/$org/$project/$env/messaging/crm/': typeof OrgProjectEnvMessagingCrmIndexRoute
   '/$org/$project/$env/messaging/in-app/': typeof OrgProjectEnvMessagingInAppIndexRoute
+  '/$org/$project/$env/messaging/journeys/': typeof OrgProjectEnvMessagingJourneysIndexRoute
   '/$org/$project/$env/messaging/templates/': typeof OrgProjectEnvMessagingTemplatesIndexRoute
   '/$org/$project/$env/reports/$reportId/': typeof OrgProjectEnvReportsReportIdIndexRoute
   '/$org/$project/$env/scripts/$scriptId/': typeof OrgProjectEnvScriptsScriptIdIndexRoute
@@ -2242,6 +2262,7 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/groups/$groupType/$groupKey'
     | '/$org/$project/$env/messaging/crm/$syncId'
     | '/$org/$project/$env/messaging/in-app/$messageId'
+    | '/$org/$project/$env/messaging/journeys/$journeyId'
     | '/$org/$project/$env/messaging/templates/$templateId'
     | '/$org/$project/$env/scripts/$scriptId/deployments'
     | '/$org/$project/$env/scripts/$scriptId/invocations'
@@ -2264,6 +2285,7 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/messaging/broadcasts/'
     | '/$org/$project/$env/messaging/crm/'
     | '/$org/$project/$env/messaging/in-app/'
+    | '/$org/$project/$env/messaging/journeys/'
     | '/$org/$project/$env/messaging/templates/'
     | '/$org/$project/$env/reports/$reportId/'
     | '/$org/$project/$env/scripts/$scriptId/'
@@ -2448,6 +2470,7 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/groups/$groupType/$groupKey'
     | '/$org/$project/$env/messaging/crm/$syncId'
     | '/$org/$project/$env/messaging/in-app/$messageId'
+    | '/$org/$project/$env/messaging/journeys/$journeyId'
     | '/$org/$project/$env/messaging/templates/$templateId'
     | '/$org/$project/$env/scripts/$scriptId/deployments'
     | '/$org/$project/$env/scripts/$scriptId/invocations'
@@ -2470,6 +2493,7 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/messaging/broadcasts'
     | '/$org/$project/$env/messaging/crm'
     | '/$org/$project/$env/messaging/in-app'
+    | '/$org/$project/$env/messaging/journeys'
     | '/$org/$project/$env/messaging/templates'
     | '/$org/$project/$env/reports/$reportId'
     | '/$org/$project/$env/scripts/$scriptId'
@@ -2662,6 +2686,7 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/groups/$groupType/$groupKey'
     | '/$org/$project/$env/messaging/crm/$syncId'
     | '/$org/$project/$env/messaging/in-app/$messageId'
+    | '/$org/$project/$env/messaging/journeys/$journeyId'
     | '/$org/$project/$env/messaging/templates/$templateId'
     | '/$org/$project/$env/scripts/$scriptId/deployments'
     | '/$org/$project/$env/scripts/$scriptId/invocations'
@@ -2684,6 +2709,7 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/messaging/broadcasts/'
     | '/$org/$project/$env/messaging/crm/'
     | '/$org/$project/$env/messaging/in-app/'
+    | '/$org/$project/$env/messaging/journeys/'
     | '/$org/$project/$env/messaging/templates/'
     | '/$org/$project/$env/reports/$reportId/'
     | '/$org/$project/$env/scripts/$scriptId/'
@@ -4060,6 +4086,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OrgProjectEnvMessagingInAppMessageIdRouteImport
       parentRoute: typeof OrgProjectEnvRoute
     }
+    '/$org/$project/$env/messaging/journeys/': {
+      id: '/$org/$project/$env/messaging/journeys/'
+      path: '/messaging/journeys'
+      fullPath: '/$org/$project/$env/messaging/journeys/'
+      preLoaderRoute: typeof OrgProjectEnvMessagingJourneysIndexRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/messaging/journeys/$journeyId': {
+      id: '/$org/$project/$env/messaging/journeys/$journeyId'
+      path: '/messaging/journeys/$journeyId'
+      fullPath: '/$org/$project/$env/messaging/journeys/$journeyId'
+      preLoaderRoute: typeof OrgProjectEnvMessagingJourneysJourneyIdRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
     '/$org/$project/$env/messaging/templates/': {
       id: '/$org/$project/$env/messaging/templates/'
       path: '/messaging/templates'
@@ -4410,6 +4450,7 @@ interface OrgProjectEnvRouteChildren {
   OrgProjectEnvGroupsGroupTypeGroupKeyRoute: typeof OrgProjectEnvGroupsGroupTypeGroupKeyRoute
   OrgProjectEnvMessagingCrmSyncIdRoute: typeof OrgProjectEnvMessagingCrmSyncIdRoute
   OrgProjectEnvMessagingInAppMessageIdRoute: typeof OrgProjectEnvMessagingInAppMessageIdRoute
+  OrgProjectEnvMessagingJourneysJourneyIdRoute: typeof OrgProjectEnvMessagingJourneysJourneyIdRoute
   OrgProjectEnvMessagingTemplatesTemplateIdRoute: typeof OrgProjectEnvMessagingTemplatesTemplateIdRoute
   OrgProjectEnvSettingsEnvironmentsEnvIdRoute: typeof OrgProjectEnvSettingsEnvironmentsEnvIdRoute
   OrgProjectEnvSettingsIntegrationsIntegrationIdRoute: typeof OrgProjectEnvSettingsIntegrationsIntegrationIdRoute
@@ -4428,6 +4469,7 @@ interface OrgProjectEnvRouteChildren {
   OrgProjectEnvMessagingBroadcastsIndexRoute: typeof OrgProjectEnvMessagingBroadcastsIndexRoute
   OrgProjectEnvMessagingCrmIndexRoute: typeof OrgProjectEnvMessagingCrmIndexRoute
   OrgProjectEnvMessagingInAppIndexRoute: typeof OrgProjectEnvMessagingInAppIndexRoute
+  OrgProjectEnvMessagingJourneysIndexRoute: typeof OrgProjectEnvMessagingJourneysIndexRoute
   OrgProjectEnvMessagingTemplatesIndexRoute: typeof OrgProjectEnvMessagingTemplatesIndexRoute
   OrgProjectEnvReportsReportIdIndexRoute: typeof OrgProjectEnvReportsReportIdIndexRoute
   OrgProjectEnvSettingsEnvironmentsIndexRoute: typeof OrgProjectEnvSettingsEnvironmentsIndexRoute
@@ -4585,6 +4627,8 @@ const OrgProjectEnvRouteChildren: OrgProjectEnvRouteChildren = {
   OrgProjectEnvMessagingCrmSyncIdRoute: OrgProjectEnvMessagingCrmSyncIdRoute,
   OrgProjectEnvMessagingInAppMessageIdRoute:
     OrgProjectEnvMessagingInAppMessageIdRoute,
+  OrgProjectEnvMessagingJourneysJourneyIdRoute:
+    OrgProjectEnvMessagingJourneysJourneyIdRoute,
   OrgProjectEnvMessagingTemplatesTemplateIdRoute:
     OrgProjectEnvMessagingTemplatesTemplateIdRoute,
   OrgProjectEnvSettingsEnvironmentsEnvIdRoute:
@@ -4612,6 +4656,8 @@ const OrgProjectEnvRouteChildren: OrgProjectEnvRouteChildren = {
     OrgProjectEnvMessagingBroadcastsIndexRoute,
   OrgProjectEnvMessagingCrmIndexRoute: OrgProjectEnvMessagingCrmIndexRoute,
   OrgProjectEnvMessagingInAppIndexRoute: OrgProjectEnvMessagingInAppIndexRoute,
+  OrgProjectEnvMessagingJourneysIndexRoute:
+    OrgProjectEnvMessagingJourneysIndexRoute,
   OrgProjectEnvMessagingTemplatesIndexRoute:
     OrgProjectEnvMessagingTemplatesIndexRoute,
   OrgProjectEnvReportsReportIdIndexRoute:

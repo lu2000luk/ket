@@ -201,7 +201,6 @@ const ALL_NAV: NavSection[] = [
         label: "nav.mk_journeys",
         icon: Workflow,
         perm: "messaging:read",
-        unbuilt: true,
       },
       {
         to: "/messaging/broadcasts",

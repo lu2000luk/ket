@@ -7,6 +7,8 @@ is about to show. Plan: `docs/plan/19-ui-kit.md` (R-38).
 
 Guides:
 
+- [The UI Kit page](dashboard.md): items, starters, bindings, the editor, the live preview and its checks
+- [Building UIs with the agent](agent.md): the `ui_kit` workspace, its preview tools and proposals
 - [Writing UIs in HTML and TSX](html-and-tsx.md): the item layout, entries, components, assets, the HTML binder
 - [Tailwind and motion](tailwind-and-motion.md): utility CSS, the look tokens, motion presets, `motion`
 - [Survey templates and input kits](surveys.md): templates, kits, custom question types

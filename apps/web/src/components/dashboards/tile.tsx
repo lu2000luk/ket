@@ -15,6 +15,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { type CSSProperties, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { spendColumns } from "@/components/ad-spend/spend-insight-editor";
 import { BarList } from "@/components/charts/bar-list";
 import { DataTable } from "@/components/charts/chart-frame";
 import { toColumns } from "@/components/charts/data";
@@ -652,12 +653,7 @@ function SpendTileBody({
   if (run.isError)
     return <QueryError error={run.error} retry={() => void run.refetch()} className="m-4" />;
   if (!run.data) return <ChartSkeleton height={Math.max(height - 8, 40)} />;
-  const measures = ["spend", "clicks", "impressions"];
-  // the group columns as the Op names them (campaign_id and campaign_name for campaign, …)
-  const dims = Object.keys(run.data.rows[0] ?? {}).filter(
-    (k) => !measures.includes(k) && !k.endsWith("_micros") && !k.startsWith("platform_conv"),
-  );
-  const columns = [...dims, ...measures];
+  const { dims, columns } = spendColumns(run.data.rows);
   return (
     <div className="min-h-0 flex-1 overflow-auto p-3">
       <DataTable

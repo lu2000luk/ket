@@ -91,6 +91,20 @@ defmodule Ket.Ingest.EnrichPIITest do
     refute elem(dropped, 8) =~ "4111"
   end
 
+  test "$flag and $variant skip the scan by default; skip_flag_props false scans them like any property" do
+    props = %{"$flag" => "4111 1111 1111 1111", "$variant" => "4111111111111111", "note" => "x"}
+
+    {[{ev, _}], []} = run([ev(props, nil, "$flag_exposure")], cfg())
+    assert Jason.decode!(elem(ev, 8)) == props
+
+    scan = cfg(settings: %{"pii" => %{"skip_flag_props" => false}})
+    {[{ev, _}], ws} = run([ev(props, nil, "$flag_exposure")], scan)
+    stored = Jason.decode!(elem(ev, 8))
+    assert stored["$flag"] == "[redacted:credit_card]"
+    assert stored["$variant"] == "[redacted:credit_card]"
+    assert for({c, _} <- ws, do: c) == [:pii_redacted]
+  end
+
   test "PII-tagged keys keep their tag's action and skip the scan" do
     c = %{cfg() | pii: %{"contact" => :drop}}
     {[{ev, _}], ws} = run([ev(%{"contact" => "ada@example.com", "x" => "1"})], c)

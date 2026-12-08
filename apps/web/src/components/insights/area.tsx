@@ -1,5 +1,5 @@
 // What the insights area shares: the Insights / Dashboards tabs under both list titles, the "New insight" menu
-// (every kind plus an OpenTelemetry metric and a SQL query), and where a saved insight opens (SQL insights in the SQL editor).
+// (every kind plus an OpenTelemetry metric, ad spend and a SQL query), and where a saved insight opens (SQL insights in the SQL editor).
 import { useNavigate } from "@tanstack/react-router";
 import { ChevronDown, Plus } from "lucide-react";
 import type { PageTab } from "@/components/page";
@@ -34,17 +34,21 @@ export function NewInsightMenu({
   base,
   canSql,
   canMetric = false,
+  canSpend = false,
   variant = "default",
 }: {
   base: string;
   canSql: boolean;
   /** analytics:read: an OpenTelemetry metric insight (#237) */
   canMetric?: boolean;
+  /** ad_spend:read: an ad spend insight (#423) */
+  canSpend?: boolean;
   variant?: "default" | "outline";
 }) {
   const navigate = useNavigate();
   const SqlIcon = kindIcon("sql");
   const MetricIcon = kindIcon("otel_metric");
+  const SpendIcon = kindIcon("ad_spend");
   return (
     <Menu>
       <MenuTrigger render={<Button variant={variant} />}>
@@ -68,7 +72,7 @@ export function NewInsightMenu({
             );
           })}
         </MenuGroup>
-        {(canSql || canMetric) && <MenuSeparator />}
+        {(canSql || canMetric || canSpend) && <MenuSeparator />}
         {canMetric && (
           <MenuItem
             onClick={() =>
@@ -77,6 +81,16 @@ export function NewInsightMenu({
           >
             <MetricIcon aria-hidden />
             {kindLabel("otel_metric")}
+          </MenuItem>
+        )}
+        {canSpend && (
+          <MenuItem
+            onClick={() =>
+              void navigate({ to: `${base}/insights/new`, search: { kind: "ad_spend" } })
+            }
+          >
+            <SpendIcon aria-hidden />
+            {kindLabel("ad_spend")}
           </MenuItem>
         )}
         {canSql && (

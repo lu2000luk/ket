@@ -57,6 +57,8 @@ export const compliance = {
     "drop looks up the location, then discards the IP; truncate stores /24 and /48; full stores the address (audited).",
   "pii.kind": "Kind",
   "pii.locked": "locked",
+  "pii.skip_flag_props": "Skip flag properties",
+  "pii.skip_flag_props_hint": "$flag and $variant are not scanned",
   "pii.no_findings": "Nothing found.",
   "pii.path": "Path",
   "pii.privacy": "IP, location and user agent",

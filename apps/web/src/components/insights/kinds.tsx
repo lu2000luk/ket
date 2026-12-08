@@ -1,6 +1,7 @@
 // One line icon and label per insight kind (lists, the builder's kind switcher, dashboard tiles).
 import {
   Activity,
+  BadgeDollarSign,
   CalendarClock,
   ChartLine,
   ChartNoAxesColumn,
@@ -27,6 +28,7 @@ const ICON: Record<string, LucideIcon> = {
   sql: Terminal,
   time_heatmap: CalendarClock,
   otel_metric: Activity,
+  ad_spend: BadgeDollarSign,
 };
 
 export const kindIcon = (kind: string): LucideIcon => ICON[kind] ?? ChartNoAxesColumn;

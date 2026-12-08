@@ -1,4 +1,5 @@
-// Screenshot fixtures of the ad spend sources page and its "From template" dialog (22 §9.7, area `ad-spend`).
+// Screenshot fixtures of the ad spend sources page, its "From template" dialog (22 §9.7), the sheet URL source with
+// its mapping preview and a mapping sheet (#542), and the ad spend insight builder (#423); area `ad-spend`.
 import type { Shot } from "./shots.manifest";
 
 const ROUTE = "/acme/app/production/attribution/spend/sources";
@@ -76,7 +77,48 @@ const ops = {
     next: null,
   },
   "ad_spend_sources.templates": templates,
+  "ad_spend_sources.test_mapping": {
+    input: "sheet",
+    file: null,
+    rows_read: 62,
+    valid: 60,
+    rejected: 2,
+    rows: [
+      {
+        date: "2026-12-01",
+        platform: "linkedin_ads",
+        campaign_name: "Q4 retargeting",
+        spend: 412.5,
+        clicks: 310,
+      },
+      {
+        date: "2026-12-02",
+        platform: "linkedin_ads",
+        campaign_name: "Q4 retargeting",
+        spend: 398.2,
+        clicks: 287,
+      },
+    ],
+    errors: [{ field: "spend", count: 2, samples: [{ line: 41, reason: 'not a number: "n/a"' }] }],
+    date_range: { from: "2026-11-01", to: "2026-12-07" },
+    currencies: ["EUR"],
+    totals: [{ currency: "EUR", spend: 12_840.75 }],
+    blocking: false,
+    error: null,
+  },
+  "ad_spend.query": {
+    rows: Array.from({ length: 6 }, (_, i) => ({
+      date: `2026-12-0${i + 1}`,
+      platform: i % 2 ? "meta_ads" : "google_ads",
+      spend: 1200 + i * 87.5,
+      clicks: 3400 + i * 120,
+      impressions: 182_000 + i * 4100,
+      platform_conversions: 96 + i,
+    })),
+  },
 };
+
+const insights = "/acme/app/production/insights/new?kind=ad_spend";
 
 export const AD_SPEND_SHOTS: Shot[] = [
   { name: "sources", area: "ad-spend", route: ROUTE, ops },
@@ -97,4 +139,18 @@ export const AD_SPEND_SHOTS: Shot[] = [
       await page.getByRole("group").getByText("TikTok Ads", { exact: true }).click();
     },
   },
+  {
+    name: "sheet-source",
+    area: "ad-spend",
+    route: ROUTE,
+    ops,
+    play: async (page) => {
+      await page.getByRole("button", { name: "Add source" }).first().click();
+      await page.getByRole("menuitem", { name: "Sheet URL" }).click();
+      await page.getByLabel("Name").fill("linkedin-export");
+      await page.getByLabel("Sheet URL").fill("https://docs.example.com/spend/linkedin.csv");
+      await page.getByRole("button", { name: "Create source", disabled: false }).waitFor();
+    },
+  },
+  { name: "insight", area: "ad-spend", route: insights, ops, waitFor: "google_ads" },
 ];

@@ -1,5 +1,6 @@
 // Messaging preferences (08 `/messaging/preferences`, 05 §11.2): the project's subscription topics (what the
-// preference center lists), the env's frequency caps, quiet hours, consent default and the postal address footer.
+// preference center lists), the env's frequency caps, quiet hours, consent default, the postal address footer and
+// the hosted preference pages' branding (#216).
 import { createFileRoute } from "@tanstack/react-router";
 import { BellDot, Plus, X } from "lucide-react";
 import { useState } from "react";
@@ -317,6 +318,37 @@ function EnvSettings() {
                 : {}),
             });
           }}
+        />
+      </Section>
+      <Section title={t("mk.preference_center")} wide>
+        <SettingsForm
+          key={JSON.stringify(s.preference_center)}
+          disabled={!admin}
+          pending={save.isPending}
+          fields={[
+            {
+              name: "logo_url",
+              label: t("mk.brand_logo"),
+              kind: "text",
+              wide: true,
+              nullable: true,
+              placeholder: "https://",
+              help: t("mk.brand_logo_help"),
+            },
+            {
+              name: "accent_color",
+              label: t("mk.brand_accent"),
+              kind: "text",
+              short: true,
+              nullable: true,
+              placeholder: "#4f46e5",
+            },
+          ]}
+          value={{
+            logo_url: s.preference_center?.logo_url ?? null,
+            accent_color: s.preference_center?.accent_color ?? null,
+          }}
+          onSave={(c) => save.mutate({ env_id: env.id, preference_center: c })}
         />
       </Section>
     </>
