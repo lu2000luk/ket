@@ -8796,6 +8796,7 @@
       "ops_allowed": {
         "sync": [
           "ai.complete",
+          "ai.inference",
           "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
@@ -8921,6 +8922,7 @@
       "ops_allowed": {
         "sync": [
           "ai.complete",
+          "ai.inference",
           "ai.prompts.get",
           "ai.smart_decide",
           "appdb.query",
