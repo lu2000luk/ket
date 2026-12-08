@@ -970,6 +970,29 @@
         "x-struct": "Elixir.Ket.Ops.AuditSinks.Sink",
         "x-validate": null
       },
+      "AudienceListsListOutput": {
+        "properties": {
+          "audience_lists": {
+            "items": {
+              "$ref": "#/components/schemas/AudienceList"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AudienceListsListOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Messaging.AudienceListsList.Output",
+        "x-validate": null
+      },
       "IntegrationsListOutput": {
         "properties": {
           "integrations": {
@@ -4755,6 +4778,14 @@
             "x-struct": null,
             "x-validate": null
           },
+          "audience": {
+            "additionalProperties": true,
+            "description": "the broadcast block's audience (include, match, exclude, where, limit, sample_seed)",
+            "nullable": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
           "cohort": {
             "description": "the audience: coh_ id or key",
             "nullable": true,
@@ -4883,6 +4914,13 @@
                 "x-struct": null,
                 "x-validate": null
               },
+              "run_id": {
+                "description": "`bcr_` id of a send_broadcast run (broadcasts.runs)",
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
               "started_at": {
                 "format": "date-time",
                 "type": "string",
@@ -4890,11 +4928,19 @@
                 "x-validate": null
               },
               "state": {
+                "description": "a send_broadcast run (run_id set) has the run's status",
                 "enum": [
                   "planning",
                   "planned",
                   "empty",
-                  "cancelled"
+                  "cancelled",
+                  "scheduled",
+                  "sending",
+                  "deciding",
+                  "waiting_for_winner",
+                  "paused",
+                  "completed",
+                  "failed"
                 ],
                 "type": "string",
                 "x-struct": null,
@@ -4904,6 +4950,13 @@
                 "description": "the published version it sends",
                 "nullable": true,
                 "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "winner": {
+                "description": "the run's A/B winner",
+                "nullable": true,
+                "type": "string",
                 "x-struct": null,
                 "x-validate": null
               }
@@ -16495,6 +16548,29 @@
         "x-struct": "Elixir.Ket.Ops.Projects.Output",
         "x-validate": null
       },
+      "BroadcastsRunsOutput": {
+        "properties": {
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "runs": {
+            "items": {
+              "$ref": "#/components/schemas/BroadcastRun"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "BroadcastsRunsOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Messaging.BroadcastsRuns.Output",
+        "x-validate": null
+      },
       "InsightsWebLiveOutput": {
         "properties": {
           "countries": {
@@ -19587,6 +19663,76 @@
         "x-struct": "Elixir.Ket.Ops.Dashboards.Dashboard",
         "x-validate": null
       },
+      "AudienceListsPreviewOutput": {
+        "properties": {
+          "columns": {
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "delimiter": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "encoding": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "format": {
+            "enum": [
+              "csv",
+              "xlsx"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "header": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "rows": {
+            "items": {
+              "items": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "type": "array",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "suggested_id_column": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "suggested_id_kind": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AudienceListsPreviewOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Messaging.AudienceListsPreview.Output",
+        "x-validate": null
+      },
       "AiRateLimit": {
         "description": "an AI rate limit (04 §10.3)",
         "properties": {
@@ -21613,6 +21759,176 @@
         "title": "ScriptTestCasesGroup",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Scripts.TestCases.Group",
+        "x-validate": null
+      },
+      "BroadcastsEstimateOutput": {
+        "properties": {
+          "audience": {
+            "description": "exact audience size",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "channels": {
+            "items": {
+              "properties": {
+                "channel": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "connection": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "interval": {
+                  "description": "95 % interval",
+                  "items": {
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "type": "array",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "rate": {
+                  "type": "number",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "reachable": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "suppressed": {
+                  "description": "top 5 reasons",
+                  "items": {
+                    "properties": {
+                      "rate": {
+                        "type": "number",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "reason": {
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "recipients": {
+                        "type": "integer",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "type": "array",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "delivery": {
+            "enum": [
+              "first_reachable",
+              "all"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "eta_seconds": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "first_reachable": {
+            "description": "where recipients land with delivery first_reachable (none: no channel)",
+            "items": {
+              "properties": {
+                "channel": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "rate": {
+                  "type": "number",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "recipients": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "nullable": true,
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "parts": {
+            "description": "users each include/exclude part matches on its own",
+            "properties": {
+              "exclude": {
+                "items": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "type": "array",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "include": {
+                "items": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "type": "array",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "sample": {
+            "description": "members sampled for reachability",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "split": {
+            "additionalProperties": true,
+            "description": "mode, holdout, test, remainder, variants",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "BroadcastsEstimateOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Messaging.BroadcastsEstimate.Output",
         "x-validate": null
       },
       "AiRequest": {
@@ -29562,6 +29878,43 @@
         "x-struct": "Elixir.Ket.Ops.Scripts.Deployment",
         "x-validate": null
       },
+      "AudienceListsUploadOutput": {
+        "properties": {
+          "audience_list": {
+            "$ref": "#/components/schemas/AudienceList"
+          },
+          "upload": {
+            "description": "set when no content was given: the import starts once the file is there",
+            "nullable": true,
+            "properties": {
+              "expires_at": {
+                "format": "date-time",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "max_bytes": {
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "url": {
+                "description": "PUT the file's bytes here",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AudienceListsUploadOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Messaging.AudienceListsUpload.Output",
+        "x-validate": null
+      },
       "UsersUnmergeResult": {
         "properties": {
           "events_restored": {
@@ -31249,6 +31602,157 @@
         "title": "IntegrationsHealthOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Integrations.Health.Output",
+        "x-validate": null
+      },
+      "BroadcastRun": {
+        "properties": {
+          "at": {
+            "description": "when the run sends",
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "cancelled_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "completed_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "counts": {
+            "additionalProperties": true,
+            "description": "planned recipients, per phase (holdout, test, remainder, all) and per variant",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "decide_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "decision": {
+            "additionalProperties": true,
+            "description": "metric, per-variant rates and probability to be best, guardrail exclusions, reason",
+            "nullable": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "error": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "description": "`bcr_` id",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "mode": {
+            "enum": [
+              "off",
+              "split",
+              "test_then_winner"
+            ],
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "paused_from": {
+            "description": "the status a paused run resumes",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "phase": {
+            "description": "the phase being sent",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "planned_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "run": {
+            "description": "1 for the first run",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "status": {
+            "enum": [
+              "planning",
+              "scheduled",
+              "sending",
+              "deciding",
+              "waiting_for_winner",
+              "paused",
+              "completed",
+              "cancelled",
+              "failed",
+              "empty"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "test_sent_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "version": {
+            "description": "the published version it sends",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "winner": {
+            "description": "the A/B winner's variant key",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "winner_reason": {
+            "description": "auto, fallback, manual or reused (a recurring run sending the last winner)",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "BroadcastRun",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Messaging.BroadcastRunView",
         "x-validate": null
       },
       "UiVendorPackage": {
@@ -33536,6 +34040,95 @@
         "title": "ExportDestinationsListOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.ExportDestinations.List.Output",
+        "x-validate": null
+      },
+      "BroadcastsRecipientsOutput": {
+        "properties": {
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "recipients": {
+            "items": {
+              "properties": {
+                "deliveries": {
+                  "items": {
+                    "properties": {
+                      "channel": {
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "delivery_id": {
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "reason": {
+                        "nullable": true,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "status": {
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "type": "array",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "phase": {
+                  "enum": [
+                    "holdout",
+                    "test",
+                    "remainder",
+                    "all"
+                  ],
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "slot_at": {
+                  "format": "date-time",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "user_id": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "variant": {
+                  "description": "the remainder's is the winner",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "BroadcastsRecipientsOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Messaging.BroadcastsRecipients.Output",
         "x-validate": null
       },
       "CohortsMembersOutput": {
@@ -36945,6 +37538,32 @@
         "x-struct": "Elixir.Ket.Ops.Flags.UploadCodeRefs.Output",
         "x-validate": null
       },
+      "AudienceListsUnmatchedOutput": {
+        "properties": {
+          "expires_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "rows": {
+            "description": "unmatched and invalid rows in the file",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "url": {
+            "description": "download link (1 h): CSV line,identifier,reason",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AudienceListsUnmatchedOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Messaging.AudienceListsUnmatched.Output",
+        "x-validate": null
+      },
       "Secret": {
         "description": "a project secret's metadata; the value is never part of it",
         "properties": {
@@ -37970,6 +38589,83 @@
         "title": "RevenueSourcesListOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Revenue.SourcesList.Output",
+        "x-validate": null
+      },
+      "BroadcastsPreviewOutput": {
+        "properties": {
+          "channel": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "data": {
+            "description": "json bodies (webhook): the rendered value",
+            "nullable": true,
+            "x-struct": null,
+            "x-validate": null
+          },
+          "errors": {
+            "description": "unknown variables and render errors",
+            "items": {
+              "additionalProperties": true,
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "html": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "locale": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "preheader": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "subject": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "template": {
+            "description": "the template key",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "text": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "variant": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "version": {
+            "description": "the template version sent",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "BroadcastsPreviewOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Messaging.BroadcastsPreview.Output",
         "x-validate": null
       },
       "InsightsExportOutput": {
@@ -39323,6 +40019,162 @@
         "x-struct": "Elixir.Ket.Ops.Surveys.Item",
         "x-validate": null
       },
+      "AudienceList": {
+        "properties": {
+          "columns": {
+            "description": "extra columns kept as list.<column> template variables",
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "consent_basis": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "default_region": {
+            "description": "phone region (ISO alpha-2)",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "description": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "env_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "description": "`aul_` id",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id_column": {
+            "description": "column holding the identifier",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id_kind": {
+            "enum": [
+              "app_user_id",
+              "email",
+              "anonymous_id",
+              "phone",
+              "user_id"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "import": {
+            "additionalProperties": true,
+            "description": "latest import: id, status (awaiting_upload queued running done failed), source, rows, matched, unmatched, invalid, duplicates, created, members, error, invalid_rows, queued_at, finished_at",
+            "nullable": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "name": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "next_refresh_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "parse": {
+            "additionalProperties": true,
+            "description": "delimiter, encoding, sheet, header",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "refresh_s": {
+            "description": "URL refresh interval (≥ 3600)",
+            "nullable": true,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "size": {
+            "description": "members of the current import",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "source": {
+            "enum": [
+              "upload",
+              "url"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "status": {
+            "enum": [
+              "empty",
+              "importing",
+              "ready",
+              "failed"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "unmatched_policy": {
+            "enum": [
+              "skip",
+              "create_profiles"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "url": {
+            "description": "https CSV or Google Sheets publish-to-web link",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AudienceList",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Messaging.AudienceListView",
+        "x-validate": null
+      },
       "FlagDefinition": {
         "properties": {
           "archived_at": {
@@ -39785,6 +40637,55 @@
         "title": "AiCatalogModel",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.AI.CatalogModel",
+        "x-validate": null
+      },
+      "AudienceListsMembersOutput": {
+        "properties": {
+          "members": {
+            "items": {
+              "properties": {
+                "attrs": {
+                  "additionalProperties": {
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "description": "the list.<column> values (masked without pii:read)",
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "id_hash": {
+                  "description": "SHA-256 hex of the normalized identifier",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "user_id": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AudienceListsMembersOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Messaging.AudienceListsMembers.Output",
         "x-validate": null
       },
       "Finding": {
@@ -42069,6 +42970,48 @@
         "title": "InsightDateRange",
         "type": "object",
         "x-struct": "Elixir.Ket.Query.Ast.DateRange",
+        "x-validate": null
+      },
+      "BroadcastsSendTestOutput": {
+        "properties": {
+          "channel": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "error": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "ok": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "provider_message_id": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "to": {
+            "description": "email: the member's own address",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "variant": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "BroadcastsSendTestOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Messaging.BroadcastsSendTest.Output",
         "x-validate": null
       },
       "OtelTracesGetOutput": {
@@ -44737,6 +45680,173 @@
         "x-ket-permission": "alerts:read",
         "x-ket-risk": "read",
         "x-ket-scope": "org"
+      }
+    },
+    "/api/v1/environments/{env_id}/broadcasts/estimate": {
+      "post": {
+        "callbacks": {},
+        "description": "Estimates a broadcast block (a broadcast's draft by id, or a block given as broadcast): the exact audience\n(include parts by match any/all, minus exclude parts, limit sampling) with each part's own count; per channel\nthe reachable recipients from a sample (address, consent, topic, unsubscribes, suppressions and the audience\nwhere), with a 95 % interval and the top suppression reasons; the holdout/test/variant split and an ETA.\nCounts only; nothing is sent.\n",
+        "operationId": "broadcasts.estimate",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "broadcast": {
+                    "additionalProperties": true,
+                    "description": "a broadcast block to estimate instead of id: audience, channels, delivery, variants, ab, holdout, schedule",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "id": {
+                    "description": "broadcast id or key (its draft's broadcast block)",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "sample": {
+                    "description": "reachability sample (default 1000)",
+                    "maximum": 10000,
+                    "minimum": 1,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Messaging.BroadcastsEstimate.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "a newsletter's reach",
+                    "value": {
+                      "audience": 12000,
+                      "channels": [
+                        {
+                          "channel": "email",
+                          "connection": null,
+                          "interval": [
+                            10570,
+                            11010
+                          ],
+                          "rate": 0.9,
+                          "reachable": 10800,
+                          "suppressed": [
+                            {
+                              "rate": 0.08,
+                              "reason": "no_address",
+                              "recipients": 960
+                            }
+                          ]
+                        }
+                      ],
+                      "delivery": "first_reachable",
+                      "eta_seconds": 26,
+                      "first_reachable": [
+                        {
+                          "channel": "email",
+                          "rate": 0.9,
+                          "recipients": 10800
+                        },
+                        {
+                          "channel": "none",
+                          "rate": 0.1,
+                          "recipients": 1200
+                        }
+                      ],
+                      "parts": {
+                        "exclude": [
+                          400
+                        ],
+                        "include": [
+                          12400
+                        ]
+                      },
+                      "sample": 1000,
+                      "split": {
+                        "holdout": 0,
+                        "mode": "off",
+                        "remainder": 0,
+                        "test": 0,
+                        "variants": [
+                          {
+                            "key": "a",
+                            "recipients": 12000
+                          }
+                        ]
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/BroadcastsEstimateOutput"
+                }
+              }
+            },
+            "description": "Estimate a broadcast"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Estimate a broadcast",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "december-newsletter"
+            },
+            "note": "a newsletter's reach"
+          }
+        ],
+        "x-ket-permission": "messaging:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
       }
     },
     "/api/v1/environments/{env_id}/scripts/breakers": {
@@ -65827,6 +66937,146 @@
         "x-ket-scope": "project"
       }
     },
+    "/api/v1/environments/{env_id}/broadcasts/{id}/pause": {
+      "post": {
+        "callbacks": {},
+        "description": "Pauses a broadcast run (default the latest): no new pages of recipients are sent and queued chunks wait; a\npending A/B decision waits too. Messages already handed to the send pipeline still go out. broadcasts.resume\ncontinues where it stopped. Pausing the broadcast's future runs is broadcasts.cancel.\n",
+        "operationId": "broadcasts.pause",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`jrn_` id or the journey key",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`jrn_` id or the journey key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "run": {
+                    "description": "`bcr_` id (default: the latest run)",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Messaging.BroadcastRunRef",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "hold a run mid-send",
+                    "value": {
+                      "at": "2026-12-10T09:00:00.000000Z",
+                      "cancelled_at": null,
+                      "completed_at": null,
+                      "counts": {
+                        "phases": {
+                          "remainder": 9600,
+                          "test": 2400
+                        },
+                        "recipients": 12000,
+                        "variants": {
+                          "a": 1200,
+                          "b": 1200
+                        }
+                      },
+                      "created_at": "2026-12-10T08:55:00.000000Z",
+                      "decide_at": "2026-12-10T13:04:00.000000Z",
+                      "decision": null,
+                      "error": null,
+                      "id": "bcr_01h455vb4pex5vsknk084sn02q",
+                      "mode": "test_then_winner",
+                      "paused_from": "sending",
+                      "phase": "test",
+                      "planned_at": "2026-12-10T09:00:00.000000Z",
+                      "run": 1,
+                      "status": "paused",
+                      "test_sent_at": "2026-12-10T09:04:00.000000Z",
+                      "version": 1,
+                      "winner": null,
+                      "winner_reason": null
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/BroadcastRun"
+                }
+              }
+            },
+            "description": "Pause a broadcast run"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Pause a broadcast run",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "december-newsletter"
+            },
+            "note": "hold a run mid-send"
+          }
+        ],
+        "x-ket-permission": "messaging:send",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/environments/{env_id}/ai/catalog": {
       "get": {
         "callbacks": {},
@@ -80982,6 +82232,226 @@
         "x-ket-scope": "org"
       }
     },
+    "/api/v1/environments/{env_id}/audience-lists/{id}/upload": {
+      "post": {
+        "callbacks": {},
+        "description": "Starts an import of a CSV (UTF-8, UTF-16 or Latin-1; delimiter sniffed) or XLSX file into an upload list:\ncontent inline (text, or base64 with encoding base64), or without content an upload link to PUT up to 200 MiB\nto. Mapping fields given here update the list first. The import runs in the background (audience_lists.get\nshows its counts): rows are normalized, de-duplicated and matched to users; the new snapshot replaces the old\none when it finishes. Unmatched and invalid rows go to the unmatched file (audience_lists.unmatched).\n",
+        "operationId": "audience_lists.upload",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`aul_` id of an upload list",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`aul_` id of an upload list",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "columns": {
+                    "items": {
+                      "maxLength": 200,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 50,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "consent_basis": {
+                    "description": "create_profiles: you attest the members gave marketing consent",
+                    "enum": [
+                      "attested"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "content": {
+                    "description": "the file: CSV text, or base64 (CSV or XLSX) with encoding base64; omit for an upload link",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "default_region": {
+                    "description": "phone region",
+                    "pattern": "^[A-Z]{2}$",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "encoding": {
+                    "description": "default utf8",
+                    "enum": [
+                      "utf8",
+                      "base64"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "filename": {
+                    "maxLength": 255,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "id_column": {
+                    "description": "header name (or 1-based column number)",
+                    "maxLength": 200,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "id_kind": {
+                    "enum": [
+                      "app_user_id",
+                      "email",
+                      "anonymous_id",
+                      "phone",
+                      "user_id"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "parse": {
+                    "additionalProperties": true,
+                    "description": "delimiter (, ; tab |), encoding (utf-8 utf-16le utf-16be latin-1), sheet (1-based), header (bool)",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "unmatched_policy": {
+                    "enum": [
+                      "skip",
+                      "create_profiles"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Messaging.AudienceListsUpload.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "a small CSV inline",
+                    "value": {
+                      "audience_list": {
+                        "columns": [
+                          "First name"
+                        ],
+                        "consent_basis": null,
+                        "created_at": "2026-03-01T10:00:00.000Z",
+                        "default_region": null,
+                        "description": null,
+                        "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                        "id": "aul_01h455vb4pex5vsknk084sn02q",
+                        "id_column": "Email",
+                        "id_kind": "email",
+                        "import": {
+                          "id": "6f1c2b8e-3f43-4e57-9f0a-1d2c3b4a5e6f",
+                          "source": "upload",
+                          "status": "queued"
+                        },
+                        "name": "Webinar attendees",
+                        "next_refresh_at": null,
+                        "parse": {},
+                        "refresh_s": null,
+                        "size": 1840,
+                        "source": "upload",
+                        "status": "importing",
+                        "unmatched_policy": "skip",
+                        "updated_at": "2026-03-01T10:00:00.000Z",
+                        "url": null
+                      },
+                      "upload": null
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AudienceListsUploadOutput"
+                }
+              }
+            },
+            "description": "Import a file into an audience list"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Import a file into an audience list",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "always",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "content": "Email,First name\nada@example.com,Ada\n",
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "aul_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "a small CSV inline"
+          }
+        ],
+        "x-ket-permission": "messaging:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/orgs/{org_id}/admin/request-traces/{id}": {
       "get": {
         "callbacks": {},
@@ -87390,6 +88860,393 @@
         ]
       }
     },
+    "/api/v1/environments/{env_id}/audience-lists": {
+      "get": {
+        "callbacks": {},
+        "description": "Lists the environment's audience lists (uploaded CSV/XLSX or refreshed URL lists used as broadcast audience parts {list: aul_}) by name, with size, status and the latest import's counts; filter source, search q; limit per page (default 50; pass next as after).",
+        "operationId": "audience_lists.list",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "search: case-insensitive substring of the name",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "description": "search: case-insensitive substring of the name",
+              "maxLength": 200,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "source",
+            "required": false,
+            "schema": {
+              "enum": [
+                "upload",
+                "url"
+              ],
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "every list",
+                    "value": {
+                      "audience_lists": [
+                        {
+                          "columns": [
+                            "First name"
+                          ],
+                          "consent_basis": null,
+                          "created_at": "2026-03-01T10:00:00.000Z",
+                          "default_region": null,
+                          "description": null,
+                          "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                          "id": "aul_01h455vb4pex5vsknk084sn02q",
+                          "id_column": "Email",
+                          "id_kind": "email",
+                          "import": {
+                            "id": "6f1c2b8e-3f43-4e57-9f0a-1d2c3b4a5e6f",
+                            "invalid": 10,
+                            "matched": 1840,
+                            "rows": 2000,
+                            "source": "upload",
+                            "status": "done",
+                            "unmatched": 150
+                          },
+                          "name": "Webinar attendees",
+                          "next_refresh_at": null,
+                          "parse": {},
+                          "refresh_s": null,
+                          "size": 1840,
+                          "source": "upload",
+                          "status": "ready",
+                          "unmatched_policy": "skip",
+                          "updated_at": "2026-03-01T10:00:00.000Z",
+                          "url": null
+                        }
+                      ],
+                      "next": null
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AudienceListsListOutput"
+                }
+              }
+            },
+            "description": "List audience lists"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List audience lists",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "every list"
+          }
+        ],
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "audience_lists"
+        },
+        "x-ket-permission": "messaging:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      },
+      "post": {
+        "callbacks": {},
+        "description": "Creates an audience list for broadcast audiences ({list: aul_} parts). source upload (default) takes files\nthrough audience_lists.upload; source url fetches url (https CSV, or a Google Sheets File > Share > Publish to\nweb CSV link) now and every refresh_s (≥ 3600). id_column and id_kind (email default, phone, app_user_id,\nanonymous_id, user_id) say how a row names a person; columns are kept as list.<column> template variables.\nunmatched_policy create_profiles (email/phone lists) creates a profile per unmatched row and needs\nconsent_basis attested: you attest the people consented to marketing, recorded on each profile.\n",
+        "operationId": "audience_lists.create",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "columns": {
+                    "items": {
+                      "maxLength": 200,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 50,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "consent_basis": {
+                    "description": "create_profiles: you attest the members gave marketing consent",
+                    "enum": [
+                      "attested"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "default_region": {
+                    "description": "phone region",
+                    "pattern": "^[A-Z]{2}$",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "description": {
+                    "maxLength": 2000,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "id_column": {
+                    "description": "header name (or 1-based column number)",
+                    "maxLength": 200,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "id_kind": {
+                    "enum": [
+                      "app_user_id",
+                      "email",
+                      "anonymous_id",
+                      "phone",
+                      "user_id"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "name": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "parse": {
+                    "additionalProperties": true,
+                    "description": "delimiter (, ; tab |), encoding (utf-8 utf-16le utf-16be latin-1), sheet (1-based), header (bool)",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "refresh_s": {
+                    "description": "URL lists: refresh every n seconds",
+                    "minimum": 3600,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "source": {
+                    "description": "default upload",
+                    "enum": [
+                      "upload",
+                      "url"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "unmatched_policy": {
+                    "enum": [
+                      "skip",
+                      "create_profiles"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "url": {
+                    "description": "https:// CSV or Google Sheets publish-to-web link",
+                    "maxLength": 2048,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "name"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Messaging.AudienceListsCreate.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "an upload list",
+                    "value": {
+                      "columns": [
+                        "First name"
+                      ],
+                      "consent_basis": null,
+                      "created_at": "2026-03-01T10:00:00.000Z",
+                      "default_region": null,
+                      "description": null,
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "id": "aul_01h455vb4pex5vsknk084sn02q",
+                      "id_column": "Email",
+                      "id_kind": "email",
+                      "import": null,
+                      "name": "Webinar attendees",
+                      "next_refresh_at": null,
+                      "parse": {},
+                      "refresh_s": null,
+                      "size": 0,
+                      "source": "upload",
+                      "status": "empty",
+                      "unmatched_policy": "skip",
+                      "updated_at": "2026-03-01T10:00:00.000Z",
+                      "url": null
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AudienceList"
+                }
+              }
+            },
+            "description": "Create an audience list"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Create an audience list",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "columns": [
+                "First name"
+              ],
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id_column": "Email",
+              "id_kind": "email",
+              "name": "Webinar attendees"
+            },
+            "note": "an upload list"
+          }
+        ],
+        "x-ket-permission": "messaging:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/environments/{env_id}/reports/{id}": {
       "delete": {
         "callbacks": {},
@@ -88929,6 +90786,7 @@
                     "value": {
                       "broadcast": {
                         "at": "2026-12-10T09:00:00Z",
+                        "audience": null,
                         "cohort": "coh_01h455vb4pex5vsknk084sn02q",
                         "created_at": "2026-03-01T10:00:00.000Z",
                         "description": null,
@@ -90230,6 +92088,166 @@
         "x-ket-permission": "scripts:admin",
         "x-ket-risk": "write",
         "x-ket-scope": "project"
+      }
+    },
+    "/api/v1/environments/{env_id}/broadcasts/{id}/preview": {
+      "post": {
+        "callbacks": {},
+        "description": "Renders one variant (default the first) of a broadcast's draft on one channel (default the first) as a user of\nthe environment would get it (user_id or app_id; else a sample user), with the variant's vars plus sample vars,\nin a locale. Stored templates render the version the draft pins, repo templates the env's deploy. Unknown\nvariables are errors here. Nothing is sent or recorded.\n",
+        "operationId": "broadcasts.preview",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`jrn_` id or the journey key",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`jrn_` id or the journey key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "app_id": {
+                    "description": "or the user's app id",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "channel": {
+                    "description": "message channel",
+                    "enum": [
+                      "email",
+                      "webhook",
+                      "slack",
+                      "discord",
+                      "in_app"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "locale": {
+                    "maxLength": 35,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "user_id": {
+                    "description": "`usr_` id to render for (default: a sample user)",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "variant": {
+                    "description": "variant key (default: the first)",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "vars": {
+                    "additionalProperties": true,
+                    "description": "extra sample vars",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Messaging.BroadcastsPreview.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "variant b for one user",
+                    "value": {
+                      "channel": "email",
+                      "data": null,
+                      "errors": [],
+                      "html": "<p>Hi Ada</p>",
+                      "locale": "en",
+                      "preheader": null,
+                      "subject": "Ada, your December picks",
+                      "template": "news-b",
+                      "text": "Hi Ada",
+                      "variant": "b",
+                      "version": 2
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/BroadcastsPreviewOutput"
+                }
+              }
+            },
+            "description": "Preview a broadcast variant"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Preview a broadcast variant",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "app_id": "user-42",
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "december-newsletter",
+              "variant": "b"
+            },
+            "note": "variant b for one user"
+          }
+        ],
+        "x-ket-permission": "messaging:write",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
       }
     },
     "/api/v1/environments/{env_id}/audience_syncs/{id}/run": {
@@ -94705,6 +96723,159 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/environments/{env_id}/broadcasts/{id}/winner": {
+      "post": {
+        "callbacks": {},
+        "description": "Picks the winner of a test_then_winner broadcast run (default the latest) by hand while it is deciding or\nwaiting for a manual pick (fallback manual): the winner is recorded (winner_reason manual) and the remainder\nof the audience is sent the winner's content at once. Fails once a winner is chosen. Always asks for\nconfirmation from agents and MCP clients.\n",
+        "operationId": "broadcasts.select_winner",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`jrn_` id or the journey key",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`jrn_` id or the journey key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "run": {
+                    "description": "`bcr_` id (default: the latest run)",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "variant": {
+                    "description": "the winning variant's key",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "variant"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Messaging.BroadcastsSelectWinner.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "send variant b to the rest",
+                    "value": {
+                      "at": "2026-12-10T09:00:00.000000Z",
+                      "cancelled_at": null,
+                      "completed_at": null,
+                      "counts": {
+                        "phases": {
+                          "remainder": 9600,
+                          "test": 2400
+                        },
+                        "recipients": 12000,
+                        "variants": {
+                          "a": 1200,
+                          "b": 1200
+                        }
+                      },
+                      "created_at": "2026-12-10T08:55:00.000000Z",
+                      "decide_at": "2026-12-10T13:04:00.000000Z",
+                      "decision": {
+                        "metric": "click_rate",
+                        "reason": "picked by hand"
+                      },
+                      "error": null,
+                      "id": "bcr_01h455vb4pex5vsknk084sn02q",
+                      "mode": "test_then_winner",
+                      "paused_from": null,
+                      "phase": "remainder",
+                      "planned_at": "2026-12-10T09:00:00.000000Z",
+                      "run": 1,
+                      "status": "sending",
+                      "test_sent_at": "2026-12-10T09:04:00.000000Z",
+                      "version": 1,
+                      "winner": "b",
+                      "winner_reason": "manual"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/BroadcastRun"
+                }
+              }
+            },
+            "description": "Pick a broadcast A/B winner"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Pick a broadcast A/B winner",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "always",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "december-newsletter",
+              "variant": "b"
+            },
+            "note": "send variant b to the rest"
+          }
+        ],
+        "x-ket-permission": "messaging:send",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/orgs/{org_id}/proposals/{id}": {
       "get": {
         "callbacks": {},
@@ -94955,6 +97126,162 @@
         "x-ket-risk": "write",
         "x-ket-scope": "org",
         "x-ket-sensitive": true
+      }
+    },
+    "/api/v1/environments/{env_id}/broadcasts/{id}/test": {
+      "post": {
+        "callbacks": {},
+        "description": "Renders one variant of a broadcast's draft like broadcasts.preview (unknown variables refuse the send) and sends\nit once, subject prefixed [Test]: email only to the calling member's own address, webhook/Slack/Discord to the\nchannel's connection. Outside the send pipeline, the run and the delivery log. Needs a member (or an agent\nacting for one).\n",
+        "operationId": "broadcasts.send_test",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`jrn_` id or the journey key",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`jrn_` id or the journey key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "app_id": {
+                    "description": "or the user's app id",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "channel": {
+                    "description": "message channel",
+                    "enum": [
+                      "email",
+                      "webhook",
+                      "slack",
+                      "discord",
+                      "in_app"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "locale": {
+                    "maxLength": 35,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "user_id": {
+                    "description": "`usr_` id to render for (default: a sample user)",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "variant": {
+                    "description": "variant key (default: the first)",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "vars": {
+                    "additionalProperties": true,
+                    "description": "extra sample vars",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Messaging.BroadcastsSendTest.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "variant a to my inbox",
+                    "value": {
+                      "channel": "email",
+                      "error": null,
+                      "ok": true,
+                      "provider_message_id": "b7bc2f4a-e38e-4336-af7d-e6c392c2f817",
+                      "to": "me@example.com",
+                      "variant": "a"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/BroadcastsSendTestOutput"
+                }
+              }
+            },
+            "description": "Send a broadcast variant test to yourself"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Send a broadcast variant test to yourself",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "december-newsletter",
+              "variant": "a"
+            },
+            "note": "variant a to my inbox"
+          }
+        ],
+        "x-ket-permission": "messaging:write",
+        "x-ket-risk": "egress",
+        "x-ket-scope": "environment"
       }
     },
     "/api/v1/environments/{env_id}/agent/runs/{run_id}/events": {
@@ -95365,6 +97692,184 @@
         "x-ket-permission": "ai:write",
         "x-ket-risk": "write",
         "x-ket-scope": "project"
+      }
+    },
+    "/api/v1/environments/{env_id}/audience-lists/preview": {
+      "post": {
+        "callbacks": {},
+        "description": "Parses the first 20 rows of a file (content) or of a URL list's URL (id) and returns the detected format, encoding, delimiter, header and columns with a suggested identifier column and kind, for the mapping step. Nothing is stored. The rows of a URL list (id) are masked without pii:read.",
+        "operationId": "audience_lists.preview",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "content": {
+                    "description": "the file: CSV text, or base64 with encoding base64",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "delimiter": {
+                    "maxLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "encoding": {
+                    "description": "default utf8",
+                    "enum": [
+                      "utf8",
+                      "base64"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "file_encoding": {
+                    "description": "default detected (BOM, valid UTF-8, else Latin-1)",
+                    "enum": [
+                      "utf-8",
+                      "utf-16le",
+                      "utf-16be",
+                      "latin-1"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "header": {
+                    "description": "default detected",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "id": {
+                    "description": "`aul_` id of a URL list (fetches its URL) instead of content",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "id_column": {
+                    "maxLength": 200,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "id_kind": {
+                    "enum": [
+                      "app_user_id",
+                      "email",
+                      "anonymous_id",
+                      "phone",
+                      "user_id"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "sheet": {
+                    "description": "XLSX sheet, 1-based",
+                    "minimum": 1,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Messaging.AudienceListsPreview.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "detect the mapping",
+                    "value": {
+                      "columns": [
+                        "Email",
+                        "Name"
+                      ],
+                      "delimiter": ";",
+                      "encoding": "utf8",
+                      "format": "csv",
+                      "header": true,
+                      "rows": [
+                        [
+                          "ada@example.com",
+                          "Ada"
+                        ]
+                      ],
+                      "suggested_id_column": "Email",
+                      "suggested_id_kind": "email"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AudienceListsPreviewOutput"
+                }
+              }
+            },
+            "description": "Preview an audience list file"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Preview an audience list file",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "content": "Email;Name\nada@example.com;Ada\n",
+              "env_id": "env_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "detect the mapping"
+          }
+        ],
+        "x-ket-permission": "messaging:write",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
       }
     },
     "/api/v1/environments/{env_id}/exports/{id}/cancel": {
@@ -98200,6 +100705,126 @@
         "x-ket-permission": "instance:admin",
         "x-ket-risk": "read",
         "x-ket-scope": "org"
+      }
+    },
+    "/api/v1/environments/{env_id}/audience-lists/{id}/refresh": {
+      "post": {
+        "callbacks": {},
+        "description": "Fetches a URL list's URL now (whatever its refresh_s) and imports it like an upload; audience_lists.get shows the import's progress. Fails while an import of the list is running.",
+        "operationId": "audience_lists.refresh",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`aul_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`aul_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "refetch a sheet",
+                    "value": {
+                      "columns": [
+                        "First name"
+                      ],
+                      "consent_basis": null,
+                      "created_at": "2026-03-01T10:00:00.000Z",
+                      "default_region": null,
+                      "description": null,
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "id": "aul_01h455vb4pex5vsknk084sn02q",
+                      "id_column": "Email",
+                      "id_kind": "email",
+                      "import": {
+                        "id": "6f1c2b8e-3f43-4e57-9f0a-1d2c3b4a5e6f",
+                        "invalid": 10,
+                        "matched": 1840,
+                        "rows": 2000,
+                        "source": "upload",
+                        "status": "done",
+                        "unmatched": 150
+                      },
+                      "name": "Webinar attendees",
+                      "next_refresh_at": null,
+                      "parse": {},
+                      "refresh_s": 86400,
+                      "size": 1840,
+                      "source": "url",
+                      "status": "importing",
+                      "unmatched_policy": "skip",
+                      "updated_at": "2026-03-01T10:00:00.000Z",
+                      "url": "https://docs.google.com/spreadsheets/d/e/2PACX-example/pub?output=csv"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AudienceList"
+                }
+              }
+            },
+            "description": "Refresh a URL audience list"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Refresh a URL audience list",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "aul_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "refetch a sheet"
+          }
+        ],
+        "x-ket-permission": "messaging:write",
+        "x-ket-risk": "egress",
+        "x-ket-scope": "environment"
       }
     },
     "/api/v1/projects/{project_id}/ai/evaluators/{evaluator}": {
@@ -106115,6 +108740,7 @@
                     "value": {
                       "broadcast": {
                         "at": "2026-12-10T09:00:00Z",
+                        "audience": null,
                         "cohort": "coh_01h455vb4pex5vsknk084sn02q",
                         "created_at": "2026-03-01T10:00:00.000Z",
                         "description": null,
@@ -108248,6 +110874,96 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/environments/{env_id}/audience-lists/{id}/unmatched": {
+      "get": {
+        "callbacks": {},
+        "description": "A download link (valid 1 h) for the latest import's unmatched and invalid rows as CSV (line, identifier, reason), kept 7 days after the import. The rows hold raw identifiers: the caller needs pii:read.",
+        "operationId": "audience_lists.unmatched",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`aul_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`aul_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "fix and re-upload the rows",
+                    "value": {
+                      "expires_at": "2026-03-01T11:00:00Z",
+                      "rows": 160,
+                      "url": "https://storage.example.com/audience-lists/unmatched.csv?sig=..."
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AudienceListsUnmatchedOutput"
+                }
+              }
+            },
+            "description": "Download an audience list's unmatched rows"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Download an audience list's unmatched rows",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "aul_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "fix and re-upload the rows"
+          }
+        ],
+        "x-ket-permission": "messaging:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/environments/{env_id}/issues": {
       "get": {
         "callbacks": {},
@@ -109531,6 +112247,176 @@
         ],
         "x-ket-permission": "keys:write",
         "x-ket-risk": "destructive",
+        "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/environments/{env_id}/broadcasts/{id}/duplicate": {
+      "post": {
+        "callbacks": {},
+        "description": "Copies a broadcast's draft (audience, channels, variants, A/B test, holdout, schedule settings, goal) into a new draft broadcast with key (and name, default the name + (copy)). The schedule time and recurrence are not copied; nothing is sent before broadcasts.schedule.",
+        "operationId": "broadcasts.duplicate",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`jrn_` id or the journey key",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`jrn_` id or the journey key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "key": {
+                    "pattern": "^[a-z0-9][a-z0-9_.-]{0,63}$",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "name": {
+                    "description": "default: the name + (copy)",
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "key"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Messaging.BroadcastsDuplicate.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "start next month's newsletter from this one",
+                    "value": {
+                      "at": null,
+                      "audience": null,
+                      "cohort": "coh_01h455vb4pex5vsknk084sn02q",
+                      "created_at": "2026-03-01T10:00:00.000Z",
+                      "description": null,
+                      "draft": {
+                        "nodes": {
+                          "exit": {
+                            "canvas": {
+                              "x": 320,
+                              "y": 0
+                            },
+                            "type": "exit"
+                          },
+                          "send": {
+                            "canvas": {
+                              "x": 0,
+                              "y": 0
+                            },
+                            "channel": "email",
+                            "next": "exit",
+                            "template": "newsletter",
+                            "topic": "product_updates",
+                            "type": "send"
+                          }
+                        },
+                        "schema": 1,
+                        "start": "send",
+                        "trigger": {
+                          "cohort": "coh_01h455vb4pex5vsknk084sn02q",
+                          "type": "broadcast"
+                        }
+                      },
+                      "draft_rev": 1,
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "eta_seconds": null,
+                      "id": "jrn_01h455vb4pex5vsknk084sn02q",
+                      "key": "january-newsletter",
+                      "kind": "broadcast",
+                      "live_version": null,
+                      "name": "December newsletter (copy)",
+                      "next_run_at": null,
+                      "recurrence": null,
+                      "run": null,
+                      "runs": 0,
+                      "status": "draft",
+                      "updated_at": "2026-03-01T10:00:00.000Z"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Broadcast"
+                }
+              }
+            },
+            "description": "Duplicate a broadcast"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Duplicate a broadcast",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "december-newsletter",
+              "key": "january-newsletter"
+            },
+            "note": "start next month's newsletter from this one"
+          }
+        ],
+        "x-ket-permission": "messaging:write",
+        "x-ket-risk": "write",
         "x-ket-scope": "environment"
       }
     },
@@ -111096,6 +113982,134 @@
           "items": "traces"
         },
         "x-ket-permission": "analytics:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/environments/{env_id}/audience-lists/{id}/members": {
+      "get": {
+        "callbacks": {},
+        "description": "A page of the list's current members (users matched by its latest finished import) by user id, with the hashed identifier and the list.<column> values (masked without pii:read). limit (default 100), after.",
+        "operationId": "audience_lists.members",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`aul_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`aul_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "default 100",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "default 100",
+              "maximum": 1000,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "the first member",
+                    "value": {
+                      "members": [
+                        {
+                          "attrs": {
+                            "First name": "Ada"
+                          },
+                          "id_hash": "abababababababababababababababababababababababababababababababab",
+                          "user_id": "usr_01h455vb4pex5vsknk084sn02q"
+                        }
+                      ],
+                      "next": "usr_01h455vb4pex5vsknk084sn02q"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AudienceListsMembersOutput"
+                }
+              }
+            },
+            "description": "List an audience list's members"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List an audience list's members",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "aul_01h455vb4pex5vsknk084sn02q",
+              "limit": 1
+            },
+            "note": "the first member"
+          }
+        ],
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "members"
+        },
+        "x-ket-permission": "messaging:read",
         "x-ket-risk": "read",
         "x-ket-scope": "environment"
       }
@@ -118850,6 +121864,7 @@
                       "broadcasts": [
                         {
                           "at": "2026-12-10T09:00:00Z",
+                          "audience": null,
                           "cohort": "coh_01h455vb4pex5vsknk084sn02q",
                           "created_at": "2026-03-01T10:00:00.000Z",
                           "description": null,
@@ -118951,7 +121966,7 @@
       },
       "post": {
         "callbacks": {},
-        "description": "Creates a broadcast (a journey of kind broadcast that sends to a cohort's members at a time, once or on a\nrecurrence) as a draft. The shortcut takes cohort and template (channel default email, optional topic,\nconnection, locale) and builds one send node; draft instead takes a full journey graph whose trigger is\n{type: broadcast, cohort} for follow-ups, waits or branches. Nothing is sent before broadcasts.schedule. Edit it\nlike any journey (journeys.update_draft, journeys.test).\n",
+        "description": "Creates a broadcast (a journey of kind broadcast that sends to a cohort's members at a time, once or on a\nrecurrence) as a draft. The shortcut takes cohort and template (channel default email, optional topic,\nconnection, locale) and builds one send node; audience (cohorts, lists, property filters, exclusions,\nsampling) instead of cohort, or a full broadcast block (channels, variants, A/B, holdout), builds one\nsend_broadcast node; draft instead takes a full journey graph whose trigger is {type: broadcast} for\nfollow-ups, waits or branches. Nothing is sent before broadcasts.schedule. Edit it\nlike any journey (journeys.update_draft, journeys.test).\n",
         "operationId": "broadcasts.create",
         "parameters": [
           {
@@ -118973,6 +121988,20 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "audience": {
+                    "additionalProperties": true,
+                    "description": "instead of cohort: include parts ({cohort}, {list: aul_}, {filter: [rules]}), match any|all, exclude parts, where (KEX per recipient), limit, sample_seed",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "broadcast": {
+                    "additionalProperties": true,
+                    "description": "a full broadcast block (audience, channels, delivery, variants, ab, holdout, schedule, goal): one send_broadcast node sends it",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
                   "channel": {
                     "description": "message channel",
                     "enum": [
@@ -119064,6 +122093,7 @@
                     "summary": "a newsletter to a cohort",
                     "value": {
                       "at": null,
+                      "audience": null,
                       "cohort": "coh_01h455vb4pex5vsknk084sn02q",
                       "created_at": "2026-03-01T10:00:00.000Z",
                       "description": null,
@@ -137454,6 +140484,464 @@
         "x-ket-scope": "project"
       }
     },
+    "/api/v1/environments/{env_id}/audience-lists/{id}": {
+      "delete": {
+        "callbacks": {},
+        "description": "Deletes an audience list: broadcasts whose audience names it match no one through it from now on, and its member snapshots are deleted within 15 minutes.",
+        "operationId": "audience_lists.delete",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`aul_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`aul_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "delete a list",
+                    "value": {
+                      "columns": [
+                        "First name"
+                      ],
+                      "consent_basis": null,
+                      "created_at": "2026-03-01T10:00:00.000Z",
+                      "default_region": null,
+                      "description": null,
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "id": "aul_01h455vb4pex5vsknk084sn02q",
+                      "id_column": "Email",
+                      "id_kind": "email",
+                      "import": {
+                        "id": "6f1c2b8e-3f43-4e57-9f0a-1d2c3b4a5e6f",
+                        "invalid": 10,
+                        "matched": 1840,
+                        "rows": 2000,
+                        "source": "upload",
+                        "status": "done",
+                        "unmatched": 150
+                      },
+                      "name": "Webinar attendees",
+                      "next_refresh_at": null,
+                      "parse": {},
+                      "refresh_s": null,
+                      "size": 1840,
+                      "source": "upload",
+                      "status": "ready",
+                      "unmatched_policy": "skip",
+                      "updated_at": "2026-03-01T10:00:00.000Z",
+                      "url": null
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AudienceList"
+                }
+              }
+            },
+            "description": "Delete an audience list"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Delete an audience list",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "destructive",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "aul_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "delete a list"
+          }
+        ],
+        "x-ket-permission": "messaging:write",
+        "x-ket-risk": "destructive",
+        "x-ket-scope": "environment"
+      },
+      "get": {
+        "callbacks": {},
+        "description": "One audience list: its mapping, refresh schedule, size and the latest import (status, rows, matched, unmatched, invalid, duplicates, created profiles, the first invalid rows' line numbers and reasons).",
+        "operationId": "audience_lists.get",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`aul_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`aul_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "a ready list",
+                    "value": {
+                      "columns": [
+                        "First name"
+                      ],
+                      "consent_basis": null,
+                      "created_at": "2026-03-01T10:00:00.000Z",
+                      "default_region": null,
+                      "description": null,
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "id": "aul_01h455vb4pex5vsknk084sn02q",
+                      "id_column": "Email",
+                      "id_kind": "email",
+                      "import": {
+                        "id": "6f1c2b8e-3f43-4e57-9f0a-1d2c3b4a5e6f",
+                        "invalid": 10,
+                        "matched": 1840,
+                        "rows": 2000,
+                        "source": "upload",
+                        "status": "done",
+                        "unmatched": 150
+                      },
+                      "name": "Webinar attendees",
+                      "next_refresh_at": null,
+                      "parse": {},
+                      "refresh_s": null,
+                      "size": 1840,
+                      "source": "upload",
+                      "status": "ready",
+                      "unmatched_policy": "skip",
+                      "updated_at": "2026-03-01T10:00:00.000Z",
+                      "url": null
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AudienceList"
+                }
+              }
+            },
+            "description": "Get an audience list"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Get an audience list",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "aul_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "a ready list"
+          }
+        ],
+        "x-ket-permission": "messaging:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      },
+      "patch": {
+        "callbacks": {},
+        "description": "Changes an audience list's name, description, URL, refresh_s, mapping (id_column, id_kind, columns, parse, default_region) or unmatched policy. The members change only with the next import (audience_lists.upload or audience_lists.refresh); the source is fixed.",
+        "operationId": "audience_lists.update",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`aul_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`aul_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "columns": {
+                    "items": {
+                      "maxLength": 200,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 50,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "consent_basis": {
+                    "description": "create_profiles: you attest the members gave marketing consent",
+                    "enum": [
+                      "attested"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "default_region": {
+                    "description": "phone region",
+                    "pattern": "^[A-Z]{2}$",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "description": {
+                    "maxLength": 2000,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "id_column": {
+                    "description": "header name (or 1-based column number)",
+                    "maxLength": 200,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "id_kind": {
+                    "enum": [
+                      "app_user_id",
+                      "email",
+                      "anonymous_id",
+                      "phone",
+                      "user_id"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "name": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "parse": {
+                    "additionalProperties": true,
+                    "description": "delimiter (, ; tab |), encoding (utf-8 utf-16le utf-16be latin-1), sheet (1-based), header (bool)",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "refresh_s": {
+                    "description": "URL lists: refresh every n seconds",
+                    "minimum": 3600,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "unmatched_policy": {
+                    "enum": [
+                      "skip",
+                      "create_profiles"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "url": {
+                    "description": "https:// CSV or Google Sheets publish-to-web link",
+                    "maxLength": 2048,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Messaging.AudienceListsUpdate.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "rename",
+                    "value": {
+                      "columns": [
+                        "First name"
+                      ],
+                      "consent_basis": null,
+                      "created_at": "2026-03-01T10:00:00.000Z",
+                      "default_region": null,
+                      "description": null,
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "id": "aul_01h455vb4pex5vsknk084sn02q",
+                      "id_column": "Email",
+                      "id_kind": "email",
+                      "import": {
+                        "id": "6f1c2b8e-3f43-4e57-9f0a-1d2c3b4a5e6f",
+                        "invalid": 10,
+                        "matched": 1840,
+                        "rows": 2000,
+                        "source": "upload",
+                        "status": "done",
+                        "unmatched": 150
+                      },
+                      "name": "Webinar attendees (Dec)",
+                      "next_refresh_at": null,
+                      "parse": {},
+                      "refresh_s": null,
+                      "size": 1840,
+                      "source": "upload",
+                      "status": "ready",
+                      "unmatched_policy": "skip",
+                      "updated_at": "2026-03-01T10:00:00.000Z",
+                      "url": null
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AudienceList"
+                }
+              }
+            },
+            "description": "Update an audience list"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Update an audience list",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "aul_01h455vb4pex5vsknk084sn02q",
+              "name": "Webinar attendees (Dec)"
+            },
+            "note": "rename"
+          }
+        ],
+        "x-ket-permission": "messaging:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      }
+    },
     "/i/v1/batch": {
       "post": {
         "callbacks": {},
@@ -141644,6 +145132,179 @@
           }
         ],
         "x-ket-permission": "experiments:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/environments/{env_id}/broadcasts/{id}/recipients": {
+      "get": {
+        "callbacks": {},
+        "description": "Lists the recipients of a broadcast run (default the latest) by user id: their phase (holdout: never sent;\ntest; remainder; all), variant (the remainder's is the winner once chosen), send slot and the deliveries the\nrun made for them (channel, status, reason; holdout recipients have none). Filter by phase or variant; limit\nper page (default 50, at most 200; pass next as after).\n",
+        "operationId": "broadcasts.recipients",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`jrn_` id or the journey key",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`jrn_` id or the journey key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "phase",
+            "required": false,
+            "schema": {
+              "enum": [
+                "holdout",
+                "test",
+                "remainder",
+                "all"
+              ],
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`bcr_` id (default: the latest run)",
+            "in": "query",
+            "name": "run",
+            "required": false,
+            "schema": {
+              "description": "`bcr_` id (default: the latest run)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "variant",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "who got the test",
+                    "value": {
+                      "next": null,
+                      "recipients": [
+                        {
+                          "deliveries": [
+                            {
+                              "channel": "email",
+                              "delivery_id": "dlv_01h455vb4pex5vsknk084sn02q",
+                              "reason": null,
+                              "status": "clicked"
+                            }
+                          ],
+                          "phase": "test",
+                          "slot_at": "2026-12-10T09:00:00.000Z",
+                          "user_id": "usr_01h455vb4pex5vsknk084sn02q",
+                          "variant": "b"
+                        }
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/BroadcastsRecipientsOutput"
+                }
+              }
+            },
+            "description": "List a broadcast run's recipients"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List a broadcast run's recipients",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "december-newsletter",
+              "phase": "test"
+            },
+            "note": "who got the test"
+          }
+        ],
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "recipients"
+        },
+        "x-ket-permission": "messaging:read",
         "x-ket-risk": "read",
         "x-ket-scope": "environment"
       }
@@ -166458,6 +170119,157 @@
         "x-ket-scope": "project"
       }
     },
+    "/api/v1/environments/{env_id}/broadcasts/{id}/runs": {
+      "get": {
+        "callbacks": {},
+        "description": "Lists a broadcast's runs, newest first: status (planning, scheduled, sending, deciding, waiting_for_winner, paused, completed, cancelled, failed, empty), planned recipients per phase and variant, the A/B winner with its reason and decision data, and times; limit per page (default 50; pass next as after).",
+        "operationId": "broadcasts.runs",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`jrn_` id or the journey key",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`jrn_` id or the journey key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "a run deciding its A/B test",
+                    "value": {
+                      "next": null,
+                      "runs": [
+                        {
+                          "at": "2026-12-10T09:00:00.000000Z",
+                          "cancelled_at": null,
+                          "completed_at": null,
+                          "counts": {
+                            "phases": {
+                              "remainder": 9600,
+                              "test": 2400
+                            },
+                            "recipients": 12000,
+                            "variants": {
+                              "a": 1200,
+                              "b": 1200
+                            }
+                          },
+                          "created_at": "2026-12-10T08:55:00.000000Z",
+                          "decide_at": "2026-12-10T13:04:00.000000Z",
+                          "decision": null,
+                          "error": null,
+                          "id": "bcr_01h455vb4pex5vsknk084sn02q",
+                          "mode": "test_then_winner",
+                          "paused_from": null,
+                          "phase": null,
+                          "planned_at": "2026-12-10T09:00:00.000000Z",
+                          "run": 1,
+                          "status": "deciding",
+                          "test_sent_at": "2026-12-10T09:04:00.000000Z",
+                          "version": 1,
+                          "winner": null,
+                          "winner_reason": null
+                        }
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/BroadcastsRunsOutput"
+                }
+              }
+            },
+            "description": "List a broadcast's runs"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List a broadcast's runs",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "december-newsletter"
+            },
+            "note": "a run deciding its A/B test"
+          }
+        ],
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "runs"
+        },
+        "x-ket-permission": "messaging:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/environments/{env_id}/journeys/{id}/test": {
       "post": {
         "callbacks": {},
@@ -171577,6 +175389,146 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/environments/{env_id}/broadcasts/{id}/resume": {
+      "post": {
+        "callbacks": {},
+        "description": "Resumes a paused broadcast run (default the latest) from where it stopped: the remaining recipients of the\nphase being sent are messaged (nobody twice), or a pending A/B decision is taken. Always asks for confirmation\nfrom agents and MCP clients: it sends messages to real users.\n",
+        "operationId": "broadcasts.resume",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`jrn_` id or the journey key",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`jrn_` id or the journey key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "run": {
+                    "description": "`bcr_` id (default: the latest run)",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Messaging.BroadcastRunRef",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "continue a paused run",
+                    "value": {
+                      "at": "2026-12-10T09:00:00.000000Z",
+                      "cancelled_at": null,
+                      "completed_at": null,
+                      "counts": {
+                        "phases": {
+                          "remainder": 9600,
+                          "test": 2400
+                        },
+                        "recipients": 12000,
+                        "variants": {
+                          "a": 1200,
+                          "b": 1200
+                        }
+                      },
+                      "created_at": "2026-12-10T08:55:00.000000Z",
+                      "decide_at": "2026-12-10T13:04:00.000000Z",
+                      "decision": null,
+                      "error": null,
+                      "id": "bcr_01h455vb4pex5vsknk084sn02q",
+                      "mode": "test_then_winner",
+                      "paused_from": null,
+                      "phase": "test",
+                      "planned_at": "2026-12-10T09:00:00.000000Z",
+                      "run": 1,
+                      "status": "sending",
+                      "test_sent_at": "2026-12-10T09:04:00.000000Z",
+                      "version": 1,
+                      "winner": null,
+                      "winner_reason": null
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/BroadcastRun"
+                }
+              }
+            },
+            "description": "Resume a broadcast run"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Resume a broadcast run",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "always",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "december-newsletter"
+            },
+            "note": "continue a paused run"
+          }
+        ],
+        "x-ket-permission": "messaging:send",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/environments/{env_id}/offers/{key}/grants": {
       "delete": {
         "callbacks": {},
@@ -173076,6 +177028,357 @@
               "reason": "manual"
             },
             "note": "stop mailing an address"
+          }
+        ],
+        "x-ket-idempotent": true,
+        "x-ket-permission": "messaging:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/environments/{env_id}/broadcasts/{id}": {
+      "get": {
+        "callbacks": {},
+        "description": "Reads one broadcast (by jrn_ id or key): its draft (with the broadcast block: audience, channels, variants, A/B test, holdout, schedule, goal), status, schedule and latest run (status, planned recipients, winner). broadcasts.runs lists every run.",
+        "operationId": "broadcasts.get",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`jrn_` id or the journey key",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`jrn_` id or the journey key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "a scheduled broadcast",
+                    "value": {
+                      "at": "2026-12-10T09:00:00Z",
+                      "audience": null,
+                      "cohort": "coh_01h455vb4pex5vsknk084sn02q",
+                      "created_at": "2026-03-01T10:00:00.000Z",
+                      "description": null,
+                      "draft": {
+                        "nodes": {
+                          "exit": {
+                            "canvas": {
+                              "x": 320,
+                              "y": 0
+                            },
+                            "type": "exit"
+                          },
+                          "send": {
+                            "canvas": {
+                              "x": 0,
+                              "y": 0
+                            },
+                            "channel": "email",
+                            "next": "exit",
+                            "template": "newsletter",
+                            "topic": "product_updates",
+                            "type": "send"
+                          }
+                        },
+                        "schema": 1,
+                        "start": "send",
+                        "trigger": {
+                          "cohort": "coh_01h455vb4pex5vsknk084sn02q",
+                          "type": "broadcast"
+                        }
+                      },
+                      "draft_rev": 3,
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "eta_seconds": null,
+                      "id": "jrn_01h455vb4pex5vsknk084sn02q",
+                      "key": "december-newsletter",
+                      "kind": "broadcast",
+                      "live_version": 1,
+                      "name": "December newsletter",
+                      "next_run_at": "2026-12-10T09:00:00.000000Z",
+                      "recurrence": null,
+                      "run": null,
+                      "runs": 0,
+                      "status": "live",
+                      "updated_at": "2026-03-01T10:00:00.000Z"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Broadcast"
+                }
+              }
+            },
+            "description": "Read a broadcast"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Read a broadcast",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "december-newsletter"
+            },
+            "note": "a scheduled broadcast"
+          }
+        ],
+        "x-ket-permission": "messaging:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      },
+      "patch": {
+        "callbacks": {},
+        "description": "Saves a broadcast's draft block (broadcast, replaced whole: audience, channels and delivery, variants with\ncontent per channel, ab mode/metric/decision settings, holdout, schedule time mode and throttle, goal) and/or its\nname and description. A broadcast still on the one-send shortcut becomes a send_broadcast broadcast. Runs keep\nsending the published version until broadcasts.schedule publishes the draft; journeys.validate checks it. Pass\nexpected_rev to fail with conflict instead of overwriting someone else's save.\n",
+        "operationId": "broadcasts.update",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`jrn_` id or the journey key",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`jrn_` id or the journey key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "broadcast": {
+                    "additionalProperties": true,
+                    "description": "the broadcast block, replaced whole: audience, channels, delivery, variants, ab, holdout, schedule, goal",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "description": {
+                    "maxLength": 2000,
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "expected_rev": {
+                    "description": "the draft_rev you edited; a newer saved draft is a conflict",
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "name": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Messaging.BroadcastsUpdate.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "an A/B test of two subject lines",
+                    "value": {
+                      "at": "2026-12-10T09:00:00Z",
+                      "audience": null,
+                      "cohort": "coh_01h455vb4pex5vsknk084sn02q",
+                      "created_at": "2026-03-01T10:00:00.000Z",
+                      "description": null,
+                      "draft": {
+                        "nodes": {
+                          "exit": {
+                            "canvas": {
+                              "x": 320,
+                              "y": 0
+                            },
+                            "type": "exit"
+                          },
+                          "send": {
+                            "canvas": {
+                              "x": 0,
+                              "y": 0
+                            },
+                            "channel": "email",
+                            "next": "exit",
+                            "template": "newsletter",
+                            "topic": "product_updates",
+                            "type": "send"
+                          }
+                        },
+                        "schema": 1,
+                        "start": "send",
+                        "trigger": {
+                          "cohort": "coh_01h455vb4pex5vsknk084sn02q",
+                          "type": "broadcast"
+                        }
+                      },
+                      "draft_rev": 4,
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "eta_seconds": null,
+                      "id": "jrn_01h455vb4pex5vsknk084sn02q",
+                      "key": "december-newsletter",
+                      "kind": "broadcast",
+                      "live_version": 1,
+                      "name": "December newsletter",
+                      "next_run_at": "2026-12-10T09:00:00.000000Z",
+                      "recurrence": null,
+                      "run": null,
+                      "runs": 0,
+                      "status": "live",
+                      "updated_at": "2026-03-01T10:00:00.000Z"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Broadcast"
+                }
+              }
+            },
+            "description": "Edit a broadcast"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Edit a broadcast",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "broadcast": {
+                "ab": {
+                  "mode": "test_then_winner",
+                  "test_fraction": 20000
+                },
+                "audience": {
+                  "include": [
+                    {
+                      "cohort": "vip"
+                    }
+                  ]
+                },
+                "channels": [
+                  {
+                    "channel": "email"
+                  }
+                ],
+                "variants": [
+                  {
+                    "content": {
+                      "email": {
+                        "template": "news-a"
+                      }
+                    },
+                    "key": "a",
+                    "weight": 50000
+                  },
+                  {
+                    "content": {
+                      "email": {
+                        "template": "news-b"
+                      }
+                    },
+                    "key": "b",
+                    "weight": 50000
+                  }
+                ]
+              },
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "expected_rev": 3,
+              "id": "december-newsletter"
+            },
+            "note": "an A/B test of two subject lines"
           }
         ],
         "x-ket-idempotent": true,
