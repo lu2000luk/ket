@@ -53,7 +53,7 @@ defmodule Ket.UiKit do
   alias Ket.{Error, Repo}
   alias Ket.Feedback.Surveys
   alias Ket.Flags.{Flag, Store}
-  alias Ket.UiKit.{Binding, Compile, EnvVersion, Item, Version}
+  alias Ket.UiKit.{Binding, Compile, Delivery, EnvVersion, Item, Version}
 
   @slot_kinds %{
     "consent_banner" => "consent_banner",
@@ -216,6 +216,7 @@ defmodule Ket.UiKit do
         conflict_target: [:env_id, :slot]
       )
 
+      Delivery.invalidate(env.id)
       {:ok, binding(env.id, slot), old}
     end
   end
@@ -229,6 +230,7 @@ defmodule Ket.UiKit do
 
       b ->
         Repo.delete_all(from(x in Binding, where: x.env_id == ^env_id and x.slot == ^slot))
+        Delivery.invalidate(env_id)
         {:ok, b}
     end
   end

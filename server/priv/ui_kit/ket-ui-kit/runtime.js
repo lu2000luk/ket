@@ -114,7 +114,9 @@ const fill = (text, scope) =>
     const v = get(scope, p);
     return v == null ? "" : String(v);
   });
-const urlAttr = /^(href|src|action|formaction|xlink:href|poster)$/i;
+const urlAttr = /^(href|src|action|formaction|xlink:href|poster|data)$/i;
+// props carry end-user data: never bound into attributes the browser runs as code
+const codeAttr = /^(on.*|srcdoc|style)$/i;
 const safeUrl = (v) => /^(https?:|mailto:|\.\/|\/(?!\/)|#)/i.test(v.trim());
 
 /**
@@ -147,6 +149,10 @@ export function bindHtml(root, html, props) {
       for (const a of [...el.attributes]) {
         if (!a.value.includes("{{")) continue;
         const name = a.name;
+        if (codeAttr.test(name)) {
+          el.removeAttribute(name);
+          continue;
+        }
         const t = a.value;
         binds.push(() => {
           const v = fill(t, scopeOf(local));

@@ -75,28 +75,13 @@ defmodule Ket.UiKit.Delivery do
     variant = opts[:variant] || fn _ -> nil end
     platform = opts[:platform] || "web"
 
-    rows =
-      Repo.all(
-        from(b in Binding,
-          join: e in EnvVersion,
-          on: e.env_id == b.env_id and e.item_id == b.item_id,
-          join: v in Version,
-          on: v.id == e.version_id,
-          join: i in Item,
-          on: i.id == b.item_id,
-          where: b.env_id == ^env_id,
-          order_by: [asc: b.slot],
-          select: {b, v, i}
-        )
-      )
-
     bound =
-      for {b, v, i} <- rows,
+      for {slot, variants, key, i, v} <- inputs(env_id),
           platform?(v, platform),
-          d = descriptor(i, v, item_variant(env_id, b.variants, variant), opts[:locale]),
+          d = descriptor(i, v, item_variant(variants, key, variant), opts[:locale]),
           d != nil,
           into: %{},
-          do: {b.slot, d}
+          do: {slot, d}
 
     case preview(env_id, opts[:preview], opts[:locale]) do
       {slot, d} -> Map.put(bound, slot, d)
@@ -104,25 +89,56 @@ defmodule Ket.UiKit.Delivery do
     end
   end
 
+  # the env's bound, deployed items `{slot, variants, flag key, item, version}`, cached: every page view with
+  # `include: ["ui"]` reads them; deploy, bind and unbind invalidate (`invalidate/1`), experiments within the TTL
+  defp inputs(env_id) do
+    case Cachex.get(@cache, {:inputs, env_id}) do
+      {:ok, rows} when is_list(rows) ->
+        rows
+
+      _ ->
+        rows =
+          for {b, v, i} <-
+                Repo.all(
+                  from(b in Binding,
+                    join: e in EnvVersion,
+                    on: e.env_id == b.env_id and e.item_id == b.item_id,
+                    join: v in Version,
+                    on: v.id == e.version_id,
+                    join: i in Item,
+                    on: i.id == b.item_id,
+                    where: b.env_id == ^env_id,
+                    order_by: [asc: b.slot],
+                    select: {b, v, i}
+                  )
+                ),
+              do: {b.slot, b.variants, flag_key(env_id, b.variants), i, v}
+
+        _ = Cachex.put(@cache, {:inputs, env_id}, rows, expire: @files_ttl_ms)
+        rows
+    end
+  end
+
+  @doc "Drops `env_id`'s cached descriptor inputs and served file set (after a deploy, bind, unbind or preview link)."
+  def invalidate(env_id) do
+    _ = Cachex.del(@cache, {:inputs, env_id})
+    _ = Cachex.del(@cache, {:files, env_id})
+    :ok
+  end
+
   # the user's item variant key: the flag variant through the binding's map (unmapped or null = base files)
-  defp item_variant(env_id, %{"map" => map} = v, fun) when is_map(map) do
-    with key when is_binary(key) <- flag_key(env_id, v),
-         k when is_binary(k) <- fun.(key) do
-      map[k]
-    else
+  defp item_variant(%{"map" => map}, key, fun) when is_map(map) and is_binary(key) do
+    case fun.(key) do
+      k when is_binary(k) -> map[k]
       _ -> nil
     end
   end
 
-  defp item_variant(_env_id, _, _), do: nil
+  defp item_variant(_, _, _), do: nil
 
   @doc "The flag keys the variant bindings of `env_id` are resolved by (a binding's flag, or its experiment's)."
   def variant_flags(env_id) do
-    from(b in Binding, where: b.env_id == ^env_id and not is_nil(b.variants), select: b.variants)
-    |> Repo.all()
-    |> Enum.map(&flag_key(env_id, &1))
-    |> Enum.reject(&is_nil/1)
-    |> Enum.uniq()
+    for({_, _, key, _, _} <- inputs(env_id), is_binary(key), do: key) |> Enum.uniq()
   end
 
   defp flag_key(_env_id, %{"flag" => key}) when is_binary(key), do: key
@@ -237,9 +253,11 @@ defmodule Ket.UiKit.Delivery do
   end
 
   @doc "Whether `env_id` uses `file` (a deployed version, a variant, a strings file or a live preview link's)."
+  # a miss never reloads the set (anyone with the public key can ask for random names): it refreshes once per TTL,
+  # and deploys and preview links invalidate it
   def served?(env_id, file) do
     case Cachex.get(@cache, {:files, env_id}) do
-      {:ok, %MapSet{} = set} -> MapSet.member?(set, file) or MapSet.member?(refresh(env_id), file)
+      {:ok, %MapSet{} = set} -> MapSet.member?(set, file)
       _ -> MapSet.member?(refresh(env_id), file)
     end
   end
@@ -319,7 +337,9 @@ defmodule Ket.UiKit.Delivery do
         expires_at: DateTime.add(DateTime.utc_now(), ttl * 60, :second)
       }
 
-      {:ok, Repo.insert!(row), item}
+      link = Repo.insert!(row)
+      invalidate(env.id)
+      {:ok, link, item}
     end
   end
 
@@ -365,7 +385,7 @@ defmodule Ket.UiKit.Delivery do
 
       p ->
         Repo.delete!(p)
-        _ = Cachex.del(@cache, {:files, env_id})
+        invalidate(env_id)
         {:ok, p}
     end
   end

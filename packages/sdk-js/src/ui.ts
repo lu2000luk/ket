@@ -278,6 +278,9 @@ export function createUi(api: KetPluginApi): KetUi {
     el.src = `${base}frame.html`;
     el.style.cssText =
       "position:fixed;inset:0;width:100%;height:100%;border:0;background:transparent;z-index:2147483000";
+    // a non-modal item takes pointer events only over its own box (clip-path also clips hit testing); the page
+    // stays usable around it. shortcut: one union box for all of the item's elements
+    if (!d.modal) el.style.clipPath = "inset(100%)";
     return new Promise<{ update(p: Record<string, unknown>): void; unmount(): Promise<void> }>(
       (ok, no) => {
         const post = (m: unknown) => el.contentWindow?.postMessage(m, "*");
@@ -302,7 +305,12 @@ export function createUi(api: KetPluginApi): KetUi {
                 el.remove();
               },
             });
-          else if (m.t === "ket-ui:failed") no(new Error(m.reason));
+          else if (m.t === "ket-ui:box" && !d.modal) {
+            const [x, y, w, h] = [m.x, m.y, m.w, m.h].map((n) => Math.max(0, Number(n) || 0));
+            const r = Math.max(0, el.clientWidth - x - w);
+            const b = Math.max(0, el.clientHeight - y - h);
+            el.style.clipPath = w && h ? `inset(${y}px ${r}px ${b}px ${x}px)` : "inset(100%)";
+          } else if (m.t === "ket-ui:failed") no(new Error(m.reason));
           else if (m.t === "ket-ui:track") track(String(m.name), m.props);
           else if (m.t === "ket-ui:action" && actions[m.name]) {
             try {

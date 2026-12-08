@@ -57,9 +57,45 @@ addEventListener("message", async (e) => {
       motion: d.motion,
       id: d.id,
     });
+    watchBox();
     post({ t: "ket-ui:mounted" });
   } catch (err) {
     post({ t: "ket-ui:failed", reason: String(err?.message || err) });
   }
 });
+// the union box of the mounted elements: the parent lets pointer events through everywhere else (non-modal kinds)
+let queued = false;
+const sendBox = () => {
+  queued = false;
+  let [l, t, r, b] = [Infinity, Infinity, -Infinity, -Infinity];
+  for (const el of document.body.querySelectorAll("*")) {
+    const k = el.getBoundingClientRect();
+    if (!k.width || !k.height) continue;
+    [l, t, r, b] = [
+      Math.min(l, k.left),
+      Math.min(t, k.top),
+      Math.max(r, k.right),
+      Math.max(b, k.bottom),
+    ];
+  }
+  post(
+    r > l ? { t: "ket-ui:box", x: l, y: t, w: r - l, h: b - t } : { t: "ket-ui:box", w: 0, h: 0 },
+  );
+};
+const queueBox = () => {
+  if (queued) return;
+  queued = true;
+  requestAnimationFrame(sendBox);
+};
+const watchBox = () => {
+  sendBox();
+  new MutationObserver(queueBox).observe(document.body, {
+    subtree: true,
+    childList: true,
+    attributes: true,
+  });
+  addEventListener("resize", queueBox);
+  document.body.addEventListener("transitionend", queueBox, true);
+  document.body.addEventListener("animationend", queueBox, true);
+};
 post({ t: "ket-ui:ready" });
