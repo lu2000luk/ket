@@ -102,21 +102,16 @@ const STATUS: Record<string, number> = {
 };
 const statusFor = (code: string) => STATUS[code] ?? 500;
 
-// literal segments before params, left to right, like `KetWeb.OpsRouter`
+// literal segments before params, left to right, like `KetWeb.OpsRouter`. The key ("0" literal, "1" param per
+// segment) makes it a total order: a per-segment comparator that ties on other lengths is not transitive, so the
+// sort could put `/admin/request-traces/{id}` before `/admin/request-traces/settings` as routes were added
+const shape = (segs: string[]) => segs.map((s) => (s.startsWith("{") ? "1" : "0")).join("");
 const matchers = Object.entries(routes as Record<string, Route>)
-  .map(([name, r]) => ({
-    name: name as OpName,
-    route: r,
-    segs: r.path.split("/").filter(Boolean),
-  }))
-  .sort((a, b) => {
-    for (let i = 0; i < Math.min(a.segs.length, b.segs.length); i++) {
-      const pa = a.segs[i]?.startsWith("{") ? 1 : 0;
-      const pb = b.segs[i]?.startsWith("{") ? 1 : 0;
-      if (pa !== pb) return pa - pb;
-    }
-    return 0;
-  });
+  .map(([name, r]) => {
+    const segs = r.path.split("/").filter(Boolean);
+    return { name: name as OpName, route: r, segs, key: shape(segs) };
+  })
+  .sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
 
 function match(method: string, path: string) {
   const parts = path.split("/").filter(Boolean);

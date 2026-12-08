@@ -94,7 +94,7 @@ export const AD_SPEND_SHOTS: Shot[] = [
     play: async (page) => {
       await page.getByRole("button", { name: "Add source" }).first().click();
       await page.getByRole("menuitem", { name: "From template" }).click();
-      await page.getByText("TikTok Ads", { exact: true }).click();
+      await page.getByRole("group").getByText("TikTok Ads", { exact: true }).click();
     },
   },
 ];

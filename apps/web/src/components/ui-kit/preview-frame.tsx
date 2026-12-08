@@ -1,7 +1,15 @@
 // The live preview of a UI Kit item (19 §13.3): the compiled item in a sandboxed frame of a device's size, scaled
 // to fit its box, on a host page backdrop, with the look, scheme, locale, props, motion speed and reduced motion
 // given. Actions come back through `onAction`; `checkRef` runs the accessibility checks inside the frame.
-import { type RefObject, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
+import {
+  type RefObject,
+  useEffect,
+  useImperativeHandle,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { t } from "@/lib/i18n";
 import {
   ACTIONS,
@@ -90,8 +98,8 @@ export function PreviewFrame(p: PreviewProps) {
   const h = p.rotate ? p.device.w : p.device.h;
   const chrome = p.device.android ? 24 + 48 : 0;
 
-  // fit the device into the box
-  useEffect(() => {
+  // fit the device into the box before the first paint, so the full-size device never shows (or clips) unscaled
+  useLayoutEffect(() => {
     const el = box.current;
     if (!el) return;
     const resize = () => {
@@ -213,8 +221,13 @@ export function PreviewFrame(p: PreviewProps) {
         p.className,
       )}
     >
-      {/* the box takes the scaled size, so the full-size device inside never overflows it */}
-      <div className="relative shrink-0" style={{ width: w * scale, height: (h + chrome) * scale }}>
+      {/* the box takes the scaled size, so the full-size device inside never overflows it; layout containment makes
+          any overflow of the device ink overflow, so its unscaled width never reaches the parent's scroll width
+          (Chromium counted it at times) while nothing is clipped (the frame's ring still paints) */}
+      <div
+        className="relative shrink-0 [contain:layout]"
+        style={{ width: w * scale, height: (h + chrome) * scale }}
+      >
         <div
           className="absolute start-0 top-0 origin-top-left rtl:origin-top-right"
           style={{ width: w, height: h + chrome, transform: `scale(${scale})` }}
