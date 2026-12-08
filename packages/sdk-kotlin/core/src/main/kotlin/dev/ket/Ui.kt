@@ -354,6 +354,10 @@ public class UiSession internal constructor(
     /** Survey answers collected through `answer(id, value)`. */
     private val answers = LinkedHashMap<String, Any?>()
     private var step = 0
+    private val trail = ArrayList<Int>()
+
+    /** Set when the survey was sent, also by `next` after the last question: closes like `submit`. */
+    @Volatile private var submitted = false
 
     @Volatile public var shown: Boolean = false
         private set
@@ -413,7 +417,7 @@ public class UiSession internal constructor(
             toJson(mapOf("t" to "ket-ui:result", "id" to id, "ok" to false, "error" to (e.message ?: e.toString())))
         }
         post(reply)
-        if (ok && name in closeOn) close()
+        if (ok && (name in closeOn || (submitted && "submit" in closeOn))) close()
     }
 
     /** New props for the shown UI (merged over the descriptor's variant data). */
@@ -466,7 +470,7 @@ public class UiSession internal constructor(
                 "links" to emptyMap<String, Any?>(),
             )
         }
-        "survey" -> mapOf("step" to 0, "answers" to emptyMap<String, Any?>())
+        "survey" -> mapOf("step" to 0, "answers" to emptyMap<String, Any?>(), "error" to null)
         else -> emptyMap()
     }
 
@@ -494,28 +498,62 @@ public class UiSession internal constructor(
                 "openPreferences" to none,
                 "dismiss" to none,
             )
-            "survey" -> mapOf(
-                "answer" to UiAction { a ->
-                    val id = a.getOrNull(0) as? String ?: throw IllegalArgumentException("answer(id, value)")
-                    val all = synchronized(lock) {
-                        answers[id] = a.getOrNull(1)
-                        LinkedHashMap(answers)
-                    }
-                    update(mapOf("answers" to all))
-                },
-                "next" to UiAction { update(mapOf("step" to synchronized(lock) { ++step })) },
-                "back" to UiAction { update(mapOf("step" to synchronized(lock) { step = maxOf(0, step - 1); step })) },
-                "submit" to UiAction { a ->
-                    @Suppress("UNCHECKED_CAST")
-                    val given = a.firstOrNull() as? Map<String, Any?>
-                    val all = given ?: synchronized(lock) { LinkedHashMap(answers) }
+            "survey" -> {
+                fun questions(): List<Map<*, *>> =
+                    ((props()["survey"] as? Map<*, *>)?.get("questions") as? List<*>).orEmpty().filterIsInstance<Map<*, *>>()
+                // the same contract as the web's `showCustom` (19 §9.2): `next` checks `required`, follows the logic
+                // rules and submits after the last question on the path; `back` walks the trail
+                fun submit(given: Map<String, Any?>?): Map<String, Any?> {
+                    val all = given ?: synchronized(lock) { SurveyLogic.pathAnswers(questions(), answers) }
                     val survey = props()["survey"] as? Map<*, *>
                     val sid = survey?.get("id") as? String ?: descriptor.slot.substringAfter(':', "")
-                    val text = all.values.filterIsInstance<String>().firstOrNull { it.isNotBlank() } ?: ""
-                    mapOf("id" to ket.postFeedback(text, "survey", mapOf("survey_id" to sid, "answers" to all)))
-                },
-                "dismiss" to none,
-            )
+                    // the answers ride in metadata; the message stays blank as on the web
+                    val id = ket.postFeedback("", "survey", mapOf("survey_id" to sid, "answers" to all))
+                    submitted = true
+                    return mapOf("id" to id)
+                }
+                mapOf(
+                    "answer" to UiAction { a ->
+                        val id = a.getOrNull(0) as? String ?: throw IllegalArgumentException("answer(id, value)")
+                        val v = a.getOrNull(1)
+                        val all = synchronized(lock) {
+                            if (v == null || v == "" || (v is List<*> && v.isEmpty())) answers.remove(id) else answers[id] = v
+                            LinkedHashMap(answers)
+                        }
+                        update(mapOf("answers" to all, "error" to null))
+                    },
+                    "next" to UiAction {
+                        val qs = questions()
+                        val j = synchronized(lock) {
+                            val q = qs.getOrNull(step)
+                            if (q?.get("required") == true && answers[q["id"] as? String] == null) {
+                                null
+                            } else {
+                                SurveyLogic.nextIndex(qs, step, answers).also { n ->
+                                    if (n >= 0) {
+                                        trail.add(step)
+                                        step = n
+                                    }
+                                }
+                            }
+                        }
+                        when {
+                            j == null -> update(mapOf("error" to "required"))
+                            j < 0 -> submit(null)
+                            else -> update(mapOf("step" to j, "error" to null))
+                        }
+                    },
+                    "back" to UiAction {
+                        val j = synchronized(lock) { trail.removeLastOrNull()?.also { step = it } }
+                        if (j != null) update(mapOf("step" to j, "error" to null))
+                    },
+                    "submit" to UiAction { a ->
+                        @Suppress("UNCHECKED_CAST")
+                        submit(a.firstOrNull() as? Map<String, Any?>)
+                    },
+                    "dismiss" to none,
+                )
+            }
             "feedback_widget", "crash_dialog" -> mapOf(
                 "submit" to UiAction { a ->
                     val item = a.firstOrNull() as? Map<*, *> ?: throw IllegalArgumentException("submit(item)")
@@ -548,5 +586,64 @@ public class UiSession internal constructor(
             "\$ui_slot" to d.slot,
             "\$ui_kind" to d.kind,
         )
+    }
+}
+
+/** The survey logic walk, the same rules as `@ket/ui/survey` and the server's `Ket.Feedback.Surveys.path/2`. */
+internal object SurveyLogic {
+    private fun same(a: Any?, b: Any?): Boolean = if (a is Number && b is Number) a.toDouble() == b.toDouble() else a == b
+
+    private fun picked(v: Any, x: Any?): Boolean = if (v is List<*>) v.any { same(it, x) } else same(v, x)
+
+    /** Whether rule [r] holds for answer [v] (null: not answered). */
+    fun holds(r: Map<*, *>, v: Any?): Boolean {
+        val op = r["if"]
+        val x = r["value"]
+        if (op == "answered") return v != null
+        if (op == "skipped") return v == null
+        if (v == null) return false
+        val c = if (v is Number && x is Number) v.toDouble().compareTo(x.toDouble()) else null
+        return when (op) {
+            "is" -> picked(v, x)
+            "is_not" -> !picked(v, x)
+            "eq" -> same(v, x)
+            "neq" -> !same(v, x)
+            "lt" -> c != null && c < 0
+            "lte" -> c != null && c <= 0
+            "gt" -> c != null && c > 0
+            "gte" -> c != null && c >= 0
+            else -> false
+        }
+    }
+
+    /** The index of the question after [i] for these answers, or -1 when the survey ends there. */
+    fun nextIndex(qs: List<Map<*, *>>, i: Int, answers: Map<String, Any?>): Int {
+        val q = qs.getOrNull(i) ?: return -1
+        val rule = (q["logic"] as? List<*>).orEmpty().filterIsInstance<Map<*, *>>().firstOrNull { holds(it, answers[q["id"] as? String]) }
+            ?: return if (i + 1 < qs.size) i + 1 else -1
+        val goto = rule["goto"]
+        if (goto == "end") return -1
+        return qs.indices.firstOrNull { it > i && qs[it]["id"] == goto } ?: -1
+    }
+
+    /** The answers that reach the server: those on the path, and an Other text only with Other picked. */
+    fun pathAnswers(qs: List<Map<*, *>>, answers: Map<String, Any?>): Map<String, Any?> {
+        val seen = HashSet<Any?>()
+        var i = if (qs.isEmpty()) -1 else 0
+        while (i >= 0) {
+            seen.add(qs[i]["id"])
+            i = nextIndex(qs, i, answers)
+        }
+        val out = LinkedHashMap<String, Any?>()
+        for ((k, v) in answers) {
+            if (!k.endsWith(".other")) {
+                if (k in seen) out[k] = v
+            } else {
+                val base = k.removeSuffix(".other")
+                val a = answers[base]
+                if (base in seen && a != null && picked(a, "other")) out[k] = v
+            }
+        }
+        return out
     }
 }

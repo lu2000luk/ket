@@ -186,7 +186,7 @@ class UiTest {
         k.ui
         e.s.run()
         val posted = ArrayList<Map<String, Any?>>()
-        val survey = mapOf("id" to "srv_1", "questions" to listOf(mapOf("id" to "q1", "type" to "nps")))
+        val survey = mapOf("id" to "srv_1", "questions" to listOf(mapOf("id" to "q1", "type" to "nps"), mapOf("id" to "q2", "type" to "open_text")))
         val s = assertNotNull(k.ui.open("survey:srv_1", UiShowOptions(props = mapOf("survey" to survey))) { posted.add(parseJson(it) as Map<String, Any?>) })
         assertEquals(survey["id"], ((parseJson(s.initMessage()) as Map<String, Any?>)["props"] as Map<String, Any?>)["survey"].let { (it as Map<*, *>)["id"] })
         s.onMessage("""{"t":"ket-ui:action","id":1,"name":"answer","args":["q1",9]}""")
@@ -203,9 +203,48 @@ class UiTest {
         assertEquals("ket.feedback", (parseJson(env[1]) as Map<String, Any?>)["type"])
         val item = parseJson(env[2]) as Map<String, Any?>
         assertEquals("survey", item["source"])
-        assertEquals("Great app", item["message"])
+        assertNull(item["message"])
         assertEquals(mapOf("survey_id" to "srv_1", "answers" to mapOf("q1" to 9.0, "q2" to "Great app")), item["metadata"])
         assertEquals(k.anonymousId, (item["user"] as Map<String, Any?>)["anonymous_id"])
+    }
+
+    @Test
+    fun `survey next checks required, follows logic jumps, goes back on the trail and submits after the last`() {
+        val f = fixture()
+        val e = env(f)
+        val k = e.ket(Env.cfg(wire = Wire.JSON))
+        k.ui
+        e.s.run()
+        val posted = ArrayList<Map<String, Any?>>()
+        val qs = listOf(
+            mapOf("id" to "q1", "type" to "nps", "required" to true, "logic" to listOf(mapOf("if" to "gte", "value" to 9, "goto" to "q3"))),
+            mapOf("id" to "q2", "type" to "open_text"),
+            mapOf("id" to "q3", "type" to "single_choice", "logic" to listOf(mapOf("if" to "is", "value" to "no", "goto" to "end"))),
+            mapOf("id" to "q4", "type" to "open_text"),
+        )
+        val s = assertNotNull(k.ui.open("survey:srv_1", UiShowOptions(props = mapOf("survey" to mapOf("id" to "srv_1", "questions" to qs)))) { posted.add(parseJson(it) as Map<String, Any?>) })
+        fun props() = posted.last { it["t"] == "ket-ui:update" }["props"] as Map<String, Any?>
+        fun act(name: String, vararg args: Any?) = s.onMessage(toJson(mapOf("t" to "ket-ui:action", "id" to 1, "name" to name, "args" to args.toList())))
+
+        act("next")
+        assertEquals("required", props()["error"])
+        assertEquals(0, (props()["step"] as Number).toInt())
+        act("answer", "q1", 10)
+        assertNull(props()["error"])
+        act("answer", "q2", "stale")
+        act("next")
+        assertEquals(2, (props()["step"] as Number).toInt())
+        act("back")
+        assertEquals(0, (props()["step"] as Number).toInt())
+        act("next")
+        act("answer", "q3", "no")
+        act("next")
+        assertTrue(s.closed)
+
+        val item = parseJson(String(e.http.envelopes.single().body!!, Charsets.UTF_8).split('\n')[2]) as Map<String, Any?>
+        assertNull(item["message"])
+        // q2 is off the logic path, so its answer is not sent
+        assertEquals(mapOf("survey_id" to "srv_1", "answers" to mapOf("q1" to 10.0, "q3" to "no")), item["metadata"])
     }
 
     @Test
