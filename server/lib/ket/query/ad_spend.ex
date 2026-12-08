@@ -4,20 +4,23 @@ defmodule Ket.Query.AdSpend do
   `Ket.Analytics` dialects. `Ket.AdSpend.Report` maps and joins their rows in Elixir (22 §10.2: the mapping is
   evaluated at query time, so a new map or alias needs no backfill).
 
-    * `:spend_conversions` - every conversion of every goal in the range, credited to one touch by the report's
-      model (05 §13.2, as `Ket.Query.Attribution`: the converting user's sessions within `lookback` days before it,
-      bots left out; no touch is `Direct`). Rows: goal index, touch (`touch/0` fields joined by tabs, or `Direct`),
-      local day of the conversion, conversions, value (reporting currency), users. Goals are `:event` (an event with
+    * `:spend_conversions` - every conversion of every goal in the range, credited to its touches by the report's
+      model (05 §13.2, 22 §10.5: `Ket.Query.Attribution.credits_sql/4` over the converting user's sessions within
+      `lookback` days before it, bots left out; no touch is `Direct`). Rows: goal index, touch (`touch/0` fields
+      joined by tabs, or `Direct`), local day of the conversion, conversions (the sum of credits), value (credit
+      times the value, reporting currency), users. Goals are `:event` (an event with
       insight filters, `total` or the first per user) or `:table` (rows of an analytics table with a column map;
       rows without a person are their own touch from their UTM columns).
     * `:spend_sessions` - the touches of the web sessions that started in the range with their session counts: a
       spend campaign that no touch maps to is Unattributed spend.
     * `:spend_rows` - the env's `ad_spend` rows of the range's local days (`FINAL`), summed per day and key.
+    * `:spend_caps` - the conversions (per goal and person) and touchpoints the per-user caps of
+      `Ket.Query.Attribution.cap/0` leave out (#540).
 
   As built (#423): one statement per side and the join in Elixir rather than one `FULL OUTER JOIN` template; the
   tables are small (campaign aggregates and grouped touches, ≤ 50 000 rows each, `truncated` when a cap is hit).
   """
-  alias Ket.Query.{Channels, Compiled, Ctx, Filter, Limits, Params, Prop, Range, Web}
+  alias Ket.Query.{Attribution, Channels, Compiled, Ctx, Filter, Limits, Params, Prop, Range, Web}
 
   @zero "toUUID('00000000-0000-0000-0000-000000000000')"
   # a person that matches no session: rows of a table goal without a (resolved) person
@@ -25,7 +28,7 @@ defmodule Ket.Query.AdSpend do
   @max_rows 50_000
   @max_touches 10_000
   @touch ~w(channel campaign source medium content term click utm_id)a
-  @kinds [:spend_conversions, :spend_sessions, :spend_rows]
+  @kinds [:spend_conversions, :spend_sessions, :spend_rows, :spend_caps]
 
   @doc "The fields of a touch value, in order."
   def touch, do: @touch
@@ -50,9 +53,9 @@ defmodule Ket.Query.AdSpend do
   end
 
   @doc """
-  The statements `kinds` (default all three) of one period (`:current` or `:previous`). `opts`: `goals` (the
-  compile form of `Ket.AdSpend.Goals.compile/3`), `model`, `lookback`, `fx` (`%{currency => rate to the
-  reporting currency}`); `:spend_sessions` and `:spend_rows` need none of them.
+  The statements `kinds` (default all four) of one period (`:current` or `:previous`). `opts`: `goals` (the
+  compile form of `Ket.AdSpend.Goals.compile/3`), `model`, `lookback`, `half_life` (days, default 7), `fx`
+  (`%{currency => rate to the reporting currency}`); `:spend_sessions` and `:spend_rows` need none of them.
   """
   @spec compile(map, map, Ctx.t(), :current | :previous, map, [atom]) :: [Compiled.t()]
   def compile(q, prep, ctx, period, opts, kinds \\ @kinds),
@@ -79,38 +82,35 @@ defmodule Ket.Query.AdSpend do
 
   defp day(x), do: d().local_date(d().to_tz(x, "{tz:String}"))
 
-  defp body(:spend_conversions, q, prep, ctx, opts, params) do
-    {conv, params} = conversions(q, prep, ctx, opts, params)
-    within = "t.st <= c.ts AND t.st >= addDays(c.ts, -#{opts.lookback})"
+  # the conversion cap is per goal and person; rows of a table goal without a person are never capped
+  defp cap_key, do: "g, if(u = #{@none}, cid, toString(u))"
 
-    model =
-      case opts.model do
-        "first_touch" -> "ft"
-        "last_touch" -> "lt"
-        _ -> "ln"
-      end
-
-    sids = """
+  # the sessions of the converting users from `lookback` days before the range
+  defp sids(ctx, conv, opts) do
+    """
     SELECT session_id FROM #{ctx.database}.events
           WHERE env_id = {env:UUID} AND ts >= addDays(from_ts, -#{opts.lookback}) AND ts < to_ts
             AND session_id != #{@zero} AND #{ctx.canon_fn}(user_id) IN (SELECT u FROM (#{conv}))\
     """
+  end
+
+  defp body(:spend_conversions, q, prep, ctx, opts, params) do
+    {conv, params} = conversions(q, prep, ctx, opts, params)
+
+    credits =
+      Attribution.credits_sql(conv, touches(ctx, sids(ctx, conv, opts)), [opts.model], %{
+        lookback: opts.lookback,
+        half_life: Map.get(opts, :half_life, 7),
+        carry: ["g", "val", "own"],
+        cap_key: cap_key()
+      })
 
     sql = """
-    SELECT g, touch, cday, count() AS conversions, sum(val) AS amount, #{d().uniq("u", :approx, nil)} AS users
+    SELECT g, touch, cday, sum(credit) AS conversions, sum(credit * val) AS amount,
+           #{d().uniq("u", :approx, nil)} AS users
     FROM (
-      SELECT cg AS g, cu AS u, cv AS val, #{day("cts")} AS cday,
-             if(cown != '', cown, if(coalesce(#{model}, '') = '', 'Direct', #{model})) AS touch
-      FROM (
-        SELECT c.cid AS cid, any(c.g) AS cg, any(c.u) AS cu, any(c.ts) AS cts, any(c.val) AS cv,
-               any(c.own) AS cown,
-               #{d().arg_min("t.tv", "t.st", within)} AS ft,
-               #{d().arg_max("t.tv", "t.st", within)} AS lt,
-               #{d().arg_max("t.tv", "t.st", "#{within} AND t.chan != 'Direct'")} AS ln
-        FROM (#{conv}) AS c
-        LEFT JOIN (#{touches(ctx, sids)}) AS t ON t.u = c.u
-        GROUP BY c.cid
-      )
+      SELECT g, u, val, credit, #{day("ts")} AS cday, if(own != '', own, mtouch) AS touch
+      FROM (#{credits})
     )
     GROUP BY g, touch, cday
     ORDER BY g, conversions DESC, touch, cday
@@ -118,6 +118,11 @@ defmodule Ket.Query.AdSpend do
     """
 
     {sql, params}
+  end
+
+  defp body(:spend_caps, q, prep, ctx, opts, params) do
+    {conv, params} = conversions(q, prep, ctx, opts, params)
+    {Attribution.caps_sql(conv, touches(ctx, sids(ctx, conv, opts)), cap_key()), params}
   end
 
   defp body(:spend_sessions, _q, _prep, ctx, _opts, params) do

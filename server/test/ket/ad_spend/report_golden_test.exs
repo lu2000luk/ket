@@ -86,14 +86,15 @@ defmodule Ket.AdSpend.ReportGoldenTest do
 
   test "every model, both periods, event and table goals" do
     for model <- Report.models(), period <- [:current, :previous] do
-      [_, _, _] = Golden.check!("ad_spend", {model, period}, fn -> compile(model, period, []) end)
+      [_, _, _, _] =
+        Golden.check!("ad_spend", {model, period}, fn -> compile(model, period, []) end)
     end
   end
 
   test "report filters" do
     f = [%{"scope" => "event", "prop" => "$browser", "op" => "eq", "value" => "Firefox"}]
 
-    [_, _, _] =
+    [_, _, _, _] =
       Golden.check!("ad_spend", {:filters, f}, fn -> compile("last_non_direct", :current, f) end)
   end
 end

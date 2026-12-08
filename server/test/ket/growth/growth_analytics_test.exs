@@ -151,6 +151,43 @@ defmodule Ket.GrowthAnalyticsTest do
            }
   end
 
+  test "linear, position based and time decay split a conversion over its touches (22 §10.5)", %{
+    fx: fx
+  } do
+    r = report(fx, :attribution, %{"half_life_days" => 3})
+    assert r.half_life_days == 3 and r.truncated == %{conversions: 0, touchpoints: 0}
+    assert r.totals == %{conversions: 3, revenue: 150.0}
+
+    # two touches each: linear and position based give half to each; user 4 has none
+    for m <- ["linear", "position_based"] do
+      assert by(r.models[m], :channel) == %{
+               "Organic Search" => {0.5, 50.0},
+               "Email" => {0.5, 50.0},
+               "AI Assistant" => {0.5, 25.0},
+               "Direct" => {1.5, 25.0}
+             }
+    end
+
+    # 2^(-days/3) of each touch, normalized: user 1 is 6 days + 5 min and 5 min before, user 2 3 days + 3h01 and 1 min
+    w = fn mins -> :math.pow(2, -(mins / 1440) / 3) end
+    email = w.(5) / (w.(5) + w.(6 * 1440 + 5))
+    direct = w.(1) / (w.(1) + w.(3 * 1440 + 181))
+    td = Map.new(r.models["time_decay"], &{&1.channel, &1})
+
+    assert_in_delta td["Email"].conversions, email, 1.0e-9
+    assert_in_delta td["Organic Search"].conversions, 1 - email, 1.0e-9
+    assert_in_delta td["Email"].revenue, 100 * email, 1.0e-6
+    assert_in_delta td["AI Assistant"].conversions, 1 - direct, 1.0e-9
+    assert_in_delta td["Direct"].conversions, 1 + direct, 1.0e-9
+    assert_in_delta td["Direct"].revenue, 50 * direct, 1.0e-6
+
+    # campaigns.report credits by any model
+    c = report(fx, :campaigns, %{}, model: "linear")
+
+    assert [%{campaign: "spring", channel: "Email", conversions: 0.5, revenue: 50.0}] =
+             Enum.filter(c.rows, &(&1.campaign == "spring"))
+  end
+
   test "campaigns and landing pages: sessions started in the range by channel", %{fx: fx} do
     r = report(fx, :campaigns)
     assert r.model == "last_non_direct"

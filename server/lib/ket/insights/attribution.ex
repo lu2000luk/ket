@@ -3,8 +3,8 @@ defmodule Ket.Insights.Attribution do
   Shapes the `Ket.Query.Attribution` statements (05 §13.2-§13.3):
 
       # attribution.report
-      %{kind: "attribution", lookback_days: 30, group_by: "channel", timezone: "UTC",
-        totals: %{conversions: 12, revenue: 340.0},
+      %{kind: "attribution", lookback_days: 30, half_life_days: 7, group_by: "channel", timezone: "UTC",
+        totals: %{conversions: 12, revenue: 340.0}, truncated: %{conversions: 0, touchpoints: 0},
         models: %{"first_touch" => [%{channel: "Email", campaign: nil, source: nil, medium: nil,
                                       conversions: 5, revenue: 120.0, share: 0.4167}], ...}, meta: %{...}}
 
@@ -18,7 +18,9 @@ defmodule Ket.Insights.Attribution do
         converting_sessions: 1, conversion_rate: 0.5}], meta: %{...}}
 
   A touch's empty campaign, source or medium is `nil`. Rates and shares are nil without a denominator. Revenue is
-  the sum of the conversions' revenue property (no currency conversion).
+  the sum of credit times the conversions' revenue property (no currency conversion). Conversions are the sum of
+  credits: whole for the single-touch models, fractional for `linear`, `time_decay` and `position_based`.
+  `truncated` counts the conversions and touchpoints over the per-user caps (22 §10.5).
   """
   alias Ket.Query.{Attribution, Result}
 
@@ -47,11 +49,13 @@ defmodule Ket.Insights.Attribution do
       kind: "attribution",
       timezone: prep.timezone,
       lookback_days: q.lookback,
+      half_life_days: q.half_life,
       group_by: group_by,
       totals: %{
-        conversions: Enum.sum_by(any, &Enum.at(&1, 2)),
+        conversions: whole(Enum.sum_by(any, &num(Enum.at(&1, 2)))),
         revenue: Enum.sum_by(any, &num(Enum.at(&1, 3)))
       },
+      truncated: truncated(pairs),
       models: out,
       meta: meta(pairs)
     }
@@ -66,7 +70,7 @@ defmodule Ket.Insights.Attribution do
         acc ->
           t = touch(touch)
           key = {t.campaign || "", t.channel}
-          Map.update(acc, key, {n, num(rev)}, fn {a, r} -> {a + n, r + num(rev)} end)
+          Map.update(acc, key, {num(n), num(rev)}, fn {a, r} -> {a + num(n), r + num(rev)} end)
       end
 
     rows =
@@ -75,7 +79,7 @@ defmodule Ket.Insights.Attribution do
 
         cmp
         |> session_row(:campaign, chan, [vis, ses, bounces, convs])
-        |> Map.merge(%{conversions: n, revenue: rev})
+        |> Map.merge(%{conversions: whole(n), revenue: rev})
       end
 
     %{
@@ -83,6 +87,8 @@ defmodule Ket.Insights.Attribution do
       model: model,
       timezone: prep.timezone,
       lookback_days: q.lookback,
+      half_life_days: q.half_life,
+      truncated: truncated(pairs),
       rows: rows,
       meta: meta(pairs)
     }
@@ -107,6 +113,18 @@ defmodule Ket.Insights.Attribution do
       :conversion_rate => rate(convs, ses)
     }
   end
+
+  defp truncated(pairs) do
+    case result(pairs, :attribution_caps).rows do
+      [[c, t]] -> %{conversions: int(c), touchpoints: int(t)}
+      _ -> %{conversions: 0, touchpoints: 0}
+    end
+  end
+
+  defp int(nil), do: 0
+  defp int(n) when is_integer(n), do: n
+  defp int(n) when is_binary(n), do: String.to_integer(n)
+  defp int(n), do: trunc(n)
 
   defp result(pairs, kind) do
     {_, r} = Enum.find(pairs, fn {c, _} -> c.kind == kind end)
@@ -134,14 +152,18 @@ defmodule Ket.Insights.Attribution do
     rows
     |> Enum.reduce(%{}, fn [_m, touch, n, rev, _users], acc ->
       t = Map.take(touch(touch), keys)
-      Map.update(acc, t, {n, num(rev)}, fn {a, r} -> {a + n, r + num(rev)} end)
+      Map.update(acc, t, {num(n), num(rev)}, fn {a, r} -> {a + num(n), r + num(rev)} end)
     end)
-    |> Enum.map(fn {t, {n, rev}} -> Map.merge(t, %{conversions: n, revenue: rev}) end)
+    |> Enum.map(fn {t, {n, rev}} -> Map.merge(t, %{conversions: whole(n), revenue: rev}) end)
     |> Enum.sort_by(&{-&1.conversions, -&1.revenue, inspect(Map.take(&1, keys))})
   end
 
   defp blank(""), do: nil
   defp blank(v), do: v
+
+  # a whole credit sum (the single-touch models) as an integer
+  defp whole(n) when is_float(n) and n == trunc(n), do: trunc(n)
+  defp whole(n), do: n
 
   defp num(nil), do: 0.0
   defp num(n) when is_number(n), do: n / 1

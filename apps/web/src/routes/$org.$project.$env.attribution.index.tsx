@@ -117,7 +117,7 @@ function AttributionPage() {
                         <th className="text-left font-normal">{g}</th>
                         {MODELS.map((m) => (
                           <td key={m} className="text-right tabular-nums">
-                            {of(m, g)?.conversions ?? 0}
+                            {formatNumber(of(m, g)?.conversions ?? 0)}
                           </td>
                         ))}
                       </tr>

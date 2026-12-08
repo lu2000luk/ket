@@ -1,6 +1,7 @@
 // Ad spend pages (22 §10, #423: `/attribution/spend`, sources, mapping, settings): the shared tabs, report types and
 // formatting. Money comes in major units of the env's reporting currency; ROAS is a ratio shown as "4.2×".
 import { fmtMicros } from "@/components/charts/format";
+import { MODELS } from "@/components/marketing/attribution";
 import { label } from "@/components/marketing/shared";
 import type { Crumb, PageTab } from "@/components/page";
 import { formatNumber, type MessageKey, t } from "@/lib/i18n";
@@ -19,7 +20,7 @@ export const SPEND_GROUPS = [
 ] as const;
 export const SPEND_SPLITS = ["none", "platform", "campaign"] as const;
 export const SPEND_RANGES = ["7d", "30d", "90d"] as const;
-export const SPEND_MODELS = ["last_non_direct", "first_touch", "last_touch"] as const;
+export const SPEND_MODELS = MODELS;
 
 export interface SpendSearch {
   range?: (typeof SPEND_RANGES)[number];
