@@ -7,8 +7,8 @@ defmodule Ket.AdSpend do
       `linkedin_ads`, `Ket.Integrations.AdSpend`), `upload`, `sheet`, `script`, `object_store` (files in S3, R2,
       GCS or Azure Blob, `Ket.AdSpend.Bucket`, credentials sealed in the vault) and `table` (an analytics table
       or view read through the SQL editor, `Ket.AdSpend.Table`).
-    * **Test mapping** (`test_mapping/2`, `Ket.AdSpend.MappingPreview`): a column map against an uploaded file, the sheet
-      URL, the newest object-store file or the table, normalized without writing.
+    * **Test mapping** (`test_mapping/2`, `Ket.AdSpend.MappingPreview`): a column map against an uploaded file,
+      the sheet URL, the newest object-store file or the table, normalized without writing.
     * **Sync** (`Ket.AdSpend.Sync`): API and sheet sources sync every `schedule_hours` (the 15-minute tick
       `Ket.AdSpend.Jobs.Schedule`) over the restatement window `[last_synced_day − restatement_days, today]`, so
       restated days replace earlier rows; `backfill/4` runs month windows with resume. Runs are `isr_` rows of
@@ -70,7 +70,18 @@ defmodule Ket.AdSpend do
   import Ecto.Query, only: [from: 2]
 
   alias Ket.{Actor, Error, Repo, Webhooks}
-  alias Ket.AdSpend.{Bucket, Files, MappingPreview, Rows, Run, Source, Store, Sync, Table, Templates}
+  alias Ket.AdSpend.{
+    Bucket,
+    Files,
+    MappingPreview,
+    Rows,
+    Run,
+    Source,
+    Store,
+    Sync,
+    Table,
+    Templates
+  }
   alias Ket.AdSpend.Jobs.{Daily, Schedule}
   alias Ket.AdSpend.Jobs.Run, as: RunJob
   alias Ket.Integrations.AdSpend, as: Kinds
