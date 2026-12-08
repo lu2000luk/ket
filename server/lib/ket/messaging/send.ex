@@ -19,10 +19,13 @@ defmodule Ket.Messaging.Send do
    8. `messaging.beforeSend` (every category; sync, fail-open): `cancel` → `suppressed:hook_cancel` (the cap
       reservation is released), `setVar` merges into `vars`; `messaging.beforeSend.background` runs after.
 
-  `operational` skips 3–7; `transactional` skips 3, 4, 6, 7. Rendering and link rewriting (steps 9–10) are the
-  template layer's: `message` is the rendered content (`subject`, `html`, `text`, `headers`, `reply_to`, `url`,
-  `data`) and `vars` travels with it. As built: the profile is `profile` when the caller has it (journeys,
-  broadcasts, tests), else read from the analytics store.
+  `operational` skips 3–7; `transactional` skips 3, 4, 6, 7. With a template (`template_id` or `template_key`,
+  #211) its category and topic apply and, once steps 1–8 let the message through, steps 9–10 run here:
+  `Ket.Messaging.Templates.render/4` with the final `vars`, `event`, `locale` and `context` (`journey`, `nodes`,
+  `offer`), then signed click URLs; a render failure records `failed:render_error`. Without one, `message` is the
+  rendered content (`subject`, `html`, `text`, `headers`, `reply_to`, `url`, `data`) and `vars` travels with it.
+  As built: the profile is `profile` when the caller has it (journeys, broadcasts, tests), else read from the
+  analytics store.
   """
   import Ecto.Query, only: [from: 2]
 
@@ -41,7 +44,8 @@ defmodule Ket.Messaging.Send do
     QuietHours,
     Settings,
     Subscriptions,
-    Suppressions
+    Suppressions,
+    Templates
   }
 
   alias Ket.Repo
@@ -69,6 +73,10 @@ defmodule Ket.Messaging.Send do
     :node_id,
     :idempotency_key,
     :profile,
+    :event,
+    :locale,
+    :template,
+    context: %{},
     category: "marketing",
     source: "api",
     message: %{},
@@ -98,6 +106,7 @@ defmodule Ket.Messaging.Send do
   def deliver(%__MODULE__{} = s, opts \\ []) do
     with :ok <- validate(s),
          {:ok, env} <- env(s.env_id),
+         {:ok, s} <- with_template(s, env),
          {:ok, conn} <- connection(s) do
       case replay(s) do
         %Delivery{} = d -> {:ok, view(d, true)}
@@ -154,6 +163,29 @@ defmodule Ket.Messaging.Send do
     end
   end
 
+  # a template send takes the template's category and topic, and the version its env sends (05 §11.5.1)
+  defp with_template(%{template_id: nil, template_key: nil} = s, _env), do: {:ok, s}
+
+  defp with_template(s, env) do
+    with {:ok, t, v} <- Templates.for_send(env, s.template_id || s.template_key),
+         :ok <- Templates.check_vars(t, s.vars) do
+      if t.channel == s.channel do
+        {:ok,
+         %{
+           s
+           | template_id: t.id,
+             template_key: t.key,
+             template_version: v.version,
+             category: t.category,
+             topic: s.topic || Templates.topic_key(t),
+             template: {t, v}
+         }}
+      else
+        invalid("channel", "template #{t.key} is a #{t.channel} template")
+      end
+    end
+  end
+
   defp connection(%{connection_id: nil} = s) do
     case Connections.default_of(s.env_id, s.channel) do
       nil ->
@@ -205,11 +237,13 @@ defmodule Ket.Messaging.Send do
            :ok <- suppression(s, st),
            {:ok, st} <- cap(s, st),
            {:ok, st} <- quiet(s, st, opts),
-           {:ok, st} <- hook(s, st) do
+           {:ok, st} <- hook(s, st),
+           {:ok, st} <- render(s, st) do
         {st[:status] || "queued", st[:reason], st}
       else
         {:suppressed, reason, st} -> {"suppressed", reason, st}
         {:suppressed, reason} -> {"suppressed", reason, st}
+        {:failed, reason, st} -> {"failed", reason, st}
       end
 
     record(s, env, conn, st, status, reason)
@@ -378,6 +412,34 @@ defmodule Ket.Messaging.Send do
       {:ok, st}
   end
 
+  # 9–10 render and links (template sends)
+  defp render(%{template: nil}, st), do: {:ok, st}
+
+  defp render(%{template: {t, v}} = s, st) do
+    input =
+      Map.merge(s.context, %{
+        env_id: s.env_id,
+        user_id: s.user_id,
+        profile: s.profile || %{props: st.profile.props, country: st.profile.country},
+        event: s.event,
+        vars: st.vars,
+        locale: s.locale,
+        topic: s.topic,
+        delivery_id: st.id,
+        now: st.now
+      })
+
+    case Templates.render(t, v, input) do
+      {:ok, m} ->
+        rendered = Map.drop(m, ["unknown_vars"]) |> Map.reject(fn {_, x} -> is_nil(x) end)
+        {:ok, Map.put(st, :message, Map.merge(s.message, rendered))}
+
+      {:error, e} ->
+        Logger.info("messaging: template #{t.key} v#{v.version} failed to render: #{e.message}")
+        {:failed, "render_error", st}
+    end
+  end
+
   defp effects(%Task{} = t), do: effects(Task.await(t, 1_000))
   defp effects({:ok, %{effects: fx}}) when is_list(fx), do: fx
   defp effects(_), do: []
@@ -385,7 +447,7 @@ defmodule Ket.Messaging.Send do
   # --- record ------------------------------------------------------------------------------------------------------
 
   defp record(s, env, conn, st, status, reason) do
-    if status == "suppressed", do: release_cap(s, st)
+    if status in ["suppressed", "failed"], do: release_cap(s, st)
 
     entry = %{"status" => status, "reason" => reason, "at" => DateTime.to_iso8601(st.now)}
 
@@ -409,7 +471,7 @@ defmodule Ket.Messaging.Send do
         reason: reason,
         idempotency_key: s.idempotency_key || st.id,
         address_hash: st[:to] && Ket.Messaging.address_hash(st.to),
-        message: if(status != "suppressed", do: stored_message(s, st)),
+        message: if(status not in ["suppressed", "failed"], do: stored_message(s, st)),
         history: [entry]
       })
       |> Ecto.Changeset.unique_constraint(:idempotency_key,
@@ -431,7 +493,7 @@ defmodule Ket.Messaging.Send do
   # what the delivery job sends: the message with the final vars, the resolved address, the cap slot and the
   # profile country (the job's consent recheck needs it when the caller passed the profile)
   defp stored_message(s, st) do
-    s.message
+    (st[:message] || s.message)
     |> Map.put("vars", st.vars)
     |> then(&if(st.profile.country, do: Map.put(&1, "country", st.profile.country), else: &1))
     |> put_to(st[:to])
@@ -458,7 +520,7 @@ defmodule Ket.Messaging.Send do
 
   defp recorded({:error, _} = e, _s, _st), do: e
 
-  defp enqueue(%Delivery{status: "suppressed"}, _st), do: :ok
+  defp enqueue(%Delivery{status: s}, _st) when s in ["suppressed", "failed"], do: :ok
 
   defp enqueue(d, st) do
     job =

@@ -12320,6 +12320,82 @@
         "x-struct": "Elixir.Ket.Ops.Ingest.Settings",
         "x-validate": null
       },
+      "TemplatesValidateOutput": {
+        "properties": {
+          "errors": {
+            "items": {
+              "properties": {
+                "locale": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "message": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "part": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "reason": {
+                  "description": "mjml_unavailable, can_spam",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "flags": {
+            "description": "flag keys the content reads",
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "mjml": {
+            "description": "MJML is available on this server",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "valid": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "warnings": {
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "TemplatesValidateOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Messaging.TemplatesValidate.Output",
+        "x-validate": null
+      },
       "ScriptLogsQueryOutput": {
         "properties": {
           "logs": {
@@ -13077,6 +13153,29 @@
         "title": "AiAliasesSetTargetsOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.AI.Aliases.SetTargets.Output",
+        "x-validate": null
+      },
+      "TemplatesListOutput": {
+        "properties": {
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "templates": {
+            "items": {
+              "$ref": "#/components/schemas/MessageTemplate"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "TemplatesListOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Messaging.TemplatesList.Output",
         "x-validate": null
       },
       "RevenueQueryOutput": {
@@ -19947,6 +20046,103 @@
         "x-struct": "Elixir.Ket.Ops.Dsr.Item",
         "x-validate": null
       },
+      "TemplatesRenderPreviewOutput": {
+        "properties": {
+          "data": {
+            "description": "json bodies (webhook, in_app): the rendered value",
+            "nullable": true,
+            "x-struct": null,
+            "x-validate": null
+          },
+          "errors": {
+            "description": "unknown variables and render errors; the parts are then rendered leniently",
+            "items": {
+              "properties": {
+                "locale": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "message": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "part": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "reason": {
+                  "description": "mjml_unavailable, can_spam",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "headers": {
+            "additionalProperties": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "html": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "locale": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "preheader": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "subject": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "text": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "unknown_vars": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "version": {
+            "description": "0 for unsaved content",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "TemplatesRenderPreviewOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Messaging.TemplatesRenderPreview.Output",
+        "x-validate": null
+      },
       "ComplianceControlsOutput": {
         "properties": {
           "controls": {
@@ -20677,6 +20873,65 @@
         "x-struct": "Elixir.Ket.Ops.Computed.Entry",
         "x-validate": null
       },
+      "TemplatesVersionsOutput": {
+        "properties": {
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "versions": {
+            "items": {
+              "properties": {
+                "commit": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "created_at": {
+                  "format": "date-time",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "created_by": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "version": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "warnings": {
+                  "items": {
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "type": "array",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "TemplatesVersionsOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Messaging.TemplatesVersions.Output",
+        "x-validate": null
+      },
       "AiVirtualKeysCreateOutput": {
         "properties": {
           "token": {
@@ -20874,6 +21129,38 @@
         "title": "ScriptInvocationsGetOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.ScriptInvocations.Get.Output",
+        "x-validate": null
+      },
+      "TemplatesSendTestOutput": {
+        "properties": {
+          "error": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "ok": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "provider_message_id": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "to": {
+            "description": "email: the member's own address",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "TemplatesSendTestOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Messaging.TemplatesSendTest.Output",
         "x-validate": null
       },
       "DeliveriesListOutput": {
@@ -26151,6 +26438,158 @@
         "x-struct": "Elixir.Ket.Ops.Audit.Checkpoints.Output",
         "x-validate": null
       },
+      "MessageTemplate": {
+        "properties": {
+          "category": {
+            "enum": [
+              "marketing",
+              "transactional",
+              "operational"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "channel": {
+            "enum": [
+              "email",
+              "in_app",
+              "webhook",
+              "slack",
+              "discord"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "current_version": {
+            "description": "0 before the first save",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "description": "`tpl_` id",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "key": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "name": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "project_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "repo_paths": {
+            "additionalProperties": true,
+            "nullable": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "source": {
+            "enum": [
+              "stored",
+              "repo"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "topic": {
+            "description": "subscription topic key",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "vars_schema": {
+            "additionalProperties": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "version": {
+            "nullable": true,
+            "properties": {
+              "commit": {
+                "description": "repo: the commit the files came from",
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "compiled": {
+                "additionalProperties": true,
+                "description": "per locale the parts as sent (MJML already HTML, Liquid kept), flags, warnings",
+                "type": "object",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "content": {
+                "additionalProperties": true,
+                "type": "object",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "created_at": {
+                "format": "date-time",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "created_by": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "version": {
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "warnings": {
+                "items": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "type": "array",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "MessageTemplate",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Messaging.TemplateView",
+        "x-validate": null
+      },
       "EventsVolumeOutput": {
         "properties": {
           "rows": {
@@ -28802,6 +29241,54 @@
         "title": "FlagsClearFlagOverridesOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Flags.ClearFlagOverrides.Output",
+        "x-validate": null
+      },
+      "TemplatesCapabilitiesOutput": {
+        "properties": {
+          "channels": {
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "filters": {
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "mjml": {
+            "description": "false: MJML templates are refused (mjml_unavailable)",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "namespace": {
+            "additionalProperties": true,
+            "description": "the variables templates see: root name to its known keys",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "parts": {
+            "additionalProperties": true,
+            "description": "content parts per channel",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "TemplatesCapabilitiesOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Messaging.TemplatesCapabilities.Output",
         "x-validate": null
       },
       "ExperimentsComputeOutput": {
@@ -32021,6 +32508,13 @@
           },
           "opt_in_everywhere": {
             "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "postal_address": {
+            "description": "sender's postal address, {{ ket.postal_address }} in marketing emails",
+            "nullable": true,
+            "type": "string",
             "x-struct": null,
             "x-validate": null
           },
@@ -44860,7 +45354,7 @@
     "/api/v1/environments/{env_id}/messaging-settings": {
       "get": {
         "callbacks": {},
-        "description": "Reads the send pipeline's environment rules: frequency caps (per channel or * and category, max per rolling\nper_ms or calendar window), on_cap (drop: suppressed, defer: sent once the cap allows), quiet hours (channels,\nfrom/to in the user's $timezone or fallback_tz; deferred sends get 0-10 min jitter; email has none by default)\nand opt_in_everywhere (topics default to opted_out for every user until an explicit opt-in).\n",
+        "description": "Reads the send pipeline's environment rules: frequency caps (per channel or * and category, max per rolling\nper_ms or calendar window), on_cap (drop: suppressed, defer: sent once the cap allows), quiet hours (channels,\nfrom/to in the user's $timezone or fallback_tz; deferred sends get 0-10 min jitter; email has none by default)\nand opt_in_everywhere (topics default to opted_out for every user until an explicit opt-in), and the\npostal_address marketing emails print (CAN-SPAM).\n",
         "operationId": "messaging_settings.get",
         "parameters": [
           {
@@ -44895,6 +45389,7 @@
                       "env_id": "env_01h455vb4pex5vsknk084sn02q",
                       "on_cap": "drop",
                       "opt_in_everywhere": false,
+                      "postal_address": "Example Inc, 1 Main St, Springfield",
                       "quiet_hours": {
                         "channels": [],
                         "fallback_tz": null,
@@ -45048,6 +45543,13 @@
                     "x-struct": null,
                     "x-validate": null
                   },
+                  "postal_address": {
+                    "maxLength": 500,
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
                   "quiet_hours": {
                     "additionalProperties": false,
                     "properties": {
@@ -45106,6 +45608,7 @@
                       "env_id": "env_01h455vb4pex5vsknk084sn02q",
                       "on_cap": "drop",
                       "opt_in_everywhere": false,
+                      "postal_address": "Example Inc, 1 Main St, Springfield",
                       "quiet_hours": {
                         "channels": [
                           "slack",
@@ -48710,6 +49213,174 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/environments/{env_id}/templates/{key}/preview": {
+      "post": {
+        "callbacks": {},
+        "description": "Renders a template as one user of the environment would get it (user_id or app_id; else a sample user with\r\nno data), with sample vars and event, in a locale (default: the user's $locale, else the template default).\r\nDefault: the version the env sends; version picks one; ref renders a repo template from a branch, tag or\r\ncommit; content renders unsaved content. Unknown variables are errors here (in sends they render empty).\r\nClick tracking is not applied. Nothing is sent or recorded.\r\n",
+        "operationId": "templates.render_preview",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "template key or `tpl_` id",
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "description": "template key or `tpl_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "app_id": {
+                    "description": "or the user's app id",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "content": {
+                    "additionalProperties": true,
+                    "description": "unsaved content to render (the editor's live preview)",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "event": {
+                    "additionalProperties": true,
+                    "description": "sample trigger event {name, ts, props}",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "locale": {
+                    "maxLength": 35,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "ref": {
+                    "description": "repo templates: a branch, tag or commit to render instead",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "user_id": {
+                    "description": "`usr_` id of the user to render for",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "vars": {
+                    "additionalProperties": true,
+                    "description": "sample vars",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "version": {
+                    "minimum": 1,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Messaging.TemplatesRenderPreview.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "a receipt for one user",
+                    "value": {
+                      "data": null,
+                      "errors": [],
+                      "headers": {},
+                      "html": "<p>Thanks for your order of $42.00.</p>",
+                      "locale": "en",
+                      "preheader": null,
+                      "subject": "Your receipt, Ada",
+                      "text": "Thanks for your order of $42.00.",
+                      "unknown_vars": 0,
+                      "version": 1
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/TemplatesRenderPreviewOutput"
+                }
+              }
+            },
+            "description": "Render a message template for a user"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Render a message template for a user",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "app_id": "user-42",
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "key": "receipt",
+              "vars": {
+                "amount": 4200
+              }
+            },
+            "note": "a receipt for one user"
+          }
+        ],
+        "x-ket-permission": "messaging:write",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/orgs/{org_id}/keys/{key_id}": {
       "delete": {
         "callbacks": {},
@@ -49200,6 +49871,175 @@
         "x-ket-permission": "keys:write",
         "x-ket-risk": "write",
         "x-ket-scope": "org"
+      }
+    },
+    "/api/v1/environments/{env_id}/templates/{key}/test": {
+      "post": {
+        "callbacks": {},
+        "description": "Renders the template like templates.render_preview (same inputs; unknown variables refuse the send) and sends\r\nit once, subject prefixed [Test]: email only to the calling member's own address, webhook/Slack/Discord to\r\nthe connection's target. Outside the send pipeline and the delivery log; in_app templates have no test send.\r\nNeeds a member (or an agent acting for one).\r\n",
+        "operationId": "templates.send_test",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "template key or `tpl_` id",
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "description": "template key or `tpl_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "app_id": {
+                    "description": "or the user's app id",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "connection_id": {
+                    "description": "`chn_` id (default: the env's default connection)",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "content": {
+                    "additionalProperties": true,
+                    "description": "unsaved content to render (the editor's live preview)",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "event": {
+                    "additionalProperties": true,
+                    "description": "sample trigger event {name, ts, props}",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "locale": {
+                    "maxLength": 35,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "ref": {
+                    "description": "repo templates: a branch, tag or commit to render instead",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "user_id": {
+                    "description": "`usr_` id of the user to render for",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "vars": {
+                    "additionalProperties": true,
+                    "description": "sample vars",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "version": {
+                    "minimum": 1,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Messaging.TemplatesSendTest.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "a test email to me",
+                    "value": {
+                      "error": null,
+                      "ok": true,
+                      "provider_message_id": "b7bc2f4a-e38e-4336-af7d-e6c392c2f817",
+                      "to": "me@example.com"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/TemplatesSendTestOutput"
+                }
+              }
+            },
+            "description": "Send a template test to yourself"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Send a template test to yourself",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "key": "receipt",
+              "vars": {
+                "amount": 4200
+              }
+            },
+            "note": "a test email to me"
+          }
+        ],
+        "x-ket-permission": "messaging:write",
+        "x-ket-risk": "egress",
+        "x-ket-scope": "environment"
       }
     },
     "/api/v1/orgs/{org_id}/oauth-grants/{id}/revoke": {
@@ -58720,6 +59560,157 @@
         "x-ket-scope": "org"
       }
     },
+    "/api/v1/projects/{project_id}/template-validations": {
+      "post": {
+        "callbacks": {},
+        "description": "Runs the save-time checks on content without saving it (the editor's markers): Liquid parses, MJML compiles,\r\nevery variable is in the namespace and vars_schema, marketing email has the unsubscribe link and postal\r\naddress. Pass key to check against an existing template, or channel and category. Returns valid, errors per\r\nlocale and part, warnings (raw output of end-user data) and the flags read.\r\n",
+        "operationId": "templates.validate",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "category": {
+                    "enum": [
+                      "marketing",
+                      "transactional",
+                      "operational"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "channel": {
+                    "enum": [
+                      "email",
+                      "in_app",
+                      "webhook",
+                      "slack",
+                      "discord"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "content": {
+                    "additionalProperties": true,
+                    "description": "stored content: {default_locale, locales: {<locale>: {subject, preheader, mjml | html, text, json}}}; email needs subject and mjml or html, slack/discord text, webhook and in_app json",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "key": {
+                    "description": "an existing template: its channel, category and vars_schema apply",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "vars_schema": {
+                    "additionalProperties": true,
+                    "description": "JSON Schema of vars, plus kv (allowlisted User Store keys) and event_counts (event names)",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "content"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Messaging.TemplatesValidate.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "valid content",
+                    "value": {
+                      "errors": [],
+                      "flags": [],
+                      "mjml": true,
+                      "valid": true,
+                      "warnings": []
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/TemplatesValidateOutput"
+                }
+              }
+            },
+            "description": "Check template content without saving"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Check template content without saving",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "category": "transactional",
+              "channel": "email",
+              "content": {
+                "default_locale": "en",
+                "locales": {
+                  "en": {
+                    "html": "<p>Thanks for your order of {{ vars.amount | money: \"USD\" }}.</p>",
+                    "subject": "Your receipt, {{ user.props.first_name }}"
+                  }
+                }
+              },
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "valid content"
+          }
+        ],
+        "x-ket-permission": "messaging:write",
+        "x-ket-risk": "read",
+        "x-ket-scope": "project"
+      }
+    },
     "/api/v1/orgs/{org_id}/instance/analytics": {
       "get": {
         "callbacks": {},
@@ -58821,6 +59812,53 @@
         "x-ket-permission": "instance:admin",
         "x-ket-risk": "read",
         "x-ket-scope": "org"
+      }
+    },
+    "/l/v1/c/{token}": {
+      "get": {
+        "callbacks": {},
+        "deprecated": false,
+        "description": "A tracked link in a sent message: the signed token (delivery, link index, URL) is the only credential; 302 to the URL and the delivery becomes `clicked`; 404 for a bad token.",
+        "operationId": "edge.l_v1_c_token_.get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "token",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              }
+            },
+            "description": "Message link click"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Message link click",
+        "tags": [
+          "edge"
+        ]
       }
     },
     "/api/v1/environments/{env_id}/ai/prompts/{prompt}/render": {
@@ -65311,6 +66349,120 @@
         "x-ket-permission": "experiments:write",
         "x-ket-risk": "write",
         "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/projects/{project_id}/template-capabilities": {
+      "get": {
+        "callbacks": {},
+        "description": "What template content may use on this server: whether MJML is available (else only raw HTML email bodies),\r\nthe Liquid filters (Ket's date, money, number, json, utm, track_link, notrack, raw plus the standard ones),\r\nthe variable namespace with its known keys (for completion) and the content parts per channel.\r\n",
+        "operationId": "templates.capabilities",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "MJML available",
+                    "value": {
+                      "channels": [
+                        "email",
+                        "in_app",
+                        "webhook",
+                        "slack",
+                        "discord"
+                      ],
+                      "filters": [
+                        "date",
+                        "money",
+                        "number",
+                        "json",
+                        "utm",
+                        "track_link",
+                        "notrack",
+                        "raw",
+                        "upcase"
+                      ],
+                      "mjml": true,
+                      "namespace": {
+                        "ket": [
+                          "unsubscribe_url",
+                          "preferences_url",
+                          "postal_address",
+                          "referral_url"
+                        ],
+                        "user": [
+                          "id",
+                          "props"
+                        ]
+                      },
+                      "parts": {
+                        "email": [
+                          "subject",
+                          "preheader",
+                          "mjml",
+                          "html",
+                          "text"
+                        ]
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/TemplatesCapabilitiesOutput"
+                }
+              }
+            },
+            "description": "What message templates can use here"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "What message templates can use here",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "MJML available"
+          }
+        ],
+        "x-ket-permission": "messaging:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "project"
       }
     },
     "/api/v1/environments/{env_id}/experiments/{id}/stop": {
@@ -72068,6 +73220,133 @@
         "x-ket-permission": "instance:admin",
         "x-ket-risk": "write",
         "x-ket-scope": "org"
+      }
+    },
+    "/api/v1/projects/{project_id}/templates/{key}/versions": {
+      "get": {
+        "callbacks": {},
+        "description": "Lists a template's immutable versions, newest first: who saved them (a member, or git:<commit> for repo\r\ntemplates, one version per distinct set of files an env deployed), the commit, save-time warnings. Read one\r\nwith templates.get version. limit per page (default 50, max 100; pass next as after).\r\n",
+        "operationId": "templates.versions",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "template key or `tpl_` id",
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "description": "template key or `tpl_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "one version",
+                    "value": {
+                      "next": null,
+                      "versions": [
+                        {
+                          "commit": null,
+                          "created_at": "2026-03-01T10:00:00.000Z",
+                          "created_by": "mem_01h455vb4pex5vsknk084sn02q",
+                          "version": 1,
+                          "warnings": []
+                        }
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/TemplatesVersionsOutput"
+                }
+              }
+            },
+            "description": "List a template's versions"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List a template's versions",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "key": "receipt",
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "one version"
+          }
+        ],
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "versions"
+        },
+        "x-ket-permission": "messaging:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "project"
       }
     },
     "/api/v1/orgs/{org_id}/projects": {
@@ -95024,6 +96303,461 @@
         "tags": [
           "api"
         ]
+      }
+    },
+    "/api/v1/projects/{project_id}/templates/{key}": {
+      "delete": {
+        "callbacks": {},
+        "description": "Archives a template: it no longer sends (journeys, broadcasts and messages.send using it fail with\r\nnot_found) and leaves templates.list; its versions stay for the delivery log. The key becomes free for a new\r\ntemplate.\r\n",
+        "operationId": "templates.archive",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "template key or `tpl_` id",
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "description": "template key or `tpl_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "archive",
+                    "value": {
+                      "category": "transactional",
+                      "channel": "email",
+                      "created_at": "2026-03-01T10:00:00.000Z",
+                      "current_version": 1,
+                      "id": "tpl_01h455vb4pex5vsknk084sn02q",
+                      "key": "receipt~archived-1772359200000",
+                      "name": "Receipt",
+                      "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                      "repo_paths": null,
+                      "source": "stored",
+                      "topic": null,
+                      "updated_at": "2026-03-01T10:00:00.000Z",
+                      "vars_schema": {
+                        "properties": {
+                          "amount": {
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "amount"
+                        ],
+                        "type": "object"
+                      },
+                      "version": null
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/MessageTemplate"
+                }
+              }
+            },
+            "description": "Archive a message template"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Archive a message template",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "destructive",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "key": "receipt",
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "archive"
+          }
+        ],
+        "x-ket-permission": "messaging:write",
+        "x-ket-risk": "destructive",
+        "x-ket-scope": "project"
+      },
+      "get": {
+        "callbacks": {},
+        "description": "Reads a template and one version: its content (stored: the editable parts per locale; repo: the commit and\r\nblob ids) and compiled parts (MJML already HTML, Liquid kept; what is sent), the flags it reads and save-time\r\nwarnings. Default: the current version; version picks another; for a repo template env_id picks the version\r\nthat env's deployed commit holds. version is null before a stored template's first save.\r\n",
+        "operationId": "templates.get",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "template key or `tpl_` id",
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "description": "template key or `tpl_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "repo templates: the version this env's deployed commit holds",
+            "in": "query",
+            "name": "env_id",
+            "required": false,
+            "schema": {
+              "description": "repo templates: the version this env's deployed commit holds",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "default: the current one",
+            "in": "query",
+            "name": "version",
+            "required": false,
+            "schema": {
+              "description": "default: the current one",
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "the current version",
+                    "value": {
+                      "category": "transactional",
+                      "channel": "email",
+                      "created_at": "2026-03-01T10:00:00.000Z",
+                      "current_version": 1,
+                      "id": "tpl_01h455vb4pex5vsknk084sn02q",
+                      "key": "receipt",
+                      "name": "Receipt",
+                      "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                      "repo_paths": null,
+                      "source": "stored",
+                      "topic": null,
+                      "updated_at": "2026-03-01T10:00:00.000Z",
+                      "vars_schema": {
+                        "properties": {
+                          "amount": {
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "amount"
+                        ],
+                        "type": "object"
+                      },
+                      "version": {
+                        "commit": null,
+                        "compiled": {
+                          "default_locale": "en",
+                          "flags": [],
+                          "locales": {
+                            "en": {
+                              "format": "html",
+                              "html": "<p>Thanks for your order of {{ vars.amount | money: \"USD\" }}.</p>",
+                              "subject": "Your receipt, {{ user.props.first_name }}"
+                            }
+                          },
+                          "warnings": []
+                        },
+                        "content": {
+                          "default_locale": "en",
+                          "locales": {
+                            "en": {
+                              "html": "<p>Thanks for your order of {{ vars.amount | money: \"USD\" }}.</p>",
+                              "subject": "Your receipt, {{ user.props.first_name }}"
+                            }
+                          }
+                        },
+                        "created_at": "2026-03-01T10:00:00.000Z",
+                        "created_by": "mem_01h455vb4pex5vsknk084sn02q",
+                        "version": 1,
+                        "warnings": []
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/MessageTemplate"
+                }
+              }
+            },
+            "description": "Read a message template with its content"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Read a message template with its content",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "key": "receipt",
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "the current version"
+          }
+        ],
+        "x-ket-permission": "messaging:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "project"
+      },
+      "patch": {
+        "callbacks": {},
+        "description": "Changes a template's name, category, topic, vars_schema or (repo) repo_paths; content (stored templates)\r\nsaves a new immutable version that becomes current. Omitted fields are kept; key, channel and source are\r\nfixed. Every change is validated like templates.validate (template_invalid with the errors per locale and\r\npart). Journeys pin a stored version at publish; repo templates change with the env's deploys instead.\r\n",
+        "operationId": "templates.update",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "template key or `tpl_` id",
+            "in": "path",
+            "name": "key",
+            "required": true,
+            "schema": {
+              "description": "template key or `tpl_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "category": {
+                    "enum": [
+                      "marketing",
+                      "transactional",
+                      "operational"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "content": {
+                    "additionalProperties": true,
+                    "description": "stored content: {default_locale, locales: {<locale>: {subject, preheader, mjml | html, text, json}}}; email needs subject and mjml or html, slack/discord text, webhook and in_app json",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "name": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "repo_paths": {
+                    "additionalProperties": true,
+                    "description": "repo source: {default_locale, locales: {<locale>: {body: \"templates/welcome/en.mjml\", text?: \"templates/welcome/en.txt\"}}}; the body may start with subject/preheader front matter",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "topic": {
+                    "description": "topic key; null clears",
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "vars_schema": {
+                    "additionalProperties": true,
+                    "description": "JSON Schema of vars, plus kv (allowlisted User Store keys) and event_counts (event names)",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Messaging.TemplatesUpdate.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "save a new version",
+                    "value": {
+                      "category": "transactional",
+                      "channel": "email",
+                      "created_at": "2026-03-01T10:00:00.000Z",
+                      "current_version": 2,
+                      "id": "tpl_01h455vb4pex5vsknk084sn02q",
+                      "key": "receipt",
+                      "name": "Receipt",
+                      "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                      "repo_paths": null,
+                      "source": "stored",
+                      "topic": null,
+                      "updated_at": "2026-03-01T10:00:00.000Z",
+                      "vars_schema": {
+                        "properties": {
+                          "amount": {
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "amount"
+                        ],
+                        "type": "object"
+                      },
+                      "version": null
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/MessageTemplate"
+                }
+              }
+            },
+            "description": "Change a message template or save a new version"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Change a message template or save a new version",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "content": {
+                "default_locale": "en",
+                "locales": {
+                  "en": {
+                    "html": "<p>Thanks for your order of {{ vars.amount | money: \"USD\" }}.</p>",
+                    "subject": "Your receipt, {{ user.props.first_name }}"
+                  }
+                }
+              },
+              "key": "receipt",
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "save a new version"
+          }
+        ],
+        "x-ket-permission": "messaging:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "project"
       }
     },
     "/api/v1/me/sessions/{id}": {
@@ -122689,6 +124423,402 @@
         "x-ket-permission": "ai:read",
         "x-ket-risk": "read",
         "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/projects/{project_id}/templates": {
+      "get": {
+        "callbacks": {},
+        "description": "Lists the project's live message templates by key (without content; templates.get reads a version). Filters:\r\nchannel, category, source (stored or repo). limit per page (default 50; pass next as after).\r\n",
+        "operationId": "templates.list",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "category",
+            "required": false,
+            "schema": {
+              "enum": [
+                "marketing",
+                "transactional",
+                "operational"
+              ],
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "channel",
+            "required": false,
+            "schema": {
+              "enum": [
+                "email",
+                "in_app",
+                "webhook",
+                "slack",
+                "discord"
+              ],
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "source",
+            "required": false,
+            "schema": {
+              "enum": [
+                "stored",
+                "repo"
+              ],
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "email templates",
+                    "value": {
+                      "next": null,
+                      "templates": [
+                        {
+                          "category": "transactional",
+                          "channel": "email",
+                          "created_at": "2026-03-01T10:00:00.000Z",
+                          "current_version": 1,
+                          "id": "tpl_01h455vb4pex5vsknk084sn02q",
+                          "key": "receipt",
+                          "name": "Receipt",
+                          "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                          "repo_paths": null,
+                          "source": "stored",
+                          "topic": null,
+                          "updated_at": "2026-03-01T10:00:00.000Z",
+                          "vars_schema": {
+                            "properties": {
+                              "amount": {
+                                "type": "integer"
+                              }
+                            },
+                            "required": [
+                              "amount"
+                            ],
+                            "type": "object"
+                          },
+                          "version": null
+                        }
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/TemplatesListOutput"
+                }
+              }
+            },
+            "description": "List message templates"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List message templates",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "channel": "email",
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "email templates"
+          }
+        ],
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "templates"
+        },
+        "x-ket-permission": "messaging:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "project"
+      },
+      "post": {
+        "callbacks": {},
+        "description": "Creates a message template (email, in_app, webhook, slack, discord) with a category (marketing,\r\ntransactional, operational). source stored keeps content in Ket (each save a version); source repo points\r\nrepo_paths at files in the project's git repo, resolved at each env's deployed commit. Content is Liquid\r\n(with MJML or HTML for email) over the script ctx namespace: user, traits, event, vars, nodes, journey, flags,\r\noffers, project, env, config, message, ket, locale, now, tz. Every output is HTML-escaped (| raw opts out).\r\nThe save is validated (template_invalid lists errors per locale and part): Liquid parses, MJML compiles,\r\nvariables exist and match vars_schema, marketing email prints {{ ket.unsubscribe_url }} and\r\n{{ ket.postal_address }}.\r\n",
+        "operationId": "templates.create",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "category": {
+                    "enum": [
+                      "marketing",
+                      "transactional",
+                      "operational"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "channel": {
+                    "enum": [
+                      "email",
+                      "in_app",
+                      "webhook",
+                      "slack",
+                      "discord"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "content": {
+                    "additionalProperties": true,
+                    "description": "stored content: {default_locale, locales: {<locale>: {subject, preheader, mjml | html, text, json}}}; email needs subject and mjml or html, slack/discord text, webhook and in_app json",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "key": {
+                    "pattern": "^[a-z0-9][a-z0-9_.-]{0,63}$",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "name": {
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "repo_paths": {
+                    "additionalProperties": true,
+                    "description": "repo source: {default_locale, locales: {<locale>: {body: \"templates/welcome/en.mjml\", text?: \"templates/welcome/en.txt\"}}}; the body may start with subject/preheader front matter",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "source": {
+                    "description": "default stored",
+                    "enum": [
+                      "stored",
+                      "repo"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "topic": {
+                    "description": "subscription topic key (marketing)",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "vars_schema": {
+                    "additionalProperties": true,
+                    "description": "JSON Schema of vars, plus kv (allowlisted User Store keys) and event_counts (event names)",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "key",
+                  "name",
+                  "channel",
+                  "category"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Messaging.TemplatesCreate.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "a transactional email",
+                    "value": {
+                      "category": "transactional",
+                      "channel": "email",
+                      "created_at": "2026-03-01T10:00:00.000Z",
+                      "current_version": 1,
+                      "id": "tpl_01h455vb4pex5vsknk084sn02q",
+                      "key": "receipt",
+                      "name": "Receipt",
+                      "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                      "repo_paths": null,
+                      "source": "stored",
+                      "topic": null,
+                      "updated_at": "2026-03-01T10:00:00.000Z",
+                      "vars_schema": {
+                        "properties": {
+                          "amount": {
+                            "type": "integer"
+                          }
+                        },
+                        "required": [
+                          "amount"
+                        ],
+                        "type": "object"
+                      },
+                      "version": null
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/MessageTemplate"
+                }
+              }
+            },
+            "description": "Create a message template"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Create a message template",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "category": "transactional",
+              "channel": "email",
+              "content": {
+                "default_locale": "en",
+                "locales": {
+                  "en": {
+                    "html": "<p>Thanks for your order of {{ vars.amount | money: \"USD\" }}.</p>",
+                    "subject": "Your receipt, {{ user.props.first_name }}"
+                  }
+                }
+              },
+              "key": "receipt",
+              "name": "Receipt",
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+              "vars_schema": {
+                "properties": {
+                  "amount": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "amount"
+                ],
+                "type": "object"
+              }
+            },
+            "note": "a transactional email"
+          }
+        ],
+        "x-ket-permission": "messaging:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "project"
       }
     },
     "/api/v1/orgs/{org_id}/alert-incidents/{id}/ack": {

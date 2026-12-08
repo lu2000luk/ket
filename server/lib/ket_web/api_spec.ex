@@ -519,7 +519,9 @@ defmodule KetWeb.ApiSpec do
     {:get, "/r/{code}", "Referral share link", nil, "application/json",
      "302 to the referral program's destination with `ket_ref=<code>` and a `$referral_click` event; 404 for an unknown code or a paused program (05 §14.1)."},
     {:get, "/l/{slug}", "Tracked short link", nil, "application/json",
-     "302 to the link's destination with its UTMs and a `$link_click` event; 404 when unknown, archived or expired (05 §14.2)."}
+     "302 to the link's destination with its UTMs and a `$link_click` event; 404 when unknown, archived or expired (05 §14.2)."},
+    {:get, "/l/v1/c/{token}", "Message link click", nil, "text/plain",
+     "A tracked link in a sent message: the signed token (delivery, link index, URL) is the only credential; 302 to the URL and the delivery becomes `clicked`; 404 for a bad token."}
   ]
 
   @doc "The edge routes in the document, as `{method, path}`."

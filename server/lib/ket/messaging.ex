@@ -13,6 +13,8 @@ defmodule Ket.Messaging do
     * `Ket.Messaging.Subscriptions` (topics and per-user opt-ins), `Ket.Messaging.Suppressions` (hashed addresses).
     * `Ket.Messaging.Callbacks`: signed provider callbacks (`/api/v1/messaging/callbacks/<provider>/<chn_id>`) to
       delivery statuses and suppressions.
+    * `Ket.Messaging.Templates` (#211): stored and repo templates, Liquid + MJML, the script-ctx variable namespace,
+      preview and test send; `Ket.Messaging.Links`: signed click URLs and the unsubscribe/preference tokens.
     * `Ket.Messaging.Deliveries`: the delivery log, app-DB rows (`message_deliveries`, `dlv_`) plus one analytics
       `deliveries` row per status change through the `Ket.Messaging.Log` batcher.
   """
@@ -22,8 +24,11 @@ defmodule Ket.Messaging do
       Ket.Alerts,
       Ket.Analytics,
       Ket.Compliance,
+      Ket.ConfigVars,
       Ket.Egress,
       Ket.Error,
+      Ket.Flags,
+      Ket.Git,
       Ket.ID,
       Ket.Ingest,
       Ket.Repo,
@@ -31,6 +36,7 @@ defmodule Ket.Messaging do
       Ket.Shard,
       Ket.Tenancy,
       Ket.Types.JSON,
+      Ket.UserKV,
       Ket.Users,
       Ket.Vault,
       Ket.Webhooks
@@ -45,6 +51,7 @@ defmodule Ket.Messaging do
       Delivery,
       Email.ApiClient,
       Jobs.Deliver,
+      Links,
       Log,
       Providers,
       QuietHours,
@@ -54,6 +61,9 @@ defmodule Ket.Messaging do
       Subscriptions,
       Suppression,
       Suppressions,
+      Template,
+      Templates,
+      TemplateVersion,
       Topic
     ]
 
