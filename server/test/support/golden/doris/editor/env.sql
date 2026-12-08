@@ -36,7 +36,7 @@ SELECT e.uuid AS uuid, e.event AS event, e.ts AS `timestamp`,
   e.utm_term AS utm_term, e.screen_name AS screen_name,
   e.group_0 AS group_0, e.group_1 AS group_1, e.group_2 AS group_2, e.group_3 AS group_3, e.group_4 AS group_4,
   e.properties AS properties, e.identity_verified AS identity_verified, e.consent AS consent, e.is_bot AS is_bot,
-  e.received_at AS received_at
+  e.received_at AS received_at, e.source AS source
 FROM ket.events AS e
 LEFT JOIN ket.user_overrides_map AS o ON o.env_id = '00000000-0000-0000-0000-0000000000e1' AND o.from_user_id = e.user_id
 WHERE e.env_id = '00000000-0000-0000-0000-0000000000e1';
@@ -416,4 +416,4 @@ CREATE ROW POLICY IF NOT EXISTS ket_sqlx_000000000000000000000000000000e1 ON ket
 CREATE ROW POLICY IF NOT EXISTS ket_sqlx_000000000000000000000000000000e1 ON ket.ad_spend AS RESTRICTIVE TO ket_sqlx_000000000000000000000000000000e1
   USING (env_id = '00000000-0000-0000-0000-0000000000e1');
 
-INSERT INTO ket.ket_editor_envs (env_hex, version) VALUES ('000000000000000000000000000000e1', '2d0e0b186c151f5f');
+INSERT INTO ket.ket_editor_envs (env_hex, version) VALUES ('000000000000000000000000000000e1', '27569fe56be2d71d');

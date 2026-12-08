@@ -32,6 +32,11 @@ defmodule Ket.Compliance.DSR.CH do
   @files @dir |> Path.join("*.sql") |> Path.wildcard() |> Enum.sort()
   for f <- @files, do: @external_resource(f)
 
+  # @external_resource only tracks files that existed: recompile when a migration is added or removed
+  @doc false
+  def __mix_recompile__?,
+    do: @dir |> Path.join("*.sql") |> Path.wildcard() |> Enum.sort() != @files
+
   @headers (for file <- @files, reduce: %{} do
               acc ->
                 sql = File.read!(file)

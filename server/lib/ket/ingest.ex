@@ -271,6 +271,7 @@ defmodule Ket.Ingest do
            Ket.Trace.aggregate_time("ingest.enrich", length(grouped), fn ->
              enrich(grouped, cfg, auth, req, {received_at, offset})
            end),
+         rows = source(rows, req[:source]),
          :ok <- traced_append(auth.env_id, rows) do
       Dedup.put(auth.env_id, p.batch_id)
       {counts, per_event, gone} = enrich_warnings(enriched, per_event)
@@ -373,6 +374,12 @@ defmodule Ket.Ingest do
       ts_offset_ms: offset
     })
   end
+
+  # `events.source` of an import (12 §9.3); SDK traffic keeps the column default `sdk`
+  defp source(rows, nil), do: rows
+
+  defp source(rows, src),
+    do: Enum.map(rows, fn {ev, cols} -> {ev, Map.put(cols, :event_source, src)} end)
 
   # sync hooks run after the WAL ack and before the 200; the rest of the fan-out after the response. `rows` are the
   # WAL form `{event, columns}`: hooks and identity get the events, the tail the rows (promoted columns included)
@@ -496,7 +503,8 @@ defmodule Ket.Ingest do
   importers; 02 §12.3, §15) for `env_id`, as a secret key would send it: no key auth, rate limit or consent region
   (server traffic), the same limits, enrichment, governance, warnings, WAL and fan-out. Options: `historical: true`
   gives `/i/v1/import` semantics (no skew correction, no hooks, any `ts` within retention without the 7-day
-  warning); `trust_timestamps: true` keeps client clocks; `ip`, `user_agent` (the end user's, for geo and UA).
+  warning); `trust_timestamps: true` keeps client clocks; `ip`, `user_agent` (the end user's, for geo and UA);
+  `source: "import:<kind>"` stores that in `events.source` (analytics imports, 12 §9.3; default `sdk`).
   Returns the 02 §5.3 response body; the post-ack fan-out has already run.
   """
   @spec ingest_internal(String.t(), map(), keyword()) :: {:ok, map()} | {:error, Error.t()}
@@ -508,6 +516,7 @@ defmodule Ket.Ingest do
     req = %{
       endpoint: if(opts[:historical], do: :import, else: :batch),
       sender: internal_sender(opts),
+      source: opts[:source],
       token: nil,
       ip: opts[:ip],
       user_agent: opts[:user_agent],
