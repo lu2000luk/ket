@@ -255,7 +255,8 @@ function load(libs) {
     axeLib = new Promise((resolve, reject) => {
       const s = document.createElement("script");
       s.src = url(libs.axe);
-      s.onload = () => (window.axe ? resolve(window.axe) : reject(new Error("axe-core did not load")));
+      s.onload = () =>
+        window.axe ? resolve(window.axe) : reject(new Error("axe-core did not load"));
       s.onerror = () => reject(new Error("axe-core did not load"));
       document.head.append(s);
     });
@@ -383,8 +384,7 @@ addEventListener("message", (e) => {
       const own = checks();
       axeChecks().then((more) => post({ t: "checks", id: d.id, results: own.concat(more) }));
     }
-  }
-  else if (d.t === "snap")
+  } else if (d.t === "snap")
     snap().then(
       (url) => post({ t: "snap", id: d.id, url }),
       (err) => post({ t: "snap", id: d.id, url: null, message: String(err?.message || err) }),

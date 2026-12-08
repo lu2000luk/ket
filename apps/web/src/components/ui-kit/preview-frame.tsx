@@ -135,8 +135,7 @@ export function PreviewFrame(p: PreviewProps) {
       if (d.t === "ready") {
         libsSent.current = false;
         setReady(true);
-      }
-      else if (d.t === "mounted") setState("mounted");
+      } else if (d.t === "mounted") setState("mounted");
       else if (d.t === "failed") setState("failed");
       else if (d.t === "action") action.current?.(d.name, d.args ?? []);
       else if (d.t === "checks") {

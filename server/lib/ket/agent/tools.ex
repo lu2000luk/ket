@@ -209,7 +209,7 @@ defmodule Ket.Agent.Tools do
     %{
       "name" => "ui_a11y_check",
       "description" =>
-        "Run the accessibility checks on the UI Kit item in the editor's preview (the buffer with files over it): contrast of every text over its background (WCAG AA), target size, accessible names, alt text, dialog labels, modal focus trap, reduced motion, plus the compile diagnostics. Returns the failures (an empty list passes).",
+        "Run the accessibility checks on the UI Kit item in the editor's preview (the buffer with files over it): contrast of every text over its background (WCAG AA), target size, accessible names, alt text, dialog labels, modal focus trap, reduced motion, plus axe-core rules (rule \"axe\", value the axe rule id) and the compile diagnostics. Returns the failures (an empty list passes).",
       "parameters" => %{
         "type" => "object",
         "properties" => %{
