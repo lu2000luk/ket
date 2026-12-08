@@ -106,6 +106,11 @@ defmodule Ket.Analytics.Dialect do
   @callback local_date(x :: sql) :: sql
   @callback json_string(json_text :: sql) :: sql
   @callback json_text(col :: sql, path :: [String.t()]) :: sql
+  @doc """
+  The top-level JSON value at `key` of `col` as text whatever its type (`'POST'`, `'200'`, `'12.5'`, `'true'`), `''`
+  when absent: `json_text/2` gives `''` for a number on ClickHouse.
+  """
+  @callback json_scalar(col :: sql, key :: String.t()) :: sql
   @callback json_keys(col :: sql) :: sql
 
   # conditionals
