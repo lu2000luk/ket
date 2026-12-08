@@ -111,6 +111,8 @@ export interface ToolResult {
   content?: string;
   ms: number;
   code?: string;
+  /** a screenshot a dashboard-side tool returned (19 §12 `ui_preview_snapshot`), a data URL */
+  image?: string;
 }
 
 export type ThreadItem =
@@ -215,6 +217,9 @@ export function buildThread(events: AgentEvent[], now = Date.now()): Thread {
             content: str(p.content) || undefined,
             ms: typeof p.ms === "number" ? p.ms : 0,
             code: str(p.code) || undefined,
+            image: /^data:image\/(png|jpeg|webp);base64,/.test(str(p.image))
+              ? str(p.image)
+              : undefined,
           };
         break;
       }
@@ -498,6 +503,9 @@ export function useRun(envId: string, runId: string) {
 // --- embedded helpers (08 §13) ---------------------------------------------------------------------------------
 
 export const VERSION_CREATE = "script_versions.create";
+
+/** The UI Kit editor's dashboard-side tools (19 §12): cards the open editor answers, not the member. */
+export const CLIENT_TOOLS = new Set(["ui_preview_snapshot", "ui_a11y_check"]);
 export const textFiles = (v: unknown): Record<string, string> | null => {
   if (!v || typeof v !== "object" || Array.isArray(v)) return null;
   const out: Record<string, string> = {};

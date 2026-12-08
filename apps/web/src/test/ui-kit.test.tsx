@@ -4,6 +4,7 @@
 import { fireEvent, render, screen as rtl, waitFor, within } from "@testing-library/react";
 import type { ChangeEvent } from "react";
 import { describe, expect, it, vi } from "vitest";
+import { overlay } from "@/components/ui-kit/agent-tab";
 import { CurveEditor } from "@/components/ui-kit/curve-editor";
 import type { UiCodeEditorProps } from "@/components/ui-kit/editor-loader";
 import type { OpInput } from "@/lib/api";
@@ -12,7 +13,7 @@ import { motionValid, parseBezier, springEasing } from "@/lib/ui-kit-motion";
 import { mockApi, signedIn } from "@/test/api";
 import { renderRoute } from "@/test/render";
 import { ME } from "../../e2e/shots.manifest";
-import { UI_KIT_OPS } from "../../e2e/shots.ui-kit";
+import { AGENT_EVENTS, AGENT_RUN, UI_KIT_AGENT_OPS, UI_KIT_OPS } from "../../e2e/shots.ui-kit";
 
 vi.mock("@/components/ui-kit/code-editor", () => ({
   default: (p: UiCodeEditorProps) => (
@@ -225,5 +226,119 @@ describe("editor", () => {
         ).toBe(true),
       { timeout: 3000 },
     );
+  });
+});
+
+// #379 (19 §12): the editor's Agent side. The item goes out as a `ui_kit` workspace; a pending screenshot card is
+// answered by the editor itself (it compiles the agent's draft over the buffer for an off-screen preview); a
+// workspace_propose card shows the summary, the check line, the agent's screenshots and the diff, and Accept puts
+// the files into the editor.
+describe("agent", () => {
+  const SIDE = { "ket.uikit.side": "agent" };
+  const RUN_KEY = "ket:agent:helper:env_production:ui:uik_banner";
+  const withStorage = (entries: Record<string, string>) => {
+    for (const [k, v] of Object.entries(entries)) localStorage.setItem(k, v);
+    return () => {
+      for (const k of Object.keys(entries)) localStorage.removeItem(k);
+    };
+  };
+
+  it("sends the item as a ui_kit workspace with the editor's problems", async () => {
+    const done = withStorage(SIDE);
+    const a = api({ ...UI_KIT_AGENT_OPS, "agent.runs_create": () => AGENT_RUN });
+    const { screen, user } = renderRoute(ITEM, { api: a });
+    expect(await screen.findByText("Edit with agent", {}, { timeout: 5000 })).toBeTruthy();
+    await user.type(screen.getByRole("textbox", { name: "Message the agent" }), "calmer please");
+    await user.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() => expect(calls(a, "agent.runs_create")).toHaveLength(1));
+    const ws = calls(a, "agent.runs_create")[0].workspace as Record<string, unknown>;
+    expect(ws).toMatchObject({
+      kind: "ui_kit",
+      project_id: "prj_app",
+      item: "uik_banner",
+      path: "ui/consent_banner/calm",
+      ui_kind: "consent_banner",
+      branch: "main",
+      entry: "index.tsx",
+      preview: true,
+    });
+    expect((ws.files as Record<string, string>)["index.tsx"]).toContain("max-w-sm");
+    expect(ws.problems).toEqual([
+      "index.tsx:9 This button's text comes from a string that is empty in ar",
+    ]);
+    done();
+  });
+
+  it("answers a screenshot card by compiling the agent's draft over the buffer", async () => {
+    const done = withStorage({ ...SIDE, [RUN_KEY]: "agr_ui" });
+    // the run stops on the first screenshot card, not answered yet
+    const upTo = AGENT_EVENTS.findIndex((e) => e.type === "proposal.resolved");
+    const events = [
+      ...AGENT_EVENTS.slice(0, upTo),
+      { ...AGENT_EVENTS[upTo], type: "run.status", payload: { status: "awaiting_approval" } },
+    ];
+    const run = { ...AGENT_RUN, last_seq: events.length };
+    const a = api({
+      ...UI_KIT_AGENT_OPS,
+      "agent.events_list": (i: OpInput) => ({
+        run,
+        events: events.filter((e) => e.seq > Number(i.after_seq ?? 0)),
+        last_seq: events.length,
+      }),
+      "agent.proposals_decide": () => run,
+    });
+    renderRoute(ITEM, { api: a });
+    await waitFor(
+      () =>
+        expect(
+          calls(a, "ui_kit.compile").some(
+            (c) =>
+              c.inline === true &&
+              (c.files as { path: string; content?: string }[] | undefined)?.some(
+                (f) => f.path === "index.tsx" && f.content?.includes("max-w-xl"),
+              ),
+          ),
+        ).toBe(true),
+      { timeout: 5000 },
+    );
+    done();
+  });
+
+  it("shows the change with its screenshots and accepts the files into the editor", async () => {
+    const done = withStorage({ ...SIDE, [RUN_KEY]: "agr_ui" });
+    const a = api({ ...UI_KIT_AGENT_OPS, "agent.proposals_decide": () => AGENT_RUN });
+    const { screen, user } = renderRoute(ITEM, { api: a });
+    expect(
+      await screen.findByText(
+        "Wider rounded card, labelled dialog, 40 px buttons",
+        {},
+        { timeout: 5000 },
+      ),
+    ).toBeTruthy();
+    expect(screen.getByText("Compiles; no accessibility failures in light or dark")).toBeTruthy();
+    expect(screen.getByRole("img", { name: "Agent screenshot 1" })).toBeTruthy();
+    expect(screen.getByRole("img", { name: "Agent screenshot 2" })).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: /Show changes/ }));
+    expect(await screen.findByText(/max-w-xl/)).toBeTruthy();
+    await user.click(screen.getByRole("button", { name: "Accept into editor" }));
+    await waitFor(() =>
+      expect(calls(a, "agent.proposals_decide")[0]).toMatchObject({
+        proposal_id: "wsp_w1",
+        decision: "approve",
+      }),
+    );
+    await waitFor(() =>
+      expect(
+        (screen.getByRole("textbox", { name: "Source of index.tsx" }) as HTMLTextAreaElement).value,
+      ).toContain("max-w-xl"),
+    );
+    done();
+  });
+
+  it("overlays a draft on the buffer", () => {
+    expect(overlay({ a: "1", b: "2" }, { files: { b: "3", c: "4" }, delete: ["a", 5] })).toEqual({
+      b: "3",
+      c: "4",
+    });
   });
 });

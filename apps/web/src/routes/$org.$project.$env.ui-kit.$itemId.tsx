@@ -1,11 +1,15 @@
 // UI Kit item editor (19 §13.3–§13.5): the item's files on a branch as a working set (file tree, Monaco with the kit
 // types and Tailwind completion), compiled on the server as you type (⌘B now) with problems and the size against
 // the budget, the live preview, Save (⌘S, a commit on the branch), Deploy (the saved files onto `env/<env>`, a deploy
-// request in protected envs) and Bind; Locales, Variants and History views; "Preview on my site" and Get code.
+// request in protected envs) and Bind; Locales, Variants and History views; "Preview on my site" and Get code. The
+// right column switches between the preview and the agent (19 §12, "Edit with agent"; "Create with agent" lands here
+// with its prompt and site screenshot from the gallery).
 import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Code2, FilePlus2, Hammer, Link2, Rocket, Save, Trash2, Waypoints } from "lucide-react";
 import { type FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import type { Seed } from "@/components/agent/conversation";
+import { canUseHelper } from "@/components/agent/helper";
 import { useFeedbackSettings } from "@/components/feedback/parts";
 import { branchesOf, useRepo } from "@/components/git/shared";
 import { Page, PageHeader } from "@/components/page";
@@ -32,7 +36,9 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Tabs, TabsList, TabsTab } from "@/components/ui/tabs";
+import { UiKitAgent } from "@/components/ui-kit/agent-tab";
 import { BindDialog, slotLabel } from "@/components/ui-kit/bind-dialog";
+import { takeAgentHandoff } from "@/components/ui-kit/create-dialog";
 import { UiCodeEditor } from "@/components/ui-kit/editor-loader";
 import {
   GetCodeDialog,
@@ -45,6 +51,7 @@ import {
   FileTree,
   ModuleList,
   ProblemList,
+  Segmented,
   SizeMeter,
   textFiles,
   useAppScheme,
@@ -75,6 +82,15 @@ import type { Motion } from "@/lib/ui-kit-motion";
 import { cn } from "@/lib/utils";
 
 const TABS = ["code", "locales", "variants", "history"] as const;
+const SIDE_KEY = "ket.uikit.side";
+type Side = "preview" | "agent";
+const loadSide = (): Side => {
+  try {
+    return localStorage.getItem(SIDE_KEY) === "agent" ? "agent" : "preview";
+  } catch {
+    return "preview";
+  }
+};
 type Tab = (typeof TABS)[number];
 
 interface EditorSearch {
@@ -119,7 +135,7 @@ function ItemPage() {
 }
 
 function Editor({ item, branch, tab }: { item: UiItem; branch: string; tab: Tab }) {
-  const { org, project, env } = Route.useRouteContext();
+  const { org, project, env, me } = Route.useRouteContext();
   const params = Route.useParams();
   const navigate = useNavigate();
   const go = Route.useNavigate();
@@ -192,6 +208,22 @@ function Editor({ item, branch, tab }: { item: UiItem; branch: string; tab: Tab 
     null | "bind" | "link" | "code" | "deploy" | "delete" | "duplicate" | "file"
   >(null);
   const [previewLocale, setPreviewLocale] = useState<string | undefined>();
+
+  // "Create with agent" (the gallery): its prompt goes out once the files are loaded, with the site screenshot
+  const helper = canUseHelper(project) && writable;
+  const [handoff] = useState(() => takeAgentHandoff(item.id ?? ""));
+  const [side, setSideState] = useState<Side>(() => (handoff ? "agent" : loadSide()));
+  const setSide = useCallback((v: Side) => {
+    setSideState(v);
+    try {
+      localStorage.setItem(SIDE_KEY, v);
+    } catch {
+      // blocked storage: the choice lasts for this page only
+    }
+  }, []);
+  const focusAgent = useCallback(() => setSide("agent"), [setSide]);
+  const seed: Seed | undefined =
+    handoff && filesQ.data ? { text: handoff.prompt, send: true, n: 1 } : undefined;
 
   const save = useOpMutation<CommitResult>("ui_kit.update_files");
   const doSave = useCallback(async () => {
@@ -311,10 +343,23 @@ function Editor({ item, branch, tab }: { item: UiItem; branch: string; tab: Tab 
       files={files}
       look={look}
       locale={previewLocale}
+      image={handoff?.image}
       onMotion={writable ? onMotion : undefined}
       className="min-h-[32rem]"
     />
   );
+
+  // a card the member accepted: the agent's files become unsaved changes (Undo restores the buffer)
+  const acceptAgent = (next: Files) => {
+    const before = files;
+    setFiles(next);
+    setSide("agent");
+    toast.undo(
+      t("helper.accepted", { n: changes(files, next).length }),
+      () => setFiles(before),
+      t("helper.accepted_body"),
+    );
+  };
 
   return (
     <Page>
@@ -549,7 +594,48 @@ function Editor({ item, branch, tab }: { item: UiItem; branch: string; tab: Tab 
               </div>
             </div>
           </div>
-          <div className="min-w-0 md:col-span-2 xl:col-span-1">{preview}</div>
+          <div className="flex min-w-0 flex-col md:col-span-2 xl:col-span-1">
+            {helper && (
+              <div className="flex h-9 shrink-0 items-center border-b px-2">
+                <Segmented
+                  label={t("uikit.side")}
+                  value={side}
+                  options={[
+                    ["preview", t("uikit.side_preview")],
+                    ["agent", t("uikit.side_agent")],
+                  ]}
+                  onChange={setSide}
+                />
+              </div>
+            )}
+            <div hidden={helper && side !== "preview"} className="min-h-0 flex-1">
+              {preview}
+            </div>
+            {helper && (
+              // mounted while hidden: a card answered earlier still lands in the buffer
+              <div hidden={side !== "agent"} className="h-[44rem] min-h-0 xl:h-auto xl:flex-1">
+                <UiKitAgent
+                  project={project}
+                  env={env}
+                  memberId={me.member.id}
+                  itemId={item.id ?? ""}
+                  path={path}
+                  kind={kind}
+                  branch={branch}
+                  commit={commit}
+                  base={base}
+                  files={files}
+                  entry={entry}
+                  look={look}
+                  problems={problems.map((pr) => `${pr.where ?? ""} ${pr.message}`.trim())}
+                  siteImage={handoff?.image}
+                  seed={seed}
+                  onAccept={acceptAgent}
+                  onFocusRequest={focusAgent}
+                />
+              </div>
+            )}
+          </div>
         </div>
       )}
 

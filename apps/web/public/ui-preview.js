@@ -3,7 +3,7 @@
 // (the dashboard CSP blocks the data: module imports a preview needs). The parent posts `mount` with the item entry
 // as a data URL, its CSS, look, strings, env and props; the page draws the host backdrop, mounts the item through its
 // kit runtime (`__ket_mount`, Shadow DOM like on the customer site), plays survey steps locally, reports every action,
-// runs the accessibility checks on request and overlays the focus order.
+// runs the accessibility checks on request, overlays the focus order and takes screenshots for the agent (#379).
 
 const post = (m) => parent.postMessage(Object.assign({ ketUiPreview: 1 }, m), "*");
 const stage = document.getElementById("stage");
@@ -244,6 +244,63 @@ function checks() {
   return out;
 }
 
+// --- screenshot (19 §12 ui_preview_snapshot) ---------------------------------------------------------------
+// The page as the member sees it (backdrop and item, shadow tree included), each element cloned with its computed
+// style into an SVG foreignObject drawn on a canvas.
+// shortcut: ::before/::after content and blob: images are not captured; bundle modern-screenshot here if they matter.
+const XHTML = "http://www.w3.org/1999/xhtml";
+function styled(src) {
+  if (src.nodeType === 3) return document.createTextNode(src.textContent);
+  if (src.nodeType !== 1 || src.id === "ov" || /^(SCRIPT|STYLE|LINK|TEMPLATE)$/.test(src.tagName))
+    return null;
+  if (src instanceof SVGElement) {
+    const svg = src.cloneNode(true);
+    const cs = getComputedStyle(src);
+    svg.setAttribute(
+      "style",
+      `color:${cs.color};width:${cs.width};height:${cs.height};display:${cs.display}`,
+    );
+    return svg;
+  }
+  const tag = src.tagName.includes("-") ? "div" : src.tagName.toLowerCase();
+  const el = document.createElementNS(XHTML, tag);
+  const cs = getComputedStyle(src);
+  let css = "";
+  for (let i = 0; i < cs.length; i++) css += `${cs[i]}:${cs.getPropertyValue(cs[i])};`;
+  el.setAttribute("style", css);
+  if (tag === "img" && /^data:/.test(src.currentSrc || src.src))
+    el.setAttribute("src", src.currentSrc || src.src);
+  if (tag === "input" || tag === "textarea") el.setAttribute("value", src.value);
+  if (src.checked) el.setAttribute("checked", "");
+  for (const c of src.shadowRoot ? src.shadowRoot.childNodes : src.childNodes) {
+    const k = styled(c);
+    if (k) el.append(k);
+  }
+  if (tag === "textarea") el.textContent = src.value;
+  return el;
+}
+async function snap() {
+  const w = innerWidth;
+  const h = innerHeight;
+  const root = styled(document.body);
+  root.style.margin = "0";
+  const xml = new XMLSerializer().serializeToString(root);
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><foreignObject x="0" y="0" width="100%" height="100%">${xml}</foreignObject></svg>`;
+  const img = new Image();
+  img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+  await img.decode();
+  const c = document.createElement("canvas");
+  c.width = w;
+  c.height = h;
+  const g = c.getContext("2d");
+  g.fillStyle = cur?.env.scheme === "dark" ? "#0f1115" : "#ffffff";
+  g.fillRect(0, 0, w, h);
+  g.drawImage(img, 0, 0);
+  const png = c.toDataURL("image/png");
+  // the agent's image limit is 2 MB: a busy page falls back to JPEG
+  return png.length <= 1_900_000 ? png : c.toDataURL("image/jpeg", 0.8);
+}
+
 addEventListener("message", (e) => {
   const d = e.data;
   if (e.source !== parent || !d || d.ketUiHost !== 1) return;
@@ -251,5 +308,10 @@ addEventListener("message", (e) => {
   else if (d.t === "rate") rate(d.rate);
   else if (d.t === "order") order(d.on);
   else if (d.t === "check") post({ t: "checks", id: d.id, results: handle ? checks() : [] });
+  else if (d.t === "snap")
+    snap().then(
+      (url) => post({ t: "snap", id: d.id, url }),
+      (err) => post({ t: "snap", id: d.id, url: null, message: String(err?.message || err) }),
+    );
 });
 post({ t: "ready" });
