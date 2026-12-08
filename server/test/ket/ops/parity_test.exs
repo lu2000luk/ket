@@ -31,12 +31,14 @@ defmodule Ket.Ops.ParityTest do
     "notify.send" => "integrations.notify",
     "offers.active" => "offers.list_active",
     "offers.grant" => "offers.grant",
-    "offers.revoke" => "offers.revoke"
+    "offers.revoke" => "offers.revoke",
+    "messages.send" => "messages.send"
   }
 
   # plumbing, not features (01 §9.3): an app has its own HTTP client, secrets are write-only from outside, the log
-  # buffer and the scratchpad loader are the runtime's own (the scratchpad reads through each kind's read Op)
-  @plumbing ~w(net.fetch secrets.get log.flush scratchpad.load)
+  # buffer and the scratchpad loader are the runtime's own (the scratchpad reads through each kind's read Op);
+  # ai.complete and ai.inference run the AI proxy's own lifecycle, whose app API is the proxy endpoints (04 §2.1)
+  @plumbing ~w(net.fetch secrets.get log.flush scratchpad.load ai.complete ai.inference)
 
   # the KetWeb.Session and KetWeb.OAuth consent routes the SPA may call besides Ops (`api.request`)
   @session_routes [

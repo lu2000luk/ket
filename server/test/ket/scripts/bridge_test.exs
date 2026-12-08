@@ -431,8 +431,7 @@ defmodule Ket.Scripts.BridgeTest do
           ~w(kv:write users:write events:write connectors:write computed:write jobs:write ai:write flags:write offers:write messaging:send)
       )
 
-    for name <-
-          ~w(jobs.enqueue ai.complete),
+    for name <- ~w(jobs.enqueue),
         do:
           assert(
             {503, _, %{"code" => "unavailable", "detail" => "not available yet: " <> _}} =

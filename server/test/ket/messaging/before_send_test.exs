@@ -84,9 +84,8 @@ defmodule Ket.Messaging.BeforeSendTest do
       category: "transactional",
       profile: %{props: %{}},
       message: %{"subject" => "S", "text" => "T"},
-      vars: vars,
-      template_key: "welcome",
-      template_version: 3
+      # no template: a template_key must name a stored or repo template since #211
+      vars: vars
     })
   end
 

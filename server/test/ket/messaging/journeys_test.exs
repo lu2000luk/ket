@@ -400,7 +400,7 @@ defmodule Ket.Messaging.JourneysTest do
                  user: %{app_id: "u1"}
                })
 
-      assert {:ok, {"messaging:write", {:op, "journeys.enroll", "messaging:send"}}} =
+      assert {:ok, {"messaging:send", {:op, "journeys.enroll", "messaging:send"}}} =
                Catalog.fetch("journeys.enroll")
     end
   end
