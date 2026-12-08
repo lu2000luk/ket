@@ -6,14 +6,16 @@ defmodule Ket.Messaging.Jobs.Deliver do
   re-checks its caps (still capped: snoozed until they allow), the connection's `rate_per_s` token bucket (empty:
   snoozed), then `Ket.Messaging.Channels.send/3`. `sent` stores the provider message id and drops the message body;
   a retryable failure (429, 5xx, transport) is retried with backoff up to 5 attempts, then `failed:provider_error`;
-  a rejection is `failed:provider_rejected` at once. A failure releases the frequency-cap reservation.
+  a rejection is `failed:provider_rejected` at once. A failure releases the frequency-cap reservation. A script
+  provider (05 §11.4.1) may report the send's cost (`cost_micros`) and ask for the recipient's suppression with a
+  rejection (`hard_bounce` or `invalid`).
   """
   use Oban.Worker, queue: :messaging, max_attempts: 5
 
   require Logger
 
   alias Ket.Ingest.RateLimit
-  alias Ket.Messaging.{Caps, Channels, Connections, Deliveries, Delivery, Send, Settings}
+  alias Ket.Messaging.{Caps, Channels, Connections, Deliveries, Delivery, Send, Settings, Suppressions}
 
   # retry delays in seconds after attempt 1, 2, …
   @schedule [10, 60, 300, 1_800]
@@ -109,19 +111,33 @@ defmodule Ket.Messaging.Jobs.Deliver do
 
   defp rate(_c), do: :ok
 
-  defp result(d, {:ok, pid}, job) do
-    Deliveries.transition(d, "sent", nil, %{
-      provider_message_id: pid,
-      sent_at: DateTime.utc_now(),
-      attempts: job.attempt,
-      message: nil
-    })
+  defp result(d, {:ok, pid}, job), do: result(d, {:ok, pid, %{}}, job)
+
+  defp result(d, {:ok, pid, extra}, job) do
+    Deliveries.transition(
+      d,
+      "sent",
+      nil,
+      Map.merge(Map.take(extra, [:cost_micros]), %{
+        provider_message_id: pid,
+        sent_at: DateTime.utc_now(),
+        attempts: job.attempt,
+        message: nil
+      })
+    )
 
     :ok
   end
 
   defp result(d, {:retry, reason}, job), do: retry(d, reason, job)
   defp result(d, {:rejected, reason}, _job), do: fail(d, "provider_rejected", reason)
+
+  defp result(d, {:rejected, reason, suppress}, job) do
+    if d.channel == "email" and is_binary(d.address_hash),
+      do: Suppressions.add(d.env_id, "email", {:hash, d.address_hash}, suppress)
+
+    result(d, {:rejected, reason}, job)
+  end
 
   defp retry(d, reason, %{attempt: a, max_attempts: max}) when a >= max,
     do: fail(d, "provider_error", reason)

@@ -33480,7 +33480,7 @@
             "x-validate": null
           },
           "provider": {
-            "description": "ses, postmark, resend, sendgrid, mailgun, smtp, webhook, slack, discord",
+            "description": "ses, postmark, resend, sendgrid, mailgun, smtp, webhook, slack, discord or script:<slug>",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -40466,8 +40466,17 @@
                   "x-struct": null,
                   "x-validate": null
                 },
+                "script": {
+                  "description": "script providers: the slug of the script that registers it",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
                 "source": {
-                  "description": "builtin",
+                  "enum": [
+                    "builtin",
+                    "script"
+                  ],
                   "type": "string",
                   "x-struct": null,
                   "x-validate": null
@@ -83897,7 +83906,7 @@
     "/api/v1/environments/{env_id}/channel-providers": {
       "get": {
         "callbacks": {},
-        "description": "Lists the providers a channel connection can use, with their channel, label, whether they accept delivery\ncallbacks and the JSON Schema of their config and secrets fields (secret fields are writeOnly and go in\nchannels.connect secrets). Built-in: ses, postmark, resend, sendgrid, mailgun, smtp (email), webhook, slack,\ndiscord.\n",
+        "description": "Lists the providers a channel connection can use, with their channel, label, whether they accept delivery\ncallbacks and the JSON Schema of their config and secrets fields (secret fields are writeOnly and go in\nchannels.connect secrets). Built-in: ses, postmark, resend, sendgrid, mailgun, smtp (email), webhook, slack,\ndiscord. Script email providers deployed in the env (messaging.provider hooks) are listed as script:<slug>\nwith source script; their ket-secret fields take a project secret's name.\n",
         "operationId": "channels.providers",
         "parameters": [
           {
@@ -103253,7 +103262,7 @@
       },
       "post": {
         "callbacks": {},
-        "description": "Adds a channel connection to the environment: email through ses, postmark, resend, sendgrid, mailgun or smtp\n(Swoosh), webhook (config.endpoint_id: a webhooks.create endpoint of the env or org, signed and retried there),\nslack (secrets.url incoming webhook, or secrets.token with config.channel) or discord (secrets.url). config and\nsecrets follow the provider's config_schema from channels.providers; config.rate_per_s caps the send rate.\nsecrets are write-only: stored encrypted and never returned (secrets_set lists the names). The first connection\nof a channel is its default; the send pipeline uses the default unless a send names a connection. Providers\nwith callbacks get a callback_path to configure at the provider (delivered, bounced, complained, opened,\nclicked; signed with the webhook secrets). Run channels.test to verify.\n",
+        "description": "Adds a channel connection to the environment: email through ses, postmark, resend, sendgrid, mailgun or smtp\n(Swoosh), webhook (config.endpoint_id: a webhooks.create endpoint of the env or org, signed and retried there),\nslack (secrets.url incoming webhook, or secrets.token with config.channel), discord (secrets.url), or a script\nemail provider deployed in the env (script:<slug>; config only, ket-secret fields name project secrets). config\nand secrets follow the provider's config_schema from channels.providers; config.rate_per_s caps the send rate.\nsecrets are write-only: stored encrypted and never returned (secrets_set lists the names). The first connection\nof a channel is its default; the send pipeline uses the default unless a send names a connection. Providers\nwith callbacks get a callback_path to configure at the provider (delivered, bounced, complained, opened,\nclicked; signed with the webhook secrets). Run channels.test to verify.\n",
         "operationId": "channels.connect",
         "parameters": [
           {
@@ -103296,18 +103305,8 @@
                     "x-validate": null
                   },
                   "provider": {
-                    "description": "see channels.providers",
-                    "enum": [
-                      "discord",
-                      "mailgun",
-                      "postmark",
-                      "resend",
-                      "sendgrid",
-                      "ses",
-                      "slack",
-                      "smtp",
-                      "webhook"
-                    ],
+                    "description": "a built-in provider or script:<slug> (see channels.providers)",
+                    "pattern": "^(discord|mailgun|postmark|resend|sendgrid|ses|slack|smtp|webhook|script:[A-Za-z0-9_.-]{1,64})$",
                     "type": "string",
                     "x-struct": null,
                     "x-validate": null

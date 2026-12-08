@@ -16,8 +16,8 @@ defmodule Ket.Ops.Messaging.ChannelsConnect do
         env_id: Schemas.env_id(),
         provider: %Schema{
           type: :string,
-          enum: Providers.names(),
-          description: "see channels.providers"
+          pattern: "^(#{Enum.join(Providers.names(), "|")}|script:[A-Za-z0-9_.-]{1,64})$",
+          description: "a built-in provider or script:<slug> (see channels.providers)"
         },
         name: %Schema{type: :string, minLength: 1, maxLength: 100},
         config: %Schema{
@@ -46,8 +46,9 @@ defmodule Ket.Ops.Messaging.ChannelsConnect do
     description: """
     Adds a channel connection to the environment: email through ses, postmark, resend, sendgrid, mailgun or smtp
     (Swoosh), webhook (config.endpoint_id: a webhooks.create endpoint of the env or org, signed and retried there),
-    slack (secrets.url incoming webhook, or secrets.token with config.channel) or discord (secrets.url). config and
-    secrets follow the provider's config_schema from channels.providers; config.rate_per_s caps the send rate.
+    slack (secrets.url incoming webhook, or secrets.token with config.channel), discord (secrets.url), or a script
+    email provider deployed in the env (script:<slug>; config only, ket-secret fields name project secrets). config
+    and secrets follow the provider's config_schema from channels.providers; config.rate_per_s caps the send rate.
     secrets are write-only: stored encrypted and never returned (secrets_set lists the names). The first connection
     of a channel is its default; the send pipeline uses the default unless a send names a connection. Providers
     with callbacks get a callback_path to configure at the provider (delivered, bounced, complained, opened,
@@ -309,7 +310,7 @@ end
 defmodule Ket.Ops.Messaging.ChannelsProviders do
   @moduledoc "Op `channels.providers` (05 §11.4, §11.4.1)."
 
-  alias Ket.Messaging.Providers
+  alias Ket.Messaging.{Providers, ScriptProviders}
   alias Ket.Ops.Messaging.Schemas
   alias OpenApiSpex.Schema
 
@@ -342,7 +343,11 @@ defmodule Ket.Ops.Messaging.ChannelsProviders do
               provider: %Schema{type: :string},
               channel: %Schema{type: :string},
               label: %Schema{type: :string},
-              source: %Schema{type: :string, description: "builtin"},
+              source: %Schema{type: :string, enum: ["builtin", "script"]},
+              script: %Schema{
+                type: :string,
+                description: "script providers: the slug of the script that registers it"
+              },
               config_schema: %Schema{
                 type: :object,
                 additionalProperties: true,
@@ -363,7 +368,8 @@ defmodule Ket.Ops.Messaging.ChannelsProviders do
     Lists the providers a channel connection can use, with their channel, label, whether they accept delivery
     callbacks and the JSON Schema of their config and secrets fields (secret fields are writeOnly and go in
     channels.connect secrets). Built-in: ses, postmark, resend, sendgrid, mailgun, smtp (email), webhook, slack,
-    discord.
+    discord. Script email providers deployed in the env (messaging.provider hooks) are listed as script:<slug>
+    with source script; their ket-secret fields take a project secret's name.
     """,
     permission: "messaging:read",
     scope: :environment,
@@ -402,7 +408,8 @@ defmodule Ket.Ops.Messaging.ChannelsProviders do
     ]
 
   @impl true
-  def run(_actor, _input, _opts), do: {:ok, %{providers: Providers.list()}}
+  def run(_actor, _input, opts),
+    do: {:ok, %{providers: Providers.list() ++ ScriptProviders.list(opts[:target].env_id)}}
 end
 
 defmodule Ket.Ops.Messaging.ChannelsTest do
@@ -503,16 +510,27 @@ defmodule Ket.Ops.Messaging.ChannelsTest do
 
       case Channels.send(c, secrets, msg) do
         {:ok, pid} ->
-          c = Connections.verified!(c)
+          verified(c, pid)
 
-          {:ok, %{ok: true, provider_message_id: pid, error: nil, verified_at: c.verified_at},
-           :unchanged}
+        {:ok, pid, _extra} ->
+          verified(c, pid)
 
         {_, reason} ->
           {:ok, %{ok: false, provider_message_id: nil, error: reason, verified_at: c.verified_at},
            :unchanged}
+
+        {_, reason, _suppress} ->
+          {:ok, %{ok: false, provider_message_id: nil, error: reason, verified_at: c.verified_at},
+           :unchanged}
       end
     end
+  end
+
+  defp verified(c, pid) do
+    c = Connections.verified!(c)
+
+    {:ok, %{ok: true, provider_message_id: pid, error: nil, verified_at: c.verified_at},
+     :unchanged}
   end
 
   defp recipient(%{channel: "email"}, to) when is_binary(to), do: :ok

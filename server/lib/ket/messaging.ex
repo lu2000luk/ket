@@ -11,6 +11,8 @@ defmodule Ket.Messaging do
       retries. `Ket.Messaging.Caps` (per-user counters at the `Ket.Shard` owner), `Ket.Messaging.QuietHours`,
       `Ket.Messaging.Settings` (env `settings["messaging"]`).
     * `Ket.Messaging.Subscriptions` (topics and per-user opt-ins), `Ket.Messaging.Suppressions` (hashed addresses).
+    * `Ket.Messaging.ScriptProviders`: email providers registered by scripts (`messaging.provider.send/callback`
+      hooks, `script:<slug>` connections, 05 §11.4.1).
     * `Ket.Messaging.Callbacks`: signed provider callbacks (`/api/v1/messaging/callbacks/<provider>/<chn_id>`) to
       delivery statuses and suppressions.
     * `Ket.Messaging.Templates` (#211): stored and repo templates, Liquid + MJML, the script-ctx variable namespace,
@@ -31,6 +33,7 @@ defmodule Ket.Messaging do
       Ket.Git,
       Ket.ID,
       Ket.Ingest,
+      Ket.Integrations,
       Ket.Repo,
       Ket.Scripts,
       Ket.Shard,
@@ -55,6 +58,7 @@ defmodule Ket.Messaging do
       Log,
       Providers,
       QuietHours,
+      ScriptProviders,
       Send,
       Settings,
       Subscription,

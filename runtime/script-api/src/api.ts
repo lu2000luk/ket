@@ -4,6 +4,7 @@
 import { createHash } from "node:crypto";
 import { bucket, murmur3 } from "@ket/flags-core";
 import {
+  addOptions,
   cur,
   curOrNull,
   defs,
@@ -1036,7 +1037,25 @@ export const journeys = {
   },
 };
 
-export const messaging = defs({}, { beforeSend: "messaging.beforeSend" });
+export const messaging = defs(
+  {
+    /** A script email provider (05 §11.4.1): the definition rides on the send registration's options. */
+    provider(slug: string, def: Obj) {
+      const sendId = `messaging.provider.send:${slug}`;
+      const hooks = defs({}, { send: sendId, callback: `messaging.provider.callback:${slug}` });
+      const send = Object.getOwnPropertyDescriptor(hooks, "send") as PropertyDescriptor;
+      Object.defineProperty(hooks, "send", {
+        ...send,
+        set: (h: unknown) => {
+          send.set?.(h);
+          addOptions(sendId, { provider: def });
+        },
+      });
+      return hooks;
+    },
+  },
+  { beforeSend: "messaging.beforeSend" },
+);
 
 export const schedules = {
   cron(name: string, expr: string, opts?: { timezone?: string }) {

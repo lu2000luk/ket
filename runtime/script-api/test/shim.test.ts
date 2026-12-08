@@ -494,6 +494,22 @@ describe("globals", () => {
     });
     expect(m.schedules).toEqual([{ name: "nightly", cron: "0 3 * * *", tz: "UTC" }]);
     expect(m.capabilities).toEqual({ kv: "read" });
+    // R-28: a script email provider; the definition rides on the send registration (manifest extraction)
+    const def = { label: "Acme Mail", configSchema: { type: "object", properties: {} } };
+    const acme = g.messaging.provider("acme", def);
+    acme.send = g.hook({ timeoutMs: 20_000 }, () => ({ status: "sent" }));
+    acme.callback = () => ({ events: [] });
+    expect(() => {
+      acme.send.background = () => {};
+    }).toThrowError(/no_background_variant/);
+    const m2 = (await entry(fake().env).e.manifest()) as G;
+    expect(m2.hooks.find((h: G) => h.id === "messaging.provider.send:acme").options).toEqual({
+      timeoutMs: 20_000,
+      provider: def,
+    });
+    expect(m2.hooks.find((h: G) => h.id === "messaging.provider.callback:acme").options).toEqual(
+      {},
+    );
     g.capabilities("all"); // R-26: stored as {all: true}
     expect(((await entry(fake().env).e.manifest()) as G).capabilities).toEqual({ all: true });
     g.crash.report = undefined;

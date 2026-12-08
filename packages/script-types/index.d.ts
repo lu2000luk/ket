@@ -989,8 +989,8 @@ declare global {
     }
     interface MessagingApi {
       get beforeSend(): HookPoint<MessageBeforeSendContext>; set beforeSend(h: HookSlot<MessageBeforeSendContext>);
-      // #213 uncomments this with the messaging.provider.* families in HookCatalog and hooks.json (hooks-dts check).
-      // provider(slug: string, def: MessagingProviderDef): MessagingProviderHooks;
+      /** Registers a script email provider `script:<slug>` (05 §11.4.1); assign `.send` (required) and `.callback`. */
+      provider(slug: string, def: MessagingProviderDef): MessagingProviderHooks;
       /** Transactional send of one template to one user (bridge op messages.send, 05 §11.3.1). Needs the `messaging` capability.
        *  The template must be transactional or operational. idempotencyKey defaults to the invocation's key plus the call sequence. */
       send(req: { template: string; user: UserRef; channel?: MessageChannel; vars?: JsonObject; event?: { name: string; props?: JsonObject }; locale?: string; idempotencyKey?: string }):
