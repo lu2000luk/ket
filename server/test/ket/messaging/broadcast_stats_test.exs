@@ -332,5 +332,39 @@ defmodule Ket.Messaging.BroadcastStatsTest do
              Ops.run("broadcasts.stats", c.admin, %{env_id: c.env, id: "promo", run: "nope"})
   end
 
+  test "probability to be best over time and the list's light stats (#421)", c do
+    r = run!(c, @goal)
+    seed!(c, r)
+
+    {:ok, s} = Stats.run(r)
+    by = Map.new(s.groups, &{&1.key, &1})
+    # one point per series bucket; the last one sees every count, like the groups' probabilities
+    assert length(s.prob_series) == length(s.series)
+    assert %{probs: %{"a" => pa, "b" => pb}} = List.last(s.prob_series)
+    assert_in_delta pa + pb, 1.0, 1.0e-6
+    assert_in_delta pa, by["a"].prob_best, 1.0e-6
+
+    {:ok, ch} = Stats.run(r, group_by: "channel")
+    assert ch.prob_series == []
+
+    assert {:ok, %{} = none} = Stats.summaries(c.env, [])
+    assert none == %{}
+
+    {:ok, sum} = Stats.summaries(c.env, [r.id])
+    assert sum[r.id] == %{delivered: 5, clicks: 2, click_rate: 0.4, goals: 2, goal_rate: 0.25}
+
+    # broadcasts.list with stats: the latest send_broadcast run's numbers on the row
+    Repo.update!(Ecto.Changeset.change(c.j, last_run: %{"run" => 1, "run_id" => r.id}))
+    {:ok, out} = Ops.run("broadcasts.list", c.admin, %{env_id: c.env, stats: true})
+    assert [%{run: %{"stats" => %{delivered: 5, goal_rate: 0.25}}}] = out.broadcasts
+    {:ok, plain} = Ops.run("broadcasts.list", c.admin, %{env_id: c.env})
+    refute Map.has_key?(hd(plain.broadcasts).run, "stats")
+
+    # the run page reads one run by id
+    run_id = r.id
+    {:ok, one} = Ops.run("broadcasts.runs", c.admin, %{env_id: c.env, id: c.j.id, run: r.id})
+    assert %{runs: [%{id: ^run_id}], next: nil} = one
+  end
+
   defp target(c), do: %{org_id: c.org, project_id: c.project, env_id: c.env}
 end

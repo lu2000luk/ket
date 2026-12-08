@@ -3207,6 +3207,29 @@
         "x-struct": "Elixir.Ket.Ops.AlertRules.List.Output",
         "x-validate": null
       },
+      "SyncDestinationsListOutput": {
+        "properties": {
+          "destinations": {
+            "items": {
+              "$ref": "#/components/schemas/SyncDestination"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "SyncDestinationsListOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.CrmSync.DestinationsList.Output",
+        "x-validate": null
+      },
       "ScriptsListOutput": {
         "properties": {
           "next": {
@@ -8835,6 +8858,77 @@
         "title": "AgentModelView",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Agent.Schemas.ModelView",
+        "x-validate": null
+      },
+      "AudiencesPreviewSyncOutput": {
+        "properties": {
+          "adds": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "dsr_pending": {
+            "description": "erased users still to be removed remotely",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "removes": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "samples": {
+            "items": {
+              "properties": {
+                "action": {
+                  "description": "add, update, or the on_exit of a removal",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "match": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "props": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "user_id": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "maxItems": 10,
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "skipped": {
+            "description": "members without the match key",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "updates": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AudiencesPreviewSyncOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.CrmSync.SyncsPreview.Output",
         "x-validate": null
       },
       "AiPlaygroundResult": {
@@ -16593,6 +16687,188 @@
         "x-struct": "Elixir.Ket.Ops.Computed.List.Output",
         "x-validate": null
       },
+      "AudienceSync": {
+        "properties": {
+          "cohort_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "destination_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "destination_ref": {
+            "description": "remote list / tag / campaign id, set by the first run",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "env_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "failure_streak": {
+            "description": "runs in a row with only failures",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "description": "`asy_` id",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "kind": {
+            "enum": [
+              "crm",
+              "ad_audience"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "last_result": {
+            "additionalProperties": true,
+            "description": "run_id, added, updated, removed, dsr_removed, skipped (no match key), failed, errors [{user_id, error}] (≤ 20), error, finished_at",
+            "nullable": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "last_synced_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "match_on": {
+            "enum": [
+              "email",
+              "app_user_id"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "membership": {
+            "additionalProperties": false,
+            "properties": {
+              "mode": {
+                "description": "property: a boolean field; list: a static list (HubSpot) or Campaign (Salesforce); tag: an Intercom tag. Webhook takes any; Twenty property only",
+                "enum": [
+                  "property",
+                  "list",
+                  "tag"
+                ],
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "name": {
+                "maxLength": 100,
+                "minLength": 1,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "required": [
+              "mode",
+              "name"
+            ],
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "on_exit": {
+            "enum": [
+              "unset",
+              "delete",
+              "keep"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "properties": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "from": {
+                  "description": "person property",
+                  "maxLength": 200,
+                  "minLength": 1,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "to": {
+                  "description": "remote field",
+                  "maxLength": 100,
+                  "minLength": 1,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "required": [
+                "from",
+                "to"
+              ],
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "schedule": {
+            "enum": [
+              "every_15m",
+              "every_1h",
+              "every_6h",
+              "daily",
+              "manual"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "status": {
+            "enum": [
+              "active",
+              "paused",
+              "failing"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AudienceSync",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.CrmSync.SyncSchema",
+        "x-validate": null
+      },
       "VaultStatusOutput": {
         "properties": {
           "active_kid": {
@@ -17154,6 +17430,35 @@
             "x-struct": null,
             "x-validate": null
           },
+          "prob_series": {
+            "description": "per series bucket, each variant's probability to be best on an open or click rate metric so far (empty for other metrics, one variant or group_by channel)",
+            "items": {
+              "properties": {
+                "at": {
+                  "format": "date-time",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "probs": {
+                  "additionalProperties": {
+                    "type": "number",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
           "recipients": {
             "description": "planned recipients, holdout included",
             "type": "integer",
@@ -17539,6 +17844,29 @@
         "title": "InAppInboxAddOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Messaging.InAppInboxAdd.Output",
+        "x-validate": null
+      },
+      "AudiencesListSyncsOutput": {
+        "properties": {
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "syncs": {
+            "items": {
+              "$ref": "#/components/schemas/AudienceSync"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AudiencesListSyncsOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.CrmSync.SyncsList.Output",
         "x-validate": null
       },
       "BehaviorVectorGetOutput": {
@@ -20684,6 +21012,22 @@
         "title": "AdminConfigOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Admin.Config.Output",
+        "x-validate": null
+      },
+      "AudiencesRunSyncOutput": {
+        "properties": {
+          "queued": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "sync": {
+            "$ref": "#/components/schemas/AudienceSync"
+          }
+        },
+        "title": "AudiencesRunSyncOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.CrmSync.SyncsRun.Output",
         "x-validate": null
       },
       "PolicyResults": {
@@ -26668,6 +27012,44 @@
         "title": "CrashIssueActivity",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Issues.Activity",
+        "x-validate": null
+      },
+      "SyncDestinationsTestOutput": {
+        "properties": {
+          "error": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "info": {
+            "additionalProperties": true,
+            "description": "salesforce: daily_api_max, daily_api_remaining; intercom: app",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "latency_ms": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "ok": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "verified_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "SyncDestinationsTestOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.CrmSync.DestinationsTest.Output",
         "x-validate": null
       },
       "BackupsDownloadOutput": {
@@ -34577,6 +34959,86 @@
         "x-struct": "Elixir.Ket.Ops.Dsr.Download.Output",
         "x-validate": null
       },
+      "SyncDestinationsCreateOutput": {
+        "properties": {
+          "config": {
+            "additionalProperties": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "env_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "description": "`sdn_` id",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "kind": {
+            "enum": [
+              "webhook",
+              "hubspot",
+              "salesforce",
+              "intercom",
+              "twenty"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "name": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "secret_keys": {
+            "description": "the credential fields that are set (values are never returned)",
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "signing_secret": {
+            "description": "webhook only: the generated signing secret, shown once",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "verified_at": {
+            "description": "last successful sync_destinations.test",
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "SyncDestinationsCreateOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.CrmSync.DestinationsCreate.Output",
+        "x-validate": null
+      },
       "IntegrationsNotifyOutput": {
         "properties": {
           "error": {
@@ -35436,7 +35898,7 @@
             "x-validate": null
           },
           "provider": {
-            "description": "ses, postmark, resend, sendgrid, mailgun, smtp, webhook, slack, discord",
+            "description": "ses, postmark, resend, sendgrid, mailgun, smtp, webhook, slack, discord or script:<slug>",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -37867,6 +38329,79 @@
         "x-struct": "Elixir.Ket.Ops.Insights.Export.Output",
         "x-validate": null
       },
+      "SyncDestination": {
+        "properties": {
+          "config": {
+            "additionalProperties": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "env_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "description": "`sdn_` id",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "kind": {
+            "enum": [
+              "webhook",
+              "hubspot",
+              "salesforce",
+              "intercom",
+              "twenty"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "name": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "secret_keys": {
+            "description": "the credential fields that are set (values are never returned)",
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "verified_at": {
+            "description": "last successful sync_destinations.test",
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "SyncDestination",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.CrmSync.DestinationSchema",
+        "x-validate": null
+      },
       "ScriptsScratchRun": {
         "properties": {
           "capabilities": {
@@ -39219,6 +39754,62 @@
         "title": "FlagDefinition",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Flags.Definition",
+        "x-validate": null
+      },
+      "AudiencesListSyncMembersOutput": {
+        "properties": {
+          "members": {
+            "items": {
+              "properties": {
+                "dsr": {
+                  "description": "erased, waiting for the remote removal",
+                  "type": "boolean",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "ket_created": {
+                  "type": "boolean",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "remote_id": {
+                  "description": "the CRM record id (webhook: the match value)",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "updated_at": {
+                  "format": "date-time",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "user_id": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AudiencesListSyncMembersOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.CrmSync.SyncsMembers.Output",
         "x-validate": null
       },
       "PoliciesListOutput": {
@@ -43054,8 +43645,17 @@
                   "x-struct": null,
                   "x-validate": null
                 },
+                "script": {
+                  "description": "script providers: the slug of the script that registers it",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
                 "source": {
-                  "description": "builtin",
+                  "enum": [
+                    "builtin",
+                    "script"
+                  ],
                   "type": "string",
                   "x-struct": null,
                   "x-validate": null
@@ -43634,6 +44234,347 @@
         ],
         "x-ket-permission": "crashes:read",
         "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/environments/{env_id}/sync_destinations/{id}": {
+      "delete": {
+        "callbacks": {},
+        "description": "Removes a destination and forgets its credentials (soft delete). Refused (conflict) while a sync writes to it: delete those with audiences.delete_sync first. Remote data stays.",
+        "operationId": "sync_destinations.remove",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`sdn_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`sdn_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "remove",
+                    "value": {
+                      "config": {},
+                      "created_at": "2026-03-01T10:00:00.000Z",
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "id": "sdn_01h455vb4pex5vsknk084sn02q",
+                      "kind": "hubspot",
+                      "name": "HubSpot",
+                      "secret_keys": [
+                        "token"
+                      ],
+                      "updated_at": "2026-03-01T10:00:00.000Z",
+                      "verified_at": null
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/SyncDestination"
+                }
+              }
+            },
+            "description": "Remove a CRM sync destination"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Remove a CRM sync destination",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "sdn_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "remove"
+          }
+        ],
+        "x-ket-permission": "messaging:admin",
+        "x-ket-risk": "destructive",
+        "x-ket-scope": "environment"
+      },
+      "get": {
+        "callbacks": {},
+        "description": "Reads one CRM sync destination: kind, config, which credential fields are set (never their values), verified_at.",
+        "operationId": "sync_destinations.get",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`sdn_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`sdn_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "one destination",
+                    "value": {
+                      "config": {},
+                      "created_at": "2026-03-01T10:00:00.000Z",
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "id": "sdn_01h455vb4pex5vsknk084sn02q",
+                      "kind": "hubspot",
+                      "name": "HubSpot",
+                      "secret_keys": [
+                        "token"
+                      ],
+                      "updated_at": "2026-03-01T10:00:00.000Z",
+                      "verified_at": null
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/SyncDestination"
+                }
+              }
+            },
+            "description": "Get a CRM sync destination"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Get a CRM sync destination",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "sdn_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "one destination"
+          }
+        ],
+        "x-ket-permission": "messaging:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      },
+      "patch": {
+        "callbacks": {},
+        "description": "Renames a destination or changes its config and credentials. config and secrets are merged into the stored\nones (a null value removes a field); the kind cannot change. Changed config or credentials clear verified_at:\nrun sync_destinations.test again.\n",
+        "operationId": "sync_destinations.update",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`sdn_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`sdn_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "config": {
+                    "additionalProperties": true,
+                    "description": "per kind: webhook {url}; hubspot {base_url?, id_property?}; salesforce {base_url, auth: refresh_token|jwt, username (jwt), login_url?, object: Contact|Lead, external_id_field?, api_version?, defaults?}; intercom {base_url?, api_version?}; twenty {base_url?}; all: rate_per_s",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "name": {
+                    "maxLength": 100,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "secrets": {
+                    "additionalProperties": {
+                      "maxLength": 8192,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "description": "write-only credentials: webhook {signing_secret: whsec_… (generated when absent)}; hubspot, intercom, twenty {token}; salesforce {client_id, client_secret, refresh_token} or jwt {client_id, private_key}",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.CrmSync.DestinationsUpdate.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "slow down to 5 requests per second",
+                    "value": {
+                      "config": {
+                        "rate_per_s": 5
+                      },
+                      "created_at": "2026-03-01T10:00:00.000Z",
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "id": "sdn_01h455vb4pex5vsknk084sn02q",
+                      "kind": "hubspot",
+                      "name": "HubSpot",
+                      "secret_keys": [
+                        "token"
+                      ],
+                      "updated_at": "2026-03-01T10:00:00.000Z",
+                      "verified_at": null
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/SyncDestination"
+                }
+              }
+            },
+            "description": "Update a CRM sync destination"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Update a CRM sync destination",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "config": {
+                "rate_per_s": 5
+              },
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "sdn_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "slow down to 5 requests per second"
+          }
+        ],
+        "x-ket-permission": "messaging:admin",
+        "x-ket-risk": "write",
         "x-ket-scope": "environment"
       }
     },
@@ -45552,6 +46493,121 @@
         "x-ket-permission": "ai:write",
         "x-ket-risk": "read",
         "x-ket-scope": "org"
+      }
+    },
+    "/api/v1/environments/{env_id}/audience_syncs/{id}/pause": {
+      "post": {
+        "callbacks": {},
+        "description": "Stops a CRM sync's scheduled runs (status paused). Data subject erasures and manual runs (audiences.run_sync) still run. Resume with audiences.resume_sync.",
+        "operationId": "audiences.pause_sync",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`asy_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`asy_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "pause",
+                    "value": {
+                      "cohort_id": "coh_01h455vb4pex5vsknk084sn02q",
+                      "created_at": "2026-03-01T10:00:00.000Z",
+                      "destination_id": "sdn_01h455vb4pex5vsknk084sn02q",
+                      "destination_ref": null,
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "failure_streak": 0,
+                      "id": "asy_01h455vb4pex5vsknk084sn02q",
+                      "kind": "crm",
+                      "last_result": null,
+                      "last_synced_at": null,
+                      "match_on": "email",
+                      "membership": {
+                        "mode": "list",
+                        "name": "Ket trial users"
+                      },
+                      "on_exit": "unset",
+                      "properties": [
+                        {
+                          "from": "plan",
+                          "to": "ket_plan"
+                        }
+                      ],
+                      "schedule": "every_1h",
+                      "status": "paused",
+                      "updated_at": "2026-03-01T10:00:00.000Z"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AudienceSync"
+                }
+              }
+            },
+            "description": "Pause a CRM sync"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Pause a CRM sync",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "asy_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "pause"
+          }
+        ],
+        "x-ket-permission": "audiences:sync",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
       }
     },
     "/api/v1/environments/{env_id}/retention-policies/{data_kind}": {
@@ -50580,7 +51636,7 @@
     "/api/v1/environments/{env_id}/deliveries": {
       "get": {
         "callbacks": {},
-        "description": "Lists the environment's delivery log, newest first: one row per message to one user with its channel,\nprovider, category, current status (queued, deferred, suppressed, sent, failed, delivered, opened, clicked,\nbounced, complained, unsubscribed), reason (why it was suppressed, deferred or failed) and status history.\nFilters: user_id, status, channel, source, connection_id, run_id (a broadcast run) and variant. limit per page\n(default 50; pass next as after).\nMessage bodies are not returned.\n",
+        "description": "Lists the environment's delivery log, newest first: one row per message to one user with its channel,\nprovider, category, current status (queued, deferred, suppressed, sent, failed, delivered, opened, clicked,\nbounced, complained, unsubscribed), reason (why it was suppressed, deferred or failed) and status history.\nFilters: user_id, status, channel, source, connection_id, run_id (a broadcast run), variant, template_id and\njourney_id (a journey or broadcast). limit per page (default 50; pass next as after).\nMessage bodies are not returned.\n",
         "operationId": "deliveries.list",
         "parameters": [
           {
@@ -50633,6 +51689,18 @@
             "required": false,
             "schema": {
               "description": "`chn_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`jrn_` id (a journey or broadcast)",
+            "in": "query",
+            "name": "journey_id",
+            "required": false,
+            "schema": {
+              "description": "`jrn_` id (a journey or broadcast)",
               "type": "string",
               "x-struct": null,
               "x-validate": null
@@ -50700,6 +51768,18 @@
                 "complained",
                 "unsubscribed"
               ],
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`tpl_` id",
+            "in": "query",
+            "name": "template_id",
+            "required": false,
+            "schema": {
+              "description": "`tpl_` id",
               "type": "string",
               "x-struct": null,
               "x-validate": null
@@ -55898,6 +56978,429 @@
         ],
         "x-ket-permission": "cohorts:read",
         "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/environments/{env_id}/audience_syncs": {
+      "get": {
+        "callbacks": {},
+        "description": "Lists the environment's CRM syncs, oldest first, optionally of one destination, cohort or status (failing shows the broken ones); paged with limit/after.",
+        "operationId": "audiences.list_syncs",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "cohort_id",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "destination_id",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "enum": [
+                "active",
+                "paused",
+                "failing"
+              ],
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "failing syncs",
+                    "value": {
+                      "next": null,
+                      "syncs": [
+                        {
+                          "cohort_id": "coh_01h455vb4pex5vsknk084sn02q",
+                          "created_at": "2026-03-01T10:00:00.000Z",
+                          "destination_id": "sdn_01h455vb4pex5vsknk084sn02q",
+                          "destination_ref": null,
+                          "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                          "failure_streak": 3,
+                          "id": "asy_01h455vb4pex5vsknk084sn02q",
+                          "kind": "crm",
+                          "last_result": null,
+                          "last_synced_at": null,
+                          "match_on": "email",
+                          "membership": {
+                            "mode": "list",
+                            "name": "Ket trial users"
+                          },
+                          "on_exit": "unset",
+                          "properties": [
+                            {
+                              "from": "plan",
+                              "to": "ket_plan"
+                            }
+                          ],
+                          "schedule": "every_1h",
+                          "status": "failing",
+                          "updated_at": "2026-03-01T10:00:00.000Z"
+                        }
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AudiencesListSyncsOutput"
+                }
+              }
+            },
+            "description": "List CRM syncs"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List CRM syncs",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "status": "failing"
+            },
+            "note": "failing syncs"
+          }
+        ],
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "syncs"
+        },
+        "x-ket-permission": "messaging:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      },
+      "post": {
+        "callbacks": {},
+        "description": "Creates a CRM sync: the cohort's members in this environment (matched by email or app user id) and the mapped\nperson properties go to a sync destination on a schedule (every_15m, every_1h default, every_6h, daily,\nmanual). membership says how belonging is written: property (a boolean field), list (HubSpot list, Salesforce\nCampaign) or tag (Intercom); the webhook takes any. on_exit: unset (default), delete (only records Ket\ncreated) or keep. Members without the match key are skipped and counted. The first run is queued by the\nschedule or audiences.run_sync; check the diff first with audiences.preview_sync.\n",
+        "operationId": "audiences.create_sync",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "cohort_id": {
+                    "description": "`coh_` id of a project cohort",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "destination_id": {
+                    "description": "`sdn_` id",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "kind": {
+                    "description": "crm (default); ad_audience is not available yet",
+                    "enum": [
+                      "crm",
+                      "ad_audience"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "match_on": {
+                    "description": "email: the $email or email property (default); app_user_id: the app's user id",
+                    "enum": [
+                      "email",
+                      "app_user_id"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "membership": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "mode": {
+                        "description": "property: a boolean field; list: a static list (HubSpot) or Campaign (Salesforce); tag: an Intercom tag. Webhook takes any; Twenty property only",
+                        "enum": [
+                          "property",
+                          "list",
+                          "tag"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "name": {
+                        "maxLength": 100,
+                        "minLength": 1,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "required": [
+                      "mode",
+                      "name"
+                    ],
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "on_exit": {
+                    "description": "leaving the cohort: unset the membership (default), delete records Ket created, or keep",
+                    "enum": [
+                      "unset",
+                      "delete",
+                      "keep"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "properties": {
+                    "description": "person properties copied to remote fields",
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "from": {
+                          "description": "person property",
+                          "maxLength": 200,
+                          "minLength": 1,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "to": {
+                          "description": "remote field",
+                          "maxLength": 100,
+                          "minLength": 1,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        }
+                      },
+                      "required": [
+                        "from",
+                        "to"
+                      ],
+                      "type": "object",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 18,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "schedule": {
+                    "description": "default every_1h",
+                    "enum": [
+                      "every_15m",
+                      "every_1h",
+                      "every_6h",
+                      "daily",
+                      "manual"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "destination_id",
+                  "cohort_id",
+                  "membership"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.CrmSync.SyncsCreate.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "trial users to a HubSpot list with their plan",
+                    "value": {
+                      "cohort_id": "coh_01h455vb4pex5vsknk084sn02q",
+                      "created_at": "2026-03-01T10:00:00.000Z",
+                      "destination_id": "sdn_01h455vb4pex5vsknk084sn02q",
+                      "destination_ref": null,
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "failure_streak": 0,
+                      "id": "asy_01h455vb4pex5vsknk084sn02q",
+                      "kind": "crm",
+                      "last_result": null,
+                      "last_synced_at": null,
+                      "match_on": "email",
+                      "membership": {
+                        "mode": "list",
+                        "name": "Ket trial users"
+                      },
+                      "on_exit": "unset",
+                      "properties": [
+                        {
+                          "from": "plan",
+                          "to": "ket_plan"
+                        }
+                      ],
+                      "schedule": "every_1h",
+                      "status": "active",
+                      "updated_at": "2026-03-01T10:00:00.000Z"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AudienceSync"
+                }
+              }
+            },
+            "description": "Sync a cohort to a CRM"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Sync a cohort to a CRM",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "cohort_id": "coh_01h455vb4pex5vsknk084sn02q",
+              "destination_id": "sdn_01h455vb4pex5vsknk084sn02q",
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "membership": {
+                "mode": "list",
+                "name": "Ket trial users"
+              },
+              "properties": [
+                {
+                  "from": "plan",
+                  "to": "ket_plan"
+                }
+              ]
+            },
+            "note": "trial users to a HubSpot list with their plan"
+          }
+        ],
+        "x-ket-permission": "audiences:sync",
+        "x-ket-risk": "write",
         "x-ket-scope": "environment"
       }
     },
@@ -69898,7 +71401,7 @@
     "/api/v1/environments/{env_id}/broadcasts/{id}/stats": {
       "get": {
         "callbacks": {},
-        "description": "Stats of a broadcast run (default the latest), per variant (or group_by channel): recipients, sent,\ndelivered, failed, unique and total opens (machine opens from privacy and image proxies apart and left out of\nopen_rate unless machine_opens is true), unique and total clicks, hard and soft bounces, complaints,\nunsubscribes, rates with 95 % intervals and, per variant, the probability to be best on the A/B metric; the\ngoal's conversions, goal_rate and revenue per recipient within its window; holdout lift with its interval and\nincremental conversions and revenue; clicks per tracked link (the click map); suppressions by reason,\nunsubscribes by topic and source; and an hourly (first 72 h) then daily series.\n",
+        "description": "Stats of a broadcast run (default the latest), per variant (or group_by channel): recipients, sent,\ndelivered, failed, unique and total opens (machine opens from privacy and image proxies apart and left out of\nopen_rate unless machine_opens is true), unique and total clicks, hard and soft bounces, complaints,\nunsubscribes, rates with 95 % intervals and, per variant, the probability to be best on the A/B metric; the\ngoal's conversions, goal_rate and revenue per recipient within its window; holdout lift with its interval and\nincremental conversions and revenue; clicks per tracked link (the click map); suppressions by reason,\nunsubscribes by topic and source; an hourly (first 72 h) then daily series; and, for an open or click rate\nA/B metric, each variant's probability to be best per series bucket (prob_series).\n",
         "operationId": "broadcasts.stats",
         "parameters": [
           {
@@ -70115,6 +71618,15 @@
                         }
                       ],
                       "machine_opens_included": false,
+                      "prob_series": [
+                        {
+                          "at": "2026-12-10T09:00:00.000000Z",
+                          "probs": {
+                            "a": 0.021,
+                            "b": 0.979
+                          }
+                        }
+                      ],
                       "recipients": 12000,
                       "run_id": "bcr_01h455vb4pex5vsknk084sn02q",
                       "series": [
@@ -70493,6 +72005,108 @@
         "x-ket-permission": "messaging:read",
         "x-ket-risk": "read",
         "x-ket-scope": "project"
+      }
+    },
+    "/api/v1/environments/{env_id}/audience_syncs/{id}/preview": {
+      "get": {
+        "callbacks": {},
+        "description": "Computes what the next run of a CRM sync would write, without calling the destination: counts of adds,\nupdates (changed values), removals (left the cohort), skipped members (no match key), pending erasures, and\nup to 10 sample records with their match value and mapped properties. Without pii:read, PII-tagged values are\n\"[pii]\".\n",
+        "operationId": "audiences.preview_sync",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`asy_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`asy_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "before the first run",
+                    "value": {
+                      "adds": 120,
+                      "dsr_pending": 0,
+                      "removes": 2,
+                      "samples": [
+                        {
+                          "action": "add",
+                          "match": "ada@example.com",
+                          "props": {
+                            "ket_plan": "pro"
+                          },
+                          "user_id": "usr_01h455vb4pex5vsknk084sn02q"
+                        }
+                      ],
+                      "skipped": 3,
+                      "updates": 4
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AudiencesPreviewSyncOutput"
+                }
+              }
+            },
+            "description": "Preview a CRM sync run"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Preview a CRM sync run",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "asy_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "before the first run"
+          }
+        ],
+        "x-ket-permission": "messaging:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
       }
     },
     "/api/v1/environments/{env_id}/journey_node_types": {
@@ -89007,6 +90621,124 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/environments/{env_id}/audience_syncs/{id}/run": {
+      "post": {
+        "callbacks": {},
+        "description": "Queues a run of a CRM sync now (also a paused or manual one; a run already waiting absorbs it). The run writes\nthe cohort's adds, updates and removals to the destination; read the outcome with audiences.get_sync\n(last_result). It sends end-user data to a third party: models always need a human confirmation.\n",
+        "operationId": "audiences.run_sync",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`asy_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`asy_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "run now",
+                    "value": {
+                      "queued": true,
+                      "sync": {
+                        "cohort_id": "coh_01h455vb4pex5vsknk084sn02q",
+                        "created_at": "2026-03-01T10:00:00.000Z",
+                        "destination_id": "sdn_01h455vb4pex5vsknk084sn02q",
+                        "destination_ref": null,
+                        "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                        "failure_streak": 0,
+                        "id": "asy_01h455vb4pex5vsknk084sn02q",
+                        "kind": "crm",
+                        "last_result": null,
+                        "last_synced_at": null,
+                        "match_on": "email",
+                        "membership": {
+                          "mode": "list",
+                          "name": "Ket trial users"
+                        },
+                        "on_exit": "unset",
+                        "properties": [
+                          {
+                            "from": "plan",
+                            "to": "ket_plan"
+                          }
+                        ],
+                        "schedule": "every_1h",
+                        "status": "active",
+                        "updated_at": "2026-03-01T10:00:00.000Z"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AudiencesRunSyncOutput"
+                }
+              }
+            },
+            "description": "Run a CRM sync now"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Run a CRM sync now",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "always",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "asy_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "run now"
+          }
+        ],
+        "x-ket-permission": "audiences:sync",
+        "x-ket-risk": "egress",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/orgs/{org_id}/docs/search": {
       "get": {
         "callbacks": {},
@@ -89583,7 +91315,7 @@
     "/api/v1/environments/{env_id}/channel-providers": {
       "get": {
         "callbacks": {},
-        "description": "Lists the providers a channel connection can use, with their channel, label, whether they accept delivery\ncallbacks and the JSON Schema of their config and secrets fields (secret fields are writeOnly and go in\nchannels.connect secrets). Built-in: ses, postmark, resend, sendgrid, mailgun, smtp (email), webhook, slack,\ndiscord.\n",
+        "description": "Lists the providers a channel connection can use, with their channel, label, whether they accept delivery\ncallbacks and the JSON Schema of their config and secrets fields (secret fields are writeOnly and go in\nchannels.connect secrets). Built-in: ses, postmark, resend, sendgrid, mailgun, smtp (email), webhook, slack,\ndiscord. Script email providers deployed in the env (messaging.provider hooks) are listed as script:<slug>\nwith source script; their ket-secret fields take a project secret's name.\n",
         "operationId": "channels.providers",
         "parameters": [
           {
@@ -95939,6 +97671,133 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/environments/{env_id}/audience_syncs/{id}/members": {
+      "get": {
+        "callbacks": {},
+        "description": "Lists the users a CRM sync has written to its destination, by user id: the remote record id, whether Ket created the record (only those are deleted by on_exit delete) and pending erasures; paged with limit/after.",
+        "operationId": "audiences.list_sync_members",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`asy_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`asy_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "synced users",
+                    "value": {
+                      "members": [
+                        {
+                          "dsr": false,
+                          "ket_created": true,
+                          "remote_id": "51",
+                          "updated_at": "2026-03-01T11:00:00.000Z",
+                          "user_id": "usr_01h455vb4pex5vsknk084sn02q"
+                        }
+                      ],
+                      "next": null
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AudiencesListSyncMembersOutput"
+                }
+              }
+            },
+            "description": "List the users a CRM sync wrote"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List the users a CRM sync wrote",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "asy_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "synced users"
+          }
+        ],
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "members"
+        },
+        "x-ket-permission": "messaging:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/environments/{env_id}/users/merge": {
       "post": {
         "callbacks": {},
@@ -102231,6 +104090,104 @@
         ],
         "x-ket-permission": "messaging:send",
         "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/environments/{env_id}/sync_destinations/{id}/test": {
+      "post": {
+        "callbacks": {},
+        "description": "Connects with the stored credentials (Salesforce: the OAuth token exchange) and makes one harmless read:\nHubSpot and Twenty read one contact/person, Salesforce its API limits (the daily quota comes back in info),\nIntercom /me, a webhook gets a signed POST with test: true and empty lists. A failed check is a successful\ncall with ok false and the error (never the credentials). Success sets verified_at.\n",
+        "operationId": "sync_destinations.test",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`sdn_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`sdn_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "a Salesforce org",
+                    "value": {
+                      "error": null,
+                      "info": {
+                        "daily_api_max": 100000,
+                        "daily_api_remaining": 99120
+                      },
+                      "latency_ms": 180,
+                      "ok": true,
+                      "verified_at": "2026-03-01T10:00:00.000Z"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/SyncDestinationsTestOutput"
+                }
+              }
+            },
+            "description": "Test a CRM sync destination"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Test a CRM sync destination",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "always",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "sdn_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "a Salesforce org"
+          }
+        ],
+        "x-ket-permission": "messaging:admin",
+        "x-ket-risk": "egress",
         "x-ket-scope": "environment"
       }
     },
@@ -111060,7 +113017,7 @@
       },
       "post": {
         "callbacks": {},
-        "description": "Adds a channel connection to the environment: email through ses, postmark, resend, sendgrid, mailgun or smtp\n(Swoosh), webhook (config.endpoint_id: a webhooks.create endpoint of the env or org, signed and retried there),\nslack (secrets.url incoming webhook, or secrets.token with config.channel) or discord (secrets.url). config and\nsecrets follow the provider's config_schema from channels.providers; config.rate_per_s caps the send rate.\nsecrets are write-only: stored encrypted and never returned (secrets_set lists the names). The first connection\nof a channel is its default; the send pipeline uses the default unless a send names a connection. Providers\nwith callbacks get a callback_path to configure at the provider (delivered, bounced, complained, opened,\nclicked; signed with the webhook secrets). Run channels.test to verify.\n",
+        "description": "Adds a channel connection to the environment: email through ses, postmark, resend, sendgrid, mailgun or smtp\n(Swoosh), webhook (config.endpoint_id: a webhooks.create endpoint of the env or org, signed and retried there),\nslack (secrets.url incoming webhook, or secrets.token with config.channel), discord (secrets.url), or a script\nemail provider deployed in the env (script:<slug>; config only, ket-secret fields name project secrets). config\nand secrets follow the provider's config_schema from channels.providers; config.rate_per_s caps the send rate.\nsecrets are write-only: stored encrypted and never returned (secrets_set lists the names). The first connection\nof a channel is its default; the send pipeline uses the default unless a send names a connection. Providers\nwith callbacks get a callback_path to configure at the provider (delivered, bounced, complained, opened,\nclicked; signed with the webhook secrets). Run channels.test to verify.\n",
         "operationId": "channels.connect",
         "parameters": [
           {
@@ -111103,18 +113060,8 @@
                     "x-validate": null
                   },
                   "provider": {
-                    "description": "see channels.providers",
-                    "enum": [
-                      "discord",
-                      "mailgun",
-                      "postmark",
-                      "resend",
-                      "sendgrid",
-                      "ses",
-                      "slack",
-                      "smtp",
-                      "webhook"
-                    ],
+                    "description": "a built-in provider or script:<slug> (see channels.providers)",
+                    "pattern": "^(discord|mailgun|postmark|resend|sendgrid|ses|slack|smtp|webhook|script:[A-Za-z0-9_.-]{1,64})$",
                     "type": "string",
                     "x-struct": null,
                     "x-validate": null
@@ -117796,7 +119743,7 @@
     "/api/v1/environments/{env_id}/broadcasts": {
       "get": {
         "callbacks": {},
-        "description": "Lists the environment's broadcasts by key with their schedule (at, recurrence, next_run_at) and latest run (state, planned recipients, ETA); filter status, search q (key or name); limit per page (default 50; pass next as after).",
+        "description": "Lists the environment's broadcasts by key with their schedule (at, recurrence, next_run_at) and latest run (state, planned recipients, ETA); filter status, search q (key or name); stats: true adds the latest run's delivered, click rate and goal rate; limit per page (default 50; pass next as after).",
         "operationId": "broadcasts.list",
         "parameters": [
           {
@@ -117846,6 +119793,19 @@
               "description": "search: case-insensitive substring of the key or name",
               "maxLength": 200,
               "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "add run.stats to send_broadcast runs: delivered, clicks, click_rate, goals, goal_rate",
+            "in": "query",
+            "name": "stats",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "add run.stats to send_broadcast runs: delivered, clicks, click_rate, goals, goal_rate",
+              "type": "boolean",
               "x-struct": null,
               "x-validate": null
             }
@@ -125189,6 +127149,293 @@
         "x-ket-permission": "insights:read",
         "x-ket-risk": "read",
         "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/environments/{env_id}/sync_destinations": {
+      "get": {
+        "callbacks": {},
+        "description": "Lists the environment's CRM sync destinations (webhook, hubspot, salesforce, intercom, twenty), oldest first, optionally of one kind; paged with limit/after. Credentials are never returned.",
+        "operationId": "sync_destinations.list",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "enum": [
+                "webhook",
+                "hubspot",
+                "salesforce",
+                "intercom",
+                "twenty"
+              ],
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "all destinations",
+                    "value": {
+                      "destinations": [
+                        {
+                          "config": {},
+                          "created_at": "2026-03-01T10:00:00.000Z",
+                          "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                          "id": "sdn_01h455vb4pex5vsknk084sn02q",
+                          "kind": "hubspot",
+                          "name": "HubSpot",
+                          "secret_keys": [
+                            "token"
+                          ],
+                          "updated_at": "2026-03-01T10:00:00.000Z",
+                          "verified_at": null
+                        }
+                      ],
+                      "next": null
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/SyncDestinationsListOutput"
+                }
+              }
+            },
+            "description": "List CRM sync destinations"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List CRM sync destinations",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "all destinations"
+          }
+        ],
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "destinations"
+        },
+        "x-ket-permission": "messaging:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      },
+      "post": {
+        "callbacks": {},
+        "description": "Connects a CRM sync destination of the environment: kind webhook (signed reverse-ETL POSTs of adds, updates and\nremoves), hubspot (private-app token), salesforce (OAuth refresh token or JWT bearer on the org URL), intercom\n(access token) or twenty (API key; cloud or self-hosted base_url). Credentials go in `secrets`, are write-only\nand never returned; a webhook without signing_secret gets one, shown once in the output. Check it with\nsync_destinations.test, then sync cohorts to it with audiences.create_sync.\n",
+        "operationId": "sync_destinations.create",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "config": {
+                    "additionalProperties": true,
+                    "description": "per kind: webhook {url}; hubspot {base_url?, id_property?}; salesforce {base_url, auth: refresh_token|jwt, username (jwt), login_url?, object: Contact|Lead, external_id_field?, api_version?, defaults?}; intercom {base_url?, api_version?}; twenty {base_url?}; all: rate_per_s",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "kind": {
+                    "enum": [
+                      "webhook",
+                      "hubspot",
+                      "salesforce",
+                      "intercom",
+                      "twenty"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "name": {
+                    "maxLength": 100,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "secrets": {
+                    "additionalProperties": {
+                      "maxLength": 8192,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "description": "write-only credentials: webhook {signing_secret: whsec_… (generated when absent)}; hubspot, intercom, twenty {token}; salesforce {client_id, client_secret, refresh_token} or jwt {client_id, private_key}",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "name",
+                  "kind"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.CrmSync.DestinationsCreate.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "a HubSpot private app",
+                    "value": {
+                      "config": {},
+                      "created_at": "2026-03-01T10:00:00.000Z",
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "id": "sdn_01h455vb4pex5vsknk084sn02q",
+                      "kind": "hubspot",
+                      "name": "HubSpot",
+                      "secret_keys": [
+                        "token"
+                      ],
+                      "signing_secret": null,
+                      "updated_at": "2026-03-01T10:00:00.000Z",
+                      "verified_at": null
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/SyncDestinationsCreateOutput"
+                }
+              }
+            },
+            "description": "Connect a CRM or webhook for CRM sync"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Connect a CRM or webhook for CRM sync",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "kind": "hubspot",
+              "name": "HubSpot",
+              "secrets": {
+                "token": "pat-na1-00000000-0000-0000-0000-000000000000"
+              }
+            },
+            "note": "a HubSpot private app"
+          }
+        ],
+        "x-ket-permission": "messaging:admin",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment",
+        "x-ket-secret-output": true
       }
     },
     "/api/v1/environments/{env_id}/in_app/evaluate": {
@@ -146571,6 +148818,471 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/environments/{env_id}/audience_syncs/{id}": {
+      "delete": {
+        "callbacks": {},
+        "description": "Deletes a CRM sync and forgets which users it synced. Remote records, lists, tags and fields stay as they are.",
+        "operationId": "audiences.delete_sync",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`asy_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`asy_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "delete",
+                    "value": {
+                      "cohort_id": "coh_01h455vb4pex5vsknk084sn02q",
+                      "created_at": "2026-03-01T10:00:00.000Z",
+                      "destination_id": "sdn_01h455vb4pex5vsknk084sn02q",
+                      "destination_ref": null,
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "failure_streak": 0,
+                      "id": "asy_01h455vb4pex5vsknk084sn02q",
+                      "kind": "crm",
+                      "last_result": null,
+                      "last_synced_at": null,
+                      "match_on": "email",
+                      "membership": {
+                        "mode": "list",
+                        "name": "Ket trial users"
+                      },
+                      "on_exit": "unset",
+                      "properties": [
+                        {
+                          "from": "plan",
+                          "to": "ket_plan"
+                        }
+                      ],
+                      "schedule": "every_1h",
+                      "status": "active",
+                      "updated_at": "2026-03-01T10:00:00.000Z"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AudienceSync"
+                }
+              }
+            },
+            "description": "Delete a CRM sync"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Delete a CRM sync",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "asy_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "delete"
+          }
+        ],
+        "x-ket-permission": "audiences:sync",
+        "x-ket-risk": "destructive",
+        "x-ket-scope": "environment"
+      },
+      "get": {
+        "callbacks": {},
+        "description": "Reads one CRM sync: cohort, destination, membership, mapped properties, schedule, status, failure streak and the last run's result (added, updated, removed, skipped, failed, the first 20 errors).",
+        "operationId": "audiences.get_sync",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`asy_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`asy_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "after a run",
+                    "value": {
+                      "cohort_id": "coh_01h455vb4pex5vsknk084sn02q",
+                      "created_at": "2026-03-01T10:00:00.000Z",
+                      "destination_id": "sdn_01h455vb4pex5vsknk084sn02q",
+                      "destination_ref": "8812",
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "failure_streak": 0,
+                      "id": "asy_01h455vb4pex5vsknk084sn02q",
+                      "kind": "crm",
+                      "last_result": {
+                        "added": 120,
+                        "errors": [],
+                        "failed": 0,
+                        "removed": 2,
+                        "skipped": 3,
+                        "updated": 4
+                      },
+                      "last_synced_at": "2026-03-01T11:00:00.000Z",
+                      "match_on": "email",
+                      "membership": {
+                        "mode": "list",
+                        "name": "Ket trial users"
+                      },
+                      "on_exit": "unset",
+                      "properties": [
+                        {
+                          "from": "plan",
+                          "to": "ket_plan"
+                        }
+                      ],
+                      "schedule": "every_1h",
+                      "status": "active",
+                      "updated_at": "2026-03-01T10:00:00.000Z"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AudienceSync"
+                }
+              }
+            },
+            "description": "Get a CRM sync"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Get a CRM sync",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "asy_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "after a run"
+          }
+        ],
+        "x-ket-permission": "messaging:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      },
+      "patch": {
+        "callbacks": {},
+        "description": "Changes a CRM sync's cohort, membership, mapped properties, match key, on_exit or schedule. A new membership\nmode or name makes the next run create or find the new list, tag or field. The next run writes the\ndifferences: members of a new cohort are added, those no longer in it get on_exit.\n",
+        "operationId": "audiences.update_sync",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`asy_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`asy_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "cohort_id": {
+                    "description": "`coh_` id of a project cohort",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "match_on": {
+                    "description": "email: the $email or email property (default); app_user_id: the app's user id",
+                    "enum": [
+                      "email",
+                      "app_user_id"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "membership": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "mode": {
+                        "description": "property: a boolean field; list: a static list (HubSpot) or Campaign (Salesforce); tag: an Intercom tag. Webhook takes any; Twenty property only",
+                        "enum": [
+                          "property",
+                          "list",
+                          "tag"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "name": {
+                        "maxLength": 100,
+                        "minLength": 1,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "required": [
+                      "mode",
+                      "name"
+                    ],
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "on_exit": {
+                    "description": "leaving the cohort: unset the membership (default), delete records Ket created, or keep",
+                    "enum": [
+                      "unset",
+                      "delete",
+                      "keep"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "properties": {
+                    "description": "person properties copied to remote fields",
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "from": {
+                          "description": "person property",
+                          "maxLength": 200,
+                          "minLength": 1,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "to": {
+                          "description": "remote field",
+                          "maxLength": 100,
+                          "minLength": 1,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        }
+                      },
+                      "required": [
+                        "from",
+                        "to"
+                      ],
+                      "type": "object",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 18,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "schedule": {
+                    "description": "default every_1h",
+                    "enum": [
+                      "every_15m",
+                      "every_1h",
+                      "every_6h",
+                      "daily",
+                      "manual"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.CrmSync.SyncsUpdate.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "sync once a day",
+                    "value": {
+                      "cohort_id": "coh_01h455vb4pex5vsknk084sn02q",
+                      "created_at": "2026-03-01T10:00:00.000Z",
+                      "destination_id": "sdn_01h455vb4pex5vsknk084sn02q",
+                      "destination_ref": null,
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "failure_streak": 0,
+                      "id": "asy_01h455vb4pex5vsknk084sn02q",
+                      "kind": "crm",
+                      "last_result": null,
+                      "last_synced_at": null,
+                      "match_on": "email",
+                      "membership": {
+                        "mode": "list",
+                        "name": "Ket trial users"
+                      },
+                      "on_exit": "unset",
+                      "properties": [
+                        {
+                          "from": "plan",
+                          "to": "ket_plan"
+                        }
+                      ],
+                      "schedule": "daily",
+                      "status": "active",
+                      "updated_at": "2026-03-01T10:00:00.000Z"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AudienceSync"
+                }
+              }
+            },
+            "description": "Update a CRM sync"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Update a CRM sync",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "asy_01h455vb4pex5vsknk084sn02q",
+              "schedule": "daily"
+            },
+            "note": "sync once a day"
+          }
+        ],
+        "x-ket-permission": "audiences:sync",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/environments/{env_id}/experiments/{id}/archive": {
       "post": {
         "callbacks": {},
@@ -151287,6 +153999,121 @@
         ],
         "x-ket-idempotent": true,
         "x-ket-permission": "events:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/environments/{env_id}/audience_syncs/{id}/resume": {
+      "post": {
+        "callbacks": {},
+        "description": "Resumes a paused or failing CRM sync: status active, failure streak reset; the schedule runs it again.",
+        "operationId": "audiences.resume_sync",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`asy_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`asy_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "resume",
+                    "value": {
+                      "cohort_id": "coh_01h455vb4pex5vsknk084sn02q",
+                      "created_at": "2026-03-01T10:00:00.000Z",
+                      "destination_id": "sdn_01h455vb4pex5vsknk084sn02q",
+                      "destination_ref": null,
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "failure_streak": 0,
+                      "id": "asy_01h455vb4pex5vsknk084sn02q",
+                      "kind": "crm",
+                      "last_result": null,
+                      "last_synced_at": null,
+                      "match_on": "email",
+                      "membership": {
+                        "mode": "list",
+                        "name": "Ket trial users"
+                      },
+                      "on_exit": "unset",
+                      "properties": [
+                        {
+                          "from": "plan",
+                          "to": "ket_plan"
+                        }
+                      ],
+                      "schedule": "every_1h",
+                      "status": "active",
+                      "updated_at": "2026-03-01T10:00:00.000Z"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AudienceSync"
+                }
+              }
+            },
+            "description": "Resume a CRM sync"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Resume a CRM sync",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "asy_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "resume"
+          }
+        ],
+        "x-ket-permission": "audiences:sync",
         "x-ket-risk": "write",
         "x-ket-scope": "environment"
       }
@@ -164275,7 +167102,7 @@
     "/api/v1/environments/{env_id}/broadcasts/{id}/runs": {
       "get": {
         "callbacks": {},
-        "description": "Lists a broadcast's runs, newest first: status (planning, scheduled, sending, deciding, waiting_for_winner, paused, completed, cancelled, failed, empty), planned recipients per phase and variant, the A/B winner with its reason and decision data, and times; limit per page (default 50; pass next as after).",
+        "description": "Lists a broadcast's runs, newest first: status (planning, scheduled, sending, deciding, waiting_for_winner, paused, completed, cancelled, failed, empty), planned recipients per phase and variant, the A/B winner with its reason and decision data, and times; limit per page (default 50; pass next as after), or one run by its id (run).",
         "operationId": "broadcasts.runs",
         "parameters": [
           {
@@ -164324,6 +167151,18 @@
               "maximum": 200,
               "minimum": 1,
               "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`bcr_` id: only this run",
+            "in": "query",
+            "name": "run",
+            "required": false,
+            "schema": {
+              "description": "`bcr_` id: only this run",
+              "type": "string",
               "x-struct": null,
               "x-validate": null
             }

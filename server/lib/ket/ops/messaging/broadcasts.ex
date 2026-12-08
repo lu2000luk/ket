@@ -466,6 +466,7 @@ defmodule Ket.Ops.Messaging.BroadcastsList do
   @moduledoc "Op `broadcasts.list` (05 §16)."
 
   alias Ket.Messaging.Broadcasts
+  alias Ket.Messaging.Broadcasts.Stats
   alias Ket.Ops.Messaging.{BroadcastView, Schemas}
   alias Ket.Ops.Page
   alias OpenApiSpex.Schema
@@ -483,7 +484,13 @@ defmodule Ket.Ops.Messaging.BroadcastsList do
       properties:
         Map.merge(Page.search_input("key or name"), %{
           env_id: Schemas.env_id(),
-          status: %Schema{type: :string, enum: Journeys.statuses()}
+          status: %Schema{type: :string, enum: Journeys.statuses()},
+          stats: %Schema{
+            type: :boolean,
+            default: false,
+            description:
+              "add run.stats to send_broadcast runs: delivered, clicks, click_rate, goals, goal_rate"
+          }
         }),
       required: [:env_id],
       additionalProperties: false
@@ -510,8 +517,8 @@ defmodule Ket.Ops.Messaging.BroadcastsList do
     summary: "List broadcasts",
     description:
       "Lists the environment's broadcasts by key with their schedule (at, recurrence, next_run_at) and latest run " <>
-        "(state, planned recipients, ETA); filter status, search q (key or name); limit per page (default 50; " <>
-        "pass next as after).",
+        "(state, planned recipients, ETA); filter status, search q (key or name); stats: true adds the latest " <>
+        "run's delivered, click rate and goal rate; limit per page (default 50; pass next as after).",
     permission: "messaging:read",
     scope: :environment,
     input: Input,
@@ -529,8 +536,31 @@ defmodule Ket.Ops.Messaging.BroadcastsList do
 
   @impl true
   def run(_actor, input, opts) do
-    with {:ok, {js, next}} <-
-           Broadcasts.page(opts[:target].env_id, %{status: input.status}, Page.opts(input)),
-         do: {:ok, %{broadcasts: Enum.map(js, &BroadcastView.render/1), next: next}}
+    env_id = opts[:target].env_id
+
+    with {:ok, {js, next}} <- Broadcasts.page(env_id, %{status: input.status}, Page.opts(input)) do
+      views = Enum.map(js, &BroadcastView.render/1)
+      views = if input.stats, do: with_stats(env_id, views), else: views
+      {:ok, %{broadcasts: views, next: next}}
+    end
+  end
+
+  # the latest send_broadcast run's light stats on each row; a failing analytics backend leaves them out
+  defp with_stats(env_id, views) do
+    ids = for %{run: %{"run_id" => "bcr_" <> _ = id}} <- views, do: id
+
+    case Stats.summaries(env_id, ids) do
+      {:ok, by} ->
+        Enum.map(views, fn
+          %{run: %{"run_id" => id} = run} = v when is_map_key(by, id) ->
+            %{v | run: Map.put(run, "stats", by[id])}
+
+          v ->
+            v
+        end)
+
+      {:error, _} ->
+        views
+    end
   end
 end

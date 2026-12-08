@@ -100,6 +100,19 @@ defmodule Ket.Ops.Messaging.BroadcastStatsView do
           "with a holdout: holdout_/sent_ recipients, goals and goal_rate, lift, lift_ci, prob_positive, " <>
             "incremental_conversions, incremental_revenue"
       },
+      prob_series: %Schema{
+        type: :array,
+        description:
+          "per series bucket, each variant's probability to be best on an open or click rate metric so far " <>
+            "(empty for other metrics, one variant or group_by channel)",
+        items: %Schema{
+          type: :object,
+          properties: %{
+            at: %Schema{type: :string, format: :"date-time"},
+            probs: %Schema{type: :object, additionalProperties: %Schema{type: :number}}
+          }
+        }
+      },
       series: %Schema{
         type: :array,
         description: "hourly for the first 72 h after the run's time, then daily",
@@ -234,6 +247,9 @@ defmodule Ket.Ops.Messaging.BroadcastStatsView do
           unsubscribes: 20,
           bounces: 160
         }
+      ],
+      prob_series: [
+        %{at: "2026-12-10T09:00:00.000000Z", probs: %{"a" => 0.021, "b" => 0.979}}
       ]
     }
 end
@@ -281,7 +297,8 @@ defmodule Ket.Ops.Messaging.BroadcastsStats do
     unsubscribes, rates with 95 % intervals and, per variant, the probability to be best on the A/B metric; the
     goal's conversions, goal_rate and revenue per recipient within its window; holdout lift with its interval and
     incremental conversions and revenue; clicks per tracked link (the click map); suppressions by reason,
-    unsubscribes by topic and source; and an hourly (first 72 h) then daily series.
+    unsubscribes by topic and source; an hourly (first 72 h) then daily series; and, for an open or click rate
+    A/B metric, each variant's probability to be best per series bucket (prob_series).
     """,
     permission: "messaging:read",
     scope: :environment,
