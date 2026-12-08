@@ -163,6 +163,7 @@ function serverKet(o?: KetOptions): Ket {
         await op?.fallback?.();
         return { custom: false, update: noop, close: async () => {} };
       },
+      load: async () => undefined,
       refresh: async () => {},
     },
     forgetMe: async () => {},

@@ -57,10 +57,10 @@ function EndpointPicker({
   value: string | null;
   onChange: (v: string | null) => void;
 }) {
-  const { env } = useScope();
+  const { org, env } = useScope();
   const q = useOpQuery<{ endpoints: { id: string; url: string; description?: string | null }[] }>(
     "webhooks.list",
-    { env_id: env.id, limit: 200 },
+    { org_id: org.id, env_id: env.id, limit: 200 },
   );
   const options: PickerOption[] = (q.data?.endpoints ?? []).map((e) => ({
     value: e.id,

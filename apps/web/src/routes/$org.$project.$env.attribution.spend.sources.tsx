@@ -252,7 +252,7 @@ function TemplateDialog({ onClose }: { onClose: () => void }) {
       if (writes)
         await api.op("git_commits.create", {
           project_id: project.id,
-          branch: branch.replace(/^refs\/heads\//, ""),
+          branch: branch.replace("refs/heads/", ""),
           message: t(
             tp.status === "missing" ? "ads.tpl_commit_message" : "ads.tpl_update_message",
             vars,

@@ -279,6 +279,8 @@ export interface UiOptions {
   auto?: boolean;
   /** Load and mount must finish within this many ms, else the built-in UI shows (default 3000). */
   timeoutMs?: number;
+  /** How long a `props: "script"` UI waits for `POST /f/v1/ui/props` before its static props stand (default 1500). */
+  propsTimeoutMs?: number;
   /** Tests: imports an entry URL instead of `import()`. */
   importer?: (url: string) => Promise<UiModule>;
   /** Tests: preloads a module URL with its SRI instead of `<link rel="modulepreload">`. */
