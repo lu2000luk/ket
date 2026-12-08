@@ -200,10 +200,7 @@ defmodule Ket.UiKit.Manifest do
       "prefetch must be show, intent, idle or eager"
     )
     |> bad_unless(m["props"] in [nil, "static", "script"], "props must be static or script")
-    |> bad_unless(
-      m["props_schema"] == nil or is_map(m["props_schema"]),
-      "props_schema must be an object"
-    )
+    |> props_schema(m["props_schema"], m["props"])
     |> bad_unless(
       motion?(m["motion"]),
       "motion must map enter/exit to preset names or {preset, duration, easing, spring, stagger}"
@@ -219,6 +216,27 @@ defmodule Ket.UiKit.Manifest do
     |> budget(m["budget_kb"], default, max)
     |> kit_ref(m["kit"])
   end
+
+  # 19 §8: script props are checked against props_schema, a `Ket.Flags.Schema` subset checked here at push time
+  defp props_schema(st, nil, "script"),
+    do:
+      warn(
+        st,
+        "ui.json",
+        "ui_props_schema_missing",
+        "props: script without props_schema: script results are not validated"
+      )
+
+  defp props_schema(st, nil, _props), do: st
+
+  defp props_schema(st, schema, _props) when is_map(schema) do
+    case Schema.check(schema) do
+      :ok -> st
+      {:error, {path, msg}} -> bad(st, "props_schema#{path} #{msg}")
+    end
+  end
+
+  defp props_schema(st, _schema, _props), do: bad(st, "props_schema must be an object")
 
   defp budget(st, nil, _default, _max), do: st
 
