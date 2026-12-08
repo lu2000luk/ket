@@ -1179,6 +1179,74 @@ defmodule Ket.Cohorts do
   end
 
   @doc """
+  The ids among `user_ids` (canonical `usr_` ids, at most #{@max_members_page}) that are live members of the cohort
+  in `env_id` (CRM sync removals, 05 §14.3). `opts` as `members/3`.
+  """
+  @spec members_among(String.t(), Cohort.t(), [String.t()], keyword) ::
+          {:ok, MapSet.t(String.t())} | {:error, Error.t()}
+  def members_among(env_id, c, user_ids, opts \\ [])
+  def members_among(_env_id, _c, [], _opts), do: {:ok, MapSet.new()}
+
+  def members_among(env_id, %Cohort{} = c, user_ids, opts)
+      when length(user_ids) <= @max_members_page do
+    with {:ok, uuids} <- user_uuids(user_ids),
+         {:ok, ch} <- ch(env_id, c, :read, opts),
+         {:ok, %{rows: rows}} <-
+           query(
+             ch,
+             """
+             SELECT toString(user_id) FROM #{ch.ctx.database}.cohort_members FINAL
+             WHERE env_id = {env:UUID} AND cohort_id = {coh:UUID} AND is_deleted = 0 AND user_id IN {ids:Array(UUID)}
+             """,
+             %{"env" => ch.ctx.env_id, "coh" => ch.cohort, "ids" => uuids},
+             []
+           ) do
+      {:ok, MapSet.new(for [u] <- rows, do: Ket.ID.encode("usr", Ecto.UUID.dump!(u)))}
+    end
+  end
+
+  @doc """
+  The latest app user id of each of `user_ids` (canonical `usr_` ids, at most #{@max_members_page}) in `env_id`,
+  over their merged identities: `%{usr_id => app_user_id}`, users without one left out (CRM sync matching on
+  `app_user_id`, 05 §14.3). `opts` as `members/3`.
+  """
+  @spec app_user_ids(String.t(), Cohort.t(), [String.t()], keyword) ::
+          {:ok, %{String.t() => String.t()}} | {:error, Error.t()}
+  def app_user_ids(env_id, c, user_ids, opts \\ [])
+  def app_user_ids(_env_id, _c, [], _opts), do: {:ok, %{}}
+
+  def app_user_ids(env_id, %Cohort{} = c, user_ids, opts)
+      when length(user_ids) <= @max_members_page do
+    with {:ok, uuids} <- user_uuids(user_ids),
+         {:ok, ch} <- ch(env_id, c, :read, opts),
+         {:ok, %{rows: rows}} <-
+           query(
+             ch,
+             """
+             SELECT toString(u), app FROM (
+               SELECT #{ch.ctx.canon_fn}(user_id) AS u, argMaxIfMerge(app_user_id) AS app
+               FROM #{ch.ctx.database}.users
+               WHERE env_id = {env:UUID} AND #{ch.ctx.canon_fn}(user_id) IN {ids:Array(UUID)}
+               GROUP BY u
+             ) WHERE app != ''
+             """,
+             %{"env" => ch.ctx.env_id, "ids" => uuids},
+             []
+           ) do
+      {:ok, Map.new(rows, fn [u, app] -> {Ket.ID.encode("usr", Ecto.UUID.dump!(u)), app} end)}
+    end
+  end
+
+  defp user_uuids(ids) do
+    Enum.reduce_while(ids, {:ok, []}, fn id, {:ok, acc} ->
+      case user_uuid(id) do
+        {:ok, u} -> {:cont, {:ok, [u | acc]}}
+        _ -> {:halt, bad("user ids must be usr_ ids")}
+      end
+    end)
+  end
+
+  @doc """
   One page of members with the latest value of up to #{@max_export_props} user properties each (02 §10.6
   consumers: exports). `opts`: `:properties` (keys), `:format` (`"json"` default, or `"csv"`: the page also as
   CSV text, header `user_id,<keys>`), `:limit` (1..#{@max_export_page}, default 1000), `:after`, `:mask` (a `MapSet`

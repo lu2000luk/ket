@@ -39,7 +39,8 @@ defmodule Ket.Users.Jobs.SquashJobTest do
              agent: 2,
              integrations: 5,
              backups: 1,
-             messaging: 20
+             messaging: 20,
+             audience_sync: 2
            ]
 
     assert [
@@ -106,7 +107,8 @@ defmodule Ket.Users.Jobs.SquashJobTest do
              {"* * * * *", Ket.AlertRules.Jobs.Evaluate},
              {"*/5 * * * *", Ket.Backups.Jobs.Reap},
              {"* * * * *", Ket.Backups.Jobs.Tick},
-             {"*/10 * * * *", Ket.Growth.Jobs.ReferralConversions}
+             {"*/10 * * * *", Ket.Growth.Jobs.ReferralConversions},
+             {"*/15 * * * *", Ket.Messaging.Sync.Jobs.AudienceSync}
            ] =
              Keyword.fetch!(opts[:plugins], Oban.Cron)[:crontab]
 
