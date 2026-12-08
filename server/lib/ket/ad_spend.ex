@@ -73,6 +73,7 @@ defmodule Ket.AdSpend do
   import Ecto.Query, only: [from: 2]
 
   alias Ket.{Actor, Error, Repo, Webhooks}
+
   alias Ket.AdSpend.{
     Bucket,
     Files,
@@ -85,6 +86,7 @@ defmodule Ket.AdSpend do
     Table,
     Templates
   }
+
   alias Ket.AdSpend.Jobs.{Daily, Schedule}
   alias Ket.AdSpend.Jobs.Run, as: RunJob
   alias Ket.Integrations.AdSpend, as: Kinds

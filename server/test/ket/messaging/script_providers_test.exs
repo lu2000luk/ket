@@ -6,6 +6,7 @@ defmodule Ket.Messaging.ScriptProvidersTest do
   # suppressions. The loader, Oban and the hook registry are node-global: not async.
   use Ket.RepoCase, async: false
 
+  alias Ket.Ingest.RateLimit
   alias Ket.Messaging.{Callbacks, Connections, Delivery, ScriptProviders, Send, Suppressions}
   alias Ket.Ops
   alias Ket.Scripts.{Bridge, Dispatch, ElixirHooks, Manifest, Runtime}
@@ -350,7 +351,7 @@ defmodule Ket.Messaging.ScriptProvidersTest do
       # forged callbacks cost a sandbox run each: a per-connection bucket answers 429 once drained
       # (empty bucket last refilled a minute ahead, so no refill happens during the test)
       :ets.insert(
-        Ket.Ingest.RateLimit.table(),
+        RateLimit.table(),
         {{:custom, Callbacks.script_rate_key(conn.id)}, 0,
          System.monotonic_time(:millisecond) + 60_000}
       )

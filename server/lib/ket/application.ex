@@ -57,7 +57,9 @@ defmodule Ket.Application do
       KetWeb
     ]
 
+  alias Ket.Messaging.Journeys.Triggers, as: JourneyTriggers
   alias Ket.Messaging.Log, as: MessagingLog
+  alias Ket.Messaging.Sync, as: MessagingSync
   alias Ket.Messaging.Templates, as: MessagingTemplates
   alias Ket.Ops.Reports.Runner, as: ReportsRunner
   alias Ket.Otel.Export, as: OtlpExport
@@ -183,7 +185,7 @@ defmodule Ket.Application do
       Ket.AlertRules.child_specs() ++
       MessagingLog.child_specs() ++
       MessagingTemplates.child_specs() ++
-      Ket.Messaging.Journeys.Triggers.child_specs() ++
+      JourneyTriggers.child_specs() ++
       Ket.UiKit.child_specs()
   end
 
@@ -219,7 +221,7 @@ defmodule Ket.Application do
       Ket.Backups.jobs(),
       Ket.Messaging.jobs(),
       Ket.Growth.jobs(),
-      Ket.Messaging.Sync.jobs(),
+      MessagingSync.jobs(),
       Ket.AdSpend.jobs()
     ]
 
