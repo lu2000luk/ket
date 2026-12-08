@@ -136,7 +136,7 @@ function Forms({ s }: { s: SpendSettings }) {
           onSave={(goals) => save.mutate({ env_id: env.id, goals })}
         />
       </Section>
-      <Section title={t("mk.spend_report_defaults")} variant="flush">
+      <Section title={t("mk.spend_report_defaults")} variant="flush" wide>
         <SettingsForm
           key={JSON.stringify([s.kpis, s.match_coverage_target])}
           disabled={!write}

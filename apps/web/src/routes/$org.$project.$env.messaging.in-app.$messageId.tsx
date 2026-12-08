@@ -134,7 +134,10 @@ function MessagePage() {
   return (
     <Page>
       <PageHeader
-        breadcrumb={[{ label: t("mk.in_app"), href: `${base}/messaging/in-app` }, { label: m.key }]}
+        breadcrumb={[
+          { label: t("mk.in_app"), href: `${base}/messaging/in-app` },
+          { label: content.title || m.key },
+        ]}
         title={content.title || m.key}
         meta={
           <>

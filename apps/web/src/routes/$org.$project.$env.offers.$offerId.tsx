@@ -106,7 +106,7 @@ function BySource({ offer: o }: { offer: Offer }) {
     {
       id: "source",
       header: t("mk.source"),
-      cell: (r) => <span className="font-mono text-meta">{r.source}</span>,
+      cell: (r) => label("src", r.source),
     },
     { id: "granted", header: t("mk.granted"), numeric: true, cell: (r) => formatNumber(r.granted) },
     {
@@ -123,7 +123,7 @@ function BySource({ offer: o }: { offer: Offer }) {
     },
   ];
   return (
-    <Section title={t("mk.by_source_30d")} variant="flush" wide>
+    <Section title={t("mk.by_source_30d")} variant="bare">
       <DataGrid
         id="mk-offer-sources"
         label={t("mk.by_source_30d")}
@@ -163,7 +163,7 @@ function Grants({ offer: o, write }: { offer: Offer; write: boolean }) {
     {
       id: "source",
       header: t("mk.source"),
-      cell: (g) => <span className="font-mono text-meta">{g.source}</span>,
+      cell: (g) => label("src", g.source),
     },
     {
       id: "granted",

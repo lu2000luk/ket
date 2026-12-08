@@ -336,81 +336,102 @@ function Caps({ caps, disabled }: { caps: Cap[]; disabled: boolean }) {
   const dirty =
     JSON.stringify(rows.map(({ per, ...c }) => ({ ...c, per_ms: parseDuration(per) }))) !==
     JSON.stringify(caps.map((c) => ({ ...c, per_ms: c.per_ms ?? null })));
+  // the same body and save bar as SettingsForm, so both cards on the page read alike
   return (
-    <div className="flex flex-col gap-3">
-      {rows.length === 0 && <p className="text-body text-muted-foreground">{t("mk.no_caps")}</p>}
-      {rows.map((r, i) => (
-        <div key={capKey(r, i)} className="flex flex-wrap items-center gap-2">
-          <Choice
-            label={t("mk.channel")}
-            value={r.channel}
-            onChange={(v) => set(i, { channel: v })}
-            options={CHANNELS.map((c) => ({ value: c, label: label("channel", c) }))}
-          />
-          <Choice
-            label={t("mk.category")}
-            value={r.category}
-            onChange={(v) => set(i, { category: v as Category })}
-            options={CATEGORIES.map((c) => ({ value: c, label: label("category", c) }))}
-          />
-          <Input
-            type="number"
-            min={1}
-            aria-label={t("mk.cap_max")}
-            value={r.max}
-            disabled={disabled}
-            className="w-20"
-            onChange={(e) => set(i, { max: Number(e.target.value) })}
-          />
-          <span className="text-body text-muted-foreground">{t("mk.per")}</span>
-          <Input
-            aria-label={t("mk.cap_window")}
-            value={r.per}
-            disabled={disabled}
-            placeholder="7d"
-            aria-invalid={parseDuration(r.per) == null || undefined}
-            className="w-24 font-mono"
-            onChange={(e) => set(i, { per: e.target.value })}
-          />
-          {!disabled && (
+    <div data-slot="settings-form" className="flex flex-col">
+      <div className="flex flex-col gap-3 p-4">
+        {rows.length === 0 && <p className="text-body text-muted-foreground">{t("mk.no_caps")}</p>}
+        {rows.map((r, i) => (
+          <div key={capKey(r, i)} className="flex flex-wrap items-center gap-2">
+            <Choice
+              label={t("mk.channel")}
+              value={r.channel}
+              onChange={(v) => set(i, { channel: v })}
+              options={CHANNELS.map((c) => ({ value: c, label: label("channel", c) }))}
+            />
+            <Choice
+              label={t("mk.category")}
+              value={r.category}
+              onChange={(v) => set(i, { category: v as Category })}
+              options={CATEGORIES.map((c) => ({ value: c, label: label("category", c) }))}
+            />
+            <Input
+              type="number"
+              min={1}
+              aria-label={t("mk.cap_max")}
+              value={r.max}
+              disabled={disabled}
+              className="w-20"
+              onChange={(e) => set(i, { max: Number(e.target.value) })}
+            />
+            <span className="text-body text-muted-foreground">{t("mk.per")}</span>
+            <Input
+              aria-label={t("mk.cap_window")}
+              value={r.per}
+              disabled={disabled}
+              placeholder="7d"
+              aria-invalid={parseDuration(r.per) == null || undefined}
+              className="w-24 font-mono"
+              onChange={(e) => set(i, { per: e.target.value })}
+            />
+            {!disabled && (
+              <Button
+                size="icon-sm"
+                variant="ghost"
+                aria-label={t("mk.remove_cap")}
+                onClick={() => setRows(rows.filter((_, j) => j !== i))}
+              >
+                <X aria-hidden />
+              </Button>
+            )}
+          </div>
+        ))}
+        {!disabled && (
+          <div>
             <Button
-              size="icon-sm"
+              size="sm"
               variant="ghost"
-              aria-label={t("mk.remove_cap")}
-              onClick={() => setRows(rows.filter((_, j) => j !== i))}
+              onClick={() =>
+                setRows([...rows, { channel: "email", category: "marketing", max: 3, per: "7d" }])
+              }
             >
-              <X aria-hidden />
+              <Plus aria-hidden />
+              {t("mk.add_cap")}
             </Button>
-          )}
-        </div>
-      ))}
+          </div>
+        )}
+      </div>
       {!disabled && (
-        <div className="flex items-center justify-between gap-2">
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={() =>
-              setRows([...rows, { channel: "email", category: "marketing", max: 3, per: "7d" }])
-            }
-          >
-            <Plus aria-hidden />
-            {t("mk.add_cap")}
-          </Button>
-          <Button
-            disabled={!dirty || !valid}
-            loading={save.isPending}
-            onClick={() =>
-              save.mutate({
-                env_id: env.id,
-                caps: rows.map(({ per, window: _w, ...c }) => ({
-                  ...c,
-                  per_ms: parseDuration(per),
-                })),
-              })
-            }
-          >
-            {t("mk.save")}
-          </Button>
+        <div className="flex min-h-12 flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-b-xl border-t bg-muted/50 px-4 py-2.5">
+          <p className="min-w-0 text-meta text-muted-foreground" aria-live="polite">
+            {dirty ? t("settings.unsaved") : null}
+          </p>
+          <div className="ms-auto flex items-center gap-2">
+            {dirty && (
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() => setRows(caps.map((c) => ({ ...c, per: formatMs(c.per_ms) ?? "" })))}
+              >
+                {t("settings.reset")}
+              </Button>
+            )}
+            <Button
+              disabled={!dirty || !valid}
+              loading={save.isPending}
+              onClick={() =>
+                save.mutate({
+                  env_id: env.id,
+                  caps: rows.map(({ per, window: _w, ...c }) => ({
+                    ...c,
+                    per_ms: parseDuration(per),
+                  })),
+                })
+              }
+            >
+              {t("mk.save")}
+            </Button>
+          </div>
         </div>
       )}
     </div>

@@ -172,10 +172,8 @@ function SettingField({
       <div className="flex w-full items-center justify-between gap-2">
         <FieldLabel htmlFor={id}>
           {label}
-          {required && (
-            <span className="text-muted-foreground" title={t("journeys.required")}>
-              *
-            </span>
+          {!required && (
+            <span className="font-normal text-muted-foreground">{t("journeys.optional")}</span>
           )}
         </FieldLabel>
         <Button

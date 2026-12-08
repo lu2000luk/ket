@@ -30,7 +30,7 @@ export const journeysEn = {
   "journeys.insert_variable": "Insert {path}",
   "journeys.variables": "Variables",
   "journeys.json_invalid": "Not valid JSON",
-  "journeys.required": "Required",
+  "journeys.optional": "(optional)",
   "journeys.use_current": "Current",
   "journeys.use_compatible": "Compatible",
   "journeys.use_mismatch": "Mismatch",

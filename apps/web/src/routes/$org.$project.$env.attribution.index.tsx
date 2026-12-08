@@ -14,7 +14,7 @@ import {
   reportInput,
 } from "@/components/marketing/attribution";
 import { label, useScope } from "@/components/marketing/shared";
-import { Page, PageHeader } from "@/components/page";
+import { Page, PageHeader, Panel } from "@/components/page";
 import { EmptyState, NoAccess, QueryError } from "@/components/states";
 import { useOpQuery } from "@/lib/api";
 import { formatNumber, t } from "@/lib/i18n";
@@ -105,42 +105,45 @@ function AttributionPage() {
       ) : (
         <>
           {r && groups.length > 0 && (
-            <ChartFrame
-              label={t("mk.conversions_by_model")}
-              summary={t("mk.attr_summary", { n: groups.length })}
-              timeZone={r.timezone}
-              table={() => (
-                <table className="w-full text-body">
-                  <tbody>
-                    {groups.map((g) => (
-                      <tr key={g}>
-                        <th className="text-left font-normal">{g}</th>
-                        {MODELS.map((m) => (
-                          <td key={m} className="text-right tabular-nums">
-                            {formatNumber(of(m, g)?.conversions ?? 0)}
-                          </td>
-                        ))}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              )}
-            >
-              {(describedBy) => (
-                <Bars
-                  label={t("mk.conversions_by_model")}
-                  describedBy={describedBy}
-                  categories={groups}
-                  series={MODELS.map((m) => ({
-                    label: label("model", m),
-                    values: groups.map((g) => of(m, g)?.conversions ?? 0),
-                  }))}
-                />
-              )}
-            </ChartFrame>
+            <Panel className="p-4">
+              <ChartFrame
+                label={t("mk.conversions_by_model")}
+                title={t("mk.conversions_by_model")}
+                summary={t("mk.attr_summary", { n: groups.length })}
+                table={() => (
+                  <table className="w-full text-body">
+                    <tbody>
+                      {groups.map((g) => (
+                        <tr key={g}>
+                          <th className="text-left font-normal">{g}</th>
+                          {MODELS.map((m) => (
+                            <td key={m} className="text-right tabular-nums">
+                              {formatNumber(of(m, g)?.conversions ?? 0)}
+                            </td>
+                          ))}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+              >
+                {(describedBy) => (
+                  <Bars
+                    label={t("mk.conversions_by_model")}
+                    describedBy={describedBy}
+                    categories={groups}
+                    series={MODELS.map((m) => ({
+                      label: label("model", m),
+                      values: groups.map((g) => of(m, g)?.conversions ?? 0),
+                    }))}
+                  />
+                )}
+              </ChartFrame>
+            </Panel>
           )}
           <DataGrid
             id="mk-attribution"
+            lines={2}
             label={t("mk.attribution")}
             columns={columns}
             rows={r ? groups : undefined}

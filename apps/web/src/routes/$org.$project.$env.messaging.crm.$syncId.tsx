@@ -13,7 +13,7 @@ import {
   SyncStatus,
   useDestinations,
 } from "@/components/marketing/crm";
-import { CohortName, CohortPicker, F, label, useScope } from "@/components/marketing/shared";
+import { CohortPicker, F, label, useCohorts, useScope } from "@/components/marketing/shared";
 import { Page, PageHeader, Panel } from "@/components/page";
 import { ConfirmDialog, useSave } from "@/components/settings/kit";
 import { NoAccess, PageSkeleton, QueryError } from "@/components/states";
@@ -57,6 +57,7 @@ function SyncPage() {
   const navigate = useNavigate();
   const q = useOpQuery<AudienceSync>("audiences.get_sync", { env_id: env.id, id });
   const dests = useDestinations();
+  const cohorts = useCohorts();
   const [deleting, setDeleting] = useState(false);
   const run = useSave("audiences.run_sync", undefined, t("mk.sync_queued"));
   const pause = useSave("audiences.pause_sync", undefined, t("mk.paused"));
@@ -77,19 +78,18 @@ function SyncPage() {
   const write = can(project, "audiences:sync");
   const d = dests.data?.destinations.find((x) => x.id === s.destination_id);
   const base = `/${org.slug}/${project.slug}/${env.slug}`;
+  // the list names a sync by its cohort, so the page does too; the CRM field or list it writes is in the meta
+  const name = cohorts.find((c) => c.id === s.cohort_id)?.name ?? s.membership.name;
 
   return (
     <Page>
       <PageHeader
-        breadcrumb={[
-          { label: t("mk.crm_sync"), href: `${base}/messaging/crm` },
-          { label: s.membership.name },
-        ]}
-        title={s.membership.name}
+        breadcrumb={[{ label: t("mk.crm_sync"), href: `${base}/messaging/crm` }, { label: name }]}
+        title={name}
         meta={
           <>
             <span className="inline-flex items-center gap-1.5">
-              <CohortName id={s.cohort_id} />
+              <Mono copy={false}>{s.membership.name}</Mono>
               <ArrowRight aria-hidden className="size-3.5" />
               <DestinationLabel d={d} />
             </span>
