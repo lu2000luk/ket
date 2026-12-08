@@ -22,6 +22,7 @@ import type {
   KetPlugin,
   KetPluginApi,
   Purpose,
+  UiHandle,
 } from "./types.ts";
 import {
   byteLen,
@@ -1184,6 +1185,7 @@ export function init(key: `ket_pk_${string}`, o: KetOptions): Ket {
     email?: string;
     screenshot?: Blob;
   };
+  let customFb: UiHandle | undefined; // the open custom feedback widget or crash dialog
   const openFeedback = async (op: FbOpen = {}) => {
     const crash = op.mode === "crash";
     const slot = crash ? "crash_dialog" : "feedback_widget";
@@ -1204,7 +1206,7 @@ export function init(key: `ket_pk_${string}`, o: KetOptions): Ket {
         source: op.source ?? (crash ? "crash_dialog" : "widget"),
       });
     const common = { title: op.title, subtitle: op.subtitle, email: op.email };
-    await u.show(slot, {
+    customFb = await u.show(slot, {
       props: crash
         ? { ...common, crashId: op.links?.crashId ?? null, summary: lastSummary ?? "" }
         : {
@@ -1422,7 +1424,11 @@ export function init(key: `ket_pk_${string}`, o: KetOptions): Ket {
       send: async (f) => (await loadFb()).send(api(), f),
       config: async () => (await loadFb()).config(api()),
       open: (op) => openFeedback(op),
-      close: () => void widgetP?.then((w) => w.close()),
+      close: () => {
+        void customFb?.close();
+        customFb = undefined;
+        void widgetP?.then((w) => w.close());
+      },
     },
     surveys: {
       check: async () => (await loadSurveys()).check(api()),
