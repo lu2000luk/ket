@@ -97,6 +97,9 @@ defmodule Ket.Application do
     if boot[:wal_fsync] == :none and :edge in Keyword.get(boot, :roles, []),
       do: Logger.warning("ingest acks are not durable: the WAL never fsyncs (KET_WAL_FSYNC=none)")
 
+    # Ket's own traces (08 §8.2): instrumentation only when KET_TELEMETRY_OTLP_ENDPOINT is set
+    Ket.Telemetry.setup_tracing()
+
     Supervisor.start_link(children(boot),
       strategy: :one_for_one,
       name: Ket.Supervisor

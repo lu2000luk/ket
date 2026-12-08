@@ -119,7 +119,10 @@ defmodule Ket.Config do
     valkey_url: [type: {:or, [:string, nil]}],
     data_dir: [type: :string, default: "/var/lib/ket"],
     secrets_dir: [type: {:or, [:string, nil]}],
-    backup_staging_dir: [type: :string, default: "/var/lib/ket/backups"]
+    backup_staging_dir: [type: :string, default: "/var/lib/ket/backups"],
+    telemetry_otlp_endpoint: [type: {:or, [:string, nil]}],
+    telemetry_sample_ratio: [type: :float, default: 0.01],
+    telemetry_ai_sample_ratio: [type: :float, default: 0.001]
   ]
 
   # {key, env var, parser, required in prod?}
@@ -268,7 +271,12 @@ defmodule Ket.Config do
     # one file per secret var, read when the var is unset (11 §5, `with_secrets_dir/1`, `ket secrets put`)
     {:secrets_dir, "KET_SECRETS_DIR", :abs_path, false},
     # backup staging (13 §6.6, §22): staging and download backups, the SQLite snapshot copy (`VACUUM INTO`)
-    {:backup_staging_dir, "KET_BACKUP_STAGING_DIR", :abs_path, false}
+    {:backup_staging_dir, "KET_BACKUP_STAGING_DIR", :abs_path, false},
+    # Ket's own traces (08 §8.2, Ket.Telemetry.Otel): the OTLP/HTTP base URL (off when unset) and the head sampling
+    # ratios of root requests (`/ai/` has its own; ingest, flags and admin probes are never traced per request)
+    {:telemetry_otlp_endpoint, "KET_TELEMETRY_OTLP_ENDPOINT", :url, false},
+    {:telemetry_sample_ratio, "KET_TELEMETRY_SAMPLE_RATIO", :ratio, false},
+    {:telemetry_ai_sample_ratio, "KET_TELEMETRY_AI_SAMPLE_RATIO", :ratio, false}
   ]
 
   # boot settings an instance admin may also store in the app DB (`Ket.Config.Instance`): a set env var wins, then the
@@ -315,7 +323,7 @@ defmodule Ket.Config do
   @unechoed [:secret, :secret_any, :url, :db_url, :keyring]
   @secrets [:secret_key_base, :ch_password, :doris_password, :encryption_keys]
   @url_keys [:app_db_url, :app_db_read_url, :ch_url, :ch_read_url, :doris_url, :doris_read_url] ++
-              [:valkey_url, :smtp_url]
+              [:valkey_url, :smtp_url, :telemetry_otlp_endpoint]
 
   @doc "Every role name, in canonical order."
   def roles, do: @roles
@@ -1016,6 +1024,13 @@ defmodule Ket.Config do
   defp parse(:storage_url, _raw), do: {:error, "file:///<absolute dir>"}
 
   defp parse(:string, raw), do: {:ok, raw}
+
+  defp parse(:ratio, raw) do
+    case Float.parse(raw) do
+      {f, ""} when f >= 0 and f <= 1 -> {:ok, f}
+      _ -> {:error, "a number from 0 to 1"}
+    end
+  end
 
   defp parse(:abs_path, "/" <> _ = raw), do: {:ok, Path.expand(raw)}
   defp parse(:abs_path, _raw), do: {:error, "an absolute path"}
