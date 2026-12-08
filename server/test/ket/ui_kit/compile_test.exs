@@ -10,6 +10,7 @@ defmodule Ket.UiKit.CompileTest do
   @moduletag :esbuild
 
   alias Ket.Ops
+  alias Ket.Ops.UiKit.StarterFiles
   alias Ket.Test.{ConnectorsFixture, FakeEsm, UiVendor}
   alias Ket.UiKit.{Compile, Item, Manifest, Source, Tailwind, Vendor, Version}
 
@@ -74,7 +75,8 @@ defmodule Ket.UiKit.CompileTest do
       manifest: out,
       components: opts[:components] || %{},
       typecheck: opts[:typecheck] || :off,
-      store: Keyword.get(opts, :store, true)
+      store: Keyword.get(opts, :store, true),
+      inline: Keyword.get(opts, :inline, false)
     })
   end
 
@@ -203,7 +205,7 @@ defmodule Ket.UiKit.CompileTest do
 
       assert {:ok, build, []} = compile(c, "feedback_widget", "ui/feedback_widget/r", files)
       assert build["runtime"]["family"] == "react"
-      assert length(build["runtime"]["imports"]) == 3
+      assert length(build["runtime"]["imports"]) == 4
 
       {:ok, preact, _} = compile(c, "consent_banner", "ui/consent_banner/soft", banner_files())
 
@@ -541,17 +543,46 @@ defmodule Ket.UiKit.CompileTest do
     end
   end
 
+  describe "the dashboard preview and starters (#380)" do
+    test "inline carries every compiled file: JS and CSS as text, assets base64", c do
+      {:ok, build, _} =
+        compile(c, "consent_banner", "ui/consent_banner/soft", banner_files(),
+          inline: true,
+          store: false
+        )
+
+      files = [build["entry"], build["css"] | build["runtime"]["files"]]
+      [%{"file" => png}] = build["assets"]
+      assert Enum.sort(Map.keys(build["inline"])) == Enum.sort([png | files])
+      assert %{"encoding" => "utf-8", "content" => js} = build["inline"][build["entry"]]
+      assert js =~ "__ket_mount"
+      assert build["inline"][png] == %{"encoding" => "base64", "content" => Base.encode64(@png)}
+      assert {:error, _} = Compile.file(c.project, build["entry"])
+
+      {:ok, plain, _} = compile(c, "consent_banner", "ui/consent_banner/soft", banner_files())
+      refute Map.has_key?(plain, "inline")
+    end
+
+    test "every starter compiles", c do
+      for s <- StarterFiles.all() do
+        assert {:ok, %{"entry" => _}, _} =
+                 compile(c, s.kind, "ui/#{s.kind}/s", s.files, store: false),
+               "#{s.id} does not compile"
+      end
+    end
+  end
+
   # golden file names for the fixture lock (esbuild 0.28.2); regenerate by printing the compile outputs
   # the content-hashed names for the fixture lock (Ket.Test.UiVendor) and the fake Tailwind; a change here means
   # the compile output changed
   @golden %{
     banner: %{
       "css" => "1e13050f092b948b821827504ffdc957336a0f5ed8dcad1a4fe0dcff2e132faa.css",
-      "entry" => "f934c8df973adc262bac5131dbac09ba47b54e370a087d13d17af501ae8fab18.js"
+      "entry" => "3f307043ac9ee71415a9dd669c0cc56181d5882c8eea8bf3d0c4009e94c10d48.js"
     },
-    html: %{"entry" => "7875959b3525368c04c3e970f801c5579198589f694060b3f964a1ce52473e89.js"},
-    react: %{"entry" => "5e9211fd349da91bb6ba460025414063c51cc636332ae16e0994586cc8ae7642.js"},
-    kit: %{"entry" => "5bbbfa23d0b3341817d78f87e6696f2fcfc6298fa90ba50d4d11466aac590e7a.js"}
+    html: %{"entry" => "19b97065bb28d0a54f1fedb0722255557e2ba04cb75a340c94e831da99c07e58.js"},
+    react: %{"entry" => "e3e81ba522734cd96c9944dccf4c078f52dc14e191db423cea4195a02fc88a3e.js"},
+    kit: %{"entry" => "803df558e724ca7d26732de2a71916ece375a9797565679d2ca5b7a5afba2ebb.js"}
   }
   defp golden(key), do: @golden[key]
 end

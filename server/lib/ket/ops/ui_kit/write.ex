@@ -90,7 +90,7 @@ end
 
 defmodule Ket.Ops.UiKit.Scaffold do
   @moduledoc false
-  # the files of a new item per kind (19 §3 contracts): small, valid starting points; #380's starters add designs
+  # the files of a new item per kind (19 §3 contracts): small, valid starting points; StarterFiles adds designs
   @titles %{
     "survey" => "Survey",
     "survey_kit" => "Survey kit",
@@ -186,7 +186,9 @@ defmodule Ket.Ops.UiKit.Scaffold do
 
   defp json(m), do: Jason.encode!(m, pretty: true) <> "\n"
 
-  defp strings("consent_banner"),
+  @doc false
+  # the default texts of a shown kind (strings/en.json of new items and starters)
+  def strings("consent_banner"),
     do: %{
       "title" => "Cookies",
       "body" => "We use cookies to improve the product.",
@@ -194,20 +196,20 @@ defmodule Ket.Ops.UiKit.Scaffold do
       "deny" => "Reject all"
     }
 
-  defp strings("survey"),
+  def strings("survey"),
     do: %{"next" => "Next", "back" => "Back", "submit" => "Send", "close" => "Close"}
 
-  defp strings("feedback_widget"),
+  def strings("feedback_widget"),
     do: %{"title" => "Feedback", "placeholder" => "What can we improve?", "send" => "Send"}
 
-  defp strings("crash_dialog"),
+  def strings("crash_dialog"),
     do: %{
       "title" => "Something went wrong",
       "placeholder" => "What happened?",
       "send" => "Send report"
     }
 
-  defp strings(_in_app), do: %{"close" => "Close"}
+  def strings(_in_app), do: %{"close" => "Close"}
 
   defp tsx("consent_banner"),
     do: """
@@ -341,7 +343,8 @@ end
 
 defmodule Ket.Ops.UiKit.Create do
   @moduledoc "Op `ui_kit.create` (19 §14): a new UI Kit item committed on a branch."
-  alias Ket.Ops.UiKit.{Commit, Scaffold, View}
+  alias Ket.Error
+  alias Ket.Ops.UiKit.{Commit, Scaffold, StarterFiles, View}
   alias Ket.UiKit.Manifest
   alias OpenApiSpex.Schema
 
@@ -373,6 +376,12 @@ defmodule Ket.Ops.UiKit.Create do
           description: "entry format (default tsx)"
         },
         runtime: %Schema{type: :string, enum: ["preact", "react"], description: "default preact"},
+        starter: %Schema{
+          type: :string,
+          maxLength: 100,
+          description:
+            "start from this ui_kit.starters id (`<kind>/<design>`) instead of the scaffold"
+        },
         message: View.message(),
         files: %Schema{
           type: :array,
@@ -402,7 +411,8 @@ defmodule Ket.Ops.UiKit.Create do
     Commits a new UI Kit item on branch: `ui/<kind>/<name>/` (kinds survey, survey_kit, consent_banner,
     feedback_widget, crash_dialog, in_app, component) with ui.json, a TSX or HTML entry following the kind's
     contract, strings/en.json and a fixture; or `templates/<name>/email.tsx` (kind email, react-email). files add
-    or replace scaffold files. The push checks run: a broken item refuses the commit with its first error. On
+    or replace scaffold files; starter (a ui_kit.starters id of the same kind) starts from a designed starter
+    instead. The push checks run: a broken item refuses the commit with its first error. On
     env/<env> the commit deploys (or becomes a deploy request where approval is required). 409 when the path exists.
     """,
     permission: "ui:write",
@@ -451,10 +461,10 @@ defmodule Ket.Ops.UiKit.Create do
     path = View.path_of(input.kind, input.name)
 
     with {:ok, at} <- base(actor, t, input),
-         :ok <- Commit.exists(t.project_id, at, path) do
+         :ok <- Commit.exists(t.project_id, at, path),
+         {:ok, start} <- start_files(input) do
       files =
-        input.kind
-        |> Scaffold.files(input.title, input.format, input.runtime)
+        start
         |> Map.merge(Map.new(input.files || [], &{String.trim(&1.path, "/"), &1}))
         |> Enum.sort()
         |> Enum.map(fn
@@ -471,6 +481,32 @@ defmodule Ket.Ops.UiKit.Create do
 
       {:ok, Commit.params(t, input, files, input.message || "Add #{path}\n")}
     end
+  end
+
+  defp start_files(%{starter: id} = input) when is_binary(id) do
+    case StarterFiles.get(id) do
+      %{kind: kind, files: files} when kind == input.kind ->
+        {:ok, if(input.title, do: retitle(files, input.title), else: files)}
+
+      _ ->
+        {:error,
+         Error.new(
+           :invalid_input,
+           "#{id} is not a #{input.kind} starter (see ui_kit.starters)",
+           %{
+             field: "starter"
+           }
+         )}
+    end
+  end
+
+  defp start_files(input),
+    do: {:ok, Scaffold.files(input.kind, input.title, input.format, input.runtime)}
+
+  defp retitle(files, title) do
+    m = files["ui.json"] |> Jason.decode!() |> Map.put("title", title)
+    Map.put(files, "ui.json", Jason.encode!(m, pretty: true) <> "
+")
   end
 
   # the commit the new item lands on: the branch head, else where the branch will start

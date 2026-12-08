@@ -103,6 +103,28 @@ function pageScrollProblems(): string[] {
   return out;
 }
 
+/**
+ * Network idle from the page's own request events: 500 ms with nothing in flight. Chromium does not always report the
+ * lifecycle of sandboxed frames added after load (the UI Kit previews), so `networkidle` can hang on pages holding them.
+ */
+function trackIdle(page: Page) {
+  let inflight = 0;
+  let last = Date.now();
+  const done = () => {
+    inflight--;
+    last = Date.now();
+  };
+  page.on("request", () => {
+    inflight++;
+    last = Date.now();
+  });
+  page.on("requestfinished", done);
+  page.on("requestfailed", done);
+  return async () => {
+    while (inflight > 0 || Date.now() - last < 500) await page.waitForTimeout(100);
+  };
+}
+
 async function mock(page: Page, shot: Shot) {
   const server = createMockServer((shot.ops ?? {}) as MockHandlers);
   const json = (status: number, body: unknown) => ({
@@ -154,16 +176,17 @@ for (const shot of SHOTS) {
           await page.addInitScript((entries) => {
             for (const [k, v] of Object.entries(entries)) localStorage.setItem(k, v);
           }, shot.storage);
+        const idle = shot.frames ? trackIdle(page) : () => page.waitForLoadState("networkidle");
         await page.goto(shot.route);
         await (shot.waitFor
           ? page.getByText(shot.waitFor).first()
           : page.getByRole("heading", { level: 1 }).first()
         ).waitFor();
-        await page.waitForLoadState("networkidle");
+        await idle();
         if (shot.click) {
           await page.getByRole("button", { name: shot.click, exact: true }).first().click();
           await page.getByRole("dialog").first().waitFor();
-          await page.waitForLoadState("networkidle");
+          await idle();
           const dlg = page.getByRole("dialog").first();
           for (const step of shot.steps ?? []) {
             if ("fill" in step)
@@ -173,7 +196,7 @@ for (const shot of SHOTS) {
                 .getByRole(step.role ?? "button", { name: step.click, exact: true })
                 .first()
                 .click();
-            await page.waitForLoadState("networkidle");
+            await idle();
           }
         }
         // skeletons gone (shaped placeholders carry aria-busy)

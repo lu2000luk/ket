@@ -8,6 +8,7 @@ export default defineConfig({
   resolve: {
     alias: [
       { find: "@ket/wire", replacement: p("../wire/src/index.ts") },
+      { find: "@ket/ui/look", replacement: p("../ui/src/look.ts") },
       { find: "@ket/ui/feedback/react", replacement: p("../ui/src/feedback/react.tsx") },
       { find: "@ket/ui/feedback", replacement: p("../ui/src/feedback/index.ts") },
       { find: "@ket/js/ai", replacement: p("../sdk-js/src/ai.ts") },
