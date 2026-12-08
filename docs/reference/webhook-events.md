@@ -55,11 +55,14 @@ endpoints.
 
 | Type | Subscribable | Description |
 |---|---|---|
+| `ad_spend.api_version_sunsetting` | yes | A spend source's pinned API version ends within 30 days (22 §9.9): repin it with ad_spend_sources.repin (to `default` unless another is chosen). Once per source and version. |
+| `ad_spend.source_degraded` | yes | A spend source turned degraded: its pinned API version ends within 30 days (22 §9.9); `reason` says why. |
+| `ad_spend.sync_failed` | yes | A spend source's sync or backfill failed (22 §9.2): nothing of the failed window was written; `failures` counts failures in a row (3: status failing). At most once per source and day. |
 | `ai.budget.threshold` | yes | An AI budget crossed one of its alert thresholds (percent of its cost or token limit) in the current window; once per budget, measured id (the env, a key, a user or an alias), window and threshold. |
 | `approval.decided` | yes | An approval request was decided: `applied` (approved and run), `failed` (approved but the change no longer applies), `rejected` (or withdrawn by its requester) or `expired`. |
 | `approval.requested` | yes | A change in a protected environment waits for a second member (`require_approval`): `op` and `subject` say what, `url` where to decide it (approval_requests.approve / reject). |
 | `broadcast.run_completed` | yes | A broadcast run has every recipient's send queued (22 §7.2), or planned no recipients (`run.status` empty). Opens, clicks and goals keep arriving: broadcasts.stats reads them. |
-| `broadcast.run_failed` | yes | A broadcast run stopped: its plan or send job failed on every attempt; `run.error` says why. Recipients already sent keep their deliveries. |
+| `broadcast.run_failed` | yes | A broadcast run stopped: its plan or send job failed on every attempt; `run.error` says why. Recipients already sent keep their deliveries; queued pages not yet sent are dropped. |
 | `broadcast.run_planned` | yes | A broadcast run's recipient snapshot is written (22 §7.1): `run.counts` has the recipients per phase (holdout, test, remainder, all) and per variant; `run.status` is scheduled (or empty with no recipients). |
 | `broadcast.run_started` | yes | A broadcast run sends its first page of recipients (22 §7.2); `run.status` is sending. |
 | `broadcast.winner_selected` | yes | A test_then_winner run has its winner (22 §5.2): `run.winner`, `run.winner_reason` (auto, fallback or manual) and `run.decision` (metric, per-variant rates and probability to be best, exclusions). The remainder is sent next. |
@@ -104,6 +107,7 @@ Received by org-level endpoints only (`webhooks.create {org_id, ...}` without `e
 
 | Type | Subscribable | Description |
 |---|---|---|
+| `ad_spend.token_refresh_failed` | yes | The daily token job could not renew an ad spend install's token (Meta's long-lived token in its last 7 days, a LinkedIn refresh token near its expiry, 22 §9.2): the install turned degraded; reconnect it before `token_expires_at`. `project_id`/`env_id` are the install's scope. |
 | `backup.failed` | yes | A backup run or its upload failed; `error` says why. Retention never runs after one. |
 | `backup.succeeded` | yes | A backup finished and, at a remote destination, passed its after-upload verification (13 §7.5); `name` is its plan's name (the backup id without a plan). |
 | `backup.verify_failed` | yes | A backup failed its verification (after upload, the weekly deep check or backups.verify): the stored file does not match what was written or does not decode. |
@@ -122,6 +126,60 @@ Received by org-level endpoints only (`webhooks.create {org_id, ...}` without `e
 | `sso.connection_changed` | yes | Not sent yet (no Op emits it in this version). An SSO (OIDC or SAML) connection of the org was created, updated, enabled, disabled or deleted; `change` names which. Secrets and certificates are never included. |
 
 ## Examples (`data.object`)
+
+### `ad_spend.api_version_sunsetting`
+
+```json
+{
+  "api_version": "v23",
+  "default": "v25",
+  "name": "google-main",
+  "platform": "google_ads",
+  "source_id": "ads_01h455vb4pex5vsknk084sn02q",
+  "sunset": "2027-02-01"
+}
+```
+
+### `ad_spend.source_degraded`
+
+```json
+{
+  "name": "google-main",
+  "platform": "google_ads",
+  "reason": "API version v23 ends on 2027-02-01",
+  "source_id": "ads_01h455vb4pex5vsknk084sn02q",
+  "status": "degraded"
+}
+```
+
+### `ad_spend.sync_failed`
+
+```json
+{
+  "error": "account 1234567890: HTTP 401: Request had invalid authentication credentials.",
+  "failures": 1,
+  "kind": "sync",
+  "name": "google-main",
+  "platform": "google_ads",
+  "run_id": "isr_01h455vb4pex5vsknk084sn02q",
+  "source_id": "ads_01h455vb4pex5vsknk084sn02q",
+  "status": "ok"
+}
+```
+
+### `ad_spend.token_refresh_failed`
+
+```json
+{
+  "env_id": null,
+  "error": "the token has expired: reconnect",
+  "integration_id": "int_01h455vb4pex5vsknk084sn02q",
+  "kind": "meta_ads",
+  "name": "meta-ads",
+  "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+  "token_expires_at": "2026-12-10T08:00:00Z"
+}
+```
 
 ### `ai.budget.threshold`
 
