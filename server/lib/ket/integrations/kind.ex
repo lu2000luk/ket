@@ -16,8 +16,8 @@ defmodule Ket.Integrations.Kind do
   - `health/2`: the periodic check; `:skip` when the kind has no cheap check (status then follows real use).
   - optional `deliver/3` (notification channels and sinks: `message` = `%{title, text, severity, url, dedup_key,
     action}`), `receive/3` (a verified inbound request: `%{headers, body, received_at, verified}`), `sync/3` (one
-    import run: `%{kind: :sync | :backfill, params, cursor}` → `{:ok, stats, new_cursor}`) and `query/3`
-    (`data_source` passthrough).
+    import run: `%{kind: :sync | :backfill, params, cursor}` → `{:ok, stats, new_cursor}`), `query/3`
+    (`data_source` passthrough) and `annotate/3` (`annotation_sink`: one `Ket.Integrations.Annotations` payload).
 
   The install a callback gets: `%{id, name, kind, org_id, project_id, env_id, provides, config, credentials, cursor}`
   with the env's override merged in and secret refs resolved (`Ket.Integrations.resolved/2`).
@@ -45,5 +45,6 @@ defmodule Ket.Integrations.Kind do
   @callback receive(install(), map(), keyword()) :: {:ok, map()} | {:error, String.t()}
   @callback sync(install(), map(), keyword()) :: {:ok, map(), map()} | {:error, String.t()}
   @callback query(install(), map(), keyword()) :: {:ok, map()} | {:error, String.t()}
-  @optional_callbacks deliver: 3, receive: 3, sync: 3, query: 3
+  @callback annotate(install(), map(), keyword()) :: :ok | {:error, String.t()}
+  @optional_callbacks deliver: 3, receive: 3, sync: 3, query: 3, annotate: 3
 end

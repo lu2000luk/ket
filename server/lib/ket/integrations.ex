@@ -45,14 +45,17 @@ defmodule Ket.Integrations do
     exports: [
       AdSpend,
       AdSpend.Versions,
+      Annotations,
       EnvOverride,
       Integration,
       Kind,
       Kinds,
       Kinds.BackupTargets,
+      Kinds.Grafana,
       Kinds.Otlp,
       Run,
       Schema,
+      Jobs.Annotate,
       Jobs.Health,
       Jobs.Receive,
       Jobs.Run
@@ -63,7 +66,7 @@ defmodule Ket.Integrations do
   require Logger
 
   alias Ket.{Actor, Error, Repo, Vault, Webhooks}
-  alias Ket.Integrations.{EnvOverride, Integration, Kinds, Run, Schema}
+  alias Ket.Integrations.{Annotations, EnvOverride, Integration, Kinds, Run, Schema}
   alias Ket.Integrations.Jobs.Health
   alias Ket.Integrations.Jobs.Receive
   alias Ket.Integrations.Jobs.Run, as: RunJob
@@ -87,6 +90,17 @@ defmodule Ket.Integrations do
 
   @doc "Oban queue `integrations` (import runs, inbound requests) and the 5-minute health check (`Ket.Jobs`)."
   def jobs, do: [queues: [integrations: 5], crontab: [Health.cron()]]
+
+  @doc "Children of every node: the annotations listener on the internal event bus (12 §7.4)."
+  def child_specs,
+    do: [%{id: Annotations, start: {Annotations, :attach, []}, restart: :transient}]
+
+  @doc """
+  Queues an annotation of `kind` (`deploys`, `flags`, `releases`, `experiments`, `incidents`) for the
+  `annotation_sink` installs visible from `scope` (`Ket.Integrations.Annotations.annotate/3`). Never fails.
+  """
+  @spec annotate(map(), String.t(), map()) :: :ok
+  defdelegate annotate(scope, kind, ann), to: Annotations
 
   @doc "The kinds catalog (`Ket.Integrations.Kinds.catalog/0`)."
   @spec kinds() :: [map()]
@@ -351,7 +365,20 @@ defmodule Ket.Integrations do
         }
         |> Map.reject(fn {_k, [a, b]} -> a == b end)
 
-      with {:ok, i} <- Repo.update(cs), do: {:ok, i, changes}
+      save(cs, i.config, mod, changes)
+    end
+  end
+
+  # the row and its inbound endpoint's header settings change together
+  defp save(cs, old_config, mod, changes) do
+    Repo.transact_write(fn ->
+      with {:ok, new} <- Repo.update(cs),
+           :ok <- sync_inbound(new, old_config, mod),
+           do: {:ok, new}
+    end)
+    |> case do
+      {:ok, new} -> {:ok, new, changes}
+      error -> error
     end
   end
 
@@ -918,6 +945,23 @@ defmodule Ket.Integrations do
   defp received({:ok, _}, _inst), do: :ok
   defp received(other, inst), do: {:error, kind_error(other, inst, "the kind")}
 
+  @doc "Hands a queued annotation to the kind's `annotate/3` (the job); gone, disabled or unwanted ones are dropped."
+  @spec perform_annotate(map()) :: :ok | {:error, String.t()}
+  def perform_annotate(%{"int" => id} = a) do
+    with %Integration{deleted_at: nil, enabled: true} = i <- Repo.get(Integration, id),
+         {:ok, mod} <- Kinds.fetch(i.kind),
+         true <- Code.ensure_loaded?(mod) and function_exported?(mod, :annotate, 3),
+         {:ok, inst} <- resolved(i, a["env"]),
+         true <- Annotations.wants?(inst.config, a["kind"]) do
+      fn -> mod.annotate(inst, a["annotation"], []) end |> safe() |> annotated(inst)
+    else
+      _ -> :ok
+    end
+  end
+
+  defp annotated(:ok, _inst), do: :ok
+  defp annotated(other, inst), do: {:error, kind_error(other, inst, "the annotation")}
+
   @doc """
   Runs a kind callback of `inst` the way the framework does: a raise or exit is that call's failure, and an
   `{:error, message}` has every credential value masked. Other results pass unchanged (`Ket.Integrations.AdSpend`).
@@ -1004,17 +1048,53 @@ defmodule Ket.Integrations do
         {:ok, i, nil}
 
       inbound ->
-        attrs = %{
-          name: i.id,
-          scheme: inbound[:scheme],
-          signature_header: inbound[:signature_header],
-          timestamp_header: inbound[:timestamp_header],
-          description: "Integration #{i.name}"
-        }
+        attrs =
+          Map.merge(
+            %{
+              name: i.id,
+              scheme: inbound[:scheme],
+              signature_header: inbound[:signature_header],
+              timestamp_header: inbound[:timestamp_header],
+              description: "Integration #{i.name}"
+            },
+            inbound_headers(i.config)
+          )
 
         with {:ok, e} <- Webhooks.create_incoming(endpoint_target(i), attrs),
              {:ok, i} <- i |> Ecto.Changeset.change(whk_id: e.id) |> Repo.update(),
              do: {:ok, i, e.secret}
+    end
+  end
+
+  # an install may name its own signature and timestamp headers (Grafana's contact point settings)
+  defp inbound_headers(config) do
+    for k <- ["signature_header", "timestamp_header"],
+        is_binary(config[k]),
+        into: %{},
+        do: {String.to_existing_atom(k), config[k]}
+  end
+
+  # a changed header setting moves to the inbound endpoint; a removed one goes back to the kind's default
+  defp sync_inbound(%Integration{whk_id: nil}, _old, _mod), do: :ok
+
+  defp sync_inbound(i, old, mod) do
+    keys = ["signature_header", "timestamp_header"]
+
+    if Map.take(old, keys) == Map.take(i.config, keys) do
+      :ok
+    else
+      inbound = mod.meta()[:inbound] || []
+
+      attrs =
+        Map.merge(
+          %{
+            signature_header: inbound[:signature_header],
+            timestamp_header: inbound[:timestamp_header]
+          },
+          inbound_headers(i.config)
+        )
+
+      with {:ok, _} <- Webhooks.update_incoming(endpoint_target(i), i.whk_id, attrs), do: :ok
     end
   end
 

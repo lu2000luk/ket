@@ -183,6 +183,7 @@ defmodule Ket.Application do
       if(OtlpExport.enabled?(), do: [OtlpExport], else: []) ++
       Ket.Agent.child_specs() ++
       Ket.AlertRules.child_specs() ++
+      Ket.Integrations.child_specs() ++
       MessagingLog.child_specs() ++
       MessagingTemplates.child_specs() ++
       JourneyTriggers.child_specs() ++

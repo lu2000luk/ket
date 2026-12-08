@@ -7212,6 +7212,97 @@
         "x-struct": "Elixir.Ket.Ops.AI.Eval.Score",
         "x-validate": null
       },
+      "InsightsFrameOutput": {
+        "properties": {
+          "fields": {
+            "items": {
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "type": {
+                  "enum": [
+                    "time",
+                    "number",
+                    "string"
+                  ],
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "required": [
+                "name",
+                "type"
+              ],
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "meta": {
+            "properties": {
+              "rows": {
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "timezone": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "truncated": {
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "records": {
+            "items": {
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "rows": {
+            "items": {
+              "items": {
+                "x-struct": null,
+                "x-validate": null
+              },
+              "type": "array",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "required": [
+          "fields",
+          "rows",
+          "meta"
+        ],
+        "title": "InsightsFrameOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Insights.Frame.Output",
+        "x-validate": null
+      },
       "AuditSinksListOutput": {
         "properties": {
           "next": {
@@ -199949,6 +200040,303 @@
         ],
         "x-ket-permission": "pipelines:write",
         "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/environments/{env_id}/insights/frame": {
+      "post": {
+        "callbacks": {},
+        "description": "Runs a saved insight (`insight_id`), an insight AST (`ast`), a KetQL query (`ketql`) or a SQL query (`sql`;\nalso needs sql:read and pii:read) and returns one flat table: `fields` [{name, type: time|number|string}] and\n`rows` (arrays; times in epoch ms), the table \"View as table\" shows (`shape` wide or long). Made for Grafana's\nInfinity data source (backend parser, so Grafana alerting works): `from`/`to` take ${__from}/${__to} (epoch\nms or ISO), `interval_ms` takes ${__interval_ms}; `variables` override date_from, date_to, interval and\nothers. `records: true` also returns the rows as objects. At most 100000 rows (`meta.truncated`); values of\nPII-tagged properties are masked without pii:read.\n",
+        "operationId": "insights.frame",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "ast": {
+                    "additionalProperties": true,
+                    "description": "an insights.query input without env_id",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "from": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      {
+                        "maxLength": 40,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    ],
+                    "description": "epoch milliseconds (Grafana's ${__from} / ${__to}) or ISO 8601",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "insight_id": {
+                    "description": "a saved insight (`ins_`)",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "interval_ms": {
+                    "description": "Grafana's ${__interval_ms}: the bucket is the largest of minute..month that fits",
+                    "minimum": 1,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "ketql": {
+                    "description": "a KetQL query",
+                    "maxLength": 65536,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "params": {
+                    "additionalProperties": true,
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "records": {
+                    "description": "also return the rows as objects",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "shape": {
+                    "enum": [
+                      "wide",
+                      "long"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "sql": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "dialect": {
+                        "enum": [
+                          "ketql",
+                          "clickhouse",
+                          "duckdb",
+                          "doris"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "params": {
+                        "additionalProperties": true,
+                        "type": "object",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "query": {
+                        "maxLength": 65536,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "variables": {
+                        "additionalProperties": true,
+                        "type": "object",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "required": [
+                      "query"
+                    ],
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "timezone": {
+                    "description": "IANA zone",
+                    "maxLength": 64,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "to": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      {
+                        "maxLength": 40,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    ],
+                    "description": "epoch milliseconds (Grafana's ${__from} / ${__to}) or ISO 8601",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "variables": {
+                    "additionalProperties": true,
+                    "description": "date_from, date_to, interval, filters, tz (and a SQL insight's other variables)",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Insights.Frame.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "a saved trend for a Grafana time series panel",
+                    "value": {
+                      "fields": [
+                        {
+                          "name": "Date",
+                          "type": "time"
+                        },
+                        {
+                          "name": "view",
+                          "type": "number"
+                        }
+                      ],
+                      "meta": {
+                        "rows": 2,
+                        "timezone": "UTC",
+                        "truncated": false
+                      },
+                      "rows": [
+                        [
+                          1772323200000,
+                          120
+                        ],
+                        [
+                          1772409600000,
+                          132
+                        ]
+                      ]
+                    }
+                  },
+                  "example2": {
+                    "summary": "a KetQL table, also as records",
+                    "value": {
+                      "fields": [
+                        {
+                          "name": "event",
+                          "type": "string"
+                        },
+                        {
+                          "name": "n",
+                          "type": "number"
+                        }
+                      ],
+                      "meta": {
+                        "rows": 1,
+                        "timezone": null,
+                        "truncated": false
+                      },
+                      "records": [
+                        {
+                          "event": "signup",
+                          "n": 42
+                        }
+                      ],
+                      "rows": [
+                        [
+                          "signup",
+                          42
+                        ]
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/InsightsFrameOutput"
+                }
+              }
+            },
+            "description": "An insight or query as a Grafana data frame"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "An insight or query as a Grafana data frame",
+        "tags": [
+          "insights"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "from": 1772323200000,
+              "insight_id": "ins_01h455vb4pex5vsknk084sn02q",
+              "interval_ms": 86400000,
+              "to": 1772496000000
+            },
+            "note": "a saved trend for a Grafana time series panel"
+          },
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "ketql": "SELECT event, count() AS n FROM events GROUP BY event",
+              "records": true
+            },
+            "note": "a KetQL table, also as records"
+          }
+        ],
+        "x-ket-permission": "insights:read",
+        "x-ket-risk": "read",
         "x-ket-scope": "environment"
       }
     },

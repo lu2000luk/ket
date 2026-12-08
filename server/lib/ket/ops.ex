@@ -720,6 +720,7 @@ defmodule Ket.Ops do
     Ket.Ops.Insights.Create,
     Ket.Ops.Insights.Delete,
     Ket.Ops.Insights.Export,
+    Ket.Ops.Insights.Frame,
     Ket.Ops.Insights.Get,
     Ket.Ops.Insights.List,
     Ket.Ops.Insights.Run,
