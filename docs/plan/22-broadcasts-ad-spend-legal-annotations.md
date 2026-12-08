@@ -365,7 +365,7 @@ As built (Milestone G, #423):
 - The insight source is the saved-insight kind `ad_spend`: `{group_by, sources, range, viz}` over `ad_spend.query`, run by `insights.run`, and dashboard tiles call `ad_spend.query` over the window's days.
 - The ROAS tile is the view widget `ad_spend.roas` in the new `marketing` area. It shows spend by channel, platform, source or campaign with ROAS, through `ad_spend.report`.
 - **`insights.frame` skipped:** #239 (Grafana frames) is Milestone H, so the frames of both arrive with it.
-- `utils.adSpend.report` is a bridge Op. `diagnose` comes with #544.
+- `utils.adSpend.report` is a bridge Op. `diagnose` comes with #544 (built: `utils.adSpend.diagnose` and `utils.adSpend.audit`, bridge Ops).
 
 ### 10.4 Goals (R-41b)
 
@@ -414,6 +414,14 @@ Credits of one conversion always sum to 1 (golden-tested, float error ≤ 1e-9).
 - **Platform detection**: sessions of the last 7 days with a platform's click ids or aliased `utm_source` and paid medium, on a platform with no source, give a `connect_source` fix ("We see 1 240 sessions from Microsoft Ads clicks: connect a source") pointing to the API kind or the §9.7 template.
 - **`ad_spend.diagnose`** (`ad_spend:read` + `insights:read`; in MCP and the agent's analytics toolset): one call returning the readiness items, source health (status, freshness, last error, version and sunset), mapping coverage per platform, the audit's issue counts, detected platforms and the fixes, so the agent answers "why is my ROAS empty?" from one result.
 
+As built (Milestone G, #544): `Ket.AdSpend.Audit` (issues, the two lists, coverage per platform, platform detection), `Ket.AdSpend.Fixes` (the typed fixes) and `Ket.AdSpend.Diagnose` (readiness, source health, the diagnosis), run by `Ket.AdSpend.Roas.audit/3` and `.diagnose/3` over `Ket.AdSpend.Report.context/3`, so the audit reads the same spend rows and touches as the report on ClickHouse, DuckDB and Doris, and one new statement, `:revenue_events` of `Ket.Query.AdSpend` (the 5 events of the last 30 days that carry a `revenue` property most often), feeds `add_goal`.
+
+- Issues: `not_linked` counts a campaign whose own identity no touch has, even when its spend fell back to the platform's `(other)` row; its fixes are the maps `ad_campaign_maps.suggest` makes for those campaigns. `name_collision` groups campaigns by normalized name; across platforms its fixes map each campaign from the touches of that name on its own platform (their raw `utm_source` and `utm_campaign`); within one platform it has no fix. `missing_source` and `untagged_spend` carry `hint: "tracking_template"` and the platform, not an Op fix. `unknown_source` needs a paid medium and no click id; its `add_source_alias` fix needs a platform guessed from its `utm_campaign` values matching spend campaigns by name. `source_mismatch` is matched by name only. Each issue keeps 10 samples and 10 fixes; the lists keep 200 rows each.
+- Fixes: `{id, kind, safe, title, op, input, preview, undo, page, params}`. `id` is a hash of kind and input, so it is stable across calls. `undo` is `{op, input, from_result}`, where `from_result` names the keys taken from the applied call's output (a new map's `id`). An alias fix on the default aliases undoes with `reset_aliases`. `retry_sync` has no undo. Unsafe fixes carry `page` (`sources` or `integrations`) and `params` instead of an Op. No apply Op was added: the dashboard and the agent call each fix's own Op, which is checked and audited like any call; the batch is those calls in sequence.
+- Readiness: `spend_connected` fails without an enabled source, or when one is `failing` or a scheduled source (integration, sheet, object store, table) has had no successful write for 2 × `schedule_hours` (at least 48 hours). Its fixes are `retry_sync`, `reconnect_install` (integration) and `edit_column_map` (file and table kinds with a last error). `coverage` fails when the range has no spend. `versions` counts unsupported pins as due too. `set_revenue_goal` flags the goal whose event carries revenue (else the first event goal), and `set_customer_goal` flags the first goal without revenue (else the revenue goal).
+- Detection reads the last 7 days through the same context. A click id counts for its own platform (`fbclid` only with a paid medium), and an aliased source counts with a paid medium. The `connect_source` fix names `kind` `integration` (Google, Meta, LinkedIn) or `template` (the §9.7 pack).
+- `ad_spend.diagnose` is in the `insights` toolset as a core agent tool, so the agent sees it without `ops_search`. An analytics error leaves the app-DB parts and sets `analytics_error`. Scripts get `utils.adSpend.diagnose()` and `utils.adSpend.audit()`.
+
 ### 10.7 Ad spend settings (R-41b)
 
 Env setting `ad_spend` (Ops `ad_spend_settings.get` with `ad_spend:read`, `.update` with `ad_spend:write`, audited):
@@ -451,7 +459,7 @@ Webhook events: `ad_spend.sync_failed`, `ad_spend.source_degraded`, `ad_spend.ap
 
 As built (Milestone G, #422): built are `ad_spend_sources.list`, `.get`, `.create`, `.update`, `.delete` (`purge` also deletes its rows), `.sync`, `.backfill` (`resume`), `.repin`, `.runs`, `.get_state`, `.set_state`, plus `ad_spend_sources.versions` and `ad_spend_sources.presets`; `ad_spend.upload`, `.upsert`, `.query` (group by `platform`, `source`, `campaign`, `ad_group`, `ad`, `date`; ≤ 1 100 days), `.delete_range` and `.recompute_fx`; and `integrations.oauth_start` / `.oauth_finish` (org scope, `integrations:write`). `get_state` needs `ad_spend:write` (it can hold tokens) and is audited as a read. Webhook events: `ad_spend.sync_failed` (once per source and day), `ad_spend.source_degraded`, `ad_spend.api_version_sunsetting` and the org event `ad_spend.token_refresh_failed`; alert metric `ad_spend.freshness_hours` (per source and platform) and the event `ad_spend.sync_failed`. Left for #423: `ad_spend.report`, the campaign maps, `ad_spend_settings`, `ad_spend.audit`, `ad_spend.diagnose`, `attribution.*`; for #543: `templates`. #542 added `ad_spend_sources.test_mapping` (§9.6).
 
-As built (Milestone G, #423): built are `ad_spend.report`, `ad_campaign_maps.list` (paged), `.fields`, `.create`, `.update`, `.delete`, `.suggest` and `.preview`, and `ad_spend_settings.get` and `.update` (audited). `ad_campaign_maps` (`acm_`) and `ad_spend_settings` are Postgres tables in the env backup class. `ad_spend.audit`, `ad_spend.diagnose` and the readiness checklist are #544; `attribution.compare` and `.paths` are #540/#541.
+As built (Milestone G, #423): built are `ad_spend.report`, `ad_campaign_maps.list` (paged), `.fields`, `.create`, `.update`, `.delete`, `.suggest` and `.preview`, and `ad_spend_settings.get` and `.update` (audited). `ad_campaign_maps` (`acm_`) and `ad_spend_settings` are Postgres tables in the env backup class. `ad_spend.audit`, `ad_spend.diagnose` and the readiness checklist are #544 (built, §10.6); `attribution.compare` and `.paths` are #540/#541.
 
 # Part C — Legal documents (H, feature 17)
 
@@ -809,6 +817,8 @@ Objects (`Ket.Storage`): list uploads and unmatched files (7 days), spend upload
   - Mapping: the maps (create, pause, delete, preview in a sheet) and the suggestions with "Create map".
   - Settings: §10.7.
 
+  As built (Milestone G, #544): the readiness checklist is a panel at the top of Report ("N of 6 ready" with one tick per item, the failing items with their fixes, the detected platforms, the passing items in one line) and becomes a "Ready" badge in the header when all six pass; the low-coverage warning shows only while the diagnosis is loading or failed. The audit is a fifth tab, Audit (`/attribution/spend/audit`), not a sub-tab of Mapping: range, one toggle per issue type with its count (`issue` in the URL), a panel per issue with its samples and fixes, the tracking-template hint, and "Map a campaign", the two lists with one filter. A safe fix applies in one click with an Undo toast that runs its inverse (`from_result` keys taken from the Op's answer); "Review N safe changes" lists the batch with each diff and applies it in sequence with one Undo; an unsafe fix links to Sources or the integration. No apply Op: each fix calls its own audited Op.
+
   The readiness checklist, the Audit tab and the fixes are #544; connecting and uploading stay on the integrations and API surfaces of #422; column presets and in-place KPI editing were not built (the settings page edits the KPIs). Screenshots in `apps/web/e2e/shots.marketing.ts` (`ad-spend*`).
 - **Attribution explorer** (`/attribution/explorer`): goal picker, models side by side in one table with influenced columns, the model comparison chart, conversion paths with the length filter, and the options of §10.5.
 - **Legal** (`/compliance/legal`, project scope): tabs Documents, Templates, Signatures, Sub-processors, RoPA, Policies, Request pages, Settings.
@@ -920,6 +930,8 @@ interface Capabilities { adSpend?: "read" | "write"; annotations?: "read" | "wri
 As built (Milestone G, #422): `AdSpendRow` and `AdSpendUtils` (`upsert`, `query`, `state`, `setState`) and the capability `adSpend` are in `packages/script-types/index.d.ts` and the 03 §7 block; `report` and `diagnose` land with #423.
 
 As built (Milestone G, #423): `AdSpendGoal`, `AdSpendReportQuery`, `AdSpendReport` and `utils.adSpend.report()` (camelCase in, snake_case to the Op) are in `index.d.ts`; `diagnose` lands with #544.
+
+As built (Milestone G, #544): `AdSpendFix`, `AdSpendDiagnosis`, `utils.adSpend.diagnose(q?)` and `utils.adSpend.audit(q?)` (`dateRange`, default the last 30 days) are in `index.d.ts`. `diagnose` returns `{ready, total, readiness, sources, coverage, issues, detected, fixes, currency, analytics_error}` rather than the `{ready, of, items}` sketched above, the Op's own shape, so the agent, MCP and scripts read one result. Like #423, the 03 §7 block is not synced here: it already differs from `index.d.ts` in the journeys part, which its own row settles.
 
 ## 31. Risks and open questions (defaults chosen)
 
