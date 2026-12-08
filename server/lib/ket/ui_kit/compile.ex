@@ -975,7 +975,9 @@ export { default } from #{src};
 
   # --- checks --------------------------------------------------------------------------------------------------
 
-  defp contract(%{kind: kind} = input) do
+  @doc false
+  # also the agent eval's check of an accepted ui_kit proposal (#379)
+  def contract(%{kind: kind} = input) do
     case @contracts[kind] do
       nil ->
         []

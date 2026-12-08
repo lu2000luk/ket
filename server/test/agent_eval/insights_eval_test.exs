@@ -38,6 +38,7 @@ defmodule Ket.AgentEval.InsightsTest do
   alias Ket.Insights.Saved
   alias Ket.Query.KetQL
   alias Ket.Tenancy.{Member, Membership}
+  alias Ket.UiKit.{Compile, Manifest}
 
   @cases Path.expand("../../../bench/agent-evals/cases/insights", __DIR__)
   @sql_cases Path.expand("../../../bench/agent-evals/cases/insights_sql", __DIR__)
@@ -191,6 +192,7 @@ defmodule Ket.AgentEval.InsightsTest do
     grade_blocks(c, actor, run_id, evs, expect)
     grade_proposals(evs, expect)
     grade_resolved(evs, expect)
+    grade_ui_kit(evs, kase)
 
     text = evs |> payloads("text.done") |> Enum.map_join("\n", & &1["text"])
     for s <- expect["text_contains"] || [], do: assert(text =~ s, text)
@@ -279,6 +281,46 @@ defmodule Ket.AgentEval.InsightsTest do
       assert content =~ s, content
     end
   end
+
+  # 19 §12, roadmap #379: the UI an accepted ui_kit proposal leaves in the editor passes the manifest check and the
+  # kind contract (a banner without denyAll fails), whatever the replayed ui_kit.compile said
+  defp grade_ui_kit(evs, %{"input" => %{"workspace" => %{"kind" => "ui_kit"} = ws}}) do
+    applied =
+      for %{"status" => "applied", "proposal_id" => id} <- payloads(evs, "proposal.resolved"),
+          into: MapSet.new(),
+          do: id
+
+    accepted =
+      for %{"proposal" => %{"op" => "workspace.propose", "proposal_id" => id, "input" => i}} <-
+            payloads(evs, "proposal.created"),
+          MapSet.member?(applied, id),
+          do: i
+
+    assert accepted != [], "no accepted workspace_propose"
+
+    for i <- accepted do
+      files = ws["files"] |> Map.merge(i["files"] || %{}) |> Map.drop(i["delete"] || [])
+      ctx = %{components: MapSet.new(), kits: MapSet.new(), packages: MapSet.new()}
+      kind = ws["ui_kind"]
+
+      assert {:ok, manifest, _} = Manifest.check(kind, ws["path"], files, ctx)
+
+      errors =
+        for %{"severity" => "error"} = d <-
+              Compile.contract(%{
+                kind: kind,
+                path: ws["path"],
+                files: files,
+                components: %{}
+              }),
+            do: d
+
+      assert errors == [], inspect(errors)
+      assert is_map(manifest)
+    end
+  end
+
+  defp grade_ui_kit(_evs, _kase), do: :ok
 
   # 19 §12: screenshots the editor returned as tool results
   defp grade_images(evs, expect) do
