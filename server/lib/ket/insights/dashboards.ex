@@ -4,7 +4,7 @@ defmodule Ket.Insights.Dashboards do
 
   A dashboard is a name, a description, an ordered list of `tiles` and dashboard-level `variables`. A tile is
 
-      %{"id" => "t1a2b3c4", "type" => "insight" | "text" | "stat" | "view" | "query" | "widget" | "action",
+      %{"id" => "t1a2b3c4", "type" => "insight" | "text" | "stat" | "view" | "query" | "widget" | "action" | "external",
         "insight_id" => "ins_…", "text" => "markdown", "query" => %{AST}, "widget" => "events.top",
         "config" => %{...}, "action" => %{...}, "lock" => %{"range" => "28d"}, "title" => "…", "w" => 1..12, "h" => 1..8, "viz" => %{...}}
 
@@ -12,7 +12,10 @@ defmodule Ket.Insights.Dashboards do
   `view` is a SQL insight whose transform returns UiBlocks (until transforms run, the tile shows its untransformed
   table); `text` is markdown; `query` draws an inline insight AST or SQL insight (no saved insight); `widget` a built-in block of
   the closed catalog `Ket.Insights.Widgets` with its `config`; `action` a button that runs a script's job with a
-  small form's values as its args (`Ket.Insights.Dashboards.Action`, Op `dashboards.run_action`). `lock` pins a tile's `range`/`interval` over the
+  small form's values as its args (`Ket.Insights.Dashboards.Action`, Op `dashboards.run_action`); `external` a
+  query on a `prometheus`, `loki` or `tempo` connector (12 §7.2), `config` `{connector, op, query, step?, limit?}`
+  (`op`: `query_range`, `query`, `logs`, `search` or `trace`), drawn by the dashboard from `connectors.query` under
+  the dashboard's range with `$__interval`, `$__range` and `${param}` interpolated. `lock` pins a tile's `range`/`interval` over the
   dashboard variables (15 §5.1). `w` is the width in twelfths of the grid, `h` the height in rows; the list order is
   the layout order. `variables` (`range`, `date_from`, `date_to`, `interval`, `filters`, `params`) apply to every
   tile: AST insights take the date range and interval, SQL insights get them as `{date_from}`/`{date_to}`/
@@ -37,7 +40,10 @@ defmodule Ket.Insights.Dashboards do
 
   @type t :: %__MODULE__{}
 
-  @types ~w(insight text stat view query widget action)
+  @types ~w(insight text stat view query widget action external)
+  @external_keys ~w(connector op query step limit)
+  @external_ops ~w(query_range query logs search trace)
+  @connector_name ~r/\A[a-z][a-z0-9_\-]{0,62}\z/
   @tile_keys ~w(id type insight_id text title w h viz query widget config lock action)
   @compared ~w(type insight_id text query widget config action)
   @variable_keys ~w(range date_from date_to interval filters params)
@@ -469,6 +475,15 @@ defmodule Ket.Insights.Dashboards do
       else: Action.check(t["action"])
   end
 
+  defp target(_project_id, %{"type" => "external"} = t) do
+    if Enum.any?(~w(insight_id text query widget action), &Map.has_key?(t, &1)),
+      do:
+        bad(
+          "an external tile holds a connector query (config) and no insight_id, text, query, widget or action"
+        ),
+      else: external_config(t["config"])
+  end
+
   defp target(_project_id, %{"type" => "query"} = t) do
     cond do
       Enum.any?(~w(insight_id text widget config), &Map.has_key?(t, &1)) ->
@@ -496,6 +511,36 @@ defmodule Ket.Insights.Dashboards do
       {:error, _} -> bad("insight #{t["insight_id"]} is not a saved insight of this project")
     end
   end
+
+  defp external_config(c) when is_map(c) do
+    checks = [
+      {map_size(Map.drop(c, @external_keys)) == 0,
+       "an external tile's config is {connector, op, query, step?, limit?}"},
+      {is_binary(c["connector"]) and c["connector"] =~ @connector_name,
+       "an external tile names a prometheus, loki or tempo connector (config.connector)"},
+      {c["op"] in @external_ops,
+       "an external tile's config.op is one of #{Enum.join(@external_ops, ", ")}"},
+      {is_binary(c["query"]) and byte_size(c["query"]) in 1..@max_json,
+       "an external tile's config.query is a string of at most #{@max_json} bytes"},
+      {external_step?(c["step"]),
+       "an external tile's config.step is seconds (1..86400) or a duration like 1m"},
+      {is_nil(c["limit"]) or (is_integer(c["limit"]) and c["limit"] in 1..5000),
+       "an external tile's config.limit is 1..5000"}
+    ]
+
+    case Enum.find(checks, fn {ok, _} -> not ok end) do
+      nil -> :ok
+      {_, message} -> bad(message)
+    end
+  end
+
+  defp external_config(_c),
+    do: bad("an external tile's config is {connector, op, query, step?, limit?}")
+
+  defp external_step?(nil), do: true
+  defp external_step?(n) when is_number(n), do: n > 0 and n <= 86_400
+  defp external_step?(s) when is_binary(s), do: s =~ ~r/\A\d{1,5}(ms|s|m|h|d)\z/
+  defp external_step?(_), do: false
 
   defp default_w("widget"), do: 12
   defp default_w(t) when t in ["stat", "action"], do: 3
