@@ -6,7 +6,7 @@ import { Download, Pause, Play, Trophy, Users } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { BarList } from "@/components/charts/bar-list";
 import { ChartFrame, DataTable } from "@/components/charts/chart-frame";
-import { fmtMicros } from "@/components/charts/format";
+import { fmtMicros, fmtPct } from "@/components/charts/format";
 import { TimeSeries } from "@/components/charts/time-series";
 import { type Column, DataGrid } from "@/components/data-grid";
 import { KpiCard, KpiStrip } from "@/components/kpi";
@@ -385,7 +385,7 @@ function Body({
 
       <LinksSection broadcast={b} run={run} stats={s} nameOf={nameOf} envId={env.id} />
 
-      <div className="grid min-w-0 gap-6 lg:grid-cols-2 xl:grid-cols-3">
+      <div className={cn("grid min-w-0 gap-6 lg:grid-cols-2", s.lift && "xl:grid-cols-3")}>
         <ChannelSplit broadcast={b} run={run} machine={machine} />
         <Suppressed stats={s} />
         {s.lift && <Lift stats={s} />}
@@ -503,6 +503,7 @@ function VariantTable({
   return (
     <DataGrid
       id="bc-variants"
+      lines={2}
       label={t("bc.variants")}
       columns={cols}
       rows={s.groups}
@@ -551,7 +552,7 @@ function ProbChart({
           describedBy={describedBy}
           yMin={0}
           yMax={100}
-          format={(n) => `${Math.round(n)} %`}
+          format={(n) => fmtPct(Math.round(n))}
           timeZone={timeZone}
         />
       )}

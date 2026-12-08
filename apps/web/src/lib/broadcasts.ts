@@ -1,5 +1,6 @@
 // Broadcast composer and run page data (22 §3–§8, #417–#421): the `broadcast` block of a broadcast's draft, runs,
 // stats, the estimate and audience lists, plus the pure helpers the composer and its tests share.
+import { fmtPct, fmtRatio } from "@/components/charts/format";
 import type { Broadcast, Channel } from "@/lib/marketing";
 
 /** Fractions are parts of 100 000 (22 §3). */
@@ -253,15 +254,11 @@ export function blockIssues(b: Block): Issue[] {
   return out;
 }
 
-/** "20 %" of parts of 100 000. */
-export const pctOf = (parts: number | null | undefined) =>
-  `${Math.round(((parts ?? 0) / PARTS) * 1000) / 10} %`;
+/** "20%" of parts of 100 000 (the locale's percent, like every other rate in the app). */
+export const pctOf = (parts: number | null | undefined) => fmtPct(((parts ?? 0) / PARTS) * 100);
 
 /** A rate (0–1) as a percent with one decimal. */
-export const ratePct = (r: number | null | undefined) =>
-  r == null
-    ? "—"
-    : `${(Math.round(r * 1000) / 10).toLocaleString(undefined, { maximumFractionDigits: 1 })} %`;
+export const ratePct = (r: number | null | undefined) => (r == null ? "—" : fmtRatio(r));
 
 // --- server shapes --------------------------------------------------------------------------------------------------
 

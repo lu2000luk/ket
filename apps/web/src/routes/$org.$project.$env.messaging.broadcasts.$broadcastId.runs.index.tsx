@@ -74,9 +74,11 @@ function RunsPage() {
     {
       id: "winner",
       header: t("bc.winner"),
+      className: "max-w-56",
+      title: (r) => (r.winner ? (names[r.winner] ?? r.winner) : undefined),
       cell: (r) =>
         r.winner ? (
-          <span className="truncate">{names[r.winner] ?? r.winner}</span>
+          <span className="block truncate">{names[r.winner] ?? r.winner}</span>
         ) : (
           <span className="text-muted-foreground">—</span>
         ),

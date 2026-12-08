@@ -12,7 +12,7 @@ import { HideWhenEmpty, Page, PageHeader } from "@/components/page";
 import { EmptyState, NoAccess, QueryError } from "@/components/states";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
-import type { AudienceList } from "@/lib/broadcasts";
+import { type AudienceList, ratePct } from "@/lib/broadcasts";
 import { useOpPages } from "@/lib/data";
 import { formatNumber, t } from "@/lib/i18n";
 import { can } from "@/lib/session";
@@ -73,10 +73,7 @@ function ListsPage() {
       header: t("bc.list_match_rate"),
       numeric: true,
       hideable: true,
-      cell: (l) =>
-        l.import?.rows
-          ? `${Math.round(((l.import.matched ?? 0) / l.import.rows) * 1000) / 10} %`
-          : "—",
+      cell: (l) => (l.import?.rows ? ratePct((l.import.matched ?? 0) / l.import.rows) : "—"),
     },
     {
       id: "kind",
