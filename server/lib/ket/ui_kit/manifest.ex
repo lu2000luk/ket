@@ -6,8 +6,10 @@ defmodule Ket.UiKit.Manifest do
   the item limits (200 files, 2 MB of sources, 4 MB of assets).
 
   `check/4` takes the item's files (`%{relative path => bytes}`) and what the commit holds (`components`: names of
-  `ui/component/*`, `kits`: `ui/survey_kit/*` paths). Diagnostics are `%{"file", "line", "col", "severity", "code",
-  "message"}` with repo paths. The compile itself (esbuild, Tailwind, tsc, budgets of the output) is #374's.
+  `ui/component/*`, `kits`: `ui/survey_kit/*` paths) plus, optionally, `packages`: the names an instance admin
+  vendored (`Ket.UiKit.Vendor.extra_names/0`), allowed beside the bundled list. Diagnostics are `%{"file", "line", "col", "severity", "code",
+  "message"}` with repo paths. The compile itself (esbuild, Tailwind, tsc, budgets of the output) is
+  `Ket.UiKit.Compile`'s.
   """
 
   @kinds ~w(survey survey_kit consent_banner feedback_widget crash_dialog in_app component email)
@@ -453,8 +455,10 @@ defmodule Ket.UiKit.Manifest do
     pkg = package(spec)
     allowed = if st.kind == "email", do: @email_pkgs, else: @web_pkgs
 
+    vendored = Map.get(st.ctx, :packages, MapSet.new())
+
     cond do
-      pkg not in allowed ->
+      pkg not in allowed and not MapSet.member?(vendored, pkg) ->
         err(
           st,
           file,

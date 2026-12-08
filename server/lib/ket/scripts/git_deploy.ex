@@ -9,7 +9,8 @@ defmodule Ket.Scripts.GitDeploy do
   - `prebuild/3` (outside any transaction, before the ref update): every `scripts/<slug>/` directory of the pushed
     commits gets a version, deduped by `(script, tree_sha)` (ready or building ones are reused; a failed one is
     rebuilt), at most 4 builds in parallel; a new slug creates the script (`origin: git`, name and runtime from
-    `script.json`). Returns the `building scripts/<slug> ... ok` progress lines.
+    `script.json`). Other contexts' `prebuilds` plug-ins run after (the UI Kit compiles, 19 §6). Returns the
+    `building scripts/<slug> ... ok` progress lines.
   - `check/3`, `commit/4` (`Ket.Git.Effects`): the build gate (any changed directory without a ready version → `ng
     build failed: scripts/<slug>: <first diagnostic>`), then for `env/<env>` the deploy diff against the live set:
     changed directories deploy (stable, or as a canary with `ket.canary`), removed ones end. When the env requires
@@ -490,6 +491,7 @@ defmodule Ket.Scripts.GitDeploy do
       timeout: :infinity
     )
     |> Enum.flat_map(fn {:ok, lines} -> lines end)
+    |> Enum.concat(Enum.flat_map(plugins(:prebuilds), & &1.prebuild(pid, Enum.uniq(shas))))
   end
 
   # a `building` row whose build was interrupted (no build process, past the stale limit) counts as failed
@@ -702,7 +704,8 @@ defmodule Ket.Scripts.GitDeploy do
   defp mod_gate(mod, ctx, env, from, to), do: mod.deploy_gate(ctx, env, from, to)
 
   # modules other contexts plug in (`tree_checks`, `deploy_gates`, `deploy_hooks`: each `deployed(env, commit_sha)`
-  # after `refs/ket/deployed/<env>` moved, in the same transaction)
+  # after `refs/ket/deployed/<env>` moved, in the same transaction; `prebuilds`: each `prebuild(project_id, shas)`
+  # beside the script builds, outside the transaction, returning progress lines, e.g. the UI Kit compiles)
   defp plugins(key), do: :ket |> Application.get_env(__MODULE__, []) |> Keyword.get(key, [])
 
   # checks other contexts own on the commit a branch moves to (`config :ket, Ket.Scripts.GitDeploy,

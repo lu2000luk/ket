@@ -74,6 +74,8 @@ defmodule Ket.Backups.Tables do
     "instance_settings" => :instance,
     "ai_catalog_entries" => :instance,
     "oauth_clients" => :instance,
+    # UI Kit packages an instance admin vendored (19 §5); their tarballs are objects
+    "ui_vendor_packages" => :instance,
     # only available/scheduled/retryable jobs (13 §3.2, `filter/1`)
     "oban_jobs" => :instance,
     "ai_file_parse_cache" => {:excluded, "a cache, rebuilt on use"},

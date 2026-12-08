@@ -168,6 +168,7 @@ defmodule Ket.Backups.Restore.Filter do
   def keep_object?(f, key) do
     case String.split(key, "/", parts: 4) do
       ["git-objects", project | _] -> MapSet.member?(f.sets.project, id_raw(project))
+      ["ui", project | _] -> MapSet.member?(f.sets.project, id_raw(project))
       [kind | _] when kind in ["script-bundles", "script-sources", "script-sourcemaps"] -> true
       [org, project, env | _] -> object_scope?(f, org, project, env)
       _ -> false
