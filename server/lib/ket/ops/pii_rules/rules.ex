@@ -22,6 +22,14 @@ defmodule Ket.Ops.PiiRules.Schemas do
     }
   end
 
+  @doc "The `$flag`/`$variant` scan switch."
+  def skip_flag_props,
+    do: %Schema{
+      type: :boolean,
+      description:
+        "skip the PII scan of the top-level $flag and $variant event properties (default true; false scans them)"
+    }
+
   @doc "A custom detector."
   def custom,
     do: %Schema{
@@ -72,6 +80,7 @@ defmodule Ket.Ops.PiiRules.Rules do
         Schemas.actions(
           "the effective action per class and context (defaults with the env's rules applied)"
         ),
+      skip_flag_props: Schemas.skip_flag_props(),
       next: Page.next()
     }
   })
@@ -108,6 +117,7 @@ defmodule Ket.Ops.PiiRules.Rules do
          production: policy.production?,
          detectors: Enum.map(rows, &elem(&1, 0)),
          actions: matrix(policy),
+         skip_flag_props: policy.skip_flag_props,
          next: next
        }}
     end
@@ -140,7 +150,7 @@ defmodule Ket.Ops.PiiRules.Rules do
           Map.put(rules, "actions", Map.merge(rules["actions"] || %{}, given, &merge_class/3))
       end
 
-    Enum.reduce([:disabled, :custom], rules, fn k, acc ->
+    Enum.reduce([:disabled, :custom, :skip_flag_props], rules, fn k, acc ->
       case json(Map.get(input, k)) do
         nil -> acc
         v -> Map.put(acc, Atom.to_string(k), v)
@@ -225,6 +235,7 @@ defmodule Ket.Ops.PiiRules.List do
             "secret" => %{"event_props" => "redact", "crash" => "redact"},
             "contact" => %{"event_props" => "redact", "feedback" => "flag_only"}
           },
+          skip_flag_props: true,
           next: "WzBd"
         },
         note: "the first detector and (part of) the matrix"
@@ -268,7 +279,8 @@ defmodule Ket.Ops.PiiRules.Update do
           maxItems: 50,
           items: Schemas.custom(),
           description: "custom regex detectors (replaces the list)"
-        }
+        },
+        skip_flag_props: Schemas.skip_flag_props()
       },
       required: [:env_id],
       additionalProperties: false
@@ -282,7 +294,8 @@ defmodule Ket.Ops.PiiRules.Update do
     Changes how ingest handles PII found in an environment: `actions` (class → context → action, merged over the
     stored rules; contexts event_props, crash, breadcrumbs, feedback, ai_outbound; actions redact, hash = a keyed
     pseudonym so funnels still work, drop_property, drop_event, flag_only = keep and add $pii_detected, keep),
-    `disabled` (built-in detectors that do not run) and `custom` (up to 50 regex detectors with a name and a class).
+    `disabled` (built-in detectors that do not run), `custom` (up to 50 regex detectors with a name and a class) and
+    `skip_flag_props` (false also scans the $flag and $variant properties; skipped by default).
     Production environments refuse disabling secret detectors or weakening secrets. Applies to data ingested after
     the change; try rules first with pii_rules.test.
     """,
@@ -316,6 +329,7 @@ defmodule Ket.Ops.PiiRules.Update do
             }
           ],
           actions: %{"contact" => %{"event_props" => "hash", "feedback" => "flag_only"}},
+          skip_flag_props: true,
           next: nil
         },
         note: "pseudonymize contact values in event properties, detect order references"
@@ -381,7 +395,8 @@ defmodule Ket.Ops.PiiRules.Test do
           properties: %{
             actions: Schemas.actions("class → context → action"),
             disabled: %Schema{type: :array, maxItems: 11, items: %Schema{type: :string}},
-            custom: %Schema{type: :array, maxItems: 50, items: Schemas.custom()}
+            custom: %Schema{type: :array, maxItems: 50, items: Schemas.custom()},
+            skip_flag_props: Schemas.skip_flag_props()
           },
           additionalProperties: false
         }

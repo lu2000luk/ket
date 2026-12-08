@@ -201,6 +201,16 @@ function Detectors({ rules, admin }: { rules: Rules; admin: boolean }) {
         rowKey={(d) => d.name ?? ""}
         controls={false}
       />
+      {/* biome-ignore lint/a11y/noLabelWithoutControl: Base UI's Switch renders the control inside the label */}
+      <label className="mt-3 flex items-center gap-2 text-body">
+        <Switch
+          checked={rules.skip_flag_props !== false}
+          disabled={!admin || save.isPending}
+          onCheckedChange={(on) => save.mutate({ env_id: env.id, skip_flag_props: on })}
+        />
+        {t("pii.skip_flag_props")}
+        <span className="text-muted-foreground">{t("pii.skip_flag_props_hint")}</span>
+      </label>
     </Section>
   );
 }

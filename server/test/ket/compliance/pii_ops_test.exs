@@ -133,6 +133,24 @@ defmodule Ket.Compliance.PIIOpsTest do
     # the ingest snapshot follows at once
     policy = EnvConfig.get(c.prod.id).pii_policy
     assert [{"order_ref", :contact, _}] = policy.custom
+    assert policy.skip_flag_props
+
+    # the $flag/$variant scan switch: on by default, off scans them, a non-boolean is refused
+    assert {:ok, %{skip_flag_props: true}} =
+             Ops.run("pii_rules.list", c.reader, %{"env_id" => c.prod.id})
+
+    assert {:ok, %{skip_flag_props: false}} =
+             Ops.run("pii_rules.update", c.admin, %{
+               "env_id" => c.prod.id,
+               "skip_flag_props" => false
+             })
+
+    refute EnvConfig.get(c.prod.id).pii_policy.skip_flag_props
+    assert {:error, %{code: :invalid_input}} =
+             Ops.run("pii_rules.update", c.admin, %{
+               "env_id" => c.prod.id,
+               "skip_flag_props" => "no"
+             })
     refute :phone in policy.detectors
 
     # a second update merges actions
