@@ -64,6 +64,7 @@ defmodule Ket.CLI.Doctor do
       cgroups(boot, Keyword.get(opts, :cgroup_root, "/sys/fs/cgroup"), read("/proc/self/cgroup")),
       binary("KET_ESBUILD_BIN", boot[:esbuild_bin]),
       binary("KET_TSC_BIN", boot[:tsc_bin]),
+      binary("KET_TAILWIND_BIN", boot[:tailwind_bin]),
       binary("KET_SYMBOLIZER_BIN", boot[:symbolizer_bin])
     ]
 

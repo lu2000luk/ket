@@ -78,3 +78,28 @@ defmodule Ket.UiKit.Binding do
     field :updated_at, :utc_datetime_usec
   end
 end
+
+defmodule Ket.UiKit.VendorPackage do
+  @moduledoc """
+  An npm package an instance admin vendored for UI Kit items (`ui_vendor_packages`, 19 §5, Op `ui_kit.vendor_add`):
+  instance-wide, pinned for good (a new version is a new row). `sha256` names its tarball in `Ket.Storage`
+  (`ui-vendor/<sha256>.tgz`); `integrity` is the registry's.
+  """
+  use Ecto.Schema
+
+  @type t :: %__MODULE__{}
+
+  @primary_key false
+  schema "ui_vendor_packages" do
+    field :name, :string, primary_key: true
+    field :version, :string, primary_key: true
+    field :license, :string
+    field :integrity, :string
+    field :sha256, :string
+    field :bytes, :integer
+    field :files, :integer
+    field :dependencies, Ket.Types.JSON, default: %{}
+    field :added_by, :string
+    field :inserted_at, :utc_datetime_usec
+  end
+end
