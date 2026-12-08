@@ -11,6 +11,7 @@ Hand-written markdown guides (quickstart, identity verification, self-hosting, .
 - [Alerts](alerts.md): ops alert rules, incidents, routes, quiet hours, `utils.notify`
 - [AI satisfaction estimation](ai-satisfaction.md)
 - [Consent and cookies](consent.md)
+- [UI Kit](ui-kit/README.md): your own surveys, consent banner, feedback widget, crash dialog, in-app UIs and React emails
 - [Connecting MCP clients](mcp.md)
 - [The Ket agent](agent.md)
 - [Time heatmaps](time-heatmaps.md)

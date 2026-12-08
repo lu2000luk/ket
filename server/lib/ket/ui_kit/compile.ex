@@ -44,6 +44,7 @@ defmodule Ket.UiKit.Compile do
   @cmd_ms 10_000
   @queue_ms 120_000
   @slots Ket.UiKit.Compile.Slots
+  @code_exts ~w(.tsx .ts .jsx .js .mjs)
   @asset_exts ~w(.png .jpg .jpeg .gif .webp .avif .svg .ico .woff .woff2 .ttf .otf .mp4 .webm .mp3 .wav .lottie)
   @families %{
     "preact" =>
