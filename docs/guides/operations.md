@@ -20,6 +20,7 @@ Readiness checks depend on the node's roles (`KET_ROLES`):
 
 | Check | Node | Down when |
 |---|---|---|
+| `draining` | every | the node got SIGTERM and is shutting down (`KET_DRAIN_DELAY_MS`, [rolling upgrades](self-hosting/kubernetes.md)) |
 | `migrations`, `roles` | every | boot migrations pending; a role subtree is not running |
 | `app_db`, `keys` | with an app DB | `SELECT 1` fails; the key snapshot is missing or stale |
 | `clickhouse` | `api`, `query`, `jobs` | the ClickHouse read pool does not answer. Edge-only nodes skip it: the WAL buffers ingest while ClickHouse is away. |

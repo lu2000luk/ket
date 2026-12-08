@@ -2,6 +2,8 @@ Hand-written markdown guides (quickstart, identity verification, self-hosting, .
 
 - [Self-hosting Ket](self-hosting/README.md): backends, ket-setup, binaries, `ket migrate`
 - [Operating Ket](operations.md)
+- [Kubernetes and rolling upgrades](self-hosting/kubernetes.md): the Helm chart, role groups, draining, version skew
+- [Single sign-on and two-factor sign-in](sso-and-2fa.md): TOTP, recovery codes, OIDC connections, verified domains, enforcement
 - [Backups and restore](self-hosting/backups.md): plans, S3, R2 and Hugging Face destinations, keys, `ket-setup restore`
 - [Request analysis](request-analysis.md): request ids and headers, trace settings, keep expressions, flamegraph, links, privacy
 - [Running behind a reverse proxy or CDN](reverse-proxy.md): trusted proxies, CDN presets, geo headers, `whoami`
