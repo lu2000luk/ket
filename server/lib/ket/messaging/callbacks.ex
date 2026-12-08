@@ -21,10 +21,13 @@ defmodule Ket.Messaging.Callbacks do
   The analytics rows go through the `Ket.Messaging.Log` batcher.
   """
   alias Ket.Error
+  alias Ket.Ingest.RateLimit
   alias Ket.Messaging.{Connections, Deliveries, Email, ScriptProviders, Suppressions}
   alias Ket.Webhooks.{Incoming, Verify}
 
   @mailgun_tolerance_s 900
+  # script callbacks cost a sandbox run before any signature check: a bucket per connection (429 past it)
+  @script_rate {50, 200}
   @sns_host ~r/\Asns\.[a-z0-9-]+\.amazonaws\.com(\.cn)?\z/
 
   @doc """
@@ -35,7 +38,7 @@ defmodule Ket.Messaging.Callbacks do
   Provider `script` (05 §11.4.1): a `script:<slug>` connection's `messaging.provider.callback:<slug>` hook verifies
   the request itself (it also gets `method` and `query`) and returns the events; they are applied as above, and
   its optional `response` (`%{"status", "body"}`) is returned as `response` for the HTTP answer. No callback
-  handler: `not_found`; a failed or timed-out hook: `script_error` (500, so the provider retries).
+  handler: `not_found`; over 50 requests/s (burst 200) per connection: `rate_limited`; a failed or timed-out hook: `script_error` (500, so the provider retries).
   """
   @spec handle(String.t(), String.t(), %{headers: map(), body: binary()}) ::
           {:ok, map()} | {:error, Error.t()}
@@ -44,6 +47,7 @@ defmodule Ket.Messaging.Callbacks do
          true <-
            ScriptProviders.script?(c.provider) ||
              {:error, Error.new(:not_found, "channel connection not found")},
+         :ok <- script_rate(c.id),
          # the hook gets the body as text
          true <-
            String.valid?(req.body) ||
@@ -64,6 +68,20 @@ defmodule Ket.Messaging.Callbacks do
          {:ok, events} <- verify(provider, c, secrets, h, body) do
       applied = Enum.count(events, &apply_event(c, &1))
       {:ok, %{events: length(events), applied: applied}}
+    end
+  end
+
+  @doc false
+  def script_rate_key(id), do: {:messaging_callback, id}
+
+  defp script_rate(id) do
+    case RateLimit.check_bucket(script_rate_key(id), 1, @script_rate) do
+      :ok ->
+        :ok
+
+      {:error, secs} ->
+        {:error,
+         Error.new(:rate_limited, "too many callbacks: retry in #{secs} s", %{retry_after: secs})}
     end
   end
 
