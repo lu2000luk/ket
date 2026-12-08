@@ -694,6 +694,53 @@ describe("globals", () => {
     });
   });
 
+  test("utils.adSpend: snake_case rows to ad_spend.upsert, query rows, state through the source ops", async () => {
+    const { env, seen } = fake((op) =>
+      op === "ad_spend.upsert"
+        ? { ok: true, data: { written: 1, rejected: [] } }
+        : op === "ad_spend.query"
+          ? { ok: true, data: { rows: [{ platform: "tiktok_ads", spend: 12.5 }] } }
+          : op === "ad_spend_sources.get_state"
+            ? { ok: true, data: { source_id: "ads_1", state: { cursor: "2026-12-04" } } }
+            : { ok: true, data: { source_id: "ads_1", bytes: 23 } },
+    );
+    g.crash.report = async () => {
+      const w = await g.utils.adSpend.upsert(
+        "tiktok",
+        [{ date: "2026-12-04", spend: 12.5, campaignId: "c1", platformConversionValue: 3 }],
+        { replaceDates: true },
+      );
+      const rows = await g.utils.adSpend.query({
+        from: "2026-12-01",
+        to: "2026-12-04",
+        groupBy: ["platform"],
+      });
+      const st = await g.utils.adSpend.state("tiktok");
+      await g.utils.adSpend.setState("tiktok", { cursor: "2026-12-05" });
+      return [w.written, rows[0].platform, st.cursor];
+    };
+    const out = (await entry(env).e.invoke(call("crash.report"))) as G;
+    expect(out.result).toEqual([1, "tiktok_ads", "2026-12-04"]);
+    const ops = seen.flatMap((s) => s.ops ?? [{ op: s.op, args: s.args }]);
+    expect(ops).toContainEqual({
+      op: "ad_spend.upsert",
+      args: {
+        source: "tiktok",
+        rows: [
+          { date: "2026-12-04", spend: 12.5, campaign_id: "c1", platform_conversion_value: 3 },
+        ],
+        replace_dates: true,
+      },
+    });
+    expect(ops.find((o) => o.op === "ad_spend.query")?.args).toMatchObject({
+      group_by: ["platform"],
+    });
+    expect(ops).toContainEqual({
+      op: "ad_spend_sources.set_state",
+      args: { id: "tiktok", state: { cursor: "2026-12-05" } },
+    });
+  });
+
   test("utils.app.db: sql, mongo collections, http replies gain json()/text()", async () => {
     const { env, seen } = fake((_op, args) => {
       if (args.kind_op === "get")

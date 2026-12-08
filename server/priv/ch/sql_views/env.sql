@@ -22,7 +22,7 @@ CREATE ROW POLICY IF NOT EXISTS ket_sql_{env_hex} {on_cluster} ON {database}.eve
   {database}.user_event_counts, {database}.user_devices, {database}.group_properties, {database}.cohort_members,
   {database}.crash_occurrences, {database}.feedback, {database}.ai_requests, {database}.flag_exposures,
   {database}.heatmap_points, {database}.revenue_events, {database}.user_behavior_vectors,
-  {database}.policy_assignments, {database}.request_traces{dist_policy}
+  {database}.policy_assignments, {database}.request_traces, {database}.ad_spend{dist_policy}
   USING env_id = toUUID('{env_id}') TO ket_sqld_{env_hex};
 GRANT {on_cluster} SELECT ON {database}.events TO ket_sqld_{env_hex};
 GRANT {on_cluster} SELECT ON {database}.user_id_overrides TO ket_sqld_{env_hex};
@@ -43,6 +43,7 @@ GRANT {on_cluster} SELECT ON {database}.revenue_events TO ket_sqld_{env_hex};
 GRANT {on_cluster} SELECT ON {database}.user_behavior_vectors TO ket_sqld_{env_hex};
 GRANT {on_cluster} SELECT ON {database}.policy_assignments TO ket_sqld_{env_hex};
 GRANT {on_cluster} SELECT ON {database}.request_traces TO ket_sqld_{env_hex};
+GRANT {on_cluster} SELECT ON {database}.ad_spend TO ket_sqld_{env_hex};
 GRANT {on_cluster} SELECT ON {database}.{events} TO ket_sqld_{env_hex};
 
 CREATE DATABASE IF NOT EXISTS ket_sql_{env_hex} {on_cluster} COMMENT '{version}';
@@ -300,6 +301,21 @@ SELECT r.request_id AS request_id, r.ts AS timestamp, r.trace_id AS trace_id, r.
 FROM {database}.request_traces AS r
 LEFT JOIN ket_sql_{env_hex}.user_id_overrides AS o ON o.from_user_id = r.user_id
 WHERE r.env_id = toUUID('{env_id}');
+
+-- ad spend (22 §9, §23.1): one row per source, reporting day and object, the newest version (FINAL)
+CREATE VIEW IF NOT EXISTS ket_sql_{env_hex}.ad_spend {on_cluster} DEFINER = ket_sqld_{env_hex} SQL SECURITY DEFINER AS
+SELECT s.source_id AS source_id, s.date AS date, s.campaign_id AS campaign_id, s.ad_group_id AS ad_group_id,
+  s.ad_id AS ad_id, CAST(s.platform, 'String') AS platform, s.account_id AS account_id,
+  s.campaign_name AS campaign_name, s.ad_group_name AS ad_group_name, CAST(s.utm_source, 'String') AS utm_source,
+  CAST(s.utm_medium, 'String') AS utm_medium, s.utm_campaign AS utm_campaign, s.utm_content AS utm_content,
+  s.utm_term AS utm_term, CAST(s.currency, 'String') AS currency, s.spend_micros AS spend_micros,
+  s.spend_reporting_micros AS spend_reporting_micros, s.impressions AS impressions, s.clicks AS clicks,
+  s.platform_conversions AS platform_conversions,
+  s.platform_conversion_value_micros AS platform_conversion_value_micros,
+  s.platform_conversion_value_reporting_micros AS platform_conversion_value_reporting_micros,
+  s.imported_at AS imported_at
+FROM {database}.ad_spend AS s FINAL
+WHERE s.env_id = toUUID('{env_id}');
 
 CREATE USER IF NOT EXISTS ket_sql_{env_hex} {on_cluster} IDENTIFIED WITH sha256_password BY '{password}'
   DEFAULT DATABASE ket_sql_{env_hex} SETTINGS PROFILE 'ket_sql';

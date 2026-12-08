@@ -25,7 +25,7 @@ defmodule Ket.Backups.Tables do
           | {:via, String.t(), String.t(), String.t()}
           | {:excluded, String.t()}
 
-  @env ~w(action_proposals adhoc_exports agent_runs alert_incidents alert_rules alert_settings backup_plans
+  @env ~w(action_proposals ad_spend_runs ad_spend_sources adhoc_exports agent_runs alert_incidents alert_rules alert_settings backup_plans
     integration_env_overrides integrations ai_alias_env_mappings ai_batches ai_budgets ai_conversations
     ai_direct_models ai_eval_runs ai_files ai_guardrails ai_jobs ai_online_evals ai_preset_labels
     ai_prompt_labels ai_provider_disables ai_providers ai_rate_limits ai_routing_rules ai_virtual_key_settings

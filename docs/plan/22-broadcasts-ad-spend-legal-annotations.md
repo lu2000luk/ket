@@ -273,6 +273,8 @@ This moves the spend and ROAS half of Later #130 / OD-52 into G. Ad audience syn
 
 `ad_spend_sources` (`ads_`, app DB, env level): `kind` (`integration` | `upload` | `sheet` | `object_store` | `table` | `script`), `integration_id` (for API kinds), `platform` (`google_ads`, `meta_ads`, `linkedin_ads`, or a free label such as `tiktok_ads` for the other kinds), accounts (ids chosen from the install), `level` (`campaign` default | `ad_group` | `ad`), `restatement_days` (default 7, max 28), `schedule` (API, object store and table: every 6 h by default, ≥ 1 h), `api_version` (API kinds, §9.9), `conversions` (platform-reported conversion settings, §9.8), `column_map` (upload, sheet, object store and table kinds, §9.6), `file` (object store: provider, bucket, prefix, glob, format, pick), `table` (table kind), `template` (script sources made from the pack, §9.7), `script_state` (≤ 16 KiB JSON a script source keeps between runs, encrypted with `Ket.Storage.Encrypted`, never returned in clear by `get`), mapping defaults (§10.2), status, last sync, freshness. All spend lands in the `ad_spend` table (§23.1), one row per source, day and object, replaced by `version`.
 
+As built (Milestone G, #422): `Ket.AdSpend` with `ad_spend_sources` (`ads_`) and its own run table `ad_spend_runs` (`isr_` ids; kind `sync`, `backfill`, `upload`, `repin` or `recompute_fx`; params, stats, cursor, error, job id), because #243's import framework is not built yet: the runs and cursors move there when it lands. `schedule` is `schedule_hours` (1 to 168, default 6) with `next_sync_at`; a 15-minute cron (`Ket.AdSpend.Jobs.Schedule`) starts due `integration` and `sheet` syncs on the `ad_spend` queue, and a daily job (`Jobs.Daily`) refreshes tokens, checks versions and drops runs older than 90 days. `status` is `new`, `ok`, `degraded` or `failing` (3 failed syncs in a row) with `status_reason`, `failures` and `last_error`. `script_state` is a `Ket.Vault` envelope (AAD `ad_spend_sources:script_state:<id>`, ≤ 16 KiB of JSON), not an object in `Ket.Storage`. Kinds `object_store` and `table` are refused with `not_available` until #542. `platform` defaults to the install's kind, else the column map's preset, else `other`.
+
 ### 9.2 API kinds (on `Ket.Integrations`, capability `ad_spend`)
 
 The owner registers its own developer apps (self-host): Ket stores the OAuth client and refresh tokens in the vault (12 §2.2) and never ships shared app credentials.
@@ -285,15 +287,21 @@ The owner registers its own developer apps (self-host): Ket stores the OAuth cli
 
 Each kind implements `test/2` (lists accessible accounts), `health/2` and `sync/3` (one run per source: the window `[last_synced_day − restatement_days, today]` in the account's time zone, so restated spend and late conversions replace earlier rows). Backfill (`ad_spend_sources.backfill`, ≤ 37 months for Google **[verify]**, ≤ 37 months for Meta **[verify]**, ≤ 2 years for LinkedIn **[verify]**) runs month windows through `isr_` runs with resume. Platform-reported conversions and values are stored for comparison (§9.8); Ket's own attribution decides the ROAS (§10), and the reported numbers sit next to it.
 
+As built (Milestone G, #422): the kinds live in `Ket.Integrations.Kinds.AdSpend.{Google, Meta, LinkedIn}` with the behaviour `Ket.Integrations.AdSpend` (`accounts/2`, also `test/2`; `fetch/3` per account and window; optional `oauth_url/3`, `oauth_exchange/3`, `refresh/2`); the sync itself is `Ket.AdSpend.Sync` (one run per source, every account fetched before anything is written, the whole window replaced), not a kind `sync/3`. The owner-app OAuth is two new Ops, `integrations.oauth_start` (the vendor's consent URL and a signed 15-minute `state`) and `integrations.oauth_finish` (exchanges the code; tokens merged into the install's vault credentials, the token expiry in its cursor). The daily refresh renews Meta's long-lived token in its last 7 days and warns 14 days before a LinkedIn refresh token lapses; a failure turns the install `degraded` and sends the org webhook `ad_spend.token_refresh_failed`. Google's GAQL reads `FROM campaign`, `ad_group` or `ad_group_ad` by level, and a batch carrying `error` fails the fetch. LinkedIn splits a window whose answer reaches the element cap (15 000, config `linkedin_cap`) in halves; a capped single day is an error. Proven against `Ket.Test.FakeAds` (hand-built from the vendors' docs). **Kept [verify]** (no live vendor call in the build, fakes only): Google's version and sunset, `customer_client` for manager accounts; Meta's token lifetime, system-user expiry, async threshold and the `X-Business-Use-Case-Usage` header name; LinkedIn's version value, element cap, both search finders, `conversionValueInLocalCurrency` and the refresh-token lifetime; the backfill limits (37, 37 and 24 months as written). Each is one constant or one fixture to change when checked.
+
 ### 9.3 Uploads and sheets
 
 - **Upload** (`ad_spend.upload`): CSV or XLSX, ≤ 50 MiB. Required columns `date` and `spend` (plus `currency` or a source default); optional `platform`, `account_id`, `campaign_id`, `campaign_name`, `ad_group_id`, `ad_group_name`, `ad_id`, `impressions`, `clicks`, `utm_source`, `utm_medium`, `utm_campaign`. A column mapping step with presets for the platforms' own export formats (Google Ads, Meta Ads Manager, LinkedIn Campaign Manager, TikTok Ads, Microsoft Ads, Reddit Ads CSV exports **[verify current export headers]**). Rows replace earlier rows of the same source for the dates in the file (`replace_dates: true`, default) or add to them.
 - **Sheet** (`kind = 'sheet'`): a Google Sheets "publish to web" CSV URL or any HTTPS CSV/XLSX URL, fetched on the source's schedule with the same mapping; ETag/Last-Modified skip unchanged files.
 - Both use the column map of §9.6 (columns or constants) and its test-mapping preview before the first import.
 
+As built (Milestone G, #422): `ad_spend.upload` takes the file base64 in JSON (≤ 50 MiB) and the source's or a given `column_map`; `replace_dates` (default true) replaces the source's rows of the file's dates. Presets (`ad_spend_sources.presets`): `google_ads`, `meta_ads`, `linkedin_ads`, `tiktok_ads`, `microsoft_ads`, `reddit_ads`; a header ending in `*` matches by prefix (`Amount spent (EUR)`), the header row is found in the first 20 rows and `Total` rows are skipped. The preset headers stay **[verify]** (no fresh exports; fixtures hand-built). A sheet sync is a conditional GET (ETag, Last-Modified) and also skips a body with the same SHA-256. `test_mapping` is not built (#542).
+
 ### 9.4 Script sources
 
 `kind = 'script'` names a script and job; the job (a cron of 18, #367, e.g. `jobs.job("tiktokSpend").cron("0 */6 * * *")`) fetches any platform and writes rows with `utils.adSpend.upsert(source, rows)` (bridge Op `ad_spend.upsert`, capability `adSpend: "write"`), which validates rows, converts currency and replaces by `(source, date, campaign_id, ad_group_id, ad_id)`. `utils.adSpend.query` reads spend aggregates (`adSpend: "read"`). This is the path for TikTok, Microsoft, Reddit, X, Snapchat, Pinterest and anything else (owner: no more API kinds); §9.7 ships ready-made scripts for those six. `utils.adSpend.state(source)` reads and `utils.adSpend.setState(source, value)` writes the source's `script_state` (bridge Ops `ad_spend_sources.get_state`/`.set_state`), for cursors and rotated refresh tokens.
+
+As built (Milestone G, #422): #367's `jobs.job(...)` is not built, so a script source names a `schedules.cron` job of the script (`Ket.Scripts.Schedules`); `ad_spend_sources.sync` on it runs the job now (`Schedules.run_now/3`). The script capability is `adSpend: "read" | "write"` (granting `ad_spend:read` / `ad_spend:write`); bridge ops `ad_spend.upsert`, `ad_spend.query`, `ad_spend_sources.get_state` and `.set_state`. `utils.adSpend` has `upsert`, `query`, `state` and `setState` (camelCase rows sent snake_case); `upsert` without `replaceDates` adds (replacing same-key rows only).
 
 ### 9.5 Currency and time zone
 
@@ -329,6 +337,8 @@ Every source stores the platform's own conversions and their value (`platform_co
 
 `ad_spend.report` shows them as **Reported conversions**, **Reported value**, **Reported ROAS** (`reported value / spend`) and **Reported cost per conversion** next to Ket's own columns, each marked with a "Platform" badge; Ket's attributed numbers stay the default and carry a "Ket" badge. A reported number never feeds Ket's ROAS.
 
+As built (Milestone G, #422): Meta's purchase family and listed `action_types` as written (golden `meta_action_types`), with `action_attribution_windows` and `use_unified_attribution_setting` sent as query parameters; Google's `metric` and `conversion_actions` (a second query segmented by `segments.conversion_action`). LinkedIn's `conversion_ids` is accepted and stored but not applied yet: filtering by rule needs the `CONVERSION` pivot, a second call per window, left for when the pivot is checked. **Kept [verify]** for the same reason as §9.2: the omni type names, Meta's parameter names, Google's `segments.conversion_action` and LinkedIn's `conversion_ids`.
+
 ### 9.9 Pinned API versions (R-41b)
 
 Each API kind holds its versions as data (`Ket.Integrations.AdSpend.Versions`): `supported`, `default` and `deprecated` with sunset dates. A source keeps its `api_version` (the kind's default at creation). Values at plan time, from the PostHog source pins of 2026-12-04, each **[verify against the vendor's schedule]** before #422 lands:
@@ -340,6 +350,8 @@ Each API kind holds its versions as data (`Ket.Integrations.AdSpend.Versions`): 
 | `linkedin_ads` (`LinkedIn-Version`) | 202606 … 202610 | 202610 | each monthly version about a year after release |
 
 30 days before a pinned version's sunset the source turns `degraded` with "API version vN ends on <date>", the webhook event `ad_spend.api_version_sunsetting` fires and the readiness checklist (§10.6) offers "Repin to vM" (`ad_spend_sources.repin`, which runs `test/2` on the new version first and keeps the old pin when it fails). A Ket release that drops a version repins the sources still on it to the new default in its migration and records that in the source's run log. Fixtures are recorded per supported version.
+
+As built (Milestone G, #422): `Ket.Integrations.AdSpend.Versions` holds the table above (no `deprecated` list: a version absent from `supported` is dropped; LinkedIn sunsets are derived as the same month a year later unless listed). The daily job, not a migration, moves sources off a dropped version (a `repin` run by `system` with reason `dropped`), so a release only edits the table; `config :ket, Ket.Integrations.AdSpend.Versions` overrides it (tests pin fixture sunsets). A sunsetting pin degrades the source once per version (`cursor.sunset_warned`) and fires `ad_spend.api_version_sunsetting` and `ad_spend.source_degraded`. `ad_spend_sources.versions` lists them. All three rows stay **[verify]**: the pins are PostHog's of 2026-12-04 and were not re-checked against the vendors (no live calls).
 
 ## 10. Join with attribution
 
@@ -451,6 +463,8 @@ Env setting `ad_spend` (Ops `ad_spend_settings.get` with `ad_spend:read`, `.upda
 | `attribution.compare`, `attribution.paths` | `insights:read` | §10.5 |
 
 Webhook events: `ad_spend.sync_failed`, `ad_spend.source_degraded`, `ad_spend.api_version_sunsetting`, `ad_spend.token_refresh_failed`. Alert metric catalog (12 §4.2) gains `ad_spend.freshness_hours` per source.
+
+As built (Milestone G, #422): built are `ad_spend_sources.list`, `.get`, `.create`, `.update`, `.delete` (`purge` also deletes its rows), `.sync`, `.backfill` (`resume`), `.repin`, `.runs`, `.get_state`, `.set_state`, plus `ad_spend_sources.versions` and `ad_spend_sources.presets`; `ad_spend.upload`, `.upsert`, `.query` (group by `platform`, `source`, `campaign`, `ad_group`, `ad`, `date`; ≤ 1 100 days), `.delete_range` and `.recompute_fx`; and `integrations.oauth_start` / `.oauth_finish` (org scope, `integrations:write`). `get_state` needs `ad_spend:write` (it can hold tokens) and is audited as a read. Webhook events: `ad_spend.sync_failed` (once per source and day), `ad_spend.source_degraded`, `ad_spend.api_version_sunsetting` and the org event `ad_spend.token_refresh_failed`; alert metric `ad_spend.freshness_hours` (per source and platform) and the event `ad_spend.sync_failed`. Left for #423: `ad_spend.report`, the campaign maps, `ad_spend_settings`, `ad_spend.audit`, `ad_spend.diagnose`, `attribution.*`; for #542: `test_mapping`; for #543: `templates`.
 
 # Part C — Legal documents (H, feature 17)
 
@@ -908,6 +922,8 @@ interface LegalUtils {
 interface Utils { adSpend: AdSpendUtils; annotations: AnnotationsUtils; legal: LegalUtils }
 interface Capabilities { adSpend?: "read" | "write"; annotations?: "read" | "write"; legal?: "read" | "write" }
 ```
+
+As built (Milestone G, #422): `AdSpendRow` and `AdSpendUtils` (`upsert`, `query`, `state`, `setState`) and the capability `adSpend` are in `packages/script-types/index.d.ts` and the 03 §7 block; `report` and `diagnose` land with #423.
 
 ## 31. Risks and open questions (defaults chosen)
 

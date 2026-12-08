@@ -84,7 +84,8 @@ defmodule Ket.Webhooks do
                   flag.code_refs_removed flag.archive_ended flag.stale_digest flags.rules_changed policy.halted
                   ai.budget.threshold feedback.created dsr.logically_complete dsr.completed dsr.failed
                   dsr.export_ready message.sent crm_sync.failing crm_sync.recovered broadcast.run_planned
-                  broadcast.run_started broadcast.winner_selected broadcast.run_completed broadcast.run_failed)
+                  broadcast.run_started broadcast.winner_selected broadcast.run_completed broadcast.run_failed
+                  ad_spend.sync_failed ad_spend.source_degraded ad_spend.api_version_sunsetting)
 
   # org events (OD-84): sent only to org-level endpoints (`env_id` nil), `project_id`/`env_id` null in the body
   @broadcast_run_example %{
@@ -116,7 +117,7 @@ defmodule Ket.Webhooks do
   @org_event_types ~w(member.added member.removed member.role_changed project.created project.deleted
                       environment.created environment.deleted sso.connection_changed integration.failing
                       integration.recovered backup.succeeded backup.failed backup.verify_failed
-                      restore.started restore.finished restore.failed)
+                      restore.started restore.finished restore.failed ad_spend.token_refresh_failed)
 
   @member_example %{
     member_id: "mem_01h455vb4pex5vsknk084sn02q",
@@ -186,6 +187,21 @@ defmodule Ket.Webhooks do
   }
 
   @org_catalog %{
+    "ad_spend.token_refresh_failed" => %{
+      description:
+        "The daily token job could not renew an ad spend install's token (Meta's long-lived token in its last 7 " <>
+          "days, a LinkedIn refresh token near its expiry, 22 §9.2): the install turned degraded; reconnect it " <>
+          "before `token_expires_at`. `project_id`/`env_id` are the install's scope.",
+      example: %{
+        integration_id: "int_01h455vb4pex5vsknk084sn02q",
+        name: "meta-ads",
+        kind: "meta_ads",
+        project_id: "prj_01h455vb4pex5vsknk084sn02q",
+        env_id: nil,
+        token_expires_at: "2026-12-10T08:00:00Z",
+        error: "the token has expired: reconnect"
+      }
+    },
     "restore.started" => %{
       description:
         "A restore began writing (13 §8): validation and the pre_restore backup are done and its scope is " <>
@@ -292,6 +308,45 @@ defmodule Ket.Webhooks do
   }
 
   @catalog %{
+    "ad_spend.sync_failed" => %{
+      description:
+        "A spend source's sync or backfill failed (22 §9.2): nothing of the failed window was written; " <>
+          "`failures` counts failures in a row (3: status failing). At most once per source and day.",
+      example: %{
+        source_id: "ads_01h455vb4pex5vsknk084sn02q",
+        name: "google-main",
+        platform: "google_ads",
+        run_id: "isr_01h455vb4pex5vsknk084sn02q",
+        kind: "sync",
+        failures: 1,
+        status: "ok",
+        error: "account 1234567890: HTTP 401: Request had invalid authentication credentials."
+      }
+    },
+    "ad_spend.source_degraded" => %{
+      description:
+        "A spend source turned degraded: its pinned API version ends within 30 days (22 §9.9); `reason` says why.",
+      example: %{
+        source_id: "ads_01h455vb4pex5vsknk084sn02q",
+        name: "google-main",
+        platform: "google_ads",
+        status: "degraded",
+        reason: "API version v23 ends on 2027-02-01"
+      }
+    },
+    "ad_spend.api_version_sunsetting" => %{
+      description:
+        "A spend source's pinned API version ends within 30 days (22 §9.9): repin it with " <>
+          "ad_spend_sources.repin (to `default` unless another is chosen). Once per source and version.",
+      example: %{
+        source_id: "ads_01h455vb4pex5vsknk084sn02q",
+        name: "google-main",
+        platform: "google_ads",
+        api_version: "v23",
+        sunset: "2027-02-01",
+        default: "v25"
+      }
+    },
     "ai.budget.threshold" => %{
       description:
         "An AI budget crossed one of its alert thresholds (percent of its cost or token limit) in the " <>

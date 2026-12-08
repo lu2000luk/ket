@@ -110,6 +110,7 @@ declare global {
       policies?: "read" | "write";                        // policies.policy(k): read = assignment/explain, write = update (05 §8.6)
       insights?: "read";                                  // insights.run / insights.export of saved insights and dashboards (R-33, 15 §10)
       notify?: ReadonlyArray<string> | "*";               // integrations utils.notify may send through (12 §2.5)
+      adSpend?: "read" | "write";                         // utils.adSpend: read = query, write = upsert and the source's state (22 §9.4)
       // No net or secrets entries: any host and any project secret are allowed (R-1, §5.5, §11).
     }
 
@@ -1483,6 +1484,30 @@ declare global {
       scratchpad: ScratchpadUtils;
       /** The script's own spans in its invocation's request trace (13 §23); no capability; no-ops outside a recorded request. */
       trace: TraceUtils;
+      /** Ad spend rows of spend sources (22 §9.4); needs capabilities({ adSpend: "read" | "write" }). */
+      adSpend: AdSpendUtils;
+    }
+
+    // ───────── ad spend (22 §9.4) ─────────
+    interface AdSpendRow {
+      date: string;                 // YYYY-MM-DD, the platform's reporting day
+      spend: number;                // in `currency` major units
+      currency?: string;            // default: the source's currency
+      platform?: string; accountId?: string;
+      campaignId?: string; campaignName?: string; adGroupId?: string; adGroupName?: string; adId?: string;
+      impressions?: number; clicks?: number;
+      platformConversions?: number; platformConversionValue?: number;  // value in `currency` major units (22 §9.8)
+      utmSource?: string; utmMedium?: string; utmCampaign?: string; utmContent?: string; utmTerm?: string;
+    }
+    interface AdSpendUtils {
+      /** Writes rows to a source (id or name), ≤ 10 000 per call: same (date, campaign, ad group, ad) rows are replaced;
+       *  replaceDates also removes the source's other rows of those dates. Needs adSpend: "write". */
+      upsert(source: string, rows: ReadonlyArray<AdSpendRow>, opts?: { replaceDates?: boolean }): Promise<{ written: number; rejected: ReadonlyArray<{ index: number; reason: string }> }>;
+      /** Spend aggregates in the reporting currency. Needs adSpend: "read". */
+      query(q: { from: string; to: string; groupBy?: ReadonlyArray<"platform" | "source" | "campaign" | "ad_group" | "ad" | "date">; sources?: ReadonlyArray<string> }): Promise<ReadonlyArray<JsonObject>>;
+      /** The script source's script_state: cursors and rotated refresh tokens; ≤ 16 KiB. Needs adSpend: "write". */
+      state(source: string): Promise<JsonValue | null>;
+      setState(source: string, value: JsonValue): Promise<void>;
     }
 
     // ───────── scratchpad (§22) ─────────

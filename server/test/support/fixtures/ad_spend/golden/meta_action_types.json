@@ -1,0 +1,26 @@
+{
+  "default": [
+    {
+      "campaign_id": "120",
+      "platform_conversion_value_micros": 30500000,
+      "platform_conversions": 3.0
+    },
+    {
+      "campaign_id": "121",
+      "platform_conversion_value_micros": 20500000,
+      "platform_conversions": 2.0
+    }
+  ],
+  "listed": [
+    {
+      "campaign_id": "120",
+      "platform_conversion_value_micros": 101000000,
+      "platform_conversions": 10.0
+    },
+    {
+      "campaign_id": "121",
+      "platform_conversion_value_micros": 10500000,
+      "platform_conversions": 1.0
+    }
+  ]
+}

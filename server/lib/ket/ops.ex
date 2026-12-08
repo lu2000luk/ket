@@ -39,6 +39,7 @@ defmodule Ket.Ops do
   """
   use Boundary,
     deps: [
+      Ket.AdSpend,
       Ket.Analytics,
       Ket.Actor,
       Ket.Agent,
@@ -108,6 +109,24 @@ defmodule Ket.Ops do
   alias Ket.Ops.Approvals
 
   @ops [
+    Ket.Ops.AdSpend.DeleteRange,
+    Ket.Ops.AdSpend.Query,
+    Ket.Ops.AdSpend.RecomputeFx,
+    Ket.Ops.AdSpend.Upload,
+    Ket.Ops.AdSpend.Upsert,
+    Ket.Ops.AdSpendSources.Backfill,
+    Ket.Ops.AdSpendSources.Create,
+    Ket.Ops.AdSpendSources.Delete,
+    Ket.Ops.AdSpendSources.Get,
+    Ket.Ops.AdSpendSources.GetState,
+    Ket.Ops.AdSpendSources.List,
+    Ket.Ops.AdSpendSources.Presets,
+    Ket.Ops.AdSpendSources.Repin,
+    Ket.Ops.AdSpendSources.Runs,
+    Ket.Ops.AdSpendSources.SetState,
+    Ket.Ops.AdSpendSources.Sync,
+    Ket.Ops.AdSpendSources.Update,
+    Ket.Ops.AdSpendSources.Versions,
     Ket.Ops.AI.Aliases.Create,
     Ket.Ops.AI.Aliases.Delete,
     Ket.Ops.AI.Aliases.Get,
@@ -701,6 +720,8 @@ defmodule Ket.Ops do
     Ket.Ops.Integrations.Kinds,
     Ket.Ops.Integrations.List,
     Ket.Ops.Integrations.Notify,
+    Ket.Ops.Integrations.OauthFinish,
+    Ket.Ops.Integrations.OauthStart,
     Ket.Ops.Integrations.Query,
     Ket.Ops.Integrations.RotateInboundSecret,
     Ket.Ops.Integrations.Runs,

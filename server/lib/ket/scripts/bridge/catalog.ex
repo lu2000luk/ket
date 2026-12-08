@@ -124,7 +124,12 @@ defmodule Ket.Scripts.Bridge.Catalog do
     # utils.notify (12 §2.5): per-integration grants and the request-path refusal are the handler's
     "notify.send" => {nil, {Ket.Scripts.Bridge.Notify, :send}},
     # utils.scratchpad.* (03 §22): scratch runs only; the read Op of each kind checks the caller's permission
-    "scratchpad.load" => {nil, {Ket.Scripts.Scratch, :load}}
+    "scratchpad.load" => {nil, {Ket.Scripts.Scratch, :load}},
+    # utils.adSpend (22 §9.4): spend rows and the script source's state
+    "ad_spend.upsert" => {"ad_spend:write", {:op, "ad_spend.upsert"}},
+    "ad_spend.query" => {"ad_spend:read", {:op, "ad_spend.query"}},
+    "ad_spend_sources.get_state" => {"ad_spend:write", {:op, "ad_spend_sources.get_state"}},
+    "ad_spend_sources.set_state" => {"ad_spend:write", {:op, "ad_spend_sources.set_state"}}
   }
 
   @spec fetch(String.t()) :: {:ok, {String.t() | nil, term()}} | :error

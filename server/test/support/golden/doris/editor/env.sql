@@ -250,6 +250,20 @@ FROM ket.request_traces AS r
 LEFT JOIN ket.user_overrides_map AS o ON o.env_id = '00000000-0000-0000-0000-0000000000e1' AND o.from_user_id = r.user_id
 WHERE r.env_id = '00000000-0000-0000-0000-0000000000e1';
 
+CREATE VIEW IF NOT EXISTS ket_sql_000000000000000000000000000000e1.ad_spend AS
+SELECT s.source_id AS source_id, s.`date` AS `date`, s.campaign_id AS campaign_id, s.ad_group_id AS ad_group_id,
+  s.ad_id AS ad_id, s.platform AS platform, s.account_id AS account_id,
+  s.campaign_name AS campaign_name, s.ad_group_name AS ad_group_name, s.utm_source AS utm_source,
+  s.utm_medium AS utm_medium, s.utm_campaign AS utm_campaign, s.utm_content AS utm_content,
+  s.utm_term AS utm_term, s.currency AS currency, s.spend_micros AS spend_micros,
+  s.spend_reporting_micros AS spend_reporting_micros, s.impressions AS impressions, s.clicks AS clicks,
+  s.platform_conversions AS platform_conversions,
+  s.platform_conversion_value_micros AS platform_conversion_value_micros,
+  s.platform_conversion_value_reporting_micros AS platform_conversion_value_reporting_micros,
+  s.imported_at AS imported_at
+FROM ket.ad_spend AS s
+WHERE s.env_id = '00000000-0000-0000-0000-0000000000e1';
+
 CREATE USER IF NOT EXISTS 'ket_sql_000000000000000000000000000000e1'@'%' IDENTIFIED BY 'x';
 
 SET PASSWORD FOR 'ket_sql_000000000000000000000000000000e1'@'%' = PASSWORD('x');
@@ -339,6 +353,9 @@ CREATE ROW POLICY IF NOT EXISTS ket_sql_000000000000000000000000000000e1 ON ket.
 CREATE ROW POLICY IF NOT EXISTS ket_sql_000000000000000000000000000000e1 ON ket.request_traces AS RESTRICTIVE TO ket_sql_000000000000000000000000000000e1
   USING (env_id = '00000000-0000-0000-0000-0000000000e1');
 
+CREATE ROW POLICY IF NOT EXISTS ket_sql_000000000000000000000000000000e1 ON ket.ad_spend AS RESTRICTIVE TO ket_sql_000000000000000000000000000000e1
+  USING (env_id = '00000000-0000-0000-0000-0000000000e1');
+
 CREATE ROW POLICY IF NOT EXISTS ket_sqlx_000000000000000000000000000000e1 ON ket.events AS RESTRICTIVE TO ket_sqlx_000000000000000000000000000000e1
   USING (env_id = '00000000-0000-0000-0000-0000000000e1');
 
@@ -396,4 +413,7 @@ CREATE ROW POLICY IF NOT EXISTS ket_sqlx_000000000000000000000000000000e1 ON ket
 CREATE ROW POLICY IF NOT EXISTS ket_sqlx_000000000000000000000000000000e1 ON ket.request_traces AS RESTRICTIVE TO ket_sqlx_000000000000000000000000000000e1
   USING (env_id = '00000000-0000-0000-0000-0000000000e1');
 
-INSERT INTO ket.ket_editor_envs (env_hex, version) VALUES ('000000000000000000000000000000e1', '9af2541bc1380850');
+CREATE ROW POLICY IF NOT EXISTS ket_sqlx_000000000000000000000000000000e1 ON ket.ad_spend AS RESTRICTIVE TO ket_sqlx_000000000000000000000000000000e1
+  USING (env_id = '00000000-0000-0000-0000-0000000000e1');
+
+INSERT INTO ket.ket_editor_envs (env_hex, version) VALUES ('000000000000000000000000000000e1', '2d0e0b186c151f5f');

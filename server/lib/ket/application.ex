@@ -8,6 +8,7 @@ defmodule Ket.Application do
 
   use Boundary,
     deps: [
+      Ket.AdSpend,
       Ket.AI,
       Ket.Accounts,
       Ket.AlertRules,
@@ -218,7 +219,8 @@ defmodule Ket.Application do
       Ket.Backups.jobs(),
       Ket.Messaging.jobs(),
       Ket.Growth.jobs(),
-      Ket.Messaging.Sync.jobs()
+      Ket.Messaging.Sync.jobs(),
+      Ket.AdSpend.jobs()
     ]
 
   # tests exercise the plug directly; the listener would collide on the fixed port

@@ -28,7 +28,7 @@ defmodule Ket.Analytics.Doris.Editor do
   # the base tables the views read: each has a row policy per env user (env.sql)
   @tables ~w(events user_overrides_map users user_properties user_kv_changes sessions user_event_counts user_devices
     group_properties cohort_members crash_occurrences feedback ai_requests flag_exposures heatmap_points revenue_events
-    user_behavior_vectors policy_assignments request_traces)
+    user_behavior_vectors policy_assignments request_traces ad_spend)
 
   @ident ~r/\A[A-Za-z_][A-Za-z0-9_]*\z/
 

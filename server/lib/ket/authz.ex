@@ -34,7 +34,7 @@ defmodule Ket.Authz do
   # `integrations` (12 §2.4); later plans register theirs with their Ops
   @resources ~w(analytics insights cohorts sql events users computed crashes feedback surveys flags experiments scripts
     config secrets connectors jobs ai pipelines messaging offers audiences alerts compliance audit members instance
-    agent mcp projects keys artifacts issues releases dsr integrations backups ui)
+    agent mcp projects keys artifacts issues releases dsr integrations backups ui ad_spend)
   @actions ~w(read write delete deploy admin)
   # `mcp:connect`: a `pat`/`sat` may open an MCP session (07 §4.10, R-19); `dashboards:share`: public links and
   # embeds (08 §2.14)
