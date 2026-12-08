@@ -1518,8 +1518,8 @@ declare global {
       upsert(source: string, rows: ReadonlyArray<AdSpendRow>, opts?: { replaceDates?: boolean }): Promise<{ written: number; rejected: ReadonlyArray<{ index: number; reason: string }> }>;
       /** Spend aggregates in the reporting currency. Needs adSpend: "read". */
       query(q: { from: string; to: string; groupBy?: ReadonlyArray<"platform" | "source" | "campaign" | "ad_group" | "ad" | "date">; sources?: ReadonlyArray<string> }): Promise<ReadonlyArray<JsonObject>>;
-      /** ROAS and cost per conversion: spend joined with Ket's attribution per model (ad_spend.report; keys go
-       *  snake_case). Goals default to the ad spend settings' goals. Needs adSpend: "read" and insights read. */
+      /** ROAS and cost per conversion: spend joined with Ket's attribution per model (ad_spend.report; query and goal keys go
+       *  snake_case, top-level result keys camelCase). Goals default to the ad spend settings' goals. Needs adSpend: "read" and insights read. */
       report(q: AdSpendReportQuery): Promise<AdSpendReport>;
       /** The script source's script_state: cursors and rotated refresh tokens; ≤ 16 KiB. Needs adSpend: "write". */
       state(source: string): Promise<JsonValue | null>;

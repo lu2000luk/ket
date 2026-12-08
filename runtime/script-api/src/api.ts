@@ -694,6 +694,13 @@ const snake = (k: string) => k.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`);
 
 const snakeKeys = (o: Obj): Obj =>
   Object.fromEntries(Object.entries(o).map(([k, v]) => [snake(k), v]));
+const camelKeys = (o: Obj): Obj =>
+  Object.fromEntries(
+    Object.entries(o).map(([k, v]) => [
+      k.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase()),
+      v,
+    ]),
+  );
 
 /** Bridge ops ad_spend.upsert / ad_spend.query / ad_spend.report / ad_spend_sources.get_state|set_state;
  *  rows and report options go snake_case. */
@@ -718,7 +725,14 @@ const adSpend = {
         sources: q.sources,
       })
     ).rows,
-  report: (q: Obj) => cur().call("ad_spend.report", snakeKeys(q)),
+  // goal keys (valueProperty…) go snake_case too; their `columns`/`filters` values stay as given
+  report: async (q: Obj) =>
+    camelKeys(
+      await cur().call<Obj>("ad_spend.report", {
+        ...snakeKeys(q),
+        ...(Array.isArray(q.goals) ? { goals: (q.goals as Obj[]).map(snakeKeys) } : {}),
+      }),
+    ),
   state: async (source: string) =>
     (await cur().call<{ state: unknown }>("ad_spend_sources.get_state", { id: source })).state ??
     null,

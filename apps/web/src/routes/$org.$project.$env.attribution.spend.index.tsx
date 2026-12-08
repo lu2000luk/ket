@@ -23,6 +23,7 @@ import {
   type SpendReport,
   type SpendRow,
   type SpendSearch,
+  spendCrumbs,
   spendTabs,
 } from "@/components/marketing/ad-spend";
 import { label, useScope } from "@/components/marketing/shared";
@@ -81,14 +82,8 @@ function SpendReportPage() {
       <PageHeader
         title={t("mk.ad_spend")}
         tabs={spendTabs(base)}
-        description={
-          r?.coverage != null
-            ? t("mk.spend_facts", {
-                currency: r.currency,
-                coverage: Math.round(r.coverage * 100),
-              })
-            : undefined
-        }
+        breadcrumb={spendCrumbs(base)}
+        description={r?.currency}
       />
       <div className="flex flex-wrap items-end gap-2">
         <Choice
@@ -188,10 +183,19 @@ function Kpis({ report: r, loading }: { report: SpendReport | undefined; loading
   const goals = r?.goals ?? [];
   const series = (key: string) => {
     if (r?.split_by !== "none") return undefined;
+    const cust = goals.find((g) => g.customer)?.key;
     const vals = r.series.map(
-      (p) => kpiValue(key, { ...p, cost_per_customer: null }, r.currency).value,
+      (p) =>
+        kpiValue(
+          key,
+          {
+            ...p,
+            cost_per_customer: cust ? (p.goals[cust]?.cost_per_conversion ?? null) : null,
+          },
+          r.currency,
+        ).value,
     );
-    // KPIs the daily points do not carry (reported numbers, cost per customer) get no sparkline
+    // KPIs the daily points do not carry (the platforms' reported numbers) get no sparkline
     return vals.some((v) => v != null) ? vals : undefined;
   };
   return (
@@ -340,21 +344,28 @@ function SpendGrid({ report: r, loading }: { report: SpendReport | undefined; lo
       numeric: true,
       cell: (x) => count(x.clicks),
     },
-    ...goals.flatMap((g): Column<GridRow>[] => [
-      {
+    // one column per goal (up to 10): conversions over the cost per conversion, so the grid stays panel-wide
+    ...goals.map(
+      (g): Column<GridRow> => ({
         id: `conv:${g.key}`,
         header: g.name,
         label: g.name,
         numeric: true,
-        cell: (x) => count(x.goals[g.key]?.conversions),
-      },
-      {
-        id: `cpa:${g.key}`,
-        header: t("mk.kpi_cost_per_conversion", { goal: g.name }),
-        numeric: true,
-        cell: (x) => money(x.goals[g.key]?.cost_per_conversion, cur),
-      },
-    ]),
+        cell: (x) => (
+          <span className="flex flex-col items-end">
+            <span>{count(x.goals[g.key]?.conversions)}</span>
+            {x.goals[g.key]?.cost_per_conversion != null && (
+              <span
+                className="text-meta text-muted-foreground"
+                title={t("mk.kpi_cost_per_conversion", { goal: g.name })}
+              >
+                {money(x.goals[g.key]?.cost_per_conversion, cur)}
+              </span>
+            )}
+          </span>
+        ),
+      }),
+    ),
     ...(rev
       ? ([
           {
@@ -367,7 +378,8 @@ function SpendGrid({ report: r, loading }: { report: SpendReport | undefined; lo
             id: "roas",
             header: t("mk.kpi_roas"),
             numeric: true,
-            cell: (x) => stacked(roas(x.roas), x, "roas"),
+            // unattributed spend has no revenue to divide: no ROAS, not 0×
+            cell: (x) => (x.side === "unattributed" ? "—" : stacked(roas(x.roas), x, "roas")),
           },
         ] as Column<GridRow>[])
       : []),
@@ -394,6 +406,8 @@ function SpendGrid({ report: r, loading }: { report: SpendReport | undefined; lo
       header: <Reported>{t("mk.kpi_reported_roas")}</Reported>,
       label: t("mk.kpi_reported_roas"),
       numeric: true,
+      // shown from the columns menu: by default the grid fits the panel at 1280 with two goals
+      defaultHidden: true,
       cell: (x) => roas(x.reported_roas),
     },
     {

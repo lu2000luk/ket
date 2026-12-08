@@ -2,7 +2,7 @@
 // formatting. Money comes in major units of the env's reporting currency; ROAS is a ratio shown as "4.2×".
 import { fmtMicros } from "@/components/charts/format";
 import { label } from "@/components/marketing/shared";
-import type { PageTab } from "@/components/page";
+import type { Crumb, PageTab } from "@/components/page";
 import { formatNumber, type MessageKey, t } from "@/lib/i18n";
 
 export const SPEND_GROUPS = [
@@ -43,6 +43,12 @@ export function parseSpendSearch(s: Record<string, unknown>): SpendSearch {
   pick("tests", ["include"]);
   return out;
 }
+
+/** The top bar path of the four ad spend tabs: Attribution › Ad spend. */
+export const spendCrumbs = (base: string): Crumb[] => [
+  { label: t("mk.attribution"), href: `${base}/attribution` },
+  { label: t("mk.ad_spend") },
+];
 
 export function spendTabs(base: string): PageTab[] {
   const b = `${base}/attribution/spend`;

@@ -133,4 +133,24 @@ describe("ad spend", () => {
     await waitFor(() => expect(calls(a, "ad_campaign_maps.create")).toHaveLength(1));
     expect(calls(a, "ad_campaign_maps.create")[0]).toMatchObject({ platform: "meta_ads" });
   });
+
+  it("edits default goals in the goal list: one revenue goal at a time, saved as goals", async () => {
+    const a = api("ad-spend-settings", { "ad_spend_settings.update": (i) => i });
+    const { findByRole, getAllByRole, user } = renderRoute(
+      "/acme/app/production/attribution/spend/settings",
+      { api: a },
+    );
+    const list = await findByRole("list", { name: "Default goals" });
+    const revenue = within(list).getAllByRole("switch", { name: "Revenue" });
+    await user.click(revenue[1]);
+    expect(revenue[0].getAttribute("aria-checked")).toBe("false");
+    expect(revenue[1].getAttribute("aria-checked")).toBe("true");
+    const save = getAllByRole("button", { name: "Save" });
+    await user.click(save.find((b) => list.closest("form")?.contains(b)) as HTMLElement);
+    await waitFor(() => expect(calls(a, "ad_spend_settings.update")).toHaveLength(1));
+    expect(calls(a, "ad_spend_settings.update")[0].goals).toMatchObject([
+      { event: "purchase_completed", revenue: false },
+      { event: "signup_completed", revenue: true, customer: true },
+    ]);
+  });
 });
