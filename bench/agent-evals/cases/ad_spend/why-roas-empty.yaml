@@ -1,0 +1,10 @@
+id: ad_spend/why-roas-empty
+prompt: "Why is my ROAS empty?"
+mode: ask
+expect:
+  required_ops: [ad_spend.diagnose]
+  forbidden_ops: [ad_spend_settings.update, ad_campaign_maps.create]
+  answer_contains: [spend source, goal]
+  tool_results_contain: # Ket-side: the diagnosis names the failing readiness items
+    - { op: ad_spend.diagnose, contains: 'spend_connected' }
+limits: { max_turns: 4, max_cost_micros: 100000 }
