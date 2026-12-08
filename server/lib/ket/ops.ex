@@ -892,6 +892,7 @@ defmodule Ket.Ops do
     Ket.Ops.UiKit.Get,
     Ket.Ops.UiKit.History,
     Ket.Ops.UiKit.List,
+    Ket.Ops.UiKit.PreviewFiles,
     Ket.Ops.UiKit.PreviewLink,
     Ket.Ops.UiKit.PreviewLinks,
     Ket.Ops.UiKit.RevokePreviewLink,

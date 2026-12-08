@@ -1,7 +1,15 @@
 // Custom UIs (19 §7, roadmap #375): the kit runtime (mount, binder, look, focus trap) and the SDK's lazy loader
 // (descriptors, preload with SRI, import, fallback, prefetch modes, $ui_* events, the consent banner, previews).
 import type { KetEvent, UiDescriptor, UiModule } from "@ket/js";
-import { bindHtml, htmlUi, lookCss, mountUi, test as when } from "@ket/ui-kit/runtime";
+import {
+  bindHtml,
+  htmlUi,
+  KitInput,
+  kit,
+  lookCss,
+  mountUi,
+  test as when,
+} from "@ket/ui-kit/runtime";
 import { describe, expect, test, vi } from "vitest";
 import { uiLook } from "../src/ui.ts";
 import { mk, mockEdge, type Req, settle } from "./helpers.ts";
@@ -341,5 +349,53 @@ describe("ket.ui (the loader)", () => {
     expect(fallback).toHaveBeenCalled();
     expect(ket.ui.descriptor("survey")).toBeNull();
     expect(edge.reqs.some((r) => r.path === "/f/v1/evaluate")).toBe(false);
+  });
+});
+
+describe("kit inputs (19 §9.1)", () => {
+  test("data-ket-kit renders the step's question through the kit, falling back to the built-in kit", async () => {
+    const { builtinKit } = await import("@ket/ui/survey");
+    const answer = vi.fn();
+    const survey = { id: "s", questions: [{ id: "nps", type: "nps", prompt: "?" }] };
+    const k = { ...kit({}, {}), fallback: builtinKit() };
+    const m = mountUi(htmlUi('<div id="slot" data-ket-kit="current"></div>'), {
+      props: { survey, step: 0, answers: {}, kit: k },
+      actions: { answer },
+    });
+    const host = document.querySelector("ket-ui") as HTMLElement;
+    const slot = host.shadowRoot?.querySelector("#slot") as HTMLElement;
+    const nine = slot.shadowRoot?.querySelector<HTMLInputElement>('input[value="9"]');
+    expect(nine).toBeTruthy();
+    (nine as HTMLInputElement).checked = true;
+    nine?.dispatchEvent(new Event("change"));
+    expect(answer).toHaveBeenCalledWith("nps", 9);
+    await m.unmount();
+  });
+
+  test("KitInput in a component template mounts the kit's input with the survey's answers", async () => {
+    const seen: Record<string, unknown>[] = [];
+    const k = kit(
+      { nps: async () => ({ default: "Nps" }) },
+      {},
+      (_c: unknown, el: Element, p: Record<string, unknown>) => {
+        seen.push(p);
+        el.textContent = "own";
+        return { update() {}, unmount() {} };
+      },
+    );
+    const T = (p: Record<string, unknown>) =>
+      KitInput({ question: (p.survey as { questions: unknown[] }).questions[0] });
+    const m = mountUi(T, {
+      props: {
+        survey: { id: "s", questions: [{ id: "nps", type: "nps", prompt: "?" }] },
+        step: 0,
+        answers: { nps: 4 },
+        kit: k,
+      },
+      actions: { answer: () => {} },
+    });
+    await vi.waitFor(() => expect(seen.length).toBe(1));
+    expect(seen[0]).toMatchObject({ value: 4, question: { id: "nps" } });
+    await m.unmount();
   });
 });

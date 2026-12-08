@@ -232,11 +232,13 @@ defmodule KetWeb.Edge.Flags do
     end
   end
 
-  defp with_ui(surveys, nil), do: surveys
+  defp with_ui(surveys, nil, _env_id, _locale), do: Enum.map(surveys, &Map.delete(&1, "ui_items"))
 
-  defp with_ui(surveys, ui) do
+  defp with_ui(surveys, ui, env_id, locale) do
     for s <- surveys do
-      case Delivery.survey_ui(ui, s["id"]) do
+      {items, s} = Map.pop(s, "ui_items")
+
+      case Delivery.survey_ui(ui, s["id"], items, env_id, locale) do
         nil -> s
         su -> Map.put(s, "ui", su)
       end
@@ -267,7 +269,10 @@ defmodule KetWeb.Edge.Flags do
 
       body =
         %{version: version, flags: flags}
-        |> put_some(:surveys, surveys && with_ui(surveys, ui))
+        |> put_some(
+          :surveys,
+          surveys && with_ui(surveys, ui, a.env_id, locale(conn, req.context))
+        )
         |> put_ui("ui" in req.include, ui, a)
 
       conn = json(conn, 200, body)

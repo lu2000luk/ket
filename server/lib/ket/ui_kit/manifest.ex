@@ -12,6 +12,8 @@ defmodule Ket.UiKit.Manifest do
   `Ket.UiKit.Compile`'s.
   """
 
+  alias Ket.Flags.Schema
+
   @kinds ~w(survey survey_kit consent_banner feedback_widget crash_dialog in_app component email)
   # 19 §6.6: kind => {default budget, hard maximum} in KB (gzipped JS + CSS)
   @budgets %{
@@ -341,6 +343,7 @@ defmodule Ket.UiKit.Manifest do
         "custom must map type names to inputs"
       )
       |> Map.put(:kit_types, if(is_map(inputs), do: Map.keys(inputs), else: []))
+      |> Map.put(:kit_custom, if(is_map(custom), do: custom_defs(custom), else: %{}))
 
     st = if is_map(inputs), do: Enum.reduce(inputs, st, &kit_input/2), else: st
     if is_map(custom), do: Enum.reduce(custom, st, &kit_custom/2), else: st
@@ -389,10 +392,37 @@ defmodule Ket.UiKit.Manifest do
       "ui_manifest_invalid",
       "custom #{name}: settings_schema and value_schema must be JSON Schema objects"
     )
+    |> schema_subset(name, "settings_schema", c["settings_schema"])
+    |> schema_subset(name, "value_schema", c["value_schema"])
   end
 
   defp kit_custom({name, _}, st),
     do: err(st, "kit.json", "ui_manifest_invalid", "custom #{name} needs a component file")
+
+  # surveys validate answers with Ket.Flags.Schema (19 §9.2): a schema outside its subset is refused here
+  defp schema_subset(st, name, key, %{} = schema) do
+    case Schema.check(schema) do
+      :ok ->
+        st
+
+      {:error, {path, msg}} ->
+        err(st, "kit.json", "ui_manifest_invalid", "custom #{name}: #{key}#{path} #{msg}")
+    end
+  end
+
+  defp schema_subset(st, _name, _key, _schema), do: st
+
+  # what the survey editor and the surveys Ops need of each custom type (19 §9.2)
+  defp custom_defs(custom) do
+    for {name, %{} = c} <- custom, into: %{} do
+      {name,
+       %{
+         "label" => if(is_binary(c["label"]), do: c["label"], else: name),
+         "settings_schema" => c["settings_schema"],
+         "value_schema" => c["value_schema"] || true
+       }}
+    end
+  end
 
   # --- JSON files --------------------------------------------------------------------------------------------
 
@@ -607,6 +637,7 @@ defmodule Ket.UiKit.Manifest do
         st.imports |> MapSet.to_list() |> Enum.sort() |> Enum.map(&("ui/component/" <> &1)),
       "kit" => m["kit"],
       "kit_types" => Map.get(st, :kit_types, []) |> Enum.sort(),
+      "kit_custom" => Map.get(st, :kit_custom, %{}),
       "locales" => st.locales,
       "variants" => variants,
       "fixtures" => Enum.sort(fixtures),

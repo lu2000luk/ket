@@ -547,11 +547,11 @@ defmodule Ket.UiKit.CompileTest do
   @golden %{
     banner: %{
       "css" => "1e13050f092b948b821827504ffdc957336a0f5ed8dcad1a4fe0dcff2e132faa.css",
-      "entry" => "6d7041c1e3d74fe7117913efa2a7d072f9ced6bd8244f2bed092c6662a7fcd5e.js"
+      "entry" => "610249231585a792a5c1fb3b1acc04d46af92b8c4b2a4ee04cad1456d9deb9f2.js"
     },
-    html: %{"entry" => "1b6b840a1e2f3c26c656c7d189b44b15969609faa1b1274cfebfc1c3c6f229a7.js"},
-    react: %{"entry" => "7a6761650489e354b4432fbe6cfab9a487f879d7712d725d96e2d87cce4977d0.js"},
-    kit: %{"entry" => "b4f301b7c250771b611adf18b82ccc09315d178d91c0b2182787673ef48623ae.js"}
+    html: %{"entry" => "e09d02c69e33f5e61630e5c24149fe89fb924fffb99cda7d4bdf82882869bc17.js"},
+    react: %{"entry" => "f679db03e8d6e77ee0eb755aa636825e8bc4f03b725d1c02156fdcdf637e8178.js"},
+    kit: %{"entry" => "6a6bacdd8f9714ac979e3e21411fde05a7c698551c5fb713b748e6ddc771f7e0.js"}
   }
   defp golden(key), do: @golden[key]
 end

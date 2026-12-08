@@ -25,6 +25,7 @@ defmodule Ket.Test.UiVendor do
     import { h } from "preact";
     export function useState(v) { return [v, () => h]; }
     export function useRef(v) { return { current: v }; }
+    export function useLayoutEffect(f) { return f; }
     """,
     "node_modules/preact/compat.js" => """
     import { h } from "preact";
@@ -43,6 +44,8 @@ defmodule Ket.Test.UiVendor do
     "node_modules/react/index.js" => """
     export function createElement(type, props) { return { type, props, react: true }; }
     export function useState(v) { return [v, () => {}]; }
+    export function useRef(v) { return { current: v }; }
+    export function useLayoutEffect(f) { return f; }
     export default { createElement };
     """,
     "node_modules/react/jsx-runtime.js" => """

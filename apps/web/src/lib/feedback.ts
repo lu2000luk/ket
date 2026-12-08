@@ -111,7 +111,31 @@ export const QUESTION_TYPES = [
   "multi_choice",
   "open_text",
 ] as const;
-export type QuestionType = (typeof QUESTION_TYPES)[number];
+export type BuiltinType = (typeof QUESTION_TYPES)[number];
+/** A built-in type, or a survey kit's custom input type (19 §9.2). */
+export type QuestionType = BuiltinType | `custom:${string}`;
+
+export const isCustom = (type: string): type is `custom:${string}` => type.startsWith("custom:");
+
+/** A survey kit's custom input type (`kit_custom` of a kit version's output). */
+export interface CustomType {
+  label: string;
+  settings_schema?: JsonSchema | null;
+  value_schema?: unknown;
+}
+
+/** The JSON Schema parts the settings form reads. */
+export interface JsonSchema {
+  type?: string | string[];
+  title?: string;
+  description?: string;
+  enum?: unknown[];
+  properties?: Record<string, JsonSchema>;
+  required?: string[];
+  items?: JsonSchema;
+  minimum?: number;
+  maximum?: number;
+}
 
 export interface Question {
   id: string;
@@ -132,6 +156,9 @@ export interface Question {
   /** open_text */
   placeholder?: string;
   logic?: LogicRule[];
+  /** custom types: the question's settings and the kit's answer schema */
+  settings?: Record<string, unknown>;
+  value_schema?: unknown;
 }
 
 export type LogicOp =
@@ -173,6 +200,8 @@ export interface Survey {
   description: string | null;
   type: string | null;
   questions: Question[];
+  /** the UI Kit template and input kit that render it (19 §9.2) */
+  ui?: { template?: string; kit?: string } | null;
   archived: boolean;
   states?: SurveyState[];
   inserted_at: string;
@@ -322,7 +351,7 @@ export function distributionRows(
 
 /** The logic operators a question type takes, in menu order. */
 export function logicOps(type: QuestionType): LogicOp[] {
-  if (type === "open_text") return ["answered", "skipped"];
+  if (type === "open_text" || isCustom(type)) return ["answered", "skipped"];
   if (type === "single_choice" || type === "multi_choice")
     return ["is", "is_not", "answered", "skipped"];
   return ["eq", "neq", "lt", "lte", "gt", "gte", "answered", "skipped"];
@@ -349,6 +378,7 @@ export function idFromPrompt(prompt: string, taken: Set<string>, fallback: strin
 /** A blank question of `type` with id `id`. */
 export function newQuestion(type: QuestionType, id: string): Question {
   const q: Question = { id, type, prompt: "", required: type !== "open_text" };
+  if (isCustom(type)) q.settings = {};
   if (type === "rating") q.scale = 5;
   if (type === "single_choice" || type === "multi_choice")
     q.choices = [
@@ -444,6 +474,10 @@ export function cleanQuestion(q: Question): Question {
   if (choice && q.other) out.other = true;
   if (q.type === "multi_choice" && q.none) out.none = true;
   if (q.type === "open_text" && q.placeholder?.trim()) out.placeholder = q.placeholder.trim();
+  if (isCustom(q.type)) {
+    out.settings = q.settings ?? {};
+    if (q.value_schema !== undefined) out.value_schema = q.value_schema;
+  }
   if ((q.type === "rating" || q.type === "csat") && q.sentiment_options)
     out.sentiment_options = cleanOptions(q.sentiment_options);
   if (q.logic?.length)
