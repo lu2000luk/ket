@@ -1,7 +1,7 @@
 // `/dashboards/$dashboardId` (08 §2.5, 02 §10.9): the tile grid (12 columns, tiles span their width in twelfths and
 // their height in rows; one column of tiles below `lg`), the dashboard's variables (time range in the URL, interval)
-// applied to every tile, "Refresh all", "Add tile" (an insight as a chart or a number, text, or an action button
-// that runs a script's job), and per-tile menus to open, refresh, resize, move, edit (text, action, a SQL tile's
+// applied to every tile, "Refresh all", "Add tile" (an insight as a chart or a number, text, an action button
+// that runs a script's job, or an external query on a Prometheus, Loki or Tempo connector), and per-tile menus to open, refresh, resize, move, edit (text, action, a SQL tile's
 // chart) or remove a tile (removal undoable). Layout changes are optimistic with rollback.
 import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
@@ -9,6 +9,7 @@ import {
   BarChart3,
   ChevronDown,
   Ellipsis,
+  Flame,
   House,
   ListFilter,
   Lock,
@@ -29,6 +30,7 @@ import { ActionTileDialog } from "@/components/dashboards/action-tile";
 import { ChartTileDialog } from "@/components/dashboards/chart-tile-dialog";
 import { InsightPickerDialog, TextTileDialog } from "@/components/dashboards/dialogs";
 import { ExportItems } from "@/components/dashboards/export-items";
+import { ExternalTileDialog } from "@/components/dashboards/external-tile";
 import { DashboardTile, GAP_PX, ROW_PX, type TileContext } from "@/components/dashboards/tile";
 import { RunProvider } from "@/components/dashboards/view-run";
 import { isRange, RANGES, type Range, useRange } from "@/components/filter-bar";
@@ -124,10 +126,12 @@ function DashboardView({ dashboard: d }: { dashboard: Dashboard }) {
     | "insight"
     | "text"
     | "action"
+    | "external"
     | "rename"
     | "delete"
     | { text: Tile }
     | { action: Tile }
+    | { external: Tile }
     | { chart: Tile }
     | null
   >(null);
@@ -485,6 +489,7 @@ function DashboardView({ dashboard: d }: { dashboard: Dashboard }) {
                     onRemove: () => remove(tile, i),
                     onEditText: () => setDialog({ text: tile }),
                     onEditAction: () => setDialog({ action: tile }),
+                    onEditExternal: () => setDialog({ external: tile }),
                     onEditChart:
                       canWrite && tile.type === "insight" && ins?.query.kind === "sql"
                         ? () => setDialog({ chart: tile })
@@ -541,6 +546,28 @@ function DashboardView({ dashboard: d }: { dashboard: Dashboard }) {
             ? editTile(editing.action.id, { ...tile, title: title || undefined })
             : addTile.mutateAsync({ project_id: project.id, id: d.id, tile })
           ).catch((e) => {
+            refetch();
+            throw e;
+          });
+        }}
+      />
+      <ExternalTileDialog
+        open={dialog === "external" || (!!editing && "external" in editing)}
+        projectId={project.id}
+        initial={editing && "external" in editing ? editing.external : undefined}
+        onClose={() => setDialog(null)}
+        onSave={async ({ title, config, mode }) => {
+          const tile = {
+            type: "external" as const,
+            config: config as unknown as Record<string, unknown>,
+            viz: { mode },
+            ...(title ? { title } : {}),
+          };
+          await (editing && "external" in editing
+            ? editTile(editing.external.id, { ...tile, title: title || undefined })
+            : addTile.mutateAsync({ project_id: project.id, id: d.id, tile })
+          ).catch((e) => {
+            toast.error(e);
             refetch();
             throw e;
           });
@@ -712,7 +739,11 @@ function VariablesMenu({
   );
 }
 
-function AddTileMenu({ onPick }: { onPick: (d: "insight" | "text" | "action") => void }) {
+function AddTileMenu({
+  onPick,
+}: {
+  onPick: (d: "insight" | "text" | "action" | "external") => void;
+}) {
   return (
     <Menu>
       <MenuTrigger render={<Button />}>
@@ -732,6 +763,10 @@ function AddTileMenu({ onPick }: { onPick: (d: "insight" | "text" | "action") =>
         <MenuItem onClick={() => onPick("action")}>
           <Zap aria-hidden />
           {t("dash.add_action_ellipsis")}
+        </MenuItem>
+        <MenuItem onClick={() => onPick("external")}>
+          <Flame aria-hidden />
+          {t("ext.add_ellipsis")}
         </MenuItem>
       </MenuPopup>
     </Menu>
