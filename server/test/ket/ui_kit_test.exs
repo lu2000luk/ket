@@ -8,6 +8,7 @@ defmodule Ket.UiKitTest do
   alias Ket.{Actor, Authz, Ops}
   alias Ket.Audit.Entry
   alias Ket.Flags.Store
+  alias Ket.Scripts.{DeployRequest, GitDeploy}
   alias Ket.Tenancy.{Member, Membership}
   alias Ket.Test.ConnectorsFixture
   alias Ket.UiKit.{EnvVersion, Manifest, Version}
@@ -590,6 +591,11 @@ defmodule Ket.UiKitTest do
 
       assert "prod requires approval for UI changes" in msgs
       assert [%{version_id: ^v1}] = Map.values(env_versions(c.env))
+
+      # an unrelated deploy outside git (dashboard, API, canary rollback) does not take the pending UI live
+      assert :ok = GitDeploy.record(c.admin.id, c.env, "unrelated deploy")
+      assert [%{version_id: ^v1}] = Map.values(env_versions(c.env))
+      assert %{status: :pending} = Repo.get!(DeployRequest, dpr)
 
       # a push that does not touch UI items still goes live at once
       assert {:ok, %{deploy_request_id: nil}} =

@@ -15,6 +15,7 @@ defmodule Ket.UiKit.Source do
     the items of that commit.
   """
   import Ecto.Query, only: [from: 2]
+  require Logger
 
   alias Ket.{Authz, Git, Repo}
   alias Ket.Git.{Object, Store}
@@ -374,19 +375,44 @@ defmodule Ket.UiKit.Source do
     hex = Object.hex(commit)
     now = DateTime.utc_now()
 
+    prev =
+      Repo.all(from(e in EnvVersion, where: e.env_id == ^env.id)) |> Map.new(&{&1.item_id, &1})
+
     rows =
       for path <- Enum.sort(Map.keys(items)),
-          {:ok, row, v} <- [ensure(pid, commit, path, items)],
-          do: %{
-            env_id: env.id,
-            item_id: row.id,
-            version_id: v.id,
-            commit_sha: hex,
-            updated_at: now
-          }
+          row <- [env_row(env, {pid, commit, hex, now}, path, items, prev)],
+          row != nil,
+          do: row
 
     Repo.delete_all(from(e in EnvVersion, where: e.env_id == ^env.id))
     if rows != [], do: Repo.insert_all(EnvVersion, rows)
     :ok
   end
+
+  # an item that does not validate at `commit` (it reached the deployed ref without the tree check) keeps its
+  # previous env version, with a warning, instead of silently falling back to the built-in UI
+  defp env_row(env, {pid, commit, hex, now}, path, items, prev) do
+    case ensure(pid, commit, path, items) do
+      {:ok, row, v} ->
+        %{env_id: env.id, item_id: row.id, version_id: v.id, commit_sha: hex, updated_at: now}
+
+      {:error, [d | _]} ->
+        Logger.warning(
+          "ui_kit: #{path} in #{env.slug} is invalid, kept its previous version: #{first(d)}"
+        )
+
+        keep(prev[item_row(pid, path, items[path].kind).id])
+    end
+  end
+
+  defp keep(nil), do: nil
+
+  defp keep(e),
+    do: %{
+      env_id: e.env_id,
+      item_id: e.item_id,
+      version_id: e.version_id,
+      commit_sha: e.commit_sha,
+      updated_at: e.updated_at
+    }
 end

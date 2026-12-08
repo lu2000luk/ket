@@ -36,6 +36,7 @@ defmodule Ket.Scripts.GitDeploy do
     Capabilities,
     Deployment,
     Deployments,
+    DeployRequest,
     DeployRequests,
     Script,
     Version
@@ -321,10 +322,22 @@ defmodule Ket.Scripts.GitDeploy do
     env = Tenancy.get_environment(env_id)
     repo = repo(env.project_id)
     via = opts[:via] || if(by == "system", do: :system, else: :api)
-    sync(repo, env, by, via, message, opts[:deploy_request_id])
+    dpr_id = opts[:deploy_request_id]
+
+    # the non-script trees (ui/, templates/) go live only with the request that carries them, never with an
+    # unrelated deploy while a gated push waits (or after it was rejected)
+    rest =
+      case dpr_id && Repo.get!(DeployRequest, dpr_id) do
+        %DeployRequest{branch: "env/" <> slug, commit_sha: sha} when slug == env.slug -> sha
+        # no request, or a routing request (no commit of the env branch)
+        _ -> :deployed
+      end
+
+    sync(repo, env, by, via, message, dpr_id, rest)
   end
 
-  defp sync(repo, env, by, via, message, dpr_id) do
+  # `rest`: the commit whose non-script top-level entries the live set keeps (`:head`: a push that passed the gates)
+  defp sync(repo, env, by, via, message, dpr_id, rest) do
     pid = env.project_id
     live = live_dirs(env.id)
     head = GitStore.ref(repo, env_ref(env.slug))
@@ -348,14 +361,7 @@ defmodule Ket.Scripts.GitDeploy do
         c
       end
 
-    live_sha =
-      if dirs(pid, head_sha) == live do
-        head_sha
-      else
-        {:ok, root} = root_tree(pid, head_sha)
-        tree = put_scripts(pid, root, live)
-        write_commit(pid, tree, [deployed.sha], by, "Ket: the live set of #{env.slug}")
-      end
+    live_sha = live_commit(env, live, head_sha, deployed.sha, rest, by)
 
     if live_sha != deployed.sha do
       move!(repo, deployed, live_sha, by, via, dpr_id)
@@ -365,6 +371,33 @@ defmodule Ket.Scripts.GitDeploy do
     # everything on the env branch is live: nothing is left for a pending request of it
     if live_sha == head_sha, do: DeployRequests.supersede(env.id, "env/" <> env.slug, nil, by)
     :ok
+  end
+
+  # the commit of the live set: `live` scripts plus the other top-level entries of `rest`'s commit
+  defp live_commit(env, live, head_sha, deployed_sha, rest, by) do
+    pid = env.project_id
+
+    base =
+      case rest do
+        :head -> head_sha
+        :deployed -> deployed_sha
+        sha -> sha
+      end
+
+    tree = put_scripts(pid, root_or_nil(pid, base), live)
+
+    cond do
+      tree == root_or_nil(pid, head_sha) -> head_sha
+      tree == root_or_nil(pid, deployed_sha) -> deployed_sha
+      true -> write_commit(pid, tree, [deployed_sha], by, "Ket: the live set of #{env.slug}")
+    end
+  end
+
+  defp root_or_nil(pid, commit) do
+    case root_tree(pid, commit) do
+      {:ok, t} -> t
+      _ -> nil
+    end
   end
 
   defp put_dir(dirs, slug, nil), do: Map.delete(dirs, slug)
@@ -852,7 +885,7 @@ defmodule Ket.Scripts.GitDeploy do
 
   # nothing to deploy and no gate: the env branch and the deployed commit move together
   def commit(ctx, _u, _before, %{env: env, changes: [], gated: false}) do
-    sync(ctx.repo, env, ctx.actor.id, ctx.via, "", nil)
+    sync(ctx.repo, env, ctx.actor.id, ctx.via, "", nil, :head)
     {:ok, %{messages: []}}
   end
 
@@ -884,7 +917,7 @@ defmodule Ket.Scripts.GitDeploy do
 
     case apply_changes(ctx.actor, t, changes, message: message) do
       {:ok, ds} ->
-        sync(ctx.repo, env, ctx.actor.id, ctx.via, "", nil)
+        sync(ctx.repo, env, ctx.actor.id, ctx.via, "", nil, :head)
         lines = for c <- changes, do: "#{verb(c)} scripts/#{c["slug"]} in #{env.slug}#{track(c)}"
         {:ok, %{deployment_ids: Enum.map(ds, & &1.id), messages: lines}}
 
