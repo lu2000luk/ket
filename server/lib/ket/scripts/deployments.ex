@@ -769,7 +769,9 @@ defmodule Ket.Scripts.Deployments do
       needs: if("messages" in List.wrap(o["needs"]), do: ["messages"]),
       # 03 §6.4 (R-27): the hook output cache; a list (even empty) turns it on
       deps: if(is_list(o["deps"]), do: o["deps"]),
-      cache_ttl_ms: o["cacheTtlMs"]
+      cache_ttl_ms: o["cacheTtlMs"],
+      # messaging.provider.send:<slug>: the script email provider's definition (05 §11.4.1)
+      provider: o["provider"]
     }
 
   # the hook's position in the version's manifest (registration order)

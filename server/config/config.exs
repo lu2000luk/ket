@@ -38,7 +38,9 @@ config :ket, Ket.Ingest.FanOut,
 
 config :ket, Ket.Scripts.EventHooks, counts_source: Ket.Scripts.EventHooks.StoredCounts
 # a custom AI provider's conversion script must register both directions (04 §4.4)
-config :ket, Ket.Scripts.Deployments, deploy_checks: [Ket.AI.Adapter.Custom]
+config :ket, Ket.Scripts.Deployments,
+  deploy_checks: [Ket.AI.Adapter.Custom, Ket.Messaging.ScriptProviders]
+
 # a push that moves an env's deployed commit validates the repo templates it changes (05 §11.5.1)
 config :ket, Ket.Scripts.GitDeploy, tree_checks: [Ket.Messaging.Templates.RepoSource]
 

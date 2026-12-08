@@ -366,6 +366,12 @@ export function register(id: string, h: unknown): void {
   }
 }
 
+/** Merges `extra` into the options of the registered hook `id` (a definition argument the manifest carries). */
+export function addOptions(id: string, extra: HookOpts): void {
+  const s = registry.get(id);
+  if (s) s.options = { ...s.options, ...extra };
+}
+
 /** Reading a hook property gives its slot; assigning `.background` registers the async variant. */
 function slot(id: string): object {
   const s = {};
@@ -373,7 +379,7 @@ function slot(id: string): object {
     enumerable: true,
     get: () => undefined,
     set: (h: unknown) => {
-      if (id.startsWith("ai.provider.")) {
+      if (/^(ai|messaging)\.provider\./.test(id)) {
         throw new KetError("invalid_input", "no_background_variant", {
           reason: "no_background_variant",
         });

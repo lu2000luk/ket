@@ -100,7 +100,7 @@ defmodule Ket.Messaging.Deliveries do
 
   @doc """
   A page of the env's deliveries, newest first; filters `user_id`, `status`, `channel`, `source`, `connection_id`,
-  `run_id` (a broadcast run, 22 §6.3), `variant`.
+  `run_id` (a broadcast run, 22 §6.3), `variant`, `template_id`, `journey_id`.
   """
   @spec page(String.t(), map(), keyword()) :: {:ok, Repo.Page.page()} | {:error, Error.t()}
   def page(env_id, filters, opts) do
@@ -109,7 +109,7 @@ defmodule Ket.Messaging.Deliveries do
 
   defp ids(filters) do
     bad =
-      for k <- [:user_id, :connection_id, :run_id],
+      for k <- [:user_id, :connection_id, :run_id, :template_id, :journey_id],
           v = filters[k],
           v != nil,
           not match?({:ok, _}, Ecto.Type.cast(Delivery.__schema__(:type, k), v)),
@@ -131,6 +131,8 @@ defmodule Ket.Messaging.Deliveries do
         {:connection_id, v}, q -> from(d in q, where: d.connection_id == ^v)
         {:run_id, v}, q -> from(d in q, where: d.run_id == ^v)
         {:variant, v}, q -> from(d in q, where: d.variant == ^v)
+        {:template_id, v}, q -> from(d in q, where: d.template_id == ^v)
+        {:journey_id, v}, q -> from(d in q, where: d.journey_id == ^v)
         _, q -> q
       end)
 

@@ -84,7 +84,7 @@ defmodule Ket.Webhooks do
                   flag.code_refs_removed flag.archive_ended flag.stale_digest flags.rules_changed policy.halted
                   ai.budget.threshold feedback.created dsr.logically_complete dsr.completed dsr.failed
                   dsr.export_ready message.sent broadcast.run_planned broadcast.run_started
-                  broadcast.winner_selected broadcast.run_completed broadcast.run_failed)
+                  broadcast.winner_selected broadcast.run_completed broadcast.run_failed crm_sync.failing crm_sync.recovered)
 
   # org events (OD-84): sent only to org-level endpoints (`env_id` nil), `project_id`/`env_id` null in the body
   @broadcast_run_example %{
@@ -383,6 +383,35 @@ defmodule Ket.Webhooks do
         deadline_at: "2026-12-21T10:00:00.000000Z",
         logically_done_at: "2026-11-21T10:20:00.000000Z",
         completed_at: nil,
+        error: nil
+      }
+    },
+    "crm_sync.failing" => %{
+      description:
+        "A CRM sync (audiences.create_sync) had 3 runs in a row whose writes all failed, or that failed as a " <>
+          "whole (credentials, schema setup, cohort); `error` is the last failure. It keeps running on its schedule.",
+      example: %{
+        sync_id: "asy_01h455vb4pex5vsknk084sn02q",
+        destination_id: "sdn_01h455vb4pex5vsknk084sn02q",
+        destination: "HubSpot",
+        kind: "hubspot",
+        cohort_id: "coh_01h455vb4pex5vsknk084sn02q",
+        status: "failing",
+        failures: 3,
+        error: "http 401: Authentication credentials not found"
+      }
+    },
+    "crm_sync.recovered" => %{
+      description:
+        "A failing CRM sync wrote records again (or was resumed and ran without failures).",
+      example: %{
+        sync_id: "asy_01h455vb4pex5vsknk084sn02q",
+        destination_id: "sdn_01h455vb4pex5vsknk084sn02q",
+        destination: "HubSpot",
+        kind: "hubspot",
+        cohort_id: "coh_01h455vb4pex5vsknk084sn02q",
+        status: "active",
+        failures: 0,
         error: nil
       }
     },

@@ -541,6 +541,22 @@ defmodule Ket.MessagingTest do
       assert {:error, %{code: :invalid_input}} =
                Ops.run("deliveries.list", c.admin, %{env_id: c.env, user_id: "x"})
 
+      # template and journey filters (the dashboard's delivery log)
+      assert {:ok, %{deliveries: []}} =
+               Ops.run("deliveries.list", c.admin, %{
+                 env_id: c.env,
+                 template_id: "tpl_01h455vb4pex5vsknk084sn02q"
+               })
+
+      assert {:ok, %{deliveries: []}} =
+               Ops.run("deliveries.list", c.admin, %{
+                 env_id: c.env,
+                 journey_id: "jrn_01h455vb4pex5vsknk084sn02q"
+               })
+
+      assert {:error, %{code: :invalid_input, details: %{field: "journey_id"}}} =
+               Ops.run("deliveries.list", c.admin, %{env_id: c.env, journey_id: "x"})
+
       assert {:ok, %{id: ^q, status: "queued", history: [%{"status" => "queued"}]}} =
                Ops.run("deliveries.get", c.admin, %{env_id: c.env, id: q})
 
