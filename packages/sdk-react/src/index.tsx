@@ -2,6 +2,7 @@ import {
   type ComputedOptions,
   type EvaluationDetails,
   type FlagValue,
+  type InAppMessage,
   init,
   type Ket,
   type KetFlagsClient,
@@ -44,7 +45,9 @@ export type {
   FeedbackResult,
   FeedbackWidgetOptions,
   FlagValue,
+  InAppMessage,
   Ket,
+  KetMessagesClient,
   KetOptions,
   ReportDialogOptions,
   WidgetLook,
@@ -167,6 +170,17 @@ function serverKet(o?: KetOptions): Ket {
       close: noop,
     },
     surveys: { check: async () => null, show: async () => false, close: noop },
+    messages: {
+      onMessage: () => noop,
+      show: async () => false,
+      open: async () => false,
+      inbox: async () => [],
+      eligible: async () => [],
+      refresh: async () => {},
+      shown: noop,
+      clicked: noop,
+      dismissed: noop,
+    },
     showReportDialog: async () => {},
   };
 }
@@ -584,4 +598,114 @@ export interface FeedbackButtonProps extends Omit<UiFeedbackButtonProps, "client
 export function FeedbackButton({ client, ...rest }: FeedbackButtonProps) {
   const ket = useKet();
   return <UiFeedbackButton client={client ?? ket.feedback} {...rest} />;
+}
+
+/** What `<KetInAppHost render>` gets to report on a message it draws itself. */
+export interface InAppActions {
+  /** A button (index) was used; `close` defaults to true. */
+  click(button?: number, close?: boolean): void;
+  /** The user dismissed it. */
+  dismiss(): void;
+}
+
+export interface KetInAppHostProps {
+  /**
+   * Draw a message yourself: return a node (rendered in place of Ket's renderer), or null/undefined to let Ket render
+   * it. Kind "custom" is only ever shown through this.
+   */
+  render?: (m: InAppMessage, actions: InAppActions) => ReactNode | null | undefined;
+}
+
+/**
+ * Shows the client's in-app messages (05 §11.6) as their triggers fire: Ket's renderer (a lazy Shadow DOM chunk)
+ * draws the built-in kinds and surveys; `render` draws any message yourself, reported as `$message_*` events.
+ * Mount it once, inside `<KetProvider>`.
+ */
+export function KetInAppHost({ render }: KetInAppHostProps) {
+  const ket = useKet();
+  const renderRef = useRef(render);
+  renderRef.current = render;
+  const [own, setOwn] = useState<{ m: InAppMessage; node: ReactNode } | null>(null);
+
+  useEffect(
+    () =>
+      ket.messages.onMessage((m) => {
+        const r = renderRef.current;
+        if (!r) return m.kind === "custom" ? false : undefined;
+        const close = () => setOwn((o) => (o?.m.id === m.id ? null : o));
+        const node = r(m, {
+          click(button, shut = true) {
+            ket.messages.clicked(m.id, button);
+            if (shut) close();
+          },
+          dismiss() {
+            ket.messages.dismissed(m.id);
+            close();
+          },
+        });
+        if (node === null || node === undefined) return m.kind === "custom" ? false : undefined;
+        setOwn({ m, node });
+        return false;
+      }),
+    [ket],
+  );
+
+  const shownId = own?.m.id;
+  useEffect(() => {
+    if (shownId) ket.messages.shown(shownId);
+  }, [ket, shownId]);
+
+  return own ? own.node : null;
+}
+
+export interface UseInbox {
+  messages: InAppMessage[];
+  loading: boolean;
+  error: unknown;
+  refresh(): Promise<void>;
+  /** Shows an entry with Ket's renderer. */
+  open(m: InAppMessage): Promise<boolean>;
+  /** Removes an entry (a `$message_dismissed`; Ket drops it from the inbox). */
+  dismiss(m: InAppMessage): void;
+}
+
+/** The user's in-app inbox (05 §11.6, the `$inbox` list journeys fill), loaded on mount and when the user changes. */
+export function useInbox(): UseInbox {
+  const ket = useKet();
+  const [messages, setMessages] = useState<InAppMessage[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<unknown>(null);
+  const user = ket.appUserId;
+
+  const refresh = useCallback(async () => {
+    setLoading(true);
+    try {
+      setMessages(await ket.messages.inbox());
+      setError(null);
+    } catch (e) {
+      setError(e);
+    } finally {
+      setLoading(false);
+    }
+  }, [ket]);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reload when the identified user changes
+  useEffect(() => {
+    if (typeof window !== "undefined") void refresh();
+  }, [refresh, user]);
+
+  return useMemo(
+    () => ({
+      messages,
+      loading,
+      error,
+      refresh,
+      open: (m: InAppMessage) => ket.messages.open(m),
+      dismiss(m: InAppMessage) {
+        ket.messages.dismissed(m.id);
+        setMessages((l) => l.filter((x) => x.id !== m.id));
+      },
+    }),
+    [ket, messages, loading, error, refresh],
+  );
 }

@@ -15,6 +15,8 @@ defmodule Ket.Messaging do
       delivery statuses and suppressions.
     * `Ket.Messaging.Templates` (#211): stored and repo templates, Liquid + MJML, the script-ctx variable namespace,
       preview and test send; `Ket.Messaging.Links`: signed click URLs and the unsubscribe/preference tokens.
+    * `Ket.Messaging.InApp`: in-app messages (05 §11.6): definitions, eligibility for `/f/v1/evaluate` and the
+      client flag stream, the per-user inbox and the `$message_*` events (an ingest fan-out observer).
     * `Ket.Messaging.Deliveries`: the delivery log, app-DB rows (`message_deliveries`, `dlv_`) plus one analytics
       `deliveries` row per status change through the `Ket.Messaging.Log` batcher.
     * `Ket.Messaging.Journeys` (#117, 05 §11.1–§11.2): journeys (`jrn_`), their published versions and enrollments
@@ -29,6 +31,10 @@ defmodule Ket.Messaging do
       and lists with any/all, exclusions, sampling and a per-recipient `where`), `Ket.Messaging.AudienceLists`
       (CSV/XLSX uploads and refreshed URLs, members on the analytics backend) and
       `Ket.Messaging.Broadcasts.Estimate` (`broadcasts.estimate`: audience, reachability per channel, split, ETA).
+    * Broadcast runs (#418, 22 §5, §7): `Ket.Messaging.Broadcasts.Runs` (`broadcast_runs`, `bcr_`: the recipient
+      snapshot with phases and variants on the analytics backend, paged sends through the `send_broadcast` node,
+      pause/resume, the A/B decision and the remainder), `Ket.Messaging.Broadcasts.Decide` (probability to be best,
+      guardrails, fallbacks) and `Ket.Messaging.Broadcasts.Outcomes` (the test outcomes per variant).
   """
   use Boundary,
     deps: [
@@ -42,6 +48,8 @@ defmodule Ket.Messaging do
       Ket.Egress,
       Ket.Error,
       Ket.Events,
+      Ket.Experiments,
+      Ket.Feedback,
       Ket.Flags,
       Ket.Git,
       Ket.ID,
@@ -64,9 +72,13 @@ defmodule Ket.Messaging do
       AudienceList,
       AudienceLists,
       AudienceLists.Parse,
+      BroadcastRun,
       Broadcasts,
       Broadcasts.Block,
+      Broadcasts.Decide,
       Broadcasts.Estimate,
+      Broadcasts.Outcomes,
+      Broadcasts.Runs,
       Callbacks,
       Caps,
       Channels,
@@ -76,6 +88,9 @@ defmodule Ket.Messaging do
       Delivery,
       Email.ApiClient,
       Enrollment,
+      InApp,
+      InApp.Spec,
+      InAppMessage,
       Jobs.AudienceImport,
       Jobs.AudienceLists,
       Jobs.BroadcastChunk,

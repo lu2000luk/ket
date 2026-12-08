@@ -33,7 +33,8 @@ config :elixir, :time_zone_database, Tz.TimeZoneDatabase
 # bootstrap from ClickHouse
 config :ket, Ket.Ingest.FanOut,
   event_hooks: Ket.Scripts.EventHooks,
-  journeys: Ket.Messaging.Journeys.Triggers
+  journeys: Ket.Messaging.Journeys.Triggers,
+  observers: [Ket.Messaging.InApp]
 
 config :ket, Ket.Scripts.EventHooks, counts_source: Ket.Scripts.EventHooks.StoredCounts
 # a custom AI provider's conversion script must register both directions (04 §4.4)

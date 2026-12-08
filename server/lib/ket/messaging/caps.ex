@@ -38,6 +38,26 @@ defmodule Ket.Messaging.Caps do
     end
   end
 
+  @doc """
+  Whether the caps would allow one more send at `now_ms` without reserving it (in-app eligibility, 05 §11.6); a
+  failed read allows nothing.
+  """
+  @spec allowed?(String.t(), String.t(), String.t(), String.t(), [map()], integer()) :: boolean()
+  def allowed?(env_id, user_id, channel, category, caps, now_ms) do
+    case applicable(caps, channel, category) do
+      [] ->
+        true
+
+      caps ->
+        Shard.read({env_id, user_id}, {__MODULE__, :check, [channel, category, caps, now_ms]}) ==
+          true
+    end
+  end
+
+  @doc false
+  def check(state, channel, category, caps, now),
+    do: {match?({:ok, _}, reserve(state, channel, category, caps, now)), state}
+
   @doc "Removes the reservation made at `at_ms` (a failed provider send)."
   @spec release(String.t(), String.t(), String.t(), String.t(), integer()) :: :ok
   def release(env_id, user_id, channel, category, at_ms) do
