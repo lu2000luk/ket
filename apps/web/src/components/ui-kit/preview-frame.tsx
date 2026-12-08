@@ -22,7 +22,7 @@ import {
 } from "@/lib/ui-kit";
 import type { Motion } from "@/lib/ui-kit-motion";
 import { cn } from "@/lib/utils";
-import { type A11yResult, HOST_URL } from "./frame-host";
+import { type A11yResult, frameLibs, HOST_URL } from "./frame-host";
 
 export interface Device {
   id: string;
@@ -86,6 +86,19 @@ export function PreviewFrame(p: PreviewProps) {
   const [scale, setScale] = useState(1);
   const waiting = useRef(new Map<number, (r: A11yResult[]) => void>());
   const shots = useRef(new Map<number, (url: string | null) => void>());
+  // axe-core and modern-screenshot go to the frame once per load (it reloads on remount)
+  const libsSent = useRef(false);
+  const withLibs = async (m: Record<string, unknown>) => {
+    if (libsSent.current) return m;
+    try {
+      const libs = await frameLibs();
+      libsSent.current = true;
+      return { ...m, libs };
+    } catch {
+      // the frame falls back to Ket's own checks and its built-in screenshot
+      return m;
+    }
+  };
   const action = useRef(p.onAction);
   action.current = p.onAction;
   const onState = useRef(p.onState);
@@ -119,7 +132,10 @@ export function PreviewFrame(p: PreviewProps) {
     const on = (e: MessageEvent) => {
       if (e.source !== frame.current?.contentWindow || !e.data?.ketUiPreview) return;
       const d = e.data;
-      if (d.t === "ready") setReady(true);
+      if (d.t === "ready") {
+        libsSent.current = false;
+        setReady(true);
+      }
       else if (d.t === "mounted") setState("mounted");
       else if (d.t === "failed") setState("failed");
       else if (d.t === "action") action.current?.(d.name, d.args ?? []);
@@ -197,19 +213,24 @@ export function PreviewFrame(p: PreviewProps) {
       new Promise<A11yResult[]>((resolve) => {
         const id = Math.random();
         waiting.current.set(id, resolve);
-        frame.current?.contentWindow?.postMessage({ t: "check", id, ketUiHost: 1 }, "*");
-        setTimeout(() => {
-          if (waiting.current.delete(id)) resolve([]);
-        }, 3000);
+        void withLibs({ t: "check", id, ketUiHost: 1 }).then((m) => {
+          frame.current?.contentWindow?.postMessage(m, "*");
+          // axe-core needs more than Ket's checks on a busy item
+          setTimeout(() => {
+            if (waiting.current.delete(id)) resolve([]);
+          }, 10_000);
+        });
       }),
     snap: () =>
       new Promise<string | null>((resolve) => {
         const id = Math.random();
         shots.current.set(id, resolve);
-        frame.current?.contentWindow?.postMessage({ t: "snap", id, ketUiHost: 1 }, "*");
-        setTimeout(() => {
-          if (shots.current.delete(id)) resolve(null);
-        }, 10_000);
+        void withLibs({ t: "snap", id, ketUiHost: 1 }).then((m) => {
+          frame.current?.contentWindow?.postMessage(m, "*");
+          setTimeout(() => {
+            if (shots.current.delete(id)) resolve(null);
+          }, 10_000);
+        });
       }),
   }));
 
