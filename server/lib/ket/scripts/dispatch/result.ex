@@ -21,6 +21,7 @@ defmodule Ket.Scripts.Dispatch.Result do
   | `DatasetEntry[] \| undefined` | a list of objects (the preprocess checks each as a dataset item) |
   | `ProviderSendResult` | `{"status": "sent"}` (`providerMessageId` a string, `costMicros` a non-negative integer, both optional), `{"status": "rejected", "reason": string, "suppress"?: "hard_bounce" \| "invalid"}` or `{"status": "retry", "retryAfterMs"?: integer ≥ 0, "reason"?: string}` |
   | `ProviderCallbackResult` | `{"events": [{"providerMessageId": string, "status": delivered \| bounced \| complained \| opened \| clicked \| unsubscribed, "bounce"?: hard \| soft, "ts"?}], "response"?: {"status": 100..599, "body"?: string}}` |
+  | `JourneyNodeResult` | `{"port": string, "data"?: object}` (the journey checks the port and `data` schema) |
 
   Unknown schema names accept any JSON value.
   """
@@ -77,6 +78,11 @@ defmodule Ket.Scripts.Dispatch.Result do
     do: Enum.all?(events, &callback_event?/1) and opt?(r["response"], &response?/1)
 
   def valid?("ProviderCallbackResult", _r), do: false
+
+  def valid?("JourneyNodeResult", %{"port" => p} = r) when is_binary(p),
+    do: r["data"] == nil or is_map(r["data"])
+
+  def valid?("JourneyNodeResult", _r), do: false
   def valid?(schema, r) when schema in @objects, do: is_map(r)
 
   def valid?(schema, _r)

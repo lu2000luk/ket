@@ -24,8 +24,9 @@ defmodule Ket.Messaging.Journeys.Engine do
   alias Ket.Error
   alias Ket.Flags.KIR.Eval
   alias Ket.Messaging.{Enrollment, Journey, JourneyNodeCount, JourneyVersion}
+  alias Ket.Messaging.Jobs.Node, as: NodeJob
   alias Ket.Messaging.Jobs.Step
-  alias Ket.Messaging.Journeys.{Graph, Nodes}
+  alias Ket.Messaging.Journeys.{CustomNodes, Graph, Nodes}
   alias Ket.Repo
   alias Ket.Users.Read, as: UserRead
 
@@ -381,19 +382,65 @@ defmodule Ket.Messaging.Journeys.Engine do
     apply_result(e, j, v, node_id, node, result, %{at: at, ms: ms})
   end
 
+  @doc """
+  Runs one attempt of a durable custom node (`Ket.Messaging.Jobs.Node`): a no-op unless the enrollment still waits
+  on `node` at `step_seq`. A failed attempt before `max` is `{:error, reason}` (Oban retries with backoff under the
+  same idempotency key); a success or the last failure moves the enrollment (the port's target, or the error
+  route).
+  """
+  @spec node_step(map(), pos_integer(), pos_integer()) :: :ok | {:error, String.t()}
+  def node_step(
+        %{"enrollment_id" => id, "node" => node_id, "step_seq" => seq} = args,
+        attempt,
+        max
+      ) do
+    waiting = "node:" <> node_id
+
+    with %Enrollment{step_seq: ^seq, state: "waiting", waiting_for: ^waiting} = e <-
+           Repo.get(Enrollment, id),
+         %JourneyVersion{} = v <-
+           Repo.get_by(JourneyVersion, journey_id: e.journey_id, version: e.version),
+         %Journey{} = j <- Repo.get(Journey, e.journey_id) do
+      if j.status == "archived" or j.deleted_at != nil,
+        do: finish(e, j, v, node_id, "exited", "archived"),
+        else: node_attempt(e, j, v, node_id, args["input"] || %{}, {attempt, max})
+    else
+      _ -> :ok
+    end
+  end
+
+  defp node_attempt(e, j, v, node_id, input, {attempt, max}) do
+    node = v.compiled["nodes"][node_id]
+    t0 = System.monotonic_time(:millisecond)
+    at = now()
+    # the step that queued the job is step_seq - 1: the handler's idempotency key stays the step's
+    outcome = CustomNodes.invoke(%{e | step_seq: e.step_seq - 1}, j, node, node_id, input)
+    ms = System.monotonic_time(:millisecond) - t0
+
+    case outcome do
+      {:error, _code, msg} when attempt < max ->
+        {:error, msg}
+
+      _ ->
+        result = CustomNodes.result(outcome, node, node_id, e, input)
+        detail_result = with_attempt(result, attempt)
+        apply_result(e, j, v, node_id, node, detail_result, %{at: at, ms: ms})
+    end
+  end
+
+  defp with_attempt({:next, port, target, changes}, attempt),
+    do:
+      {:next, port, target,
+       Map.update(changes, :detail, %{"attempt" => attempt}, &Map.put(&1, "attempt", attempt))}
+
+  defp with_attempt({:error, reason, detail}, attempt),
+    do: {:error, reason, Map.put(detail, "attempt", attempt)}
+
   # result -> {set fields, next job, port, status}
   defp apply_result(e, j, v, node_id, node, result, m) do
     seq = e.step_seq + 1
 
-    {fields, next, port, status, detail} =
-      case result do
-        {:next, port, target, changes} -> advance(e, target, port, changes)
-        {:wait, target, until, port} -> wait(target, until, port)
-        {:await, event, timeout_at} -> await(node_id, event, timeout_at)
-        {:done, state, port} -> {[state: state], nil, port, "ok", %{}}
-        {:error, reason} -> failure(v, reason)
-      end
-
+    {fields, next, port, status, detail} = transition(e, v, node_id, node, result)
     fields = Keyword.merge([step_seq: seq, updated_at: m.at], fields)
     entry = trace_entry(node_id, node, port, status, m, detail)
     fields = if e.test, do: Keyword.put(fields, :trace, trace(e, entry)), else: fields
@@ -405,6 +452,24 @@ defmodule Ket.Messaging.Journeys.Engine do
 
     :ok
   end
+
+  defp transition(e, _v, _node_id, _node, {:next, port, target, changes}),
+    do: advance(e, target, port, changes)
+
+  defp transition(_e, _v, _node_id, _node, {:wait, target, until, port}),
+    do: wait(target, until, port)
+
+  defp transition(_e, _v, node_id, _node, {:await, event, timeout_at}),
+    do: await(node_id, event, timeout_at)
+
+  defp transition(_e, _v, _node_id, _node, {:done, state, port}),
+    do: {[state: state], nil, port, "ok", %{}}
+
+  defp transition(e, _v, node_id, node, {:durable, input}), do: durable(e, node_id, node, input)
+  defp transition(_e, v, _node_id, _node, {:error, reason}), do: failure(v, reason)
+
+  defp transition(_e, v, _node_id, _node, {:error, reason, detail}),
+    do: failure(v, reason, detail)
 
   # next job: {node, scheduled_at | nil, extra args}, at the new step_seq
   defp advance(e, nil, port, changes),
@@ -429,9 +494,23 @@ defmodule Ket.Messaging.Journeys.Engine do
       {[state: "waiting", waiting_for: event, next_at: timeout_at],
        {node_id, timeout_at, %{"timeout" => true}}, "waiting", "ok", %{}}
 
-  defp failure(v, reason) do
+  defp failure(v, reason, detail \\ %{}) do
     state = if v.compiled["on_error"] == "exit", do: "exited", else: "failed"
-    {[state: state, waiting_for: nil], nil, "error", "error", %{"error" => reason}}
+    {[state: state, waiting_for: nil], nil, "error", "error", Map.put(detail, "error", reason)}
+  end
+
+  # a durable custom node: the enrollment waits on its own job (05 §11.1.1), at the new step_seq
+  defp durable(e, node_id, node, input) do
+    args = %{
+      "enrollment_id" => e.id,
+      "node" => node_id,
+      "step_seq" => e.step_seq + 1,
+      "input" => input,
+      "timeout_ms" => node["timeout_ms"]
+    }
+
+    {[state: "waiting", waiting_for: "node:" <> node_id, next_at: nil],
+     {:node_job, args, node["max_attempts"] || 3}, "waiting", "ok", %{"input" => input}}
   end
 
   defp finish(e, j, v, node_id, state, reason) do
@@ -476,6 +555,14 @@ defmodule Ket.Messaging.Journeys.Engine do
   end
 
   defp next_job(_id, nil, _seq), do: :ok
+
+  defp next_job(_id, {:node_job, args, attempts}, _seq) do
+    case Oban.insert(NodeJob.new(args, max_attempts: attempts)) do
+      {:ok, _} -> :ok
+      {:error, _} -> {:error, Error.new(:unavailable, "the custom node job could not be queued")}
+    end
+  end
+
   defp next_job(id, {node, at, extra}, seq), do: job(id, node, seq, at, extra)
 
   # per-node counters: the node's entries (port "") and the port taken

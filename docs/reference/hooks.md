@@ -50,7 +50,7 @@ call site moves on, `retry` = retried as a job. Timeouts are default / max.
 | `http.route:<key>` | `http.route(spec).handle` | computed | 1 s / 10 s | closed | the response | `Response \| JsonValue` | — | effects: — | v1 |
 | `webhooks.receive:<key>` | `webhooks.incoming(name).receive` | pipelines | 30 s / 15 min | retry | the job finishes | — | — | alias (always durable) | v1 |
 | `messaging.beforeSend` | `messaging.beforeSend` | messaging | 50 ms / 200 ms | open | the delivery | — | `messaging.cancel`, `messaging.set_var` | effects: — | v1 |
-| `journeys.step:<key>` | `journeys.journey(key).step(node).run` | journeys | 30 s / 15 min | retry | the journey advances | — | `journeys.next`, `journeys.set_var` | alias (always durable) | v1 |
+| `journeys.node:<key>` | `journeys.node(slug, def).run` | journeys | 5 s / 15 min | closed | the enrollment advances on the returned port | `JourneyNodeResult` | `journeys.set_var` | none (sync only) | v1 |
 | `insights.transform:<key>` | `insights.transform(name).run` | insights | 2 s / 10 s | open | the tile result | `InsightTransformResult` | — | none (sync only) | v1 |
 | `policies.target:<key>` | `policies.policy(key).target` | policies | 30 s / 15 min | retry | the fit uses the target | `PolicyTargetResult \| undefined` | — | alias (always durable) | v1 |
 | `policies.decide:<key>` | `policies.policy(key).decide` | policies | 30 s / 15 min | retry | the batch is written | `Record<string, PolicyAssignment \| null> \| undefined` | — | alias (always durable) | v1 |

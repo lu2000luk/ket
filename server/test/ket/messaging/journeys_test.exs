@@ -577,7 +577,7 @@ defmodule Ket.Messaging.JourneysTest do
       assert nodes["wu"].ports == %{"waiting" => 1, "timeout" => 1}
     end
 
-    test "a failing node follows on_error; custom nodes never publish", c do
+    test "a failing node follows on_error; an undeployed custom node does not publish", c do
       mail = %{"type" => "send", "channel" => "email", "template" => "welcome", "next" => "x"}
       nodes = %{"mail" => mail, "x" => %{"type" => "exit"}}
 

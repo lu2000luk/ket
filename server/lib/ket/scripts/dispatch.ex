@@ -158,6 +158,23 @@ defmodule Ket.Scripts.Dispatch do
   @spec handlers(String.t(), String.t()) :: [map()]
   defdelegate handlers(env_id, hook_id), to: Registry
 
+  @doc """
+  The sync hooks of keyed family `family` in `env_id`'s registry: `[{key, [handler]}]` sorted by key (the env set's
+  handlers, without branch routing). Custom journey nodes read their definitions (`node`) here (05 §11.1.1).
+  """
+  @spec keyed(String.t(), String.t()) :: [{String.t(), [map()]}]
+  def keyed(env_id, family) do
+    case Registry.entry(env_id) do
+      nil ->
+        []
+
+      {_, compiled} ->
+        for {id, {^family, :sync, hs}} <- Enum.sort(compiled.hooks),
+            [_, key] <- [String.split(id, ":", parts: 2)],
+            do: {key, hs}
+    end
+  end
+
   @doc "`[{hook_id, handler}]` of the sync `http.route:<METHOD> <path>` hooks the script `script` (slug) handles."
   @spec routes(String.t(), String.t()) :: [{String.t(), map()}]
   defdelegate routes(env_id, script), to: Registry

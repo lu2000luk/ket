@@ -373,13 +373,14 @@ export function addOptions(id: string, extra: HookOpts): void {
 }
 
 /** Reading a hook property gives its slot; assigning `.background` registers the async variant. */
-function slot(id: string): object {
+export function slot(id: string): object {
   const s = {};
   Object.defineProperty(s, "background", {
     enumerable: true,
     get: () => undefined,
     set: (h: unknown) => {
-      if (/^(ai|messaging)\.provider\./.test(id)) {
+      // sync-only families (03 §6.2): the call site needs the result
+      if (/^(ai|messaging)\.provider\./.test(id) || id.startsWith("journeys.node:")) {
         throw new KetError("invalid_input", "no_background_variant", {
           reason: "no_background_variant",
         });

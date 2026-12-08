@@ -13,8 +13,10 @@ defmodule Ket.Messaging.Journeys.Graph do
   env's deployed commit; flags and variants exist; webhook connections exist); every `next` / case / arm / port
   target exists (`null` ends the enrollment); KEX compiles (server locality allowed, `vars.*`, `nodes.*`, `event.*`
   readable); the graph is acyclic except through a `wait` of at least 1 h. Custom nodes need their definition
-  deployed in the env (#219 registers them; until then every `custom` node is reported). Unreachable nodes are
-  warnings.
+  deployed in the env, settings valid against its `input`, every declared port wired or `null`
+  (`Ket.Messaging.Journeys.CustomNodes.check/4`); every `nodes.<id>.output.<field>` that a branch, a custom node's
+  bindings or a template reads names a custom node of the graph and, when its `output` lists properties, one of
+  them (the read fields are pinned as the custom node's `used_fields`). Unreachable nodes are warnings.
 
   `compiled`: `trigger`, `entry`, `exit_on` (event names), `goal`, `on_error`, `start`, `nodes` (normalized:
   `send` nodes carry `template_id` and, for stored templates, `template_version`) and `events` (`start`, `wait`,
@@ -24,6 +26,7 @@ defmodule Ket.Messaging.Journeys.Graph do
   alias Ket.Flags.Store, as: FlagStore
   alias Ket.Messaging.Broadcasts.Recurrence
   alias Ket.Messaging.{Connections, Providers, Subscriptions, Templates}
+  alias Ket.Messaging.Journeys.CustomNodes
 
   @max_nodes 200
   @node_id ~r/\A[A-Za-z0-9_-]{1,64}\z/
@@ -66,10 +69,14 @@ defmodule Ket.Messaging.Journeys.Graph do
 
   def kex(_), do: {:error, "must be a KEX expression"}
 
-  @doc "Validates `graph` for environment `env` (`%{id, project_id}`); `{compiled, errors, warnings}`."
+  @doc """
+  Validates `graph` for environment `env` (`%{id, project_id}`); `{compiled, errors, warnings}`. Opt
+  `custom_nodes` (the env's definitions, `CustomNodes.list/1`) skips reading them from the scripts registry.
+  """
   @spec check(map(), map(), keyword()) :: {map(), [map()], [map()]}
-  def check(env, graph, _opts \\ []) when is_map(graph) do
-    st = %{env: env, errors: [], warnings: [], compiled: %{}}
+  def check(env, graph, opts \\ []) when is_map(graph) do
+    custom = Map.new(opts[:custom_nodes] || CustomNodes.list(env.id), &{&1.slug, &1})
+    st = %{env: env, errors: [], warnings: [], compiled: %{}, custom: custom, refs: []}
     nodes = if is_map(graph["nodes"]), do: graph["nodes"], else: %{}
 
     st =
@@ -82,6 +89,7 @@ defmodule Ket.Messaging.Journeys.Graph do
       |> on_error(graph["on_error"])
       |> start(graph["start"], nodes)
       |> nodes(nodes)
+      |> node_refs(nodes)
       |> cycles(nodes)
       |> reachable(graph["start"], nodes)
 
@@ -371,7 +379,7 @@ defmodule Ket.Messaging.Journeys.Graph do
         |> Enum.with_index()
         |> Enum.reduce(st, fn {c, i}, st -> check_kex(st, id, "cases.#{i}.if", c["if"], true) end)
 
-      {st, Map.take(n, ~w(type cases else))}
+      {add_refs(st, id, "cases", cases), Map.take(n, ~w(type cases else))}
     else
       {err(st, id, "cases", "1..20 cases of {if, next}"), nil}
     end
@@ -425,14 +433,11 @@ defmodule Ket.Messaging.Journeys.Graph do
     end
   end
 
-  defp typed(st, id, "custom", n),
-    do:
-      {err(
-         st,
-         id,
-         "node",
-         "custom node #{inspect(n["node"])} is not deployed in this environment"
-       ), nil}
+  defp typed(st, id, "custom", n) do
+    {errors, compiled} = CustomNodes.check(st.custom, id, n, nil)
+    st = Enum.reduce(errors, st, fn {f, m}, st -> err(st, id, f, m) end)
+    {add_refs(st, id, "settings", n["settings"]), compiled}
+  end
 
   defp typed(st, _id, "exit", n), do: {st, Map.take(n, ~w(type))}
 
@@ -450,7 +455,7 @@ defmodule Ket.Messaging.Journeys.Graph do
          :ok <- connection(st.env, n["connection"], ch) do
       pinned = if t.source == "stored", do: v.version
 
-      {st,
+      {add_refs(st, id, "template", v.content),
        n
        |> Map.take(~w(type channel topic connection locale next))
        |> Map.merge(%{
@@ -559,6 +564,47 @@ defmodule Ket.Messaging.Journeys.Graph do
 
   defp kv_key?(k),
     do: is_binary(k) and k != "" and byte_size(k) <= 256 and not String.starts_with?(k, "$")
+
+  # `nodes.<id>.output.<field>` reads: {reader, field, target, read field}
+  defp add_refs(st, id, field, src),
+    do: %{st | refs: st.refs ++ for({t, f} <- CustomNodes.refs(src), do: {id, field, t, f})}
+
+  defp node_refs(st, nodes) do
+    compiled = st.compiled["nodes"] || %{}
+
+    st =
+      Enum.reduce(st.refs, st, fn {id, field, t, f}, st ->
+        case ref_problem(st, nodes[t], f) do
+          nil -> st
+          msg -> err(st, id, field, "nodes.#{t}.output.#{f}: #{msg}")
+        end
+      end)
+
+    used = Enum.group_by(st.refs, &elem(&1, 2), &elem(&1, 3))
+
+    put(
+      st,
+      "nodes",
+      Map.new(compiled, fn
+        {id, %{"type" => "custom"} = c} ->
+          {id, Map.put(c, "used_fields", used |> Map.get(id, []) |> Enum.uniq() |> Enum.sort())}
+
+        other ->
+          other
+      end)
+    )
+  end
+
+  defp ref_problem(_st, nil, _f), do: "no such node"
+
+  defp ref_problem(st, %{"type" => "custom", "node" => slug}, f) do
+    case get_in(st.custom, [slug, :def, "output", "properties"]) do
+      %{} = props when not is_map_key(props, f) -> "not a field of the #{slug} node's output"
+      _ -> nil
+    end
+  end
+
+  defp ref_problem(_st, _n, _f), do: "not a custom node"
 
   # --- graph shape --------------------------------------------------------------------------------------------------
 

@@ -85,7 +85,7 @@ The dashboard (hook list, script editor), MCP (`scripts.hooks_catalog`) and the 
 | `events.transform`, `crash.beforeGroup`, `ai.conversation.newMessage`, `ai.conversation.started`, `ai.onRequest.beforeSend`, `messaging.beforeSend` | manipulator | pre / chain |
 | `crash.report`, `crash.issueCreated`, `crash.regressed`, `feedback.submitted`, `ai.onResponse`, `ai.conversation.ended` | manipulator (effects annotate the stored object) | post / all |
 | `ai.provider.convertRequest:<slug>`, `ai.provider.convertResponse:<slug>`, `ai.provider.convertStream:<slug>`, `ai.provider.convertError:<slug>`, `http.route:<M> <path>`, `insights.transform:<name>` | manipulator | adapter / single (`http.route`, `insights.transform`: pick) |
-| `ai.onRequest.initialPickModel`, `ai.onRequest.onError`, `flags.evaluate:<key>`, `computed.compute:<key>`, `journeys.step:<jrn>:<node>`, `policies.target:<policy>`, `policies.decide:<policy>` | provider | pick |
+| `ai.onRequest.initialPickModel`, `ai.onRequest.onError`, `flags.evaluate:<key>`, `computed.compute:<key>`, `journeys.node:<slug>`, `policies.target:<policy>`, `policies.decide:<policy>` | provider | pick |
 | ai.onRequest.resolveAlias (R-27, `plan/r27`) | provider | pick |
 | **ai.toolCall.trigger.background:&lt;pattern&gt;** (J "trigger") | trigger | all, background only |
 | **ai.toolCall.process:&lt;pattern&gt;** (J "processor"), **ai.search.beforeQuery**, **ai.search.afterResults** | manipulator | pre or post / chain |

@@ -16,6 +16,3 @@ e:KET_EDGE_PUBLIC_URL
 h:events.trigger.background
 h:ai.provider.convertError
 h:ai.onResponse.completed
-# R-28 hook families planned before code: #219 adds journeys.node (delete these lines then).
-h:journeys.node:<slug>
-h:journeys.node:*
