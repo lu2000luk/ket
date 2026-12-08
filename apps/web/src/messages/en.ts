@@ -3,6 +3,7 @@ import { agentEn } from "./agent";
 import { aiConfigEn } from "./ai-config";
 import { aiObsEn } from "./ai-obs";
 import { backupsEn } from "./backups";
+import { broadcastsEn } from "./broadcasts";
 import { compliance } from "./compliance";
 import { crashes } from "./crashes";
 import { dashboardsEn } from "./dashboards";
@@ -37,6 +38,7 @@ import { widgetsEn } from "./widgets";
 
 export const en = {
   ...marketingEn,
+  ...broadcastsEn,
   ...otelEn,
   ...widgetsEn,
   ...backupsEn,

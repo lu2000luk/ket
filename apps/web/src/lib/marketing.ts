@@ -116,7 +116,11 @@ export interface Preview {
 
 export interface BroadcastRun {
   run: number | null;
-  state: "planning" | "planned" | "empty" | "cancelled";
+  /** planning | planned | empty | cancelled, or a send_broadcast run's status (lib/broadcasts RunStatus) */
+  state: string;
+  /** `bcr_` id of a send_broadcast run */
+  run_id?: string | null;
+  winner?: string | null;
   planned: number;
   chunks: number;
   started_at: string;
