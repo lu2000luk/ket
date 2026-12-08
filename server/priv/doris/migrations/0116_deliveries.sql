@@ -25,13 +25,17 @@ CREATE TABLE IF NOT EXISTS {database}.deliveries
   `reason`              STRING,
   `provider_message_id` STRING,
   `cost_micros`         BIGINT,
-  `retention_days`      INT
+  `retention_days`      INT,
+  `run_id`              VARCHAR(36),
+  `variant`             STRING,
+  `link_index`          INT,
+  `machine_open`        BOOLEAN
 )
 DUPLICATE KEY (`env_id`, `ts`)
 AUTO PARTITION BY RANGE (date_trunc(`ts`, 'month')) ()
 DISTRIBUTED BY HASH(`delivery_id`) BUCKETS AUTO
 PROPERTIES (
   "replication_num" = "{replication}",
-  "bloom_filter_columns" = "delivery_id, user_id",
+  "bloom_filter_columns" = "delivery_id, user_id, run_id",
   "compression" = "zstd"
 );

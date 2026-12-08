@@ -15,7 +15,7 @@ defmodule Ket.Messaging.Log do
 
   @columns ~w(env_id ts delivery_id user_id channel provider connection_id template_id template_version journey_id
               journey_version node_id topic category source status reason provider_message_id cost_micros
-              retention_days)
+              retention_days run_id variant link_index machine_open)
   @types [
     "UUID",
     "DateTime64(3, 'UTC')",
@@ -36,11 +36,16 @@ defmodule Ket.Messaging.Log do
     "LowCardinality(String)",
     "String",
     "Int64",
-    "UInt16"
+    "UInt16",
+    "UUID",
+    "LowCardinality(String)",
+    "UInt16",
+    "Bool"
   ]
   @zero <<0::128>>
   @row_fields ~w(env_id user_id channel provider connection_id template_id template_version journey_id
-                 journey_version node_id topic category source status reason provider_message_id cost_micros)a
+                 journey_version node_id topic category source status reason provider_message_id cost_micros
+                 run_id variant)a
   # String/UInt columns: a missing value is written as the column's zero
   @row_defaults %{
     provider: "",
@@ -50,7 +55,10 @@ defmodule Ket.Messaging.Log do
     topic: "",
     reason: "",
     provider_message_id: "",
-    cost_micros: 0
+    cost_micros: 0,
+    variant: "",
+    link_index: 0,
+    machine_open: false
   }
   @defaults [flush_ms: 1_000, max_batch: 10_000, max_rows: 50_000]
 
@@ -63,12 +71,13 @@ defmodule Ket.Messaging.Log do
       else: []
   end
 
-  @doc "Logs the current status of `d` at `at`."
-  @spec record(Delivery.t(), DateTime.t()) :: :ok
-  def record(%Delivery{} = d, at) do
+  @doc "Logs the current status of `d` at `at`; `extra`: `link_index`, `machine_open` (see the moduledoc)."
+  @spec record(Delivery.t(), DateTime.t(), map()) :: :ok
+  def record(%Delivery{} = d, at, extra \\ %{}) do
     row =
       d
       |> Map.take(@row_fields)
+      |> Map.merge(Map.take(extra, [:link_index, :machine_open]))
       |> Map.merge(%{ts: at, delivery_id: d.id})
       |> Map.merge(@row_defaults, fn _k, v, default -> if(v == nil, do: default, else: v) end)
 
@@ -157,7 +166,11 @@ defmodule Ket.Messaging.Log do
       r.reason,
       r.provider_message_id,
       r.cost_micros,
-      Map.fetch!(days, r.env_id)
+      Map.fetch!(days, r.env_id),
+      uuid(r.run_id),
+      r.variant,
+      r.link_index,
+      r.machine_open == true
     ]
   end
 

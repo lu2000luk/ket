@@ -527,7 +527,11 @@ defmodule KetWeb.ApiSpec do
      "The page of `{{ ket.unsubscribe_url }}`: asks to confirm (a GET never unsubscribes)."},
     {:post, "/p/v1/u/{token}", "Unsubscribe (RFC 8058 one-click)",
      ["application/x-www-form-urlencoded", "multipart/form-data"], "text/html",
-     "Unsubscribes synchronously: from the message's topic when the token names one, else from all marketing messages. A `List-Unsubscribe=One-Click` body (a mail client) gets an empty 200."}
+     "Unsubscribes synchronously: from the message's topic when the token names one, else from all marketing messages. A `List-Unsubscribe=One-Click` body (a mail client) gets an empty 200."},
+    {:get, "/r/{code}", "Referral share link", nil, "application/json",
+     "302 to the referral program's destination with `ket_ref=<code>` and a `$referral_click` event; 404 for an unknown code or a paused program (05 §14.1)."},
+    {:get, "/l/{slug}", "Tracked short link", nil, "application/json",
+     "302 to the link's destination with its UTMs and a `$link_click` event; 404 when unknown, archived or expired (05 §14.2)."}
   ]
 
   @doc "The edge routes in the document, as `{method, path}`."

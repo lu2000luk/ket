@@ -13,10 +13,14 @@ defmodule KetWeb.Preferences do
       empty `200`.
 
   Pages show the project name and the env's `preference_center` branding (logo, accent color).
+
+  A token minted for a message carries its delivery id (22 §6.1, #420): an unsubscribe through it, or a preference
+  center save opting out of the message's own topic and channel (or "unsubscribe from all"), moves that delivery to
+  `unsubscribed` (reason `one_click` or `preference_center`), so broadcast stats attribute the opt-out to its run.
   """
   import Plug.Conn
 
-  alias Ket.Messaging.{Links, Send, Settings, Subscriptions}
+  alias Ket.Messaging.{Deliveries, Links, Send, Settings, Subscriptions}
   alias Plug.Conn.Query
 
   @max_body 65_536
@@ -62,6 +66,8 @@ defmodule KetWeb.Preferences do
         do: Subscriptions.unsubscribe_all(t.project.id, t.env.id, t.user_id, "preference_center"),
         else: save(t, params["s"])
 
+    if result == :ok, do: attribute(t, "preference_center", opted_out(t, params))
+
     notice =
       case {result, params["action"]} do
         {:ok, "all"} -> "You’re unsubscribed from all marketing messages."
@@ -91,6 +97,8 @@ defmodule KetWeb.Preferences do
             "one_click"
           ),
         else: Subscriptions.unsubscribe_all(t.project.id, t.env.id, t.user_id, "one_click")
+
+    if result == :ok, do: attribute(t, "one_click", :all)
 
     cond do
       String.contains?(body, "One-Click") and result == :ok ->
@@ -123,6 +131,25 @@ defmodule KetWeb.Preferences do
       "</form>"
     ])
   end
+
+  # the opt-out goes on the token's delivery (best effort: the page never fails over the stats)
+  defp attribute(%{delivery_id: dlv} = t, reason, only) when is_binary(dlv) do
+    Deliveries.unsubscribed(dlv, t.env.id, t.user_id, reason, only)
+  rescue
+    _ -> :ok
+  end
+
+  defp attribute(_t, _reason, _only), do: :ok
+
+  # what a preference center save opted out of: everything for "all", else the unchecked rows
+  defp opted_out(_t, %{"action" => "all"}), do: :all
+
+  defp opted_out(%{delivery_id: dlv} = t, params) when is_binary(dlv) do
+    checked = if is_map(params["s"]), do: params["s"], else: %{}
+    for row <- rows(t), not on?(checked, row), do: {row.topic, row.channel}
+  end
+
+  defp opted_out(_t, _params), do: []
 
   # the token's topic when the project still has it
   defp topic(%{topic: key, project: project}) when is_binary(key) do
@@ -299,7 +326,11 @@ defmodule KetWeb.Preferences do
   defp prefs_link(t, label),
     do: [
       ~s(<a class="link" href="),
-      esc(Links.base() <> "/p/v1/prefs/" <> Links.user_token(t.env.id, t.user_id)),
+      esc(
+        Links.base() <>
+          "/p/v1/prefs/" <>
+          Links.user_token(t.env.id, t.user_id, DateTime.utc_now(), nil, t[:delivery_id])
+      ),
       ~s(">),
       esc(label),
       "</a>"

@@ -20,7 +20,9 @@ defmodule Ket.Ops.Messaging.DeliveriesList do
           status: %Schema{type: :string, enum: Deliveries.statuses()},
           channel: Schemas.channel(),
           source: %Schema{type: :string, enum: Send.sources()},
-          connection_id: %Schema{type: :string, description: "`chn_` id"}
+          connection_id: %Schema{type: :string, description: "`chn_` id"},
+          run_id: %Schema{type: :string, description: "`bcr_` id: one broadcast run's deliveries"},
+          variant: %Schema{type: :string, maxLength: 64, description: "a broadcast variant key"}
         }),
       required: [:env_id],
       additionalProperties: false
@@ -45,7 +47,8 @@ defmodule Ket.Ops.Messaging.DeliveriesList do
     Lists the environment's delivery log, newest first: one row per message to one user with its channel,
     provider, category, current status (queued, deferred, suppressed, sent, failed, delivered, opened, clicked,
     bounced, complained, unsubscribed), reason (why it was suppressed, deferred or failed) and status history.
-    Filters: user_id, status, channel, source, connection_id. limit per page (default 50; pass next as after).
+    Filters: user_id, status, channel, source, connection_id, run_id (a broadcast run) and variant. limit per page
+    (default 50; pass next as after).
     Message bodies are not returned.
     """,
     permission: "messaging:read",
@@ -78,7 +81,8 @@ defmodule Ket.Ops.Messaging.DeliveriesList do
 
   @impl true
   def run(_actor, input, opts) do
-    filters = Map.take(input, [:user_id, :status, :channel, :source, :connection_id])
+    filters =
+      Map.take(input, [:user_id, :status, :channel, :source, :connection_id, :run_id, :variant])
 
     with {:ok, {ds, next}} <-
            Deliveries.page(opts[:target].env_id, filters, Page.opts(input)),

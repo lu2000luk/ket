@@ -5,6 +5,7 @@ defmodule Ket.Scripts.BridgeTest do
   import Ecto.Query, only: [from: 2]
 
   alias Ket.Flags.Store
+  alias Ket.Growth.Offers
   alias Ket.Scripts.{Bridge, Capabilities, HookCatalog, Runtime}
   alias Ket.Scripts.Bridge.Handlers
   alias Ket.{Shard, Tenancy}
@@ -431,12 +432,16 @@ defmodule Ket.Scripts.BridgeTest do
       )
 
     for name <-
-          ~w(jobs.enqueue ai.complete offers.grant offers.revoke),
+          ~w(jobs.enqueue ai.complete),
         do:
           assert(
             {503, _, %{"code" => "unavailable", "detail" => "not available yet: " <> _}} =
               op(sock, inv, name, %{})
           )
+
+    # ctx.user.offers runs the offers Ops (#119): a call without a user is refused
+    for name <- ~w(offers.grant offers.revoke),
+        do: assert({400, _, %{"code" => "invalid_input"}} = op(sock, inv, name, %{}))
 
     # ext.call is served by loaded Elixir hook modules (#60): an unknown name is not_found
     assert {404, _, %{"code" => "not_found"}} = op(sock, inv, "ext.call", %{"name" => "nope"})
@@ -901,7 +906,51 @@ defmodule Ket.Scripts.BridgeTest do
         )
       end
 
-      %{inv: inv, env: env.id, org: org.id}
+      %{inv: inv, env: env.id, org: org.id, prj: prj.id}
+    end
+
+    test "ctx.user.offers: grant, active and revoke run the offers Ops as the script", %{
+      sock: sock,
+      inv: inv,
+      env: env,
+      prj: prj
+    } do
+      {:ok, _} =
+        Offers.create(prj, %{
+          key: "winback",
+          name: "W",
+          kind: "percent_off",
+          constraints: %{"max" => 30}
+        })
+
+      w = inv.(["offers:write", "offers:read"], app_user: "alice")
+      alice = Ket.ID.derive_user(env, :app_user, "alice")
+      grant = %{key: "winback", user: %{app_id: "alice"}, value: 20, ttl_ms: 60_000, idem: "i1"}
+
+      assert {200, _, %{"data" => %{"status" => "granted"}}} = op(sock, w, "offers.grant", grant)
+
+      assert {200, _, %{"data" => %{"status" => "exists"}}} =
+               op(sock, w, "offers.grant", %{grant | idem: "i2"})
+
+      assert {400, _, _} = op(sock, w, "offers.grant", %{grant | value: 90, idem: "i3"})
+
+      assert {:ok, %{value: %{"value" => 20, "source" => "script:scv_" <> _}}} =
+               Ket.UserKV.get(env, alice, "$offer.winback")
+
+      assert {200, _, %{"data" => [%{"key" => "winback", "value" => 20, "expiresAt" => exp}]}} =
+               op(sock, w, "offers.active", %{user: alice})
+
+      assert is_integer(exp)
+      assert {200, _, _} = op(sock, w, "offers.revoke", %{key: "winback", user: alice})
+      assert {200, _, %{"data" => []}} = op(sock, w, "offers.active", %{user: alice})
+
+      assert ["offers.grant", "offers.revoke"] =
+               Ket.Repo.all(
+                 from e in Ket.Audit.Entry,
+                   where: e.op in ["offers.grant", "offers.revoke"] and e.actor_kind == "script",
+                   order_by: [e.inserted_at, e.id],
+                   select: e.op
+               )
     end
 
     test "flags.evaluate, flags.override set and clear, read back by evaluation", %{
