@@ -17,7 +17,7 @@ Normative words: MUST / SHOULD / MAY as in RFC 2119. Anything marked **[verify]*
 | D2 | Node specialization | Same release everywhere; `KET_ROLES` picks which supervision subtrees start (`edge,api,query,ai,scripts,jobs,state`; default `all`). Every node has **one public HTTP listener**; ingest, flags, computed reads and the AI proxy share one hostname and are routed **by path** (OD-86, §2.3). |
 | D3 | IDs | UUIDv7 stored as 16 bytes; public form is TypeID-style `prefix_<26 Crockford base32>`. |
 | D4 | App DB | Two dialect families behind one `Ket.Repo` facade: `postgres` (AlloyDB / any PG ≥ 15, `postgrex`) and `sqlite` (Turso / libSQL / local file, `ecto_libsql`). Chosen at boot by `KET_APP_DB_URL` scheme. |
-| D5 | Analytics DB | ClickHouse via [`ch`](https://ch.hexdocs.pm/readme.html) (HTTP, RowBinary). `ecto_ch` only for low-volume schema-mapped tables. R-25: ClickHouse stays the default of a selectable backend (`KET_ANALYTICS_DB` = `clickhouse`, `duckdb` embedded, `doris`) behind `Ket.Analytics` (11 §3). |
+| D5 | Analytics DB | ClickHouse via [`ch`](https://ch.hexdocs.pm/readme.html) (HTTP, RowBinary). `ecto_ch` only for low-volume schema-mapped tables. R-25: ClickHouse stays the default of a selectable backend (`KET_ANALYTICS_DB` = `clickhouse`, `duckdb` embedded, `doris`; `questdb` in Later, R-48, 29) behind `Ket.Analytics` (11 §3). |
 | D6 | Hot-path reads | Never synchronously hit the app DB on ingest / flag-eval / AI-proxy paths. Config lives in per-node ETS snapshots, invalidated over PubSub, versioned per environment. |
 | D7 | Messaging | Distributed Erlang + `libcluster` + `Phoenix.PubSub` (PG adapter). No LISTEN/NOTIFY, no Redis required. |
 | D8 | Durable jobs | Oban OSS: `Basic` engine on Postgres, `Lite` engine on SQLite family; notifier `Oban.Notifiers.PG` on both. |
@@ -928,7 +928,7 @@ Risks
 
 ## 6. ClickHouse access
 
-R-25: this section describes the ClickHouse backend. Every analytics call goes through `Ket.Analytics` (11 §3); the DuckDB and Doris backends, their feature mapping and their configuration are in 11 §4–§7.
+R-25: this section describes the ClickHouse backend. Every analytics call goes through `Ket.Analytics` (11 §3); the DuckDB and Doris backends, their feature mapping and their configuration are in 11 §4–§7. QuestDB (Later, R-48) is in 29.
 
 ### 6.1 Clients
 
@@ -1264,12 +1264,15 @@ All env vars, validated at boot by `Ket.Config` (NimbleOptions); invalid config 
 | `KET_KMS_URI` | — | optional KMS/Vault key wrapping instead of the keyring: `awskms://<key-arn>`, `gcpkms://<key-name>`, `vault://<host>/transit/keys/<name>` (§13, OD-25) |
 | `KET_APP_DB_URL` / `KET_APP_DB_READ_URL` / `KET_APP_DB_POOL_SIZE` | — / — / 20 | §5 |
 | `KET_JOBS_DB_URL` | = app DB | only for spike S1 fallback |
-| `KET_ANALYTICS_DB` | `clickhouse` | analytics backend: `clickhouse`, `duckdb` (embedded, single node) or `doris` (R-25, 11 §5); the `KET_CH_*` vars apply only to `clickhouse` |
+| `KET_ANALYTICS_DB` | `clickhouse` | analytics backend: `clickhouse`, `duckdb` (embedded, single node), `doris` (R-25, 11 §5) or `questdb` (Later, R-48, 29 §15); the `KET_CH_*` vars apply only to `clickhouse` |
 | `KET_CH_URL` / `KET_CH_READ_URL` / `KET_CH_CLUSTER` | — | `http(s)://user:pass@host:8123/ket`; cluster name enables `{on_cluster}` |
 | `KET_DUCKDB_PATH` / `KET_DUCKDB_MEMORY_LIMIT` / `KET_DUCKDB_THREADS` | `<KET_DATA_DIR>/analytics.duckdb` / 50 % of the memory limit / schedulers online | DuckDB file, `memory_limit`, `threads` (11 §5) |
 | `KET_DUCKDB_BACKUPS` | `2` | daily backup copies of the DuckDB file kept in `backups/` next to it, 0 = none (`Ket.Analytics.Jobs.Backup`, 11 §7.2; added in #193) |
 | `KET_DORIS_URL` / `KET_DORIS_READ_URL` / `KET_DORIS_HTTP_URL` | — / — / `http://<KET_DORIS_URL host>:8030` | Doris FE over the MySQL protocol (`mysql://user:pass@fe:9030/ket`), optional read FE, Stream Load endpoint (11 §5) |
 | `KET_DORIS_USER` / `KET_DORIS_PASSWORD` / `KET_DORIS_REPLICATION` / `KET_DORIS_UDF_URL` | — / — / 1 / `<KET_PUBLIC_URL>/_ket/doris/ket-udf.jar` | replace the URL userinfo; `replication_num` of Ket tables; where BEs fetch the `ket_funnel` UDAF jar (11 §7.6) |
+| `KET_QUESTDB_URL` / `KET_QUESTDB_PG_URL` / `KET_QUESTDB_READ_URL` | — / `postgres://<userinfo>@<KET_QUESTDB_URL host>:8812/qdb` / — | QuestDB HTTP endpoint (ILP writes, `/exp` streams, REST), PG wire endpoint for SQL, optional read endpoint (an Enterprise replica) (Later, R-48, 29 §15) |
+| `KET_QUESTDB_USER` / `KET_QUESTDB_PASSWORD` / `KET_QUESTDB_PREFIX` | — / — / empty | replace the userinfo of both QuestDB URLs; table-name prefix of every Ket table (QuestDB has one database per server) (29 §15) |
+| `KET_QUESTDB_CLIENT_ROWS` / `KET_QUESTDB_TRACE_LOOKBACK_DAYS` | `20000000` / `7` | row cap of the Ket-side fallbacks (client funnel fold, long paths); days a trace-id lookup without a time hint scans (29 §6.5, §10.6) |
 | `KET_DATA_DIR` | `/var/lib/ket` (binaries: `$XDG_DATA_HOME/ket` / `~/Library/Application Support/Ket`) | base of the default data paths (app.db, wal/, objects/, geoip/, symcache/, analytics.duckdb) (11 §5) |
 | `KET_SECRETS_DIR` | — | directory of one file per secret var (file name = var name), read when the env var is unset; the setup CLI's secrets volume (11 §12) |
 | `KET_CH_CANON_FN` | `ket_canon` | name of the canonical-id function the CH migrator creates and every query calls; functions are server-global, so each install sharing one ClickHouse server needs its own (a ClickHouse identifier). As built: set on a migrated install, the boot migrator creates the missing function; an existing one is never re-pointed |

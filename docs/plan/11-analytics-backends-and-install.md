@@ -1,6 +1,6 @@
 # 11 — Analytics backends, data migration and install
 
-Status: v1 plan · 2026-11-25. Owner rulings R-25 (10-decisions Part 2). Roadmap track **I** (09, #191–#207). This file is binding for the analytics backend abstraction, `ket migrate`, the single-file binaries and the setup CLI; where it disagrees with 01 §6 / §10 or 08 §6, this file wins (R-25 supersedes the "no single binary" half of OD-85).
+Status: v1 plan · 2026-11-25. Owner rulings R-25 (10-decisions Part 2). Roadmap track **I** (09, #191–#207). This file is binding for the analytics backend abstraction, `ket migrate`, the single-file binaries and the setup CLI; where it disagrees with 01 §6 / §10 or 08 §6, this file wins (R-25 supersedes the "no single binary" half of OD-85). QuestDB, a fourth backend in Later (R-48), is planned in 29, which extends this file.
 
 ## 1. Goals and non-goals
 
