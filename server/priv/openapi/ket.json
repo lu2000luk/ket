@@ -2455,6 +2455,109 @@
         "x-struct": "Elixir.Ket.Ops.ApprovalRequests.List.Output",
         "x-validate": null
       },
+      "AdSpendDiagnoseOutput": {
+        "properties": {
+          "analytics_error": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "coverage": {
+            "additionalProperties": true,
+            "description": "value (mapped share of spend), target, platforms",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "currency": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "detected": {
+            "description": "platform, sessions, click_sessions, kind (integration or template): paid traffic of the last 7 days without a source",
+            "items": {
+              "additionalProperties": true,
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "fixes": {
+            "description": "{id, kind (add_source_alias, add_campaign_map, set_revenue_goal, set_customer_goal, add_goal, repin_version, retry_sync, connect_source, reconnect_install, edit_column_map), safe, title, op, input, preview [{path, before, after}], undo {op, input, from_result: keys of the applied call's output to add}, page, params}",
+            "items": {
+              "additionalProperties": true,
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "issues": {
+            "additionalProperties": {
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "readiness": {
+            "description": "key (spend_connected, goal, revenue_goal, customer_goal, coverage, versions), ok, detail, fixes",
+            "items": {
+              "additionalProperties": true,
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "ready": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "sources": {
+            "description": "id, name, kind, platform, enabled, status, status_reason, last_error, last_success_at, freshness_hours, stale, api_version, sunset, sunsetting",
+            "items": {
+              "additionalProperties": true,
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "total": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "required": [
+          "ready",
+          "total",
+          "readiness",
+          "sources",
+          "issues",
+          "detected",
+          "fixes"
+        ],
+        "title": "AdSpendDiagnoseOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AdSpend.Diagnose.Output",
+        "x-validate": null
+      },
       "IntegrationsOauthFinishOutput": {
         "properties": {
           "integration_id": {
@@ -29739,6 +29842,89 @@
         "x-struct": "Elixir.Ket.Ops.Orgs.Output",
         "x-validate": null
       },
+      "AdSpendAuditOutput": {
+        "properties": {
+          "counts": {
+            "additionalProperties": {
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "coverage": {
+            "nullable": true,
+            "type": "number",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "currency": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "issues": {
+            "description": "type, count, spend (reporting currency) or sessions, samples (≤ 10), fixes (as diagnose)",
+            "items": {
+              "additionalProperties": true,
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "platforms": {
+            "description": "platform, spend, mapped, coverage",
+            "items": {
+              "additionalProperties": true,
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "spend_campaigns": {
+            "description": "platform, campaign_id, campaign_name, spend, linked (≤ 200)",
+            "items": {
+              "additionalProperties": true,
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "utm_campaigns": {
+            "description": "utm_campaign, sessions, sources, matched, platform (≤ 200)",
+            "items": {
+              "additionalProperties": true,
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "required": [
+          "issues",
+          "counts",
+          "spend_campaigns",
+          "utm_campaigns"
+        ],
+        "title": "AdSpendAuditOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.AdSpend.Audit.Output",
+        "x-validate": null
+      },
       "CampaignsReportOutput": {
         "properties": {
           "kind": {
@@ -41964,7 +42150,7 @@
       },
       "InsightDateRange": {
         "additionalProperties": false,
-        "description": "`from`/`to`: relative `-30d` (units m h d w M y; `to` = end of that unit), a date `2026-03-01` (local midnight; as `to` it includes the whole day), a local datetime `2026-03-01T10:00:00` or an ISO 8601 instant with offset. `to: null` = now. `timezone` is an IANA name, default the project's.",
+        "description": "default the last 30 days",
         "properties": {
           "from": {
             "maxLength": 64,
@@ -168679,6 +168865,321 @@
         "x-ket-scope": "project"
       }
     },
+    "/api/v1/environments/{env_id}/ad-spend/diagnose": {
+      "post": {
+        "callbacks": {},
+        "description": "One call that explains why ROAS or cost per conversion is empty or wrong: the readiness checklist (ready of 6:\nspend_connected, goal, revenue_goal, customer_goal, coverage of mapped spend vs the target, versions near\nsunset), each source's health (status, freshness, stale, last error, API version and sunset), coverage per\nplatform, the UTM audit's issue counts, platforms with paid sessions in the last 7 days but no spend source,\nand typed fixes. A safe fix is an Op call (op, input) with its undo; apply it with that Op (it is audited),\nthen call diagnose again. Unsafe fixes name the page to open. Needs insights:read too.\n",
+        "operationId": "ad_spend.diagnose",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "date_range": {
+                    "additionalProperties": false,
+                    "description": "default the last 30 days",
+                    "properties": {
+                      "from": {
+                        "maxLength": 64,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "timezone": {
+                        "maxLength": 64,
+                        "nullable": true,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "to": {
+                        "maxLength": 64,
+                        "nullable": true,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "required": [
+                      "from"
+                    ],
+                    "title": "InsightDateRange",
+                    "type": "object",
+                    "x-struct": "Elixir.Ket.Query.Ast.DateRange",
+                    "x-validate": null
+                  },
+                  "refresh": {
+                    "description": "skip the result cache",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.AdSpend.Diagnose.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "coverage below the target and an unknown utm_source",
+                    "value": {
+                      "analytics_error": null,
+                      "coverage": {
+                        "platforms": [
+                          {
+                            "coverage": 0.62,
+                            "mapped": 942.0,
+                            "platform": "google_ads",
+                            "spend": 1520.25
+                          }
+                        ],
+                        "target": 0.8,
+                        "value": 0.62
+                      },
+                      "currency": "USD",
+                      "detected": [
+                        {
+                          "click_sessions": 1240,
+                          "kind": "template",
+                          "platform": "microsoft_ads",
+                          "sessions": 1240
+                        }
+                      ],
+                      "fixes": [
+                        {
+                          "id": "add_source_alias:1x2y3z",
+                          "input": {
+                            "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                            "source_aliases": {
+                              "microsoft_ads": [
+                                "bing",
+                                "microsoft",
+                                "msads",
+                                "bingads"
+                              ]
+                            }
+                          },
+                          "kind": "add_source_alias",
+                          "op": "ad_spend_settings.update",
+                          "page": null,
+                          "params": null,
+                          "preview": [
+                            {
+                              "after": [
+                                "bing",
+                                "microsoft",
+                                "msads",
+                                "bingads"
+                              ],
+                              "before": [
+                                "bing",
+                                "microsoft",
+                                "msads"
+                              ],
+                              "path": "source_aliases.microsoft_ads"
+                            }
+                          ],
+                          "safe": true,
+                          "title": "Count utm_source bingads as microsoft_ads",
+                          "undo": {
+                            "from_result": [],
+                            "input": {
+                              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                              "reset_aliases": true
+                            },
+                            "op": "ad_spend_settings.update"
+                          }
+                        }
+                      ],
+                      "issues": {
+                        "missing_source": 0,
+                        "name_collision": 0,
+                        "not_linked": 2,
+                        "source_mismatch": 0,
+                        "unknown_source": 1,
+                        "untagged_spend": 0
+                      },
+                      "readiness": [
+                        {
+                          "detail": {
+                            "sources": 1,
+                            "stale": []
+                          },
+                          "fixes": [],
+                          "key": "spend_connected",
+                          "ok": true
+                        },
+                        {
+                          "detail": {
+                            "goals": 1
+                          },
+                          "fixes": [],
+                          "key": "goal",
+                          "ok": true
+                        },
+                        {
+                          "detail": null,
+                          "fixes": [],
+                          "key": "revenue_goal",
+                          "ok": true
+                        },
+                        {
+                          "detail": null,
+                          "fixes": [],
+                          "key": "customer_goal",
+                          "ok": false
+                        },
+                        {
+                          "detail": {
+                            "target": 0.8,
+                            "value": 0.62
+                          },
+                          "fixes": [
+                            {
+                              "id": "add_source_alias:1x2y3z",
+                              "input": {
+                                "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                                "source_aliases": {
+                                  "microsoft_ads": [
+                                    "bing",
+                                    "microsoft",
+                                    "msads",
+                                    "bingads"
+                                  ]
+                                }
+                              },
+                              "kind": "add_source_alias",
+                              "op": "ad_spend_settings.update",
+                              "page": null,
+                              "params": null,
+                              "preview": [
+                                {
+                                  "after": [
+                                    "bing",
+                                    "microsoft",
+                                    "msads",
+                                    "bingads"
+                                  ],
+                                  "before": [
+                                    "bing",
+                                    "microsoft",
+                                    "msads"
+                                  ],
+                                  "path": "source_aliases.microsoft_ads"
+                                }
+                              ],
+                              "safe": true,
+                              "title": "Count utm_source bingads as microsoft_ads",
+                              "undo": {
+                                "from_result": [],
+                                "input": {
+                                  "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                                  "reset_aliases": true
+                                },
+                                "op": "ad_spend_settings.update"
+                              }
+                            }
+                          ],
+                          "key": "coverage",
+                          "ok": false
+                        },
+                        {
+                          "detail": {
+                            "due": []
+                          },
+                          "fixes": [],
+                          "key": "versions",
+                          "ok": true
+                        }
+                      ],
+                      "ready": 4,
+                      "sources": [
+                        {
+                          "api_version": "v23",
+                          "enabled": true,
+                          "freshness_hours": 3.2,
+                          "id": "ads_01h455vb4pex5vsknk084sn02q",
+                          "kind": "integration",
+                          "name": "google-main",
+                          "platform": "google_ads",
+                          "stale": false,
+                          "status": "ok",
+                          "sunset": "2027-02-01",
+                          "sunsetting": false
+                        }
+                      ],
+                      "total": 6
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AdSpendDiagnoseOutput"
+                }
+              }
+            },
+            "description": "Diagnose ad spend and ROAS"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Diagnose ad spend and ROAS",
+        "tags": [
+          "insights"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "coverage below the target and an unknown utm_source"
+          }
+        ],
+        "x-ket-permission": "ad_spend:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/environments/{env_id}/journeys/{id}/test": {
       "post": {
         "callbacks": {},
@@ -181404,6 +181905,237 @@
         ],
         "x-ket-permission": "experiments:write",
         "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/environments/{env_id}/ad-spend/audit": {
+      "post": {
+        "callbacks": {},
+        "description": "Typed issues of how sessions' UTM tags meet ad spend in date_range (default 30 days): not_linked (a campaign\nwith spend no session maps to), name_collision (campaigns whose normalized names are equal), missing_source\n(utm_campaign without utm_source), unknown_source (a paid-medium utm_source no alias knows), source_mismatch\n(utm_campaign of one platform's campaign with another platform's source) and untagged_spend (a platform with\nspend and no sessions). Each issue has counts, samples and typed fixes (an Op call with its undo). Also the two\nlists of the map picker (spend campaigns, utm_campaign values with sessions) and coverage per platform.\nNeeds insights:read too.\n",
+        "operationId": "ad_spend.audit",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "date_range": {
+                    "additionalProperties": false,
+                    "description": "default the last 30 days",
+                    "properties": {
+                      "from": {
+                        "maxLength": 64,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "timezone": {
+                        "maxLength": 64,
+                        "nullable": true,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "to": {
+                        "maxLength": 64,
+                        "nullable": true,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "required": [
+                      "from"
+                    ],
+                    "title": "InsightDateRange",
+                    "type": "object",
+                    "x-struct": "Elixir.Ket.Query.Ast.DateRange",
+                    "x-validate": null
+                  },
+                  "refresh": {
+                    "description": "skip the result cache",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.AdSpend.Audit.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "a Microsoft Ads source no alias knows",
+                    "value": {
+                      "counts": {
+                        "missing_source": 0,
+                        "name_collision": 0,
+                        "not_linked": 0,
+                        "source_mismatch": 0,
+                        "unknown_source": 1,
+                        "untagged_spend": 0
+                      },
+                      "coverage": 0.0,
+                      "currency": "USD",
+                      "issues": [
+                        {
+                          "count": 1,
+                          "fixes": [
+                            {
+                              "id": "add_source_alias:1x2y3z",
+                              "input": {
+                                "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                                "source_aliases": {
+                                  "microsoft_ads": [
+                                    "bing",
+                                    "microsoft",
+                                    "msads",
+                                    "bingads"
+                                  ]
+                                }
+                              },
+                              "kind": "add_source_alias",
+                              "op": "ad_spend_settings.update",
+                              "page": null,
+                              "params": null,
+                              "preview": [
+                                {
+                                  "after": [
+                                    "bing",
+                                    "microsoft",
+                                    "msads",
+                                    "bingads"
+                                  ],
+                                  "before": [
+                                    "bing",
+                                    "microsoft",
+                                    "msads"
+                                  ],
+                                  "path": "source_aliases.microsoft_ads"
+                                }
+                              ],
+                              "safe": true,
+                              "title": "Count utm_source bingads as microsoft_ads",
+                              "undo": {
+                                "from_result": [],
+                                "input": {
+                                  "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                                  "reset_aliases": true
+                                },
+                                "op": "ad_spend_settings.update"
+                              }
+                            }
+                          ],
+                          "samples": [
+                            {
+                              "platform": "microsoft_ads",
+                              "sessions": 412,
+                              "utm_campaigns": [
+                                "brand_exact"
+                              ],
+                              "utm_source": "bingads"
+                            }
+                          ],
+                          "sessions": 412,
+                          "spend": null,
+                          "type": "unknown_source"
+                        }
+                      ],
+                      "platforms": [
+                        {
+                          "coverage": 0.0,
+                          "mapped": 0.0,
+                          "platform": "microsoft_ads",
+                          "spend": 310.0
+                        }
+                      ],
+                      "spend_campaigns": [
+                        {
+                          "campaign_id": "9001",
+                          "campaign_name": "Brand Exact",
+                          "linked": false,
+                          "platform": "microsoft_ads",
+                          "spend": 310.0
+                        }
+                      ],
+                      "utm_campaigns": [
+                        {
+                          "matched": true,
+                          "platform": "microsoft_ads",
+                          "sessions": 412,
+                          "sources": [
+                            "bingads"
+                          ],
+                          "utm_campaign": "brand_exact"
+                        }
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AdSpendAuditOutput"
+                }
+              }
+            },
+            "description": "Audit UTM tagging against ad spend"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Audit UTM tagging against ad spend",
+        "tags": [
+          "ad_spend"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "a Microsoft Ads source no alias knows"
+          }
+        ],
+        "x-ket-permission": "ad_spend:read",
+        "x-ket-risk": "read",
         "x-ket-scope": "environment"
       }
     },

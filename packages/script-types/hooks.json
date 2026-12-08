@@ -47,6 +47,8 @@
     "messaging.*"
   ],
   "ops": [
+    "ad_spend.audit",
+    "ad_spend.diagnose",
     "ad_spend.query",
     "ad_spend.report",
     "ad_spend.upsert",
@@ -177,6 +179,8 @@
       },
       "ops_allowed": {
         "sync": [
+          "ad_spend.audit",
+          "ad_spend.diagnose",
           "ad_spend.query",
           "ad_spend.report",
           "ad_spend.upsert",
@@ -275,6 +279,8 @@
           "users.set_props"
         ],
         "background": [
+          "ad_spend.audit",
+          "ad_spend.diagnose",
           "ad_spend.query",
           "ad_spend.report",
           "ad_spend.upsert",
@@ -411,6 +417,8 @@
       },
       "ops_allowed": {
         "sync": [
+          "ad_spend.audit",
+          "ad_spend.diagnose",
           "ad_spend.query",
           "ad_spend.report",
           "ad_spend.upsert",
@@ -499,6 +507,8 @@
           "users.set_props"
         ],
         "background": [
+          "ad_spend.audit",
+          "ad_spend.diagnose",
           "ad_spend.query",
           "ad_spend.report",
           "ad_spend.upsert",
@@ -630,6 +640,8 @@
       },
       "ops_allowed": {
         "sync": [
+          "ad_spend.audit",
+          "ad_spend.diagnose",
           "ad_spend.query",
           "ad_spend.report",
           "ad_spend.upsert",
@@ -728,6 +740,8 @@
           "users.set_props"
         ],
         "background": [
+          "ad_spend.audit",
+          "ad_spend.diagnose",
           "ad_spend.query",
           "ad_spend.report",
           "ad_spend.upsert",
@@ -859,6 +873,8 @@
       },
       "ops_allowed": {
         "sync": [
+          "ad_spend.audit",
+          "ad_spend.diagnose",
           "ad_spend.query",
           "ad_spend.report",
           "ad_spend.upsert",
@@ -957,6 +973,8 @@
           "users.set_props"
         ],
         "background": [
+          "ad_spend.audit",
+          "ad_spend.diagnose",
           "ad_spend.query",
           "ad_spend.report",
           "ad_spend.upsert",
@@ -1088,6 +1106,8 @@
       },
       "ops_allowed": {
         "sync": [
+          "ad_spend.audit",
+          "ad_spend.diagnose",
           "ad_spend.query",
           "ad_spend.report",
           "ad_spend.upsert",
@@ -1186,6 +1206,8 @@
           "users.set_props"
         ],
         "background": [
+          "ad_spend.audit",
+          "ad_spend.diagnose",
           "ad_spend.query",
           "ad_spend.report",
           "ad_spend.upsert",
@@ -1317,6 +1339,8 @@
       },
       "ops_allowed": {
         "sync": [
+          "ad_spend.audit",
+          "ad_spend.diagnose",
           "ad_spend.query",
           "ad_spend.report",
           "ad_spend.upsert",
@@ -1415,6 +1439,8 @@
           "users.set_props"
         ],
         "background": [
+          "ad_spend.audit",
+          "ad_spend.diagnose",
           "ad_spend.query",
           "ad_spend.report",
           "ad_spend.upsert",
@@ -1546,6 +1572,8 @@
       },
       "ops_allowed": {
         "sync": [
+          "ad_spend.audit",
+          "ad_spend.diagnose",
           "ad_spend.query",
           "ad_spend.report",
           "ad_spend.upsert",
@@ -1644,6 +1672,8 @@
           "users.set_props"
         ],
         "background": [
+          "ad_spend.audit",
+          "ad_spend.diagnose",
           "ad_spend.query",
           "ad_spend.report",
           "ad_spend.upsert",
@@ -1775,6 +1805,8 @@
       },
       "ops_allowed": {
         "sync": [
+          "ad_spend.audit",
+          "ad_spend.diagnose",
           "ad_spend.query",
           "ad_spend.report",
           "ad_spend.upsert",
@@ -1873,6 +1905,8 @@
           "users.set_props"
         ],
         "background": [
+          "ad_spend.audit",
+          "ad_spend.diagnose",
           "ad_spend.query",
           "ad_spend.report",
           "ad_spend.upsert",
@@ -2004,6 +2038,8 @@
       },
       "ops_allowed": {
         "sync": [
+          "ad_spend.audit",
+          "ad_spend.diagnose",
           "ad_spend.query",
           "ad_spend.report",
           "ad_spend.upsert",
@@ -2102,6 +2138,8 @@
           "users.set_props"
         ],
         "background": [
+          "ad_spend.audit",
+          "ad_spend.diagnose",
           "ad_spend.query",
           "ad_spend.report",
           "ad_spend.upsert",
@@ -2244,6 +2282,8 @@
       },
       "ops_allowed": {
         "sync": [
+          "ad_spend.audit",
+          "ad_spend.diagnose",
           "ad_spend.query",
           "ad_spend.report",
           "ad_spend.upsert",
@@ -2342,6 +2382,8 @@
           "users.set_props"
         ],
         "background": [
+          "ad_spend.audit",
+          "ad_spend.diagnose",
           "ad_spend.query",
           "ad_spend.report",
           "ad_spend.upsert",
@@ -2475,6 +2517,8 @@
       },
       "ops_allowed": {
         "sync": [
+          "ad_spend.audit",
+          "ad_spend.diagnose",
           "ad_spend.query",
           "ad_spend.report",
           "ad_spend.upsert",
@@ -2563,6 +2607,8 @@
           "users.set_props"
         ],
         "background": [
+          "ad_spend.audit",
+          "ad_spend.diagnose",
           "ad_spend.query",
           "ad_spend.report",
           "ad_spend.upsert",
@@ -2705,6 +2751,8 @@
       },
       "ops_allowed": {
         "sync": [
+          "ad_spend.audit",
+          "ad_spend.diagnose",
           "ad_spend.query",
           "ad_spend.report",
           "ad_spend.upsert",
@@ -2803,6 +2851,8 @@
           "users.set_props"
         ],
         "background": [
+          "ad_spend.audit",
+          "ad_spend.diagnose",
           "ad_spend.query",
           "ad_spend.report",
           "ad_spend.upsert",
@@ -2945,6 +2995,8 @@
       },
       "ops_allowed": {
         "sync": [
+          "ad_spend.audit",
+          "ad_spend.diagnose",
           "ad_spend.query",
           "ad_spend.report",
           "ad_spend.upsert",
@@ -3043,6 +3095,8 @@
           "users.set_props"
         ],
         "background": [
+          "ad_spend.audit",
+          "ad_spend.diagnose",
           "ad_spend.query",
           "ad_spend.report",
           "ad_spend.upsert",
@@ -3182,6 +3236,8 @@
       },
       "ops_allowed": {
         "sync": [
+          "ad_spend.audit",
+          "ad_spend.diagnose",
           "ad_spend.query",
           "ad_spend.report",
           "ad_spend.upsert",
@@ -3280,6 +3336,8 @@
           "users.set_props"
         ],
         "background": [
+          "ad_spend.audit",
+          "ad_spend.diagnose",
           "ad_spend.query",
           "ad_spend.report",
           "ad_spend.upsert",
@@ -3411,6 +3469,8 @@
       },
       "ops_allowed": {
         "sync": [
+          "ad_spend.audit",
+          "ad_spend.diagnose",
           "ad_spend.query",
           "ad_spend.report",
           "ad_spend.upsert",
@@ -3509,6 +3569,8 @@
           "users.set_props"
         ],
         "background": [
+          "ad_spend.audit",
+          "ad_spend.diagnose",
           "ad_spend.query",
           "ad_spend.report",
           "ad_spend.upsert",
@@ -3653,6 +3715,8 @@
       },
       "ops_allowed": {
         "sync": [
+          "ad_spend.audit",
+          "ad_spend.diagnose",
           "ad_spend.query",
           "ad_spend.report",
           "ad_spend.upsert",
@@ -3741,6 +3805,8 @@
           "users.set_props"
         ],
         "background": [
+          "ad_spend.audit",
+          "ad_spend.diagnose",
           "ad_spend.query",
           "ad_spend.report",
           "ad_spend.upsert",
@@ -3885,6 +3951,8 @@
       },
       "ops_allowed": {
         "sync": [
+          "ad_spend.audit",
+          "ad_spend.diagnose",
           "ad_spend.query",
           "ad_spend.report",
           "ad_spend.upsert",
@@ -3973,6 +4041,8 @@
           "users.set_props"
         ],
         "background": [
+          "ad_spend.audit",
+          "ad_spend.diagnose",
           "ad_spend.query",
           "ad_spend.report",
           "ad_spend.upsert",
@@ -4114,6 +4184,8 @@
       },
       "ops_allowed": {
         "sync": [
+          "ad_spend.audit",
+          "ad_spend.diagnose",
           "ad_spend.query",
           "ad_spend.report",
           "ad_spend.upsert",
@@ -4212,6 +4284,8 @@
           "users.set_props"
         ],
         "background": [
+          "ad_spend.audit",
+          "ad_spend.diagnose",
           "ad_spend.query",
           "ad_spend.report",
           "ad_spend.upsert",
@@ -4364,6 +4438,8 @@
       },
       "ops_allowed": {
         "sync": [
+          "ad_spend.audit",
+          "ad_spend.diagnose",
           "ad_spend.query",
           "ad_spend.report",
           "ad_spend.upsert",
@@ -4452,6 +4528,8 @@
           "users.set_props"
         ],
         "background": [
+          "ad_spend.audit",
+          "ad_spend.diagnose",
           "ad_spend.query",
           "ad_spend.report",
           "ad_spend.upsert",
@@ -4591,6 +4669,8 @@
       },
       "ops_allowed": {
         "sync": [
+          "ad_spend.audit",
+          "ad_spend.diagnose",
           "ad_spend.query",
           "ad_spend.report",
           "ad_spend.upsert",
@@ -4679,6 +4759,8 @@
           "users.set_props"
         ],
         "background": [
+          "ad_spend.audit",
+          "ad_spend.diagnose",
           "ad_spend.query",
           "ad_spend.report",
           "ad_spend.upsert",
@@ -4817,6 +4899,8 @@
       },
       "ops_allowed": {
         "sync": [
+          "ad_spend.audit",
+          "ad_spend.diagnose",
           "ad_spend.query",
           "ad_spend.report",
           "ad_spend.upsert",
@@ -4905,6 +4989,8 @@
           "users.set_props"
         ],
         "background": [
+          "ad_spend.audit",
+          "ad_spend.diagnose",
           "ad_spend.query",
           "ad_spend.report",
           "ad_spend.upsert",
@@ -5034,6 +5120,8 @@
       "background": null,
       "ops_allowed": {
         "sync": [
+          "ad_spend.audit",
+          "ad_spend.diagnose",
           "ad_spend.query",
           "ad_spend.report",
           "ad_spend.upsert",
@@ -5154,6 +5242,8 @@
       "background": null,
       "ops_allowed": {
         "sync": [
+          "ad_spend.audit",
+          "ad_spend.diagnose",
           "ad_spend.query",
           "ad_spend.report",
           "ad_spend.upsert",
@@ -5274,6 +5364,8 @@
       "background": null,
       "ops_allowed": {
         "sync": [
+          "ad_spend.audit",
+          "ad_spend.diagnose",
           "ad_spend.query",
           "ad_spend.report",
           "ad_spend.upsert",
@@ -5394,6 +5486,8 @@
       "background": null,
       "ops_allowed": {
         "sync": [
+          "ad_spend.audit",
+          "ad_spend.diagnose",
           "ad_spend.query",
           "ad_spend.report",
           "ad_spend.upsert",
@@ -5528,6 +5622,8 @@
       },
       "ops_allowed": {
         "sync": [
+          "ad_spend.audit",
+          "ad_spend.diagnose",
           "ad_spend.query",
           "ad_spend.report",
           "ad_spend.upsert",
@@ -5616,6 +5712,8 @@
           "users.set_props"
         ],
         "background": [
+          "ad_spend.audit",
+          "ad_spend.diagnose",
           "ad_spend.query",
           "ad_spend.report",
           "ad_spend.upsert",
@@ -5747,6 +5845,8 @@
       },
       "ops_allowed": {
         "sync": [
+          "ad_spend.audit",
+          "ad_spend.diagnose",
           "ad_spend.query",
           "ad_spend.report",
           "ad_spend.upsert",
@@ -5845,6 +5945,8 @@
           "users.set_props"
         ],
         "background": [
+          "ad_spend.audit",
+          "ad_spend.diagnose",
           "ad_spend.query",
           "ad_spend.report",
           "ad_spend.upsert",
@@ -5976,6 +6078,8 @@
       },
       "ops_allowed": {
         "sync": [
+          "ad_spend.audit",
+          "ad_spend.diagnose",
           "ad_spend.query",
           "ad_spend.report",
           "ad_spend.upsert",
@@ -6074,6 +6178,8 @@
           "users.set_props"
         ],
         "background": [
+          "ad_spend.audit",
+          "ad_spend.diagnose",
           "ad_spend.query",
           "ad_spend.report",
           "ad_spend.upsert",
@@ -6210,6 +6316,8 @@
       },
       "ops_allowed": {
         "sync": [
+          "ad_spend.audit",
+          "ad_spend.diagnose",
           "ad_spend.query",
           "ad_spend.report",
           "ad_spend.upsert",
@@ -6308,6 +6416,8 @@
           "users.set_props"
         ],
         "background": [
+          "ad_spend.audit",
+          "ad_spend.diagnose",
           "ad_spend.query",
           "ad_spend.report",
           "ad_spend.upsert",
@@ -6444,6 +6554,8 @@
       },
       "ops_allowed": {
         "sync": [
+          "ad_spend.audit",
+          "ad_spend.diagnose",
           "ad_spend.query",
           "ad_spend.report",
           "ad_spend.upsert",
@@ -6532,6 +6644,8 @@
           "users.set_props"
         ],
         "background": [
+          "ad_spend.audit",
+          "ad_spend.diagnose",
           "ad_spend.query",
           "ad_spend.report",
           "ad_spend.upsert",
@@ -6663,6 +6777,8 @@
       },
       "ops_allowed": {
         "sync": [
+          "ad_spend.audit",
+          "ad_spend.diagnose",
           "ad_spend.query",
           "ad_spend.report",
           "ad_spend.upsert",
@@ -6761,6 +6877,8 @@
           "users.set_props"
         ],
         "background": [
+          "ad_spend.audit",
+          "ad_spend.diagnose",
           "ad_spend.query",
           "ad_spend.report",
           "ad_spend.upsert",
@@ -6892,6 +7010,8 @@
       },
       "ops_allowed": {
         "sync": [
+          "ad_spend.audit",
+          "ad_spend.diagnose",
           "ad_spend.query",
           "ad_spend.report",
           "ad_spend.upsert",
@@ -6990,6 +7110,8 @@
           "users.set_props"
         ],
         "background": [
+          "ad_spend.audit",
+          "ad_spend.diagnose",
           "ad_spend.query",
           "ad_spend.report",
           "ad_spend.upsert",
@@ -7126,6 +7248,8 @@
       },
       "ops_allowed": {
         "sync": [
+          "ad_spend.audit",
+          "ad_spend.diagnose",
           "ad_spend.query",
           "ad_spend.report",
           "ad_spend.upsert",
@@ -7214,6 +7338,8 @@
           "users.set_props"
         ],
         "background": [
+          "ad_spend.audit",
+          "ad_spend.diagnose",
           "ad_spend.query",
           "ad_spend.report",
           "ad_spend.upsert",
@@ -7345,6 +7471,8 @@
       },
       "ops_allowed": {
         "sync": [
+          "ad_spend.audit",
+          "ad_spend.diagnose",
           "ad_spend.query",
           "ad_spend.report",
           "ad_spend.upsert",
@@ -7433,6 +7561,8 @@
           "users.set_props"
         ],
         "background": [
+          "ad_spend.audit",
+          "ad_spend.diagnose",
           "ad_spend.query",
           "ad_spend.report",
           "ad_spend.upsert",
@@ -7564,6 +7694,8 @@
       },
       "ops_allowed": {
         "sync": [
+          "ad_spend.audit",
+          "ad_spend.diagnose",
           "ad_spend.query",
           "ad_spend.report",
           "ad_spend.upsert",
@@ -7662,6 +7794,8 @@
           "users.set_props"
         ],
         "background": [
+          "ad_spend.audit",
+          "ad_spend.diagnose",
           "ad_spend.query",
           "ad_spend.report",
           "ad_spend.upsert",
@@ -7796,6 +7930,8 @@
       },
       "ops_allowed": {
         "sync": [
+          "ad_spend.audit",
+          "ad_spend.diagnose",
           "ad_spend.query",
           "ad_spend.report",
           "ad_spend.upsert",
@@ -7884,6 +8020,8 @@
           "users.set_props"
         ],
         "background": [
+          "ad_spend.audit",
+          "ad_spend.diagnose",
           "ad_spend.query",
           "ad_spend.report",
           "ad_spend.upsert",
@@ -8021,6 +8159,8 @@
       },
       "ops_allowed": {
         "sync": [
+          "ad_spend.audit",
+          "ad_spend.diagnose",
           "ad_spend.query",
           "ad_spend.report",
           "ad_spend.upsert",
@@ -8119,6 +8259,8 @@
           "users.set_props"
         ],
         "background": [
+          "ad_spend.audit",
+          "ad_spend.diagnose",
           "ad_spend.query",
           "ad_spend.report",
           "ad_spend.upsert",
@@ -8293,6 +8435,8 @@
       },
       "ops_allowed": {
         "sync": [
+          "ad_spend.audit",
+          "ad_spend.diagnose",
           "ad_spend.query",
           "ad_spend.report",
           "ad_spend.upsert",
@@ -8391,6 +8535,8 @@
           "users.set_props"
         ],
         "background": [
+          "ad_spend.audit",
+          "ad_spend.diagnose",
           "ad_spend.query",
           "ad_spend.report",
           "ad_spend.upsert",
@@ -8527,6 +8673,8 @@
       },
       "ops_allowed": {
         "sync": [
+          "ad_spend.audit",
+          "ad_spend.diagnose",
           "ad_spend.query",
           "ad_spend.report",
           "ad_spend.upsert",
@@ -8625,6 +8773,8 @@
           "users.set_props"
         ],
         "background": [
+          "ad_spend.audit",
+          "ad_spend.diagnose",
           "ad_spend.query",
           "ad_spend.report",
           "ad_spend.upsert",
@@ -8759,6 +8909,8 @@
       "background": null,
       "ops_allowed": {
         "sync": [
+          "ad_spend.audit",
+          "ad_spend.diagnose",
           "ad_spend.query",
           "ad_spend.report",
           "ad_spend.upsert",
@@ -8898,6 +9050,8 @@
       },
       "ops_allowed": {
         "sync": [
+          "ad_spend.audit",
+          "ad_spend.diagnose",
           "ad_spend.query",
           "ad_spend.report",
           "ad_spend.upsert",
@@ -8986,6 +9140,8 @@
           "users.set_props"
         ],
         "background": [
+          "ad_spend.audit",
+          "ad_spend.diagnose",
           "ad_spend.query",
           "ad_spend.report",
           "ad_spend.upsert",
@@ -9115,6 +9271,8 @@
       "background": null,
       "ops_allowed": {
         "sync": [
+          "ad_spend.audit",
+          "ad_spend.diagnose",
           "ad_spend.query",
           "ad_spend.report",
           "ad_spend.upsert",
@@ -9245,6 +9403,8 @@
       "background": null,
       "ops_allowed": {
         "sync": [
+          "ad_spend.audit",
+          "ad_spend.diagnose",
           "ad_spend.query",
           "ad_spend.report",
           "ad_spend.upsert",
