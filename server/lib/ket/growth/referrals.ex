@@ -13,7 +13,8 @@ defmodule Ket.Growth.Referrals do
       `referrer`; the visitor is a cookieless daily id).
     * `check_conversions/2` (`Ket.Growth.Jobs.ReferralConversions`): a referred user is one whose events carry
       `ket_ref` (the SDK's `properties.ket_ref`, or `ket_ref=` in the event URL) with a code of the program; their
-      first `conversion_event` within `window_days` of the first referred event is a conversion. Checks, in order:
+      first-ever `conversion_event` (an earlier customer never counts) within `window_days` of the first referred
+      event is a conversion. A failed fraud check skips the user and holds the cursor (no fail-open). Checks, in order:
       self-referral (the same canonical user, so merged devices count), same device (with `block_same_device`: the
       referrer and the referred user share a `device_id`), the reward cap. Every outcome is one
       `referral_conversions` row (a user converts once per program); a `converted` one emits
@@ -383,11 +384,15 @@ defmodule Ket.Growth.Referrals do
     window = (p.rules["window_days"] || 30) * 86_400_000
 
     with {:ok, rows} <- referred_conversions(p, start, until, window, opts) do
-      new = Enum.flat_map(rows, &outcome(p, &1, window, opts))
+      {retry, new} =
+        rows |> Enum.flat_map(&outcome(p, &1, window, opts)) |> Enum.split_with(&(&1 == :retry))
 
-      p
-      |> Ecto.Changeset.change(checked_until: usec(max(until, start)))
-      |> Repo.update()
+      # a fraud check that could not run leaves the cursor, so the next run decides those users
+      if retry == [] do
+        p
+        |> Ecto.Changeset.change(checked_until: usec(max(until, start)))
+        |> Repo.update()
+      end
 
       {:ok, new}
     end
@@ -405,7 +410,9 @@ defmodule Ket.Growth.Referrals do
     %{db: db, canon: canon, conn: Keyword.get(opts, :conn, :read)}
   end
 
-  # [[referred canonical uuid, conversion ms, app user id, code, first referred ms]]
+  # shortcut: the conversion side reads every conversion_event up to `until` (first-ever check); keep a per-user
+  # first-conversion table if conversion events get large
+  # [[referred canonical uuid, first-ever conversion ms (in `(start, until]`), app user id, code, first referred ms]]
   defp referred_conversions(p, start, until, window, opts) do
     c = ctx(opts)
 
@@ -418,7 +425,7 @@ defmodule Ket.Growth.Referrals do
     SELECT toString(c.u), toUnixTimestamp64Milli(min(c.ts)), max(c.app), any(r.code), any(r.rts)
     FROM (
       SELECT #{c.canon}(user_id) AS u, ts, app_user_id AS app FROM #{c.db}.events
-      WHERE env_id = {env:UUID} AND event = {ev:String} AND ts > #{ts.("start")} AND ts <= #{ts.("until")}
+      WHERE env_id = {env:UUID} AND event = {ev:String} AND ts <= #{ts.("until")}
     ) AS c
     INNER JOIN (
       SELECT #{c.canon}(user_id) AS u, #{Ket.Analytics.dialect().arg_min("ref", "ts", nil)} AS code,
@@ -431,6 +438,7 @@ defmodule Ket.Growth.Referrals do
       GROUP BY u
     ) AS r ON c.u = r.u
     GROUP BY c.u
+    HAVING min(c.ts) > #{ts.("start")}
     ORDER BY 2, 1
     """
 
@@ -453,9 +461,8 @@ defmodule Ket.Growth.Referrals do
 
     with %ReferralCode{} = rc <- Repo.get_by(ReferralCode, code: code, program_id: p.id),
          true <- cts >= rts and cts - rts <= window,
-         nil <- Repo.get_by(ReferralConversion, program_id: p.id, referred_user_id: referred) do
-      status = status(p, rc, referred, opts)
-
+         nil <- Repo.get_by(ReferralConversion, program_id: p.id, referred_user_id: referred),
+         {:ok, status} <- status(p, rc, referred, opts) do
       row = %ReferralConversion{
         program_id: p.id,
         referred_user_id: referred,
@@ -469,6 +476,7 @@ defmodule Ket.Growth.Referrals do
 
       record(p, rc, row, app, opts)
     else
+      :retry -> [:retry]
       _ -> []
     end
   end
@@ -493,22 +501,26 @@ defmodule Ket.Growth.Referrals do
     end
   end
 
+  # `{:ok, status}`, or `:retry` when a fraud check failed (never fail open into a reward)
   defp status(p, rc, referred, opts) do
     cap = p.rules["max_rewards_per_referrer"]
 
-    cond do
-      same_user?(rc.user_id, referred, opts) ->
-        "self_referral"
-
-      p.rules["block_same_device"] != false and same_device?(p, rc.user_id, referred, opts) ->
-        "same_device"
-
-      is_integer(cap) and rewards(p, rc.user_id) >= cap ->
-        "capped"
-
-      true ->
-        "converted"
+    with {:self, {:ok, false}} <- {:self, same_user(rc.user_id, referred, opts)},
+         {:device, {:ok, false}} <- {:device, device_check(p, rc.user_id, referred, opts)} do
+      if is_integer(cap) and rewards(p, rc.user_id) >= cap,
+        do: {:ok, "capped"},
+        else: {:ok, "converted"}
+    else
+      {:self, {:ok, true}} -> {:ok, "self_referral"}
+      {:device, {:ok, true}} -> {:ok, "same_device"}
+      _ -> :retry
     end
+  end
+
+  defp device_check(p, referrer, referred, opts) do
+    if p.rules["block_same_device"] == false,
+      do: {:ok, false},
+      else: same_device(p, referrer, referred, opts)
   end
 
   defp rewards(p, referrer),
@@ -522,22 +534,22 @@ defmodule Ket.Growth.Referrals do
       )
 
   # the referrer's canonical id (merged devices of one person are one user)
-  defp same_user?(referrer, referred, _opts) when referrer == referred, do: true
+  defp same_user(referrer, referred, _opts) when referrer == referred, do: {:ok, true}
 
-  defp same_user?(referrer, referred, opts) do
+  defp same_user(referrer, referred, opts) do
     c = ctx(opts)
     sql = "SELECT toString(#{c.canon}({r:UUID})) = {u:String}"
 
     case Ket.Analytics.query({sql, %{"r" => Growth.uuid(referrer), "u" => Growth.uuid(referred)}},
            conn: c.conn
          ) do
-      {:ok, %{rows: [[same]]}} -> same in [true, 1]
-      _ -> false
+      {:ok, %{rows: [[same]]}} -> {:ok, same in [true, 1]}
+      _ -> :error
     end
   end
 
   # shortcut: scans the env's events of both users; keep a per-user device set if programs get large
-  defp same_device?(p, referrer, referred, opts) do
+  defp same_device(p, referrer, referred, opts) do
     c = ctx(opts)
     zero = "toUUID('00000000-0000-0000-0000-000000000000')"
 
@@ -557,8 +569,8 @@ defmodule Ket.Growth.Referrals do
     }
 
     case Ket.Analytics.query({sql, params}, conn: c.conn) do
-      {:ok, %{rows: [[n]]}} -> n > 0
-      _ -> false
+      {:ok, %{rows: [[n]]}} -> {:ok, n > 0}
+      _ -> :error
     end
   end
 
