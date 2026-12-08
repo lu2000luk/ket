@@ -127,6 +127,13 @@ describe("custom UIs of each kind act through the built-in paths", () => {
     expect(s.unmount).not.toHaveBeenCalled();
   });
 
+  test("feedback widget: ket.feedback.close() closes the custom widget", async () => {
+    const s = setup({ feedback_widget: D("feedback_widget") });
+    await s.ket.feedback.open();
+    s.ket.feedback.close();
+    await vi.waitFor(() => expect(s.unmount).toHaveBeenCalledTimes(1));
+  });
+
   test("crash dialog: showReportDialog with the crash id; submit sends a bug report linked to it", async () => {
     const s = setup({ crash_dialog: D("crash_dialog", { modal: true }) });
     await s.ket.showReportDialog({ crashId: "crs_9" });
