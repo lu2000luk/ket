@@ -12,7 +12,18 @@ defmodule Ket.Ops.Messaging.BroadcastView do
     additionalProperties: true,
     properties: %{
       run: %Schema{type: :integer, nullable: true, description: "1 for the first run"},
-      state: %Schema{type: :string, enum: ~w(planning planned empty cancelled)},
+      state: %Schema{
+        type: :string,
+        enum:
+          Enum.uniq(~w(planning planned empty cancelled) ++ Ket.Messaging.BroadcastRun.statuses()),
+        description: "a send_broadcast run (run_id set) has the run's status"
+      },
+      run_id: %Schema{
+        type: :string,
+        nullable: true,
+        description: "`bcr_` id of a send_broadcast run (broadcasts.runs)"
+      },
+      winner: %Schema{type: :string, nullable: true, description: "the run's A/B winner"},
       version: %Schema{
         type: :integer,
         nullable: true,

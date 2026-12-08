@@ -22,6 +22,7 @@ defmodule Ket.Compliance.DSR.Registry do
     Stores.Flags,
     Stores.Deliveries,
     Stores.AudienceLists,
+    Stores.BroadcastRecipients,
     Stores.Policies,
     Stores.Revenue,
     Stores.Cohorts,

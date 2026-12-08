@@ -172,6 +172,8 @@ defmodule Ket.Messaging.Journeys.Nodes do
       journey_id: s.j.id,
       journey_version: s.e.version,
       node_id: s.node_id,
+      run_id: n["$run_id"],
+      variant: n["$variant"],
       idempotency_key: n["$key"] || Engine.step_key(s.e, s.node_id),
       profile: send_profile(s.e),
       event: s.e.event,
@@ -201,7 +203,8 @@ defmodule Ket.Messaging.Journeys.Nodes do
 
   # the audience `where` first (suppressed:audience), then one variant (the journey split hash over the weights) on
   # the block's channels: `first_reachable` stops at the first channel whose send is not suppressed, `all` sends on
-  # each. Each channel's send has its own idempotency key (step key + channel).
+  # each. Each channel's send has its own idempotency key (step key + channel). A broadcast run (#418) passes the
+  # recipient's assigned `variant`, `run_id` and `key_base` (the key is then sha256(key_base.channel)).
   defp send_broadcast(n, s) do
     b = s.v.compiled["broadcast"] || %{}
     who = who(s.e)
@@ -219,6 +222,7 @@ defmodule Ket.Messaging.Journeys.Nodes do
     end
   end
 
+  defp variant(vs, %{variant: key}) when is_binary(key), do: Enum.find(vs, &(&1["key"] == key))
   defp variant([], _s), do: nil
   defp variant([v], _s), do: v
   defp variant(vs, s), do: pick(vs, Hash.bucket(s.j.id, "b", s.e.user_id), 0) || List.last(vs)
@@ -230,7 +234,8 @@ defmodule Ket.Messaging.Journeys.Nodes do
         else: b["channels"] || []
 
     Enum.reduce_while(channels, [], fn ch, acc ->
-      r = broadcast_send(ch, (v && v["content"][ch["channel"]]) || %{}, n, s)
+      content = Map.put((v && v["content"][ch["channel"]]) || %{}, "$variant", v && v["key"])
+      r = broadcast_send(ch, content, n, s)
       acc = acc ++ [r]
 
       if b["delivery"] == "all" or r["status"] in ~w(suppressed failed skipped),
@@ -258,7 +263,8 @@ defmodule Ket.Messaging.Journeys.Nodes do
         "connection" => ch["connection"],
         "topic" => ch["topic"],
         "next" => n["next"],
-        "$key" => Engine.step_key(s.e, s.node_id) <> ":" <> ch["channel"]
+        "$key" => broadcast_key(s, ch["channel"]),
+        "$run_id" => s[:run_id]
       })
 
     case deliver(node, s) do
@@ -274,6 +280,11 @@ defmodule Ket.Messaging.Journeys.Nodes do
         %{"channel" => ch["channel"], "status" => "failed", "reason" => m}
     end
   end
+
+  defp broadcast_key(%{key_base: base}, channel) when is_binary(base),
+    do: :sha256 |> :crypto.hash(base <> "." <> channel) |> Base.encode16(case: :lower)
+
+  defp broadcast_key(s, channel), do: Engine.step_key(s.e, s.node_id) <> ":" <> channel
 
   @rank %{"queued" => 0, "deferred" => 1, "failed" => 2, "suppressed" => 3}
 

@@ -31,7 +31,7 @@ defmodule Ket.Messaging.Broadcasts do
 
   alias Ket.{Error, Repo}
   alias Ket.Messaging.{Audience, AudienceLists, Enrollment, Journey, Journeys, JourneyVersion}
-  alias Ket.Messaging.Broadcasts.Recurrence
+  alias Ket.Messaging.Broadcasts.{Recurrence, Runs}
   alias Ket.Messaging.Jobs.{BroadcastChunk, BroadcastPlan, Step}
   alias Ket.Messaging.Journeys.Engine
   alias Ket.Messaging.Templates
@@ -210,6 +210,7 @@ defmodule Ket.Messaging.Broadcasts do
       Map.merge(fresh.last_run || %{}, %{"state" => "cancelled", "cancelled_at" => iso(now)})
 
     Repo.update_all(from(x in Journey, where: x.id == ^j.id), set: [last_run: last])
+    Runs.cancel_all(j.id, now)
 
     {n, _} =
       Repo.update_all(
@@ -272,7 +273,7 @@ defmodule Ket.Messaging.Broadcasts do
   @spec view(Journey.t()) :: map()
   def view(%Journey{} = j) do
     t = j.draft["trigger"] || %{}
-    run = j.last_run
+    run = with_run_row(j.last_run)
 
     %{
       cohort: t["cohort"],
@@ -285,6 +286,25 @@ defmodule Ket.Messaging.Broadcasts do
       eta_seconds: if(is_map(run) and run["state"] == "planning", do: nil, else: eta(run))
     }
   end
+
+  # a run of the `send_broadcast` shortcut (#418): its row's status and counts
+  defp with_run_row(%{"run_id" => "bcr_" <> _ = id} = last) do
+    case Repo.get(Ket.Messaging.BroadcastRun, id) do
+      nil ->
+        last
+
+      r ->
+        Map.merge(last, %{
+          "state" => r.status,
+          "planned" => r.counts["recipients"] || 0,
+          "winner" => r.winner,
+          "planned_at" => r.planned_at && iso(r.planned_at),
+          "cancelled_at" => r.cancelled_at && iso(r.cancelled_at)
+        })
+    end
+  end
+
+  defp with_run_row(last), do: last
 
   defp eta(%{"planned" => n} = run) when is_integer(n), do: eta_seconds(n, run["rate"])
   defp eta(_), do: nil
@@ -353,8 +373,11 @@ defmodule Ket.Messaging.Broadcasts do
       run = j.run_seq + 1
       trigger = v.compiled["trigger"] || %{}
 
+      run_id = if Runs.shortcut?(v.compiled), do: Ket.ID.generate("bcr")
+
       last = %{
         "run" => run,
+        "run_id" => run_id,
         "state" => "planning",
         "version" => v.version,
         "started_at" => iso(now),
@@ -369,13 +392,13 @@ defmodule Ket.Messaging.Broadcasts do
         updated_at: now
       ]
 
-      Repo.transact_write(fn -> claim_run(j, run, v.version, set) end)
+      Repo.transact_write(fn -> claim_run(j, v, run, run_id, set, now) end)
     end
   end
 
   # compare-and-set on run_seq: only one caller plans run `run`; a cancel committed since the read (next_run_at
-  # cleared, cancelled_run moved) makes the claim stale
-  defp claim_run(j, run, version, set) do
+  # cleared, cancelled_run moved) makes the claim stale; a `send_broadcast` shortcut gets a run row (#418)
+  defp claim_run(j, v, run, run_id, set, now) do
     q =
       from(x in Journey,
         where:
@@ -384,10 +407,20 @@ defmodule Ket.Messaging.Broadcasts do
       )
 
     case Repo.update_all(q, set: set) do
-      {1, _} -> plan_job(j.id, run, version, 0, nil, 0)
-      _ -> {:ok, :stale}
+      {1, _} when is_binary(run_id) ->
+        with {:ok, _} <- Runs.create(j, v, run, max_at(j.next_run_at, now), run_id),
+             do: {:ok, :started}
+
+      {1, _} ->
+        plan_job(j.id, run, v.version, 0, nil, 0)
+
+      _ ->
+        {:ok, :stale}
     end
   end
+
+  defp max_at(nil, now), do: now
+  defp max_at(at, now), do: if(DateTime.compare(at, now) == :gt, do: at, else: now)
 
   defp plan_job(jid, run, version, page, after_id, planned) do
     args = %{
@@ -609,10 +642,11 @@ defmodule Ket.Messaging.Broadcasts do
   defp vars(run, nil), do: %{"$broadcast_run" => run}
   defp vars(run, attrs), do: %{"$broadcast_run" => run, "$list" => attrs}
 
+  @doc false
   # the `list.<column>` template variables of the recipients from the audience's include lists (first list wins)
-  defp list_attrs(_env_id, nil, _users), do: %{}
+  def list_attrs(_env_id, nil, _users), do: %{}
 
-  defp list_attrs(env_id, a, users) do
+  def list_attrs(env_id, a, users) do
     imports = Audience.imports(a)
     lists = for %{"list" => id} <- a["include"] || [], do: {id, imports[id]}
     AudienceLists.attrs(env_id, lists, users)

@@ -35,6 +35,10 @@ defmodule Ket.Messaging do
       and lists with any/all, exclusions, sampling and a per-recipient `where`), `Ket.Messaging.AudienceLists`
       (CSV/XLSX uploads and refreshed URLs, members on the analytics backend) and
       `Ket.Messaging.Broadcasts.Estimate` (`broadcasts.estimate`: audience, reachability per channel, split, ETA).
+    * Broadcast runs (#418, 22 §5, §7): `Ket.Messaging.Broadcasts.Runs` (`broadcast_runs`, `bcr_`: the recipient
+      snapshot with phases and variants on the analytics backend, paged sends through the `send_broadcast` node,
+      pause/resume, the A/B decision and the remainder), `Ket.Messaging.Broadcasts.Decide` (probability to be best,
+      guardrails, fallbacks) and `Ket.Messaging.Broadcasts.Outcomes` (the test outcomes per variant).
   """
   use Boundary,
     deps: [
@@ -48,6 +52,7 @@ defmodule Ket.Messaging do
       Ket.Egress,
       Ket.Error,
       Ket.Events,
+      Ket.Experiments,
       Ket.Feedback,
       Ket.Flags,
       Ket.Git,
@@ -74,9 +79,13 @@ defmodule Ket.Messaging do
       AudienceList,
       AudienceLists,
       AudienceLists.Parse,
+      BroadcastRun,
       Broadcasts,
       Broadcasts.Block,
+      Broadcasts.Decide,
       Broadcasts.Estimate,
+      Broadcasts.Outcomes,
+      Broadcasts.Runs,
       Callbacks,
       Caps,
       Channels,

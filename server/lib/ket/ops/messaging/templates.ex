@@ -1137,10 +1137,11 @@ defmodule Ket.Ops.Messaging.TemplatesSendTest do
     end
   end
 
-  # only the member's own address (an agent sends to the member it acts for)
-  defp recipient(_actor, %{channel: ch}) when ch != "email", do: {:ok, nil}
+  @doc false
+  # only the member's own address (an agent sends to the member it acts for); also broadcasts.send_test
+  def recipient(_actor, %{channel: ch}) when ch != "email", do: {:ok, nil}
 
-  defp recipient(actor, _t) do
+  def recipient(actor, _t) do
     id = if actor.kind == :member, do: actor.id, else: actor.on_behalf_of
 
     case is_binary(id) && Ket.Tenancy.get_member(id) do
