@@ -384,9 +384,6 @@ defmodule KetWeb.Edge.Flags do
     end
   end
 
-  defp put_some(map, _k, nil), do: map
-  defp put_some(map, k, v), do: Map.put(map, k, v)
-
   defp evaluate_body(body) do
     with {:ok, b} <- decode(body),
          {:ok, ctx} <- context(b),

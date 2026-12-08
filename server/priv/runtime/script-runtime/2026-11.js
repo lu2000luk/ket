@@ -353,7 +353,7 @@ function slot(id) {
     enumerable: true,
     get: () => void 0,
     set: (h) => {
-      if (/^(ai|messaging)\.provider\./.test(id)) {
+      if (/^(ai|messaging)\.provider\./.test(id) || id.startsWith("journeys.node:")) {
         throw new KetError("invalid_input", "no_background_variant", {
           reason: "no_background_variant"
         });
@@ -513,9 +513,8 @@ var FX = [
     }
   ],
   [
-    /^journeys\.step/,
+    /^journeys\.node/,
     {
-      next: (node) => ({ t: "journeys.next", node }),
       setVar: (key, value) => ({ t: "journeys.set_var", key, value })
     }
   ],
@@ -1166,9 +1165,20 @@ var flags = {
   override: (user, key, variant, opts) => flagsApi(cur(), uref(user)).set(key, variant, opts)
 };
 var journeys = {
-  journey: (key) => ({
-    step: (node) => defs({}, { run: `journeys.step:${key}:${node}` })
-  }),
+  /** A custom journey node (05 §11.1.1): the definition rides on the hook's `node` option (manifest). */
+  node(slug, def) {
+    const id = `journeys.node:${slug}`;
+    return Object.defineProperty({}, "run", {
+      enumerable: true,
+      configurable: true,
+      get: () => slot(id),
+      set: (h) => {
+        register(id, h);
+        const s = registry.get(id);
+        if (s) s.options = { ...s.options, node: def };
+      }
+    });
+  },
   async enroll(journey, user, vars) {
     return (await cur().call("journeys.enroll", { journey, user: uref(user), vars })).status;
   }
