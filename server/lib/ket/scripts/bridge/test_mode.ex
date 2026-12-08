@@ -18,7 +18,8 @@ defmodule Ket.Scripts.Bridge.TestMode do
   alias Ket.Scripts.Observe.Redact
 
   @writes ~w(user.kv.cas user.kv.incr users.set_props events.trigger computed.set computed.delete flags.override
-    flags.set_state net.fetch jobs.enqueue ai.complete offers.grant offers.revoke journeys.enroll ext.call)
+    flags.set_state net.fetch jobs.enqueue ai.complete ai.inference offers.grant offers.revoke journeys.enroll
+    ext.call)
   @preview 256
 
   def writes, do: @writes

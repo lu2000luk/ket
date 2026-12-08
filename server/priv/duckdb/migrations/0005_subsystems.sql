@@ -142,7 +142,9 @@ CREATE TABLE IF NOT EXISTS {database}.ai_requests
   "error_message"          VARCHAR DEFAULT '',
   "conv_source"            VARCHAR DEFAULT '',
   "cache_savings_micros"   BIGINT DEFAULT 0,
-  "span_id"                VARCHAR DEFAULT ''
+  "span_id"                VARCHAR DEFAULT '',
+  "script_version"         UUID DEFAULT '00000000-0000-0000-0000-000000000000',
+  "invocation_id"          UUID DEFAULT '00000000-0000-0000-0000-000000000000'
 );
 
 -- ket:sql_exposed: true

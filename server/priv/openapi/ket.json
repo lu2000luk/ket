@@ -19806,6 +19806,13 @@
             "x-struct": null,
             "x-validate": null
           },
+          "script_version": {
+            "description": "script: the calling script version (`scv_...`)",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
           "ttft_ms": {
             "type": "integer",
             "x-struct": null,
@@ -19867,6 +19874,13 @@
             "x-struct": null,
             "x-validate": null
           },
+          "invocation_id": {
+            "description": "script: the calling invocation (`inv_...`)",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
           "log_level_source": {
             "enum": [
               "env",
@@ -19885,11 +19899,12 @@
             "x-validate": null
           },
           "origin": {
-            "description": "app traffic, the dashboard agent (ket_agent) or a Ket feature (04 §17.2)",
+            "description": "app traffic, the dashboard agent (ket_agent), a Ket feature or a script's own inference (04 §17.2)",
             "enum": [
               "app",
               "ket_agent",
-              "ket_feature"
+              "ket_feature",
+              "script"
             ],
             "type": "string",
             "x-struct": null,
@@ -19966,7 +19981,7 @@
             "x-validate": null
           },
           "purpose": {
-            "description": "ket_agent: smart | fast | small; ket_feature: decision, judge, playground, ...",
+            "description": "ket_agent: smart | fast | small; ket_feature: decision, judge, playground, ...; script: the hook id",
             "nullable": true,
             "type": "string",
             "x-struct": null,
@@ -85539,7 +85554,7 @@
     "/api/v1/environments/{env_id}/ai/requests/{request_id}/body": {
       "get": {
         "callbacks": {},
-        "description": "Reads the stored request and response bodies of a request logged at level full: PII is already redacted\n([EMAIL_1], [CARD_1], ...) and binary media replaced by {\"$media\": {mime, bytes, sha256}}. Streamed responses\ncome back as the raw SSE text. Without pii:read every string value is masked as [MASKED n chars] while the\nstructure, roles, tool names and lengths stay visible. redactions counts the replaced values per kind.\nnot_found when the request has no stored bodies or they are past retention.\n",
+        "description": "Reads the stored request and response bodies of a request logged at level full: PII is already redacted\r\n([EMAIL_1], [CARD_1], ...) and binary media replaced by {\"$media\": {mime, bytes, sha256}}. Streamed responses\r\ncome back as the raw SSE text. Without pii:read every string value is masked as [MASKED n chars] while the\r\nstructure, roles, tool names and lengths stay visible. redactions counts the replaced values per kind.\r\nnot_found when the request has no stored bodies or they are past retention.\r\n",
         "operationId": "ai_requests.get_body",
         "parameters": [
           {
@@ -85648,7 +85663,7 @@
     "/api/v1/environments/{env_id}/ai/requests/{request_id}": {
       "get": {
         "callbacks": {},
-        "description": "Reads one logged AI proxy request by its air_ id (the ket-request-id response header): route, attempts, usage\nand cost breakdown, latency, log level and whether bodies are stored (ai_requests.get_body reads them).\napp_user_id is null without pii:read.\n",
+        "description": "Reads one logged AI proxy request by its air_ id (the ket-request-id response header): route, attempts, usage\r\nand cost breakdown, latency, log level and whether bodies are stored (ai_requests.get_body reads them).\r\napp_user_id is null without pii:read.\r\n",
         "operationId": "ai_requests.get",
         "parameters": [
           {
@@ -85693,6 +85708,7 @@
                       "properties": {},
                       "http_status": 200,
                       "message_id": "msg_01h455vb4pex5vsknk084sn02q",
+                      "script_version": null,
                       "ttft_ms": 410,
                       "requested_model": "ant/claude-sonnet-5-5",
                       "route_reason": "direct",
@@ -85704,6 +85720,7 @@
                       "upstream_cost_micros": null,
                       "error_code": null,
                       "alias": null,
+                      "invocation_id": null,
                       "log_level_source": "env",
                       "key_id": "key_01h455vb4pex5vsknk084sn02q",
                       "origin": "app",
@@ -128956,7 +128973,7 @@
     "/api/v1/environments/{env_id}/ai/requests": {
       "get": {
         "callbacks": {},
-        "description": "Lists the environment's logged AI proxy requests, newest first: model, provider, status, usage, cost_micros,\nlatency, log level and whether bodies are stored. Requests at log level none have no row (they still count in\nspend). Filters: from/to, status, provider_id, upstream_model, requested_model, key_id, user_id,\nconversation_id, log_level, app, origin (app, ket_agent for the dashboard agent, ket_feature). app_user_id is\nnull without pii:read. Paged with limit (default 50) and after.\n",
+        "description": "Lists the environment's logged AI proxy requests, newest first: model, provider, status, usage, cost_micros,\r\nlatency, log level and whether bodies are stored. Requests at log level none have no row (they still count in\r\nspend). Filters: from/to, status, provider_id, upstream_model, requested_model, key_id, user_id,\r\nconversation_id, log_level, app, origin (app, ket_agent for the dashboard agent, ket_feature, script for a\r\nscript's own inference) and invocation_id. app_user_id is null without pii:read. Paged with limit (default 50)\r\nand after.\r\n",
         "operationId": "ai_requests.list",
         "parameters": [
           {
@@ -129018,6 +129035,18 @@
             }
           },
           {
+            "description": "`inv_...`: the model calls of one script invocation",
+            "in": "query",
+            "name": "invocation_id",
+            "required": false,
+            "schema": {
+              "description": "`inv_...`: the model calls of one script invocation",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
             "description": "`key_...`",
             "in": "query",
             "name": "key_id",
@@ -129058,16 +129087,17 @@
             }
           },
           {
-            "description": "app traffic only, or Ket's own (agent, features)",
+            "description": "app traffic only, Ket's own (agent, features) or scripts' inference",
             "in": "query",
             "name": "origin",
             "required": false,
             "schema": {
-              "description": "app traffic only, or Ket's own (agent, features)",
+              "description": "app traffic only, Ket's own (agent, features) or scripts' inference",
               "enum": [
                 "app",
                 "ket_agent",
-                "ket_feature"
+                "ket_feature",
+                "script"
               ],
               "type": "string",
               "x-struct": null,
@@ -129162,6 +129192,7 @@
                           "properties": {},
                           "http_status": 200,
                           "message_id": "msg_01h455vb4pex5vsknk084sn02q",
+                          "script_version": null,
                           "ttft_ms": 410,
                           "requested_model": "ant/claude-sonnet-5-5",
                           "route_reason": "direct",
@@ -129173,6 +129204,7 @@
                           "upstream_cost_micros": null,
                           "error_code": null,
                           "alias": null,
+                          "invocation_id": null,
                           "log_level_source": "env",
                           "key_id": "key_01h455vb4pex5vsknk084sn02q",
                           "origin": "app",

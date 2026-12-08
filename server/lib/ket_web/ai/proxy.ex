@@ -3883,8 +3883,11 @@ defmodule KetWeb.AI.Proxy do
       uncached_cost_micros: nil,
       cache_savings_micros: nil,
       saved_usage: nil,
-      origin: :app,
-      purpose: nil
+      # R-29: a script's inference (KetWeb.AI.ScriptInference) carries its origin, hook and ids in `auth`
+      origin: ctx.auth[:origin] || :app,
+      purpose: ctx.auth[:purpose],
+      script_version: ctx.auth[:script_version],
+      invocation_id: ctx.auth[:invocation_id]
     }
   end
 
@@ -3985,7 +3988,11 @@ defmodule KetWeb.AI.Proxy do
         upstream_us: fields[:upstream_us],
         request_body: ctx.req.raw,
         response: fields[:response],
-        response_kind: fields[:response_kind]
+        response_kind: fields[:response_kind],
+        origin: ctx.auth[:origin] || :app,
+        purpose: ctx.auth[:purpose],
+        script_version: ctx.auth[:script_version],
+        invocation_id: ctx.auth[:invocation_id]
       })
     )
   rescue
