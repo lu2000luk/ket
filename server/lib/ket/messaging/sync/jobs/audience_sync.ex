@@ -6,8 +6,10 @@ defmodule Ket.Messaging.Sync.Jobs.AudienceSync do
     * `%{"sync_id"}`: one run (schedule, `audiences.run_sync`);
     * `%{"sync_id", "dsr" => true}`: only the DSR removals, queued when a data subject request erased users.
 
-  Unique per (sync, dsr) while waiting or running, so two nodes never run the same sync at once and a queued run
-  absorbs a new request. Failures are recorded on the sync (`last_result`, `failure_streak`); the next schedule is
+  Unique per sync while waiting or running (DSR-only and regular runs alike), so two runs of a sync never overlap
+  and a queued or running job absorbs a new request: every regular run does the DSR pass at its start and end.
+  shortcut: rows erased after a running job's last DSR pass wait for the next run (tombstoned, never re-added);
+  add a per-sync advisory lock if that delay matters for manual syncs. Failures are recorded on the sync (`last_result`, `failure_streak`); the next schedule is
   the retry.
   """
   use Oban.Worker,
@@ -15,7 +17,7 @@ defmodule Ket.Messaging.Sync.Jobs.AudienceSync do
     max_attempts: 1,
     unique: [
       period: :infinity,
-      keys: [:sync_id, :dsr],
+      keys: [:sync_id],
       states: [:available, :scheduled, :executing, :retryable]
     ]
 
