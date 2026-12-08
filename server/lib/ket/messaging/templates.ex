@@ -309,6 +309,7 @@ defmodule Ket.Messaging.Templates do
         "flags" => [],
         "offers" => [],
         "offer" => ~w(value kind expiresAt),
+        "list" => [],
         "project" => ~w(id slug name timezone),
         "env" => ~w(id slug kind),
         "config" => [],

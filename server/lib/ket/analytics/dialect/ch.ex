@@ -219,6 +219,9 @@ defmodule Ket.Analytics.Dialect.CH do
   def str(x), do: "toString(#{x})"
 
   @impl true
+  def md5_hex(x), do: "lower(hex(MD5(#{x})))"
+
+  @impl true
   def now64, do: "now64(3)"
 
   @impl true

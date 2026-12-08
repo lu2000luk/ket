@@ -108,6 +108,7 @@ defmodule Ket.Users.Jobs.SquashJobTest do
              {"*/5 * * * *", Ket.Backups.Jobs.Reap},
              {"* * * * *", Ket.Backups.Jobs.Tick},
              {"* * * * *", Ket.Messaging.Jobs.BroadcastTick},
+             {"*/15 * * * *", Ket.Messaging.Jobs.AudienceLists},
              {"*/10 * * * *", Ket.Growth.Jobs.ReferralConversions},
              {"*/15 * * * *", Ket.Messaging.Sync.Jobs.AudienceSync}
            ] =

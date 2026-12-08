@@ -83,6 +83,7 @@ defmodule Ket.Messaging.Journeys.Nodes do
   end
 
   defp run("send", n, s), do: send_message(n, s)
+  defp run("send_broadcast", n, s), do: send_broadcast(n, s)
 
   defp run("in_app", n, s) do
     now_ms = DateTime.to_unix(s.now, :millisecond)
@@ -171,11 +172,11 @@ defmodule Ket.Messaging.Journeys.Nodes do
       journey_id: s.j.id,
       journey_version: s.e.version,
       node_id: s.node_id,
-      idempotency_key: Engine.step_key(s.e, s.node_id),
+      idempotency_key: n["$key"] || Engine.step_key(s.e, s.node_id),
       profile: send_profile(s.e),
       event: s.e.event,
       locale: n["locale"],
-      vars: public_vars(s.e.vars),
+      vars: Map.merge(public_vars(s.e.vars), n["vars"] || %{}),
       source: source(s),
       message: if(s.e.test, do: %{"to" => %{"email" => s.e.test_to}}, else: %{}),
       context: %{
@@ -186,7 +187,8 @@ defmodule Ket.Messaging.Journeys.Nodes do
           "enrollmentId" => s.e.id
         },
         nodes: s.e.vars["nodes"] || %{},
-        offer: s.e.vars["$offer"]
+        offer: s.e.vars["$offer"],
+        list: s.e.vars["$list"] || %{}
       }
     }
 
@@ -194,6 +196,89 @@ defmodule Ket.Messaging.Journeys.Nodes do
       do: {:error, "test mode needs the member's email address"},
       else: sent(Send.deliver(send, now: s.now), n, s)
   end
+
+  # --- send_broadcast (22 §3, #417) ---------------------------------------------------------------------------------
+
+  # the audience `where` first (suppressed:audience), then one variant (the journey split hash over the weights) on
+  # the block's channels: `first_reachable` stops at the first channel whose send is not suppressed, `all` sends on
+  # each. Each channel's send has its own idempotency key (step key + channel).
+  defp send_broadcast(n, s) do
+    b = s.v.compiled["broadcast"] || %{}
+    who = who(s.e)
+
+    if Engine.matches?(get_in(b, ["audience", "where"]), s.e.env_id, who, nil) do
+      v = variant(b["variants"] || [], s)
+      results = broadcast_channels(b, v, n, s)
+      port = best(Enum.map(results, & &1["status"]))
+      vars = Map.put(s.e.vars, "$variant", v && v["key"])
+
+      {:next, port, n["next"],
+       %{vars: vars, detail: %{"variant" => v && v["key"], "sends" => results}}}
+    else
+      {:next, "suppressed", n["next"], %{detail: %{"reason" => "audience"}}}
+    end
+  end
+
+  defp variant([], _s), do: nil
+  defp variant([v], _s), do: v
+  defp variant(vs, s), do: pick(vs, Hash.bucket(s.j.id, "b", s.e.user_id), 0) || List.last(vs)
+
+  defp broadcast_channels(b, v, n, s) do
+    channels =
+      if s.e.test,
+        do: Enum.filter(b["channels"] || [], &(&1["channel"] == "email")),
+        else: b["channels"] || []
+
+    Enum.reduce_while(channels, [], fn ch, acc ->
+      r = broadcast_send(ch, (v && v["content"][ch["channel"]]) || %{}, n, s)
+      acc = acc ++ [r]
+
+      if b["delivery"] == "all" or r["status"] in ~w(suppressed failed skipped),
+        do: {:cont, acc},
+        else: {:halt, acc}
+    end)
+  end
+
+  defp broadcast_send(%{"channel" => "in_app"}, content, n, s) do
+    node = Map.merge(content, %{"type" => "in_app", "next" => n["next"]})
+
+    case run("in_app", node, s) do
+      {:next, _, _, %{detail: d}} ->
+        %{"channel" => "in_app", "status" => "queued", "inbox" => d["inbox"]}
+
+      {:error, m} ->
+        %{"channel" => "in_app", "status" => "failed", "reason" => m}
+    end
+  end
+
+  defp broadcast_send(ch, content, n, s) do
+    node =
+      Map.merge(content, %{
+        "channel" => ch["channel"],
+        "connection" => ch["connection"],
+        "topic" => ch["topic"],
+        "next" => n["next"],
+        "$key" => Engine.step_key(s.e, s.node_id) <> ":" <> ch["channel"]
+      })
+
+    case deliver(node, s) do
+      {:next, status, _, %{detail: d}} ->
+        %{
+          "channel" => ch["channel"],
+          "status" => status,
+          "delivery_id" => d["delivery_id"],
+          "reason" => d["reason"]
+        }
+
+      {:error, m} ->
+        %{"channel" => ch["channel"], "status" => "failed", "reason" => m}
+    end
+  end
+
+  @rank %{"queued" => 0, "deferred" => 1, "failed" => 2, "suppressed" => 3}
+
+  defp best([]), do: "skipped"
+  defp best(statuses), do: Enum.min_by(statuses, &Map.get(@rank, &1, 4))
 
   defp source(%{e: %{test: true}}), do: "test"
   defp source(%{j: %{kind: "broadcast"}}), do: "broadcast"
@@ -309,7 +394,7 @@ defmodule Ket.Messaging.Journeys.Nodes do
       journey_id: s.j.id,
       journey_version: s.e.version,
       node_id: s.node_id,
-      idempotency_key: Engine.step_key(s.e, s.node_id),
+      idempotency_key: n["$key"] || Engine.step_key(s.e, s.node_id),
       profile: %{props: %{}},
       source: if(s.e.test, do: "test", else: "journey"),
       message: %{"data" => data}

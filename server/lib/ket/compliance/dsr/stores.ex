@@ -141,6 +141,13 @@ defmodule Ket.Compliance.DSR.Stores do
     use Ket.Compliance.DSR.Store, name: "ch:deliveries", tables: ~w(deliveries)
   end
 
+  defmodule AudienceLists do
+    @moduledoc "`ch:audience_list_members`: broadcast audience list members (22 §4.2, #417; identifiers only hashed)."
+    use Ket.Compliance.DSR.Store,
+      name: "ch:audience_list_members",
+      tables: ~w(audience_list_members)
+  end
+
   defmodule Policies do
     @moduledoc "`ch:policy_assignments`: behavior policy assignments."
     use Ket.Compliance.DSR.Store, name: "ch:policy_assignments", tables: ~w(policy_assignments)

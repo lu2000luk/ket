@@ -31,6 +31,10 @@ defmodule Ket.Messaging do
     * `Ket.Messaging.Broadcasts` (#118): broadcast journeys to a cohort, once or on a recurrence (per-minute tick,
       chunked plan and enroll jobs); "unsubscribe from all" and the hosted preference center
       (`KetWeb.Preferences`) sit on `Ket.Messaging.Subscriptions`.
+    * Broadcast audiences (#417, 22 §4): `Ket.Messaging.Audience` (the `broadcast.audience` block: cohorts, filters
+      and lists with any/all, exclusions, sampling and a per-recipient `where`), `Ket.Messaging.AudienceLists`
+      (CSV/XLSX uploads and refreshed URLs, members on the analytics backend) and
+      `Ket.Messaging.Broadcasts.Estimate` (`broadcasts.estimate`: audience, reachability per channel, split, ETA).
   """
   use Boundary,
     deps: [
@@ -54,7 +58,9 @@ defmodule Ket.Messaging do
       Ket.Keys,
       Ket.Repo,
       Ket.Scripts,
+      Ket.Query,
       Ket.Shard,
+      Ket.Storage,
       Ket.Tenancy,
       Ket.Types.JSON,
       Ket.UiKit,
@@ -64,7 +70,13 @@ defmodule Ket.Messaging do
       Ket.Webhooks
     ],
     exports: [
+      Audience,
+      AudienceList,
+      AudienceLists,
+      AudienceLists.Parse,
       Broadcasts,
+      Broadcasts.Block,
+      Broadcasts.Estimate,
       Callbacks,
       Caps,
       Channels,
@@ -77,6 +89,8 @@ defmodule Ket.Messaging do
       InApp,
       InApp.Spec,
       InAppMessage,
+      Jobs.AudienceImport,
+      Jobs.AudienceLists,
       Jobs.BroadcastChunk,
       Jobs.BroadcastPlan,
       Jobs.BroadcastTick,
@@ -115,7 +129,11 @@ defmodule Ket.Messaging do
   This context's `Ket.Jobs` contribution: the `messaging` queue (provider sends, journey steps, broadcast plans)
   and the per-minute broadcast tick.
   """
-  def jobs, do: [queues: [messaging: 20], crontab: [Ket.Messaging.Jobs.BroadcastTick.cron()]]
+  def jobs,
+    do: [
+      queues: [messaging: 20],
+      crontab: [Ket.Messaging.Jobs.BroadcastTick.cron(), Ket.Messaging.Jobs.AudienceLists.cron()]
+    ]
 
   @doc "Egress options of provider calls: admin-configured targets on a trusted install (private allowed, 01 §13)."
   @spec egress_opts() :: keyword()
