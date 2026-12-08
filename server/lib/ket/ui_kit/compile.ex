@@ -1103,16 +1103,22 @@ export { default } from #{src};
       [input.files | Map.values(input.components)]
       |> Enum.flat_map(&Map.to_list/1)
       |> Enum.filter(fn {p, _} -> Path.extname(p) in [".html" | @code_exts] end)
-      |> Enum.map_join("
-", &elem(&1, 1))
+      |> Enum.map_join(
+        "
+",
+        &elem(&1, 1)
+      )
 
     contract_check(input, text)
   end
 
   defp contract_check(%{kind: kind} = input, text) do
     case @contracts[kind] do
-      nil -> []
-      {sev, re, code, msg} -> if Regex.match?(re, text), do: [], else: [diag(input.path, to_string(sev), code, msg)]
+      nil ->
+        []
+
+      {sev, re, code, msg} ->
+        if Regex.match?(re, text), do: [], else: [diag(input.path, to_string(sev), code, msg)]
     end
   end
 

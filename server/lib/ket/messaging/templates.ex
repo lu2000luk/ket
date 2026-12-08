@@ -431,7 +431,16 @@ defmodule Ket.Messaging.Templates do
     with {:ok, parts, data, fresh} <- per_message(t, compiled, parts, data, loc) do
       results =
         for {part, src} <- parts,
-            do: {part, render_part(cache_key(v, loc, part, fresh), src, t.channel, part, data, render_opts)}
+            do:
+              {part,
+               render_part(
+                 cache_key(v, loc, part, fresh),
+                 src,
+                 t.channel,
+                 part,
+                 data,
+                 render_opts
+               )}
 
       case part_errors(results, loc) do
         [] -> {:ok, rendered(t, data, results, input, opts) |> Map.put("locale", loc)}

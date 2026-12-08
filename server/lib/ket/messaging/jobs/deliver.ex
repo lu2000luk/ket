@@ -15,7 +15,17 @@ defmodule Ket.Messaging.Jobs.Deliver do
   require Logger
 
   alias Ket.Ingest.RateLimit
-  alias Ket.Messaging.{Caps, Channels, Connections, Deliveries, Delivery, Send, Settings, Suppressions}
+
+  alias Ket.Messaging.{
+    Caps,
+    Channels,
+    Connections,
+    Deliveries,
+    Delivery,
+    Send,
+    Settings,
+    Suppressions
+  }
 
   # retry delays in seconds after attempt 1, 2, …
   @schedule [10, 60, 300, 1_800]
