@@ -341,7 +341,7 @@ defmodule Ket.Messaging.Broadcasts.Runs do
     SELECT #{d.str("user_id")}, variant, #{slot_ms} FROM #{d.final("#{st.ctx.database}.#{@table}")}
     WHERE env_id = {env:UUID} AND run_id = {run:UUID} AND phase = {phase:String}
       AND #{d.tuple_gt([slot_ms, "user_id"], ["{cs:Int64}", "{cu:UUID}"])}
-    ORDER BY slot_at, user_id LIMIT #{@page}
+    ORDER BY slot_at, user_id LIMIT #{page_size(r)}
     """
 
     params = %{
@@ -370,9 +370,9 @@ defmodule Ket.Messaging.Broadcasts.Runs do
       cond do
         later != [] ->
           {_, _, ms} = hd(later)
-          continue(r, phase, epoch, cursor, seq, DateTime.from_unix!(ms, :millisecond))
+          continue(r, phase, epoch, cursor, seq, later_at(r, length(due), ms))
 
-        length(rows) == @page ->
+        length(rows) == page_size(r) ->
           continue(r, phase, epoch, cursor, seq, throttled(r, length(due)))
 
         true ->
@@ -385,6 +385,21 @@ defmodule Ket.Messaging.Broadcasts.Runs do
     case send_job(r, phase, epoch, cursor, at, seq + 1) do
       {:ok, _} -> :ok
       {:error, e} -> {:error, e.message}
+    end
+  end
+
+  # the next slot, or later when the throttle has not yet passed this page's `n` sends
+  defp later_at(r, n, slot_ms) do
+    slot = DateTime.from_unix!(slot_ms, :millisecond)
+    throttle = throttled(r, n)
+    if DateTime.compare(slot, throttle) == :gt, do: slot, else: throttle
+  end
+
+  # a page (one chunk) holds at most a minute of the throttle, so a chunk never bursts past the rate
+  defp page_size(r) do
+    case get_in(r.config, ["schedule", "throttle_per_min"]) do
+      t when is_integer(t) and t > 0 -> min(t, @page)
+      _ -> @page
     end
   end
 
@@ -457,6 +472,8 @@ defmodule Ket.Messaging.Broadcasts.Runs do
     with %BroadcastRun{} = r <- Repo.get(BroadcastRun, id),
          {:go, r} <- go(r),
          %Journey{} = j <- Repo.get(Journey, r.journey_id),
+         # a cancel after the last page was queued (run already `completed`) still stops its pending chunks
+         true <- r.run > j.cancelled_run,
          %JourneyVersion{} = v <-
            Repo.get_by(JourneyVersion, journey_id: j.id, version: r.version) do
       send_users(r, j, v, args["phase"], users)

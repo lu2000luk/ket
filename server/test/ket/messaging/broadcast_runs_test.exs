@@ -10,7 +10,7 @@ defmodule Ket.Messaging.BroadcastRunsTest do
   import Ecto.Query, only: [from: 2]
 
   alias Ket.Messaging.{AudienceLists, BroadcastRun, Broadcasts, Delivery, Template}
-  alias Ket.Messaging.Broadcasts.{Decide, Runs}
+  alias Ket.Messaging.Broadcasts.{Decide, Outcomes, Runs}
   alias Ket.Ops
   alias Ket.QueryFixture, as: F
   alias Ket.Test.{ConnectorsFixture, FakeESP}
@@ -545,5 +545,74 @@ defmodule Ket.Messaging.BroadcastRunsTest do
 
     assert {:error, %Ket.Error{code: :not_found}} =
              Ops.run("broadcasts.recipients", c.admin, %{env_id: c.env, id: "new"})
+  end
+
+  test "throttle: each page holds a minute of sends; a cancel after the last page stops its queued chunks",
+       c do
+    bc =
+      schedule!(
+        c,
+        "slow",
+        block(%{"ab" => %{"mode" => "split"}, "schedule" => %{"throttle_per_min" => 15}})
+      )
+
+    [:ok] = step(:plan)
+    run = run!(bc.id)
+
+    for _ <- 1..3, do: [:ok] = step(:send)
+    assert run!(bc.id).status == "completed"
+
+    chunks =
+      Repo.all(
+        from(j in Oban.Job,
+          where: j.worker == ^inspect(@workers.chunk) and j.state in ["available", "scheduled"]
+        )
+      )
+
+    assert Enum.map(chunks, &length(&1.args["users"])) |> Enum.sort() == [10, 15, 15]
+
+    {:ok, _} = Ops.run("broadcasts.cancel", c.admin, %{env_id: c.env, id: "slow"})
+    assert Enum.all?(step(:chunk), &(&1 == :ok))
+    assert deliveries(run.id) == []
+  end
+
+  test "goal revenue counts only goal events within each recipient's window", c do
+    b =
+      block(%{
+        "ab" => %{
+          "mode" => "test_then_winner",
+          "test_fraction" => 50_000,
+          "metric" => "revenue_per_recipient"
+        },
+        "goal" => %{
+          "event" => "purchase",
+          "within_ms" => 3_600_000,
+          "revenue" => "properties.amount"
+        }
+      })
+
+    bc = schedule!(c, "rev", b)
+    [:ok] = step(:plan)
+    test = recipients(c, "rev", %{phase: "test"})
+    slot = hd(test).slot_at
+    at = fn s -> slot |> DateTime.add(s, :second) |> Calendar.strftime("%Y-%m-%d %H:%M:%S") end
+
+    # one purchase of 10 inside the hour after the slot, one of 100 after it (still before test_sent_at + within)
+    F.events(
+      c.fx,
+      for n <- 1..@users, {id, s, amount} <- [{"in", 600, 10}, {"late", 7200, 100}] do
+        {"#{c.env}-#{id}-#{n}", n, "purchase", at.(s), env: c.envu, props: %{"amount" => amount}}
+      end
+    )
+
+    Repo.update_all(from(x in BroadcastRun, where: x.journey_id == ^bc.id),
+      set: [test_sent_at: DateTime.add(slot, 86_400, :second)]
+    )
+
+    {:ok, out} = Outcomes.fetch(run!(bc.id))
+
+    for {v, n} <- Enum.frequencies_by(test, & &1.variant) do
+      assert {out[v]["goals"], out[v]["revenue"]} == {n, 10 * n}
+    end
   end
 end

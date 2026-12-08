@@ -117,21 +117,26 @@ defmodule Ket.Messaging.Broadcasts.Outcomes do
       WHERE env_id = {env:UUID} AND run_id = {run:UUID} AND phase = 'test'
       """
 
-      conv = """
-      SELECT #{st.ctx.canon_fn}(user_id) AS uid, min(#{d.to_unix_ms("ts")}) AS first_ms, sum(#{rev}) AS rev
+      goals = """
+      SELECT #{st.ctx.canon_fn}(user_id) AS uid, #{d.to_unix_ms("ts")} AS ts_ms, #{rev} AS amt
       FROM #{st.ctx.database}.events
       WHERE env_id = {env:UUID} AND event = {goal:String}
         AND ts >= #{d.from_unix_ms("{from:Int64}")} AND ts < #{d.from_unix_ms("{to:Int64}")}
-      GROUP BY uid
+      """
+
+      # per converting recipient: only goal events in [slot, slot + within] count (and carry revenue)
+      per_user = """
+      SELECT r.variant AS variant, r.user_id AS ruser, min(r.slot_ms) AS s_ms, sum(g.amt) AS urev
+      FROM (#{recipients}) AS r
+      INNER JOIN (#{goals}) AS g ON g.uid = r.user_id
+      WHERE g.ts_ms >= r.slot_ms AND g.ts_ms - r.slot_ms <= {within:Int64}
+      GROUP BY r.variant, r.user_id
       """
 
       sql = """
-      SELECT r.variant, count(*), sum(#{revenue_col(rev_src)}), sum(#{revenue_col(rev_src)} * #{revenue_col(rev_src)})
-      FROM (#{recipients}) AS r
-      INNER JOIN (#{conv}) AS g ON g.uid = r.user_id
-      #{rev_join(rev_src)}
-      WHERE g.first_ms >= r.slot_ms AND g.first_ms - r.slot_ms <= {within:Int64}
-      GROUP BY r.variant
+      SELECT p.variant, count(*), sum(p.urev), sum(p.urev * p.urev)
+      FROM (#{rev_layer(per_user, rev_src)}) AS p
+      GROUP BY p.variant
       """
 
       params = %{
@@ -155,12 +160,10 @@ defmodule Ket.Messaging.Broadcasts.Outcomes do
   # revenue per converting user: the goal events' property, or the revenue table's reporting amount
   defp revenue(%{"revenue" => "revenue_table"}, st, d) do
     sub = """
-    LEFT JOIN (
-      SELECT #{st.ctx.canon_fn}(user_id) AS ruid, sum(reporting_amount_micros) / 1000000.0 AS amount
-      FROM #{d.final("#{st.ctx.database}.revenue_events")}
-      WHERE env_id = {env:UUID} AND ts >= #{d.from_unix_ms("{from:Int64}")} AND ts < #{d.from_unix_ms("{to:Int64}")}
-      GROUP BY ruid
-    ) AS rv ON rv.ruid = r.user_id
+    SELECT #{st.ctx.canon_fn}(user_id) AS ruid, #{d.to_unix_ms("ts")} AS ts_ms,
+      reporting_amount_micros / 1000000.0 AS amount
+    FROM #{d.final("#{st.ctx.database}.revenue_events")}
+    WHERE env_id = {env:UUID} AND ts >= #{d.from_unix_ms("{from:Int64}")} AND ts < #{d.from_unix_ms("{to:Int64}")}
     """
 
     {"0", {:table, sub}}
@@ -179,11 +182,18 @@ defmodule Ket.Messaging.Broadcasts.Outcomes do
 
   defp revenue(_goal, _st, _d), do: {"0", :none}
 
-  defp revenue_col({:table, _}), do: "coalesce(rv.amount, 0)"
-  defp revenue_col(_), do: "g.rev"
+  # revenue-table amounts of each converting recipient, also only within [slot, slot + within]
+  defp rev_layer(per_user, {:table, sub}) do
+    """
+    SELECT u.variant AS variant, u.ruser AS ruser,
+      sum(CASE WHEN rv.ts_ms >= u.s_ms AND rv.ts_ms - u.s_ms <= {within:Int64} THEN rv.amount ELSE 0 END) AS urev
+    FROM (#{per_user}) AS u
+    LEFT JOIN (#{sub}) AS rv ON rv.ruid = u.ruser
+    GROUP BY u.variant, u.ruser
+    """
+  end
 
-  defp rev_join({:table, sub}), do: sub
-  defp rev_join(_), do: ""
+  defp rev_layer(per_user, _), do: per_user
 
   defp num(nil), do: 0
   defp num(n) when is_number(n), do: n
