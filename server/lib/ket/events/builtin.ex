@@ -42,6 +42,12 @@ defmodule Ket.Events.Builtin do
     "$flag_eval_summary" => {~w($evals), ~w($evals)},
     "$survey_shown" => {[], ~w($survey_id)},
     "$survey_response" => {[], ~w($survey_id)},
+    "$message_shown" =>
+      {~w($message_key), ~w($message_id $message_key $message_kind $variant $inbox)},
+    "$message_clicked" =>
+      {~w($message_key), ~w($message_id $message_key $message_kind $variant $button $url $inbox)},
+    "$message_dismissed" =>
+      {~w($message_key), ~w($message_id $message_key $message_kind $variant $inbox)},
     "$opt_in" => {[], []},
     "$consent" => {[], []}
   }

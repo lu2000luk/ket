@@ -8,7 +8,7 @@ defmodule KetWeb.Edge.Flags do
 
   | Route | Auth | Body → response |
   |---|---|---|
-  | `POST /f/v1/evaluate` | pk (+ token) or sk | `{"context", "keys"?, "client_only"?, "exposures"?: "auto" \\| "all" \\| "none", "include"?: ["surveys", "offers"]}` → `{"version", "flags": {key: result}, "surveys"?, "offers"?}` |
+  | `POST /f/v1/evaluate` | pk (+ token) or sk | `{"context", "keys"?, "client_only"?, "exposures"?: "auto" \\| "all" \\| "none", "include"?: ["surveys", "offers", "messages", "inbox"]}` → `{"version", "flags": {key: result}, "surveys"?, "offers"?, "messages"?, "inbox"?}` |
   | `GET /f/v1/rules` | sk | the §4.3 payload, gzip (`content-encoding: gzip` unless the client does not accept it); `ETag`, `If-None-Match` → 304 |
   | `POST /f/v1/exposures` | pk (+ token) or sk | `{"context", "exposures": [{"key", "variant", "reason"?, "ruleId"?, "fv"?, "unit"?, "ts"?}]}` → `{"accepted"}` |
   | `POST /f/v1/overrides` | sk | `{"user": {"appId"}, "key", "variant" \\| null,"ttlMs"?}` → `{"key", "variant", "expiresAt"}` |
@@ -27,7 +27,10 @@ defmodule KetWeb.Edge.Flags do
   (06 §3.5, `Ket.Feedback.Surveys.for_request/3`: at most one; serving it records `$survey_last_shown` after the
   response). `include: ["offers"]` adds `offers`, the user's active offer grants (05 §11.7,
   `Ket.Growth.Offers.for_request/3`: a pk, or an sk with `client_only`, sees client-visible offers only; an
-  unverified pk caller claiming an `appId` gets `[]`); `include` of messages is not served yet.
+  unverified pk caller claiming an `appId` gets `[]`). `include: ["messages"]` adds `messages`, the in-app messages
+  eligible now, and `"inbox"` adds `inbox`, the user's inbox (05 §11.6, `Ket.Messaging.InApp.for_request/3`, SDK
+  form `InApp.wire/4`; `[]` for a claimed `appId` without a valid user token); nothing is recorded (impressions
+  come as `$message_shown` events).
 
   Exposures (05 §7.1) become `$flag_exposure` events through `Ket.Ingest.append_events/3` (consent, then the WAL;
   `Ket.Ingest.Rows` routes them to `flag_exposures`), deduplicated per node for 1 h per (env, unit, flag, variant).
@@ -47,6 +50,7 @@ defmodule KetWeb.Edge.Flags do
   alias Ket.Flags.Snapshot
   alias Ket.Growth.Offers
   alias Ket.Ingest.{Dedup, Inflight, RateLimit}
+  alias Ket.Messaging.InApp
   alias Ket.Scripts.FlagHook
   alias KetWeb.Plugs.ClientIP
   alias KetWeb.Problem
@@ -172,8 +176,12 @@ defmodule KetWeb.Edge.Flags do
          {:ok, version, results} <- run(conn, a, req.context, req.keys, req.client_only) do
       flags = Map.new(results, fn {k, r} -> {k, Result.json(r)} end)
       {surveys, shown} = surveys(conn, a, req)
-      body = %{version: version, flags: flags}
-      body = if(surveys, do: Map.put(body, :surveys, surveys), else: body)
+
+      body =
+        %{version: version, flags: flags}
+        |> put_some(:surveys, surveys)
+        |> Map.merge(messages(conn, a, req))
+
       conn = json(conn, 200, offers(a, req, body))
 
       exposed =
@@ -260,6 +268,27 @@ defmodule KetWeb.Edge.Flags do
         ),
       else: body
   end
+
+  # 05 §11.6: `include: ["messages", "inbox"]`; only the asked keys are added
+  defp messages(conn, a, %{include: include, context: ctx}) do
+    case Enum.filter(include, &(&1 in ["messages", "inbox"])) do
+      [] ->
+        %{}
+
+      asked ->
+        a.env_id
+        |> InApp.for_request(ctx,
+          include: asked,
+          trusted: a.kind == :sk,
+          user_token: a.user_token,
+          request: facts(conn)
+        )
+        |> Map.reject(&is_nil(elem(&1, 1)))
+    end
+  end
+
+  defp put_some(map, _k, nil), do: map
+  defp put_some(map, k, v), do: Map.put(map, k, v)
 
   defp evaluate_body(body) do
     with {:ok, b} <- decode(body),

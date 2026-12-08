@@ -126,3 +126,17 @@ KET_URL=https://ket.bench.example KET_KEY=ket_sk_... k6 run ai_proxy_hook.js
 ```
 
 Knobs: `RATE`, `DURATION`, `VUS` / `MAX_VUS`, `BODY_BYTES`, `MODEL`. Scale `RATE` with `KET_WORKERD_PROCESSES`.
+
+## Flags: in-app eligibility in `/f/v1/evaluate` (F17, #214)
+
+Budget (05 §15 F17): `include: ["messages"]` adds at most 0.1 ms p50 and 0.3 ms p99 to a remote evaluation. Set up
+an environment with its flags and ~20 live in-app messages (`in_app.create` + `in_app.publish`, a mix of audiences,
+frequency caps and one survey kind), then run the scenario twice and compare `ket_eval_ms`:
+
+```sh
+cd bench/k6
+KET_URL=https://ket.bench.example KET_KEY=ket_sk_... MODE=flags k6 run flags_eval_messages.js
+KET_URL=https://ket.bench.example KET_KEY=ket_sk_... MODE=messages k6 run flags_eval_messages.js
+```
+
+Knobs: `RATE` (req/s, default 2000), `USERS` (distinct app users, default 10,000), `DURATION`, `VUS` / `MAX_VUS`.
