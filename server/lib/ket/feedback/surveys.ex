@@ -19,6 +19,14 @@ defmodule Ket.Feedback.Surveys do
   multi_choice `is` means "includes"). `path/2` walks the rules; questions off the respondent's path are not
   required and their answers are dropped.
 
+  Custom input types (19 §9.2, #376): `type` `custom:<name>` (a UI Kit kit's `custom` entry) with `value_schema` (the
+  kit's, a `Ket.Flags.Schema` subset schema, copied in by the surveys Ops) and `settings` (an object, ≤ 8 KB). An
+  answer is validated against `value_schema` on submit (`invalid_input`, reason `answer_invalid`); its logic takes
+  `answered` / `skipped`; results count answers by value when there are at most 50 distinct ones.
+
+  `ui` (19 §9.2): `%{"template" => uik_… | nil, "kit" => uik_… | nil}`, the survey's own UI Kit template and kit (the
+  surveys Ops check the items); nil leaves the env's `survey` / `survey_kit` bindings in charge.
+
   Test responses (`surveys.submit_test`, the dashboard's "Take test survey"): `metadata.test = true`, accepted in
   any state, left out of `results/3` unless `include_test`, never mark the user answered nor emit
   `$survey_response`. Only that Op sets the flag: a client's `metadata.test` is dropped.
@@ -36,7 +44,7 @@ defmodule Ket.Feedback.Surveys do
 
   alias Ket.Error
   alias Ket.Feedback.{Entry, Sentiment, Settings, Survey, SurveyState}
-  alias Ket.Flags.{Expr, Hash, KIR, Snapshot}
+  alias Ket.Flags.{Expr, Hash, KIR, Schema, Snapshot}
   alias Ket.Flags.KIR.Eval
   alias Ket.{Repo, UserKV}
 
@@ -48,6 +56,9 @@ defmodule Ket.Feedback.Surveys do
   @max_rules 10
   @max_other 500
   @id ~r/\A[a-z][a-z0-9_]{0,31}\z/
+  @custom ~r/\Acustom:[a-z0-9][a-z0-9_-]{0,63}\z/
+  @uik ~r/\Auik_[0-9a-z]{26}\z/
+  @max_custom_bytes 8_192
   @key ~r/\A[a-z][a-z0-9_-]{0,63}\z/
   @last_shown "$survey_last_shown"
   @day_ms 86_400_000
@@ -156,6 +167,24 @@ defmodule Ket.Feedback.Surveys do
     with {:ok, qs} <- validate_questions(v), do: {:ok, %{questions: qs}}
   end
 
+  defp check(:ui, nil), do: {:ok, %{ui: nil}}
+
+  defp check(:ui, v) when is_map(v) do
+    ui = plain(v)
+
+    cond do
+      Map.keys(ui) -- ~w(template kit) != [] ->
+        invalid("ui takes template and kit", "ui")
+
+      not Enum.all?(Map.values(ui), &(is_nil(&1) or (is_binary(&1) and &1 =~ @uik))) ->
+        invalid("ui.template and ui.kit are uik_ ids", "ui")
+
+      true ->
+        ui = Map.reject(ui, fn {_, x} -> is_nil(x) end)
+        {:ok, %{ui: if(ui == %{}, do: nil, else: ui)}}
+    end
+  end
+
   defp check(:archived, true), do: {:ok, %{archived_at: DateTime.utc_now()}}
   defp check(:archived, false), do: {:ok, %{archived_at: nil}}
   defp check(k, _v), do: invalid("invalid #{k}", to_string(k))
@@ -204,7 +233,19 @@ defmodule Ket.Feedback.Surveys do
     end
   end
 
-  defp question(%{"id" => id, "type" => type, "prompt" => prompt} = q) when type in @types do
+  defp question(%{"id" => _, "type" => type, "prompt" => _} = q) when type in @types,
+    do: question(q, &typed/2)
+
+  defp question(%{"id" => _, "type" => "custom:" <> _ = type, "prompt" => _} = q) do
+    if type =~ @custom,
+      do: question(q, &custom/2),
+      else: {:error, "a custom type is custom:<name> (^[a-z0-9][a-z0-9_-]{0,63}$)"}
+  end
+
+  defp question(_),
+    do: {:error, "needs id, type (#{Enum.join(@types, ", ")} or custom:<name>) and prompt"}
+
+  defp question(%{"id" => id, "type" => type, "prompt" => prompt} = q, typed) do
     base = %{
       "id" => id,
       "type" => type,
@@ -223,11 +264,32 @@ defmodule Ket.Feedback.Surveys do
         {:error, "required is a boolean"}
 
       true ->
-        typed(base, q)
+        typed.(base, q)
     end
   end
 
-  defp question(_), do: {:error, "needs id, type (#{Enum.join(@types, ", ")}) and prompt"}
+  # a kit's custom input type: its value schema (copied from the kit) and the question's settings
+  defp custom(base, q) do
+    schema = q["value_schema"]
+    settings = q["settings"] || %{}
+
+    cond do
+      not (is_map(schema) or is_boolean(schema)) ->
+        {:error, "a custom question needs value_schema (its kit's)"}
+
+      not is_map(settings) ->
+        {:error, "settings is an object"}
+
+      byte_size(Jason.encode!(settings)) > @max_custom_bytes ->
+        {:error, "settings is at most 8 KB"}
+
+      true ->
+        case Schema.check(schema) do
+          :ok -> rules(Map.merge(base, %{"value_schema" => schema, "settings" => settings}), q)
+          {:error, {path, msg}} -> {:error, "value_schema#{path} #{msg}"}
+        end
+    end
+  end
 
   defp typed(base, q) do
     with {:ok, base} <- labels(base, q),
@@ -425,6 +487,7 @@ defmodule Ket.Feedback.Surveys do
       description: s.description,
       type: primary_type(s.questions),
       questions: s.questions,
+      ui: s.ui,
       archived: s.archived_at != nil,
       inserted_at: s.inserted_at,
       updated_at: s.updated_at
@@ -698,8 +761,8 @@ defmodule Ket.Feedback.Surveys do
 
   @doc """
   A survey's wire form for SDKs: `id`, `key`, `name`, `description`, `questions` (a `rating` or `csat` question
-  carries its effective `sentiment_options`: its own, else the env's) and `feedback_config` (the widget config of
-  `Ket.Feedback.config/1`, with the env's widget `look`).
+  carries its effective `sentiment_options`: its own, else the env's), `feedback_config` (the widget config of
+  `Ket.Feedback.config/1`, with the env's widget `look`) and, when set, `ui_items` (the survey's `ui`).
   """
   @spec wire(Survey.t(), map()) :: map()
   def wire(%Survey{} = s, cfg) do
@@ -722,6 +785,8 @@ defmodule Ket.Feedback.Surveys do
           ~w(version kinds sentiment_options email_field screenshots consent_text look)
         )
     }
+    # the survey's own UI Kit items; the edge turns them into the `ui` descriptors (19 §9.2)
+    |> then(&if s.ui, do: Map.put(&1, "ui_items", s.ui), else: &1)
   end
 
   @doc """
@@ -873,6 +938,13 @@ defmodule Ket.Feedback.Surveys do
 
   defp check_answer(nil, id, _v), do: invalid("unknown question #{inspect(id)}", "answers")
 
+  defp check_answer(%{"type" => "custom:" <> _} = q, id, v) do
+    case custom_answer(q, v) do
+      :ok -> {:ok, v}
+      {:error, msg} -> invalid("invalid answer to #{id}: #{msg}", "answer_invalid")
+    end
+  end
+
   defp check_answer(q, id, v) do
     case answer(q, v) do
       {:ok, v} -> {:ok, v}
@@ -908,7 +980,25 @@ defmodule Ket.Feedback.Surveys do
   defp answer(%{"type" => "open_text"}, v) when is_binary(v) and v != "",
     do: {:ok, v |> String.replace(<<0>>, "") |> String.slice(0, @max_open_text)}
 
+  defp answer(%{"type" => "custom:" <> _} = q, v),
+    do: if(custom_answer(q, v) == :ok, do: {:ok, v}, else: :error)
+
   defp answer(_q, _v), do: :error
+
+  defp custom_answer(_q, nil), do: {:error, "no value"}
+
+  defp custom_answer(%{"value_schema" => schema}, v) do
+    if byte_size(Jason.encode!(v)) > @max_custom_bytes do
+      {:error, "the answer is over 8 KB"}
+    else
+      case Schema.validate(schema, v) do
+        :ok -> :ok
+        {:error, {path, msg}} -> {:error, "#{if path == "", do: "the value", else: path} #{msg}"}
+      end
+    end
+  end
+
+  defp custom_answer(_q, _v), do: {:error, "the question has no value_schema"}
 
   defp scale_of(%{"type" => "nps"}), do: 10
   defp scale_of(%{"type" => "csat"}), do: 5
@@ -1030,7 +1120,16 @@ defmodule Ket.Feedback.Surveys do
 
   defp stats("multi_choice", vs), do: %{distribution: vs |> List.flatten() |> distribution()}
   defp stats("single_choice", vs), do: %{distribution: distribution(vs)}
+  # a custom type: counts by value while there are at most 50 distinct ones (19 §9.2)
+  defp stats("custom:" <> _, vs) do
+    d = vs |> Enum.map(&value_key/1) |> Enum.frequencies()
+    if map_size(d) <= 50, do: %{distribution: d}, else: %{}
+  end
+
   defp stats(_open_text, _vs), do: %{}
+
+  defp value_key(v) when is_binary(v), do: v
+  defp value_key(v), do: Jason.encode!(v)
 
   defp distribution(vs),
     do: vs |> Enum.frequencies() |> Map.new(fn {k, n} -> {to_string(k), n} end)

@@ -89,3 +89,100 @@ describe("ket.surveys", () => {
     await expect(ket.feedback.send({ message: " " })).rejects.toThrow("a message is required");
   });
 });
+
+describe("ket.surveys with a UI Kit template (19 §9)", () => {
+  const D = (id: string, js: string) => ({
+    id,
+    kind: id === "uik_t" ? "survey" : "survey_kit",
+    v: "uiv_1",
+    js,
+    sri: {},
+    pre: [],
+    sandbox: "shadow",
+    prefetch: "show",
+    props: "static",
+  });
+
+  test("the template gets the survey, step, answers and a kit with the built-in fallback; answers are sent", async () => {
+    const served = {
+      ...SURVEY,
+      ui: { template: D("uik_t", "t.js"), kit: D("uik_k", "k.js") },
+    };
+    const edge = mockEdge((r) => {
+      if (r.path === "/f/v1/evaluate" && json(r).include?.includes("surveys"))
+        return { body: { version: 1, flags: {}, surveys: [served] } };
+      if (r.path === "/f/v1/evaluate") return { body: { version: 1, flags: {}, ui: {} } };
+      if (r.path === "/i/v1/envelope")
+        return { body: { feedback: [{ id: "fbk_1", duplicate: false }] } };
+      return undefined;
+    });
+    const seen: Record<string, unknown>[] = [];
+    let actions: Record<string, (...a: unknown[]) => unknown> = {};
+    const template = {
+      default: "T",
+      __ket_mount: (_ui: unknown, o: Record<string, unknown>) => {
+        seen.push(o.props as Record<string, unknown>);
+        actions = o.actions as typeof actions;
+        return { update: (p: Record<string, unknown>) => seen.push(p), unmount: async () => {} };
+      },
+    };
+    const kitMod = {
+      default: { kind: "kit", inputs: { nps: () => Promise.resolve({}) }, custom: {} },
+    };
+    const ket = mk({
+      consent: "granted",
+      ui: {
+        preload: async () => {},
+        importer: async (u: string) => (u.endsWith("k.js") ? kitMod : template) as never,
+      },
+    });
+    expect(await ket.surveys.show()).toBe(true);
+    const first = seen[0] as { survey: { id: string }; step: number; kit: Record<string, unknown> };
+    expect(first.survey.id).toBe("srv_1");
+    expect(first.step).toBe(0);
+    expect(Object.keys(first.kit.inputs as object)).toEqual(["nps"]);
+    expect(typeof first.kit.fallback).toBe("function");
+
+    // required: next stays until answered
+    await actions.next();
+    expect(seen.at(-1)).toMatchObject({ step: 0, error: "required" });
+    actions.answer("nps", 3);
+    await actions.next();
+    expect(seen.at(-1)).toMatchObject({ step: 1, answers: { nps: 3 } });
+    actions.answer("why", "Slow");
+    await actions.next();
+    await vi.waitFor(() => expect(edge.reqs.some((r) => r.path === "/i/v1/envelope")).toBe(true));
+    const env = edge.reqs.find((r) => r.path === "/i/v1/envelope") as Req;
+    const item = JSON.parse((await (env.body as unknown as Blob).text()).split("\n")[2]);
+    expect(item).toMatchObject({
+      source: "survey",
+      metadata: { survey_id: "srv_1", answers: { nps: 3, why: "Slow" } },
+    });
+  });
+
+  test("a template that fails to load shows the built-in renderer", async () => {
+    mockEdge((r) => {
+      if (r.path === "/f/v1/evaluate" && json(r).include?.includes("surveys"))
+        return {
+          body: {
+            version: 1,
+            flags: {},
+            surveys: [{ ...SURVEY, ui: { template: D("uik_t", "t.js") } }],
+          },
+        };
+      if (r.path === "/f/v1/evaluate") return { body: { version: 1, flags: {}, ui: {} } };
+      return undefined;
+    });
+    const ket = mk({
+      consent: "granted",
+      ui: {
+        preload: async () => {},
+        importer: async () => Promise.reject(new Error("404")),
+        timeoutMs: 200,
+      },
+    });
+    expect(await ket.surveys.show()).toBe(true);
+    expect(document.querySelector("[data-ket-survey]")).toBeTruthy();
+    ket.surveys.close();
+  });
+});

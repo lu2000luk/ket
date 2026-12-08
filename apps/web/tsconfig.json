@@ -18,6 +18,7 @@
       "@ket/wire": ["../../packages/wire/src/index.ts"],
       "@ket/chart-render": ["../../packages/chart-render/src/index.ts"],
       "@ket/chart-render/*": ["../../packages/chart-render/src/*.ts"],
+      "@ket/ui/look": ["../../packages/ui/src/look.ts"],
       "@ket/ui/*": ["../../packages/ui/src/*/index.ts"]
     }
   },

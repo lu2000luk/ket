@@ -27,14 +27,24 @@ export interface UiBase<S extends Record<string, string> = Record<string, string
   env: UiEnv;
   ket: { track(name: string, props?: Record<string, unknown>): void };
 }
+/** A served question (06 §3.5): a built-in type or `custom:<name>` (a kit's custom input, 19 §9.2). */
 export interface ServedQuestion {
   id: string;
   type: string;
-  text: string;
-  description?: string;
+  prompt: string;
   required?: boolean;
-  options?: ReadonlyArray<{ id: string; label: string }>;
+  /** rating: 2..10 (nps 0..10, csat 1..5, ces 1..7 are fixed) */
+  scale?: number;
+  low_label?: string;
+  high_label?: string;
+  choices?: ReadonlyArray<{ value: string; label: string }>;
+  other?: boolean;
+  none?: boolean;
+  display?: "numbers" | "stars";
+  placeholder?: string;
+  /** custom types: the question's settings (the kit's settings_schema) and the answer's schema */
   settings?: Record<string, unknown>;
+  value_schema?: unknown;
   [key: string]: unknown;
 }
 export interface ServedSurvey {
@@ -50,6 +60,8 @@ export interface KitInputProps<T = unknown> {
   onCommit(): void;
   error?: string;
   ids: { label: string; description: string; error: string };
+  /** Choice questions with Other: the typed text, answered under "<id>.other". */
+  other: { value: string | undefined; onChange(text: string): void };
   look: LookTokens;
   strings: Record<string, string>;
   env: UiEnv;
@@ -67,7 +79,14 @@ export interface SurveyKit {
       value_schema?: object;
     }
   >;
-  render?(props: KitInputProps): unknown;
+  /** The kit's runtime family's mount (set by the compiler). */
+  mount?(
+    component: unknown,
+    el: Element,
+    props: KitInputProps,
+  ): { update(p: KitInputProps): void; unmount(): void };
+  /** The built-in kit (the SDK passes `@ket/ui/survey`'s inputs): types the kit omits render with it. */
+  fallback?(el: Element, props: KitInputProps): { update(p: KitInputProps): void; unmount(): void };
 }
 export interface SurveyUiProps extends UiBase {
   survey: ServedSurvey;
@@ -155,8 +174,23 @@ export interface HtmlUi {
 }
 export declare const KIT_RUNTIME: number;
 export declare function htmlUi(html: string, behaviours?: HtmlUi["behaviours"]): HtmlUi;
-export declare function kit(inputs: SurveyKit["inputs"], custom?: SurveyKit["custom"]): SurveyKit;
-export declare function KitInput(props: KitInputProps & { kit?: SurveyKit }): unknown;
+export declare function kit(
+  inputs: SurveyKit["inputs"],
+  custom?: SurveyKit["custom"],
+  mount?: SurveyKit["mount"],
+): SurveyKit;
+/** The kit input of `question` (value, onChange and kit default to the survey on screen). */
+export declare function KitInput(
+  props: { question: ServedQuestion } & Partial<KitInputProps>,
+): unknown;
+export declare function kitProps(
+  props: { question: ServedQuestion } & Partial<KitInputProps>,
+): KitInputProps;
+export declare function mountKitInput(
+  el: Element,
+  props: { question: ServedQuestion } & Partial<KitInputProps>,
+  mount?: SurveyKit["mount"],
+): { update(p: { question: ServedQuestion } & Partial<KitInputProps>): void; unmount(): void };
 export interface LookInput {
   light: Partial<LookTokens>;
   dark: Partial<LookTokens>;

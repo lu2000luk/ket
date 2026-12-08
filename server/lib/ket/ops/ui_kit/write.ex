@@ -122,26 +122,27 @@ defmodule Ket.Ops.UiKit.Scaffold do
     }
   end
 
+  # the default kit (19 §9.2, #376) as forkable source: every built-in type, the same answers as @ket/ui/survey
   def files("survey_kit", title, _format, _runtime) do
+    scale = "inputs/scale.tsx"
+
     %{
       "ui.json" => json(%{"kind" => "survey_kit", "title" => title || @titles["survey_kit"]}),
-      "kit.json" => json(%{"inputs" => %{"rating" => "inputs/rating.tsx"}}),
-      "inputs/rating.tsx" => """
-      import type { KitInputProps } from "@ket/ui-kit";
-
-      export default function Rating({ question, value, onChange, onCommit, ids }: KitInputProps<number>) {
-        const max = question.scale ?? 5;
-        return (
-          <div role="radiogroup" aria-labelledby={ids.label}>
-            {Array.from({ length: max }, (_, i) => i + 1).map((n) => (
-              <button type="button" role="radio" aria-checked={value === n} onClick={() => { onChange(n); onCommit(); }}>
-                {n}
-              </button>
-            ))}
-          </div>
-        );
-      }
-      """
+      "kit.json" =>
+        json(%{
+          "inputs" => %{
+            "nps" => scale,
+            "csat" => scale,
+            "ces" => scale,
+            "rating" => scale,
+            "single_choice" => "inputs/choice.tsx",
+            "multi_choice" => "inputs/choice.tsx",
+            "open_text" => "inputs/text.tsx"
+          }
+        }),
+      scale => kit_scale(),
+      "inputs/choice.tsx" => kit_choice(),
+      "inputs/text.tsx" => kit_text()
     }
   end
 
@@ -208,6 +209,123 @@ defmodule Ket.Ops.UiKit.Scaffold do
     }
 
   defp strings(_in_app), do: %{"close" => "Close"}
+
+  defp kit_scale,
+    do: """
+    import type { KitInputProps } from "@ket/ui-kit";
+
+    // nps 0..10, csat 1..5, ces 1..7, rating 1..scale (numbers or stars); a click answers and moves on
+    const range = (q: KitInputProps["question"]) => {
+      const [lo, hi] =
+        q.type === "nps" ? [0, 10] : q.type === "csat" ? [1, 5] : q.type === "ces" ? [1, 7] : [1, q.scale ?? 5];
+      return Array.from({ length: hi - lo + 1 }, (_, i) => lo + i);
+    };
+
+    export default function Scale({ question, value, onChange, onCommit, ids }: KitInputProps<number>) {
+      const stars = question.type === "rating" && question.display === "stars";
+      return (
+        <fieldset aria-labelledby={ids.label} class="flex flex-col gap-2">
+          <div role="radiogroup" class="flex flex-wrap gap-1">
+            {range(question).map((n) => (
+              <label class="inline-flex">
+                <input
+                  type="radio"
+                  class="peer sr-only"
+                  name={question.id}
+                  value={n}
+                  checked={value === n}
+                  aria-label={stars ? `${n} stars` : String(n)}
+                  onChange={() => onChange(n)}
+                  onClick={(e) => e.detail > 0 && onCommit()}
+                />
+                <span
+                  aria-hidden="true"
+                  class="grid min-h-9 min-w-9 place-items-center rounded-ket border border-ket-border text-ket-fg peer-checked:bg-ket-accent peer-checked:text-ket-accent-fg peer-focus-visible:outline"
+                >
+                  {stars ? (value !== undefined && n <= value ? "★" : "☆") : n}
+                </span>
+              </label>
+            ))}
+          </div>
+          {(question.low_label || question.high_label) && (
+            <div aria-hidden="true" class="flex justify-between text-sm text-ket-muted">
+              <span>{question.low_label}</span>
+              <span>{question.high_label}</span>
+            </div>
+          )}
+        </fieldset>
+      );
+    }
+    """
+
+  defp kit_choice,
+    do: """
+    import type { KitInputProps } from "@ket/ui-kit";
+
+    // single_choice (a value) or multi_choice (a list); Other adds a text field, None of these is exclusive
+    export default function Choice({ question, value, onChange, other, ids, strings }: KitInputProps<string | string[]>) {
+      const multi = question.type === "multi_choice";
+      const picked = new Set(Array.isArray(value) ? value : value ? [value] : []);
+      const opts = [
+        ...(question.choices ?? []),
+        ...(question.other ? [{ value: "other", label: strings.other ?? "Other" }] : []),
+        ...(multi && question.none ? [{ value: "none", label: strings.none ?? "None of these" }] : []),
+      ];
+      const toggle = (v: string, on: boolean) => {
+        if (!multi) return onChange(v);
+        const next = new Set(v === "none" ? [] : [...picked].filter((x) => x !== "none"));
+        if (on) next.add(v);
+        else next.delete(v);
+        onChange(opts.map((o) => o.value).filter((x) => next.has(x)));
+      };
+      return (
+        <fieldset aria-labelledby={ids.label} class="flex flex-col gap-1">
+          {opts.map((o) => (
+            <label class="flex items-center gap-2 text-ket-fg">
+              <input
+                type={multi ? "checkbox" : "radio"}
+                name={question.id}
+                value={o.value}
+                checked={picked.has(o.value)}
+                onChange={(e) => toggle(o.value, e.currentTarget.checked)}
+              />
+              <span>{o.label}</span>
+            </label>
+          ))}
+          {picked.has("other") && (
+            <input
+              type="text"
+              maxLength={500}
+              aria-label={strings.otherPlaceholder ?? "Your answer"}
+              placeholder={strings.otherPlaceholder ?? "Your answer"}
+              value={other.value ?? ""}
+              onInput={(e) => other.onChange(e.currentTarget.value.trim())}
+              class="rounded-ket border border-ket-border bg-ket-surface px-2 py-1 text-ket-fg"
+            />
+          )}
+        </fieldset>
+      );
+    }
+    """
+
+  defp kit_text,
+    do: """
+    import type { KitInputProps } from "@ket/ui-kit";
+
+    export default function Text({ question, value, onChange, ids, strings }: KitInputProps<string | undefined>) {
+      return (
+        <textarea
+          rows={3}
+          maxLength={2000}
+          aria-labelledby={ids.label}
+          placeholder={question.placeholder ?? strings.answer ?? ""}
+          value={value ?? ""}
+          onInput={(e) => onChange(e.currentTarget.value.trim() || undefined)}
+          class="w-full rounded-ket border border-ket-border bg-ket-surface p-2 text-ket-fg"
+        />
+      );
+    }
+    """
 
   defp tsx("consent_banner"),
     do: """

@@ -171,7 +171,7 @@ export function createUi(api: KetPluginApi): KetUi {
 
   async function show(slot: string, so: UiShowOptions = {}): Promise<UiHandle> {
     await readyP;
-    const d = pick(slot);
+    const d = so.descriptor ?? pick(slot);
     const fallback = async (): Promise<UiHandle> => {
       await so.fallback?.();
       return { custom: false, update() {}, close: async () => {} };
@@ -455,6 +455,7 @@ export function createUi(api: KetPluginApi): KetUi {
       return off;
     },
     show,
+    load: async (d) => (await fetchFiles(d)).mod,
     refresh: () => (readyP = load()),
   };
 }

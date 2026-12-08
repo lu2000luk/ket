@@ -43,6 +43,7 @@ defmodule KetWeb.PathDispatch do
     Problem,
     RequestId,
     Session,
+    UiPreview,
     Uploads,
     Whoami
   }
@@ -156,6 +157,10 @@ defmodule KetWeb.PathDispatch do
   # uploaded entity icons (`KetWeb.Icons`): content-addressed, no session
   defp route(%{path_info: ["api", "v1", "icons", file]} = conn, roles),
     do: serve(conn, roles, :api, fn -> Icons.call(conn, file) end)
+
+  # compiled UI Kit files for a dashboard preview (`KetWeb.UiPreview`): the signed path token is the authority
+  defp route(%{path_info: ["api", "v1", "ui-preview", token, file]} = conn, roles),
+    do: serve(conn, roles, :api, fn -> UiPreview.call(conn, token, file) end)
 
   # the MCP server (07 §4.3): Bearer only, outside the browser pipeline
   defp route(%{path_info: ["mcp"]} = conn, roles),

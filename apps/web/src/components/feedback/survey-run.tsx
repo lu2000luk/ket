@@ -4,6 +4,7 @@
 // left out of the results unless test responses are shown).
 import { RotateCcw } from "lucide-react";
 import { type RefObject, useEffect, useRef, useState } from "react";
+import { mountKitPreview, type PreviewFiles } from "@/components/feedback/kit-preview";
 import { Panel } from "@/components/page";
 import { Button } from "@/components/ui/button";
 import {
@@ -14,13 +15,13 @@ import {
   DialogPopup,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { useOpMutation } from "@/lib/api";
+import { useOpMutation, useOpQuery } from "@/lib/api";
 import type { Question, Survey } from "@/lib/feedback";
 import { t } from "@/lib/i18n";
 import { activeSlot } from "@/lib/theme";
 
 type Look = import("@ket/ui/feedback").Look;
-type Handle = import("@ket/ui/survey").SurveyHandle;
+type Handle = Pick<import("@ket/ui/survey").SurveyHandle, "goTo" | "destroy">;
 type Options = import("@ket/ui/survey").SurveyOptions;
 type Client = import("@ket/ui/survey").SurveyClient;
 
@@ -36,6 +37,8 @@ function useSurvey(
     survey: { id: string; description: string | null; questions: Question[] };
     client: Client;
     o: Options;
+    /** a UI Kit template (and kit) to render with (19 §9.2); the built-in renderer when it fails */
+    kit?: { files: PreviewFiles; template: string; kit?: string };
   } | null,
 ) {
   const handle = useRef<Handle | null>(null);
@@ -45,11 +48,31 @@ function useSurvey(
   useEffect(() => {
     let gone = false;
     const timer = setTimeout(() => {
-      void import("@ket/ui/survey").then((m) => {
+      void import("@ket/ui/survey").then(async (m) => {
         const box = el.current;
         const spec = makeRef.current();
         if (gone || !box || !spec) return;
         handle.current?.destroy();
+        handle.current = null;
+        if (spec.kit) {
+          try {
+            const h = await mountKitPreview(box, spec.kit.files, {
+              template: spec.kit.template,
+              kit: spec.kit.kit,
+              questions: spec.survey.questions,
+              description: spec.survey.description,
+              look: spec.o.envLook,
+              start: spec.o.start,
+              onStep: (id) => spec.o.onStep?.(id),
+            });
+            if (gone) h.destroy();
+            else handle.current = h;
+            return;
+          } catch {
+            // no compiled version, or it failed: the built-in renderer previews instead
+            if (gone) return;
+          }
+        }
         handle.current = m.createSurvey(
           // the renderer's types are the SDK's; the dashboard's question shape is the same JSON
           spec.survey as Parameters<typeof m.createSurvey>[0],
@@ -74,11 +97,16 @@ export function SurveyPreview({
   activeId,
   look,
   onStep,
+  projectId,
+  ui,
 }: {
   questions: Question[];
   description: string | null;
   activeId?: string;
   look?: Look | null;
+  projectId?: string;
+  /** the survey's UI Kit template and kit (`uik_` ids): the preview renders with them */
+  ui?: { template?: string; kit?: string } | null;
   /** the preview moved to another question (Next, Back, logic) */
   onStep?: (id: string) => void;
 }) {
@@ -88,25 +116,40 @@ export function SurveyPreview({
   const step = useRef(onStep);
   step.current = onStep;
   const scheme = schemeOf(look);
-  const handle = useSurvey(ref, JSON.stringify([questions, description, look, scheme]), () =>
-    questions.length
-      ? {
-          survey: { id: "preview", description, questions },
-          client: { submit: async () => ({}) },
-          o: {
-            autofocus: false,
-            start: active.current,
-            envLook: look,
-            colorScheme: scheme,
-            onStep: (id) => {
-              if (id) {
-                active.current = id;
-                step.current?.(id);
-              }
+  const template = ui?.template;
+  const items = [template, ui?.kit].filter((x): x is string => !!x);
+  const files = useOpQuery<PreviewFiles>(
+    "ui_kit.preview_files",
+    { project_id: projectId, items },
+    // the signed base lasts an hour
+    { enabled: !!projectId && !!template, staleTime: 30 * 60_000 },
+  );
+  const kitSpec =
+    template && files.data ? { files: files.data, template, kit: ui?.kit } : undefined;
+  const waiting = !!template && files.isPending && !!projectId;
+  const handle = useSurvey(
+    ref,
+    JSON.stringify([questions, description, look, scheme, kitSpec?.files.base, template, ui?.kit]),
+    () =>
+      questions.length && !waiting
+        ? {
+            kit: kitSpec,
+            survey: { id: "preview", description, questions },
+            client: { submit: async () => ({}) },
+            o: {
+              autofocus: false,
+              start: active.current,
+              envLook: look,
+              colorScheme: scheme,
+              onStep: (id) => {
+                if (id) {
+                  active.current = id;
+                  step.current?.(id);
+                }
+              },
             },
-          },
-        }
-      : null,
+          }
+        : null,
   );
   useEffect(() => {
     if (activeId) handle.current?.goTo(activeId);

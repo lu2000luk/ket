@@ -872,6 +872,7 @@ export const OPS = {
   "ui_kit.get": ["GET", "/projects/{project_id}/ui-kit/items/{item}", "Read a UI Kit item"],
   "ui_kit.history": ["GET", "/projects/{project_id}/ui-kit/history", "Commit history of a UI Kit item"],
   "ui_kit.list": ["GET", "/projects/{project_id}/ui-kit/items", "List UI Kit items"],
+  "ui_kit.preview_files": ["POST", "/projects/{project_id}/ui-kit/preview-files", "Load UI Kit items for a preview"],
   "ui_kit.preview_link": ["POST", "/environments/{env_id}/ui-kit/preview-links", "Create a UI preview link"],
   "ui_kit.preview_links": ["GET", "/environments/{env_id}/ui-kit/preview-links", "List UI preview links"],
   "ui_kit.revoke_preview_link": ["DELETE", "/environments/{env_id}/ui-kit/preview-links/{id}", "Revoke a UI preview link"],

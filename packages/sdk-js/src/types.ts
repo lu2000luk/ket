@@ -336,6 +336,8 @@ export interface UiShowOptions {
   target?: Element;
   /** Actions after which the UI closes (default `dismiss`, `close`). */
   closeOn?: string[];
+  /** Show this descriptor instead of the slot's (a served survey's own template, 19 §9.2). */
+  descriptor?: UiDescriptor;
 }
 
 export interface UiHandle {
@@ -359,6 +361,8 @@ export interface KetUi {
   intent(el: Element, slot: string): () => void;
   /** Mounts the slot's custom UI, or calls `fallback`. */
   show(slot: string, o?: UiShowOptions): Promise<UiHandle>;
+  /** Downloads and imports a descriptor's module (a survey kit, 19 §9.2); undefined for an iframe item. */
+  load(d: UiDescriptor): Promise<UiModule | undefined>;
   /** Fetches the descriptors again (after `identify`, for variants). */
   refresh(): Promise<void>;
 }

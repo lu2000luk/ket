@@ -6,6 +6,8 @@ declare module "@ket/ui-kit/runtime" {
   export function get(scope: unknown, path: string): unknown;
   export function lookCss(look: unknown, selector: string): string;
   export function bindHtml(root: Element, html: string, props: P): (props: P) => void;
+  export function kit(inputs: P, custom?: P, mount?: unknown): P & { fallback?: unknown };
+  export function KitInput(props: P): Node;
   export function mountUi(
     ui: unknown,
     o: P,
