@@ -208,6 +208,12 @@ defmodule Ket.Messaging.CustomNodesTest do
 
   defp enr(id), do: Repo.get!(Enrollment, id)
 
+  defp retry_now,
+    do:
+      Repo.update_all(from(j in Oban.Job, where: j.worker == ^inspect(NodeJob)),
+        set: [state: "available", scheduled_at: DateTime.utc_now()]
+      )
+
   defp kv(c, key) do
     case Ket.UserKV.get(c.env, c.u1, key) do
       {:ok, %{value: v}} -> v
@@ -444,13 +450,40 @@ defmodule Ket.Messaging.CustomNodesTest do
     assert [%Oban.Job{max_attempts: 2, args: %{"step_seq" => ^seq, "node" => "f"}}] =
              Repo.all(from(j in Oban.Job, where: j.worker == ^inspect(NodeJob)))
 
-    drain(true)
+    # the watchdog step sits hours out; run only the node job's attempts
+    assert %{next_at: %DateTime{}} = enr(id)
+    drain()
+    retry_now()
+    drain()
     assert_received {:flaky, 1, "f"}
     assert_received {:flaky, 2, "f"}
     e = enr(id)
     assert e.state == "completed"
     assert e.vars["nodes"]["f"]["output"] == %{"n" => 2}
     assert kv(c, "flaky_done") == true
+  end
+
+  test "a durable node whose job is lost takes the error route at the watchdog deadline", c do
+    g =
+      graph("f", %{"f" => %{"type" => "custom", "node" => "flaky", "ports" => %{"next" => nil}}})
+
+    :ok = live!(c, "lost", g)
+    id = enroll!(c, "lost", %{})
+    Oban.drain_queue(queue: :messaging, with_recursion: false)
+    assert %{waiting_for: "node:f", next_at: deadline} = enr(id)
+    assert DateTime.diff(deadline, DateTime.utc_now(), :hour) >= 4
+
+    # the last attempt died with its node: the job is discarded without moving the enrollment
+    Repo.delete_all(from(j in Oban.Job, where: j.worker == ^inspect(NodeJob)))
+    drain(true)
+    refute_received {:flaky, _, _}
+    assert %{state: "failed", waiting_for: nil} = enr(id)
+  end
+
+  test "settings bindings evaluate only the flags they read" do
+    settings = %{"a" => "{{ flags.max_discount }}", "b" => "{{ flags.tier | upcase }}", "c" => 3}
+    assert Enum.sort(CustomNodes.flag_keys(settings)) == ["max_discount", "tier"]
+    assert CustomNodes.flag_keys(%{"a" => "{{ vars.plan }}"}) == []
   end
 
   test "test mode records each custom node run for the execution view", c do

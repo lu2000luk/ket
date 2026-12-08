@@ -76,21 +76,6 @@ export function NodeTypes() {
             ),
           },
           {
-            id: "execution",
-            header: t("journeys.execution"),
-            cell: (r) =>
-              r.execution === "sync"
-                ? t("journeys.execution_sync")
-                : `${t("journeys.execution_durable")} · ${t("journeys.attempts", { n: r.max_attempts ?? 3 })}`,
-          },
-          {
-            id: "ports",
-            header: t("journeys.ports"),
-            title: (r) => r.outputs.join(", "),
-            cell: (r) => <span className="font-mono text-mono">{r.outputs.join(" · ")}</span>,
-          },
-          { id: "script", header: t("journeys.script"), cell: (r) => r.script ?? "—" },
-          {
             id: "used_by",
             header: t("journeys.used_by"),
             cell: (r) => {
@@ -106,6 +91,24 @@ export function NodeTypes() {
               );
             },
           },
+          {
+            id: "execution",
+            header: t("journeys.execution"),
+            cell: (r) =>
+              r.execution === "sync"
+                ? t("journeys.execution_sync")
+                : `${t("journeys.execution_durable")} · ${t("journeys.attempts", { n: r.max_attempts ?? 3 })}`,
+          },
+          {
+            id: "ports",
+            header: t("journeys.ports"),
+            title: (r) => r.outputs.join(", "),
+            className: "max-w-48",
+            cell: (r) => (
+              <span className="block truncate font-mono text-mono">{r.outputs.join(" · ")}</span>
+            ),
+          },
+          { id: "script", header: t("journeys.script"), cell: (r) => r.script ?? "—" },
         ]}
       />
       <Sheet open={!!current} onOpenChange={(o) => !o && setOpen(null)}>
@@ -141,7 +144,9 @@ function Detail({ node: n }: { node: CustomNodeType }) {
                   : t("journeys.execution_durable"),
             },
             { label: t("journeys.timeout"), value: ms(n.timeout_ms) },
-            { label: t("journeys.max_attempts"), value: String(n.max_attempts ?? 1) },
+            ...(n.execution === "sync"
+              ? []
+              : [{ label: t("journeys.max_attempts"), value: String(n.max_attempts ?? 3) }]),
             { label: t("journeys.ports"), value: <Ports ports={n.outputs} /> },
             { label: t("journeys.schema_hash"), value: n.schema_hash ?? "", mono: true },
           ]}
