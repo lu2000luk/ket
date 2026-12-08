@@ -8,7 +8,7 @@
 // to render. Impressions, clicks and dismissals are `$message_shown`, `$message_clicked`, `$message_dismissed`.
 import { matchWhere } from "./kir-lite.ts";
 import type { InAppMessage, KetMessagesOptions, KetPluginApi } from "./types.ts";
-import { timeoutSignal } from "./util.ts";
+import { storage, timeoutSignal } from "./util.ts";
 
 export interface InAppDeps {
   listeners: Set<(m: InAppMessage) => boolean | void>;
@@ -70,6 +70,24 @@ export function createInApp(api: KetPluginApi, d: InAppDeps): InApp {
   let screen: string | undefined;
   let gone = false;
   let gen = 0;
+
+  // `dismissForever` dismissals are also kept on the device: without analytics consent Ket drops the
+  // `$message_dismissed` event, so its server-side counter never changes (one key, last 100 user|id pairs)
+  const ls = storage("localStorage");
+  const LS_KEY = "ket_iam_dismissed";
+  const who = (id: string) => {
+    const st = api.state();
+    return `${st.appUserId ?? st.anonymousId}|${id}`;
+  };
+  const gone4ever = (): string[] => {
+    try {
+      const v = JSON.parse(ls.get(LS_KEY) ?? "[]");
+      return Array.isArray(v) ? v : [];
+    } catch {
+      return [];
+    }
+  };
+  const forgotten = (id: string) => gone4ever().includes(who(id));
 
   const post = async (include: string[]) => {
     const st = api.state();
@@ -160,7 +178,10 @@ export function createInApp(api: KetPluginApi, d: InAppDeps): InApp {
   });
   const report = (event: string, id: string, extra: Record<string, unknown> = {}) => {
     const m = known.get(id);
-    if (m) api.capture(event, { ...props(m), ...extra });
+    if (!m) return;
+    if (event === "$message_dismissed" && m.dismissForever && !forgotten(id))
+      ls.set(LS_KEY, JSON.stringify([...gone4ever(), who(id)].slice(-100)));
+    api.capture(event, { ...props(m), ...extra });
   };
 
   // read through a call: TS keeps `current` narrowed across present()
@@ -174,7 +195,8 @@ export function createInApp(api: KetPluginApi, d: InAppDeps): InApp {
 
   /** Queues `m` (one message on screen at a time, highest priority next). */
   function present(m: InAppMessage, force = false) {
-    if (gone || (!force && done.get(m.id) === m.version) || current?.id === m.id) return;
+    if (gone || (!force && (done.get(m.id) === m.version || forgotten(m.id))) || current?.id === m.id)
+      return;
     if (current) {
       if (!queue.some((q) => q.id === m.id)) queue.push(m);
       queue.sort((a, b) => b.priority - a.priority);

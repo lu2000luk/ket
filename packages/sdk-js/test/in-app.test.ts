@@ -267,4 +267,29 @@ describe("ket.messages", () => {
     s.send("message", { id: "iam_1", eligible: false });
     await vi.waitFor(async () => expect(await ket.messages.eligible()).toEqual([]));
   });
+
+  test("a dismissForever dismissal is remembered on the device (Ket may not get the event)", async () => {
+    const m = { ...MODAL, dismissForever: true } as InAppMessage;
+    served([m]);
+    const opts = { consent: "granted", bootstrap: { anonymousId: "dev-1" } } as const;
+    const a = mk(opts);
+    await a.messages.eligible();
+    a.track("checkout", { plan: "free" });
+    await vi.waitFor(() => expect(rootOf("upgrade")).not.toBeNull());
+    (rootOf("upgrade")?.querySelectorAll(".row button")[1] as HTMLButtonElement).click();
+    expect(rootOf("upgrade")).toBeNull();
+    await a.shutdown();
+
+    // the next page load: Ket still serves it, the SDK does not show it again
+    const b = mk(opts);
+    await b.messages.eligible();
+    b.track("checkout", { plan: "free" });
+    await new Promise((r) => setTimeout(r, 5));
+    expect(rootOf("upgrade")).toBeNull();
+    // another user on the device still sees it
+    const c = mk({ ...opts, bootstrap: { anonymousId: "dev-2" } });
+    await c.messages.eligible();
+    c.track("checkout", { plan: "free" });
+    await vi.waitFor(() => expect(rootOf("upgrade")).not.toBeNull());
+  });
 });

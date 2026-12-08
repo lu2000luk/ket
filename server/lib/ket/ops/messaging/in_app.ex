@@ -210,7 +210,8 @@ defmodule Ket.Ops.Messaging.InAppUpdate do
     description: """
     Changes an in-app message's kind, spec (replaced whole, validated as in in_app.create), starts_at or ends_at
     (null clears); omitted fields are kept and version goes up by one. A live message changes for users at once
-    (their open SDK streams are told). Archived messages cannot change.
+    (their open SDK streams are told), so changing a live message also needs messaging:send, as in_app.publish.
+    Archived messages cannot change.
     """,
     permission: "messaging:write",
     scope: :environment,
@@ -233,17 +234,27 @@ defmodule Ket.Ops.Messaging.InAppUpdate do
     ]
 
   @impl true
-  def run(_actor, input, opts) do
+  def run(actor, input, opts) do
     params = Map.merge(Ket.Op.params(input), Ket.Op.nulls(opts, [:starts_at, :ends_at]))
     attrs = Map.take(params, [:kind, :starts_at, :ends_at])
     attrs = if input.spec, do: Map.put(attrs, :spec, Schemas.plain(input.spec)), else: attrs
 
     with {:ok, old} <- InApp.get(opts[:target].env_id, input.key),
+         :ok <- live_allowed(actor, old, opts[:target]),
          {:ok, m} <- InApp.update(opts[:target].env_id, input.key, attrs) do
       changes = for k <- Map.keys(attrs), into: %{}, do: {k, [Map.get(old, k), Map.get(m, k)]}
       {:ok, InAppView.render(m), changes}
     end
   end
+
+  # a live message reaches end users at once: the same permission as publishing it
+  defp live_allowed(actor, %{status: "live"}, target) do
+    if Ket.Authz.can?(actor, "messaging:send", target),
+      do: :ok,
+      else: {:error, Ket.Error.new(:forbidden, "changing a live message needs messaging:send")}
+  end
+
+  defp live_allowed(_actor, _m, _target), do: :ok
 end
 
 defmodule Ket.Ops.Messaging.InAppStatus do

@@ -12,7 +12,7 @@ defmodule Ket.Messaging.InAppTest do
   alias Ket.Fixtures.UserToken
   alias Ket.Ingest.RateLimit
   alias Ket.Messaging.InApp
-  alias Ket.Tenancy.{Member, Membership}
+  alias Ket.Tenancy.{Member, Membership, ProjectGrant}
 
   setup do
     {:ok, org} = Tenancy.create_org(%{slug: "acme", name: "Acme"})
@@ -33,13 +33,18 @@ defmodule Ket.Messaging.InAppTest do
     start_supervised!({Oban, Keyword.put(opts, :testing, :manual)})
     :ets.delete_all_objects(RateLimit.table())
     on_exit(&Ket.Shard.flush/0)
+    admin = %Actor{kind: :member, id: mem.id, org_id: org.id, request_id: "r1"}
+
+    # test requests carry no geo region (auto: opt_in); marketing messages need an opt_out mode to be served
+    {:ok, _} =
+      Ops.run("consent_configs.update", admin, %{"env_id" => env.id, "mode" => "opt_out"})
 
     %{
       org: org,
       prj: prj,
       env: env,
       pk: pk,
-      admin: %Actor{kind: :member, id: mem.id, org_id: org.id, request_id: "r1"}
+      admin: admin
     }
   end
 
@@ -279,6 +284,38 @@ defmodule Ket.Messaging.InAppTest do
         })
 
       assert ["a"] = keys(evaluate(c, anon("dev-3")))
+    end
+
+    test "marketing follows the region's consent mode when $marketing_opt_out is unset", c do
+      live!(c, "promo", spec(%{"audience" => nil}))
+      live!(c, "tx", spec(%{"audience" => nil, "category" => "transactional"}))
+
+      assert ["promo", "tx"] = Enum.sort(keys(evaluate(c, anon("d1"))))
+      assert ["tx"] = keys(evaluate(c, anon("d1", %{"$marketing_opt_out" => true})))
+
+      # auto with no region (or an opt_in one): only a recorded grant serves marketing
+      {:ok, _} =
+        Ops.run("consent_configs.update", c.admin, %{"env_id" => c.env.id, "mode" => "auto"})
+
+      assert ["tx"] = keys(evaluate(c, anon("d1")))
+
+      assert ["promo", "tx"] =
+               Enum.sort(keys(evaluate(c, anon("d1", %{"$marketing_opt_out" => false}))))
+    end
+
+    test "changing a live message needs messaging:send", c do
+      dev = Repo.insert!(%Member{email: "dev@b.c"})
+      Repo.insert!(%Membership{org_id: c.org.id, member_id: dev.id, role: "member"})
+      Repo.insert!(%ProjectGrant{project_id: c.prj.id, member_id: dev.id, role: "developer"})
+      dev = %Actor{kind: :member, id: dev.id, org_id: c.org.id, request_id: "r2"}
+      run = fn input -> Ops.run("in_app.update", dev, Map.put(input, "env_id", c.env.id)) end
+
+      {:ok, _} = op(c, "in_app.create", %{"key" => "d", "kind" => "modal", "spec" => spec()})
+      assert {:ok, %{version: 2}} = run.(%{"key" => "d", "ends_at" => "2099-01-01T00:00:00Z"})
+
+      live!(c, "l", spec())
+      assert {:error, %Error{status: 403}} = run.(%{"key" => "l", "ends_at" => nil})
+      assert {:ok, %{version: 3}} = op(c, "in_app.update", %{"key" => "l", "ends_at" => nil})
     end
 
     test "the survey kind places a survey while its own rules allow", c do
