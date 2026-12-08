@@ -18,7 +18,7 @@ defmodule Ket.Messaging.DeliveryStatsTest do
     MachineOpen
   }
 
-  alias Ket.Messaging.Broadcasts.Runs
+  alias Ket.Messaging.Broadcasts.{Outcomes, Runs}
   alias Ket.Test.ConnectorsFixture
 
   setup do
@@ -99,6 +99,10 @@ defmodule Ket.Messaging.DeliveryStatsTest do
     refute MachineOpen.machine?(%{user_agent: "Thunderbird/115", delivered_at: t, opened_at: t})
     assert MachineOpen.flag("true") == true
     assert MachineOpen.flag(false) == nil
+    # Mailgun's client-info.bot names the proxy
+    assert MachineOpen.flag("apple") == true
+    assert MachineOpen.flag("") == nil
+    assert MachineOpen.flag("0") == nil
   end
 
   test "user tokens carry the delivery; old tokens still verify" do
@@ -233,7 +237,21 @@ defmodule Ket.Messaging.DeliveryStatsTest do
     assert [%{status: "opened", machine_open: true}, %{status: "opened", machine_open: false}] =
              rows()
 
-    assert Repo.get!(Delivery, d.id).status == "opened"
+    d = Repo.get!(Delivery, d.id)
+    assert d.status == "opened"
+
+    # the machine open is marked in the history and the human repeat open appended, so the A/B outcomes count the
+    # open only once a person opened it (22 §5.2)
+    assert [%{"status" => "opened", "machine" => true}, %{"status" => "opened"} = human] =
+             d.history
+
+    refute Map.has_key?(human, "machine")
+
+    run = %BroadcastRun{id: d.run_id, counts: %{}, config: %{}}
+    assert {:ok, %{"b" => %{"opened" => 1, "delivered" => 1}}} = Outcomes.fetch(run)
+
+    Repo.update!(Ecto.Changeset.change(d, history: Enum.take(d.history, 1)))
+    assert {:ok, %{"b" => %{"opened" => 0, "delivered" => 1, "sent" => 1}}} = Outcomes.fetch(run)
   end
 
   test "broadcast.run_* events: catalog examples and the failed run's payload", c do

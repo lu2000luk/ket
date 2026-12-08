@@ -4,7 +4,7 @@ defmodule Ket.Messaging.Broadcasts.Outcomes do
   #418): `recipients` (planned test recipients), and per recipient (a recipient counts once whatever its channels)
   `sent`, `delivered`, `opened`, `clicked`, `unsubscribed`, `complained`, `bounced` from the run's deliveries
   (`message_deliveries.run_id`, every status in a delivery's history counts: a click implies an open and a
-  delivery), plus `goals`, `revenue` and `revenue_sq` from the analytics backend when the metric needs them:
+  delivery; an `opened` entry marked `machine`, 22 §6.2, counts as sent and delivered but not as opened), plus `goals`, `revenue` and `revenue_sq` from the analytics backend when the metric needs them:
   recipients whose first goal event falls within `goal.within_ms` of their slot, revenue from the goal events'
   property path or the `revenue_events` table's reporting amount in the same window.
 
@@ -18,8 +18,8 @@ defmodule Ket.Messaging.Broadcasts.Outcomes do
   alias Ket.Query.Prop
 
   @batch 5_000
-  @sent ~w(sent delivered opened clicked bounced complained unsubscribed)
-  @delivered ~w(delivered opened clicked complained unsubscribed)
+  @sent ~w(sent delivered opened machine_opened clicked bounced complained unsubscribed)
+  @delivered ~w(delivered opened machine_opened clicked complained unsubscribed)
   @opened ~w(opened clicked)
 
   @doc "`{:ok, %{variant => outcome}}` for run `r` (see the moduledoc)."
@@ -51,11 +51,21 @@ defmodule Ket.Messaging.Broadcasts.Outcomes do
 
     acc =
       Enum.reduce(rows, acc, fn {_, u, v, status, history}, acc ->
-        seen = MapSet.new([status | for(%{"status" => s} <- List.wrap(history), do: s)])
+        seen = MapSet.new(seen(status, history))
         Map.update(acc, u, {v, seen}, fn {v0, s0} -> {v0 || v, MapSet.union(s0, seen)} end)
       end)
 
     if length(rows) == @batch, do: users(r, elem(List.last(rows), 0), acc), else: acc
+  end
+
+  # the statuses a delivery went through; a machine open is `machine_opened`, and the current `opened` status counts
+  # only through its history entry (which says whether it was a machine open)
+  defp seen(status, history) do
+    from_history =
+      for %{"status" => s} = e <- List.wrap(history),
+          do: if(s == "opened" and e["machine"] == true, do: "machine_opened", else: s)
+
+    if status == "opened", do: from_history, else: [status | from_history]
   end
 
   defp per_variant(users) do

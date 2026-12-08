@@ -17,13 +17,14 @@ defmodule Ket.Messaging.Deliveries do
 
   @doc """
   Moves `d` to `status` (with `reason`) and applies `changes` (other fields), appends the history entry and logs the
-  analytics row. Returns the updated row.
+  analytics row. Returns the updated row. A machine open (`log.machine_open`, 22 §6.2) marks its entry
+  `"machine" => true`, so the A/B outcomes can leave it out.
   """
   @spec transition(Delivery.t(), String.t(), String.t() | nil, map(), map()) :: Delivery.t()
   def transition(%Delivery{} = d, status, reason \\ nil, changes \\ %{}, log \\ %{})
       when status in @statuses do
     now = DateTime.utc_now()
-    entry = %{"status" => status, "reason" => reason, "at" => DateTime.to_iso8601(now)}
+    entry = entry(status, reason, now, log)
     history = Enum.take(d.history ++ [entry], -@max_history)
 
     d =
@@ -39,11 +40,37 @@ defmodule Ket.Messaging.Deliveries do
 
   @doc """
   A repeat open or click of `d` (22 §6.1 totals): one analytics row with `status` and `log` (`link_index`,
-  `machine_open`); the row in the app DB and its history stay as they are.
+  `machine_open`); the row in the app DB stays as it is, except that the first human open after machine opens only
+  appends an `opened` history entry (the A/B outcomes count opens from the history, 22 §5.2).
   """
   @spec repeat(Delivery.t(), String.t(), map()) :: :ok
   def repeat(%Delivery{} = d, status, log \\ %{}) when status in ~w(opened clicked) do
-    Log.record(%{d | status: status, reason: nil}, DateTime.utc_now(), log)
+    now = DateTime.utc_now()
+
+    d =
+      if status == "opened" and log[:machine_open] != true and not human_open?(d.history) do
+        history = Enum.take(d.history ++ [entry(status, nil, now, log)], -@max_history)
+        d |> Ecto.Changeset.change(history: history) |> Repo.update!()
+      else
+        d
+      end
+
+    Log.record(%{d | status: status, reason: nil}, now, log)
+  end
+
+  @doc "Whether a history has a human open: an `opened` entry not marked `machine`, or a click."
+  @spec human_open?([map()]) :: boolean()
+  def human_open?(history) do
+    Enum.any?(List.wrap(history), fn
+      %{"status" => "clicked"} -> true
+      %{"status" => "opened"} = e -> e["machine"] != true
+      _ -> false
+    end)
+  end
+
+  defp entry(status, reason, now, log) do
+    e = %{"status" => status, "reason" => reason, "at" => DateTime.to_iso8601(now)}
+    if log[:machine_open] == true, do: Map.put(e, "machine", true), else: e
   end
 
   @doc """

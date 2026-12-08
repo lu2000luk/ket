@@ -57,8 +57,16 @@ defmodule Ket.Messaging.MachineOpen do
   defp prefetch?(nil, _opened), do: true
   defp prefetch?(_delivered, _opened), do: false
 
-  @doc "A provider's machine flag in a callback value: true for `true`, `\"true\"`, `1`; nil otherwise."
+  @doc """
+  A provider's machine flag in a callback value: true for `true`, `"true"`, `1`, and a non-empty name such as Mailgun's
+  `client-info.bot` (`"apple"`, `"gmail"`); nil otherwise (`false`, `"false"`, `0`, `"0"`, `""`).
+  """
   @spec flag(term()) :: true | nil
-  def flag(v) when v in [true, "true", 1, "1"], do: true
+  def flag(v) when v in [true, 1], do: true
+
+  def flag(v) when is_binary(v) do
+    if String.trim(v) in ["", "false", "0"], do: nil, else: true
+  end
+
   def flag(_v), do: nil
 end
