@@ -50,7 +50,7 @@ public class KetUiHost @JvmOverloads constructor(
     public var deadlineMs: Long = 3_000
 
     private val main = Handler(Looper.getMainLooper())
-    private val bg: ExecutorService = Executors.newSingleThreadExecutor { r -> Thread(r, "ket-ui").apply { isDaemon = true } }
+    private val bg: ExecutorService get() = BG
     private var web: WebView? = null
     @Volatile private var session: UiSession? = null
 
@@ -133,7 +133,7 @@ public class KetUiHost @JvmOverloads constructor(
             teardown()
             session = s
             web = webView(k, s)
-            main.postDelayed({ if (!s.shown && !s.closed) bg.execute { s.fail("timeout") } }, deadlineMs)
+            main.postDelayed({ if (!s.shown && !s.closed) bg.execute { if (!s.shown) s.fail("timeout") } }, deadlineMs)
         }
     }
 
@@ -231,6 +231,9 @@ public class KetUiHost @JvmOverloads constructor(
     }
 
     private companion object {
+        // one thread for every host: a host per Activity recreation must not leave a thread behind
+        val BG: ExecutorService = Executors.newSingleThreadExecutor { r -> Thread(r, "ket-ui").apply { isDaemon = true } }
+
         val TYPES = mapOf(
             "js" to "text/javascript",
             "css" to "text/css",
