@@ -243,14 +243,36 @@ defmodule Ket.Messaging.Journeys.Engine do
     }
 
     Repo.transact_write(fn ->
-      case Repo.insert_all(Enrollment, [row], on_conflict: :nothing) do
-        {1, _} ->
-          enrolled(row.id, start)
-
+      with :ok <- recheck(j, v, who, opts),
+           {1, _} <- Repo.insert_all(Enrollment, [row], on_conflict: :nothing) do
+        enrolled(row.id, start)
+      else
         {0, _} ->
           {:ok, %{status: "already_enrolled", enrollment_id: row.id, reason: "duplicate"}}
+
+        {status, reason} ->
+          {:ok, %{status: status, enrollment_id: nil, reason: reason}}
       end
     end)
+  end
+
+  # the reentry rules again under a per-(journey, user) lock: two concurrent triggers cannot both pass the read in
+  # `admit/3` and enroll twice (SQLite: `transact_write` is IMMEDIATE, writers are already serialized)
+  defp recheck(j, v, who, opts) do
+    cond do
+      opts[:test] ->
+        :ok
+
+      Repo.dialect() == :postgres ->
+        Repo.query!("SELECT pg_advisory_xact_lock(hashtext($1))", [
+          "ket.journeys:" <> j.id <> ":" <> who.user_id
+        ])
+
+        reentry(j, who, v.compiled["entry"] || %{})
+
+      true ->
+        reentry(j, who, v.compiled["entry"] || %{})
+    end
   end
 
   defp enrolled(id, start) do
@@ -510,13 +532,12 @@ defmodule Ket.Messaging.Journeys.Engine do
     for e <- user_enrollments(env_id, usr) do
       key = {e.journey_id, e.version}
 
-      cond do
-        e.state == "waiting" and e.waiting_for == ev["name"] -> event_arrived(e, ev)
-        ev["name"] in Map.get(idx.exits, key, []) and e.state in @live -> exit(e, "exit_on")
-        true -> :ok
-      end
+      # exits first: an exit commits step_seq + 1, so a later wait_until advance on the same `e` is stale (no-op)
+      if ev["name"] in Map.get(idx.exits, key, []) and e.state in @live, do: exit(e, "exit_on")
 
       goal(e, Map.get(idx.goals, key), ev)
+
+      if e.state == "waiting" and e.waiting_for == ev["name"], do: event_arrived(e, ev)
     end
 
     :ok

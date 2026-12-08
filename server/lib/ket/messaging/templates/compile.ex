@@ -30,6 +30,11 @@ defmodule Ket.Messaging.Templates.Compile do
   @doc "The Liquid escaping mode of a compiled part."
   def mode(part), do: Map.fetch!(@modes, part)
 
+  @doc "The render mode of `part` for a `channel`: Slack and Discord text escapes chat markup (mentions, links)."
+  def mode("slack", "text"), do: :slack
+  def mode("discord", "text"), do: :discord
+  def mode(_ch, part), do: mode(part)
+
   @doc "Checks `vars_schema`: the JSON Schema subset of `Ket.Flags.Schema` plus `kv` and `event_counts` name lists."
   @spec check_schema(term()) :: :ok | {:error, Error.t()}
   def check_schema(%{} = s) do

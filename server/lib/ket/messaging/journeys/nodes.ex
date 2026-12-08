@@ -16,7 +16,8 @@ defmodule Ket.Messaging.Journeys.Nodes do
     * `in_app`: an entry in the user's `$inbox` (at most 20, each with its TTL; an in-app message key or a `srv_`);
     * `action`: `kv.set`, `kv.delete` (User Store, `idem` = step key), `flag.override` (a per-user override with an
       optional TTL), `event.track` (an event of the user, deterministic uuid), `webhook` (the journey's data
-      through a webhook channel connection, category operational);
+      through a webhook channel connection, category operational); test mode skips `event.track` and `webhook`
+      (port `skipped`);
     * `grant_offer`: `$offer.<key>` = `{value, grantedAt, expiresAt, source}` (05 §11.7), kept as `vars["$offer"]`
       for later templates' `offer`;
     * `exit`: completed. `custom` nodes are #219's.
@@ -241,6 +242,10 @@ defmodule Ket.Messaging.Journeys.Nodes do
       {:error, e} -> {:error, e.message}
     end
   end
+
+  # a test run never appends real events (they would start live journeys) or calls outside endpoints
+  defp action(a, n, %{e: %{test: true}}) when a in ~w(event.track webhook),
+    do: {:next, "skipped", n["next"], %{detail: %{"skipped" => "test mode"}}}
 
   defp action("event.track", n, %{e: %{app_user_id: nil}} = s),
     do: {:next, "skipped", n["next"], %{detail: %{"skipped" => "anonymous user"}, vars: s.e.vars}}

@@ -428,7 +428,15 @@ defmodule Ket.Messaging.Templates do
 
     results =
       for {part, src} <- parts do
-        {part, render_part({v.template_id, v.version, loc, part}, src, part, data, render_opts)}
+        {part,
+         render_part(
+           {v.template_id, v.version, loc, part},
+           src,
+           t.channel,
+           part,
+           data,
+           render_opts
+         )}
       end
 
     case for({part, {:error, es}} <- results, e <- es, do: %{locale: loc, part: part, message: e}) do
@@ -472,8 +480,8 @@ defmodule Ket.Messaging.Templates do
   defp props(%{} = p), do: p[:props] || p["props"] || p[:properties] || p["properties"] || %{}
   defp props(_), do: %{}
 
-  defp render_part(key, src, part, data, opts) do
-    mode = Compile.mode(part)
+  defp render_part(key, src, channel, part, data, opts) do
+    mode = Compile.mode(channel, part)
 
     with {:ok, tpl} <- parsed(key, src, mode),
          do: Liquid.render(tpl, data, [mode: mode] ++ opts)
