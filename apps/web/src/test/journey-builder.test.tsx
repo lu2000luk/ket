@@ -174,7 +174,8 @@ describe("/messaging/journeys", () => {
       () => {
         const save = api.calls.find((c) => c.name === "journeys.update_draft");
         expect(save?.input).toMatchObject({ id: "jrn_1", expected_rev: 3 });
-        const { draft } = save?.input as {
+        if (!save) throw new Error("no journeys.update_draft call yet");
+        const { draft } = save.input as {
           draft: { start: string | null; nodes: Record<string, unknown> };
         };
         expect(draft.nodes).toEqual({});

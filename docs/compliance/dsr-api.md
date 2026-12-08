@@ -267,7 +267,8 @@ Nothing is stored or counted.
 Changes how ingest handles PII found in an environment: `actions` (class → context → action, merged over the
 stored rules; contexts event_props, crash, breadcrumbs, feedback, ai_outbound; actions redact, hash = a keyed
 pseudonym so funnels still work, drop_property, drop_event, flag_only = keep and add $pii_detected, keep),
-`disabled` (built-in detectors that do not run) and `custom` (up to 50 regex detectors with a name and a class).
+`disabled` (built-in detectors that do not run), `custom` (up to 50 regex detectors with a name and a class) and
+`skip_flag_props` (false also scans the $flag and $variant properties; skipped by default).
 Production environments refuse disabling secret detectors or weakening secrets. Applies to data ingested after
 the change; try rules first with pii_rules.test.
 
