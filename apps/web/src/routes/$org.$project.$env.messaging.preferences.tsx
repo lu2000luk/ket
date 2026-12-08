@@ -108,8 +108,7 @@ function Topics() {
   return (
     <Section
       title={t("mk.topics")}
-      variant="flush"
-      wide
+      variant="bare"
       actions={
         write && (
           <Button size="sm" variant="outline" onClick={() => setEditing("new")}>
@@ -172,8 +171,8 @@ function TopicDialog({ topic, onClose }: { topic: Topic | null; onClose: () => v
     {
       name: "channels",
       label: t("mk.channels"),
-      kind: "lines",
-      help: CHANNELS.join(", "),
+      kind: "multi",
+      options: CHANNELS.map((c) => ({ value: c, label: label("channel", c) })),
       required: true,
     },
     {
@@ -244,7 +243,7 @@ function EnvSettings() {
       <Section title={t("mk.frequency_caps")} wide>
         <Caps key={JSON.stringify(s.caps)} caps={s.caps} disabled={!admin} />
       </Section>
-      <Section title={t("mk.sending_rules")}>
+      <Section title={t("mk.sending_rules")} wide>
         <SettingsForm
           key={JSON.stringify(s)}
           disabled={!admin}
@@ -262,13 +261,15 @@ function EnvSettings() {
               kind: "bool",
               help: t("mk.opt_in_everywhere_help"),
             },
-            { name: "qh_from", label: t("mk.quiet_from"), kind: "text", placeholder: "21:00" },
-            { name: "qh_to", label: t("mk.quiet_to"), kind: "text", placeholder: "08:00" },
+            { name: "qh_from", label: t("mk.quiet_from"), kind: "time" },
+            { name: "qh_to", label: t("mk.quiet_to"), kind: "time" },
             {
               name: "qh_channels",
               label: t("mk.quiet_channels"),
-              kind: "lines",
-              help: t("mk.quiet_channels_help"),
+              kind: "multi",
+              // nothing picked: quiet hours hold every channel
+              placeholder: t("mk.all_channels"),
+              options: CHANNELS.map((c) => ({ value: c, label: label("channel", c) })),
             },
             {
               name: "qh_tz",
@@ -396,7 +397,6 @@ function Caps({ caps, disabled }: { caps: Cap[]; disabled: boolean }) {
             {t("mk.add_cap")}
           </Button>
           <Button
-            variant="outline"
             disabled={!dirty || !valid}
             loading={save.isPending}
             onClick={() =>

@@ -86,6 +86,22 @@ describe("changedFields (the settings form diff)", () => {
     expect(r.changes).toEqual({ n: null, hosts: ["x.com", "*.y.com"], on: true });
   });
 
+  it("sends a multi pick as an array, and nothing when the pick is unchanged", () => {
+    const f: FieldSpec[] = [
+      { name: "ch", label: "Channels", kind: "multi" },
+      { name: "at", label: "At", kind: "time" },
+    ];
+    expect(
+      changedFields(f, { ch: ["email"], at: "21:00" }, { ch: "email", at: "21:00" }).changes,
+    ).toEqual({});
+    expect(
+      changedFields(f, { ch: ["email"], at: null }, { ch: "email\nslack", at: "08:30" }).changes,
+    ).toEqual({
+      ch: ["email", "slack"],
+      at: "08:30",
+    });
+  });
+
   it("names fields that do not parse; a typed secret is sent", () => {
     const r = changedFields(fields, value, {
       name: "a",

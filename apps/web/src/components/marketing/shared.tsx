@@ -112,6 +112,7 @@ export function TemplatePicker({
   by = "key",
   label = t("mk.template"),
   optional,
+  size,
 }: {
   value: string | null;
   onChange: (v: string | null) => void;
@@ -119,6 +120,7 @@ export function TemplatePicker({
   by?: "key" | "id";
   label?: string;
   optional?: boolean;
+  size?: "sm" | "default";
 }) {
   const { project } = useScope();
   const q = useOpQuery<{ templates: Template[] }>("templates.list", {
@@ -138,10 +140,12 @@ export function TemplatePicker({
     <Picker
       label={label}
       className="w-full"
-      placeholder={t("mk.pick_template")}
+      size={size}
+      // the "any" row clears the pick; with nothing picked the trigger shows the muted placeholder
+      placeholder={optional ? t("mk.any_template") : t("mk.pick_template")}
       empty={t("mk.no_templates")}
       options={options}
-      value={value ?? (optional ? "" : null)}
+      value={value || null}
       onChange={(v) => onChange(v || null)}
     />
   );

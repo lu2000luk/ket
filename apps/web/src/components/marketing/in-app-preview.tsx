@@ -42,6 +42,7 @@ export function InAppPreview({
     const content = { ...(spec.content ?? {}) } as Record<string, unknown>;
     if (kind === "tooltip") content.anchor = `#${ANCHOR}`;
     const dark = document.documentElement.classList.contains("dark");
+    const prev = document.activeElement;
     const r = sdk.render(
       {
         id: "preview",
@@ -54,6 +55,13 @@ export function InAppPreview({
       { container: el, colorScheme: dark ? "dark" : "light" },
       { click: () => setShown(false), dismiss: () => setShown(false), closed: () => {} },
     );
+    // the renderer focuses a modal (right in an app); in the editor focus stays where the member is typing
+    const host = el.querySelector("[data-ket-in-app]");
+    const inside = host?.shadowRoot?.activeElement;
+    if (inside instanceof HTMLElement) {
+      if (prev instanceof HTMLElement && prev !== document.body && prev.isConnected) prev.focus();
+      else inside.blur();
+    }
     // the renderer places tooltips in viewport coordinates; inside the stage they go under the anchor
     if (kind === "tooltip" && anchor.current) {
       const card = el

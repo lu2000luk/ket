@@ -14,7 +14,7 @@ import {
   useDestinations,
 } from "@/components/marketing/crm";
 import { CohortName, CohortPicker, F, label, useScope } from "@/components/marketing/shared";
-import { FactsList, Page, PageHeader, Panel } from "@/components/page";
+import { Page, PageHeader, Panel } from "@/components/page";
 import { ConfirmDialog, useSave } from "@/components/settings/kit";
 import { NoAccess, PageSkeleton, QueryError } from "@/components/states";
 import { Button } from "@/components/ui/button";
@@ -371,15 +371,26 @@ function LastRun({ sync: s }: { sync: AudienceSync }) {
       <h2 className="font-medium text-body">{t("mk.last_run")}</h2>
       <p className="text-body tabular-nums">{resultLine(r)}</p>
       {errors.length > 0 && (
-        <FactsList
-          title={t("mk.errors")}
-          facts={errors.slice(0, 20).map((e) => ({
-            label: e.user_id ? <Mono copy={false}>{e.user_id}</Mono> : "—",
-            value: (
-              <span className="text-destructive-foreground">{e.message ?? JSON.stringify(e)}</span>
-            ),
-          }))}
-        />
+        <div className="flex min-w-0 flex-col gap-1">
+          <h3 className="font-semibold text-meta">{t("mk.errors")}</h3>
+          {/* messages start in one column after the user id (FactsList right-aligns values) */}
+          <ul className="grid min-w-0 grid-cols-[max-content_minmax(0,1fr)] gap-x-4">
+            {errors.slice(0, 20).map((e, i) => {
+              const msg = e.message ?? JSON.stringify(e);
+              return (
+                // biome-ignore lint/suspicious/noArrayIndexKey: errors are positional
+                <li key={i} className="col-span-2 grid min-h-7 grid-cols-subgrid items-center">
+                  <span className="truncate text-meta text-muted-foreground">
+                    {e.user_id ? <Mono copy={false}>{e.user_id}</Mono> : "—"}
+                  </span>
+                  <span title={msg} className="truncate text-body text-destructive-foreground">
+                    {msg}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
       )}
     </Panel>
   );

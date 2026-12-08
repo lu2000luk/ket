@@ -44,6 +44,7 @@ import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { JsonInspector, parseJsonish } from "@/components/ui/json-inspector";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "@/components/ui/menu";
+import { Picker } from "@/components/ui/picker";
 import {
   Select,
   SelectIconValue,
@@ -338,6 +339,10 @@ export type FieldKind =
   | "bool"
   | "select"
   | "lines"
+  /** several of `options` (a Picker), sent as an array */
+  | "multi"
+  /** a time of day, HH:MM */
+  | "time"
   | "json"
   | "textarea"
   /** the shared SQL editor (highlighting, completion from `schema`) */
@@ -361,6 +366,8 @@ export interface FieldSpec {
   mono?: boolean;
   /** text that runs long (URLs): a full row of the field grid instead of a column */
   wide?: boolean;
+  /** short text (a duration): as narrow as a number input */
+  short?: boolean;
   /** sql: views and columns for completion */
   schema?: SqlSchema;
   /** sql: a "Create with agent" button; the agent reads the purpose, dialect, views and text (owner item 16) */
@@ -381,7 +388,8 @@ function toDraft(fields: FieldSpec[], value: Record<string, unknown>): Draft {
     const v = value[f.name];
     if (f.kind === "bool") d[f.name] = !!v;
     else if (f.kind === "secret") d[f.name] = "";
-    else if (f.kind === "lines") d[f.name] = Array.isArray(v) ? v.join("\n") : "";
+    else if (f.kind === "lines" || f.kind === "multi")
+      d[f.name] = Array.isArray(v) ? v.join("\n") : "";
     else if (f.kind === "json") d[f.name] = v == null ? "" : JSON.stringify(v, null, 2);
     else d[f.name] = v == null ? "" : String(v);
   }
@@ -417,7 +425,7 @@ export function changedFields(
       if (raw.trim() === "") parsed = empty();
       else if (Number.isFinite(Number(raw))) parsed = Number(raw);
       else errors[f.name] = t("settings.not_a_number");
-    } else if (f.kind === "lines")
+    } else if (f.kind === "lines" || f.kind === "multi")
       parsed = raw
         .split("\n")
         .map((s) => s.trim())
@@ -432,7 +440,7 @@ export function changedFields(
         }
     } else parsed = raw === "" ? empty() : raw;
     if (f.name in errors || parsed === undefined) continue;
-    const before = value[f.name] ?? (f.kind === "lines" ? [] : null);
+    const before = value[f.name] ?? (f.kind === "lines" || f.kind === "multi" ? [] : null);
     if (JSON.stringify(parsed) !== JSON.stringify(before)) changes[f.name] = parsed;
   }
   return { changes, errors };
@@ -725,6 +733,24 @@ function FieldInput({
       </Field>
     );
   const text = typeof value === "string" ? value : "";
+  if (f.kind === "multi")
+    return (
+      <Field>
+        <FieldLabel>{f.label}</FieldLabel>
+        <Picker
+          multiple
+          label={f.label}
+          className="w-full"
+          placeholder={f.placeholder}
+          options={f.options ?? []}
+          disabled={disabled}
+          value={text.split("\n").filter(Boolean)}
+          onChange={(v) => onChange(v.join("\n"))}
+        />
+        {f.help && <FieldDescription>{f.help}</FieldDescription>}
+        {err}
+      </Field>
+    );
   if (f.kind === "sql") return <SqlField spec={f} text={text} onChange={onChange} err={err} />;
   const long = f.kind === "lines" || f.kind === "json" || f.kind === "textarea";
   return (
@@ -745,7 +771,13 @@ function FieldInput({
       ) : (
         <Input
           value={text}
-          type={f.kind === "number" ? "number" : f.kind === "secret" ? "password" : "text"}
+          type={
+            f.kind === "number" || f.kind === "time"
+              ? f.kind
+              : f.kind === "secret"
+                ? "password"
+                : "text"
+          }
           autoComplete={f.kind === "secret" ? "new-password" : "off"}
           min={f.min}
           max={f.max}
@@ -755,7 +787,7 @@ function FieldInput({
             f.kind === "secret" ? (f.placeholder ?? t("settings.secret_unchanged")) : f.placeholder
           }
           disabled={disabled}
-          className={f.kind === "number" ? "max-w-48" : undefined}
+          className={f.kind === "number" || f.kind === "time" || f.short ? "max-w-48" : undefined}
           aria-invalid={!!error || undefined}
           aria-describedby={error ? `${id}-err` : undefined}
           onChange={(e) => onChange(e.target.value)}
