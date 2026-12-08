@@ -1034,6 +1034,8 @@ defmodule Ket.Ops do
     Ket.Ops.Webhooks.Update,
     Ket.Ops.Attribution.Report,
     Ket.Ops.Attribution.Campaigns,
+    Ket.Ops.Attribution.Compare,
+    Ket.Ops.Attribution.Paths,
     Ket.Ops.Attribution.LandingPages,
     Ket.Ops.Links.Archive,
     Ket.Ops.Links.Create,

@@ -227,6 +227,8 @@ export const OPS = {
   "artifacts.list": ["GET", "/projects/{project_id}/artifacts", "List debug artifacts"],
   "artifacts.list_uploads": ["GET", "/projects/{project_id}/artifacts/uploads", "List debug artifact uploads"],
   "attachments.get": ["GET", "/environments/{env_id}/crashes/{crash_id}/attachments/{id}", "Get a download link for a crash attachment"],
+  "attribution.compare": ["POST", "/environments/{env_id}/attribution/compare", "Compare attribution models"],
+  "attribution.paths": ["POST", "/environments/{env_id}/attribution/paths", "Conversion paths"],
   "attribution.report": ["POST", "/environments/{env_id}/attribution", "Attribution by model"],
   "audience_lists.create": ["POST", "/environments/{env_id}/audience-lists", "Create an audience list"],
   "audience_lists.delete": ["DELETE", "/environments/{env_id}/audience-lists/{id}", "Delete an audience list"],

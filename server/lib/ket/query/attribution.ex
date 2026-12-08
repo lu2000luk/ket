@@ -285,8 +285,8 @@ defmodule Ket.Query.Attribution do
       "if(n = 0, if(rk = 1, 1, 0), ok * multiIf(n = 1, 1, n = 2, 0.5, rk = 1 OR rk = n, 0.4, " <>
         "0.2 / greatest(n - 2.0, 1.0)))"
 
-  # the newest `@cap` rows per key
-  defp capped(sql, key, order),
+  @doc "The newest `cap/0` rows of `sql` per `key` in `order`."
+  def capped(sql, key, order),
     do:
       "SELECT * FROM (SELECT *, row_number() OVER (PARTITION BY #{key} ORDER BY #{order}) AS cap_rn " <>
         "FROM (#{sql})) WHERE cap_rn <= #{@cap}"

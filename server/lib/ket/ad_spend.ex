@@ -43,6 +43,7 @@ defmodule Ket.AdSpend do
     ],
     exports: [
       CampaignMap,
+      Explorer,
       Files,
       Goals,
       Mapping,

@@ -225,8 +225,8 @@ const ALL_NAV: NavSection[] = [
         label: "nav.mk_attribution",
         icon: Target,
         perm: "insights:read",
-        // Campaigns and Landing pages are tabs of Attribution (no nested rows)
-        also: ["/attribution/campaigns", "/attribution/landing-pages"],
+        // Campaigns, Landing pages and Explorer are tabs of Attribution (no nested rows)
+        also: ["/attribution/campaigns", "/attribution/landing-pages", "/attribution/explorer"],
       },
       { to: "/messaging/crm", label: "nav.mk_crm", icon: Contact, perm: "messaging:read" },
       {

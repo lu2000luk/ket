@@ -57,6 +57,7 @@ export function attributionTabs(base: string, spend = false): PageTab[] {
     { label: t("mk.attribution"), href: `${base}/attribution`, exact: true },
     { label: t("mk.campaigns"), href: `${base}/attribution/campaigns` },
     { label: t("mk.landing_pages"), href: `${base}/attribution/landing-pages` },
+    { label: t("mk.explorer"), href: `${base}/attribution/explorer` },
     ...(spend ? [{ label: t("mk.ad_spend"), href: `${base}/attribution/spend` }] : []),
   ];
 }

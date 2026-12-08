@@ -1213,6 +1213,109 @@ const attributionOps = {
   "events.list_properties": { properties: [], next: null },
 };
 
+// the attribution explorer (22 §10.5, #541): every model per channel, influenced counts, folded conversion paths
+const EXPLORER_MODELS = [
+  "first_touch",
+  "last_touch",
+  "last_non_direct",
+  "linear",
+  "time_decay",
+  "position_based",
+];
+const explorerBase = {
+  goal: { key: "subscription_started", name: "subscription_started", kind: "event" },
+  lookback_days: 30,
+  half_life_days: 7,
+  exclude_direct: true,
+  include_unattributed: false,
+  repeat_conversions: false,
+  filter_test_accounts: true,
+  currency: "USD",
+  timezone: "Europe/Rome",
+  truncated: { conversions: 0, touchpoints: 0 },
+  meta: { query_ms: 62, cached: false },
+};
+const EXPLORER_CH: [string, number, number, number][] = [
+  // channel, visitors, influenced visitors, base conversions
+  ["Paid Search", 8420, 212, 138],
+  ["Email", 3310, 168, 104],
+  ["Organic Search", 12940, 151, 72],
+  ["Paid Social", 6105, 97, 41],
+  ["Referral", 2280, 44, 23],
+  ["Affiliates and partner newsletters (EU)", 940, 19, 9],
+];
+const explorerOps = {
+  "attribution.compare": {
+    ...explorerBase,
+    group_by: "channel",
+    models: EXPLORER_MODELS,
+    rows: EXPLORER_CH.map(([channel, visitors, iv, n], i) => ({
+      key: channel,
+      label: channel,
+      channel,
+      visitors,
+      influenced_visitors: iv,
+      influenced_conversions: iv + 6,
+      models: Object.fromEntries(
+        EXPLORER_MODELS.map((m, k) => {
+          // first touch favours discovery channels, last touch the closers; the split models in between
+          const tilt = [1.25, 0.8, 0.9, 1, 0.97, 1.05][k] * (i % 2 === 0 ? 1 : 1.1);
+          const raw = n * tilt;
+          const conversions = k < 3 ? Math.round(raw) : Math.round(raw * 10) / 10;
+          return [
+            m,
+            {
+              conversions,
+              conversion_rate: conversions / visitors,
+              value: Math.round(conversions * 48.5 * 100) / 100,
+              share: conversions / 387,
+            },
+          ];
+        }),
+      ),
+    })),
+    unattributed: null,
+    totals: { conversions: 387, value: 18769.5, visitors: 33995 },
+  },
+  "attribution.paths": {
+    ...explorerBase,
+    group_by: "channel",
+    lengths: [1, 2, 3, 4, 5],
+    total_conversions: 387,
+    paths: [
+      [["Paid Search"], 74, 3589, 1800],
+      [["Email"], 52, 2522, 5400],
+      [["Organic Search", "Paid Search"], 41, 1988.5, 259200],
+      [["Organic Search", "Email"], 33, 1600.5, 432000],
+      [["Paid Social", "Paid Search"], 27, 1309.5, 172800],
+      [["Organic Search"], 22, 1067, 2700],
+      [["Paid Social", "Email", "Paid Search"], 14, 679, 604800],
+      [["Organic Search", "Referral", "Email", "Paid Search"], 9, 436.5, 950400],
+      [
+        [
+          "Affiliates and partner newsletters (EU)",
+          "Organic Search",
+          "Paid Social",
+          "Email",
+          "Paid Search",
+          "Email",
+        ],
+        4,
+        194,
+        1468800,
+      ],
+      [["Referral"], 3, 145.5, 900],
+    ].map(([steps, conversions, value, median]) => ({
+      steps,
+      length: (steps as string[]).length,
+      conversions,
+      value,
+      median_seconds: median,
+      share: (conversions as number) / 387,
+    })),
+  },
+};
+
 // --- ad spend (22 §10, #423) -----------------------------------------------------------------------------------------
 
 const GOALS = [
@@ -1489,6 +1592,13 @@ export const MARKETING_SHOTS: Shot[] = [
   s("attribution", "/attribution?goal=subscription_started", attributionOps),
   s("campaigns", "/attribution/campaigns?goal=subscription_started", attributionOps),
   s("landing-pages", "/attribution/landing-pages", attributionOps),
+  s("explorer", "/attribution/explorer?goal=subscription_started", explorerOps, {
+    widths: [1280, 1024, 768],
+  }),
+  s("explorer-value", "/attribution/explorer?goal=subscription_started&metric=value", explorerOps),
+  s("explorer-paths", "/attribution/explorer?goal=subscription_started&view=paths", explorerOps, {
+    widths: [1280, 1024, 768],
+  }),
   s("ad-spend", "/attribution/spend?compare=previous", adSpendOps),
   s("ad-spend-sources", "/attribution/spend/sources", adSpendOps),
   s("ad-spend-mapping", "/attribution/spend/mapping", adSpendOps),

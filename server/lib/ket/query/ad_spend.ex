@@ -125,15 +125,121 @@ defmodule Ket.Query.AdSpend do
     {Attribution.caps_sql(conv, touches(ctx, sids(ctx, conv, opts)), cap_key()), params}
   end
 
-  defp body(:spend_sessions, _q, _prep, ctx, _opts, params) do
-    sids = """
-    SELECT session_id FROM #{ctx.database}.events
-          WHERE env_id = {env:UUID} AND ts >= from_ts AND ts < addDays(to_ts, 1) AND session_id != #{@zero}\
-    """
+  defp body(:explorer_compare, q, prep, ctx, opts, params) do
+    {conv, params} = conversions(q, prep, ctx, opts, params)
+
+    credits =
+      Attribution.credits_sql(conv, explorer_touches(ctx, conv, opts), Attribution.models(), %{
+        lookback: opts.lookback,
+        half_life: opts.half_life,
+        carry: ["val", "own"],
+        cap_key: cap_key()
+      })
 
     sql = """
+    SELECT model, un, dim, sum(credit) AS conversions, sum(credit * val) AS amount
+    FROM (#{dims(credits, "credit, val", opts)})
+    GROUP BY model, un, dim
+    ORDER BY model, un, conversions DESC, dim
+    LIMIT #{@max_rows + 1}
+    """
+
+    {sql, params}
+  end
+
+  defp body(:explorer_influence, q, prep, ctx, opts, params) do
+    {conv, params} = conversions(q, prep, ctx, opts, params)
+
+    # linear credits every in-window touch, so its rows are the (conversion, touch) pairs
+    credits =
+      Attribution.credits_sql(conv, explorer_touches(ctx, conv, opts), ["linear"], %{
+        lookback: opts.lookback,
+        half_life: opts.half_life,
+        carry: ["own"],
+        cap_key: cap_key()
+      })
+
+    sql = """
+    SELECT dim, #{d().uniq("u", :exact, "u != #{@none}")} AS users, #{d().uniq("cid", :exact, nil)} AS convs
+    FROM (#{dims(credits, "u, cid", opts)})
+    WHERE un = 0
+    GROUP BY dim
+    ORDER BY convs DESC, dim
+    LIMIT #{@max_rows + 1}
+    """
+
+    {sql, params}
+  end
+
+  defp body(:explorer_visitors, _q, _prep, ctx, opts, params) do
+    sql = """
+    SELECT #{dim_sql(opts.dim, "tv")} AS dim, #{d().uniq("u", :exact, nil)} AS visitors
+    FROM (#{direct(touches(ctx, range_sids(ctx)), opts)})
+    WHERE st >= from_ts AND st < to_ts
+    GROUP BY dim
+    ORDER BY visitors DESC, dim
+    LIMIT #{@max_rows + 1}
+    """
+
+    {sql, params}
+  end
+
+  defp body(:explorer_paths, q, prep, ctx, opts, params) do
+    {conv, params} = conversions(q, prep, ctx, opts, params)
+    # rows of a table goal without a person have no paths
+    conv = "SELECT * FROM (#{conv}) WHERE own = ''"
+    within = "t.st <= c.ts AND t.st >= addDays(c.ts, -#{opts.lookback})"
+    order = "PARTITION BY cid ORDER BY ok DESC, st, dim"
+    step = "if(keep = 1, concat(toString(1000 + rn), dim), NULL)"
+    unattributed = if opts.include_unattributed, do: "", else: "WHERE len > 0"
+
+    sql = """
+    SELECT path, len, conversions, amount, med, total
+    FROM (
+      SELECT path, len, conversions, amount, med, sum(conversions) OVER () AS total
+      FROM (
+        SELECT path, len, count() AS conversions, sum(val) AS amount, quantileExact(0.5)(secs) AS med
+        FROM (
+          SELECT cid, any(val) AS val, sum(keep) AS len,
+                 max(if(ok = 1, #{d().date_diff("second", "st", "ts")}, 0)) AS secs,
+                 arrayStringConcat(arraySort(groupArray(#{step})), '\\n') AS path
+          FROM (
+            SELECT cid, val, ts, st, ok, dim, rn, if(ok = 1 AND (rn = 1 OR dim != pd), 1, 0) AS keep
+            FROM (
+              SELECT cid, val, ts, st, ok, dim, row_number() OVER (#{order}) AS rn,
+                     lagInFrame(dim, 1, '') OVER (#{order} ROWS BETWEEN 1 PRECEDING AND CURRENT ROW) AS pd
+              FROM (
+                SELECT c.cid AS cid, c.val AS val, c.ts AS ts, t.st AS st, #{dim_sql(opts.dim, "t.tv")} AS dim,
+                       if(#{within}, 1, 0) AS ok
+                FROM (#{Attribution.capped(conv, cap_key(), "ts DESC, cid DESC")}) AS c
+                LEFT JOIN (#{Attribution.capped(explorer_touches(ctx, conv, opts), "u", "st DESC, tv")}) AS t
+                  ON t.u = c.u
+              )
+            )
+          )
+          GROUP BY cid
+        )
+        #{unattributed}
+        GROUP BY path, len
+      )
+    )
+    WHERE #{lengths_sql(opts)}
+    ORDER BY conversions DESC, amount DESC, path
+    LIMIT #{opts.limit}
+    """
+
+    {sql, params}
+  end
+
+  defp body(:explorer_caps, q, prep, ctx, opts, params) do
+    {conv, params} = conversions(q, prep, ctx, opts, params)
+    {Attribution.caps_sql(conv, explorer_touches(ctx, conv, opts), cap_key()), params}
+  end
+
+  defp body(:spend_sessions, _q, _prep, ctx, _opts, params) do
+    sql = """
     SELECT tv AS touch, count() AS sessions
-    FROM (#{touches(ctx, sids)})
+    FROM (#{touches(ctx, range_sids(ctx))})
     WHERE st >= from_ts AND st < to_ts
     GROUP BY touch
     ORDER BY sessions DESC, touch
@@ -162,6 +268,59 @@ defmodule Ket.Query.AdSpend do
     """
 
     {sql, params}
+  end
+
+  # the sessions that start in the range (and the day after it, for sessions crossing the end)
+  defp range_sids(ctx) do
+    """
+    SELECT session_id FROM #{ctx.database}.events
+          WHERE env_id = {env:UUID} AND ts >= from_ts AND ts < addDays(to_ts, 1) AND session_id != #{@zero}\
+    """
+  end
+
+  # --- attribution explorer (22 §10.5, #541) --------------------------------------------------------------------
+
+  # the converting users' touches, Direct ones left out with `exclude_direct`
+  defp explorer_touches(ctx, conv, opts), do: direct(touches(ctx, sids(ctx, conv, opts)), opts)
+
+  defp direct(touches, %{exclude_direct: true}),
+    do: "SELECT * FROM (#{touches}) WHERE chan != 'Direct'"
+
+  defp direct(touches, _opts), do: touches
+
+  # credited rows with `un` (1: no touch, the credits' `Direct`) and `dim`, the touch's explorer dimension; a
+  # person-less table row is its own touch unless it is Direct and Direct is excluded
+  defp dims(credits, cols, opts) do
+    own =
+      if opts.exclude_direct,
+        do: "own != '' AND #{dim_sql("channel", "own")} != 'Direct'",
+        else: "own != ''"
+
+    """
+    SELECT model, #{cols}, if(touch = 'Direct', 1, 0) AS un,
+             if(touch = 'Direct', '', #{dim_sql(opts.dim, "touch")}) AS dim
+          FROM (SELECT *, if(#{own}, own, mtouch) AS touch FROM (#{credits}))\
+    """
+  end
+
+  # a touch value's (`touch/0` fields joined by tabs) dimension: channel, campaign, source or channel<TAB>source
+  defp dim_sql("channel", t), do: "splitByChar('\\t', #{t})[1]"
+  defp dim_sql("campaign", t), do: "splitByChar('\\t', #{t})[2]"
+  defp dim_sql("source", t), do: "splitByChar('\\t', #{t})[3]"
+
+  defp dim_sql("channel_source", t),
+    do: "concat(#{dim_sql("channel", t)}, '\\t', #{dim_sql("source", t)})"
+
+  # path lengths 1-4 exactly, 5 for 5 or more; 0 (no touch) with include_unattributed
+  defp lengths_sql(opts) do
+    conds =
+      Enum.map(opts.lengths, fn
+        5 -> "len >= 5"
+        n -> "len = #{n}"
+      end)
+
+    conds = if opts.include_unattributed, do: ["len = 0" | conds], else: conds
+    "(#{Enum.join(conds, " OR ")})"
   end
 
   # every goal's conversions in the range: cid, g, u (canonical), ts, val, own (the touch of a person-less row)
