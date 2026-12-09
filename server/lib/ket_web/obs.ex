@@ -1,23 +1,29 @@
 defmodule KetWeb.Obs do
   @moduledoc """
-  `/obs/v1/` (21 §5.3): the read-only Tempo (`/obs/v1/tempo/…`) and Jaeger (`/obs/v1/jaeger/…`) query APIs on the
-  `api` role, without session or CSRF. `/obs/v1/e/<env_id>/<api>/…` names the environment in the path.
+  `/obs/v1/` (21 §5.3): the read-only Tempo (`/obs/v1/tempo/…`), Jaeger (`/obs/v1/jaeger/…`) and Prometheus
+  (`/obs/v1/prometheus/…`) query APIs on the `api` role, without session or CSRF. `/obs/v1/e/<env_id>/<api>/…`
+  names the environment in the path.
 
   Every request: the key and tenant (`Ket.Obs.Access.authenticate/1`: Bearer or Basic, `X-Scope-OrgID`, the
   Basic user, the path), the env's switch for the API, then the key's rate and concurrency limits around the
-  handler (`KetWeb.Obs.Tempo`, `KetWeb.Obs.Jaeger`), which makes one `obs.traceql` Op call. Errors use the
-  emulated API's shape (Tempo plain text; Jaeger `{"data": null, "errors": [{code, msg}]}`) with the
-  `ket-request-id` header `KetWeb.RequestId` set.
+  handler (`KetWeb.Obs.Tempo`, `KetWeb.Obs.Jaeger`, `KetWeb.Obs.Prometheus`), which makes one `obs.traceql` or
+  `obs.promql` Op call. Errors use the emulated API's shape (Tempo plain text; Jaeger `{"data": null, "errors":
+  [{code, msg}]}`; Prometheus `{"status": "error", "errorType", "error"}`) with the `ket-request-id` header
+  `KetWeb.RequestId` set.
   """
 
   import Plug.Conn
 
   alias Ket.Error
   alias Ket.Obs.{Access, Settings}
-  alias KetWeb.Obs.{Jaeger, Tempo}
+  alias KetWeb.Obs.{Jaeger, Prometheus, Tempo}
   alias KetWeb.Plugs.ClientIP
 
-  @apis %{"tempo" => {"tempo", Tempo}, "jaeger" => {"jaeger", Jaeger}}
+  @apis %{
+    "tempo" => {"tempo", Tempo},
+    "jaeger" => {"jaeger", Jaeger},
+    "prometheus" => {"prometheus", Prometheus}
+  }
 
   @spec call(Plug.Conn.t()) :: Plug.Conn.t()
   def call(%{path_info: ["obs", "v1", "e", env_id, api | rest]} = conn),
@@ -94,9 +100,15 @@ defmodule KetWeb.Obs do
   (tests: the fixture database's `conn` and `database`) goes to the Op.
   """
   @spec traceql(Plug.Conn.t(), map(), map()) :: {:ok, map()} | {:error, Error.t()}
-  def traceql(conn, ctx, input) do
+  def traceql(conn, ctx, input), do: op("obs.traceql", conn, ctx, input)
+
+  @doc "Runs Op `obs.promql` for the request's env with `input`, as `traceql/3`."
+  @spec promql(Plug.Conn.t(), map(), map()) :: {:ok, map()} | {:error, Error.t()}
+  def promql(conn, ctx, input), do: op("obs.promql", conn, ctx, input)
+
+  defp op(name, conn, ctx, input) do
     Ket.Ops.run(
-      "obs.traceql",
+      name,
       ctx.actor,
       Map.put(input, "env_id", ctx.env.id),
       [

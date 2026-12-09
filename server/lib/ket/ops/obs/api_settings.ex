@@ -33,7 +33,7 @@ defmodule Ket.Ops.Obs.ApiSettings do
           env_id: %Schema{type: :string},
           base_path: %Schema{
             type: :string,
-            description: "the APIs' base path: /obs/v1/e/<env_id>/{tempo,jaeger}"
+            description: "the APIs' base path: /obs/v1/e/<env_id>/{tempo,jaeger,prometheus}"
           }
         },
         Map.new(Stored.keys(), fn k ->
@@ -78,9 +78,9 @@ defmodule Ket.Ops.Obs.ApiSettingsGet do
     name: "obs_api.settings_get",
     summary: "Read an environment's observability query API settings",
     description: """
-    Reads the switches and limits of the read-only query APIs that Grafana, Jaeger UI and other tools use to read
-    this environment's traces: tempo and jaeger (on by default), max_range_days of a query (30), max_traces per
-    search (5000), max_series (500) and max_points per series (11000) of a metrics query, timeout_s per statement
+    Reads the switches and limits of the read-only query APIs that Grafana, Jaeger UI, Prometheus and other tools
+    use to read this environment's traces and metrics: tempo, jaeger and prometheus (on by default), max_range_days
+    of a trace query (30), max_metrics_range_days of a metrics query (400), max_traces per search (5000), max_series (500) and max_points per series (11000) of a metrics query, timeout_s per statement
     (30), concurrency (4 queries in flight per key) and rate_per_minute per key (60). base_path is where the APIs
     answer for this environment.
     """,
@@ -132,8 +132,9 @@ defmodule Ket.Ops.Obs.ApiSettingsUpdate do
     name: "obs_api.settings_update",
     summary: "Change an environment's observability query API settings",
     description: """
-    Changes the read-only query APIs of this environment; omitted fields are kept. tempo / jaeger: false answers
-    403 on that API. Limits: max_range_days (1..400), max_traces per search (1..5000), max_series (1..10000) and
+    Changes the read-only query APIs of this environment; omitted fields are kept. tempo / jaeger / prometheus:
+    false answers 403 on that API. Limits: max_range_days of trace queries (1..400), max_metrics_range_days of
+    metrics queries and remote read (1..3650), max_traces per search (1..5000), max_series (1..10000) and
     max_points per series (100..11000) of a metrics query, timeout_s per statement (1..300), concurrency per key
     (1..64) and rate_per_minute per key (1..6000; past it the API answers 429 with Retry-After). Applies to the
     next request.
