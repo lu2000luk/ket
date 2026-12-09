@@ -157,12 +157,38 @@ defmodule Ket.Otel.Read do
     end
   end
 
+  @doc """
+  The spans of several traces of `env_id` (lowercase hex ids), each with its absolute `start_ns`, in start order:
+  `{:ok, %{spans: %{trace_id => [span]}, truncated}}` (at most `:max_spans` in all, default #{@max_spans * 10}).
+  `filters`: `from` / `to` (DateTime) bound the read. The Tempo and Jaeger query APIs (21 §5.3.2) answer from it.
+  """
+  @spec spans_in(String.t(), [String.t()], map(), keyword()) :: {:ok, map()} | {:error, Error.t()}
+  def spans_in(env_id, tids, filters \\ %{}, opts \\ []) do
+    max = Keyword.get(opts, :max_spans, @max_spans * 10)
+
+    with {:ok, env} <- env_uuid(env_id),
+         {:ok, db} <- database(opts),
+         {:ok, rows} <- spans_in_rows(tids, {env, db}, filters, max, opts) do
+      spans =
+        rows
+        |> Enum.take(max)
+        |> Enum.group_by(&hd/1, &span_row(tl(&1), opts))
+
+      {:ok, %{spans: spans, truncated: length(rows) > max}}
+    end
+  end
+
+  defp spans_in_rows([], _ed, _filters, _max, _opts), do: {:ok, []}
+
+  defp spans_in_rows(tids, ed, filters, max, opts),
+    do: run(opts, statement(:spans_in, ed, {tids, filters, max}))
+
   # ---- statements ----
 
   @doc """
   The statement (`%{sql, params, settings}`) of one read, for `run/2` and the goldens: `kind` is `:traces`,
-  `:histogram`, `:services`, `:spans`, `:ai_requests`, `:crashes` or `:logs`; `{env_uuid, database}` and the read's
-  arguments as the public functions pass them.
+  `:histogram`, `:services`, `:spans`, `:spans_in`, `:ai_requests`, `:crashes` or `:logs`; `{env_uuid, database}`
+  and the read's arguments as the public functions pass them.
   """
   @spec statement(atom(), {String.t(), String.t()}, term()) :: map()
   def statement(:traces, {env, db}, {filters, cursor, limit}) do
@@ -231,6 +257,21 @@ defmodule Ket.Otel.Read do
     stmt(sql, Map.merge(params, %{"env" => env, "trace" => tid, "limit" => @max_spans + 1}))
   end
 
+  def statement(:spans_in, {env, db}, {tids, filters, max}) do
+    {conds, params} = range(filters, [])
+
+    sql = """
+    SELECT trace_id, span_id, parent_span_id, name, kind, status_code, status_message, service_name, scope_name,
+           toString(start_ns), toString(duration_ns), attrs, resource_attrs, events, links, toString(user_id),
+           distinct_id, toString(session_id)
+    FROM #{db}.otel_spans
+    WHERE #{Enum.join(["env_id = {env:UUID}", "trace_id IN {traces:Array(String)}" | conds], " AND ")}
+    ORDER BY trace_id, start_ns, span_id LIMIT {limit:UInt32}
+    """
+
+    stmt(sql, Map.merge(params, %{"env" => env, "traces" => tids, "limit" => max + 1}))
+  end
+
   def statement(:ai_requests, {env, db}, tid) do
     sql = """
     SELECT toString(uuid), toUnixTimestamp64Milli(ts), span_id, requested_model, status, latency_ms
@@ -284,9 +325,13 @@ defmodule Ket.Otel.Read do
 
   defp stmt(sql, params), do: %{sql: sql, params: params, settings: []}
 
-  # one row per trace from its (day, user) rows; the days of [from, to) bound the read
-  defp trace_rollup(db, filters) do
+  @doc """
+  One row per trace (`trace_id, s, e, root_service, root_name, spans, errors, u`) from its (day, user) rows of
+  `otel_traces`; the days of `{from:Int64}`..`{to:Int64}` bound the read and `extra` (SQL) narrows it.
+  """
+  def trace_rollup(db, filters, extra \\ nil) do
     mine = if filters[:user_uuid], do: ", countIf(user_id = {user:UUID}) AS mine", else: ""
+    extra = if extra, do: " AND " <> extra, else: ""
     d = Ket.Analytics.dialect()
 
     """
@@ -295,7 +340,7 @@ defmodule Ket.Otel.Read do
              sum(span_count) AS spans, sum(error_count) AS errors, toString(max(user_id)) AS u#{mine}
       FROM #{db}.otel_traces
       WHERE env_id = {env:UUID} AND day >= toDate(fromUnixTimestamp64Milli({from:Int64}, 'UTC'))
-        AND day <= toDate(fromUnixTimestamp64Milli({to:Int64}, 'UTC'))
+        AND day <= toDate(fromUnixTimestamp64Milli({to:Int64}, 'UTC'))#{extra}
       GROUP BY trace_id\
     """
   end

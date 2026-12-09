@@ -1,0 +1,15 @@
+SELECT trace_id, s, e, root_service, root_name, spans FROM (
+  SELECT trace_id, toUnixTimestamp64Milli(min(start_ts)) AS s, toUnixTimestamp64Milli(max(end_ts)) AS e,
+         argMinMerge(root_service) AS root_service, argMinMerge(root_name) AS root_name,
+         sum(span_count) AS spans, sum(error_count) AS errors, toString(max(user_id)) AS u
+  FROM ket.otel_traces
+  WHERE env_id = {env:UUID} AND day >= toDate(fromUnixTimestamp64Milli({from:Int64}, 'UTC'))
+    AND day <= toDate(fromUnixTimestamp64Milli({to:Int64}, 'UTC')) AND trace_id IN {traces:Array(String)}
+  GROUP BY trace_id
+) AS t
+
+-- env = "00000000-0000-0000-0000-000000000001"
+-- from = 1793527200000
+-- to = 1793534400000
+-- traces = ["5b8efff798038103d269b633813fc60c"]
+

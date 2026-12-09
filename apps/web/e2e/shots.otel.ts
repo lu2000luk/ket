@@ -430,6 +430,77 @@ export const otelOps: Record<string, Fixture> = {
   "insights.get": metricInsight,
 };
 
+// the query APIs page (21 §5.3, #403): settings, a client's snippets, a minted read key
+const OBS_BASE = "https://ket.acme.dev/obs/v1/e/env_production";
+const obsSnippets = (input: Record<string, unknown>) => {
+  const client = String(input.client);
+  const tempo = {
+    title: "Tempo data source",
+    filename: "ket-tempo.yaml",
+    language: "yaml",
+    content: `apiVersion: 1
+datasources:
+  - name: Ket traces (production)
+    type: tempo
+    access: proxy
+    url: ${OBS_BASE}/tempo
+    jsonData:
+      httpHeaderName1: Authorization
+    secureJsonData:
+      httpHeaderValue1: Bearer $KET_OBS_KEY
+`,
+  };
+  const jaeger = {
+    title: "Jaeger data source",
+    filename: "ket-jaeger.yaml",
+    language: "yaml",
+    content: `apiVersion: 1
+datasources:
+  - name: Ket Jaeger (production)
+    type: jaeger
+    access: proxy
+    url: ${OBS_BASE}/jaeger
+    jsonData:
+      httpHeaderName1: Authorization
+    secureJsonData:
+      httpHeaderValue1: Bearer $KET_OBS_KEY
+`,
+  };
+  const curl = {
+    title: "TraceQL search",
+    filename: "search.sh",
+    language: "shell",
+    content: `curl -G -H "Authorization: Bearer $KET_OBS_KEY" "${OBS_BASE}/tempo/api/search" \\
+  --data-urlencode 'q={ status = error } | count() > 1'
+`,
+  };
+  const snippets = client === "grafana" ? [tempo, jaeger] : [curl];
+  return { client, snippets };
+};
+export const obsOps: Record<string, Fixture> = {
+  "obs_api.settings_get": {
+    env_id: "env_production",
+    base_path: "/obs/v1/e/env_production",
+    tempo: true,
+    jaeger: true,
+    max_range_days: 30,
+    max_traces: 5000,
+    max_series: 500,
+    max_points: 11000,
+    timeout_s: 30,
+    concurrency: 4,
+    rate_per_minute: 60,
+  },
+  "obs_api.connect_snippet": obsSnippets,
+  "keys.create": {
+    id: "key_01jobsread",
+    kind: "sat",
+    name: "obs read production",
+    token: "ket_sat_7Hq2Xv9LmP4rT8wK1nB6cY3dF5gJ0sQe",
+    surfaces: ["obs"],
+  },
+};
+
 const p = "/acme/app/production";
 const area = "otel";
 export const OTEL_SHOTS: Shot[] = [
@@ -492,5 +563,22 @@ export const OTEL_SHOTS: Shot[] = [
     name: "metric-insight-new",
     route: `${p}/insights/new?kind=otel_metric`,
     ops: otelOps,
+  },
+  {
+    area,
+    name: "obs-settings",
+    route: `${p}/settings/observability`,
+    ops: obsOps,
+    waitFor: "Tempo API",
+  },
+  {
+    area,
+    name: "obs-settings-key",
+    route: `${p}/settings/observability`,
+    ops: obsOps,
+    play: async (page) => {
+      await page.getByRole("button", { name: "Create read key" }).click();
+      await page.getByText("Read key, shown once").waitFor();
+    },
   },
 ];
