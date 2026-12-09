@@ -27,7 +27,10 @@ defmodule Ket.Integrations.Kinds do
     "hf_bucket" => BackupTargets.HFBucket,
     "google_ads" => Ket.Integrations.Kinds.AdSpend.Google,
     "meta_ads" => Ket.Integrations.Kinds.AdSpend.Meta,
-    "linkedin_ads" => Ket.Integrations.Kinds.AdSpend.LinkedIn
+    "linkedin_ads" => Ket.Integrations.Kinds.AdSpend.LinkedIn,
+    # crash imports live in Ket.Crashes (it depends on this context; a module name is not a call)
+    "sentry" => Ket.Crashes.Imports.Sentry,
+    "glitchtip" => Ket.Crashes.Imports.GlitchTip
   }
 
   @doc "Every kind: key → module."

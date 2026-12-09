@@ -66,7 +66,7 @@ defmodule Ket.Crashes.Pipeline do
     %{rules: rules, merges: merges} = Rules.get(env_id)
     # seam: Ket.Crashes.Symbolicator (#86) symbolicates `event` here, before grouping
     g = Grouping.group(event, rules)
-    {fp, issue_id, title} = route(env_id, g, merges)
+    {fp, issue_id, title} = route(env_id, g, merges, imported?(rec, event))
     hex = Base.encode16(fp, case: :lower)
     priority = default_priority(event)
     {:ok, issue_bin} = Ket.ID.decode(issue_id, "iss")
@@ -136,7 +136,12 @@ defmodule Ket.Crashes.Pipeline do
   defp attachments(event, env_id, refs),
     do: Map.put(event, "attachments", Attachments.store(env_id, refs))
 
-  defp route(env_id, g, merges) do
+  # Sentry/GlitchTip imports (12 §10.2, `Ket.Crashes.Ingest.import_event/3` marks the record) keep the source's
+  # grouping: a backfill is not a new-issue storm
+  defp imported?(%{import: true}, %{"fingerprint" => ["$import" | _]}), do: true
+  defp imported?(_rec, _event), do: false
+
+  defp route(env_id, g, merges, imported?) do
     hex = Base.encode16(g.fingerprint, case: :lower)
 
     case merges do
@@ -144,16 +149,20 @@ defmodule Ket.Crashes.Pipeline do
         {g.fingerprint, target, g.title}
 
       _ ->
-        id = Ket.ID.derive_issue(env_id, g.fingerprint)
+        new_issue(env_id, g, Ket.ID.derive_issue(env_id, g.fingerprint), imported?)
+    end
+  end
 
-        case storm(env_id, id) do
-          :ok ->
-            {g.fingerprint, id, g.title}
+  defp new_issue(_env_id, g, id, true), do: {g.fingerprint, id, g.title}
 
-          :overflow ->
-            fp = Grouping.overflow()
-            {fp, Ket.ID.derive_issue(env_id, fp), Grouping.overflow_title()}
-        end
+  defp new_issue(env_id, g, id, false) do
+    case storm(env_id, id) do
+      :ok ->
+        {g.fingerprint, id, g.title}
+
+      :overflow ->
+        fp = Grouping.overflow()
+        {fp, Ket.ID.derive_issue(env_id, fp), Grouping.overflow_title()}
     end
   end
 

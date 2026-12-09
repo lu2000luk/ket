@@ -14,6 +14,7 @@ defmodule Ket.Crashes.Issues do
   alias Ket.Crashes.{
     Alerts,
     Grouping,
+    Imports,
     Issue,
     IssueActivity,
     IssueFingerprint,
@@ -272,6 +273,10 @@ defmodule Ket.Crashes.Issues do
 
     if changes[:status] == "resolved",
       do: Repo.after_commit(fn -> Alerts.resolved(issue.env_id, issue) end)
+
+    # 12 §10.2: Sentry/GlitchTip write-back of a status set in Ket
+    if status = changes[:status],
+      do: Repo.after_commit(fn -> Imports.status_changed(issue, status, actor) end)
 
     audit = Map.new(changes, fn {k, v} -> {k, [Map.get(issue, k), v]} end)
     {:ok, Repo.get!(Issue, issue.id), audit}

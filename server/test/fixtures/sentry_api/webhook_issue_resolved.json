@@ -1,0 +1,27 @@
+{
+  "action": "resolved",
+  "installation": {"uuid": "7a485448-a9e2-4c85-8a3c-4f44175783c9"},
+  "data": {
+    "issue": {
+      "id": "1001",
+      "shortId": "SHOP-1",
+      "title": "TypeError: Cannot read properties of undefined (reading 'total')",
+      "culprit": "app/cart.js in computeTotal",
+      "permalink": null,
+      "web_url": "https://sentry.example/organizations/acme/issues/1001/",
+      "project_url": "https://sentry.example/organizations/acme/issues/?project=11",
+      "url": "https://sentry.example/api/0/organizations/acme/issues/1001/",
+      "level": "error",
+      "status": "resolved",
+      "statusDetails": {},
+      "platform": "javascript",
+      "project": {"id": "11", "name": "shop-web", "slug": "shop-web", "platform": "javascript"},
+      "type": "default",
+      "count": "3",
+      "userCount": 2,
+      "firstSeen": "2026-12-01T09:00:00.000000Z",
+      "lastSeen": "2026-12-08T10:30:00.000000Z"
+    }
+  },
+  "actor": {"type": "user", "id": 1, "name": "Ada"}
+}

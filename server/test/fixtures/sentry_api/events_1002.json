@@ -1,0 +1,20 @@
+[
+  {
+    "id": "b0b0c0c0d0d04e0e8f0f101012121212",
+    "eventID": "b0b0c0c0d0d04e0e8f0f101012121212",
+    "groupID": "1002",
+    "title": "KeyError: 'sku'",
+    "message": "order failed",
+    "platform": "python",
+    "dateCreated": "2026-12-05T12:00:00Z",
+    "user": {"id": "u_9", "email": "bo@example.com"},
+    "tags": [{"key": "environment", "value": "production"}, {"key": "server_name", "value": "api-1"}],
+    "release": {"version": "shop-api@1.9.0"},
+    "sdk": {"name": "sentry.python.django", "version": "2.19.0"},
+    "contexts": {"runtime": {"name": "CPython", "version": "3.12.7", "type": "runtime"}},
+    "entries": [
+      {"type": "message", "data": {"formatted": "order failed", "message": null, "params": null}},
+      {"type": "exception", "data": {"values": [{"type": "KeyError", "value": "'sku'", "module": "builtins", "mechanism": {"type": "django", "handled": false}, "stacktrace": {"frames": [{"filename": "shop/orders.py", "absPath": "/app/shop/orders.py", "module": "shop.orders", "function": "create_order", "lineNo": 88, "inApp": true, "context": [[88, "    sku = item['sku']"]]}]}}]}}
+    ]
+  }
+]

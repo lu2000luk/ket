@@ -95,6 +95,7 @@ defmodule Ket.Users.Jobs.SquashJobTest do
              {"* * * * *", Ket.Crashes.Jobs.IgnoreConditions},
              {"5 * * * *", Ket.Crashes.Jobs.Digest},
              {"41 3 * * *", Ket.Crashes.Jobs.PruneAttachments},
+             {"*/2 * * * *", Ket.Crashes.Jobs.ImportPoll},
              {"13 0 * * *", Ket.Audit.Jobs.Checkpoint},
              {"* * * * *", Ket.Audit.Jobs.Deliver},
              {"7 * * * *", Ket.Agent.Jobs.AnomalyScan},

@@ -67,6 +67,9 @@ defmodule Ket.Crashes do
       Envelope,
       Grouping,
       Grouping.Rules,
+      Imports,
+      Imports.GlitchTip,
+      Imports.Sentry,
       Ingest,
       Issue,
       IssueActivity,
@@ -95,7 +98,7 @@ defmodule Ket.Crashes do
       Symbolizer.Supervisor
     ]
 
-  alias Ket.Crashes.Jobs.{Digest, IgnoreConditions, PruneArtifacts, PruneAttachments}
+  alias Ket.Crashes.Jobs.{Digest, IgnoreConditions, ImportPoll, PruneArtifacts, PruneAttachments}
 
   @doc "Oban queues and crontab (`Ket.Jobs`): debug artifact processing and retention, the ignore-condition sweep, digests, attachment retention (Notify runs on `webhooks`)."
   def jobs,
@@ -105,7 +108,8 @@ defmodule Ket.Crashes do
         PruneArtifacts.cron(),
         IgnoreConditions.cron(),
         Digest.cron(),
-        PruneAttachments.cron()
+        PruneAttachments.cron(),
+        ImportPoll.cron()
       ]
     ]
 end
