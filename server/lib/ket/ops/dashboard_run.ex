@@ -287,7 +287,8 @@ defmodule Ket.Ops.Dashboards.Runner do
       "labels" => Map.new(q["filters"] || [], &{&1["key"], &1["value"]}),
       "from" => w.from,
       "to" => w.to,
-      "interval" => if(w.interval in ~w(minute hour day), do: w.interval, else: q["interval"] || "hour"),
+      "interval" =>
+        if(w.interval in ~w(minute hour day), do: w.interval, else: q["interval"] || "hour"),
       "format" => "trends"
     })
   end

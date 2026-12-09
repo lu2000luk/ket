@@ -83,30 +83,47 @@ defmodule Ket.Krm.Metrics do
         {:ok, all}
 
       refs when is_list(refs) and length(refs) <= 100 ->
-        Enum.reduce_while(refs, {:ok, []}, fn ref, {:ok, acc} ->
-          case matching(all, ref) do
-            [] -> {:halt, {:error, Error.new(:not_found, "no KRM monitor #{ref}")}}
-            ms -> {:cont, {:ok, Enum.uniq_by(acc ++ ms, & &1.id)}}
-          end
-        end)
+        Enum.reduce_while(refs, {:ok, []}, &add_matching(all, &1, &2))
 
       _ ->
-        {:error, Error.new(:invalid_input, "monitors is a list of at most 100 ids, names or globs")}
+        {:error,
+         Error.new(:invalid_input, "monitors is a list of at most 100 ids, names or globs")}
+    end
+  end
+
+  defp add_matching(all, ref, {:ok, acc}) do
+    case matching(all, ref) do
+      [] -> {:halt, {:error, Error.new(:not_found, "no KRM monitor #{ref}")}}
+      ms -> {:cont, {:ok, Enum.uniq_by(acc ++ ms, & &1.id)}}
     end
   end
 
   defp matching(all, "krm_" <> _ = id), do: Enum.filter(all, &(&1.id == id))
 
   defp matching(all, ref) when is_binary(ref) do
-    if String.contains?(ref, "*") do
-      re = Regex.compile!("\\A" <> (ref |> Regex.escape() |> String.replace("\\*", ".*")) <> "\\z")
-      Enum.filter(all, &Regex.match?(re, &1.name))
-    else
-      Enum.filter(all, &(&1.name == ref))
-    end
+    if String.contains?(ref, "*"),
+      do: Enum.filter(all, &glob?(&1.name, String.split(ref, "*"))),
+      else: Enum.filter(all, &(&1.name == ref))
   end
 
   defp matching(_all, _ref), do: []
+
+  @doc false
+  # `name` matches a glob's `*`-separated parts (`"web-*"` is `["web-", ""]`): a prefix, parts in order, a suffix
+  def glob?(name, [first | rest]) do
+    String.starts_with?(name, first) and
+      glob_rest(binary_part(name, byte_size(first), byte_size(name) - byte_size(first)), rest)
+  end
+
+  defp glob_rest(s, [last]), do: String.ends_with?(s, last)
+  defp glob_rest(s, ["" | rest]), do: glob_rest(s, rest)
+
+  defp glob_rest(s, [part | rest]) do
+    case :binary.match(s, part) do
+      {i, l} -> glob_rest(binary_part(s, i + l, byte_size(s) - i - l), rest)
+      :nomatch -> false
+    end
+  end
 
   defp names_of(env_id),
     do: Map.new(Repo.all(from(m in Monitor, where: m.env_id == ^env_id, select: {m.id, m.name})))
@@ -148,7 +165,8 @@ defmodule Ket.Krm.Metrics do
 
   @doc """
   The newest raw point of each series of `q.metric` within `q.lookback_ms` (default 5 minutes) before `q.now`
-  (default the clock): `{:ok, [%{metric, monitor_id, monitor, labels, ts, value}]}`. Takes `monitors`, `labels`.
+  (default the clock; `ts` to the second): `{:ok, [%{metric, monitor_id, monitor, labels, ts, value}]}`. Takes
+  `monitors`, `labels`.
   """
   @spec latest(String.t(), map(), keyword()) :: {:ok, [map()]} | {:error, Error.t()}
   def latest(env_id, q, opts \\ []) do
@@ -159,7 +177,8 @@ defmodule Ket.Krm.Metrics do
       Map.merge(Map.take(q, [:metric, :monitors, :labels]), %{
         from: now - lookback,
         to: now + 1,
-        step: max(div(lookback, 1000), 1),
+        # one-second buckets: a point keeps its own time (to the second)
+        step: 1,
         agg: "last",
         raw: true,
         now: now
@@ -225,6 +244,7 @@ defmodule Ket.Krm.Metrics do
          {:ok, mons} <- uuids(f[:monitor_ids]),
          {:ok, rows} <- OtelRead.run(opts, statement(kind, ed, Map.merge(f, %{monitors: mons}))) do
       keys = Enum.map(rows, &hd/1)
+
       # `monitor` is the monitor itself (krm_series keeps it as monitor_id); the catalog lists it as a label too
       {:ok, if(kind == :label_keys, do: Enum.uniq(["monitor" | keys]), else: keys)}
     end
@@ -246,11 +266,16 @@ defmodule Ket.Krm.Metrics do
          {:ok, rows} <-
            OtelRead.run(
              opts,
-             statement(:series, ed, Map.merge(f, %{monitors: mons, cursor: cursor, limit: limit + 1}))
+             statement(
+               :series,
+               ed,
+               Map.merge(f, %{monitors: mons, cursor: cursor, limit: limit + 1})
+             )
            ) do
       names = names_of(env_id)
-      page = rows |> Enum.take(limit) |> Enum.map(&series_row(&1, names))
-      next = if length(rows) > limit, do: encode_cursor(List.last(rows))
+      kept = Enum.take(rows, limit)
+      page = Enum.map(kept, &series_row(&1, names))
+      next = if length(rows) > limit, do: encode_cursor(List.last(kept))
       {:ok, %{series: page, next: next}}
     end
   end
@@ -304,7 +329,10 @@ defmodule Ket.Krm.Metrics do
          {:ok, ed} <- ed(env_id, opts),
          {:ok, mons} <- uuids(f[:monitor_ids]),
          {:ok, rows} <-
-           OtelRead.run(opts, statement(:table, ed, %{match: match, monitors: mons, since: since})) do
+           OtelRead.run(
+             opts,
+             statement(:table, ed, %{match: match, monitors: mons, since: since})
+           ) do
       names = names_of(env_id)
       out = shape(rows, keys, names)
       {:ok, %{rows: Enum.take(out, limit), truncated: length(out) > limit}}
@@ -350,14 +378,15 @@ defmodule Ket.Krm.Metrics do
     checks = [
       {map_size(Map.drop(q, @insight_keys)) == 0,
        "a KRM metric insight takes #{Enum.join(@insight_keys, ", ")}"},
-      {is_binary(q["metric"]) and byte_size(q["metric"]) in 1..255, "metric is the metric name"},
+      {metric?(q["metric"]), "metric is the metric name"},
       {opt?(q["aggregation"], &(&1 in Read.aggs())),
        "aggregation is one of #{Enum.join(Read.aggs(), ", ")}"},
       {opt?(q["group_agg"], &(&1 in Read.group_aggs())),
        "group_agg is one of #{Enum.join(Read.group_aggs(), ", ")}"},
       {opt?(q["interval"], &Map.has_key?(@intervals, &1)), "interval is minute, hour or day"},
       {opt?(q["range"], &Map.has_key?(@ranges, &1)), "range is 1h, 24h, 7d, 30d or 90d"},
-      {opt?(q["monitors"], &strings?(&1, 100)), "monitors is a list of monitor ids, names or globs"},
+      {opt?(q["monitors"], &strings?(&1, 100)),
+       "monitors is a list of monitor ids, names or globs"},
       {opt?(q["group_by"], &strings?(&1, 10)), "group_by is a list of at most 10 label keys"},
       {opt?(q["filters"], &filters?/1), "filters is a list of at most 20 {key, value} strings"},
       {opt?(q["viz"], &is_map/1), "viz is an object"}
@@ -508,20 +537,19 @@ defmodule Ket.Krm.Metrics do
     res = p[:resolution] || "1m"
     hours = p[:hours] || 24
 
-    cond do
-      not (is_binary(p[:metric]) and byte_size(p[:metric]) in 1..255) ->
-        {:error, Error.new(:invalid_input, "metric is the metric name")}
+    checks = [
+      {metric?(p[:metric]), "metric is the metric name"},
+      {Map.has_key?(@resolutions, res), "resolution is raw, 1m, 1h or 1d"},
+      {is_integer(hours) and hours in 1..8760, "hours is 1..8760"}
+    ]
 
-      not Map.has_key?(@resolutions, res) ->
-        {:error, Error.new(:invalid_input, "resolution is raw, 1m, 1h or 1d")}
-
-      not (is_integer(hours) and hours in 1..8760) ->
-        {:error, Error.new(:invalid_input, "hours is 1..8760")}
-
-      true ->
-        {:ok, preset_state(p[:metric], res, p[:monitor_ids] || [], hours, p[:unit])}
+    case Enum.find(checks, &(not elem(&1, 0))) do
+      nil -> {:ok, preset_state(p[:metric], res, p[:monitor_ids] || [], hours, p[:unit])}
+      {_, msg} -> {:error, Error.new(:invalid_input, msg)}
     end
   end
+
+  defp metric?(m), do: is_binary(m) and byte_size(m) in 1..255
 
   defp preset_state(metric, res, monitors, hours, unit) do
     {src, avg, min, max, extra} =
@@ -621,7 +649,9 @@ defmodule Ket.Krm.Metrics do
     {conds, params} =
       if f[:q] in [nil, ""],
         do: {conds, params},
-        else: {conds ++ ["positionCaseInsensitiveUTF8(#{v}, {q:String}) > 0"], Map.put(params, "q", f[:q])}
+        else:
+          {conds ++ ["positionCaseInsensitiveUTF8(#{v}, {q:String}) > 0"],
+           Map.put(params, "q", f[:q])}
 
     sql = """
     SELECT DISTINCT #{v} AS v FROM #{db}.krm_series
@@ -640,8 +670,9 @@ defmodule Ket.Krm.Metrics do
       case f[:cursor] do
         {mon, hash} ->
           {conds ++
-             ["(monitor_id > {cm:UUID} OR (monitor_id = {cm:UUID} AND series_hash > {ch:UInt64}))"],
-           Map.merge(params, %{"cm" => mon, "ch" => hash})}
+             [
+               "(monitor_id > {cm:UUID} OR (monitor_id = {cm:UUID} AND series_hash > {ch:UInt64}))"
+             ], Map.merge(params, %{"cm" => mon, "ch" => hash})}
 
         nil ->
           {conds, params}
@@ -717,7 +748,9 @@ defmodule Ket.Krm.Metrics do
   # ---- helpers ---------------------------------------------------------------------------------------------------
 
   defp ed(env_id, opts) do
-    with {:ok, env} <- uuid(env_id, "env"), {:ok, db} <- OtelRead.database(opts), do: {:ok, {env, db}}
+    with {:ok, env} <- uuid(env_id, "env"),
+         {:ok, db} <- OtelRead.database(opts),
+         do: {:ok, {env, db}}
   end
 
   defp uuids(nil), do: {:ok, nil}

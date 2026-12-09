@@ -140,7 +140,7 @@ defmodule Ket.Scripts.Bridge.Catalog do
     "krm_metrics.query" => {"metrics:read", {:op, "krm_metrics.query", "analytics:read"}},
     "krm_metrics.latest" => {"metrics:read", {:op, "krm_metrics.latest", "analytics:read"}},
     "obs.promql" => {"metrics:read", {:op, "obs.promql", "analytics:read"}},
-    "krm_monitors.list" => {"metrics:read", {:op, "krm_monitors.list", "monitors:read"}},
+    "krm_monitors.list" => {"metrics:read", {Ket.Scripts.Bridge.Dispatch, :krm_monitors_list}},
     "krm_monitors.get" => {"metrics:read", {:op, "krm_monitors.get", "monitors:read"}}
   }
 

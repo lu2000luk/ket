@@ -188,9 +188,14 @@ defmodule Ket.Insights.Saved do
   # with `Ket.Krm.Metrics.check_insight/1` (Ket.Krm sits above this context, as Ket.Otel does)
   defp krm_query(q) do
     cond do
-      not (is_nil(q["viz"]) or is_map(q["viz"])) -> bad("viz is an object")
-      not (is_binary(q["metric"]) and byte_size(q["metric"]) in 1..255) -> bad("metric is the metric name")
-      true -> {:ok, q}
+      not (is_nil(q["viz"]) or is_map(q["viz"])) ->
+        bad("viz is an object")
+
+      not (is_binary(q["metric"]) and byte_size(q["metric"]) in 1..255) ->
+        bad("metric is the metric name")
+
+      true ->
+        {:ok, q}
     end
   end
 

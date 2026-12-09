@@ -69,8 +69,18 @@ defmodule Ket.Krm.Hooks do
     |> Enum.flat_map(fn
       %{"name" => name} = c when is_binary(name) ->
         case up(c) do
-          nil -> []
-          up -> [%{"name" => name, "kind" => c["kind"], "up" => up, "message" => c["message"] || c["error"]}]
+          nil ->
+            []
+
+          up ->
+            [
+              %{
+                "name" => name,
+                "kind" => c["kind"],
+                "up" => up,
+                "message" => c["message"] || c["error"]
+              }
+            ]
         end
 
       _ ->

@@ -638,7 +638,9 @@ defmodule Ket.Ops.Insights.Run do
     if Authz.can?(actor, "analytics:read", opts[:target]) do
       vars = input.variables || %{}
       to = moment(vars["date_to"], :to) || DateTime.utc_now()
-      from = moment(vars["date_from"], :from) || DateTime.add(to, -Ket.Krm.Metrics.range_s(q["range"]))
+
+      from =
+        moment(vars["date_from"], :from) || DateTime.add(to, -Ket.Krm.Metrics.range_s(q["range"]))
 
       Ket.Krm.Metrics.insight(
         opts[:target].env_id,

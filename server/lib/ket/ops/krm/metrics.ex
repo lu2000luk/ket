@@ -1,6 +1,7 @@
 defmodule Ket.Ops.Krm.MetricsCommon do
   @moduledoc false
   # shared fields, examples and helpers of the krm_metrics.* Ops (26 §13, §15, #554)
+  alias Ket.Krm.Metrics
   alias Ket.Ops.Krm.Schemas
   alias OpenApiSpex.Schema
 
@@ -36,7 +37,7 @@ defmodule Ket.Ops.Krm.MetricsCommon do
   def monitor_ids(_target, nil), do: {:ok, nil}
 
   def monitor_ids(target, refs) do
-    with {:ok, ms} <- Ket.Krm.Metrics.resolve(target.env_id, refs),
+    with {:ok, ms} <- Metrics.resolve(target.env_id, refs),
          do: {:ok, Enum.map(ms, & &1.id)}
   end
 
@@ -46,7 +47,9 @@ defmodule Ket.Ops.Krm.MetricsCommon do
   def ms(%DateTime{} = t), do: DateTime.to_unix(t, :millisecond)
 
   def iso(nil), do: nil
-  def iso(ms) when is_integer(ms), do: ms |> DateTime.from_unix!(:millisecond) |> DateTime.to_iso8601()
+
+  def iso(ms) when is_integer(ms),
+    do: ms |> DateTime.from_unix!(:millisecond) |> DateTime.to_iso8601()
 
   def string_map(nil), do: nil
   def string_map(m) when is_map(m), do: Map.new(m, fn {k, v} -> {to_string(k), v} end)
@@ -78,6 +81,7 @@ end
 
 defmodule Ket.Ops.Krm.MetricsCatalog do
   @moduledoc "Op `krm_metrics.catalog` (26 §4.3, §13): the KRM agent's metric catalog."
+  alias Ket.Krm.Metrics
   alias Ket.Ops.Krm.MetricsCommon, as: C
   alias OpenApiSpex.Schema
 
@@ -88,7 +92,11 @@ defmodule Ket.Ops.Krm.MetricsCatalog do
 
     OpenApiSpex.schema(
       Schemas.input("KrmMetricsCatalogInput", %{
-        collector: %Schema{type: :string, maxLength: 64, description: "only this collector's metrics"}
+        collector: %Schema{
+          type: :string,
+          maxLength: 64,
+          description: "only this collector's metrics"
+        }
       })
     )
   end
@@ -165,8 +173,11 @@ defmodule Ket.Ops.Krm.MetricsCatalog do
 
   @impl true
   def run(_actor, input, _opts) do
-    c = Ket.Krm.Metrics.catalog()
-    keep = fn l -> if input.collector, do: Enum.filter(l, &(&1[&2] == input.collector)), else: l end
+    c = Metrics.catalog()
+
+    keep = fn l, key ->
+      if input.collector, do: Enum.filter(l, &(&1[key] == input.collector)), else: l
+    end
 
     {:ok,
      %{
@@ -180,6 +191,7 @@ end
 
 defmodule Ket.Ops.Krm.MetricsNames do
   @moduledoc "Op `krm_metrics.names` (26 §12.1, §13): the KRM metrics an environment received."
+  alias Ket.Krm.Metrics
   alias Ket.Ops.Krm.MetricsCommon, as: C
   alias OpenApiSpex.Schema
 
@@ -190,7 +202,11 @@ defmodule Ket.Ops.Krm.MetricsNames do
 
     OpenApiSpex.schema(
       Schemas.input("KrmMetricsNamesInput", %{
-        q: %Schema{type: :string, maxLength: 255, description: "case-insensitive text in the name"},
+        q: %Schema{
+          type: :string,
+          maxLength: 255,
+          description: "case-insensitive text in the name"
+        },
         monitors: MetricsCommon.monitors(),
         since: MetricsCommon.ts("seen since (default 7 days ago)")
       })
@@ -219,7 +235,8 @@ defmodule Ket.Ops.Krm.MetricsNames do
               catalog: %Schema{
                 type: :object,
                 nullable: true,
-                description: "the catalog entry (nil: exec, scrape, runtimes and other custom metrics)"
+                description:
+                  "the catalog entry (nil: exec, scrape, runtimes and other custom metrics)"
               }
             }
           }
@@ -270,7 +287,7 @@ defmodule Ket.Ops.Krm.MetricsNames do
 
     with {:ok, ids} <- C.monitor_ids(target, input.monitors),
          {:ok, rows} <-
-           Ket.Krm.Metrics.names(
+           Metrics.names(
              target.env_id,
              %{q: input.q, monitor_ids: ids, since: C.ms(input.since)},
              C.read_opts(opts)
@@ -282,6 +299,7 @@ end
 
 defmodule Ket.Ops.Krm.MetricsLabels do
   @moduledoc "Op `krm_metrics.labels` (26 §13, §14): label keys and values of KRM series."
+  alias Ket.Krm.Metrics
   alias Ket.Ops.Krm.MetricsCommon, as: C
   alias OpenApiSpex.Schema
 
@@ -293,8 +311,16 @@ defmodule Ket.Ops.Krm.MetricsLabels do
     OpenApiSpex.schema(
       Schemas.input("KrmMetricsLabelsInput", %{
         metric: %Schema{type: :string, maxLength: 255, description: "only this metric's series"},
-        label: %Schema{type: :string, maxLength: 255, description: "list this label's values instead of keys"},
-        q: %Schema{type: :string, maxLength: 255, description: "values: case-insensitive text in the value"},
+        label: %Schema{
+          type: :string,
+          maxLength: 255,
+          description: "list this label's values instead of keys"
+        },
+        q: %Schema{
+          type: :string,
+          maxLength: 255,
+          description: "values: case-insensitive text in the value"
+        },
         monitors: MetricsCommon.monitors(),
         since: MetricsCommon.ts("seen since (default 7 days ago)")
       })
@@ -309,7 +335,11 @@ defmodule Ket.Ops.Krm.MetricsLabels do
       title: "KrmMetricsLabelsOutput",
       type: :object,
       properties: %{
-        label: %Schema{type: :string, nullable: true, description: "the label whose values these are"},
+        label: %Schema{
+          type: :string,
+          nullable: true,
+          description: "the label whose values these are"
+        },
         values: %Schema{type: :array, items: %Schema{type: :string}}
       }
     })
@@ -332,7 +362,11 @@ defmodule Ket.Ops.Krm.MetricsLabels do
     toolset: :monitors,
     examples: [
       %{
-        input: %{env_id: C.ids().env_id, metric: "system.filesystem.utilization", label: "mountpoint"},
+        input: %{
+          env_id: C.ids().env_id,
+          metric: "system.filesystem.utilization",
+          label: "mountpoint"
+        },
         output: %{label: "mountpoint", values: ["/", "/data"]},
         note: "mounts with a disk usage series"
       }
@@ -344,7 +378,7 @@ defmodule Ket.Ops.Krm.MetricsLabels do
 
     with {:ok, ids} <- C.monitor_ids(target, input.monitors),
          {:ok, values} <-
-           Ket.Krm.Metrics.labels(
+           Metrics.labels(
              target.env_id,
              %{
                metric: input.metric,
@@ -361,6 +395,7 @@ end
 
 defmodule Ket.Ops.Krm.MetricsSeries do
   @moduledoc "Op `krm_metrics.series` (26 §12.1, §13): the series of the KRM series catalog."
+  alias Ket.Krm.Metrics
   alias Ket.Ops.Krm.MetricsCommon, as: C
   alias Ket.Ops.Page
   alias OpenApiSpex.Schema
@@ -401,7 +436,10 @@ defmodule Ket.Ops.Krm.MetricsSeries do
               monitor_id: %Schema{type: :string},
               monitor: %Schema{type: :string, nullable: true},
               metric: %Schema{type: :string},
-              series_hash: %Schema{type: :string, description: "SipHash-1-3 of the name and labels, decimal"},
+              series_hash: %Schema{
+                type: :string,
+                description: "SipHash-1-3 of the name and labels, decimal"
+              },
               labels: %Schema{type: :object, additionalProperties: %Schema{type: :string}},
               kind: %Schema{type: :string},
               unit: %Schema{type: :string},
@@ -433,7 +471,11 @@ defmodule Ket.Ops.Krm.MetricsSeries do
     toolset: :monitors,
     examples: [
       %{
-        input: %{env_id: C.ids().env_id, metric: "system.filesystem.utilization", monitors: ["web-1"]},
+        input: %{
+          env_id: C.ids().env_id,
+          metric: "system.filesystem.utilization",
+          monitors: ["web-1"]
+        },
         output: %{
           series: [
             %{
@@ -460,7 +502,7 @@ defmodule Ket.Ops.Krm.MetricsSeries do
 
     with {:ok, ids} <- C.monitor_ids(target, input.monitors),
          {:ok, page} <-
-           Ket.Krm.Metrics.series(
+           Metrics.series(
              target.env_id,
              %{
                metric: input.metric,
@@ -473,7 +515,9 @@ defmodule Ket.Ops.Krm.MetricsSeries do
              C.read_opts(opts)
            ) do
       series =
-        Enum.map(page.series, fn s -> %{s | first_seen: C.iso(s.first_seen), last_seen: C.iso(s.last_seen)} end)
+        Enum.map(page.series, fn s ->
+          %{s | first_seen: C.iso(s.first_seen), last_seen: C.iso(s.last_seen)}
+        end)
 
       {:ok, %{page | series: series}}
     end
@@ -510,7 +554,8 @@ defmodule Ket.Ops.Krm.MetricsQuery do
             type: :array,
             maxItems: 10,
             items: %Schema{type: :string, maxLength: 255},
-            description: "label keys (monitor = the monitor): one series per value set; [] merges every series"
+            description:
+              "label keys (monitor = the monitor): one series per value set; [] merges every series"
           },
           group_agg: %Schema{
             type: :string,
@@ -671,7 +716,11 @@ defmodule Ket.Ops.Krm.MetricsQuery do
              step_s: step,
              segments:
                Enum.map(res.segments, &%{res: &1.res, from: C.iso(&1.from), to: C.iso(&1.to)}),
-             series: Enum.map(res.series, &Map.take(&1, [:monitor_id, :monitor, :series_hash, :labels, :count, :points])),
+             series:
+               Enum.map(
+                 res.series,
+                 &Map.take(&1, [:monitor_id, :monitor, :series_hash, :labels, :count, :points])
+               ),
              truncated: res.truncated
            }}
     end
@@ -703,6 +752,7 @@ end
 
 defmodule Ket.Ops.Krm.MetricsLatest do
   @moduledoc "Op `krm_metrics.latest` (26 §13, §15.2): the newest point of each KRM series."
+  alias Ket.Krm.Metrics
   alias Ket.Ops.Krm.MetricsCommon, as: C
   alias OpenApiSpex.Schema
 
@@ -795,7 +845,7 @@ defmodule Ket.Ops.Krm.MetricsLatest do
       lookback_ms: (input.lookback_s || 300) * 1000
     }
 
-    with {:ok, points} <- Ket.Krm.Metrics.latest(opts[:target].env_id, q, C.read_opts(opts)),
+    with {:ok, points} <- Metrics.latest(opts[:target].env_id, q, C.read_opts(opts)),
          do: {:ok, %{points: points}}
   end
 end
@@ -803,15 +853,22 @@ end
 defmodule Ket.Ops.Krm.MetricsTable do
   @moduledoc false
   # the shaped Nodes page tables (26 §13, §26): krm_metrics.processes / containers / runtimes / checks
+  alias Ket.Krm.Metrics
   alias Ket.Ops.Krm.MetricsCommon, as: C
+  alias Ket.Ops.Krm.Schemas
   alias OpenApiSpex.Schema
 
   def input(title),
     do:
-      Ket.Ops.Krm.Schemas.input(title, %{
+      Schemas.input(title, %{
         monitors: C.monitors(),
         lookback_s: C.lookback(),
-        limit: %Schema{type: :integer, minimum: 1, maximum: 2000, description: "rows (default 200)"}
+        limit: %Schema{
+          type: :integer,
+          minimum: 1,
+          maximum: 2000,
+          description: "rows (default 200)"
+        }
       })
 
   def output(title),
@@ -829,7 +886,7 @@ defmodule Ket.Ops.Krm.MetricsTable do
 
     with {:ok, ids} <- C.monitor_ids(target, input.monitors),
          {:ok, res} <-
-           Ket.Krm.Metrics.table(
+           Metrics.table(
              target.env_id,
              kind,
              %{
@@ -866,13 +923,15 @@ defmodule Ket.Ops.Krm.MetricsProcesses do
   defmodule Input do
     @moduledoc false
     require OpenApiSpex
-    OpenApiSpex.schema(Ket.Ops.Krm.MetricsTable.input("KrmMetricsProcessesInput"))
+    alias Ket.Ops.Krm.MetricsTable
+    OpenApiSpex.schema(MetricsTable.input("KrmMetricsProcessesInput"))
   end
 
   defmodule Output do
     @moduledoc false
     require OpenApiSpex
-    OpenApiSpex.schema(Ket.Ops.Krm.MetricsTable.output("KrmMetricsProcessesOutput"))
+    alias Ket.Ops.Krm.MetricsTable
+    OpenApiSpex.schema(MetricsTable.output("KrmMetricsProcessesOutput"))
   end
 
   use Ket.Op,
@@ -914,13 +973,15 @@ defmodule Ket.Ops.Krm.MetricsContainers do
   defmodule Input do
     @moduledoc false
     require OpenApiSpex
-    OpenApiSpex.schema(Ket.Ops.Krm.MetricsTable.input("KrmMetricsContainersInput"))
+    alias Ket.Ops.Krm.MetricsTable
+    OpenApiSpex.schema(MetricsTable.input("KrmMetricsContainersInput"))
   end
 
   defmodule Output do
     @moduledoc false
     require OpenApiSpex
-    OpenApiSpex.schema(Ket.Ops.Krm.MetricsTable.output("KrmMetricsContainersOutput"))
+    alias Ket.Ops.Krm.MetricsTable
+    OpenApiSpex.schema(MetricsTable.output("KrmMetricsContainersOutput"))
   end
 
   use Ket.Op,
@@ -963,13 +1024,15 @@ defmodule Ket.Ops.Krm.MetricsRuntimes do
   defmodule Input do
     @moduledoc false
     require OpenApiSpex
-    OpenApiSpex.schema(Ket.Ops.Krm.MetricsTable.input("KrmMetricsRuntimesInput"))
+    alias Ket.Ops.Krm.MetricsTable
+    OpenApiSpex.schema(MetricsTable.input("KrmMetricsRuntimesInput"))
   end
 
   defmodule Output do
     @moduledoc false
     require OpenApiSpex
-    OpenApiSpex.schema(Ket.Ops.Krm.MetricsTable.output("KrmMetricsRuntimesOutput"))
+    alias Ket.Ops.Krm.MetricsTable
+    OpenApiSpex.schema(MetricsTable.output("KrmMetricsRuntimesOutput"))
   end
 
   use Ket.Op,
@@ -1011,13 +1074,15 @@ defmodule Ket.Ops.Krm.MetricsChecks do
   defmodule Input do
     @moduledoc false
     require OpenApiSpex
-    OpenApiSpex.schema(Ket.Ops.Krm.MetricsTable.input("KrmMetricsChecksInput"))
+    alias Ket.Ops.Krm.MetricsTable
+    OpenApiSpex.schema(MetricsTable.input("KrmMetricsChecksInput"))
   end
 
   defmodule Output do
     @moduledoc false
     require OpenApiSpex
-    OpenApiSpex.schema(Ket.Ops.Krm.MetricsTable.output("KrmMetricsChecksOutput"))
+    alias Ket.Ops.Krm.MetricsTable
+    OpenApiSpex.schema(MetricsTable.output("KrmMetricsChecksOutput"))
   end
 
   use Ket.Op,
@@ -1055,6 +1120,7 @@ end
 
 defmodule Ket.Ops.Krm.MetricsPreset do
   @moduledoc "Op `krm_metrics.preset` (26 §15.1): the query builder's \"Node metrics\" source preset."
+  alias Ket.Krm.Metrics
   alias Ket.Ops.Krm.MetricsCommon, as: C
   alias Ket.Query.Builder
   alias OpenApiSpex.Schema
@@ -1075,7 +1141,12 @@ defmodule Ket.Ops.Krm.MetricsPreset do
             description: "raw samples or a rollup (default 1m)"
           },
           monitors: MetricsCommon.monitors(),
-          hours: %Schema{type: :integer, minimum: 1, maximum: 8760, description: "window (default 24)"},
+          hours: %Schema{
+            type: :integer,
+            minimum: 1,
+            maximum: 8760,
+            description: "window (default 24)"
+          },
           unit: %Schema{
             type: :string,
             enum: ~w(minute hour day week month),
@@ -1095,7 +1166,10 @@ defmodule Ket.Ops.Krm.MetricsPreset do
       title: "KrmMetricsPresetOutput",
       type: :object,
       properties: %{
-        builder: %Schema{type: :object, description: "the query builder state (sql.build takes it)"},
+        builder: %Schema{
+          type: :object,
+          description: "the query builder state (sql.build takes it)"
+        },
         query: %Schema{type: :string, description: "the KetQL it prints (sql.query runs it)"}
       }
     })
@@ -1119,12 +1193,17 @@ defmodule Ket.Ops.Krm.MetricsPreset do
     toolset: :monitors,
     examples: [
       %{
-        input: %{env_id: C.ids().env_id, metric: "system.cpu.utilization", resolution: "1h", hours: 168},
+        input: %{
+          env_id: C.ids().env_id,
+          metric: "system.cpu.utilization",
+          resolution: "1h",
+          hours: 168
+        },
         output: %{
           builder: %{"source" => "krm_rollups"},
           query:
-            "SELECT toStartOfHour(timestamp) AS hour, monitor_id, avg(v_avg) AS avg, min(v_min) AS min, " <>
-              "max(v_max) AS max\nFROM krm_rollups\nWHERE …"
+            "SELECT toStartOfHour(krm_rollups.timestamp) AS hour, krm_rollups.monitor_id AS monitor_id, " <>
+              "avg(krm_rollups.v_avg) AS avg, …\nFROM krm_rollups\nWHERE krm_rollups.metric = 'system.cpu.utilization' …"
         },
         note: "a week of hourly CPU per host"
       }
@@ -1134,7 +1213,7 @@ defmodule Ket.Ops.Krm.MetricsPreset do
   def run(_actor, input, opts) do
     with {:ok, ids} <- C.monitor_ids(opts[:target], input.monitors),
          {:ok, state} <-
-           Ket.Krm.Metrics.preset(%{
+           Metrics.preset(%{
              metric: input.metric,
              resolution: input.resolution,
              monitor_ids: ids || [],

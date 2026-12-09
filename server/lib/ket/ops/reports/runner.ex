@@ -40,6 +40,7 @@ defmodule Ket.Ops.Reports.Runner do
   alias Ket.Alerts.Channels
   alias Ket.Insights.{Narrative, ReportRun, Reports, Saved}
   alias Ket.Ops.Dashboards.Jobs.WarmViews
+  alias Ket.Ops.Dashboards.Runner, as: DashboardRunner
   alias Ket.Ops.Reports.{Files, Jobs}
   alias Ket.Scripts.Schedules
 
@@ -468,7 +469,7 @@ defmodule Ket.Ops.Reports.Runner do
   # a KRM metric insight (26 §15.1) over the frozen window, in the trends shape
   def run_tile(%{query: %{"kind" => "krm_metric"} = q}, _tile, %{window: w} = ctx) do
     input =
-      Ket.Ops.Dashboards.Runner.krm_input(
+      DashboardRunner.krm_input(
         q,
         %{from: iso(w.from), to: iso(w.to), interval: w.interval},
         %{env_id: ctx.env.id}
