@@ -1,4 +1,4 @@
-// Settings → Observability (21 §5.3, #403): query API switches and limits, client snippets, "Create read key".
+// Settings → Observability (21 §5.3, #403, #404): query API switches and limits, client snippets, "Create read key".
 import { waitFor } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { env, me, mockApi, org, project, signedIn } from "@/test/api";
@@ -10,8 +10,11 @@ const SETTINGS = {
   base_path: "/obs/v1/e/env_production",
   tempo: true,
   jaeger: true,
+  loki: true,
+  elasticsearch: true,
   max_range_days: 30,
   max_traces: 5000,
+  max_lines: 5000,
   max_series: 500,
   max_points: 11000,
   timeout_s: 30,
@@ -60,6 +63,26 @@ describe("observability settings", () => {
       expect(callOf(a, "obs_api.settings_update")).toEqual({
         env_id: "env_production",
         tempo: false,
+      }),
+    );
+  });
+
+  it("turns the Loki API off and lowers the line limit", async () => {
+    const a = api(["analytics:read", "analytics:write"]);
+    const { findByRole, getByRole, getAllByRole, user } = renderRoute(
+      `${BASE}/settings/observability`,
+      { api: a },
+    );
+    await user.click(await findByRole("switch", { name: "Loki API" }));
+    const lines = getByRole("spinbutton", { name: "Lines per log query" });
+    await user.clear(lines);
+    await user.type(lines, "1000");
+    await user.click(getAllByRole("button", { name: "Save" })[0]);
+    await waitFor(() =>
+      expect(callOf(a, "obs_api.settings_update")).toEqual({
+        env_id: "env_production",
+        loki: false,
+        max_lines: 1000,
       }),
     );
   });
