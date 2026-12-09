@@ -74,7 +74,7 @@ function ObservabilitySettingsPage() {
       }
     >
       {token && <ShownOnce label={t("obs.key_created")} secret={token} />}
-      <Section title={t("obs.query_apis")}>
+      <Section title={t("obs.query_apis")} wide>
         <Loaded q={q}>
           {(s) => (
             <OpSettings
@@ -102,7 +102,7 @@ function ObservabilitySettingsPage() {
           )}
         </Loaded>
       </Section>
-      <Section title={t("obs.connect")}>
+      <Section title={t("obs.connect")} wide>
         <Tabs defaultValue="grafana">
           <TabsList variant="segmented" aria-label={t("obs.connect")}>
             {CLIENTS.map((c) => (
