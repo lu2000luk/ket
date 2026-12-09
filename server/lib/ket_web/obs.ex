@@ -1,23 +1,28 @@
 defmodule KetWeb.Obs do
   @moduledoc """
-  `/obs/v1/` (21 §5.3): the read-only Tempo (`/obs/v1/tempo/…`) and Jaeger (`/obs/v1/jaeger/…`) query APIs on the
-  `api` role, without session or CSRF. `/obs/v1/e/<env_id>/<api>/…` names the environment in the path.
+  `/obs/v1/` (21 §5.3): the read-only Tempo (`/obs/v1/tempo/…`) and Jaeger (`/obs/v1/jaeger/…`) query APIs and
+  the product metrics scrape (`/obs/v1/metrics`, 21 §5.4) on the `api` role, without session or CSRF.
+  `/obs/v1/e/<env_id>/<api>/…` names the environment in the path.
 
   Every request: the key and tenant (`Ket.Obs.Access.authenticate/1`: Bearer or Basic, `X-Scope-OrgID`, the
   Basic user, the path), the env's switch for the API, then the key's rate and concurrency limits around the
-  handler (`KetWeb.Obs.Tempo`, `KetWeb.Obs.Jaeger`), which makes one `obs.traceql` Op call. Errors use the
-  emulated API's shape (Tempo plain text; Jaeger `{"data": null, "errors": [{code, msg}]}`) with the
-  `ket-request-id` header `KetWeb.RequestId` set.
+  handler (`KetWeb.Obs.Tempo`, `KetWeb.Obs.Jaeger`, `KetWeb.Obs.Metrics`), which makes one Op call (`obs.traceql`,
+  `product_metrics.values`). Errors use the emulated API's shape (Tempo and the scrape plain text; Jaeger
+  `{"data": null, "errors": [{code, msg}]}`) with the `ket-request-id` header `KetWeb.RequestId` set.
   """
 
   import Plug.Conn
 
   alias Ket.Error
   alias Ket.Obs.{Access, Settings}
-  alias KetWeb.Obs.{Jaeger, Tempo}
+  alias KetWeb.Obs.{Jaeger, Metrics, Tempo}
   alias KetWeb.Plugs.ClientIP
 
-  @apis %{"tempo" => {"tempo", Tempo}, "jaeger" => {"jaeger", Jaeger}}
+  @apis %{
+    "tempo" => {"tempo", Tempo},
+    "jaeger" => {"jaeger", Jaeger},
+    "metrics" => {"metrics", Metrics}
+  }
 
   @spec call(Plug.Conn.t()) :: Plug.Conn.t()
   def call(%{path_info: ["obs", "v1", "e", env_id, api | rest]} = conn),

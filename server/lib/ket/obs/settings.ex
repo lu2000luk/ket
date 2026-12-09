@@ -3,15 +3,17 @@ defmodule Ket.Obs.Settings do
   Per-environment settings of the query APIs (21 §5.3.1), stored in the environment's `settings` JSON under
   `"obs_api"`; Ops `obs_api.settings_get` / `obs_api.settings_update`.
 
-    * one switch per API (`tempo`, `jaeger`; default on): off answers 403 on that API for the env
+    * one switch per API (`tempo`, `jaeger`, `metrics`: the product metrics scrape; default on): off answers 403
+      on that API for the env
     * limits, each in its range: `max_range_days` (a query's time range), `max_traces` (per search),
       `max_series` and `max_points` (per metrics query and series), `timeout_s` (per statement), `concurrency`
-      (queries in flight per key and node) and `rate_per_minute` (per key and node, 429 with `Retry-After`)
+      (queries in flight per key and node), `rate_per_minute` (per key and node, 429 with `Retry-After`) and
+      `product_series` (the env cap on the series of enabled product metrics, 21 §5.4)
 
   The Loki, Prometheus and Elasticsearch APIs (#404, #405) add their switches and limits here.
   """
 
-  @apis ["tempo", "jaeger"]
+  @apis ["tempo", "jaeger", "metrics"]
   @limits [
     {"max_range_days", 30, 1, 400},
     {"max_traces", 5000, 1, 5000},
@@ -19,7 +21,8 @@ defmodule Ket.Obs.Settings do
     {"max_points", 11_000, 100, 11_000},
     {"timeout_s", 30, 1, 300},
     {"concurrency", 4, 1, 64},
-    {"rate_per_minute", 60, 1, 6000}
+    {"rate_per_minute", 60, 1, 6000},
+    {"product_series", 20_000, 1, 200_000}
   ]
 
   @doc "The APIs with a switch."
