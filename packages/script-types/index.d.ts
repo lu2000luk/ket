@@ -111,6 +111,7 @@ declare global {
       insights?: "read";                                  // insights.run / insights.export of saved insights and dashboards (R-33, 15 §10)
       notify?: ReadonlyArray<string> | "*";               // integrations utils.notify may send through (12 §2.5)
       adSpend?: "read" | "write";                         // utils.adSpend: read = query, write = upsert and the source's state (22 §9.4)
+      annotations?: "read" | "write";                     // utils.annotations: read = list, write = create/update/delete (22 §20)
       // No net or secrets entries: any host and any project secret are allowed (R-1, §5.5, §11).
     }
 
@@ -1486,6 +1487,8 @@ declare global {
       trace: TraceUtils;
       /** Ad spend rows of spend sources (22 §9.4); needs capabilities({ adSpend: "read" | "write" }). */
       adSpend: AdSpendUtils;
+      /** Chart annotations of the script's project (22 §20); needs capabilities({ annotations: "read" | "write" }). */
+      annotations: AnnotationsUtils;
     }
 
     // ───────── ad spend (22 §9.4) ─────────
@@ -1554,6 +1557,21 @@ declare global {
       /** The script source's script_state: cursors and rotated refresh tokens; ≤ 16 KiB. Needs adSpend: "write". */
       state(source: string): Promise<JsonValue | null>;
       setState(source: string, value: JsonValue): Promise<void>;
+    }
+
+    // ───────── annotations (22 §20) ─────────
+    interface Annotation {
+      id: string; text: string; at: EpochMs; endAt: EpochMs | null; kind: string;
+      scope: "project" | "dashboard" | "insight"; scopeId: string | null; env: string | null; tags: ReadonlyArray<string>;
+    }
+    interface AnnotationsUtils {
+      /** A moment (at, default now) or a range (endAt); env defaults to the script's env, null = every env. Needs annotations: "write". */
+      create(a: { text: string; at?: EpochMs; endAt?: EpochMs; scope?: "project" | "dashboard" | "insight"; scopeId?: string; env?: string | null; tags?: ReadonlyArray<string> }): Promise<Annotation>;
+      /** Visible annotations overlapping from..to, newest first (one page). Needs annotations: "read". */
+      list(q?: { from?: EpochMs; to?: EpochMs; kinds?: ReadonlyArray<string>; scope?: string; scopeId?: string; tags?: ReadonlyArray<string> }): Promise<ReadonlyArray<Annotation>>;
+      /** Manual and API annotations only; automatic ones are hidden, not edited. Needs annotations: "write". */
+      update(id: string, patch: { text?: string; at?: EpochMs; endAt?: EpochMs | null; tags?: ReadonlyArray<string> }): Promise<Annotation>;
+      delete(id: string): Promise<void>;
     }
 
     // ───────── scratchpad (§22) ─────────

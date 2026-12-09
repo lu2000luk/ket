@@ -769,6 +769,61 @@ describe("globals", () => {
     });
   });
 
+  test("utils.annotations: epoch ms to ISO for the annotations ops, rows back in script shape", async () => {
+    const row = {
+      id: "ann_1",
+      text: "Launch",
+      starts_at: "2026-12-01T10:00:00.000Z",
+      ends_at: null,
+      kind: "api",
+      scope: "project",
+      scope_id: null,
+      env_id: null,
+      tags: ["x"],
+    };
+    const { env, seen } = fake((op) =>
+      op === "annotations.list"
+        ? { ok: true, data: { annotations: [row], next: null } }
+        : op === "annotations.delete"
+          ? { ok: true, data: row }
+          : { ok: true, data: row },
+    );
+    const at = Date.UTC(2026, 11, 1, 10);
+    g.crash.report = async () => {
+      const a = await g.utils.annotations.create({ text: "Launch", at, env: null, tags: ["x"] });
+      const list = await g.utils.annotations.list({ from: at, tags: ["x"] });
+      await g.utils.annotations.update("ann_1", { endAt: null });
+      await g.utils.annotations.delete("ann_1");
+      return [a, list.length];
+    };
+    const out = (await entry(env).e.invoke(call("crash.report"))) as G;
+    expect(out.result).toEqual([
+      {
+        id: "ann_1",
+        text: "Launch",
+        at,
+        endAt: null,
+        kind: "api",
+        scope: "project",
+        scopeId: null,
+        env: null,
+        tags: ["x"],
+      },
+      1,
+    ]);
+    const ops = seen.flatMap((s) => s.ops ?? [{ op: s.op, args: s.args }]);
+    expect(ops).toContainEqual({
+      op: "annotations.create",
+      args: { text: "Launch", starts_at: "2026-12-01T10:00:00.000Z", env_id: null, tags: ["x"] },
+    });
+    expect(ops).toContainEqual({
+      op: "annotations.list",
+      args: { from: "2026-12-01T10:00:00.000Z", tags: ["x"] },
+    });
+    expect(ops).toContainEqual({ op: "annotations.update", args: { id: "ann_1", ends_at: null } });
+    expect(ops).toContainEqual({ op: "annotations.delete", args: { id: "ann_1" } });
+  });
+
   test("utils.app.db: sql, mongo collections, http replies gain json()/text()", async () => {
     const { env, seen } = fake((_op, args) => {
       if (args.kind_op === "get")

@@ -2,7 +2,7 @@ defmodule Ket.Ops.Releases.Deploy do
   @moduledoc "Op `releases.deploy` (06 §2.7.3): record a deploy marker."
 
   alias Ket.Crashes.Releases
-  alias Ket.Ops.Releases.DeployView
+  alias Ket.Ops.Releases.{DeployView, ReleaseView}
   alias OpenApiSpex.Schema
 
   defmodule Input do
@@ -51,12 +51,27 @@ defmodule Ket.Ops.Releases.Deploy do
     ]
 
   @impl true
-  def run(_actor, input, opts) do
+  def run(actor, input, opts) do
     target = opts[:target]
     attrs = Map.take(Ket.Op.params(input), [:deployed_at, :url])
+    new? = Releases.first_seen(target.project_id, [input.version]) == %{}
 
     with {:ok, {d, r}} <- Releases.deploy(target.project_id, target.env_id, input.version, attrs) do
-      {:ok, DeployView.view(d, r.version), %{version: [nil, r.version]}}
+      view = DeployView.view(d, r.version)
+      # 22 §19: deploys (and the release a deploy creates) are automatic annotations
+      :ok = Ket.Webhooks.enqueue("release.deployed", target.env_id, actor, view)
+
+      if new?,
+        do:
+          :ok =
+            Ket.Webhooks.enqueue_org(
+              "release.created",
+              target.org_id,
+              actor,
+              ReleaseView.view(r)
+            )
+
+      {:ok, view, %{version: [nil, r.version]}}
     end
   end
 end

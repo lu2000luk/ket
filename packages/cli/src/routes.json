@@ -30,5 +30,7 @@
     "POST",
     "/api/v1/projects/:project_id/artifacts/uploads/:upload_id/finalize"
   ],
-  "artifacts.get_upload": ["GET", "/api/v1/projects/:project_id/artifacts/uploads/:upload_id"]
+  "artifacts.get_upload": ["GET", "/api/v1/projects/:project_id/artifacts/uploads/:upload_id"],
+  "annotations.create": ["POST", "/api/v1/projects/:project_id/annotations"],
+  "annotations.list": ["GET", "/api/v1/projects/:project_id/annotations"]
 }

@@ -5,6 +5,7 @@ import type { KpkEvent, Props } from "@ket/wire";
 import { purposeBits, recorded } from "./consent.ts";
 import { buildFrame, jsonBody, stamp, withUuids, type Zip } from "./frame.ts";
 import { type Counters, sanitize } from "./limits.ts";
+import { annotationsClient, type KetAnnotations } from "./server-annotations.ts";
 import { type AnyRequest, type RequestMetaOptions, requestMeta } from "./request.ts";
 import {
   type CaptureExceptionOptions,
@@ -21,6 +22,12 @@ import { DAY, sesForm, timeoutSignal, tm, uuidv7 } from "./util.ts";
 export type { KpkEvent, Props } from "@ket/wire";
 export type { AnyRequest, RequestMeta, RequestMetaOptions } from "./request.ts";
 export { crashRequest, requestMeta } from "./request.ts";
+export type {
+  Annotation,
+  AnnotationInput,
+  AnnotationQuery,
+  KetAnnotations,
+} from "./server-annotations.ts";
 export type { CaptureExceptionOptions, CrashEvent, CrashOptions } from "./server-crash.ts";
 export type {
   FlagKind,
@@ -201,6 +208,8 @@ export interface KetServer {
   };
   /** Local evaluation (05 §6.3, §19); `shutdown()` closes it. */
   flags: KetServerFlags;
+  /** Chart annotations of the key's project (22 §20), e.g. a deploy marker from CI. */
+  annotations: KetAnnotations;
 }
 
 /** A persisted queue (Node `queuePath`): the snapshot is rewritten after changes. */
@@ -836,5 +845,6 @@ export function createServerClient(
       },
     },
     flags,
+    annotations: annotationsClient(host, key, timeoutMs),
   };
 }

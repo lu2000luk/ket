@@ -307,6 +307,19 @@ defmodule Ket.Scripts.Deployments do
       if o.track == :stable and attrs.branch == "", do: sync_schedules(t.env_id, s, v)
       if o.track == :canary, do: Repo.after_commit(fn -> CanaryMonitor.start(d.id) end)
       committed(t.env_id, [Version.version_key(v, t.env_id)], d.id)
+
+      # 22 §19: every version going live is an automatic `script_deploy` annotation
+      :ok =
+        webhook("script.deployed", d, %{
+          slug: s.slug,
+          version: v.number,
+          track: o.track,
+          branch: attrs.branch,
+          rollout_bp: o.rollout_bp,
+          rollback: o.replaced_status == :rolled_back,
+          reason: o.reason
+        })
+
       {:ok, d}
     end
   end
