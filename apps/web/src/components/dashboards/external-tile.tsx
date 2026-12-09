@@ -14,6 +14,7 @@ import { Choice } from "@/components/data/parts";
 import { rangeBounds } from "@/components/filter-bar";
 import { Waterfall } from "@/components/otel/waterfall";
 import { ChartSkeleton, EmptyState, QueryError } from "@/components/states";
+import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -27,12 +28,20 @@ import {
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Picker } from "@/components/ui/picker";
-import { Sheet, SheetBody, SheetHeader, SheetPopup, SheetTitle } from "@/components/ui/sheet";
+import {
+  Sheet,
+  SheetBody,
+  SheetDescription,
+  SheetHeader,
+  SheetPopup,
+  SheetTitle,
+} from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
 import { useOpQuery } from "@/lib/api";
 import type { Tile } from "@/lib/dashboards";
-import { type MessageKey, t } from "@/lib/i18n";
+import { formatNumber, type MessageKey, t } from "@/lib/i18n";
 import { fmtDuration, type Trace } from "@/lib/otel";
+import { cn } from "@/lib/utils";
 import type { TileContext } from "./tile";
 
 export type ExternalOp = "query_range" | "query" | "logs" | "search" | "trace";
@@ -87,7 +96,8 @@ const stepSeconds = (step: number | string | undefined, rangeS: number): number 
 };
 
 /** The query with Grafana-style variables replaced: `$__interval` (the step), `$__rate_interval` (4 steps, at least
- * a minute), `$__range` and `${param}` (a dashboard param; unknown ones stay). */
+ * a minute), `$__range` and `${param}` (a dashboard param, with `\` and `"` backslash-escaped so a value stays inside
+ * a quoted label matcher; unknown ones stay). */
 export function interpolate(
   query: string,
   stepS: number,
@@ -98,7 +108,9 @@ export function interpolate(
     .replaceAll("$__rate_interval", `${Math.max(stepS * 4, 60)}s`)
     .replaceAll("$__interval", `${stepS}s`)
     .replaceAll("$__range", `${rangeS}s`)
-    .replace(/\$\{(\w+)\}/g, (m, k: string) => (k in params ? String(params[k]) : m));
+    .replace(/\$\{(\w+)\}/g, (m, k: string) =>
+      k in params ? String(params[k]).replace(/[\\"]/g, "\\$&") : m,
+    );
 }
 
 /** The `connectors.query` input of an external tile under the dashboard's range (`now` for tests). */
@@ -286,6 +298,39 @@ export function ExternalTileBody({
   );
 }
 
+/** The trace sheet's header as on the `otel.trace` page: the root span's name, the id in mono, then duration, span
+ * count, errors and services. */
+function TraceFacts({ traceId, trace }: { traceId: string | null; trace?: Trace }) {
+  const root = trace?.spans?.find((s) => !s.parent_span_id) ?? trace?.spans?.[0];
+  return (
+    <>
+      <SheetTitle className={cn("truncate", !root && "font-mono")}>
+        {root?.name ?? traceId}
+      </SheetTitle>
+      {root && (
+        <SheetDescription className="truncate font-mono text-xs">{traceId}</SheetDescription>
+      )}
+      {trace && (
+        <p className="flex min-w-0 items-center gap-3 text-muted-foreground text-sm">
+          <span className="tabular-nums">{fmtDuration(trace.duration_ms)}</span>
+          <span className="tabular-nums">
+            {t("otel.n_spans", { n: formatNumber(trace.span_count) })}
+          </span>
+          {trace.error_count > 0 && (
+            <StatusBadge
+              tone="error"
+              label={t(trace.error_count === 1 ? "otel.n_errors_one" : "otel.n_errors", {
+                n: formatNumber(trace.error_count),
+              })}
+            />
+          )}
+          <span className="min-w-0 truncate">{(trace.services ?? []).join(", ")}</span>
+        </p>
+      )}
+    </>
+  );
+}
+
 function TraceSheet({
   envId,
   connector,
@@ -306,7 +351,7 @@ function TraceSheet({
     <Sheet open={!!traceId} onOpenChange={(o) => !o && onClose()}>
       <SheetPopup side="right" size="lg">
         <SheetHeader>
-          <SheetTitle className="truncate font-mono">{traceId}</SheetTitle>
+          <TraceFacts traceId={traceId} trace={q.data?.result} />
         </SheetHeader>
         <SheetBody>
           {q.isError ? (

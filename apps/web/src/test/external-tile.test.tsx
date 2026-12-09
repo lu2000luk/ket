@@ -77,6 +77,10 @@ describe("external tile helpers", () => {
     const out = "rate(x[120s]) / 3600s v ${b}";
     expect(interpolate(raw, 30, 3600, { a: "v" })).toBe(out);
     expect(interpolate("rate(x[$__interval])", 5, 3600)).toBe("rate(x[5s])");
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: Grafana's ${param} variable syntax
+    expect(interpolate('up{job="${j}"}', 5, 3600, { j: 'a"} or vector(1) #\\' })).toBe(
+      'up{job="a\\"} or vector(1) #\\\\"}',
+    );
     const now = Date.parse("2026-12-08T10:00:00Z");
     const ctx = {
       envId: "env_production",
@@ -189,10 +193,29 @@ describe("external tiles on a dashboard", () => {
                   trace_id: "0af7651916cd43dd8448eb211c80319c",
                   start: at,
                   duration_ms: 1250,
-                  span_count: 0,
+                  span_count: 1,
                   error_count: 0,
-                  services: [],
-                  spans: [],
+                  services: ["checkout"],
+                  spans: [
+                    {
+                      span_id: "s1",
+                      parent_span_id: null,
+                      name: "POST /checkout",
+                      kind: "server",
+                      status: "ok",
+                      status_message: null,
+                      service: "checkout",
+                      scope: null,
+                      ts: at,
+                      offset_ns: 0,
+                      duration_ns: 1_250_000_000,
+                      attributes: {},
+                      resource: {},
+                      events: [],
+                      links: [],
+                      user_id: null,
+                    },
+                  ],
                   truncated: false,
                 },
               },
@@ -213,6 +236,11 @@ describe("external tiles on a dashboard", () => {
         payload: { id: "0af7651916cd43dd8448eb211c80319c" },
       }),
     );
+    // the sheet is titled by the root span, the id under it, with the trace's facts
+    const sheet = await r.findByRole("dialog");
+    await waitFor(() => expect(within(sheet).getByText(/^1 spans?$/)).toBeTruthy());
+    expect(within(sheet).getByRole("heading", { name: "POST /checkout" })).toBeTruthy();
+    expect(within(sheet).getByText("0af7651916cd43dd8448eb211c80319c")).toBeTruthy();
   });
 
   it("adds an external tile on a prometheus connector", async () => {
