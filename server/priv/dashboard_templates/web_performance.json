@@ -1,0 +1,14 @@
+{
+  "name": "Web performance",
+  "description": "Core web vitals, page loads and slow fetches from browser tracing",
+  "category": "web",
+  "params": [{"name": "page", "label": "Page path", "default": ""}],
+  "variables": {"range": "7d"},
+  "tiles": [
+    {"type": "web_vitals", "title": "Web vitals (p75)", "config": {"page": "${page}"}, "w": 12, "h": 2},
+    {"type": "trace_stats", "title": "Page loads", "config": {"span_name": "documentLoad", "breakdown": "none"}, "w": 12, "h": 3},
+    {"type": "trace_stats", "title": "Fetch latency", "config": {"traceql": "{ name = \"fetch\" } | quantile_over_time(duration, 0.5, 0.95)"}, "w": 6, "h": 3},
+    {"type": "trace_list", "title": "Slow fetches", "config": {"traceql": "{ name = \"fetch\" && duration > 1s }", "limit": 20}, "w": 6, "h": 3},
+    {"type": "trace_stats", "title": "Route changes", "config": {"traceql": "{ name = \"navigation\" } | quantile_over_time(duration, 0.5, 0.95)"}, "w": 12, "h": 3}
+  ]
+}

@@ -15,7 +15,9 @@ defmodule Ket.Insights.Dashboards do
   small form's values as its args (`Ket.Insights.Dashboards.Action`, Op `dashboards.run_action`); `external` a
   query on a `prometheus`, `loki` or `tempo` connector (12 §7.2), `config` `{connector, op, query, step?, limit?}`
   (`op`: `query_range`, `query`, `logs`, `search` or `trace`), drawn by the dashboard from `connectors.query` under
-  the dashboard's range with `$__interval`, `$__range` and `${param}` interpolated. `lock` pins a tile's `range`/`interval` over the
+  the dashboard's range with `$__interval`, `$__range` and `${param}` interpolated. The observability tiles
+  (`trace_stats`, `trace_list`, `log_volume`, `log_stream`, `metric`, `web_vitals`; 21 §7) hold their query in
+  `config` (`Ket.Insights.ObsTiles`) and are drawn from Op `obs.tile`. `lock` pins a tile's `range`/`interval` over the
   dashboard variables (15 §5.1). `w` is the width in twelfths of the grid, `h` the height in rows; the list order is
   the layout order. `variables` (`range`, `date_from`, `date_to`, `interval`, `filters`, `params`) apply to every
   tile: AST insights take the date range and interval, SQL insights get them as `{date_from}`/`{date_to}`/
@@ -36,11 +38,12 @@ defmodule Ket.Insights.Dashboards do
 
   alias Ket.{Error, Repo}
   alias Ket.Insights.Dashboards.Action
-  alias Ket.Insights.{Saved, Widgets}
+  alias Ket.Insights.{ObsTiles, Saved, Widgets}
 
   @type t :: %__MODULE__{}
 
-  @types ~w(insight text stat view query widget action external)
+  @types ~w(insight text stat view query widget action external) ++ ObsTiles.types()
+  @obs ObsTiles.types()
   @external_keys ~w(connector op query step limit)
   @external_ops ~w(query_range query logs search trace)
   @connector_name ~r/\A[a-z][a-z0-9_\-]{0,62}\z/
@@ -484,6 +487,15 @@ defmodule Ket.Insights.Dashboards do
       else: external_config(t["config"])
   end
 
+  defp target(_project_id, %{"type" => type} = t) when type in @obs do
+    if Enum.any?(~w(insight_id text query widget action), &Map.has_key?(t, &1)),
+      do:
+        bad(
+          "an #{type} tile holds its query in config and no insight_id, text, query, widget or action"
+        ),
+      else: ObsTiles.check(type, Map.get(t, "config", %{}))
+  end
+
   defp target(_project_id, %{"type" => "query"} = t) do
     cond do
       Enum.any?(~w(insight_id text widget config), &Map.has_key?(t, &1)) ->
@@ -542,9 +554,11 @@ defmodule Ket.Insights.Dashboards do
   defp external_step?(s) when is_binary(s), do: s =~ ~r/\A\d{1,5}(ms|s|m|h|d)\z/
   defp external_step?(_), do: false
 
+  defp default_w(t) when t in @obs, do: t |> ObsTiles.size() |> elem(0)
   defp default_w("widget"), do: 12
   defp default_w(t) when t in ["stat", "action"], do: 3
   defp default_w(_), do: 6
+  defp default_h(t) when t in @obs, do: t |> ObsTiles.size() |> elem(1)
   defp default_h("stat"), do: 1
   defp default_h("action"), do: 2
   defp default_h("text"), do: 2

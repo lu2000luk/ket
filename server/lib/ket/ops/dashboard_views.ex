@@ -2,9 +2,11 @@ defmodule Ket.Ops.Dashboards.ViewShape do
   @moduledoc false
   # the effective layout of a view (15 §5.3) and the helpers the `dashboards.view*` Ops share
   require OpenApiSpex
-  alias Ket.Insights.{Saved, Views, Widgets}
+  alias Ket.Insights.{ObsTiles, Saved, Views, Widgets}
   alias Ket.Ops.Dashboards.Dashboard
   alias OpenApiSpex.Schema
+
+  @obs_types ObsTiles.types()
 
   OpenApiSpex.schema(%{
     title: "DashboardView",
@@ -98,7 +100,7 @@ defmodule Ket.Ops.Dashboards.ViewShape do
   # already checked (15 §5.3)
   def visibility(actor, target) do
     perms = Widgets.all() |> Enum.flat_map(& &1.permissions) |> Enum.uniq()
-    missing = Ket.Authz.missing(actor, ["sql:read", "pii:read" | perms], target)
+    missing = Ket.Authz.missing(actor, ["sql:read", "pii:read", "analytics:read" | perms], target)
     sql_hidden? = sql_hidden(actor, missing, target)
 
     fn t ->
@@ -122,6 +124,8 @@ defmodule Ket.Ops.Dashboards.ViewShape do
   end
 
   defp perms(%{"type" => "widget"} = t), do: Widgets.permissions(t["widget"], t["config"] || %{})
+  # the observability tiles read telemetry through obs.tile (analytics:read)
+  defp perms(%{"type" => t}) when t in @obs_types, do: ["analytics:read"]
   defp perms(_t), do: []
 
   @doc false

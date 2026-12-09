@@ -23,9 +23,10 @@ defmodule Ket.Ops.Obs.Query do
           additionalProperties: true,
           description:
             "the shape's fields: trace_get {trace_id}; trace_search {service, span_name, status, min_duration_ms, " <>
-              "max_duration_ms, attributes, limit}; log_search {services, min_severity, max_severity, contains, " <>
-              "regex, trace_id, attributes, limit, direction}; metric_range {name, matchers, aggregation, by, " <>
-              "step_s}; labels {signal, name}; all take from_ms / to_ms (unix ms, default the last hour)"
+              "max_duration_ms, attributes, limit, order: latest|slowest}; log_search {services, min_severity, " <>
+              "max_severity, contains, regex, trace_id, attributes, limit, direction}; metric_range {name, " <>
+              "matchers, aggregation, by, step_s}; labels {signal, name}; all take from_ms / to_ms (unix ms, " <>
+              "default the last hour)"
         },
         sources: %Schema{
           type: :array,

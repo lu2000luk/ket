@@ -46,7 +46,8 @@ defmodule Ket.Obs.Query do
       :min_duration_ms,
       :max_duration_ms,
       attributes: [],
-      limit: 20
+      limit: 20,
+      order: "latest"
     ]
   end
 
@@ -137,7 +138,8 @@ defmodule Ket.Obs.Query do
       min_duration_ms: number(p, "min_duration_ms"),
       max_duration_ms: number(p, "max_duration_ms"),
       attributes: attributes(p["attributes"]),
-      limit: int(p, "limit", 1..@max_limit, 20)
+      limit: int(p, "limit", 1..@max_limit, 20),
+      order: enum(p, "order", ~w(latest slowest)) || "latest"
     }
   end
 
@@ -290,6 +292,7 @@ defmodule Ket.Obs.Query do
   defp regex(nil), do: nil
 
   # only a syntax check: the vendor runs the pattern, Ket never matches with it
+  # sobelow_skip ["DOS.Regex"]
   defp regex(s) when is_binary(s) and byte_size(s) <= 1024 do
     case :re.compile(s, [:unicode]) do
       {:ok, _} -> s
