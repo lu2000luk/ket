@@ -12,6 +12,8 @@ export interface TraceSummary {
   span_count: number;
   error_count: number;
   user_id: string | null;
+  /** federated rows: the first source that has it (21 §4.5) */
+  source?: string;
 }
 
 export interface TracesPage {
@@ -46,6 +48,8 @@ export interface Span {
   user_id: string | null;
   distinct_id: string | null;
   session_id: string | null;
+  /** with `federated`: local, a peer or the integration the span came from */
+  source?: string | null;
 }
 
 export interface TraceAiRequest {
@@ -77,6 +81,156 @@ export interface Trace {
   truncated: boolean;
   ai_requests: TraceAiRequest[] | null;
   crashes: TraceCrash[] | null;
+  /** with `federated`: every source asked and how it answered */
+  sources?: ObsSourceStatus[] | null;
+}
+
+/** A federation source of `obs.sources` (21 §4.4). */
+export interface ObsSource {
+  name: string;
+  type: "local" | "peer" | "integration";
+  kind: string;
+  signals: ("traces" | "logs" | "metrics")[];
+  status: string;
+  error: string | null;
+  integration_id: string | null;
+  importable: boolean;
+}
+
+/** How one source answered a federated query. */
+export interface ObsSourceStatus {
+  name: string;
+  type: "local" | "peer" | "integration";
+  kind: string;
+  status: "ok" | "error" | "timeout" | "skipped";
+  error: string | null;
+  partial: boolean;
+  took_ms: number;
+  items: number;
+}
+
+export interface ObsQueryResult<R> {
+  shape: string;
+  result: R;
+  sources: ObsSourceStatus[];
+  partial: boolean;
+  cached: boolean;
+}
+
+/** A federated `trace_search` row (string keys, times in ms). */
+export interface FedTrace {
+  trace_id: string;
+  root_service: string | null;
+  root_name: string | null;
+  start_ms: number;
+  duration_ms: number;
+  span_count: number;
+  error_count: number;
+  user_id?: string | null;
+  source: string;
+}
+
+/** A federated `log_search` record. */
+export interface FedLog {
+  time_ns: number;
+  service: string | null;
+  severity_number: number | null;
+  severity_text: string | null;
+  body: string | null;
+  event_name?: string | null;
+  trace_id: string | null;
+  span_id: string | null;
+  scope?: string | null;
+  attributes: Record<string, unknown> | null;
+  resource?: Record<string, unknown> | null;
+  user_id?: string | null;
+  distinct_id?: string | null;
+  source: string;
+}
+
+/** A federated trace summary as a traces grid row. */
+export function fedTraceRow(t: FedTrace): TraceSummary {
+  return {
+    trace_id: t.trace_id,
+    start: new Date(t.start_ms).toISOString(),
+    duration_ms: t.duration_ms,
+    root_service: t.root_service ?? "",
+    root_name: t.root_name ?? "",
+    span_count: t.span_count,
+    error_count: t.error_count,
+    user_id: t.user_id ?? null,
+    source: t.source,
+  };
+}
+
+/** A federated log record as a logs grid row. */
+export function fedLogRow(l: FedLog): LogRecord {
+  const n = l.severity_number ?? 0;
+  const severity =
+    n >= 1 && n <= 24
+      ? SEVERITIES[Math.floor((n - 1) / 4)]
+      : (l.severity_text || "unspecified").toLowerCase();
+  return {
+    ts: new Date(Math.floor(l.time_ns / 1_000_000)).toISOString(),
+    severity_number: n,
+    severity,
+    body: l.body ?? "",
+    event_name: l.event_name ?? null,
+    service: l.service ?? "",
+    trace_id: l.trace_id,
+    span_id: l.span_id,
+    scope: l.scope ?? null,
+    attributes: l.attributes ?? {},
+    resource: l.resource ?? {},
+    user_id: l.user_id ?? null,
+    distinct_id: l.distinct_id ?? null,
+    source: l.source,
+  };
+}
+
+const ms = (v: unknown) => (typeof v === "string" ? Date.parse(v) : undefined);
+
+/** An otel_traces.list input as a federated `trace_search` query (the user filter has no federated form). */
+export function toTraceSearch(i: Record<string, unknown>): Record<string, unknown> {
+  return {
+    from_ms: ms(i.from),
+    to_ms: ms(i.to),
+    service: i.service,
+    span_name: i.q,
+    status: i.errors ? "error" : undefined,
+    min_duration_ms: i.min_duration_ms,
+    max_duration_ms: i.max_duration_ms,
+    limit: i.limit,
+  };
+}
+
+/** An otel_logs.search input as a federated `log_search` query (span and user filters have no federated form). */
+export function toLogSearch(i: Record<string, unknown>): Record<string, unknown> {
+  const sev = SEVERITIES.indexOf(i.severity as (typeof SEVERITIES)[number]);
+  return {
+    from_ms: ms(i.from),
+    to_ms: ms(i.to),
+    services: typeof i.service === "string" ? [i.service] : undefined,
+    min_severity: sev >= 0 ? sev * 4 + 1 : undefined,
+    contains: i.q,
+    trace_id: i.trace_id,
+    attributes: (i.attributes as { key: string; value: string }[] | undefined)?.map((a) => [
+      a.key,
+      a.value,
+    ]),
+    limit: i.limit,
+  };
+}
+
+/** The `?sources=` selection: undefined is every source. */
+export function parseSources(v: unknown): string[] | undefined {
+  return typeof v === "string" && v !== "" ? v.split(",").filter(Boolean) : undefined;
+}
+
+/** True when the selection reaches past Ket's own tables (the federated read is needed). */
+export function federatedPick(available: ObsSource[], picked: string[] | undefined): boolean {
+  const names = picked ?? available.map((s) => s.name);
+  return names.some((n) => n !== "local" && available.some((s) => s.name === n));
 }
 
 export interface LogRecord {
@@ -93,6 +247,8 @@ export interface LogRecord {
   resource: Record<string, unknown>;
   user_id: string | null;
   distinct_id: string | null;
+  /** federated rows: the source the record came from */
+  source?: string;
 }
 
 export interface MetricName {

@@ -421,6 +421,95 @@ const searchLogs = (input: Record<string, unknown>) => ({
   next: null,
 });
 
+// federated sources (21 §4.5): Ket's own tables, a Tempo and a Loki integration and a peer Ket
+const status = (name: string, type: string, kind: string, items: number, over = {}) => ({
+  name,
+  type,
+  kind,
+  status: "ok",
+  error: null,
+  partial: false,
+  took_ms: 40 + items * 3,
+  items,
+  ...over,
+});
+const obsSources = {
+  sources: [
+    ["local", "local", "ket", ["traces", "logs", "metrics"]],
+    ["tempo", "integration", "tempo", ["traces"]],
+    ["loki", "integration", "loki", ["logs"]],
+    ["edge-eu", "peer", "ket", ["traces", "logs", "metrics"]],
+  ].map(([name, type, kind, signals], i) => ({
+    name,
+    type,
+    kind,
+    signals,
+    status: "ok",
+    error: null,
+    integration_id: type === "integration" ? `int_01jc7${i}k2m4q8w` : null,
+    importable: type === "integration",
+  })),
+  max_sources: 8,
+};
+// payments runs on its own Tempo; the cart service is a peer install's
+const fedSource = (service: string) =>
+  service === "payments" ? "tempo" : service === "cart" ? "edge-eu" : "local";
+const fedTrace = {
+  ...trace,
+  spans: spans.map((s) => ({ ...s, source: fedSource(s.service) })),
+  sources: [
+    status("local", "local", "ket", spans.filter((s) => fedSource(s.service) === "local").length),
+    status("tempo", "integration", "tempo", 3),
+    status("edge-eu", "peer", "ket", 1),
+  ],
+};
+const TRACE_SOURCES = ["local", "local", "tempo", "local", "edge-eu", "tempo"];
+const LOG_SOURCES = ["local", "loki", "local", "edge-eu"];
+const obsQuery = (partial: boolean) => (input: Record<string, unknown>) => {
+  const sources = [
+    status("local", "local", "ket", 9),
+    status("tempo", "integration", "tempo", 4),
+    status("loki", "integration", "loki", 3),
+    partial
+      ? status("edge-eu", "peer", "ket", 0, {
+          status: "timeout",
+          error: "no answer within 10000 ms",
+        })
+      : status("edge-eu", "peer", "ket", 2),
+  ];
+  const source = (list: string[], i: number) => {
+    const s = list[i % list.length];
+    return partial && s === "edge-eu" ? "local" : s;
+  };
+  const result =
+    input.shape === "trace_search"
+      ? {
+          traces: traces.map((t, i) => ({
+            trace_id: t.trace_id,
+            root_service: t.root_service,
+            root_name: t.root_name,
+            start_ms: Date.parse(t.start),
+            duration_ms: t.duration_ms,
+            span_count: t.span_count,
+            error_count: t.error_count,
+            source: source(TRACE_SOURCES, i),
+          })),
+        }
+      : {
+          logs: logs.map((l, i) => ({
+            ...l,
+            time_ns: Date.parse(l.ts) * 1_000_000,
+            source: source(LOG_SOURCES, i),
+          })),
+        };
+  return { shape: input.shape, result, sources, partial, cached: false };
+};
+const fedOps: Record<string, Fixture> = {
+  "obs.sources": obsSources,
+  "obs.query": obsQuery(false),
+  "otel_traces.get": fedTrace,
+};
+
 export const otelOps: Record<string, Fixture> = {
   "otel_traces.list": listTraces,
   "otel_traces.get": trace,
@@ -456,7 +545,39 @@ export const OTEL_SHOTS: Shot[] = [
       await page.getByRole("dialog").first().waitFor();
     },
   },
+  { area, name: "traces-federated", route: `${p}/traces`, ops: { ...otelOps, ...fedOps } },
+  {
+    area,
+    name: "traces-federated-partial",
+    route: `${p}/traces`,
+    ops: { ...otelOps, ...fedOps, "obs.query": obsQuery(true) },
+  },
+  {
+    area,
+    name: "traces-sources-picker",
+    route: `${p}/traces`,
+    ops: { ...otelOps, ...fedOps },
+    play: async (page) => {
+      await page
+        .getByLabel(/^Sources/)
+        .first()
+        .click();
+      await page.getByRole("option", { name: /edge-eu/ }).waitFor();
+    },
+  },
+  { area, name: "trace-federated", route: `${p}/traces/${TRACE}`, ops: { ...otelOps, ...fedOps } },
+  {
+    area,
+    name: "trace-federated-span",
+    route: `${p}/traces/${TRACE}`,
+    ops: { ...otelOps, ...fedOps },
+    play: async (page) => {
+      await page.getByRole("treeitem").nth(7).click();
+      await page.getByRole("dialog").first().waitFor();
+    },
+  },
   { area, name: "logs", route: `${p}/logs`, ops: otelOps },
+  { area, name: "logs-federated", route: `${p}/logs`, ops: { ...otelOps, ...fedOps } },
   { area, name: "logs-trace", route: `${p}/logs?trace_id=${TRACE}&severity=warn`, ops: otelOps },
   {
     area,

@@ -1,11 +1,19 @@
 import { describe, expect, it } from "vitest";
 import {
+  type FedLog,
+  federatedPick,
+  fedLogRow,
+  fedTraceRow,
   fillBuckets,
   fmtDuration,
   labelSide,
+  type ObsSource,
+  parseSources,
   type Span,
   serviceColors,
   ticks,
+  toLogSearch,
+  toTraceSearch,
   waterfall,
 } from "./otel";
 
@@ -124,5 +132,84 @@ describe("fillBuckets", () => {
       b(32, 64, 2),
     ]);
     expect(fillBuckets([])).toEqual([]);
+  });
+});
+
+describe("federated sources", () => {
+  const src = (name: string, type: ObsSource["type"] = "integration"): ObsSource => ({
+    name,
+    type,
+    kind: "tempo",
+    signals: ["traces"],
+    status: "ok",
+    error: null,
+    integration_id: null,
+    importable: false,
+  });
+  const available = [src("local", "local"), src("tempo")];
+
+  it("reads ?sources= and knows when the read leaves Ket's own tables", () => {
+    expect(parseSources("local,tempo")).toEqual(["local", "tempo"]);
+    expect(parseSources("")).toBeUndefined();
+    expect(federatedPick(available, undefined)).toBe(true);
+    expect(federatedPick(available, ["local"])).toBe(false);
+    expect(federatedPick([src("local", "local")], undefined)).toBe(false);
+    // a picked name no source has does not count
+    expect(federatedPick(available, ["local", "gone"])).toBe(false);
+  });
+
+  it("maps federated rows onto the grid rows", () => {
+    const tr = fedTraceRow({
+      trace_id: "t1",
+      root_service: null,
+      root_name: "GET /",
+      start_ms: 0,
+      duration_ms: 12,
+      span_count: 3,
+      error_count: 0,
+      source: "tempo",
+    });
+    expect(tr).toMatchObject({
+      start: "1970-01-01T00:00:00.000Z",
+      root_service: "",
+      source: "tempo",
+    });
+    const rec: FedLog = {
+      time_ns: 1_500_000,
+      service: "api",
+      severity_number: 17,
+      severity_text: "ERROR",
+      body: "boom",
+      trace_id: null,
+      span_id: null,
+      attributes: null,
+      source: "loki",
+    };
+    expect(fedLogRow(rec)).toMatchObject({
+      ts: "1970-01-01T00:00:00.001Z",
+      severity: "error",
+      attributes: {},
+    });
+    expect(fedLogRow({ ...rec, severity_number: null, severity_text: "WARN" }).severity).toBe(
+      "warn",
+    );
+  });
+
+  it("turns list inputs into federated queries", () => {
+    const from = "2026-01-01T00:00:00.000Z";
+    expect(toTraceSearch({ from, errors: true, q: "checkout", limit: 50 })).toMatchObject({
+      from_ms: Date.parse(from),
+      status: "error",
+      span_name: "checkout",
+      limit: 50,
+    });
+    expect(
+      toLogSearch({
+        from,
+        severity: "warn",
+        service: "api",
+        attributes: [{ key: "k", value: "v" }],
+      }),
+    ).toMatchObject({ min_severity: 13, services: ["api"], attributes: [["k", "v"]] });
   });
 });

@@ -194,6 +194,17 @@ const detail = {
     },
     { kind: "customer_trace", id: TRACE, parent: null, href: `/traces/${TRACE}` },
   ],
+  customer_parent: {
+    span_id: "9c41e07a2b6d5f13",
+    name: "POST /api/checkout",
+    service: "storefront",
+    kind: "client",
+    status: "ok",
+    duration_us: 1_912_400,
+    start_us: -3_200,
+    attributes: { "http.request.method": "POST", "server.address": "ket.acme.dev" },
+    source: "tempo",
+  },
   spans,
   invocations: [
     {
