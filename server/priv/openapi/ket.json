@@ -43789,6 +43789,93 @@
         "x-struct": "Elixir.Ket.Ops.Messaging.AudienceListsMembers.Output",
         "x-validate": null
       },
+      "DashboardsTemplatesOutput": {
+        "properties": {
+          "templates": {
+            "items": {
+              "properties": {
+                "category": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "description": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "key": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "name": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "params": {
+                  "description": "values dashboards.create_from_template takes; tiles read them as ${name}",
+                  "items": {
+                    "properties": {
+                      "default": {
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "label": {
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "name": {
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "type": "array",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "tiles": {
+                  "items": {
+                    "additionalProperties": true,
+                    "description": "a tile: {\"id\"?, \"type\": \"insight\"|\"text\"|\"stat\"|\"view\"|\"query\"|\"widget\"|\"action\"|\"external\", \"insight_id\"?:\n\"ins_…\" (insight, stat, view), \"text\"?: markdown (text), \"query\"?: an insight query or a SQL insight {\"kind\":\n\"sql\", \"query\": \"SELECT …\"} (query; SQL tiles need sql:read and pii:read to be seen), \"widget\"?: a\ndashboards.widgets key and \"config\"?: {...} (widget; external: {\"connector\": a prometheus, loki or tempo\nconnector, \"op\": \"query_range\"|\"query\"|\"logs\"|\"search\"|\"trace\", \"query\": PromQL/LogQL/TraceQL or a trace id,\n\"step\"?, \"limit\"?}), \"lock\"?: {\"range\"?, \"interval\"?}, \"title\"?, \"w\"?: 1..12 (twelfths of the width), \"h\"?:\n1..8 (rows), \"viz\"?: {...} (external: {\"mode\": \"line\"|\"area\"|\"bar\"|\"stacked\"|\"table\"})}\n",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "type": "array",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "variables": {
+                  "additionalProperties": true,
+                  "description": "dashboard-level variables every tile gets: \"range\" (e.g. \"7d\"), \"date_from\"/\"date_to\" (dates), \"interval\"\n(minute..year), \"filters\" (list), \"params\" (SQL insight params by name)\n",
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "DashboardsTemplatesOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Dashboards.Templates.Output",
+        "x-validate": null
+      },
       "Finding": {
         "properties": {
           "baseline": {
@@ -43939,6 +44026,44 @@
         "title": "FlagsListScheduledChangesOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Flags.ListScheduledChanges.Output",
+        "x-validate": null
+      },
+      "ObsTileOutput": {
+        "properties": {
+          "partial": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "result": {
+            "additionalProperties": true,
+            "description": "trace_stats: groups [{key, source, sampled, points [[t_ms, count, errors, p50, p95, p99]]}] and totals, or series (TraceQL); trace_list: traces; log_volume: groups [{key, source, sampled, points [[t_ms, count]]}]; log_stream: logs; metric: series [{labels, points [[t_ms, value]]}]; web_vitals: vitals [{name, p75, count, good, poor, rating}]",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/ObsSourceStatus"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "step_s": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "type": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ObsTileOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Obs.Tile.Output",
         "x-validate": null
       },
       "GitCommitsGetOutput": {
@@ -68769,6 +68894,325 @@
         "x-ket-permission": "flags:read",
         "x-ket-risk": "read",
         "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/projects/{project_id}/dashboards/templates": {
+      "get": {
+        "callbacks": {},
+        "description": "Lists the dashboard templates Ket ships (Service overview, Web performance, Mobile performance, Logs\noverview, Ket request traces, AI latency and cost, Collector forwarding health): key, name, description,\ncategory, params (with defaults), the dashboard variables and the tiles, mostly trace, log, metric and web\nvitals tiles. dashboards.create_from_template makes a dashboard of one.\n",
+        "operationId": "dashboards.templates",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "one template, shortened",
+                    "value": {
+                      "templates": [
+                        {
+                          "category": "logs",
+                          "description": "Log volume by severity and service, and the latest errors",
+                          "key": "logs_overview",
+                          "name": "Logs overview",
+                          "params": [
+                            {
+                              "default": "",
+                              "label": "Service",
+                              "name": "service"
+                            }
+                          ],
+                          "tiles": [
+                            {
+                              "config": {
+                                "breakdown": "severity",
+                                "service": "${service}"
+                              },
+                              "h": 3,
+                              "title": "Volume by severity",
+                              "type": "log_volume",
+                              "w": 12
+                            }
+                          ],
+                          "variables": {
+                            "range": "24h"
+                          }
+                        }
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/DashboardsTemplatesOutput"
+                }
+              }
+            },
+            "description": "List the dashboard templates"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List the dashboard templates",
+        "tags": [
+          "insights"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "one template, shortened"
+          }
+        ],
+        "x-ket-permission": "insights:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "project"
+      },
+      "post": {
+        "callbacks": {},
+        "description": "Creates a normal dashboard of the project from a shipped template (dashboards.templates): its tiles and\nvariables, with the template's params (a service, a page path) stored in the dashboard's variables.params,\nwhere its tiles read them as ${name}; change them later with dashboards.variables_update. `name` replaces the\ntemplate's name; `private: true` keeps it to the caller.\n",
+        "operationId": "dashboards.create_from_template",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "icon": {
+                    "additionalProperties": false,
+                    "description": "sets the icon; null removes it. emoji: value = one emoji. icon: value = a Lucide icon name (kebab case),\ncolor? = brand, success, warning, destructive, info, chart-1, chart-2, chart-3, chart-4, chart-5, chart-6, chart-7, chart-8, chart-9, chart-10. image: data = a base64 PNG, WebP or SVG (at most 256 KB;\nSVGs are sanitized), or value = an image icon already uploaded.\n",
+                    "nullable": true,
+                    "properties": {
+                      "color": {
+                        "enum": [
+                          "brand",
+                          "success",
+                          "warning",
+                          "destructive",
+                          "info",
+                          "chart-1",
+                          "chart-2",
+                          "chart-3",
+                          "chart-4",
+                          "chart-5",
+                          "chart-6",
+                          "chart-7",
+                          "chart-8",
+                          "chart-9",
+                          "chart-10"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "data": {
+                        "maxLength": 360000,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "type": {
+                        "enum": [
+                          "emoji",
+                          "icon",
+                          "image"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "value": {
+                        "maxLength": 128,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "required": [
+                      "type"
+                    ],
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "name": {
+                    "description": "the dashboard's name (default: the template's)",
+                    "maxLength": 200,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "params": {
+                    "additionalProperties": {
+                      "maxLength": 1024,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "description": "values of the template's params by name (default: the template's defaults)",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "private": {
+                    "description": "true: only the caller (a member) lists and opens it; false: the whole project (15 §5.1)",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "template": {
+                    "description": "a dashboards.templates key",
+                    "maxLength": 64,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "template"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Dashboards.CreateFromTemplate.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "logs of one service",
+                    "value": {
+                      "created_at": "2026-03-01T10:00:00.000Z",
+                      "created_by": "mem_01h455vb4pex5vsknk084sn02q",
+                      "description": "Log volume by severity and service, and the latest errors",
+                      "hidden_tiles": 0,
+                      "id": "dsh_01h455vb4pex5vsknk084sn02q",
+                      "name": "Logs overview",
+                      "private": false,
+                      "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                      "sidebar": null,
+                      "tiles": [
+                        {
+                          "config": {
+                            "breakdown": "severity",
+                            "service": "${service}"
+                          },
+                          "h": 3,
+                          "id": "t1a2b3c4d",
+                          "title": "Volume by severity",
+                          "type": "log_volume",
+                          "w": 12
+                        }
+                      ],
+                      "updated_at": "2026-03-01T10:00:00.000Z",
+                      "variables": {
+                        "params": {
+                          "service": "checkout"
+                        },
+                        "range": "24h"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Dashboard"
+                }
+              }
+            },
+            "description": "Create a dashboard from a template"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Create a dashboard from a template",
+        "tags": [
+          "insights"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "params": {
+                "service": "checkout"
+              },
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+              "template": "logs_overview"
+            },
+            "note": "logs of one service"
+          }
+        ],
+        "x-ket-permission": "insights:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "project"
       }
     },
     "/api/v1/projects/{project_id}/ui-kit/preview-files": {
@@ -103441,6 +103885,219 @@
         ]
       }
     },
+    "/api/v1/environments/{env_id}/obs/tile": {
+      "post": {
+        "callbacks": {},
+        "description": "Answers one trace, log, metric or web vitals tile of a dashboard over a time range: trace_stats (rate,\nerrors and p50/p95/p99 latency per bucket, by a breakdown, or a TraceQL metrics query), trace_list (latest\nor slowest traces, or a TraceQL search), log_volume (log counts per bucket by severity, service or source),\nlog_stream (latest log lines), metric (an OTel metric by name with matchers, or PromQL) and web_vitals (p75\nof LCP, INP, CLS, FCP and TTFB with ratings). source picks Ket's own data (local), one federated source or\nall; aggregates are exact on local data and sampled from federated searches (sampled: true). ${name} in the\nconfig is filled from params. Without pii:read names, bodies and attributes are masked.\n",
+        "operationId": "obs.tile",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "config": {
+                    "additionalProperties": true,
+                    "description": "the tile's config: source (all, local or a source name); trace_stats/trace_list: service, span_name, status, min_duration_ms, max_duration_ms, breakdown (none, service, span_name, source), order (latest, slowest), limit, or traceql; log_volume/log_stream: service, min_severity, contains, breakdown (severity, service, source, none), limit; metric: name, matchers, aggregation, by, or promql; web_vitals: page, device, country",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "from_ms": {
+                    "description": "unix ms (default: an hour before to_ms)",
+                    "maximum": 253402300799999,
+                    "minimum": 0,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "params": {
+                    "additionalProperties": true,
+                    "description": "dashboard params filling ${name} in the config",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "step_s": {
+                    "description": "bucket size (default ~ 120 buckets)",
+                    "maximum": 86400,
+                    "minimum": 1,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "timeout_ms": {
+                    "maximum": 60000,
+                    "minimum": 100,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "to_ms": {
+                    "description": "unix ms (default: now)",
+                    "maximum": 253402300799999,
+                    "minimum": 0,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "type": {
+                    "enum": [
+                      "trace_stats",
+                      "trace_list",
+                      "log_volume",
+                      "log_stream",
+                      "metric",
+                      "web_vitals"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "type"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Obs.Tile.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "RED of one service over two minutes",
+                    "value": {
+                      "partial": false,
+                      "result": {
+                        "breakdown": "none",
+                        "groups": [
+                          {
+                            "key": "",
+                            "points": [
+                              [
+                                1795000000000,
+                                120,
+                                3,
+                                41.0,
+                                180.0,
+                                420.0
+                              ],
+                              [
+                                1795000060000,
+                                98,
+                                0,
+                                39.0,
+                                160.0,
+                                310.0
+                              ]
+                            ],
+                            "sampled": false,
+                            "source": "local"
+                          }
+                        ],
+                        "totals": {
+                          "count": 218,
+                          "errors": 3,
+                          "p50": 40.0,
+                          "p95": 172.0,
+                          "p99": 390.0,
+                          "sampled": false
+                        }
+                      },
+                      "sources": [
+                        {
+                          "error": null,
+                          "items": 218,
+                          "kind": "ket",
+                          "name": "local",
+                          "partial": false,
+                          "status": "ok",
+                          "took_ms": 42,
+                          "type": "local"
+                        }
+                      ],
+                      "step_s": 60,
+                      "type": "trace_stats"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ObsTileOutput"
+                }
+              }
+            },
+            "description": "Run an observability dashboard tile"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Run an observability dashboard tile",
+        "tags": [
+          "events"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "config": {
+                "breakdown": "none",
+                "service": "${service}"
+              },
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "from_ms": 1795000000000,
+              "params": {
+                "service": "checkout"
+              },
+              "step_s": 60,
+              "to_ms": 1795000120000,
+              "type": "trace_stats"
+            },
+            "note": "RED of one service over two minutes"
+          }
+        ],
+        "x-ket-permission": "analytics:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/environments/{env_id}/ai/eval-runs/{id}": {
       "get": {
         "callbacks": {},
@@ -104518,7 +105175,7 @@
                 "properties": {
                   "query": {
                     "additionalProperties": true,
-                    "description": "the shape's fields: trace_get {trace_id}; trace_search {service, span_name, status, min_duration_ms, max_duration_ms, attributes, limit}; log_search {services, min_severity, max_severity, contains, regex, trace_id, attributes, limit, direction}; metric_range {name, matchers, aggregation, by, step_s}; labels {signal, name}; all take from_ms / to_ms (unix ms, default the last hour)",
+                    "description": "the shape's fields: trace_get {trace_id}; trace_search {service, span_name, status, min_duration_ms, max_duration_ms, attributes, limit, order: latest|slowest}; log_search {services, min_severity, max_severity, contains, regex, trace_id, attributes, limit, direction}; metric_range {name, matchers, aggregation, by, step_s}; labels {signal, name}; all take from_ms / to_ms (unix ms, default the last hour)",
                     "type": "object",
                     "x-struct": null,
                     "x-validate": null
