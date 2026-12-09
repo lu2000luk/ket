@@ -19,7 +19,7 @@ defmodule Ket.Otel.Export.Build do
   json}`: `trace_id` (16 bytes) drives ratio sampling, `error` keeps it regardless.
   """
 
-  alias Ket.Trace.Links
+  alias Ket.Trace.{Edge, Links}
 
   # the GenAI conventions are still in development: the schema version Ket's attribute names follow
   @semconv "https://opentelemetry.io/schemas/1.37.0"
@@ -368,8 +368,8 @@ defmodule Ket.Otel.Export.Build do
   end
 
   @doc """
-  The export requests of `items` (one signal): one resource per env (`service.name`, `ket.env_id`) and one scope
-  `ket`. `signal` `"traces"` or `"logs"`.
+  The export requests of `items` (one signal): one resource per env (`service.name`, `ket.env_id`, and on Railway
+  `ket.platform` and `cloud.region`, 27 §9.2) and one scope `ket`. `signal` `"traces"` or `"logs"`.
   """
   @spec request(String.t(), [map()], String.t()) :: map()
   def request(signal, items, service) do
@@ -382,7 +382,8 @@ defmodule Ket.Otel.Export.Build do
       for {env_id, group} <- Enum.group_by(items, & &1.env_id) do
         %{
           "resource" => %{
-            "attributes" => attrs([{"service.name", service}, {"ket.env_id", env_id}])
+            "attributes" =>
+              attrs([{"service.name", service}, {"ket.env_id", env_id} | Edge.resource()])
           },
           scope_key => [
             %{
