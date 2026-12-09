@@ -82,7 +82,7 @@ defmodule Ket.Otel.Read do
   end
 
   @doc """
-  One trace of `env_id` by its 32-character hex id: `{:ok, %{trace_id, start, duration_ms, span_count,
+  One trace of `env_id` by its 32-character hex id: `{:ok, %{trace_id, start, start_ns, duration_ms, span_count,
   error_count, services, spans, truncated, ai_requests, crashes}}` (spans in start order with `offset_ns` from the
   trace's start; the first #{@max_spans}) or `not_found`. `filters`: `from` / `to` (DateTime) bound the read;
   `links` (default `[:ai_requests, :crashes]`) names the linked rows to read.
@@ -109,6 +109,7 @@ defmodule Ket.Otel.Read do
       trace_id: tid,
       start: DateTime.from_unix!(div(start, 1_000_000), :millisecond),
       duration_ms: (finish - start) / 1_000_000,
+      start_ns: start,
       span_count: length(spans),
       error_count: Enum.count(spans, &(&1.status == "error")),
       services: spans |> Enum.map(& &1.service) |> Enum.uniq(),
@@ -141,7 +142,7 @@ defmodule Ket.Otel.Read do
   Log records of `env_id`, newest first. `filters`: `from` / `to` (DateTime, required), `severity` (minimum
   severity number, 1..24), `service`, `q` (case-insensitive text in the body), `trace_id`, `span_id`, `user_uuid`,
   `attributes` (`[{key, value}]`, all must equal), `limit` (1..500, default 100), `after`.
-  `{:ok, %{logs, next}}`.
+  `{:ok, %{logs, next}}`; with `opts` `time_ns: true` each record keeps its `time_ns` (the federation merges by it).
   """
   @spec logs(String.t(), map(), keyword()) :: {:ok, map()} | {:error, Error.t()}
   def logs(env_id, filters, opts \\ []) do
@@ -153,7 +154,8 @@ defmodule Ket.Otel.Read do
          {:ok, rows} <- run(opts, statement(:logs, {env, db}, {filters, cursor, limit})) do
       page = rows |> Enum.take(limit) |> Enum.map(&log_row(&1, opts))
       next = if length(rows) > limit, do: encode_log_cursor(List.last(page))
-      {:ok, %{logs: Enum.map(page, &Map.delete(&1, :time_ns)), next: next}}
+      logs = if opts[:time_ns], do: page, else: Enum.map(page, &Map.delete(&1, :time_ns))
+      {:ok, %{logs: logs, next: next}}
     end
   end
 

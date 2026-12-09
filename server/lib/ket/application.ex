@@ -39,6 +39,7 @@ defmodule Ket.Application do
       Ket.Maintenance,
       Ket.Messaging,
       Ket.Messaging.Sync,
+      Ket.Obs.Federation,
       Ket.Ops,
       Ket.Otel,
       Ket.Pipelines,
@@ -61,6 +62,7 @@ defmodule Ket.Application do
   alias Ket.Messaging.Log, as: MessagingLog
   alias Ket.Messaging.Sync, as: MessagingSync
   alias Ket.Messaging.Templates, as: MessagingTemplates
+  alias Ket.Obs.Federation, as: ObsFederation
   alias Ket.Ops.Reports.Runner, as: ReportsRunner
   alias Ket.Otel.Export, as: OtlpExport
 
@@ -182,6 +184,7 @@ defmodule Ket.Application do
       ] ++
       if(OtlpExport.enabled?(), do: [OtlpExport], else: []) ++
       Ket.Agent.child_specs() ++
+      ObsFederation.child_specs() ++
       Ket.AlertRules.child_specs() ++
       MessagingLog.child_specs() ++
       MessagingTemplates.child_specs() ++
