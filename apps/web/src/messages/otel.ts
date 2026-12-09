@@ -11,7 +11,8 @@ export const otelEn = {
   "obs.loki": "Loki API",
   "obs.loki_help": "LogQL over logs, events and requests for Grafana's Loki data source.",
   "obs.elasticsearch": "Elasticsearch API",
-  "obs.elasticsearch_help": "Search and aggregations over the ket-* indices for Grafana's Elasticsearch data source.",
+  "obs.elasticsearch_help":
+    "Search and aggregations over the ket-* indices for Grafana's Elasticsearch data source.",
   "obs.max_range_days": "Longest range (days)",
   "obs.max_traces": "Traces per search",
   "obs.max_lines": "Lines per log query",
