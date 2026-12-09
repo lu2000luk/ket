@@ -7482,6 +7482,79 @@
         "x-struct": "Elixir.Ket.Ops.Attribution.Report.Output",
         "x-validate": null
       },
+      "KrmMetricsProcessesOutput": {
+        "properties": {
+          "rows": {
+            "items": {
+              "properties": {
+                "key": {
+                  "additionalProperties": {
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "description": "the labels the row is keyed by",
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "labels": {
+                  "description": "every label of its series",
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "metrics": {
+                  "additionalProperties": {
+                    "nullable": true,
+                    "type": "number",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "description": "metric => newest value",
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "monitor": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "monitor_id": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "ts": {
+                  "description": "its newest point",
+                  "format": "date-time",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "truncated": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "KrmMetricsProcessesOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Krm.MetricsProcesses.Output",
+        "x-validate": null
+      },
       "PluginsListOutput": {
         "properties": {
           "dir": {
@@ -9076,6 +9149,51 @@
         "title": "ScriptsTypecheckOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Scripts.Typecheck.Output",
+        "x-validate": null
+      },
+      "KrmMetricsCatalogOutput": {
+        "properties": {
+          "collectors": {
+            "description": "name, description, default_enabled, platforms, filters, max_items",
+            "items": {
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "common_labels": {
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "metrics": {
+            "description": "name, collector, kind, unit, labels, default_interval_ms, platforms, prometheus, stability, description",
+            "items": {
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "version": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "KrmMetricsCatalogOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Krm.MetricsCatalog.Output",
         "x-validate": null
       },
       "UiEnvVersion": {
@@ -20599,6 +20717,87 @@
         "x-struct": "Elixir.Ket.Ops.AdSpendSources.Templates.Output",
         "x-validate": null
       },
+      "KrmMetricsSeriesOutput": {
+        "properties": {
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "series": {
+            "items": {
+              "properties": {
+                "first_seen": {
+                  "format": "date-time",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "kind": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "labels": {
+                  "additionalProperties": {
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "last_seen": {
+                  "format": "date-time",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "metric": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "monitor": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "monitor_id": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "series_hash": {
+                  "description": "SipHash-1-3 of the name and labels, decimal",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "unit": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "KrmMetricsSeriesOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Krm.MetricsSeries.Output",
+        "x-validate": null
+      },
       "SqlEstimateOutput": {
         "properties": {
           "marks": {
@@ -29687,6 +29886,79 @@
         "x-struct": "Elixir.Ket.Ops.Backups.UploadUrl.Output",
         "x-validate": null
       },
+      "KrmMetricsRuntimesOutput": {
+        "properties": {
+          "rows": {
+            "items": {
+              "properties": {
+                "key": {
+                  "additionalProperties": {
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "description": "the labels the row is keyed by",
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "labels": {
+                  "description": "every label of its series",
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "metrics": {
+                  "additionalProperties": {
+                    "nullable": true,
+                    "type": "number",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "description": "metric => newest value",
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "monitor": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "monitor_id": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "ts": {
+                  "description": "its newest point",
+                  "format": "date-time",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "truncated": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "KrmMetricsRuntimesOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Krm.MetricsRuntimes.Output",
+        "x-validate": null
+      },
       "CrashIssueActivity": {
         "properties": {
           "actor_id": {
@@ -29732,6 +30004,31 @@
         "title": "CrashIssueActivity",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Issues.Activity",
+        "x-validate": null
+      },
+      "KrmMetricsLabelsOutput": {
+        "properties": {
+          "label": {
+            "description": "the label whose values these are",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "values": {
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "KrmMetricsLabelsOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Krm.MetricsLabels.Output",
         "x-validate": null
       },
       "KrmConfigPollOutput": {
@@ -30862,6 +31159,64 @@
         "x-struct": "Elixir.Ket.Ops.Agent.Schemas.Event",
         "x-validate": null
       },
+      "KrmMetricsNamesOutput": {
+        "properties": {
+          "metrics": {
+            "items": {
+              "properties": {
+                "catalog": {
+                  "description": "the catalog entry (nil: exec, scrape, runtimes and other custom metrics)",
+                  "nullable": true,
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "kind": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "last_seen": {
+                  "format": "date-time",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "metric": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "monitors": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "series": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "unit": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "KrmMetricsNamesOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Krm.MetricsNames.Output",
+        "x-validate": null
+      },
       "WebhooksListOutput": {
         "properties": {
           "endpoints": {
@@ -31103,6 +31458,107 @@
         "title": "AuditCheckpointsOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Audit.Checkpoints.Output",
+        "x-validate": null
+      },
+      "KrmMetricsQueryOutput": {
+        "properties": {
+          "aggregation": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "compare": {
+            "nullable": true,
+            "x-struct": null,
+            "x-validate": null
+          },
+          "formula": {
+            "nullable": true,
+            "x-struct": null,
+            "x-validate": null
+          },
+          "interval": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "kind": {
+            "description": "trends",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "meta": {
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "metric": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "segments": {
+            "items": {
+              "properties": {
+                "from": {
+                  "format": "date-time",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "res": {
+                  "description": "0 raw, else the rollup's seconds",
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "to": {
+                  "format": "date-time",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "series": {
+            "description": "series: {monitor_id, monitor, series_hash, labels, count?, points: [[ts ms, value|null]]}; trends: {series, label, event, math, breakdown, total, data}",
+            "items": {
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "step_s": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "timezone": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "truncated": {
+            "description": "more than 500 series",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "KrmMetricsQueryOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Krm.MetricsQuery.Output",
         "x-validate": null
       },
       "MessageTemplate": {
@@ -32218,6 +32674,63 @@
         "title": "FlagsCheckLifecycleOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Flags.CheckLifecycle.Output",
+        "x-validate": null
+      },
+      "KrmMetricsLatestOutput": {
+        "properties": {
+          "points": {
+            "items": {
+              "properties": {
+                "labels": {
+                  "additionalProperties": {
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "metric": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "monitor": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "monitor_id": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "ts": {
+                  "description": "unix ms",
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "value": {
+                  "type": "number",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "KrmMetricsLatestOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Krm.MetricsLatest.Output",
         "x-validate": null
       },
       "ReportsRunsSharedOutput": {
@@ -34745,6 +35258,26 @@
         "x-struct": "Elixir.Ket.Ops.UiKit.VendorList.Package",
         "x-validate": null
       },
+      "KrmMetricsPresetOutput": {
+        "properties": {
+          "builder": {
+            "description": "the query builder state (sql.build takes it)",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "query": {
+            "description": "the KetQL it prints (sql.query runs it)",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "KrmMetricsPresetOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Krm.MetricsPreset.Output",
+        "x-validate": null
+      },
       "FlagsEvaluateOutput": {
         "properties": {
           "flags": {
@@ -37076,6 +37609,79 @@
         "title": "BroadcastsRecipientsOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Messaging.BroadcastsRecipients.Output",
+        "x-validate": null
+      },
+      "KrmMetricsContainersOutput": {
+        "properties": {
+          "rows": {
+            "items": {
+              "properties": {
+                "key": {
+                  "additionalProperties": {
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "description": "the labels the row is keyed by",
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "labels": {
+                  "description": "every label of its series",
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "metrics": {
+                  "additionalProperties": {
+                    "nullable": true,
+                    "type": "number",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "description": "metric => newest value",
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "monitor": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "monitor_id": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "ts": {
+                  "description": "its newest point",
+                  "format": "date-time",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "truncated": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "KrmMetricsContainersOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Krm.MetricsContainers.Output",
         "x-validate": null
       },
       "CohortsMembersOutput": {
@@ -43745,6 +44351,79 @@
         "title": "PoliciesListOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Policies.List.Output",
+        "x-validate": null
+      },
+      "KrmMetricsChecksOutput": {
+        "properties": {
+          "rows": {
+            "items": {
+              "properties": {
+                "key": {
+                  "additionalProperties": {
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "description": "the labels the row is keyed by",
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "labels": {
+                  "description": "every label of its series",
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "metrics": {
+                  "additionalProperties": {
+                    "nullable": true,
+                    "type": "number",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "description": "metric => newest value",
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "monitor": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "monitor_id": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "ts": {
+                  "description": "its newest point",
+                  "format": "date-time",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "truncated": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "KrmMetricsChecksOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Krm.MetricsChecks.Output",
         "x-validate": null
       },
       "KrmSettings": {
@@ -54969,6 +55648,153 @@
         "x-ket-sensitive": true
       }
     },
+    "/api/v1/environments/{env_id}/krm-metrics/latest": {
+      "post": {
+        "callbacks": {},
+        "description": "The newest raw point of every series of one KRM metric whose last point is at most lookback_s old (default\n300): monitor, labels, timestamp (unix ms) and value; a counter's value is its cumulative total. monitors (ids,\nnames, globs) and labels narrow. A series silent for longer is left out (its monitor may be offline:\nkrm_monitors.status).\n",
+        "operationId": "krm_metrics.latest",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "labels": {
+                    "additionalProperties": {
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "description": "series labels that must equal these values (≤ 20)",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "lookback_s": {
+                    "description": "how far back the newest point may be, seconds (default 300)",
+                    "maximum": 3600,
+                    "minimum": 1,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "metric": {
+                    "maxLength": 255,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "monitors": {
+                    "description": "monitors by `krm_` id, name or glob (`web-*`); default every monitor",
+                    "items": {
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 100,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "metric"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Krm.MetricsLatest.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "memory in use on one host",
+                    "value": {
+                      "points": [
+                        {
+                          "labels": {
+                            "state": "used"
+                          },
+                          "metric": "system.memory.utilization",
+                          "monitor": "web-1",
+                          "monitor_id": "krm_01h455vb4pex5vsknk084sn02q",
+                          "ts": 1796810460000,
+                          "value": 0.62
+                        }
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/KrmMetricsLatestOutput"
+                }
+              }
+            },
+            "description": "Get the newest value of KRM series"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Get the newest value of KRM series",
+        "tags": [
+          "monitors"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "metric": "system.memory.utilization",
+              "monitors": [
+                "web-1"
+              ]
+            },
+            "note": "memory in use on one host"
+          }
+        ],
+        "x-ket-permission": "analytics:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/environments/{env_id}/export_destinations/{id}": {
       "delete": {
         "callbacks": {},
@@ -64460,6 +65286,193 @@
         ],
         "x-ket-permission": "messaging:send",
         "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/environments/{env_id}/krm-metrics/series": {
+      "get": {
+        "callbacks": {},
+        "description": "Series (a metric plus a label set, one monitor each) of the environment's KRM catalog seen since `since`\n(default 7 days ago), by monitor and series hash, paged with limit/after: monitor, metric, labels (without\nmonitor), kind, unit, first and last seen. Narrow with metric, monitors (ids, names or globs) and labels\n(equal values). Points of a series: krm_metrics.query.\n",
+        "operationId": "krm_metrics.series",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "series labels that must equal these values (≤ 20)",
+            "in": "query",
+            "name": "labels",
+            "required": false,
+            "schema": {
+              "additionalProperties": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "description": "series labels that must equal these values (≤ 20)",
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "only this metric",
+            "in": "query",
+            "name": "metric",
+            "required": false,
+            "schema": {
+              "description": "only this metric",
+              "maxLength": 255,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "monitors by `krm_` id, name or glob (`web-*`); default every monitor",
+            "in": "query",
+            "name": "monitors",
+            "required": false,
+            "schema": {
+              "description": "monitors by `krm_` id, name or glob (`web-*`); default every monitor",
+              "items": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "maxItems": 100,
+              "type": "array",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "seen since (default 7 days ago)",
+            "in": "query",
+            "name": "since",
+            "required": false,
+            "schema": {
+              "description": "seen since (default 7 days ago)",
+              "format": "date-time",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "one host's disks",
+                    "value": {
+                      "next": null,
+                      "series": [
+                        {
+                          "first_seen": "2026-12-01T09:00:00Z",
+                          "kind": "gauge",
+                          "labels": {
+                            "device": "sda1",
+                            "host.name": "web-1",
+                            "mountpoint": "/"
+                          },
+                          "last_seen": "2026-12-09T10:00:00Z",
+                          "metric": "system.filesystem.utilization",
+                          "monitor": "web-1",
+                          "monitor_id": "krm_01h455vb4pex5vsknk084sn02q",
+                          "series_hash": "9113271400871206441",
+                          "unit": "1"
+                        }
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/KrmMetricsSeriesOutput"
+                }
+              }
+            },
+            "description": "List KRM series"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List KRM series",
+        "tags": [
+          "monitors"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "metric": "system.filesystem.utilization",
+              "monitors": [
+                "web-1"
+              ]
+            },
+            "note": "one host's disks"
+          }
+        ],
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "series"
+        },
+        "x-ket-permission": "analytics:read",
+        "x-ket-risk": "read",
         "x-ket-scope": "environment"
       }
     },
@@ -77502,6 +78515,145 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/environments/{env_id}/krm-metrics/runtimes": {
+      "get": {
+        "callbacks": {},
+        "description": "The Runtimes tab of a node: one row per monitor and attached runtime process (runtime, process.pid) with the\nnewest value of each of its metrics (JVM heap and GC, V8 heap and event loop, CPython GC, Go goroutines, .NET\nGC, BEAM schedulers…) reported within lookback_s (default 300). Runtimes detected but not attached:\nkrm_runtimes.detected. monitors narrows.\n",
+        "operationId": "krm_metrics.runtimes",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "rows (default 200)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "rows (default 200)",
+              "maximum": 2000,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "how far back the newest point may be, seconds (default 300)",
+            "in": "query",
+            "name": "lookback_s",
+            "required": false,
+            "schema": {
+              "description": "how far back the newest point may be, seconds (default 300)",
+              "maximum": 3600,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "monitors by `krm_` id, name or glob (`web-*`); default every monitor",
+            "in": "query",
+            "name": "monitors",
+            "required": false,
+            "schema": {
+              "description": "monitors by `krm_` id, name or glob (`web-*`); default every monitor",
+              "items": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "maxItems": 100,
+              "type": "array",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "a Node.js process",
+                    "value": {
+                      "rows": [
+                        {
+                          "key": {
+                            "process.pid": "4121",
+                            "runtime": "node"
+                          },
+                          "labels": {
+                            "process.pid": "4121",
+                            "runtime": "node"
+                          },
+                          "metrics": {
+                            "v8js.memory.heap.used": 58720256
+                          },
+                          "monitor": "web-1",
+                          "monitor_id": "krm_01h455vb4pex5vsknk084sn02q",
+                          "ts": "2026-12-09T10:04:50Z"
+                        }
+                      ],
+                      "truncated": false
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/KrmMetricsRuntimesOutput"
+                }
+              }
+            },
+            "description": "List the language runtimes KRM agents measure"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List the language runtimes KRM agents measure",
+        "tags": [
+          "monitors"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "a Node.js process"
+          }
+        ],
+        "x-ket-permission": "analytics:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/environments/{env_id}/flags/{key}/revisions": {
       "get": {
         "callbacks": {},
@@ -85187,6 +86339,158 @@
         "x-ket-scope": "project"
       }
     },
+    "/api/v1/environments/{env_id}/krm-metrics/preset": {
+      "post": {
+        "callbacks": {},
+        "description": "The query builder's \"Node metrics\" preset: a builder state and its KetQL over the SQL editor views krm_samples\n(resolution raw) or krm_rollups (1m, 1h, 1d: res = 60, 3600, 86400) for one metric over the last `hours`,\nbucketed by `unit` and grouped by monitor_id with avg, min and max; monitors (ids, names, globs) narrow. The\nbuilder and the SQL editor also read krm_series; series labels are a map (labels['mountpoint'] in KetQL).\n",
+        "operationId": "krm_metrics.preset",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "hours": {
+                    "description": "window (default 24)",
+                    "maximum": 8760,
+                    "minimum": 1,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "metric": {
+                    "maxLength": 255,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "monitors": {
+                    "description": "monitors by `krm_` id, name or glob (`web-*`); default every monitor",
+                    "items": {
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 100,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "resolution": {
+                    "description": "raw samples or a rollup (default 1m)",
+                    "enum": [
+                      "raw",
+                      "1m",
+                      "1h",
+                      "1d"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "unit": {
+                    "description": "bucket (default by the resolution)",
+                    "enum": [
+                      "minute",
+                      "hour",
+                      "day",
+                      "week",
+                      "month"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "metric"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Krm.MetricsPreset.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "a week of hourly CPU per host",
+                    "value": {
+                      "builder": {
+                        "source": "krm_rollups"
+                      },
+                      "query": "SELECT toStartOfHour(krm_rollups.timestamp) AS hour, krm_rollups.monitor_id AS monitor_id, avg(krm_rollups.v_avg) AS avg, …\nFROM krm_rollups\nWHERE krm_rollups.metric = 'system.cpu.utilization' …"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/KrmMetricsPresetOutput"
+                }
+              }
+            },
+            "description": "Start a query builder query over KRM metrics"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Start a query builder query over KRM metrics",
+        "tags": [
+          "monitors"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "hours": 168,
+              "metric": "system.cpu.utilization",
+              "resolution": "1h"
+            },
+            "note": "a week of hourly CPU per host"
+          }
+        ],
+        "x-ket-permission": "analytics:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/environments/{env_id}/scripts/{script_id}/promote": {
       "post": {
         "callbacks": {},
@@ -88334,6 +89638,409 @@
         "x-ket-permission": "compliance:read",
         "x-ket-risk": "read",
         "x-ket-scope": "org"
+      }
+    },
+    "/api/v1/environments/{env_id}/krm-metrics/query": {
+      "post": {
+        "callbacks": {},
+        "description": "Values of one KRM metric (names from krm_metrics.names) per bucket in from/to (default the last hour; step_s\ndefault ~1/120 of the window, ≥ 60). Reads raw samples below a 60 s step, else the coarsest rollup (1 m, 1 h,\n1 d) whose bucket fits the step, stitched by retention; segments says what was read. aggregation: avg (default),\nmin, max, sum, count, last, p95, increase and rate (counters, reset-aware, rate per second). monitors (ids,\nnames, globs) and labels narrow; group_by label keys (monitor for the monitor) merges series per value set by\ngroup_agg (sum for sums, max for max and p95, min, else avg); null points are gaps the agent reported. Up to 500\nseries. format trends returns the insights trends shape (krm_metric insights and tiles draw it).\n",
+        "operationId": "krm_metrics.query",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "aggregation": {
+                    "description": "per bucket (default avg)",
+                    "enum": [
+                      "avg",
+                      "min",
+                      "max",
+                      "sum",
+                      "count",
+                      "last",
+                      "p95",
+                      "increase",
+                      "rate"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "format": {
+                    "description": "series (default) or the insights trends shape",
+                    "enum": [
+                      "series",
+                      "trends"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "from": {
+                    "description": "default an hour ago",
+                    "format": "date-time",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "group_agg": {
+                    "description": "how a group's series combine per bucket (default by aggregation)",
+                    "enum": [
+                      "sum",
+                      "avg",
+                      "min",
+                      "max"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "group_by": {
+                    "description": "label keys (monitor = the monitor): one series per value set; [] merges every series",
+                    "items": {
+                      "maxLength": 255,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 10,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "interval": {
+                    "description": "trends: the bucket size instead of step_s",
+                    "enum": [
+                      "minute",
+                      "hour",
+                      "day"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "labels": {
+                    "additionalProperties": {
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "description": "series labels that must equal these values (≤ 20)",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "metric": {
+                    "maxLength": 255,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "monitors": {
+                    "description": "monitors by `krm_` id, name or glob (`web-*`); default every monitor",
+                    "items": {
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 100,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "step_s": {
+                    "description": "bucket size in seconds (default ~1/120 of the window, at least 60)",
+                    "maximum": 86400,
+                    "minimum": 1,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "to": {
+                    "description": "default now",
+                    "format": "date-time",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "metric"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Krm.MetricsQuery.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "user CPU per web host, the second minute a gap",
+                    "value": {
+                      "aggregation": "avg",
+                      "metric": "system.cpu.utilization",
+                      "segments": [
+                        {
+                          "from": "2026-12-09T10:00:00Z",
+                          "res": 60,
+                          "to": "2026-12-09T10:02:00Z"
+                        }
+                      ],
+                      "series": [
+                        {
+                          "count": 1,
+                          "labels": {},
+                          "monitor": "web-1",
+                          "monitor_id": "krm_01h455vb4pex5vsknk084sn02q",
+                          "points": [
+                            [
+                              1796810400000,
+                              0.31
+                            ],
+                            [
+                              1796810460000,
+                              null
+                            ]
+                          ],
+                          "series_hash": null
+                        }
+                      ],
+                      "step_s": 60,
+                      "truncated": false
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/KrmMetricsQueryOutput"
+                }
+              }
+            },
+            "description": "Query KRM metric series"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Query KRM metric series",
+        "tags": [
+          "monitors"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "aggregation": "avg",
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "from": "2026-12-09T10:00:00Z",
+              "group_by": [
+                "monitor"
+              ],
+              "labels": {
+                "state": "user"
+              },
+              "metric": "system.cpu.utilization",
+              "monitors": [
+                "web-*"
+              ],
+              "step_s": 60,
+              "to": "2026-12-09T10:02:00Z"
+            },
+            "note": "user CPU per web host, the second minute a gap"
+          }
+        ],
+        "x-ket-permission": "analytics:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/environments/{env_id}/krm-metrics/labels": {
+      "get": {
+        "callbacks": {},
+        "description": "Label keys of the environment's KRM series (of one metric with `metric`), or with `label` that label's values,\nread from the series catalog (no scan of samples), for filters, group_by and alert rule autocomplete. monitor\nis always a key (the monitor's name; filter by monitors). At most 1000, sorted; q filters values.\n",
+        "operationId": "krm_metrics.labels",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "list this label's values instead of keys",
+            "in": "query",
+            "name": "label",
+            "required": false,
+            "schema": {
+              "description": "list this label's values instead of keys",
+              "maxLength": 255,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "only this metric's series",
+            "in": "query",
+            "name": "metric",
+            "required": false,
+            "schema": {
+              "description": "only this metric's series",
+              "maxLength": 255,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "monitors by `krm_` id, name or glob (`web-*`); default every monitor",
+            "in": "query",
+            "name": "monitors",
+            "required": false,
+            "schema": {
+              "description": "monitors by `krm_` id, name or glob (`web-*`); default every monitor",
+              "items": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "maxItems": 100,
+              "type": "array",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "values: case-insensitive text in the value",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "description": "values: case-insensitive text in the value",
+              "maxLength": 255,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "seen since (default 7 days ago)",
+            "in": "query",
+            "name": "since",
+            "required": false,
+            "schema": {
+              "description": "seen since (default 7 days ago)",
+              "format": "date-time",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "mounts with a disk usage series",
+                    "value": {
+                      "label": "mountpoint",
+                      "values": [
+                        "/",
+                        "/data"
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/KrmMetricsLabelsOutput"
+                }
+              }
+            },
+            "description": "List KRM label keys or values"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List KRM label keys or values",
+        "tags": [
+          "monitors"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "label": "mountpoint",
+              "metric": "system.filesystem.utilization"
+            },
+            "note": "mounts with a disk usage series"
+          }
+        ],
+        "x-ket-permission": "analytics:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
       }
     },
     "/api/v1/environments/{env_id}/audience-lists/{id}/upload": {
@@ -100267,6 +101974,123 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/environments/{env_id}/krm-metrics/catalog": {
+      "get": {
+        "callbacks": {},
+        "description": "The KetResourceMonitor metric catalog bundled with this Ket: its collectors (cpu, memory, disk, network, uptime,\ntemperature, fds, self, …) with their default state, platforms and filter dimensions, and every metric with\nkind (gauge, counter, histogram), unit, labels, default interval, platforms, its Prometheus name and the\nsemconv stability. Labels every series carries: common_labels (monitor, host.name) plus the monitor's static\nlabels. collector narrows to one collector. The metrics an environment actually received: krm_metrics.names.\n",
+        "operationId": "krm_metrics.catalog",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "only this collector's metrics",
+            "in": "query",
+            "name": "collector",
+            "required": false,
+            "schema": {
+              "description": "only this collector's metrics",
+              "maxLength": 64,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "one collector",
+                    "value": {
+                      "collectors": [
+                        {
+                          "default_enabled": true,
+                          "name": "memory",
+                          "platforms": [
+                            "linux",
+                            "macos",
+                            "windows",
+                            "freebsd"
+                          ]
+                        }
+                      ],
+                      "common_labels": [
+                        "monitor",
+                        "host.name"
+                      ],
+                      "metrics": [
+                        {
+                          "collector": "memory",
+                          "kind": "gauge",
+                          "labels": [
+                            "state"
+                          ],
+                          "name": "system.memory.usage",
+                          "prometheus": "system_memory_usage_bytes",
+                          "unit": "By"
+                        }
+                      ],
+                      "version": 1
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/KrmMetricsCatalogOutput"
+                }
+              }
+            },
+            "description": "List the metrics KRM agents collect"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List the metrics KRM agents collect",
+        "tags": [
+          "monitors"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "collector": "memory",
+              "env_id": "env_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "one collector"
+          }
+        ],
+        "x-ket-permission": "analytics:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/environments/{env_id}/audience_syncs/{id}/run": {
       "post": {
         "callbacks": {},
@@ -103164,6 +104988,147 @@
           "items": "estimates"
         },
         "x-ket-permission": "ai:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/environments/{env_id}/krm-metrics/containers": {
+      "get": {
+        "callbacks": {},
+        "description": "The Containers tab of a node: one row per monitor and container (container.id, container.name) with the newest\nvalue of each container.* metric (CPU, memory usage and limit, IO, network, restarts, state, health) reported\nwithin lookback_s (default 300), with the container's labels (image, runtime). monitors narrows.\n",
+        "operationId": "krm_metrics.containers",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "rows (default 200)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "rows (default 200)",
+              "maximum": 2000,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "how far back the newest point may be, seconds (default 300)",
+            "in": "query",
+            "name": "lookback_s",
+            "required": false,
+            "schema": {
+              "description": "how far back the newest point may be, seconds (default 300)",
+              "maximum": 3600,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "monitors by `krm_` id, name or glob (`web-*`); default every monitor",
+            "in": "query",
+            "name": "monitors",
+            "required": false,
+            "schema": {
+              "description": "monitors by `krm_` id, name or glob (`web-*`); default every monitor",
+              "items": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "maxItems": 100,
+              "type": "array",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "a database container",
+                    "value": {
+                      "rows": [
+                        {
+                          "key": {
+                            "container.id": "4f1c2a",
+                            "container.name": "postgres"
+                          },
+                          "labels": {
+                            "container.id": "4f1c2a",
+                            "container.image.name": "postgres:17.12",
+                            "container.name": "postgres"
+                          },
+                          "metrics": {
+                            "container.cpu.usage": 0.08,
+                            "container.memory.usage": 268435456
+                          },
+                          "monitor": "web-1",
+                          "monitor_id": "krm_01h455vb4pex5vsknk084sn02q",
+                          "ts": "2026-12-09T10:04:50Z"
+                        }
+                      ],
+                      "truncated": false
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/KrmMetricsContainersOutput"
+                }
+              }
+            },
+            "description": "List the containers KRM agents report"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List the containers KRM agents report",
+        "tags": [
+          "monitors"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "a database container"
+          }
+        ],
+        "x-ket-permission": "analytics:read",
         "x-ket-risk": "read",
         "x-ket-scope": "environment"
       }
@@ -137884,6 +139849,149 @@
         "x-ket-scope": "org"
       }
     },
+    "/api/v1/environments/{env_id}/krm-metrics/processes": {
+      "get": {
+        "callbacks": {},
+        "description": "The Processes tab of a node: one row per monitor and process (process.pid, process.name) with the newest value\nof each process.* metric (CPU, RSS, threads, FDs, IO, up) reported within lookback_s (default 300): the top N\nby CPU and memory each agent sends and its named process watches. monitors (ids, names, globs) narrows.\n",
+        "operationId": "krm_metrics.processes",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "rows (default 200)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "rows (default 200)",
+              "maximum": 2000,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "how far back the newest point may be, seconds (default 300)",
+            "in": "query",
+            "name": "lookback_s",
+            "required": false,
+            "schema": {
+              "description": "how far back the newest point may be, seconds (default 300)",
+              "maximum": 3600,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "monitors by `krm_` id, name or glob (`web-*`); default every monitor",
+            "in": "query",
+            "name": "monitors",
+            "required": false,
+            "schema": {
+              "description": "monitors by `krm_` id, name or glob (`web-*`); default every monitor",
+              "items": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "maxItems": 100,
+              "type": "array",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "one process of one host",
+                    "value": {
+                      "rows": [
+                        {
+                          "key": {
+                            "process.name": "beam.smp",
+                            "process.pid": "811"
+                          },
+                          "labels": {
+                            "process.name": "beam.smp",
+                            "process.pid": "811"
+                          },
+                          "metrics": {
+                            "process.cpu.utilization": 0.42,
+                            "process.memory.usage": 734003200
+                          },
+                          "monitor": "web-1",
+                          "monitor_id": "krm_01h455vb4pex5vsknk084sn02q",
+                          "ts": "2026-12-09T10:04:50Z"
+                        }
+                      ],
+                      "truncated": false
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/KrmMetricsProcessesOutput"
+                }
+              }
+            },
+            "description": "List the processes KRM agents report"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List the processes KRM agents report",
+        "tags": [
+          "monitors"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "monitors": [
+                "web-1"
+              ]
+            },
+            "note": "one process of one host"
+          }
+        ],
+        "x-ket-permission": "analytics:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/environments/{env_id}/dashboards/{id}/tiles/{tile_id}/run": {
       "post": {
         "callbacks": {},
@@ -148790,6 +150898,143 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/environments/{env_id}/krm-metrics/names": {
+      "get": {
+        "callbacks": {},
+        "description": "The metric names KRM agents of this environment sent since `since` (default 7 days ago), read from the series\ncatalog: kind, unit, how many series and monitors, last seen, and the catalog entry when the metric is a\nbuilt-in one. q filters by name, monitors (ids, names or globs) narrows to their series. At most 1000, by name.\nLabels of a metric: krm_metrics.labels; its series: krm_metrics.series; values: krm_metrics.query.\n",
+        "operationId": "krm_metrics.names",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "monitors by `krm_` id, name or glob (`web-*`); default every monitor",
+            "in": "query",
+            "name": "monitors",
+            "required": false,
+            "schema": {
+              "description": "monitors by `krm_` id, name or glob (`web-*`); default every monitor",
+              "items": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "maxItems": 100,
+              "type": "array",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "case-insensitive text in the name",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "description": "case-insensitive text in the name",
+              "maxLength": 255,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "seen since (default 7 days ago)",
+            "in": "query",
+            "name": "since",
+            "required": false,
+            "schema": {
+              "description": "seen since (default 7 days ago)",
+              "format": "date-time",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "disk usage on three hosts",
+                    "value": {
+                      "metrics": [
+                        {
+                          "catalog": {
+                            "collector": "disk",
+                            "labels": [
+                              "device",
+                              "mountpoint",
+                              "type"
+                            ]
+                          },
+                          "kind": "gauge",
+                          "last_seen": "2026-12-09T10:04:50Z",
+                          "metric": "system.filesystem.utilization",
+                          "monitors": 3,
+                          "series": 6,
+                          "unit": "1"
+                        }
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/KrmMetricsNamesOutput"
+                }
+              }
+            },
+            "description": "List the KRM metrics an environment received"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List the KRM metrics an environment received",
+        "tags": [
+          "monitors"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "q": "filesystem"
+            },
+            "note": "disk usage on three hosts"
+          }
+        ],
+        "x-ket-permission": "analytics:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
     "/i/v1/envelope": {
       "post": {
         "callbacks": {},
@@ -152721,6 +154966,145 @@
         "x-ket-scope": "project",
         "x-ket-secret-output": true,
         "x-ket-sensitive": true
+      }
+    },
+    "/api/v1/environments/{env_id}/krm-metrics/checks": {
+      "get": {
+        "callbacks": {},
+        "description": "The Checks tab of a node: one row per monitor and check (the check label) with the newest value of each\nkrm.check.* metric (up 1/0, duration, TLS days left, status code) reported within lookback_s (default 300) and\nthe check's labels (kind, target). monitors narrows. Changes between up and down fire the hook\nkrm.checkChanged; alert rules use the krm.check metric.\n",
+        "operationId": "krm_metrics.checks",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "rows (default 200)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "rows (default 200)",
+              "maximum": 2000,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "how far back the newest point may be, seconds (default 300)",
+            "in": "query",
+            "name": "lookback_s",
+            "required": false,
+            "schema": {
+              "description": "how far back the newest point may be, seconds (default 300)",
+              "maximum": 3600,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "monitors by `krm_` id, name or glob (`web-*`); default every monitor",
+            "in": "query",
+            "name": "monitors",
+            "required": false,
+            "schema": {
+              "description": "monitors by `krm_` id, name or glob (`web-*`); default every monitor",
+              "items": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "maxItems": 100,
+              "type": "array",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "an HTTP check that is up",
+                    "value": {
+                      "rows": [
+                        {
+                          "key": {
+                            "check": "api"
+                          },
+                          "labels": {
+                            "check": "api",
+                            "kind": "http"
+                          },
+                          "metrics": {
+                            "krm.check.duration": 0.084,
+                            "krm.check.up": 1.0
+                          },
+                          "monitor": "web-1",
+                          "monitor_id": "krm_01h455vb4pex5vsknk084sn02q",
+                          "ts": "2026-12-09T10:04:50Z"
+                        }
+                      ],
+                      "truncated": false
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/KrmMetricsChecksOutput"
+                }
+              }
+            },
+            "description": "List the health check results KRM agents report"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List the health check results KRM agents report",
+        "tags": [
+          "monitors"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "an HTTP check that is up"
+          }
+        ],
+        "x-ket-permission": "analytics:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
       }
     },
     "/api/v1/environments/{env_id}/ai/catalog/model": {
@@ -175836,7 +178220,7 @@
     "/api/v1/environments/{env_id}/insights/{id}/run": {
       "post": {
         "callbacks": {},
-        "description": "Runs a saved insight in this environment and returns its result: an insight AST as insights.query does, a SQL\ninsight as sql.query does (as the environment's ClickHouse user; it also needs sql:read), with its declared\nparams (`params` overrides their defaults) and dashboard `variables`, an `otel_metric` insight as\notel_metrics.query does (it also needs analytics:read) over `variables` date_from/date_to (default the last 24\nhours), an `ad_spend` insight as ad_spend.query does (it also needs ad_spend:read; default its range, else 30\ndays). Cached like the direct calls.\n",
+        "description": "Runs a saved insight in this environment and returns its result: an insight AST as insights.query does, a SQL\ninsight as sql.query does (as the environment's ClickHouse user; it also needs sql:read), with its declared\nparams (`params` overrides their defaults) and dashboard `variables`, an `otel_metric` insight as\notel_metrics.query does (it also needs analytics:read) over `variables` date_from/date_to (default the last 24\nhours), a `krm_metric` insight as krm_metrics.query does (same permission and window), an `ad_spend` insight as ad_spend.query does (it also needs ad_spend:read; default its range, else 30\ndays). Cached like the direct calls.\n",
         "operationId": "insights.run",
         "parameters": [
           {
