@@ -54,7 +54,7 @@ defmodule KetWeb.PathDispatch do
   @roles ~w(edge api ai)a
 
   @doc """
-  Bandit child spec for the public listener (02 §6.2). `opts`: `port`, `roles`, and the `config :ket, :boot` limits
+  Bandit child spec for the public listener (02 §6.2). `opts`: `port`, `ip` (default `:any`), `roles`, and the `config :ket, :boot` limits
   `http_acceptors` / `http_max_connections` (defaults 256 / 16,384).
   """
   def child_spec(opts) do
@@ -62,7 +62,7 @@ defmodule KetWeb.PathDispatch do
       {Bandit,
        plug: {__MODULE__, roles: opts[:roles]},
        port: opts[:port],
-       ip: :any,
+       ip: opts[:ip] || :any,
        thousand_island_options: [
          num_acceptors: opts[:acceptors] || 256,
          num_connections: opts[:max_connections] || 16_384,
@@ -102,11 +102,34 @@ defmodule KetWeb.PathDispatch do
     RequestId.finish(conn)
   end
 
+  # on Railway the healthcheck reaches only the service port (27 §4): status only, the admin port keeps the details
+  defp gate(%{method: "GET", path_info: ["_health", check]} = conn, roles)
+       when check in ["live", "ready"] do
+    if Ket.Railway.public_health?(), do: health(conn, check), else: route(conn, roles)
+  end
+
   defp gate(conn, roles) do
     case MaintenanceGate.check(conn) do
       {:ok, conn} -> route(conn, roles)
       {:error, e} -> Problem.send(conn, e)
     end
+  end
+
+  defp health(conn, "live") do
+    if Ket.Roles.failed() == [],
+      do: health_reply(conn, 200, "live"),
+      else: health_reply(conn, 503, "failed")
+  end
+
+  defp health(conn, "ready") do
+    {ready?, _checks, _details} = Ket.Health.report(Ket.Health.checks())
+    if ready?, do: health_reply(conn, 200, "ready"), else: health_reply(conn, 503, "unavailable")
+  end
+
+  defp health_reply(conn, status, text) do
+    conn
+    |> Plug.Conn.put_resp_content_type("application/json")
+    |> Plug.Conn.send_resp(status, Jason.encode!(%{status: text}))
   end
 
   defp crashed(conn, kind, reason, stack) do

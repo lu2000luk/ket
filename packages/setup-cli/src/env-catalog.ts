@@ -297,7 +297,7 @@ export const ENV_GROUPS: { group: string; vars: EnvVar[] }[] = [
       {
         "name": "KET_TRUSTED_PROXIES",
         "def": "cloudflare,10.0.0.0/8",
-        "help": "IPs/CIDRs and presets (cloudflare, fastly, cloudfront, vercel, akamai, private) whose forwarding headers the whole public listener honours; check the result with GET /_ket/whoami"
+        "help": "IPs/CIDRs and presets (cloudflare, fastly, cloudfront, vercel, akamai, railway, private) whose forwarding headers the whole public listener honours; check the result with GET /_ket/whoami"
       },
       {
         "name": "KET_INGEST_TRUSTED_PROXIES",
@@ -608,6 +608,26 @@ export const ENV_GROUPS: { group: string; vars: EnvVar[] }[] = [
         "name": "KET_CONNECTORS_ALLOW_LOCAL_FILES",
         "def": "false",
         "help": "sqlite app-DB connectors may open local files (mount them into the container first)"
+      }
+    ]
+  },
+  {
+    "group": "Railway (27 §4, §5, §21)",
+    "vars": [
+      {
+        "name": "KET_RAILWAY",
+        "def": "auto",
+        "help": "auto: detect Railway from RAILWAY_* (PORT, the :: bind, the railway proxy preset, public health paths); off: never"
+      },
+      {
+        "name": "KET_RAILWAY_TOKEN",
+        "def": "",
+        "help": "a Railway API token (a project token is enough) stored as the instance connection on first boot"
+      },
+      {
+        "name": "KET_RAILWAY_API_URL",
+        "def": "https://backboard.railway.com/graphql/v2",
+        "help": ""
       }
     ]
   }

@@ -123,6 +123,7 @@ defmodule Ket.Application do
       Ket.Telemetry.child_specs(boot) ++
       Ket.Boot.child_specs(boot) ++
       Ket.Cluster.child_specs(boot) ++
+      Ket.Railway.child_specs(boot) ++
       keys(boot) ++
       [Ket.Insights, Ket.Cohorts] ++
       Ket.Jobs.child_specs(boot, jobs()) ++

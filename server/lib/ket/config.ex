@@ -124,7 +124,10 @@ defmodule Ket.Config do
     valkey_url: [type: {:or, [:string, nil]}],
     data_dir: [type: :string, default: "/var/lib/ket"],
     secrets_dir: [type: {:or, [:string, nil]}],
-    backup_staging_dir: [type: :string, default: "/var/lib/ket/backups"]
+    backup_staging_dir: [type: :string, default: "/var/lib/ket/backups"],
+    railway: [type: {:in, [:auto, :off]}, default: :auto],
+    railway_token: [type: {:or, [:string, nil]}],
+    railway_api_url: [type: :string, default: "https://backboard.railway.com/graphql/v2"]
   ]
 
   # {key, env var, parser, required in prod?}
@@ -281,7 +284,12 @@ defmodule Ket.Config do
     # one file per secret var, read when the var is unset (11 §5, `with_secrets_dir/1`, `ket secrets put`)
     {:secrets_dir, "KET_SECRETS_DIR", :abs_path, false},
     # backup staging (13 §6.6, §22): staging and download backups, the SQLite snapshot copy (`VACUUM INTO`)
-    {:backup_staging_dir, "KET_BACKUP_STAGING_DIR", :abs_path, false}
+    {:backup_staging_dir, "KET_BACKUP_STAGING_DIR", :abs_path, false},
+    # Railway (27 §4, §5, §21, Ket.Railway): detection (`off` disables it and every boot adaptation), the bootstrap
+    # token stored as the instance connection on first boot, and the GraphQL endpoint (tests point it at a fake)
+    {:railway, "KET_RAILWAY", :railway_mode, false},
+    {:railway_token, "KET_RAILWAY_TOKEN", :secret_any, false},
+    {:railway_api_url, "KET_RAILWAY_API_URL", :url, false}
   ]
 
   # boot settings an instance admin may also store in the app DB (`Ket.Config.Instance`): a set env var wins, then the
@@ -320,13 +328,13 @@ defmodule Ket.Config do
   ]
 
   # KET_TRUSTED_PROXIES presets (Ket.Proxy.Presets.names/0, kept equal by Ket.ProxyTest)
-  @proxy_presets ~w(cloudflare fastly cloudfront vercel akamai private)
+  @proxy_presets ~w(cloudflare fastly cloudfront vercel akamai railway private)
   @geo_header_modes ~w(auto off cloudflare vercel cloudfront fastly custom)
   @geo_sources ~w(headers_then_geoip geoip headers)
   @geo_fields ~w(country_code region_code region city continent latitude longitude postal_code timezone metro_code)
 
   @unechoed [:secret, :secret_any, :url, :db_url, :keyring]
-  @secrets [:secret_key_base, :ch_password, :doris_password, :encryption_keys]
+  @secrets [:secret_key_base, :ch_password, :doris_password, :encryption_keys, :railway_token]
   @url_keys [:app_db_url, :app_db_read_url, :ch_url, :ch_read_url, :doris_url, :doris_read_url] ++
               [:valkey_url, :smtp_url]
 
@@ -924,6 +932,9 @@ defmodule Ket.Config do
   defp parse(:on_off, raw) when raw in ~w(on true 1), do: {:ok, true}
   defp parse(:on_off, raw) when raw in ~w(off false 0), do: {:ok, false}
   defp parse(:on_off, _raw), do: {:error, "on or off"}
+
+  defp parse(:railway_mode, raw) when raw in ~w(auto off), do: {:ok, String.to_existing_atom(raw)}
+  defp parse(:railway_mode, _raw), do: {:error, "auto or off"}
 
   defp parse(:wal_fsync, "group"), do: {:ok, :group}
   defp parse(:wal_fsync, "interval_10ms"), do: {:ok, :interval_10ms}

@@ -1,0 +1,1 @@
+{"HOSTNAME": "ket-0", "PORT": "8080", "OTEL_EXPORTER_OTLP_ENDPOINT": "http://collector:4318", "RAILWAY_PROJECT_ID": "only-this-one-set"}

@@ -2,7 +2,7 @@ defmodule Ket.Integrations.Kinds do
   @moduledoc """
   The kinds catalog (12 §2.3): every `Ket.Integrations.Kind` module Ket ships, by key. Later rows add theirs here
   (#232 alert channels, #233 script sources, #238 OTLP export, Grafana, #242 Cap, #243 imports, R-31 backup targets,
-  R-32 forges and form platforms, R-41 ad spend: `google_ads`, `meta_ads`, `linkedin_ads`). `config :ket, Ket.Integrations, kinds: %{"key" => Module}` adds kinds (tests).
+  R-32 forges and form platforms, R-41 ad spend: `google_ads`, `meta_ads`, `linkedin_ads`; R-46 `railway`). `config :ket, Ket.Integrations, kinds: %{"key" => Module}` adds kinds (tests).
   """
   alias Ket.Integrations.Kinds.{BackupTargets, Channels, ScriptJob}
 
@@ -27,7 +27,9 @@ defmodule Ket.Integrations.Kinds do
     "hf_bucket" => BackupTargets.HFBucket,
     "google_ads" => Ket.Integrations.Kinds.AdSpend.Google,
     "meta_ads" => Ket.Integrations.Kinds.AdSpend.Meta,
-    "linkedin_ads" => Ket.Integrations.Kinds.AdSpend.LinkedIn
+    "linkedin_ads" => Ket.Integrations.Kinds.AdSpend.LinkedIn,
+    # R-46: the module lives in the Ket.Railway context (a bare module reference, not a call)
+    "railway" => Ket.Railway.Kind
   }
 
   @doc "Every kind: key → module."

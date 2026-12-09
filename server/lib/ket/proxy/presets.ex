@@ -5,10 +5,21 @@ defmodule Ket.Proxy.Presets do
 
   Ranges: `:fetched` (Cloudflare, Fastly, CloudFront: `Ket.Proxy.Ranges`, refreshed daily, bundled snapshot),
   `:listed` (Vercel and Akamai publish none: the CIDRs listed next to the preset are its ranges) or a fixed list
-  (`private`: RFC 1918, CGNAT, ULA and loopback, for a local nginx/Caddy/Traefik/ingress).
+  (`private`: RFC 1918, CGNAT, ULA and loopback, for a local nginx/Caddy/Traefik/ingress; `railway`: every address
+  outside those and link-local, 27 §9.1).
+
+  `railway` (R-46): Railway's edge publishes no address ranges, and a container is reached from outside only through
+  the edge and from inside the project only over the private network, so the preset trusts every peer that is not
+  private and owns `X-Real-IP`; a private-network peer (another service of the project) is never trusted, so it
+  cannot forge the client address. Turned on by `Ket.Proxy` when Railway is detected (`Ket.Railway.Env`).
   """
+  import Bitwise
+  alias Ket.Proxy.CIDR
 
   @private ~w(10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 100.64.0.0/10 127.0.0.0/8 fc00::/7 ::1/128)
+
+  # every IPv4 and IPv6 prefix outside the private ranges, link-local, 0.0.0.0/8 and ::/8
+  @railway_excluded @private ++ ~w(169.254.0.0/16 0.0.0.0/8 fe80::/10 ::/8)
 
   @presets [
     {"cloudflare",
@@ -22,6 +33,7 @@ defmodule Ket.Proxy.Presets do
      %{ranges: :fetched, headers: ~w(cloudfront-viewer-address), geo: "cloudfront"}},
     {"vercel", %{ranges: :listed, headers: ~w(x-vercel-forwarded-for x-real-ip), geo: "vercel"}},
     {"akamai", %{ranges: :listed, headers: ~w(true-client-ip), geo: nil}},
+    {"railway", %{ranges: :railway, headers: ~w(x-real-ip), geo: nil}},
     {"private", %{ranges: @private, headers: [], geo: nil}}
   ]
 
@@ -77,7 +89,53 @@ defmodule Ket.Proxy.Presets do
 
   @doc "The preset's spec: `ranges` (`:fetched`, `:listed` or a CIDR list), `headers`, `geo` (mapping name or nil)."
   @spec get(String.t()) :: map() | nil
+  def get("railway"), do: %{ranges: railway_ranges(), headers: ~w(x-real-ip), geo: nil}
   def get(name), do: elem(List.keyfind(@presets, name, 0, {nil, nil}), 1)
+
+  @doc "The `railway` preset's ranges: the complement of the private, loopback and link-local prefixes."
+  @spec railway_ranges() :: [String.t()]
+  def railway_ranges do
+    case :persistent_term.get({__MODULE__, :railway}, nil) do
+      nil ->
+        ranges = complement(4, @railway_excluded) ++ complement(6, @railway_excluded)
+        :persistent_term.put({__MODULE__, :railway}, ranges)
+        ranges
+
+      ranges ->
+        ranges
+    end
+  end
+
+  # the fewest prefixes of `fam` covering every address outside `excluded`
+  defp complement(fam, excluded) do
+    bits = if fam == 4, do: 32, else: 128
+    ex = for c <- excluded, {:ok, {^fam, p, l}} <- [CIDR.parse(c)], do: {p, l}
+    split({0, 0}, ex, bits) |> Enum.map(&format(fam, &1, bits))
+  end
+
+  defp split({p, l} = prefix, ex, bits) do
+    cond do
+      Enum.any?(ex, fn {ep, el} -> el <= l and p >>> (l - el) == ep end) ->
+        []
+
+      Enum.any?(ex, fn {ep, el} -> el > l and ep >>> (el - l) == p end) ->
+        split({p <<< 1, l + 1}, ex, bits) ++ split({(p <<< 1) + 1, l + 1}, ex, bits)
+
+      true ->
+        [prefix]
+    end
+  end
+
+  defp format(4, {p, l}, bits) do
+    n = p <<< (bits - l)
+    "#{n >>> 24 &&& 255}.#{n >>> 16 &&& 255}.#{n >>> 8 &&& 255}.#{n &&& 255}/#{l}"
+  end
+
+  defp format(6, {p, l}, bits) do
+    n = p <<< (bits - l)
+    words = for i <- 7..0//-1, do: n >>> (i * 16) &&& 0xFFFF
+    "#{words |> List.to_tuple() |> :inet.ntoa()}/#{l}"
+  end
 
   @doc "Every dedicated client-IP header (12 §3.3 step 1)."
   @spec dedicated_headers() :: [String.t()]

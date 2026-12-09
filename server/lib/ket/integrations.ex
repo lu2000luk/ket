@@ -70,7 +70,7 @@ defmodule Ket.Integrations do
 
   @capabilities ~w(notification_channel alert_sink alert_source script_source data_source event_source annotation_sink
     telemetry_sink status_target backup_target benchmark_source release_source artifact_source git_source
-    survey_source ad_spend)
+    survey_source ad_spend platform_metrics platform_edge platform_scale platform_events)
   @failing_after 3
   @secret_ref ~r"\Ahttps://ket-secret\.invalid/([A-Za-z_][A-Za-z0-9_-]{0,63})\z"
   @min_mask 6
@@ -566,6 +566,32 @@ defmodule Ket.Integrations do
   defp record_health(i, :skip, started) do
     {:ok, i} = i |> Ecto.Changeset.change(last_check_at: started) |> Repo.update()
     i
+  end
+
+  # a kind that answers but reports a drift (the Railway schema fingerprint, 27 §25): `degraded`, not a failure
+  defp record_health(i, {:degraded, msg}, started) do
+    Repo.transact_write(fn ->
+      Repo.insert!(%Run{
+        integration_id: i.id,
+        env_id: i.env_id,
+        kind: :health,
+        status: :ok,
+        error: msg,
+        created_by: "system",
+        started_at: started,
+        finished_at: DateTime.utc_now()
+      })
+
+      i
+      |> Ecto.Changeset.change(
+        status: :degraded,
+        failures: 0,
+        last_error: msg,
+        last_check_at: started
+      )
+      |> Repo.update()
+    end)
+    |> elem(1)
   end
 
   defp record_health(i, result, started) do
