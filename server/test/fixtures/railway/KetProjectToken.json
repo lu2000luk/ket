@@ -1,0 +1,1 @@
+{"projectToken": {"projectId": "{{project_id}}", "environmentId": "{{environment_id}}", "project": {"id": "{{project_id}}", "name": "shop", "workspaceId": "{{workspace_id}}"}, "environment": {"id": "{{environment_id}}", "name": "production"}}}
