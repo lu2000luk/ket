@@ -2224,6 +2224,184 @@
         "x-struct": "Elixir.Ket.Ops.AI.Requests.GetBody.Output",
         "x-validate": null
       },
+      "RailwayScaleRollbackOutput": {
+        "properties": {
+          "actor": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "after": {
+            "additionalProperties": {
+              "maximum": 64,
+              "minimum": 0,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "description": "layout after",
+            "maxProperties": 16,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "base_deployment_id": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "before": {
+            "additionalProperties": {
+              "maximum": 64,
+              "minimum": 0,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "description": "layout before",
+            "maxProperties": 16,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "deployment_id": {
+            "description": "the deployment watched",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "environment_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "error": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "finished_at": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "description": "rsc_ id",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "inserted_at": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "path": {
+            "enum": [
+              "update",
+              "staged"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "reason": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "redeployed_at": {
+            "description": "when Ket redeployed because the update alone did not roll the replicas",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "rollback_of": {
+            "description": "the change this one rolls back",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "service_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "set_draining": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "started_at": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "state": {
+            "description": "pending: stored; applying: being sent; waiting: deployment and cluster join; done: every new replica runs and is clustered; failed; rolled_back: a later rollback undid it",
+            "enum": [
+              "pending",
+              "applying",
+              "waiting",
+              "done",
+              "failed",
+              "rolled_back"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "status": {
+            "description": "last watch: deployment_id, deployment_status, running and clustered replicas per region, checked_at",
+            "nullable": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "warnings": {
+            "description": "warnings accepted at apply",
+            "items": {
+              "properties": {
+                "check": {
+                  "description": "no_change, zero_replicas, in_flight, plan_max, cluster_max, volume, config_as_code, unknown_region, app_db, analytics_db, storage (refusals); sleeping, draining, far_region, wal, config_as_code (warnings)",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "message": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "region": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "RailwayScaleRollbackOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Railway.ScaleRollback.Output",
+        "x-validate": null
+      },
       "FindingsScanResult": {
         "properties": {
           "findings": {
@@ -22313,6 +22491,184 @@
         "x-struct": "Elixir.Ket.Ops.Admin.Config.Output",
         "x-validate": null
       },
+      "RailwayScaleApplyOutput": {
+        "properties": {
+          "actor": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "after": {
+            "additionalProperties": {
+              "maximum": 64,
+              "minimum": 0,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "description": "layout after",
+            "maxProperties": 16,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "base_deployment_id": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "before": {
+            "additionalProperties": {
+              "maximum": 64,
+              "minimum": 0,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "description": "layout before",
+            "maxProperties": 16,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "deployment_id": {
+            "description": "the deployment watched",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "environment_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "error": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "finished_at": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "description": "rsc_ id",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "inserted_at": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "path": {
+            "enum": [
+              "update",
+              "staged"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "reason": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "redeployed_at": {
+            "description": "when Ket redeployed because the update alone did not roll the replicas",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "rollback_of": {
+            "description": "the change this one rolls back",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "service_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "set_draining": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "started_at": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "state": {
+            "description": "pending: stored; applying: being sent; waiting: deployment and cluster join; done: every new replica runs and is clustered; failed; rolled_back: a later rollback undid it",
+            "enum": [
+              "pending",
+              "applying",
+              "waiting",
+              "done",
+              "failed",
+              "rolled_back"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "status": {
+            "description": "last watch: deployment_id, deployment_status, running and clustered replicas per region, checked_at",
+            "nullable": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "warnings": {
+            "description": "warnings accepted at apply",
+            "items": {
+              "properties": {
+                "check": {
+                  "description": "no_change, zero_replicas, in_flight, plan_max, cluster_max, volume, config_as_code, unknown_region, app_db, analytics_db, storage (refusals); sleeping, draining, far_region, wal, config_as_code (warnings)",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "message": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "region": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "RailwayScaleApplyOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Railway.ScaleApply.Output",
+        "x-validate": null
+      },
       "AudiencesRunSyncOutput": {
         "properties": {
           "queued": {
@@ -24135,6 +24491,379 @@
         "x-struct": "Elixir.Ket.Ops.AI.VirtualKeys.Create.Output",
         "x-validate": null
       },
+      "RailwayScaleGetOutput": {
+        "properties": {
+          "deployment": {
+            "nullable": true,
+            "properties": {
+              "created_at": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "id": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "status": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "environment_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "in_flight": {
+            "nullable": true,
+            "properties": {
+              "actor": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "after": {
+                "additionalProperties": {
+                  "maximum": 64,
+                  "minimum": 0,
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "description": "layout after",
+                "maxProperties": 16,
+                "type": "object",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "base_deployment_id": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "before": {
+                "additionalProperties": {
+                  "maximum": 64,
+                  "minimum": 0,
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "description": "layout before",
+                "maxProperties": 16,
+                "type": "object",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "deployment_id": {
+                "description": "the deployment watched",
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "environment_id": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "error": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "finished_at": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "id": {
+                "description": "rsc_ id",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "inserted_at": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "path": {
+                "enum": [
+                  "update",
+                  "staged"
+                ],
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "reason": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "redeployed_at": {
+                "description": "when Ket redeployed because the update alone did not roll the replicas",
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "rollback_of": {
+                "description": "the change this one rolls back",
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "service_id": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "set_draining": {
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "started_at": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "state": {
+                "description": "pending: stored; applying: being sent; waiting: deployment and cluster join; done: every new replica runs and is clustered; failed; rolled_back: a later rollback undid it",
+                "enum": [
+                  "pending",
+                  "applying",
+                  "waiting",
+                  "done",
+                  "failed",
+                  "rolled_back"
+                ],
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "status": {
+                "description": "last watch: deployment_id, deployment_status, running and clustered replicas per region, checked_at",
+                "nullable": true,
+                "type": "object",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "warnings": {
+                "description": "warnings accepted at apply",
+                "items": {
+                  "properties": {
+                    "check": {
+                      "description": "no_change, zero_replicas, in_flight, plan_max, cluster_max, volume, config_as_code, unknown_region, app_db, analytics_db, storage (refusals); sleeping, draining, far_region, wal, config_as_code (warnings)",
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "message": {
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "region": {
+                      "nullable": true,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    }
+                  },
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "type": "array",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "layout": {
+            "additionalProperties": {
+              "maximum": 64,
+              "minimum": 0,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "description": "replicas per region now (Railway's service settings)",
+            "maxProperties": 16,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "max_replicas": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "plan": {
+            "description": "Railway plan (free, trial, hobby, pro)",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "regions": {
+            "items": {
+              "properties": {
+                "country": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "location": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "name": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "replicas": {
+            "items": {
+              "properties": {
+                "clustered": {
+                  "type": "boolean",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "id": {
+                  "description": "Railway deployment instance id",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "node": {
+                  "description": "the Ket node running it",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "region": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "status": {
+                  "description": "Railway instance status (RUNNING, …)",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "running": {
+            "additionalProperties": {
+              "maximum": 64,
+              "minimum": 0,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "description": "RUNNING replicas per region of the latest deployment",
+            "maxProperties": 16,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "service_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "service_name": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "settings": {
+            "properties": {
+              "config_as_code": {
+                "description": "the config file that sets the replicas",
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "draining_seconds": {
+                "nullable": true,
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "overlap_seconds": {
+                "nullable": true,
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "sleeping": {
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "volume": {
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "RailwayScaleGetOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Railway.ScaleGet.Output",
+        "x-validate": null
+      },
       "ConnectorSettings": {
         "properties": {
           "model_queries": {
@@ -24393,6 +25122,203 @@
         "title": "GitRemotesListOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.GitRemotes.List.Output",
+        "x-validate": null
+      },
+      "RailwayScaleChangesOutput": {
+        "properties": {
+          "items": {
+            "items": {
+              "properties": {
+                "actor": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "after": {
+                  "additionalProperties": {
+                    "maximum": 64,
+                    "minimum": 0,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "description": "layout after",
+                  "maxProperties": 16,
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "base_deployment_id": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "before": {
+                  "additionalProperties": {
+                    "maximum": 64,
+                    "minimum": 0,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "description": "layout before",
+                  "maxProperties": 16,
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "deployment_id": {
+                  "description": "the deployment watched",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "environment_id": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "error": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "finished_at": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "id": {
+                  "description": "rsc_ id",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "inserted_at": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "path": {
+                  "enum": [
+                    "update",
+                    "staged"
+                  ],
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "reason": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "redeployed_at": {
+                  "description": "when Ket redeployed because the update alone did not roll the replicas",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "rollback_of": {
+                  "description": "the change this one rolls back",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "service_id": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "set_draining": {
+                  "type": "boolean",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "started_at": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "state": {
+                  "description": "pending: stored; applying: being sent; waiting: deployment and cluster join; done: every new replica runs and is clustered; failed; rolled_back: a later rollback undid it",
+                  "enum": [
+                    "pending",
+                    "applying",
+                    "waiting",
+                    "done",
+                    "failed",
+                    "rolled_back"
+                  ],
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "status": {
+                  "description": "last watch: deployment_id, deployment_status, running and clustered replicas per region, checked_at",
+                  "nullable": true,
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "warnings": {
+                  "description": "warnings accepted at apply",
+                  "items": {
+                    "properties": {
+                      "check": {
+                        "description": "no_change, zero_replicas, in_flight, plan_max, cluster_max, volume, config_as_code, unknown_region, app_db, analytics_db, storage (refusals); sleeping, draining, far_region, wal, config_as_code (warnings)",
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "message": {
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "region": {
+                        "nullable": true,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "type": "array",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "RailwayScaleChangesOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Railway.ScaleChanges.Output",
         "x-validate": null
       },
       "AttachmentLink": {
@@ -38190,6 +39116,243 @@
         "title": "Journey",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Messaging.JourneyView",
+        "x-validate": null
+      },
+      "RailwayScalePreviewOutput": {
+        "properties": {
+          "after": {
+            "additionalProperties": {
+              "maximum": 64,
+              "minimum": 0,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "description": "the requested layout (zeros dropped)",
+            "maxProperties": 16,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "before": {
+            "additionalProperties": {
+              "maximum": 64,
+              "minimum": 0,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "description": "the current layout",
+            "maxProperties": 16,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "cost": {
+            "description": "approximate monthly cost change from the project's estimated usage (null when the token cannot read usage)",
+            "nullable": true,
+            "properties": {
+              "approximate": {
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "basis": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "delta_usd": {
+                "type": "number",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "month_usd": {
+                "type": "number",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "per_replica_usd": {
+                "type": "number",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "deployment_id": {
+            "description": "the latest deployment now",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "diff": {
+            "items": {
+              "properties": {
+                "after": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "before": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "delta": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "region": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "max_replicas": {
+            "description": "the Railway plan's replica maximum, all regions together",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "ok": {
+            "description": "no refusals",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "path": {
+            "enum": [
+              "update",
+              "staged"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "placement": {
+            "description": "the Ket roles each region of the new layout runs (railway.region_roles)",
+            "items": {
+              "properties": {
+                "region": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "replicas": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "roles": {
+                  "items": {
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "type": "array",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "refusals": {
+            "items": {
+              "properties": {
+                "check": {
+                  "description": "no_change, zero_replicas, in_flight, plan_max, cluster_max, volume, config_as_code, unknown_region, app_db, analytics_db, storage (refusals); sleeping, draining, far_region, wal, config_as_code (warnings)",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "message": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "region": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "service_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "set_draining": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "total": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "warnings": {
+            "description": "applied only with accept_warnings",
+            "items": {
+              "properties": {
+                "check": {
+                  "description": "no_change, zero_replicas, in_flight, plan_max, cluster_max, volume, config_as_code, unknown_region, app_db, analytics_db, storage (refusals); sleeping, draining, far_region, wal, config_as_code (warnings)",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "message": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "region": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "RailwayScalePreviewOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Railway.ScalePreview.Output",
         "x-validate": null
       },
       "RailwayRolesGetOutput": {
@@ -61319,6 +62482,208 @@
         "x-ket-risk": "write",
         "x-ket-scope": "environment",
         "x-ket-secret-output": true
+      }
+    },
+    "/api/v1/orgs/{org_id}/admin/railway/scale/preview": {
+      "post": {
+        "callbacks": {},
+        "description": "Checks a new layout (replicas per Railway region) for Ket's own service without changing anything: the diff\nper region, the total against the plan's maximum, refusals (no change, zero replicas, a change in flight, over\nthe plan or 64 nodes, a volume or a single-node backend (local SQLite app DB, DuckDB, file:// storage) with\nmore than one replica, replicas set in config as code unless force, a region the project lacks) and warnings\nthat apply needs accept_warnings for (serverless sleeping, draining under 30 s unless set_draining, jobs or\nquery outside the primary region, the WAL on ephemeral disk), the roles each region runs and an approximate\nmonthly cost change. conflict when Ket is not on Railway or not connected. Needs instance admin.\n",
+        "operationId": "railway_scale.preview",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`) the call is audited under",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`) the call is audited under",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "force": {
+                    "description": "apply anyway when the replicas are set in config as code (the next deploy may undo it)",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "layout": {
+                    "additionalProperties": {
+                      "maximum": 64,
+                      "minimum": 0,
+                      "type": "integer",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "description": "replicas per Railway region, e.g. {\"europe-west4-drams3a\": 2, \"us-west2\": 1}; a region left out or 0 runs no replicas",
+                    "maxProperties": 16,
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "path": {
+                    "description": "update (default): serviceInstanceUpdate; staged: one environment patch commit, which deploys",
+                    "enum": [
+                      "update",
+                      "staged"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "set_draining": {
+                    "description": "also raise the service's draining time to 30 s in the same change",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "layout"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Railway.ScalePreview.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "a third replica in the US: allowed, with a far-region warning",
+                    "value": {
+                      "after": {
+                        "europe-west4-drams3a": 2,
+                        "us-west2": 1
+                      },
+                      "before": {
+                        "europe-west4-drams3a": 2
+                      },
+                      "cost": {
+                        "approximate": true,
+                        "basis": "project",
+                        "delta_usd": 19.2,
+                        "month_usd": 38.4,
+                        "per_replica_usd": 19.2
+                      },
+                      "deployment_id": "9a8b7c6d-5e4f-4a3b-9c2d-1e0f9a8b7c6d",
+                      "diff": [
+                        {
+                          "after": 2,
+                          "before": 2,
+                          "delta": 0,
+                          "region": "europe-west4-drams3a"
+                        },
+                        {
+                          "after": 1,
+                          "before": 0,
+                          "delta": 1,
+                          "region": "us-west2"
+                        }
+                      ],
+                      "max_replicas": 42,
+                      "ok": true,
+                      "path": "update",
+                      "placement": [
+                        {
+                          "region": "europe-west4-drams3a",
+                          "replicas": 2,
+                          "roles": [
+                            "edge",
+                            "api",
+                            "query",
+                            "ai",
+                            "scripts",
+                            "jobs"
+                          ]
+                        },
+                        {
+                          "region": "us-west2",
+                          "replicas": 1,
+                          "roles": [
+                            "edge",
+                            "api",
+                            "query",
+                            "ai",
+                            "scripts",
+                            "jobs"
+                          ]
+                        }
+                      ],
+                      "refusals": [],
+                      "service_id": "5d7e9f1a-2b3c-4d5e-8f60-718293a4b5c6",
+                      "set_draining": false,
+                      "total": 3,
+                      "warnings": [
+                        {
+                          "check": "far_region",
+                          "message": "us-west2 runs query and jobs outside the primary region europe-west4-drams3a, so they reach the app DB across regions; the edge preset (edge,api,ai,scripts) keeps the hot paths there",
+                          "region": "us-west2"
+                        }
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/RailwayScalePreviewOutput"
+                }
+              }
+            },
+            "description": "Preview a replica layout for Ket's Railway service"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Preview a replica layout for Ket's Railway service",
+        "tags": [
+          "projects"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "layout": {
+                "europe-west4-drams3a": 2,
+                "us-west2": 1
+              },
+              "org_id": "org_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "a third replica in the US: allowed, with a far-region warning"
+          }
+        ],
+        "x-ket-permission": "instance:admin",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
       }
     },
     "/api/v1/environments/{env_id}/users/{user_id}/unmerge": {
@@ -149269,6 +150634,171 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/orgs/{org_id}/admin/railway/scale/changes": {
+      "get": {
+        "callbacks": {},
+        "description": "The scale changes of the instance's Railway connection, newest first: before and after layouts, state\n(pending, applying, waiting, done, failed, rolled_back), who and why, the path, the deployment watched, the\nlast watch status (deployment status, running and clustered replicas per region), the error of a failed one,\nthe warnings accepted and rollback_of for rollbacks. Filter by state; paged with limit/after. Empty when Ket\nis not connected to Railway. Needs instance admin.\n",
+        "operationId": "railway_scale.changes",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "state",
+            "required": false,
+            "schema": {
+              "enum": [
+                "pending",
+                "applying",
+                "waiting",
+                "done",
+                "failed",
+                "rolled_back"
+              ],
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "one change, done",
+                    "value": {
+                      "items": [
+                        {
+                          "actor": "mem_01h455vb4pex5vsknk084sn02s",
+                          "after": {
+                            "europe-west4-drams3a": 2,
+                            "us-west2": 1
+                          },
+                          "base_deployment_id": "9a8b7c6d-5e4f-4a3b-9c2d-1e0f9a8b7c6d",
+                          "before": {
+                            "europe-west4-drams3a": 2
+                          },
+                          "deployment_id": "4b3a2c1d-0e9f-4a8b-8c7d-6e5f4a3b2c1d",
+                          "environment_id": "c3e1a9f0-7b2d-4c5e-8f16-2a9d0b4e6c71",
+                          "error": null,
+                          "finished_at": "2026-12-09T10:04:10.000000Z",
+                          "id": "rsc_01jf3k8m2xq7v9w4b6n5t0r1ya",
+                          "inserted_at": "2026-12-09T10:00:00.000000Z",
+                          "path": "update",
+                          "reason": "traffic from the US",
+                          "redeployed_at": null,
+                          "rollback_of": null,
+                          "service_id": "5d7e9f1a-2b3c-4d5e-8f60-718293a4b5c6",
+                          "set_draining": false,
+                          "started_at": "2026-12-09T10:00:00.000000Z",
+                          "state": "done",
+                          "status": {
+                            "checked_at": "2026-12-09T10:04:10.000000Z",
+                            "clustered": {
+                              "europe-west4-drams3a": 2,
+                              "us-west2": 1
+                            },
+                            "deployment_id": "4b3a2c1d-0e9f-4a8b-8c7d-6e5f4a3b2c1d",
+                            "deployment_status": "SUCCESS",
+                            "running": {
+                              "europe-west4-drams3a": 2,
+                              "us-west2": 1
+                            }
+                          },
+                          "warnings": []
+                        }
+                      ],
+                      "next": null
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/RailwayScaleChangesOutput"
+                }
+              }
+            },
+            "description": "History of Railway scale changes"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "History of Railway scale changes",
+        "tags": [
+          "projects"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "limit": 20,
+              "org_id": "org_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "one change, done"
+          }
+        ],
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "items"
+        },
+        "x-ket-permission": "instance:admin",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
+      }
+    },
     "/api/v1/environments/{env_id}/pii-rules/test": {
       "post": {
         "callbacks": {},
@@ -160247,6 +161777,170 @@
         "x-ket-permission": "ai:write",
         "x-ket-risk": "write",
         "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/orgs/{org_id}/admin/railway/scale/changes/{id}/rollback": {
+      "post": {
+        "callbacks": {},
+        "description": "Puts Ket's Railway service back to the layout it had before a scale change: the change's before layout goes\nthrough the same checks and path as railway_scale.apply (refusals, warnings needing accept_warnings, force for\nconfig as code) and is stored as a new change with rollback_of set; once that one is done the original becomes\nrolled_back. Only a done or failed change rolls back (conflict otherwise). Returns the new change in state\npending. Needs instance admin; audited.\n",
+        "operationId": "railway_scale.rollback",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`) the call is audited under",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`) the call is audited under",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "the scale change (`rsc_...`) to roll back",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "the scale change (`rsc_...`) to roll back",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "accept_warnings": {
+                    "description": "apply although the preview has warnings",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "force": {
+                    "description": "apply anyway when the replicas are set in config as code (the next deploy may undo it)",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "path": {
+                    "description": "update (default): serviceInstanceUpdate; staged: one environment patch commit, which deploys",
+                    "enum": [
+                      "update",
+                      "staged"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "reason": {
+                    "maxLength": 500,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "set_draining": {
+                    "description": "also raise the service's draining time to 30 s in the same change",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Railway.ScaleRollback.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "back to two replicas in Amsterdam",
+                    "value": {
+                      "actor": "mem_01h455vb4pex5vsknk084sn02s",
+                      "after": {
+                        "europe-west4-drams3a": 2
+                      },
+                      "base_deployment_id": "4b3a2c1d-0e9f-4a8b-8c7d-6e5f4a3b2c1d",
+                      "before": {
+                        "europe-west4-drams3a": 2,
+                        "us-west2": 1
+                      },
+                      "deployment_id": null,
+                      "environment_id": "c3e1a9f0-7b2d-4c5e-8f16-2a9d0b4e6c71",
+                      "error": null,
+                      "finished_at": null,
+                      "id": "rsc_01jf3m0q5ve2h8k3c7d9x4w6zb",
+                      "inserted_at": "2026-12-09T10:00:00.000000Z",
+                      "path": "update",
+                      "reason": "rollback of rsc_01jf3k8m2xq7v9w4b6n5t0r1ya",
+                      "redeployed_at": null,
+                      "rollback_of": "rsc_01jf3k8m2xq7v9w4b6n5t0r1ya",
+                      "service_id": "5d7e9f1a-2b3c-4d5e-8f60-718293a4b5c6",
+                      "set_draining": false,
+                      "started_at": null,
+                      "state": "pending",
+                      "status": null,
+                      "warnings": []
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/RailwayScaleRollbackOutput"
+                }
+              }
+            },
+            "description": "Roll back a Railway scale change"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Roll back a Railway scale change",
+        "tags": [
+          "projects"
+        ],
+        "x-ket-confirm": "always",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "id": "rsc_01jf3k8m2xq7v9w4b6n5t0r1ya",
+              "org_id": "org_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "back to two replicas in Amsterdam"
+          }
+        ],
+        "x-ket-permission": "instance:admin",
+        "x-ket-risk": "write",
+        "x-ket-scope": "org"
       }
     },
     "/api/v1/projects/{project_id}/flags/validate_expression": {
@@ -193851,6 +195545,311 @@
         "x-ket-permission": "agent:read",
         "x-ket-risk": "read",
         "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/orgs/{org_id}/admin/railway/scale": {
+      "get": {
+        "callbacks": {},
+        "description": "Ket's own Railway service as the Scale view shows it, read through the instance's Railway connection: layout\n(replicas per region from the service settings), running (RUNNING replicas per region of the latest\ndeployment), every replica with its Railway status, the Ket node running it and whether it is clustered, the\nlatest deployment, the regions of the project, the plan and its replica maximum, the scale change in flight\nand the settings the preflight reads (sleeping, draining and overlap seconds, config as code, volume).\nconflict when Ket is not on Railway or not connected. Needs instance admin.\n",
+        "operationId": "railway_scale.get",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`) the call is audited under",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`) the call is audited under",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "two replicas in Amsterdam, both clustered",
+                    "value": {
+                      "deployment": {
+                        "created_at": "2026-12-08T16:20:00.000Z",
+                        "id": "9a8b7c6d-5e4f-4a3b-9c2d-1e0f9a8b7c6d",
+                        "status": "SUCCESS"
+                      },
+                      "environment_id": "c3e1a9f0-7b2d-4c5e-8f16-2a9d0b4e6c71",
+                      "in_flight": null,
+                      "layout": {
+                        "europe-west4-drams3a": 2
+                      },
+                      "max_replicas": 42,
+                      "plan": "pro",
+                      "regions": [
+                        {
+                          "country": "US",
+                          "location": "California, USA",
+                          "name": "us-west2"
+                        },
+                        {
+                          "country": "NL",
+                          "location": "Amsterdam, Netherlands",
+                          "name": "europe-west4-drams3a"
+                        }
+                      ],
+                      "replicas": [
+                        {
+                          "clustered": true,
+                          "id": "0f1e2d3c-4b5a-4968-8776-655443322110",
+                          "node": "ket@10.250.0.4",
+                          "region": "europe-west4-drams3a",
+                          "status": "RUNNING"
+                        },
+                        {
+                          "clustered": true,
+                          "id": "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+                          "node": "ket@10.250.0.7",
+                          "region": "europe-west4-drams3a",
+                          "status": "RUNNING"
+                        }
+                      ],
+                      "running": {
+                        "europe-west4-drams3a": 2
+                      },
+                      "service_id": "5d7e9f1a-2b3c-4d5e-8f60-718293a4b5c6",
+                      "service_name": "ket",
+                      "settings": {
+                        "config_as_code": null,
+                        "draining_seconds": 30,
+                        "overlap_seconds": 20,
+                        "sleeping": false,
+                        "volume": false
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/RailwayScaleGetOutput"
+                }
+              }
+            },
+            "description": "Replicas and regions of Ket's Railway service"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Replicas and regions of Ket's Railway service",
+        "tags": [
+          "projects"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "org_id": "org_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "two replicas in Amsterdam, both clustered"
+          }
+        ],
+        "x-ket-permission": "instance:admin",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
+      },
+      "post": {
+        "callbacks": {},
+        "description": "Applies a new layout (replicas per Railway region) to Ket's own service through the Railway API after the\nchecks of railway_scale.preview: refused (conflict, details.refusals) while the preview has refusals, and\n(details.warnings, reason confirm_warnings) while it has warnings unless accept_warnings is true. Stores a\nscale change (rsc_) in state pending and returns it; a background job sends it (serviceInstanceUpdate, or one\nstaged patch commit with path staged) and watches the deployment: done only when every new replica runs and\njoined Ket's cluster, failed when the deployment fails, Railway refuses or 10 minutes pass. Follow it with\nrailway_scale.changes. One change per service at a time. Needs instance admin; audited.\n",
+        "operationId": "railway_scale.apply",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`) the call is audited under",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`) the call is audited under",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "accept_warnings": {
+                    "description": "apply although the preview has warnings",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "force": {
+                    "description": "apply anyway when the replicas are set in config as code (the next deploy may undo it)",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "layout": {
+                    "additionalProperties": {
+                      "maximum": 64,
+                      "minimum": 0,
+                      "type": "integer",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "description": "replicas per Railway region, e.g. {\"europe-west4-drams3a\": 2, \"us-west2\": 1}; a region left out or 0 runs no replicas",
+                    "maxProperties": 16,
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "path": {
+                    "description": "update (default): serviceInstanceUpdate; staged: one environment patch commit, which deploys",
+                    "enum": [
+                      "update",
+                      "staged"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "reason": {
+                    "description": "why, for the history",
+                    "maxLength": 500,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "set_draining": {
+                    "description": "also raise the service's draining time to 30 s in the same change",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "layout"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Railway.ScaleApply.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "a third replica in the US, far-region warning accepted",
+                    "value": {
+                      "actor": "mem_01h455vb4pex5vsknk084sn02s",
+                      "after": {
+                        "europe-west4-drams3a": 2,
+                        "us-west2": 1
+                      },
+                      "base_deployment_id": "9a8b7c6d-5e4f-4a3b-9c2d-1e0f9a8b7c6d",
+                      "before": {
+                        "europe-west4-drams3a": 2
+                      },
+                      "deployment_id": null,
+                      "environment_id": "c3e1a9f0-7b2d-4c5e-8f16-2a9d0b4e6c71",
+                      "error": null,
+                      "finished_at": null,
+                      "id": "rsc_01jf3k8m2xq7v9w4b6n5t0r1ya",
+                      "inserted_at": "2026-12-09T10:00:00.000000Z",
+                      "path": "update",
+                      "reason": "traffic from the US",
+                      "redeployed_at": null,
+                      "rollback_of": null,
+                      "service_id": "5d7e9f1a-2b3c-4d5e-8f60-718293a4b5c6",
+                      "set_draining": false,
+                      "started_at": null,
+                      "state": "pending",
+                      "status": null,
+                      "warnings": [
+                        {
+                          "check": "far_region",
+                          "message": "us-west2 runs query and jobs outside the primary region europe-west4-drams3a, so they reach the app DB across regions; the edge preset (edge,api,ai,scripts) keeps the hot paths there",
+                          "region": "us-west2"
+                        }
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/RailwayScaleApplyOutput"
+                }
+              }
+            },
+            "description": "Change the replicas and regions of Ket's Railway service"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Change the replicas and regions of Ket's Railway service",
+        "tags": [
+          "projects"
+        ],
+        "x-ket-confirm": "always",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "accept_warnings": true,
+              "layout": {
+                "europe-west4-drams3a": 2,
+                "us-west2": 1
+              },
+              "org_id": "org_01h455vb4pex5vsknk084sn02q",
+              "reason": "traffic from the US"
+            },
+            "note": "a third replica in the US, far-region warning accepted"
+          }
+        ],
+        "x-ket-permission": "instance:admin",
+        "x-ket-risk": "write",
+        "x-ket-scope": "org"
       }
     },
     "/i/v1/sentry/api/{project}/store": {
