@@ -1,0 +1,12 @@
+SELECT v FROM (
+  SELECT DISTINCT CASE WHEN severity_number BETWEEN 1 AND 4 THEN 'trace' WHEN severity_number BETWEEN 5 AND 8 THEN 'debug' WHEN severity_number BETWEEN 9 AND 12 THEN 'info' WHEN severity_number BETWEEN 13 AND 16 THEN 'warn' WHEN severity_number BETWEEN 17 AND 20 THEN 'error' WHEN severity_number BETWEEN 21 AND 24 THEN 'fatal' WHEN severity_text = '' THEN 'unspecified' ELSE lower(severity_text) END AS v
+  FROM ket.otel_logs
+  WHERE env_id = {env:UUID} AND ts >= from_millisecond({from:Int64}) AND ts < from_millisecond({to:Int64})
+) AS x
+WHERE v != ''
+ORDER BY v LIMIT 1000
+
+-- env = "00000000-0000-0000-0000-000000000001"
+-- from = 1793527200000
+-- to = 1793534400000
+
