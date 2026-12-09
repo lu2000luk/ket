@@ -109,6 +109,7 @@ No crate for journald (static musl cannot link `libsystemd`): KRM reads `journal
   - `catalog.json` gives every metric's semconv status: `development`, or `ket` for Ket names.
   - The default interface excludes add `lo0` (BSD, macOS) and `Loopback Pseudo-Interface*` (Windows). The pseudo-filesystem list also covers cgroup, devpts, devfs and the other kernel filesystems.
 - **`series_hash`.** SipHash-1-3 with keys (0, 0) over `name 00 k1 00 v1 00 …`, labels sorted by key. Goldens are in `tests/fixtures/series_hash.json`; the server uses the same bytes.
+- **Hung mounts.** Each mount's `statvfs` runs on its own thread with a 2 s timeout. A mount that times out (a hard-mounted NFS/CIFS share whose server is gone) is skipped until that call returns, so the other mounts and disk IO keep flowing.
 - **Filters.** A regex `/…/` is anchored. A mount path that ends in `/` therefore reads as a regex; write mount paths without the trailing slash.
 - **Bootstrap.**
   - `KRM_*` variables win over the file.
