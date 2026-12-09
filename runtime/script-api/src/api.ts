@@ -823,9 +823,21 @@ const metrics = {
   latest: async (q: Omit<MetricsQ, "since" | "until" | "stepMs">) =>
     (
       await cur().call<{
-        points: { metric: string; monitor: string | null; labels: Record<string, string>; ts: number; value: number }[];
+        points: {
+          metric: string;
+          monitor: string | null;
+          labels: Record<string, string>;
+          ts: number;
+          value: number;
+        }[];
       }>("krm_metrics.latest", { metric: q.metric, monitors: q.monitors, labels: q.labels })
-    ).points.map((p) => ({ metric: p.metric, monitor: p.monitor ?? "", labels: p.labels, ts: p.ts, value: p.value })),
+    ).points.map((p) => ({
+      metric: p.metric,
+      monitor: p.monitor ?? "",
+      labels: p.labels,
+      ts: p.ts,
+      value: p.value,
+    })),
   promql: (
     query: string,
     o: { at?: number; since?: number; until?: number; stepMs?: number } = {},
