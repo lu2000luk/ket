@@ -41,17 +41,44 @@ defmodule Ket.Obs.LogQL.Streams do
   @doc "The row columns after `ts_ms, ns`: the label sources, then what the line needs."
   @spec material(atom()) :: [String.t()]
   def material(:logs),
-    do: ~w(service_name severity_number severity_text trace_id event_name resource_attrs attrs body)
+    do:
+      ~w(service_name severity_number severity_text trace_id event_name resource_attrs attrs body)
 
   def material(:events),
     do:
       ["event", json("$source")] ++
-        ~w(lib os browser device_type country_code distinct_id toString(uuid) toJSONString(properties))
+        [
+          "lib",
+          "os",
+          "browser",
+          "device_type",
+          "country_code",
+          "distinct_id",
+          "toString(uuid)",
+          "toJSONString(properties)"
+        ]
 
   def material(:requests),
     do:
-      ~w(type method route toString(status) source error_code model provider node toString(request_id) trace_id) ++
-        ~w(toString(duration_us) toString(bytes_in) toString(bytes_out) ip user_agent distinct_id keep_reason)
+      [
+        "type",
+        "method",
+        "route",
+        "toString(status)",
+        "source",
+        "error_code",
+        "model",
+        "provider",
+        "node"
+      ] ++
+        [
+          "toString(request_id)",
+          "trace_id",
+          "toString(duration_us)",
+          "toString(bytes_in)",
+          "toString(bytes_out)"
+        ] ++
+        ["ip", "user_agent", "distinct_id", "keep_reason"]
 
   @doc "The columns that name a stream (the label sources of `material/1`): the GROUP BY of a counting query."
   @spec stream_columns(atom()) :: [String.t()]
@@ -165,7 +192,11 @@ defmodule Ket.Obs.LogQL.Streams do
     {labels, event_line(event, rest, masked)}
   end
 
-  defp decode(:requests, [type, method, route, status, source, code, model, provider, node | rest], masked) do
+  defp decode(
+         :requests,
+         [type, method, route, status, source, code, model, provider, node | rest],
+         masked
+       ) do
     labels =
       compact(%{
         "type" => type,
@@ -190,7 +221,8 @@ defmodule Ket.Obs.LogQL.Streams do
     props =
       if MapSet.size(masked) == 0,
         do: props,
-        else: Map.new(props, fn {k, v} -> {k, if(MapSet.member?(masked, k), do: @masked, else: v)} end)
+        else:
+          Map.new(props, fn {k, v} -> {k, if(MapSet.member?(masked, k), do: @masked, else: v)} end)
 
     distinct = if MapSet.size(masked) == 0, do: distinct, else: @masked
     Jason.encode!(%{event: event, uuid: uuid, distinct_id: distinct, properties: props})
@@ -242,6 +274,7 @@ defmodule Ket.Obs.LogQL.Streams do
 
   defp to_int(n) when is_integer(n), do: n
   defp to_int(n) when is_float(n), do: trunc(n)
+
   defp to_int(s) when is_binary(s) do
     case Integer.parse(s) do
       {n, _} -> n

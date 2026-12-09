@@ -13,6 +13,8 @@ defmodule KetWeb.Obs.Loki do
   alias Ket.Obs.LogQL.Parser
   alias KetWeb.Obs
   alias KetWeb.Obs.LokiTail
+  alias KetWeb.Plugs.ClientIP
+  alias Plug.Conn.Query
 
   # a Loki version Grafana's data source treats as current
   @version "3.3.0"
@@ -34,15 +36,19 @@ defmodule KetWeb.Obs.Loki do
   # POST forms carry the parameters in the body
   defp form(%{method: "POST"} = conn) do
     case read_body(conn, length: 1_000_000) do
-      {:ok, body, conn} ->
-        {:ok, %{conn | query_params: Map.merge(conn.query_params, Plug.Conn.Query.decode(body))}}
-
-      _ ->
-        {:error, Error.new(:payload_too_large, "the request body is too large")}
+      {:ok, body, conn} -> decode_form(conn, body)
+      _ -> {:error, Error.new(:payload_too_large, "the request body is too large")}
     end
   end
 
   defp form(conn), do: {:ok, conn}
+
+  defp decode_form(conn, body) do
+    {:ok, %{conn | query_params: Map.merge(conn.query_params, Query.decode(body))}}
+  rescue
+    Plug.Conn.InvalidQueryError ->
+      {:error, Error.new(:invalid_input, "the form body is malformed")}
+  end
 
   defp route(conn, ["ready"], _ctx), do: text(conn, "ready")
   defp route(conn, ["loki", "api", "v1", "ready"], _ctx), do: text(conn, "ready")
@@ -51,7 +57,10 @@ defmodule KetWeb.Obs.Loki do
   defp route(conn, ["loki", "api", "v1", "query"], ctx), do: query(conn, "query", ctx)
   defp route(conn, ["loki", "api", "v1", "labels"], ctx), do: labels(conn, ctx)
   defp route(conn, ["loki", "api", "v1", "label"], ctx), do: labels(conn, ctx)
-  defp route(conn, ["loki", "api", "v1", "label", name, "values"], ctx), do: values(conn, name, ctx)
+
+  defp route(conn, ["loki", "api", "v1", "label", name, "values"], ctx),
+    do: values(conn, name, ctx)
+
   defp route(conn, ["loki", "api", "v1", "series"], ctx), do: series(conn, ctx)
   defp route(conn, ["loki", "api", "v1", "index", "stats"], ctx), do: stats(conn, ctx)
   defp route(conn, ["loki", "api", "v1", "tail"], ctx), do: tail(conn, ctx)
@@ -117,20 +126,18 @@ defmodule KetWeb.Obs.Loki do
   end
 
   defp since_window(w, since) do
-    with {:ok, secs} <- Parser.duration_seconds(since) do
-      to =
-        case w["end"] do
-          nil -> DateTime.utc_now()
-          e -> e |> DateTime.from_iso8601() |> elem(1)
-        end
+    case Parser.duration_seconds(since) do
+      {:ok, secs} ->
+        to =
+          if w["end"],
+            do: w["end"] |> DateTime.from_iso8601() |> elem(1),
+            else: DateTime.utc_now()
 
-      {:ok,
-       Map.merge(w, %{
-         "start" => to |> DateTime.add(-round(secs * 1000), :millisecond) |> DateTime.to_iso8601(),
-         "end" => DateTime.to_iso8601(to)
-       })}
-    else
-      :error -> {:error, Error.new(:invalid_input, "invalid since")}
+        start = to |> DateTime.add(-round(secs * 1000), :millisecond) |> DateTime.to_iso8601()
+        {:ok, Map.merge(w, %{"start" => start, "end" => DateTime.to_iso8601(to)})}
+
+      :error ->
+        {:error, Error.new(:invalid_input, "invalid since")}
     end
   end
 
@@ -226,7 +233,12 @@ defmodule KetWeb.Obs.Loki do
 
     with {:ok, w} <- window(q),
          {:ok, %{labels: labels}} <-
-           Obs.op(conn, ctx, "obs.logql", w |> Map.put("kind", "labels") |> put("query", blank(q["query"]))) do
+           Obs.op(
+             conn,
+             ctx,
+             "obs.logql",
+             w |> Map.put("kind", "labels") |> put("query", blank(q["query"]))
+           ) do
       Obs.json(conn, 200, %{status: "success", data: labels})
     else
       {:error, e} -> error(conn, e)
@@ -242,7 +254,9 @@ defmodule KetWeb.Obs.Loki do
              conn,
              ctx,
              "obs.logql",
-             w |> Map.merge(%{"kind" => "label_values", "label" => name}) |> put("query", blank(q["query"]))
+             w
+             |> Map.merge(%{"kind" => "label_values", "label" => name})
+             |> put("query", blank(q["query"]))
            ) do
       Obs.json(conn, 200, %{status: "success", data: values})
     else
@@ -295,7 +309,7 @@ defmodule KetWeb.Obs.Loki do
         limit: limit || 100,
         delay_s: delay,
         start_ms: start,
-        ip: KetWeb.Plugs.ClientIP.ip(conn),
+        ip: ClientIP.ip(conn),
         user_agent: conn |> get_req_header("user-agent") |> List.first(),
         query_opts: Keyword.get(Application.get_env(:ket, Ket.Obs, []), :query_opts, [])
       })

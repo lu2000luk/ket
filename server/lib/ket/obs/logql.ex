@@ -59,7 +59,8 @@ defmodule Ket.Obs.LogQL do
     dir = params[:direction] || :backward
     scan = if plan.complete, do: limit, else: @max_scan
 
-    with {:ok, rows} <- run(o, Compile.statement(:lines, ed, {plan, params.window, dir, scan + 1})) do
+    with {:ok, rows} <-
+           run(o, Compile.statement(:lines, ed, {plan, params.window, dir, scan + 1})) do
       entries =
         rows
         |> Enum.take(scan)
@@ -69,17 +70,25 @@ defmodule Ket.Obs.LogQL do
 
       warnings =
         if not plan.complete and length(rows) > scan and length(entries) < limit,
-          do: ["Ket read the #{scan} #{if dir == :forward, do: "oldest", else: "newest"} lines of the range: narrow the selector or the range to see older matches"],
+          do: [scan_warning(scan, dir)],
           else: []
 
       {:ok, %{result_type: "streams", streams: streams(entries), warnings: warnings}}
     end
   end
 
+  defp scan_warning(scan, dir) do
+    which = if dir == :forward, do: "oldest", else: "newest"
+
+    "Ket read the #{scan} #{which} lines of the range: narrow the selector or the range to see older matches"
+  end
+
   defp streams(entries) do
     entries
     |> Enum.group_by(& &1.labels)
-    |> Enum.map(fn {labels, es} -> %{labels: labels, values: Enum.map(es, &{ns(&1), &1.line})} end)
+    |> Enum.map(fn {labels, es} ->
+      %{labels: labels, values: Enum.map(es, &{ns(&1), &1.line})}
+    end)
     |> Enum.sort_by(& &1.labels)
   end
 
@@ -89,29 +98,39 @@ defmodule Ket.Obs.LogQL do
   # ---- metric queries ----
 
   defp metric(m, ed, params, o) do
-    {:range, fun, log, range_ms, _param, _g} = Metrics.range_node(m)
-
     with {:ok, times} <- times(params),
-         qfrom = hd(times) - range_ms,
-         qto = List.last(times),
-         plan = Compile.plan(log),
-         {:ok, points} <- points(m, fun, plan, ed, {qfrom, qto, range_ms, params}, o) do
+         {:ok, points} <- metric_points(Metrics.range_node(m), m, ed, times, params, o) do
       series = Metrics.eval(m, points, times)
-      max = params[:max_series] || 500
-
-      if map_size(series) > max do
-        {:error,
-         Error.new(:invalid_input, "LogQL: the query has more than #{max} series: aggregate it with sum by (…)")}
-      else
-        out =
-          series
-          |> Enum.map(fn {labels, samples} -> %{labels: labels, points: samples} end)
-          |> Enum.sort_by(& &1.labels)
-
-        type = if params[:mode] == :instant, do: "vector", else: "matrix"
-        {:ok, %{result_type: type, series: out, warnings: []}}
-      end
+      series_out(series, params)
     end
+  end
+
+  defp series_out(series, params) do
+    max = params[:max_series] || 500
+
+    if map_size(series) > max do
+      {:error,
+       Error.new(
+         :invalid_input,
+         "LogQL: the query has more than #{max} series: aggregate it with sum by (…)"
+       )}
+    else
+      out =
+        series
+        |> Enum.map(fn {labels, samples} -> %{labels: labels, points: samples} end)
+        |> Enum.sort_by(& &1.labels)
+
+      type = if params[:mode] == :instant, do: "vector", else: "matrix"
+      {:ok, %{result_type: type, series: out, warnings: []}}
+    end
+  end
+
+  # `vector(1) + vector(1)` (Grafana's health check) reads nothing
+  defp metric_points(nil, _m, _ed, _times, _params, _o), do: {:ok, %{}}
+
+  defp metric_points({:range, fun, log, range_ms, _param, _g}, m, ed, times, params, o) do
+    qfrom = hd(times) - range_ms
+    points(m, fun, Compile.plan(log), ed, {qfrom, List.last(times), range_ms, params}, o)
   end
 
   defp times(%{mode: :instant} = params) do
@@ -151,7 +170,10 @@ defmodule Ket.Obs.LogQL do
 
     if div(qto - qfrom, g) > @max_bucket_rows do
       {:error,
-       Error.new(:invalid_input, "LogQL: the step and range make too many buckets: raise the step")}
+       Error.new(
+         :invalid_input,
+         "LogQL: the step and range make too many buckets: raise the step"
+       )}
     else
       stmt = Compile.statement(:buckets, ed, {plan, qfrom, qto, g, group, @max_bucket_rows})
 
@@ -171,7 +193,10 @@ defmodule Ket.Obs.LogQL do
           Streams.labels(plan.source, gs, o.masked)
 
         ls ->
-          ls |> Enum.zip(gs) |> Enum.reject(fn {_l, v} -> v in ["", nil] end) |> Map.new(fn {l, v} -> {l, to_string(v)} end)
+          ls
+          |> Enum.zip(gs)
+          |> Enum.reject(fn {_l, v} -> v in ["", nil] end)
+          |> Map.new(fn {l, v} -> {l, to_string(v)} end)
       end
 
     {labels, {qfrom + to_int(b) * g, to_int(n), to_int(nb), nil}}
@@ -220,8 +245,9 @@ defmodule Ket.Obs.LogQL do
   defp chars(line), do: line |> String.to_charlist() |> length()
 
   # the labels a counting query can group by on the store: the `by` of the aggregation right around it
-  defp direct_by({:agg, op, {:by, ls}, _p, {:range, _, _, _, _, _}}) when op not in ["topk", "bottomk"],
-    do: ls
+  defp direct_by({:agg, op, {:by, ls}, _p, {:range, _, _, _, _, _}})
+       when op not in ["topk", "bottomk"],
+       do: ls
 
   defp direct_by({:agg, _op, _g, _p, inner}), do: direct_by(inner)
   defp direct_by({:bin, _op, {:num, _}, b, _}), do: direct_by(b)
@@ -235,17 +261,26 @@ defmodule Ket.Obs.LogQL do
   def labels(env_id, params, opts \\ []) do
     with {:ok, source} <- selector_source(params[:query]),
          {:ok, ed} <- TraceQL.ed(env_id, opts) do
-      if source == :logs, do: log_labels(ed, params.window, opts), else: {:ok, Enum.sort(Streams.base_labels(source))}
+      if source == :logs,
+        do: log_labels(ed, params.window, opts),
+        else: {:ok, Enum.sort(Streams.base_labels(source))}
     end
   end
 
   defp log_labels(ed, window, opts) do
-    Enum.reduce_while(["resource_attrs", "attrs"], {:ok, Streams.base_labels(:logs) ++ ["__ket__"]}, fn col, {:ok, acc} ->
-      case run(opts, Compile.statement(:attr_keys, ed, {col, window})) do
-        {:ok, rows} -> {:cont, {:ok, acc ++ Enum.map(rows, &Pipeline.sanitize(to_string(hd(&1))))}}
-        err -> {:halt, err}
+    Enum.reduce_while(
+      ["resource_attrs", "attrs"],
+      {:ok, Streams.base_labels(:logs) ++ ["__ket__"]},
+      fn col, {:ok, acc} ->
+        case run(opts, Compile.statement(:attr_keys, ed, {col, window})) do
+          {:ok, rows} ->
+            {:cont, {:ok, acc ++ Enum.map(rows, &Pipeline.sanitize(to_string(hd(&1))))}}
+
+          err ->
+            {:halt, err}
+        end
       end
-    end)
+    )
     |> case do
       {:ok, names} -> {:ok, names |> Enum.uniq() |> Enum.sort()}
       err -> err
@@ -260,7 +295,8 @@ defmodule Ket.Obs.LogQL do
   end
 
   @doc "The values of `label` in `window`, optionally narrowed by a selector `query`. `{:ok, [value]}`."
-  @spec label_values(String.t(), String.t(), map(), keyword()) :: {:ok, [String.t()]} | {:error, Error.t()}
+  @spec label_values(String.t(), String.t(), map(), keyword()) ::
+          {:ok, [String.t()]} | {:error, Error.t()}
   def label_values(env_id, label, params, opts \\ []) do
     masked = opts |> TraceQL.masked() |> Streams.masked_labels()
 
@@ -279,7 +315,10 @@ defmodule Ket.Obs.LogQL do
              :ok <- Compile.check_masked(Compile.labels_used(log), masked),
              {:ok, ed} <- TraceQL.ed(env_id, opts),
              {:ok, rows} <-
-               run(opts, Compile.statement(:label_values, ed, {Compile.plan(log), label, params.window})),
+               run(
+                 opts,
+                 Compile.statement(:label_values, ed, {Compile.plan(log), label, params.window})
+               ),
              do: {:ok, Enum.map(rows, &to_string(hd(&1)))}
     end
   end
@@ -292,17 +331,21 @@ defmodule Ket.Obs.LogQL do
   def series(env_id, selectors, window, opts \\ []) do
     masked = TraceQL.masked(opts)
 
-    with {:ok, ed} <- TraceQL.ed(env_id, opts) do
-      Enum.reduce_while(selectors, {:ok, []}, fn q, {:ok, acc} ->
-        case one_series(q, ed, window, masked, opts) do
-          {:ok, sets} -> {:cont, {:ok, acc ++ sets}}
-          err -> {:halt, err}
-        end
-      end)
-      |> case do
-        {:ok, sets} -> {:ok, sets |> Enum.uniq() |> Enum.sort()}
-        err -> err
-      end
+    with {:ok, ed} <- TraceQL.ed(env_id, opts),
+         {:ok, sets} <-
+           Enum.reduce_while(
+             selectors,
+             {:ok, []},
+             &add_series(&1, &2, {ed, window, masked, opts})
+           ) do
+      {:ok, sets |> Enum.uniq() |> Enum.sort()}
+    end
+  end
+
+  defp add_series(q, {:ok, acc}, {ed, window, masked, opts}) do
+    case one_series(q, ed, window, masked, opts) do
+      {:ok, sets} -> {:cont, {:ok, acc ++ sets}}
+      err -> {:halt, err}
     end
   end
 
@@ -328,8 +371,28 @@ defmodule Ket.Obs.LogQL do
     end
   end
 
-  defp run(opts, stmt) when is_map(opts), do: TraceQL.run(Map.to_list(Map.drop(opts, [:masked])), stmt)
-  defp run(opts, stmt), do: TraceQL.run(opts, stmt)
+  @doc false
+  # runs `fun` with every statement recorded instead of run (goldens; rows come back empty): the statements, or
+  # the error `fun` answered
+  def recorded(fun) do
+    Process.put(:ket_logql_statements, [])
+    result = fun.()
+    stmts = :ket_logql_statements |> Process.delete() |> Enum.reverse()
+    if match?({:error, _}, result), do: result, else: stmts
+  end
+
+  defp run(opts, stmt) do
+    case Process.get(:ket_logql_statements) do
+      nil ->
+        TraceQL.run(
+          if(is_map(opts), do: Map.to_list(Map.drop(opts, [:masked])), else: opts),
+          stmt
+        )
+
+      acc ->
+        Process.put(:ket_logql_statements, [stmt | acc]) && {:ok, []}
+    end
+  end
 
   defp to_int(n) when is_integer(n), do: n
   defp to_int(n) when is_float(n), do: trunc(n)

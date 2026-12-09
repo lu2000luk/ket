@@ -50,7 +50,10 @@ defmodule Ket.Obs.ES do
 
     with {:ok, index} <- one_index(index_expr),
          {:ok, {env, db}} <- TraceQL.ed(env_id, opts) do
-      run = fn sql, params -> rows!(opts, %{sql: sql, params: Map.put(params, "env", env), settings: []}) end
+      run = fn sql, params ->
+        rows!(opts, %{sql: sql, params: Map.put(params, "env", env), settings: []})
+      end
+
       ctx = context(index, db, run, opts)
 
       guarded(fn ->
@@ -66,7 +69,15 @@ defmodule Ket.Obs.ES do
     Process.put(:ket_es_statements, [])
 
     run = fn sql, params ->
-      Process.put(:ket_es_statements, [%{sql: sql, params: Map.put(params, "env", "00000000-0000-0000-0000-000000000001"), settings: []} | Process.get(:ket_es_statements)])
+      Process.put(:ket_es_statements, [
+        %{
+          sql: sql,
+          params: Map.put(params, "env", "00000000-0000-0000-0000-000000000001"),
+          settings: []
+        }
+        | Process.get(:ket_es_statements)
+      ])
+
       []
     end
 
@@ -124,7 +135,11 @@ defmodule Ket.Obs.ES do
         {:ok, index}
 
       {:ok, _many} ->
-        {:error, es_error(:illegal_argument_exception, "a search reads one index: name one of #{Enum.join(Indices.names(), ", ")}")}
+        {:error,
+         es_error(
+           :illegal_argument_exception,
+           "a search reads one index: name one of #{Enum.join(Indices.names(), ", ")}"
+         )}
 
       :error ->
         {:error, es_error(:index_not_found_exception, "no such index [#{expr}]")}
@@ -134,13 +149,19 @@ defmodule Ket.Obs.ES do
   # ---- search ----
 
   defp do_search(body, ctx) when is_map(body) do
-    Enum.each(Map.keys(body), &(&1 in @body_keys or Query.fail("Unknown key for a START_OBJECT in [#{&1}].")))
+    Enum.each(
+      Map.keys(body),
+      &(&1 in @body_keys or Query.fail("Unknown key for a START_OBJECT in [#{&1}]."))
+    )
+
     if body["script_fields"] not in [nil, %{}], do: Query.fail("script_fields are not supported")
 
     st = Query.state(ctx.index, ctx.masked, ctx.now)
     {cond, st} = Query.compile(body["query"], st)
     {lo, st} = Query.param(st, "Int64", ctx.now - ctx.max_range_days * 86_400_000)
-    from = "FROM #{ctx.db}.#{Indices.table(ctx.index)}\nWHERE env_id = {env:UUID} AND ts >= fromUnixTimestamp64Milli(#{lo}, 'UTC')"
+
+    from =
+      "FROM #{ctx.db}.#{Indices.table(ctx.index)}\nWHERE env_id = {env:UUID} AND ts >= fromUnixTimestamp64Milli(#{lo}, 'UTC')"
 
     {size, offset} = window(body)
     {sorts, st} = sorts(body["sort"], st)
@@ -172,10 +193,20 @@ defmodule Ket.Obs.ES do
     offset = body["from"] || 0
 
     cond do
-      not is_integer(size) or size < 0 -> Query.fail("[size] parameter cannot be negative")
-      not is_integer(offset) or offset < 0 -> Query.fail("[from] parameter cannot be negative")
-      size + offset > @max_window -> throw({:es, :illegal_argument_exception, "Result window is too large, from + size must be less than or equal to: [#{@max_window}]"})
-      true -> {size, offset}
+      not is_integer(size) or size < 0 ->
+        Query.fail("[size] parameter cannot be negative")
+
+      not is_integer(offset) or offset < 0 ->
+        Query.fail("[from] parameter cannot be negative")
+
+      size + offset > @max_window ->
+        throw(
+          {:es, :illegal_argument_exception,
+           "Result window is too large, from + size must be less than or equal to: [#{@max_window}]"}
+        )
+
+      true ->
+        {size, offset}
     end
   end
 
@@ -184,7 +215,12 @@ defmodule Ket.Obs.ES do
   defp sorts(nil, st), do: {default_sort(st), st}
 
   defp sorts(spec, st) do
-    {list, st} = spec |> List.wrap() |> Enum.flat_map(&sort_entries/1) |> Enum.flat_map_reduce(st, &sort_one/2)
+    {list, st} =
+      spec
+      |> List.wrap()
+      |> Enum.flat_map(&sort_entries/1)
+      |> Enum.flat_map_reduce(st, &sort_one/2)
+
     {if(list == [], do: default_sort(st), else: list), st}
   end
 
@@ -210,9 +246,14 @@ defmodule Ket.Obs.ES do
 
   defp sort_one({name, d}, st) do
     case Query.field(name, st) do
-      {:unmapped, st} -> {[], st}
-      {x, :date, st} -> {[%{name: name, sql: "toUnixTimestamp64Milli(#{x})", type: :date, dir: up(d)}], st}
-      {x, type, st} -> {[%{name: name, sql: x, type: type, dir: up(d)}], st}
+      {:unmapped, st} ->
+        {[], st}
+
+      {x, :date, st} ->
+        {[%{name: name, sql: "toUnixTimestamp64Milli(#{x})", type: :date, dir: up(d)}], st}
+
+      {x, type, st} ->
+        {[%{name: name, sql: x, type: type, dir: up(d)}], st}
     end
   end
 
@@ -235,7 +276,11 @@ defmodule Ket.Obs.ES do
 
     {ors, st} =
       Enum.map_reduce(1..length(pairs), st, fn i, st ->
-        {eqs, st} = pairs |> Enum.take(i - 1) |> Enum.map_reduce(st, fn {s, v}, st -> sort_cmp(s, "=", v, st) end)
+        {eqs, st} =
+          pairs
+          |> Enum.take(i - 1)
+          |> Enum.map_reduce(st, fn {s, v}, st -> sort_cmp(s, "=", v, st) end)
+
         {s, v} = Enum.at(pairs, i - 1)
         {past, st} = sort_cmp(s, if(s.dir == "DESC", do: "<", else: ">"), v, st)
         {"(" <> Enum.join(eqs ++ [past], " AND ") <> ")", st}
@@ -249,8 +294,11 @@ defmodule Ket.Obs.ES do
   defp sort_cmp(s, op, v, st) do
     {p, st} =
       case {s.type, v} do
-        {t, n} when t in [:date, :long, :double] and is_number(n) -> Query.param(st, "Float64", n * 1.0)
-        _ -> Query.param(st, "String", Query.text(v))
+        {t, n} when t in [:date, :long, :double] and is_number(n) ->
+          Query.param(st, "Float64", n * 1.0)
+
+        _ ->
+          Query.param(st, "String", Query.text(v))
       end
 
     {"#{s.sql} #{op} #{p}", st}
@@ -279,7 +327,10 @@ defmodule Ket.Obs.ES do
       Enum.map(rows, fn row ->
         {doc_row, sort_vals} = Enum.split(row, width)
         hit = hit(ctx, doc_row, body)
-        if explicit?, do: Map.merge(hit, %{_score: nil, sort: Enum.map(sort_vals, &sort_out/1)}), else: hit
+
+        if explicit?,
+          do: Map.merge(hit, %{_score: nil, sort: Enum.map(sort_vals, &sort_out/1)}),
+          else: hit
       end)
 
     {hits, st}
@@ -296,27 +347,27 @@ defmodule Ket.Obs.ES do
 
   defp total(false, _from, _cond, _st, _ctx), do: nil
 
+  defp total(true, from, cond, st, ctx),
+    do: %{value: count(ctx, "SELECT count() #{from} AND #{cond}", st), relation: "eq"}
+
   defp total(track, from, cond, st, ctx) do
     cap =
       case track do
-        true -> nil
         n when is_integer(n) and n >= 0 -> n
         nil -> 10_000
         _ -> Query.fail("[track_total_hits] must be a boolean or a number")
       end
 
-    sql =
-      if cap,
-        do: "SELECT count() FROM (SELECT 1 AS one #{from} AND #{cond} LIMIT #{cap + 1}) AS t",
-        else: "SELECT count() #{from} AND #{cond}"
+    sql = "SELECT count() FROM (SELECT 1 AS one #{from} AND #{cond} LIMIT #{cap + 1}) AS t"
+    n = count(ctx, sql, st)
+    if n > cap, do: %{value: cap, relation: "gte"}, else: %{value: n, relation: "eq"}
+  end
 
-    n =
-      case ctx.run.(sql, st.params) do
-        [[n] | _] -> to_int(n)
-        _ -> 0
-      end
-
-    if cap && n > cap, do: %{value: cap, relation: "gte"}, else: %{value: n, relation: "eq"}
+  defp count(ctx, sql, st) do
+    case ctx.run.(sql, st.params) do
+      [[n] | _] -> to_int(n)
+      _ -> 0
+    end
   end
 
   defp top_hits_select(p, st, ctx) do
@@ -345,7 +396,14 @@ defmodule Ket.Obs.ES do
 
   defp hit(ctx, [id | rest], body) do
     doc = document(ctx, rest)
-    out = %{_index: ctx.index, _id: id_out(ctx.index, id), _score: 1.0, _source: source(doc, body["_source"])}
+
+    out = %{
+      _index: ctx.index,
+      _id: id_out(ctx.index, id),
+      _score: 1.0,
+      _source: source(doc, body["_source"])
+    }
+
     with_fields(out, doc, body["docvalue_fields"] || body["fields"])
   end
 
@@ -367,12 +425,20 @@ defmodule Ket.Obs.ES do
     doc =
       fields
       |> Enum.zip(fixed)
-      |> Map.new(fn {{name, type, _}, v} -> {name, field_value(ctx.index, name, type, v, pii)} end)
+      |> Map.new(fn {{name, type, _}, v} ->
+        {name, field_value(ctx.index, name, type, v, pii)}
+      end)
 
     {dyn, _} =
       Enum.reduce(Indices.dynamic(ctx.index), {%{}, rest}, fn
-        {prefix, _col, :json}, {acc, [text | rest]} -> {Map.merge(acc, prefixed(prefix, decode(text), ctx.masked)), rest}
-        {prefix, _col, :map}, {acc, [ks, vs | rest]} -> {Map.merge(acc, prefixed(prefix, Map.new(Enum.zip(List.wrap(ks), List.wrap(vs))), ctx.masked)), rest}
+        {prefix, _col, :json}, {acc, [text | rest]} ->
+          {Map.merge(acc, prefixed(prefix, decode(text), ctx.masked)), rest}
+
+        {prefix, _col, :map}, {acc, [ks, vs | rest]} ->
+          {Map.merge(
+             acc,
+             prefixed(prefix, Map.new(Enum.zip(List.wrap(ks), List.wrap(vs))), ctx.masked)
+           ), rest}
       end)
 
     doc |> Map.merge(dyn) |> Map.reject(fn {_k, v} -> v in ["", nil] end)
@@ -386,7 +452,9 @@ defmodule Ket.Obs.ES do
 
   defp field_value(_index, _name, _type, v, _pii), do: v
 
-  defp plain("@timestamp", v), do: v |> to_int() |> DateTime.from_unix!(:millisecond) |> DateTime.to_iso8601()
+  defp plain("@timestamp", v),
+    do: v |> to_int() |> DateTime.from_unix!(:millisecond) |> DateTime.to_iso8601()
+
   defp plain(_name, v), do: v
 
   defp prefixed(prefix, map, masked) do
@@ -409,26 +477,31 @@ defmodule Ket.Obs.ES do
   defp source(doc, nil), do: doc
   defp source(doc, true), do: doc
   defp source(_doc, false), do: %{}
-  defp source(doc, p) when is_binary(p) or is_list(p), do: source(doc, %{"includes" => List.wrap(p)})
+
+  defp source(doc, p) when is_binary(p) or is_list(p),
+    do: source(doc, %{"includes" => List.wrap(p)})
 
   defp source(doc, %{} = spec) do
     incl = List.wrap(spec["includes"] || spec["include"])
     excl = List.wrap(spec["excludes"] || spec["exclude"])
 
     Map.filter(doc, fn {k, _} ->
-      (incl == [] or Enum.any?(incl, &path_match?(&1, k))) and not Enum.any?(excl, &path_match?(&1, k))
+      (incl == [] or Enum.any?(incl, &path_match?(&1, k))) and
+        not Enum.any?(excl, &path_match?(&1, k))
     end)
   end
 
-  defp path_match?(pattern, k), do: Indices.glob?(pattern, k) or String.starts_with?(k, pattern <> ".")
+  defp path_match?(pattern, k),
+    do: Indices.glob?(pattern, k) or String.starts_with?(k, pattern <> ".")
 
   defp with_fields(hit, _doc, nil), do: hit
 
   defp with_fields(hit, doc, fields) when is_list(fields) do
-    names = Enum.map(fields, fn
-      %{"field" => f} -> f
-      f -> to_string(f)
-    end)
+    names =
+      Enum.map(fields, fn
+        %{"field" => f} -> f
+        f -> to_string(f)
+      end)
 
     found = for {k, v} <- doc, Enum.any?(names, &Indices.glob?(&1, k)), into: %{}, do: {k, [v]}
     Map.put(hit, :fields, found)
@@ -443,31 +516,29 @@ defmodule Ket.Obs.ES do
   def mapping(env_id, index_expr, opts \\ []) do
     with {:ok, indices} <- many(index_expr), {:ok, ed} <- TraceQL.ed(env_id, opts) do
       guarded(fn ->
-        Map.new(indices, fn index -> {index, %{mappings: %{properties: properties(index, ed, opts)}}} end)
+        Map.new(indices, &{&1, %{mappings: %{properties: properties(&1, ed, opts)}}})
       end)
     end
   end
 
   @doc "`_field_caps` of the indices an expression names, for the field patterns `fields` (comma separated)."
-  @spec field_caps(String.t(), String.t(), String.t() | nil, keyword()) :: {:ok, map()} | {:error, Error.t()}
+  @spec field_caps(String.t(), String.t(), String.t() | nil, keyword()) ::
+          {:ok, map()} | {:error, Error.t()}
   def field_caps(env_id, index_expr, fields, opts \\ []) do
     patterns = (fields || "*") |> String.split(",", trim: true) |> Enum.map(&String.trim/1)
 
     with {:ok, indices} <- many(index_expr), {:ok, ed} <- TraceQL.ed(env_id, opts) do
-      guarded(fn ->
-        caps =
-          for index <- indices,
-              {name, type} <- flat_fields(index, ed, opts),
-              Enum.any?(patterns, &Indices.glob?(&1, name)),
-              reduce: %{} do
-            acc ->
-              t = to_string(type)
+      guarded(fn -> %{indices: indices, fields: caps(indices, patterns, ed, opts)} end)
+    end
+  end
 
-              Map.update(acc, name, %{t => cap(t)}, &Map.put_new(&1, t, cap(t)))
-          end
-
-        %{indices: indices, fields: caps}
-      end)
+  defp caps(indices, patterns, ed, opts) do
+    for index <- indices,
+        {name, type} <- flat_fields(index, ed, opts),
+        Enum.any?(patterns, &Indices.glob?(&1, name)),
+        t = to_string(type),
+        reduce: %{} do
+      acc -> Map.update(acc, name, %{t => cap(t)}, &Map.put_new(&1, t, cap(t)))
     end
   end
 
@@ -482,7 +553,11 @@ defmodule Ket.Obs.ES do
 
   defp flat_fields(index, ed, opts) do
     fixed = Enum.map(Indices.fields(index), fn {n, t, _} -> {n, t} end)
-    fixed ++ for {prefix, keys} <- dynamic_keys(index, ed, opts), k <- keys, do: {prefix <> "." <> k, :keyword}
+
+    fixed ++
+      for {prefix, keys} <- dynamic_keys(index, ed, opts),
+          k <- keys,
+          do: {prefix <> "." <> k, :keyword}
   end
 
   defp properties(index, ed, opts) do
@@ -508,7 +583,12 @@ defmodule Ket.Obs.ES do
     since = (opts[:now_ms] || System.os_time(:millisecond)) - 7 * 86_400_000
 
     Enum.map(Indices.dynamic(index), fn {prefix, col, kind} ->
-      stmt = %{sql: keys_sql(index, db, col, kind), params: %{"env" => env, "since" => since}, settings: []}
+      stmt = %{
+        sql: keys_sql(index, db, col, kind),
+        params: %{"env" => env, "since" => since},
+        settings: []
+      }
+
       {prefix, opts |> rows!(stmt) |> Enum.map(&to_string(hd(&1)))}
     end)
   end

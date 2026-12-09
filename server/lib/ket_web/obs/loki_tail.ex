@@ -33,9 +33,14 @@ defmodule KetWeb.Obs.LokiTail do
     Process.send_after(self(), :ket_tail_poll, @poll_ms)
 
     case poll(st) do
-      {:ok, [], st} -> {:ok, st}
-      {:ok, streams, st} -> {:push, {:text, frame(streams)}, st}
-      {:error, msg} -> {:stop, :normal, {1011, "query failed"}, [{:text, Jason.encode!(%{error: msg})}], st}
+      {:ok, [], st} ->
+        {:ok, st}
+
+      {:ok, streams, st} ->
+        {:push, {:text, frame(streams)}, st}
+
+      {:error, msg} ->
+        {:stop, :normal, {1011, "query failed"}, [{:text, Jason.encode!(%{error: msg})}], st}
     end
   end
 
@@ -60,16 +65,23 @@ defmodule KetWeb.Obs.LokiTail do
     opts = [ip: st.ip, user_agent: st.user_agent] ++ st.query_opts
 
     case Ket.Ops.run("obs.logql", st.actor, input, opts) do
-      {:ok, %{result_type: "streams", streams: streams}} -> {:ok, fresh(streams, st)}
-      {:ok, _metric} -> {:error, "tail takes a log query"}
-      {:error, e} -> {:error, e.message}
+      {:ok, %{result_type: "streams", streams: streams}} ->
+        with {out, st} <- fresh(streams, st), do: {:ok, out, st}
+
+      {:ok, _metric} ->
+        {:error, "tail takes a log query"}
+
+      {:error, e} ->
+        {:error, e.message}
     end
   end
 
   # drops lines already sent (the cursor's millisecond is read again), moves the cursor to the newest line
   defp fresh(streams, st) do
     entries =
-      for s <- streams, [ns, line] <- s.values, not MapSet.member?(st.seen, {ns, s.labels, line}),
+      for s <- streams,
+          [ns, line] <- s.values,
+          not MapSet.member?(st.seen, {ns, s.labels, line}),
           do: {String.to_integer(ns), s.labels, line}
 
     case entries do
@@ -78,8 +90,17 @@ defmodule KetWeb.Obs.LokiTail do
 
       _ ->
         last_ms = entries |> Enum.map(fn {ns, _, _} -> div(ns, 1_000_000) end) |> Enum.max()
-        at_last = for {ns, l, line} <- entries, div(ns, 1_000_000) == last_ms, do: {Integer.to_string(ns), l, line}
-        seen = if last_ms == st.cursor_ms, do: MapSet.union(st.seen, MapSet.new(at_last)), else: MapSet.new(at_last)
+
+        at_last =
+          for {ns, l, line} <- entries,
+              div(ns, 1_000_000) == last_ms,
+              do: {Integer.to_string(ns), l, line}
+
+        seen =
+          if last_ms == st.cursor_ms,
+            do: MapSet.union(st.seen, MapSet.new(at_last)),
+            else: MapSet.new(at_last)
+
         {group(entries), %{st | cursor_ms: last_ms, seen: seen}}
     end
   end
@@ -87,7 +108,9 @@ defmodule KetWeb.Obs.LokiTail do
   defp group(entries) do
     entries
     |> Enum.sort_by(fn {ns, _, _} -> ns end)
-    |> Enum.group_by(fn {_, labels, _} -> labels end, fn {ns, _, line} -> [Integer.to_string(ns), line] end)
+    |> Enum.group_by(fn {_, labels, _} -> labels end, fn {ns, _, line} ->
+      [Integer.to_string(ns), line]
+    end)
     |> Enum.map(fn {labels, values} -> %{stream: labels, values: values} end)
   end
 

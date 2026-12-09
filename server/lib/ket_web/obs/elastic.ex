@@ -1,7 +1,7 @@
 defmodule KetWeb.Obs.Elastic do
   @moduledoc """
   The Elasticsearch API over Ket's data (21 §5.3.5), base `/obs/v1/es`, as Grafana's Elasticsearch data source and
-  ES clients call it: `GET /` (the version), `GET /<index>/_mapping` and `/_mapping`, `GET|POST /<index>/_field_caps`
+  ES clients call it: `GET /` (the version), `GET /_cluster/health`, `GET /<index>/_mapping` and `/_mapping`, `GET|POST /<index>/_field_caps`
   and `/_field_caps` (`fields`), `GET|POST /<index>/_search` (a JSON body, or `q`, `size`, `from`) and
   `POST /_msearch`, `/<index>/_msearch` (NDJSON). Each search, mapping and field caps request is one
   `obs.es_search` Op call. Every answer carries `X-Elastic-Product: Elasticsearch`; errors are
@@ -39,12 +39,15 @@ defmodule KetWeb.Obs.Elastic do
   defp product(conn), do: put_resp_header(conn, "x-elastic-product", "Elasticsearch")
 
   @doc false
-  def handle(conn, method, path, ctx) when method in ["GET", "HEAD", "POST"], do: route(conn, method, path, ctx)
+  def handle(conn, method, path, ctx) when method in ["GET", "HEAD", "POST"],
+    do: route(conn, method, path, ctx)
 
   def handle(conn, _method, _path, _ctx),
     do: error(conn, Error.new(:method_not_allowed, "method not allowed"))
 
   defp route(conn, _method, [], _ctx), do: ok(conn, ES.info())
+  # Grafana's health check
+  defp route(conn, _method, ["_cluster", "health"], _ctx), do: ok(conn, health())
   defp route(conn, _method, ["_mapping"], ctx), do: mapping(conn, "*", ctx)
   defp route(conn, _method, [index, "_mapping"], ctx), do: mapping(conn, index, ctx)
   defp route(conn, _method, ["_field_caps"], ctx), do: field_caps(conn, "*", ctx)
@@ -55,9 +58,34 @@ defmodule KetWeb.Obs.Elastic do
   defp route(conn, "POST", [index, "_msearch"], ctx), do: msearch(conn, index, ctx)
 
   defp route(conn, method, path, _ctx),
-    do: error(conn, Error.new(:invalid_input, "no handler found for uri [/#{Enum.join(path, "/")}] and method [#{method}]"))
+    do:
+      error(
+        conn,
+        Error.new(
+          :invalid_input,
+          "no handler found for uri [/#{Enum.join(path, "/")}] and method [#{method}]"
+        )
+      )
 
   defp ok(conn, body), do: conn |> product() |> Obs.json(200, body)
+
+  defp health do
+    n = length(ES.Indices.names())
+
+    %{
+      cluster_name: "ket",
+      status: "green",
+      timed_out: false,
+      number_of_nodes: 1,
+      number_of_data_nodes: 1,
+      active_primary_shards: n,
+      active_shards: n,
+      relocating_shards: 0,
+      initializing_shards: 0,
+      unassigned_shards: 0,
+      active_shards_percent_as_number: 100.0
+    }
+  end
 
   defp op(conn, ctx, input) do
     case Obs.op(conn, ctx, "obs.es_search", input) do
@@ -77,7 +105,8 @@ defmodule KetWeb.Obs.Elastic do
     with {:ok, body, conn} <- body(conn),
          {:ok, json} <- json(body),
          fields = fields(conn.query_params["fields"] || json["fields"]),
-         {:ok, res} <- op(conn, ctx, %{"kind" => "field_caps", "index" => index, "fields" => fields}) do
+         {:ok, res} <-
+           op(conn, ctx, %{"kind" => "field_caps", "index" => index, "fields" => fields}) do
       ok(conn, res)
     else
       {:error, e} -> error(conn, e)
@@ -103,8 +132,11 @@ defmodule KetWeb.Obs.Elastic do
   defp url_params(json, q) do
     json =
       case q["q"] do
-        s when is_binary(s) and s != "" -> Map.put(json, "query", %{"query_string" => %{"query" => s}})
-        _ -> json
+        s when is_binary(s) and s != "" ->
+          Map.put(json, "query", %{"query_string" => %{"query" => s}})
+
+        _ ->
+          json
       end
 
     Enum.reduce_while(~w(size from), {:ok, json}, fn k, {:ok, acc} ->
@@ -123,24 +155,23 @@ defmodule KetWeb.Obs.Elastic do
 
     with {:ok, body, conn} <- body(conn),
          {:ok, pairs} <- ndjson(body) do
-      responses =
-        Enum.map(pairs, fn {header, search} ->
-          index = header_index(header["index"]) || path_index
-
-          result =
-            if index,
-              do: op(conn, ctx, %{"kind" => "search", "index" => index, "body" => search}),
-              else: {:error, ES.es_error(:action_request_validation_exception, "index is missing")}
-
-          case result do
-            {:ok, res} -> Map.put(res, "status", 200)
-            {:error, e} -> item_error(e)
-          end
-        end)
-
+      responses = Enum.map(pairs, &msearch_one(conn, ctx, path_index, &1))
       ok(conn, %{took: System.monotonic_time(:millisecond) - started, responses: responses})
     else
       {:error, e} -> error(conn, e)
+    end
+  end
+
+  defp msearch_one(conn, ctx, path_index, {header, search}) do
+    result =
+      case header_index(header["index"]) || path_index do
+        nil -> {:error, ES.es_error(:action_request_validation_exception, "index is missing")}
+        index -> op(conn, ctx, %{"kind" => "search", "index" => index, "body" => search})
+      end
+
+    case result do
+      {:ok, res} -> Map.put(res, "status", 200)
+      {:error, e} -> item_error(e)
     end
   end
 
@@ -159,11 +190,14 @@ defmodule KetWeb.Obs.Elastic do
     lines = body |> String.split("\n") |> Enum.map(&String.trim/1) |> Enum.reject(&(&1 == ""))
 
     with {:ok, docs} <- decode_lines(lines),
-         true <- rem(length(docs), 2) == 0 || {:error, ES.es_error(:parsing_exception, "a header without a body")},
+         true <-
+           rem(length(docs), 2) == 0 ||
+             {:error, ES.es_error(:parsing_exception, "a header without a body")},
          pairs = docs |> Enum.chunk_every(2) |> Enum.map(&List.to_tuple/1),
          true <-
            length(pairs) <= @max_searches ||
-             {:error, ES.es_error(:illegal_argument_exception, "at most #{@max_searches} searches")} do
+             {:error,
+              ES.es_error(:illegal_argument_exception, "at most #{@max_searches} searches")} do
       {:ok, pairs}
     end
   end

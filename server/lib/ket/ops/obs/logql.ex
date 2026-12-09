@@ -28,14 +28,32 @@ defmodule Ket.Ops.Obs.LogQL do
         query: %Schema{
           type: :string,
           maxLength: 8192,
-          description: "LogQL (query_range, query); a selector narrowing labels, label_values and stats"
+          description:
+            "LogQL (query_range, query); a selector narrowing labels, label_values and stats"
         },
         start: %Schema{type: :string, format: :"date-time", description: "default end - 1 h"},
         end: %Schema{type: :string, format: :"date-time", description: "default now"},
-        time: %Schema{type: :string, format: :"date-time", description: "query: the instant, default now"},
-        step_s: %Schema{type: :number, minimum: 0.001, description: "metric query_range: default range / 250"},
-        limit: %Schema{type: :integer, minimum: 1, maximum: 5000, description: "log lines, default 100"},
-        direction: %Schema{type: :string, enum: ["backward", "forward"], description: "default backward"},
+        time: %Schema{
+          type: :string,
+          format: :"date-time",
+          description: "query: the instant, default now"
+        },
+        step_s: %Schema{
+          type: :number,
+          minimum: 0.001,
+          description: "metric query_range: default range / 250"
+        },
+        limit: %Schema{
+          type: :integer,
+          minimum: 1,
+          maximum: 5000,
+          description: "log lines, default 100"
+        },
+        direction: %Schema{
+          type: :string,
+          enum: ["backward", "forward"],
+          description: "default backward"
+        },
         label: %Schema{type: :string, maxLength: 256, description: "label_values: the label"},
         match: %Schema{
           type: :array,
@@ -58,7 +76,11 @@ defmodule Ket.Ops.Obs.LogQL do
       type: :object,
       properties: %{
         kind: %Schema{type: :string},
-        result_type: %Schema{type: :string, nullable: true, description: "streams, matrix or vector"},
+        result_type: %Schema{
+          type: :string,
+          nullable: true,
+          description: "streams, matrix or vector"
+        },
         streams: %Schema{
           type: :array,
           nullable: true,
@@ -119,7 +141,7 @@ defmodule Ket.Ops.Obs.LogQL do
     with or; | json, | logfmt (with parameters), label filters (strings, numbers, durations, bytes, and/or), |
     line_format {{.label}}, | label_format, | drop, | keep, | unwrap; count_over_time, rate, bytes_over_time,
     bytes_rate, sum/avg/min/max/first/last/stddev/stdvar/quantile_over_time; sum avg min max count stddev stdvar
-    topk bottomk by/without; arithmetic and comparisons with numbers. kind labels, label_values (label), series
+    topk bottomk by/without; arithmetic and comparisons with numbers and vector(n). kind labels, label_values (label), series
     (match), stats. Anything else is invalid_input naming it.
     """,
     permission: "analytics:read",
@@ -245,7 +267,10 @@ defmodule Ket.Ops.Obs.LogQL do
       warnings: r.warnings,
       streams:
         Enum.map(r.streams, fn s ->
-          %{labels: s.labels, values: Enum.map(s.values, fn {ns, line} -> [Integer.to_string(ns), line] end)}
+          %{
+            labels: s.labels,
+            values: Enum.map(s.values, fn {ns, line} -> [Integer.to_string(ns), line] end)
+          }
         end)
     }
   end

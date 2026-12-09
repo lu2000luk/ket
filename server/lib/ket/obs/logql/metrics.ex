@@ -11,8 +11,9 @@ defmodule Ket.Obs.LogQL.Metrics do
   """
 
   @doc "The one range function of an expression."
-  @spec range_node(tuple()) :: tuple()
+  @spec range_node(tuple()) :: tuple() | nil
   def range_node({:range, _, _, _, _, _} = r), do: r
+  def range_node({kind, _n}) when kind in [:num, :vector], do: nil
   def range_node({:agg, _op, _g, _p, inner}), do: range_node(inner)
   def range_node({:bin, _op, {:num, _}, b, _}), do: range_node(b)
   def range_node({:bin, _op, a, _b, _}), do: range_node(a)
@@ -28,6 +29,10 @@ defmodule Ket.Obs.LogQL.Metrics do
     |> Map.new(fn {labels, ps} -> {labels, windows(fun, param, ps, times, range_ms)} end)
     |> Map.reject(fn {_l, samples} -> samples == [] end)
   end
+
+  # a constant (`vector(n)`): one series without labels
+  def eval({kind, n}, _points, times) when kind in [:num, :vector],
+    do: %{%{} => Enum.map(times, &{&1, n * 1.0})}
 
   def eval({:agg, op, grouping, param, inner}, points, times) do
     inner |> eval(points, times) |> aggregate(op, grouping, param)
@@ -45,10 +50,11 @@ defmodule Ket.Obs.LogQL.Metrics do
   defp group_points(points, grouping) do
     points
     |> Enum.group_by(fn {labels, _} -> project(labels, grouping) end, &elem(&1, 1))
-    |> Map.new(fn {labels, lists} -> {labels, lists |> Enum.concat() |> Enum.sort_by(&elem(&1, 0))} end)
+    |> Map.new(fn {labels, lists} ->
+      {labels, lists |> Enum.concat() |> Enum.sort_by(&elem(&1, 0))}
+    end)
   end
 
-  defp project(labels, nil), do: labels
   defp project(labels, {:by, ls}), do: Map.take(labels, ls)
   defp project(labels, {:without, ls}), do: Map.drop(labels, ls)
 
@@ -81,7 +87,10 @@ defmodule Ket.Obs.LogQL.Metrics do
   defp slice(arr, lo, hi), do: for(i <- lo..(hi - 1)//1, do: elem(arr, i))
 
   defp range_value("count_over_time", _p, w, _secs), do: sum(w, 1)
-  defp range_value("rate", _p, w, secs), do: if(unwrapped?(w), do: sum(w, 3) / secs, else: sum(w, 1) / secs)
+
+  defp range_value("rate", _p, w, secs),
+    do: if(unwrapped?(w), do: sum(w, 3) / secs, else: sum(w, 1) / secs)
+
   defp range_value("bytes_over_time", _p, w, _secs), do: sum(w, 2)
   defp range_value("bytes_rate", _p, w, secs), do: sum(w, 2) / secs
   defp range_value("sum_over_time", _p, w, _secs), do: sum(w, 3)
@@ -137,7 +146,10 @@ defmodule Ket.Obs.LogQL.Metrics do
     |> samples_by_time()
     |> Enum.flat_map(fn {t, samples} ->
       samples
-      |> Enum.group_by(fn {labels, _v} -> project(labels, grouping || {:by, []}) end, &elem(&1, 1))
+      |> Enum.group_by(
+        fn {labels, _v} -> project(labels, grouping || {:by, []}) end,
+        &elem(&1, 1)
+      )
       |> Enum.map(fn {g, vs} -> {g, {t, agg_value(op, vs)}} end)
     end)
     |> collect()
@@ -156,7 +168,9 @@ defmodule Ket.Obs.LogQL.Metrics do
 
   defp samples_by_time(series) do
     series
-    |> Enum.flat_map(fn {labels, samples} -> Enum.map(samples, fn {t, v} -> {t, {labels, v}} end) end)
+    |> Enum.flat_map(fn {labels, samples} ->
+      Enum.map(samples, fn {t, v} -> {t, {labels, v}} end)
+    end)
     |> Enum.group_by(&elem(&1, 0), &elem(&1, 1))
     |> Enum.sort()
   end

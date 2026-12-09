@@ -43,7 +43,10 @@ defmodule Ket.Obs.ES.Query do
   defp clause({"prefix", spec}, st), do: field_value(spec, st, &prefix/4)
   defp clause({"wildcard", spec}, st), do: field_value(spec, st, &wildcard/4)
   defp clause({"ids", %{"values" => ids}}, st) when is_list(ids), do: ids(ids, st)
-  defp clause({"query_string", %{"query" => q} = spec}, st) when is_binary(q), do: query_string(q, spec, st)
+
+  defp clause({"query_string", %{"query" => q} = spec}, st) when is_binary(q),
+    do: query_string(q, spec, st)
+
   defp clause({type, _}, _st), do: fail("unknown query [#{type}]")
 
   # ---- bool ----
@@ -135,7 +138,12 @@ defmodule Ket.Obs.ES.Query do
 
       {x, :text, st} ->
         words = Regex.scan(~r/[\p{L}\p{N}_]+/u, text(v)) |> List.flatten()
-        join = if String.downcase(to_string(opts["operator"] || "or")) == "and", do: " AND ", else: " OR "
+
+        join =
+          if String.downcase(to_string(opts["operator"] || "or")) == "and",
+            do: " AND ",
+            else: " OR "
+
         {parts, st} = Enum.map_reduce(words, st, &contains(x, &1, &2))
         {if(parts == [], do: "false", else: "(" <> Enum.join(parts, join) <> ")"), st}
 
@@ -161,8 +169,11 @@ defmodule Ket.Obs.ES.Query do
 
   defp wildcard(f, v, opts, st) do
     case field(f, st) do
-      {:unmapped, st} -> {"false", st}
-      {x, type, st} -> wild(x, text(v), type == :text or opts["case_insensitive"] == true, type == :text, st)
+      {:unmapped, st} ->
+        {"false", st}
+
+      {x, type, st} ->
+        wild(x, text(v), type == :text or opts["case_insensitive"] == true, type == :text, st)
     end
   end
 
@@ -293,20 +304,20 @@ defmodule Ket.Obs.ES.Query do
   # ---- query_string ----
 
   defp query_string(q, spec, st) do
-    op = if String.upcase(to_string(spec["default_operator"] || "OR")) == "AND", do: :and, else: :or
+    op =
+      if String.upcase(to_string(spec["default_operator"] || "OR")) == "AND", do: :and, else: :or
 
-    defaults =
-      case spec do
-        %{"fields" => fs} when is_list(fs) and fs != [] -> Enum.map(fs, &strip_boost/1)
-        %{"default_field" => f} when is_binary(f) and f != "*" -> [f]
-        _ -> Indices.default_fields(st.index)
-      end
+    defaults = default_fields(spec, st.index)
 
     case Lucene.parse(q, op) do
       {:ok, ast} -> lucene(ast, defaults, st)
       {:error, msg} -> fail("Failed to parse query [#{q}]: #{msg}")
     end
   end
+
+  defp default_fields(%{"fields" => [_ | _] = fs}, _index), do: Enum.map(fs, &strip_boost/1)
+  defp default_fields(%{"default_field" => f}, _index) when is_binary(f) and f != "*", do: [f]
+  defp default_fields(_spec, index), do: Indices.default_fields(index)
 
   defp strip_boost(f), do: f |> to_string() |> String.split("^") |> hd()
 
@@ -335,7 +346,10 @@ defmodule Ket.Obs.ES.Query do
 
   defp lucene({:range, f, lo, hi}, _d, st) do
     bounds =
-      [lo && {if(elem(lo, 1), do: ">=", else: ">"), elem(lo, 0)}, hi && {if(elem(hi, 1), do: "<=", else: "<"), elem(hi, 0)}]
+      [
+        lo && {if(elem(lo, 1), do: ">=", else: ">"), elem(lo, 0)},
+        hi && {if(elem(hi, 1), do: "<=", else: "<"), elem(hi, 0)}
+      ]
       |> Enum.reject(&is_nil/1)
 
     case field(f, st) do
@@ -404,7 +418,10 @@ defmodule Ket.Obs.ES.Query do
   @doc false
   def text(v) when is_binary(v), do: v
   def text(v) when is_integer(v), do: Integer.to_string(v)
-  def text(v) when is_float(v), do: if(v == trunc(v), do: Integer.to_string(trunc(v)), else: Float.to_string(v))
+
+  def text(v) when is_float(v),
+    do: if(v == trunc(v), do: Integer.to_string(trunc(v)), else: Float.to_string(v))
+
   def text(v) when is_boolean(v), do: to_string(v)
   def text(v), do: fail("invalid value #{inspect(v)}")
 
@@ -429,11 +446,20 @@ defmodule Ket.Obs.ES.Query do
     seconds? = is_binary(format) and String.contains?(format, "epoch_second")
 
     cond do
-      is_number(v) -> if(seconds?, do: trunc(v * 1000), else: trunc(v))
-      not is_binary(v) -> fail("failed to parse date field [#{inspect(v)}]")
-      Regex.match?(~r/\A-?\d+\z/, v) -> date_ms(String.to_integer(v), format, now, round)
-      String.starts_with?(v, "now") -> math(String.trim_leading(v, "now"), DateTime.from_unix!(now, :millisecond), round)
-      true -> iso(v, round)
+      is_number(v) ->
+        if(seconds?, do: trunc(v * 1000), else: trunc(v))
+
+      not is_binary(v) ->
+        fail("failed to parse date field [#{inspect(v)}]")
+
+      Regex.match?(~r/\A-?\d+\z/, v) ->
+        date_ms(String.to_integer(v), format, now, round)
+
+      String.starts_with?(v, "now") ->
+        math(String.trim_leading(v, "now"), DateTime.from_unix!(now, :millisecond), round)
+
+      true ->
+        iso(v, round)
     end
   end
 

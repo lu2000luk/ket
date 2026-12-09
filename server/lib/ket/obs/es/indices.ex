@@ -16,6 +16,8 @@ defmodule Ket.Obs.ES.Indices do
   attribute or property keys read `[masked]`, and a query, aggregation or sort on them is `forbidden`.
   """
 
+  alias Ket.Obs.LogQL.Streams
+
   @names ~w(ket-logs ket-spans ket-metrics ket-events ket-requests)
 
   @doc "Every index name."
@@ -27,7 +29,11 @@ defmodule Ket.Obs.ES.Indices do
   """
   @spec resolve(String.t()) :: {:ok, [String.t()]} | :error
   def resolve(expr) when is_binary(expr) do
-    {excl, incl} = expr |> String.split(",", trim: true) |> Enum.map(&String.trim/1) |> Enum.split_with(&String.starts_with?(&1, "-"))
+    {excl, incl} =
+      expr
+      |> String.split(",", trim: true)
+      |> Enum.map(&String.trim/1)
+      |> Enum.split_with(&String.starts_with?(&1, "-"))
 
     names =
       incl
@@ -59,7 +65,10 @@ defmodule Ket.Obs.ES.Indices do
   @doc "The SQL of a document's `_id`."
   def id_sql("ket-logs"), do: "toString(time_ns)"
   def id_sql("ket-spans"), do: "span_id"
-  def id_sql("ket-metrics"), do: "concat(toString(series_hash), '-', toString(toUnixTimestamp64Milli(ts)))"
+
+  def id_sql("ket-metrics"),
+    do: "concat(toString(series_hash), '-', toString(toUnixTimestamp64Milli(ts)))"
+
   def id_sql("ket-events"), do: "toString(uuid)"
   def id_sql("ket-requests"), do: "toString(request_id)"
 
@@ -110,7 +119,8 @@ defmodule Ket.Obs.ES.Indices do
          "'consumer'",
          "'unspecified'"
        ])},
-      {"status.code", :keyword, d.multi_if(["status_code = 1", "'ok'", "status_code = 2", "'error'", "'unset'"])},
+      {"status.code", :keyword,
+       d.multi_if(["status_code = 1", "'ok'", "status_code = 2", "'error'", "'unset'"])},
       {"status.message", :text, "status_message"},
       {"service.name", :keyword, "service_name"},
       {"duration_ns", :long, "duration_ns"},
@@ -140,7 +150,8 @@ defmodule Ket.Obs.ES.Indices do
       {"event", :keyword, "event"},
       {"distinct_id", :keyword, "distinct_id"},
       {"session_id", :keyword, "toString(session_id)"},
-      {"source", :keyword, Ket.Analytics.dialect().json_scalar("toJSONString(properties)", "$source")},
+      {"source", :keyword,
+       Ket.Analytics.dialect().json_scalar("toJSONString(properties)", "$source")},
       {"lib", :keyword, "lib"},
       {"os", :keyword, "os"},
       {"browser", :keyword, "browser"},
@@ -184,9 +195,15 @@ defmodule Ket.Obs.ES.Indices do
   def pii_fields(_index), do: []
 
   @doc "Dynamic fields: `[{prefix, column, :json | :map}]`."
-  def dynamic("ket-logs"), do: [{"attributes", "attrs", :json}, {"resource", "resource_attrs", :json}]
-  def dynamic("ket-spans"), do: [{"attributes", "attrs", :json}, {"resource", "resource_attrs", :json}]
-  def dynamic("ket-metrics"), do: [{"attributes", "attrs", :map}, {"resource", "resource_attrs", :json}]
+  def dynamic("ket-logs"),
+    do: [{"attributes", "attrs", :json}, {"resource", "resource_attrs", :json}]
+
+  def dynamic("ket-spans"),
+    do: [{"attributes", "attrs", :json}, {"resource", "resource_attrs", :json}]
+
+  def dynamic("ket-metrics"),
+    do: [{"attributes", "attrs", :map}, {"resource", "resource_attrs", :json}]
+
   def dynamic("ket-events"), do: [{"properties", "toJSONString(properties)", :json}]
   def dynamic("ket-requests"), do: []
 
@@ -205,11 +222,14 @@ defmodule Ket.Obs.ES.Indices do
   defp dynamic_field(index, name) do
     Enum.find_value(dynamic(index), :unmapped, fn {prefix, col, kind} ->
       case String.split(name, prefix <> ".", parts: 2) do
-        ["", key] when key != "" -> {:ok, %{name: name, type: :keyword, sql: {kind, col, key}, key: key}}
-        _ -> nil
+        ["", key] when key != "" ->
+          {:ok, %{name: name, type: :keyword, sql: {kind, col, key}, key: key}}
+
+        _ ->
+          nil
       end
     end)
   end
 
-  defp level_sql, do: Ket.Obs.LogQL.Streams.label_sql(:logs, "level")
+  defp level_sql, do: Streams.label_sql(:logs, "level")
 end

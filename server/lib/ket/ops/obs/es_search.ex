@@ -20,18 +20,28 @@ defmodule Ket.Ops.Obs.EsSearch do
       type: :object,
       properties: %{
         env_id: %Schema{type: :string, description: "Environment id (`env_...`)"},
-        kind: %Schema{type: :string, enum: ["search", "mapping", "field_caps"], description: "default search"},
+        kind: %Schema{
+          type: :string,
+          enum: ["search", "mapping", "field_caps"],
+          description: "default search"
+        },
         index: %Schema{
           type: :string,
           maxLength: 512,
-          description: "ket-logs, ket-spans, ket-metrics, ket-events, ket-requests; patterns and comma lists"
+          description:
+            "ket-logs, ket-spans, ket-metrics, ket-events, ket-requests; patterns and comma lists"
         },
         body: %Schema{
           type: :object,
           additionalProperties: true,
-          description: "search: the request body (query, aggs, size, from, sort, search_after, _source, …)"
+          description:
+            "search: the request body (query, aggs, size, from, sort, search_after, _source, …)"
         },
-        fields: %Schema{type: :string, maxLength: 2048, description: "field_caps: field patterns, comma separated"}
+        fields: %Schema{
+          type: :string,
+          maxLength: 2048,
+          description: "field_caps: field patterns, comma separated"
+        }
       },
       required: [:env_id, :index],
       additionalProperties: false
@@ -50,7 +60,8 @@ defmodule Ket.Ops.Obs.EsSearch do
         result: %Schema{
           type: :object,
           additionalProperties: true,
-          description: "the Elasticsearch response: hits and aggregations, the mappings or the field caps"
+          description:
+            "the Elasticsearch response: hits and aggregations, the mappings or the field caps"
         }
       }
     })
@@ -93,7 +104,11 @@ defmodule Ket.Ops.Obs.EsSearch do
           result: %{
             "took" => 4,
             "timed_out" => false,
-            "hits" => %{"total" => %{"value" => 12, "relation" => "eq"}, "max_score" => nil, "hits" => []},
+            "hits" => %{
+              "total" => %{"value" => 12, "relation" => "eq"},
+              "max_score" => nil,
+              "hits" => []
+            },
             "aggregations" => %{
               "by_service" => %{
                 "doc_count_error_upper_bound" => 0,
@@ -130,7 +145,11 @@ defmodule Ket.Ops.Obs.EsSearch do
     end
   end
 
-  defp run("search", env_id, input, q_opts), do: ES.search(env_id, input.index, input.body || %{}, q_opts)
+  defp run("search", env_id, input, q_opts),
+    do: ES.search(env_id, input.index, input.body || %{}, q_opts)
+
   defp run("mapping", env_id, input, q_opts), do: ES.mapping(env_id, input.index, q_opts)
-  defp run("field_caps", env_id, input, q_opts), do: ES.field_caps(env_id, input.index, input.fields, q_opts)
+
+  defp run("field_caps", env_id, input, q_opts),
+    do: ES.field_caps(env_id, input.index, input.fields, q_opts)
 end

@@ -72,7 +72,10 @@ defmodule Ket.Obs.ES.Lucene do
 
   # a word ends at whitespace or a bracket; `\x` escapes; `field:` ends a field name
   defp word(<<?\\, c::utf8, rest::binary>>, acc), do: word(rest, acc <> <<?\\, c::utf8>>)
-  defp word(<<c, _::binary>> = s, acc) when c in [?\s, ?\t, ?\n, ?\r, ?(, ?), ?", ?[, ?{], do: {acc, s}
+
+  defp word(<<c, _::binary>> = s, acc) when c in [?\s, ?\t, ?\n, ?\r, ?(, ?), ?", ?[, ?{],
+    do: {acc, s}
+
   defp word(<<?:, rest::binary>>, acc) when acc != "", do: {acc <> ":", rest}
   defp word(<<c::utf8, rest::binary>>, acc), do: word(rest, acc <> <<c::utf8>>)
   defp word("", acc), do: {acc, ""}
@@ -190,7 +193,9 @@ defmodule Ket.Obs.ES.Lucene do
     end
   end
 
-  defp with_field({op, a, b}, f) when op in [:and, :or], do: {op, with_field(a, f), with_field(b, f)}
+  defp with_field({op, a, b}, f) when op in [:and, :or],
+    do: {op, with_field(a, f), with_field(b, f)}
+
   defp with_field({:not, a}, f), do: {:not, with_field(a, f)}
   defp with_field({:term, nil, v, w}, f), do: {:term, f, v, w}
   defp with_field({:phrase, nil, p}, f), do: {:phrase, f, p}

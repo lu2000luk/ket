@@ -57,7 +57,9 @@ defmodule Ket.Obs.ES.Aggs do
         %{name: name, type: type, params: spec[type], subs: []}
 
       [type] ->
-        Query.fail("Unknown aggregation type [#{type}] did you mean one of #{Enum.join(@buckets ++ @metrics, ", ")}?")
+        Query.fail(
+          "Unknown aggregation type [#{type}] did you mean one of #{Enum.join(@buckets ++ @metrics, ", ")}?"
+        )
 
       _ ->
         Query.fail("aggregation [#{name}] names one type")
@@ -100,7 +102,12 @@ defmodule Ket.Obs.ES.Aggs do
 
   defp grouped(lv, exprs, ctx) do
     keys = lv.keys |> Enum.with_index() |> Enum.map(fn {k, i} -> "#{k} AS k#{i}" end)
-    group = if lv.keys == [], do: "", else: "\nGROUP BY " <> Enum.map_join(0..(length(lv.keys) - 1), ", ", &"k#{&1}")
+
+    group =
+      if lv.keys == [],
+        do: "",
+        else: "\nGROUP BY " <> Enum.map_join(0..(length(lv.keys) - 1), ", ", &"k#{&1}")
+
     select = Enum.join(keys ++ ["count() AS n" | exprs], ", ")
 
     sql = """
@@ -115,28 +122,36 @@ defmodule Ket.Obs.ES.Aggs do
   end
 
   defp too_many,
-    do: throw({:es, :too_many_buckets_exception, "Trying to create too many buckets. Must be less than or equal to: [#{@max_rows}]"})
+    do:
+      throw(
+        {:es, :too_many_buckets_exception,
+         "Trying to create too many buckets. Must be less than or equal to: [#{@max_rows}]"}
+      )
 
   # ---- metrics ----
 
   defp metric_sql(%{type: type, params: p}, st) do
     {x, ftype, st} = field!(p, st)
+    {metric_exprs(type, x, ftype, p), st}
+  end
+
+  defp metric_exprs(type, x, ftype, _p) when type in ~w(avg sum min max),
+    do: ["#{type}(#{numeric(x, ftype)})"]
+
+  defp metric_exprs("value_count", x, ftype, _p),
+    do: [if(ftype in [:keyword, :text], do: "countIf(#{x} != '')", else: "count(#{x})")]
+
+  defp metric_exprs("cardinality", x, _ftype, _p),
+    do: [Ket.Analytics.dialect().uniq(x, :approx, nil)]
+
+  defp metric_exprs("percentiles", x, ftype, p) do
+    qs = p |> percents() |> Enum.map(&(&1 / 100))
+    [Ket.Analytics.dialect().quantiles(numeric(x, ftype), qs, nil, :approx)]
+  end
+
+  defp metric_exprs("stats", x, ftype, _p) do
     nx = numeric(x, ftype)
-    d = Ket.Analytics.dialect()
-
-    exprs =
-      case type do
-        "avg" -> ["avg(#{nx})"]
-        "sum" -> ["sum(#{nx})"]
-        "min" -> ["min(#{nx})"]
-        "max" -> ["max(#{nx})"]
-        "value_count" -> [if(ftype in [:keyword, :text], do: "countIf(#{x} != '')", else: "count(#{x})")]
-        "cardinality" -> [d.uniq(x, :approx, nil)]
-        "percentiles" -> [d.quantiles(nx, percents(p) |> Enum.map(&(&1 / 100)), nil, :approx)]
-        "stats" -> ["count(#{nx})", "min(#{nx})", "max(#{nx})", "avg(#{nx})", "sum(#{nx})"]
-      end
-
-    {exprs, st}
+    ["count(#{nx})", "min(#{nx})", "max(#{nx})", "avg(#{nx})", "sum(#{nx})"]
   end
 
   defp field!(%{"field" => f}, st) do
@@ -167,7 +182,9 @@ defmodule Ket.Obs.ES.Aggs do
   end
 
   defp render_metric(%{type: t}, [v]) when t in ["avg", "min", "max"], do: %{value: num(v)}
-  defp render_metric(%{type: t}, [v]) when t in ["sum", "value_count", "cardinality"], do: %{value: num(v) || 0}
+
+  defp render_metric(%{type: t}, [v]) when t in ["sum", "value_count", "cardinality"],
+    do: %{value: num(v) || 0}
 
   defp render_metric(%{type: "percentiles", params: p}, [vs]) do
     vs = List.wrap(vs)
@@ -188,15 +205,25 @@ defmodule Ket.Obs.ES.Aggs do
 
   defp empty_one(%{type: t}) when t in ["avg", "min", "max"], do: %{value: nil}
   defp empty_one(%{type: t}) when t in ["sum", "value_count", "cardinality"], do: %{value: 0}
-  defp empty_one(%{type: "percentiles", params: p}), do: %{values: Map.new(percents(p), &{Float.to_string(&1 * 1.0), nil})}
+
+  defp empty_one(%{type: "percentiles", params: p}),
+    do: %{values: Map.new(percents(p), &{Float.to_string(&1 * 1.0), nil})}
+
   defp empty_one(%{type: "stats"}), do: %{count: 0, min: nil, max: nil, avg: nil, sum: 0}
-  defp empty_one(%{type: "top_hits"}), do: %{hits: %{total: %{value: 0, relation: "eq"}, max_score: nil, hits: []}}
-  defp empty_one(%{type: "terms"}), do: %{doc_count_error_upper_bound: 0, sum_other_doc_count: 0, buckets: []}
+
+  defp empty_one(%{type: "top_hits"}),
+    do: %{hits: %{total: %{value: 0, relation: "eq"}, max_score: nil, hits: []}}
+
+  defp empty_one(%{type: "terms"}),
+    do: %{doc_count_error_upper_bound: 0, sum_other_doc_count: 0, buckets: []}
 
   defp empty_one(%{type: "filters", params: p} = a) do
     case p["filters"] do
-      %{} = named -> %{buckets: Map.new(named, fn {k, _} -> {k, Map.put(empty(a.subs), :doc_count, 0)} end)}
-      list -> %{buckets: Enum.map(list, fn _ -> Map.put(empty(a.subs), :doc_count, 0) end)}
+      %{} = named ->
+        %{buckets: Map.new(named, fn {k, _} -> {k, Map.put(empty(a.subs), :doc_count, 0)} end)}
+
+      list ->
+        %{buckets: Enum.map(list, fn _ -> Map.put(empty(a.subs), :doc_count, 0) end)}
     end
   end
 
@@ -223,7 +250,11 @@ defmodule Ket.Obs.ES.Aggs do
     rows = ctx.run.(sql, st.params)
 
     hits =
-      Enum.group_by(rows, &List.to_tuple(Enum.take(&1, length(lv.keys))), &to_hit.(Enum.drop(&1, length(lv.keys))))
+      Enum.group_by(
+        rows,
+        &List.to_tuple(Enum.take(&1, length(lv.keys))),
+        &to_hit.(Enum.drop(&1, length(lv.keys)))
+      )
 
     Map.new(base, fn {k, entry} ->
       found = Map.get(hits, k, [])
@@ -249,7 +280,9 @@ defmodule Ket.Obs.ES.Aggs do
       buckets =
         named
         |> Enum.zip(per_bucket)
-        |> Enum.map(fn {meta, res} -> {meta, Map.get(res, k, %{doc_count: 0, values: empty(a.subs)})} end)
+        |> Enum.map(fn {meta, res} ->
+          {meta, Map.get(res, k, %{doc_count: 0, values: empty(a.subs)})}
+        end)
 
       {k, put_in(entry, [:values, a.name], render_fan(a, buckets))}
     end)
@@ -262,9 +295,13 @@ defmodule Ket.Obs.ES.Aggs do
     n = length(lv.keys)
 
     by_parent =
-      Enum.group_by(child, fn {k, _} -> k |> Tuple.to_list() |> Enum.take(n) |> List.to_tuple() end, fn {k, e} ->
-        {elem(k, n), e}
-      end)
+      Enum.group_by(
+        child,
+        fn {k, _} -> k |> Tuple.to_list() |> Enum.take(n) |> List.to_tuple() end,
+        fn {k, e} ->
+          {elem(k, n), e}
+        end
+      )
 
     Map.new(base, fn {k, entry} ->
       buckets = Map.get(by_parent, k, []) |> Enum.reject(fn {key, _} -> key in [nil, ""] end)
@@ -275,9 +312,14 @@ defmodule Ket.Obs.ES.Aggs do
   defp fan_out(%{type: "filters", params: %{"filters" => fs}}, st) do
     {pairs, st} =
       case fs do
-        %{} = named -> Enum.map_reduce(Enum.sort(named), st, fn {k, q}, st -> compile_named(k, q, st) end)
-        list when is_list(list) -> Enum.map_reduce(list, st, fn q, st -> compile_named(nil, q, st) end)
-        _ -> Query.fail("[filters] needs filters")
+        %{} = named ->
+          Enum.map_reduce(Enum.sort(named), st, fn {k, q}, st -> compile_named(k, q, st) end)
+
+        list when is_list(list) ->
+          Enum.map_reduce(list, st, fn q, st -> compile_named(nil, q, st) end)
+
+        _ ->
+          Query.fail("[filters] needs filters")
       end
 
     {Enum.map(pairs, &elem(&1, 0)), Enum.map(pairs, &elem(&1, 1)), st}
@@ -289,7 +331,12 @@ defmodule Ket.Obs.ES.Aggs do
     {pairs, st} =
       Enum.map_reduce(ranges, st, fn r, st ->
         bounds = Enum.reject([{">=", r["from"]}, {"<", r["to"]}], fn {_, v} -> v == nil end)
-        {c, st} = if x == "NULL", do: {"false", st}, else: Query.range_sql(x, type, bounds, p["format"], st)
+
+        {c, st} =
+          if x == "NULL",
+            do: {"false", st},
+            else: Query.range_sql(x, type, bounds, p["format"], st)
+
         {{range_meta(r), c}, st}
       end)
 
@@ -315,7 +362,8 @@ defmodule Ket.Obs.ES.Aggs do
   defp render_fan(%{type: "filters", params: %{"filters" => %{}}}, buckets),
     do: %{buckets: Map.new(buckets, fn {name, e} -> {name, bucket_body(e)} end)}
 
-  defp render_fan(%{type: "filters"}, buckets), do: %{buckets: Enum.map(buckets, fn {_, e} -> bucket_body(e) end)}
+  defp render_fan(%{type: "filters"}, buckets),
+    do: %{buckets: Enum.map(buckets, fn {_, e} -> bucket_body(e) end)}
 
   defp render_fan(%{type: "range", params: p}, buckets) do
     list =
@@ -323,7 +371,9 @@ defmodule Ket.Obs.ES.Aggs do
         meta |> Map.reject(fn {_, v} -> v == nil end) |> Map.merge(bucket_body(e))
       end)
 
-    if p["keyed"] == true, do: %{buckets: Map.new(list, &{&1.key, Map.delete(&1, :key)})}, else: %{buckets: list}
+    if p["keyed"] == true,
+      do: %{buckets: Map.new(list, &{&1.key, Map.delete(&1, :key)})},
+      else: %{buckets: list}
   end
 
   defp bucket_body(e), do: Map.put(e.values, :doc_count, e.doc_count)
@@ -366,18 +416,30 @@ defmodule Ket.Obs.ES.Aggs do
   end
 
   defp check_date_histogram(p) do
-    if p["field"] != "@timestamp", do: Query.fail("[date_histogram] reads the date field @timestamp")
-    if p["time_zone"] not in [nil, "UTC", "utc", "Z", "+00:00", "Etc/UTC"], do: Query.fail("[date_histogram] supports time_zone UTC only")
-    if p["offset"] not in [nil, "0", "+0", "0s", 0], do: Query.fail("[date_histogram] offset is not supported")
+    if p["field"] != "@timestamp",
+      do: Query.fail("[date_histogram] reads the date field @timestamp")
+
+    if p["time_zone"] not in [nil, "UTC", "utc", "Z", "+00:00", "Etc/UTC"],
+      do: Query.fail("[date_histogram] supports time_zone UTC only")
+
+    if p["offset"] not in [nil, "0", "+0", "0s", 0],
+      do: Query.fail("[date_histogram] offset is not supported")
   end
 
   defp interval(%{"fixed_interval" => i}) when is_binary(i), do: {:fixed, fixed_ms(i)}
 
   defp interval(%{"calendar_interval" => i}) when is_binary(i) do
     case @calendar[i] do
-      nil -> Query.fail("The supplied calendar interval [#{i}] could not be parsed as a calendar interval.")
-      u when u in ["minute", "hour"] -> {:fixed, if(u == "minute", do: 60_000, else: 3_600_000)}
-      u -> {:calendar, u}
+      nil ->
+        Query.fail(
+          "The supplied calendar interval [#{i}] could not be parsed as a calendar interval."
+        )
+
+      u when u in ["minute", "hour"] ->
+        {:fixed, if(u == "minute", do: 60_000, else: 3_600_000)}
+
+      u ->
+        {:calendar, u}
     end
   end
 
@@ -394,7 +456,10 @@ defmodule Ket.Obs.ES.Aggs do
   defp fixed_ms(i) do
     case Regex.run(~r/\A(\d+)(ms|s|m|h|d)\z/, i) do
       [_, n, u] ->
-        ms = String.to_integer(n) * %{"ms" => 1, "s" => 1000, "m" => 60_000, "h" => 3_600_000, "d" => 86_400_000}[u]
+        ms =
+          String.to_integer(n) *
+            %{"ms" => 1, "s" => 1000, "m" => 60_000, "h" => 3_600_000, "d" => 86_400_000}[u]
+
         if ms > 0, do: ms, else: Query.fail("the interval must be positive")
 
       nil ->
@@ -478,7 +543,10 @@ defmodule Ket.Obs.ES.Aggs do
   end
 
   defp ext(_a, nil, dflt), do: dflt
-  defp ext(%{type: "date_histogram", params: p}, v, _), do: Query.date_ms(v, p["format"], System.os_time(:millisecond), :floor) * 1.0
+
+  defp ext(%{type: "date_histogram", params: p}, v, _),
+    do: Query.date_ms(v, p["format"], System.os_time(:millisecond), :floor) * 1.0
+
   defp ext(_a, v, _) when is_number(v), do: v * 1.0
   defp ext(_a, _v, dflt), do: dflt
 
@@ -499,21 +567,19 @@ defmodule Ket.Obs.ES.Aggs do
         &(&1 + ms)
 
       {:calendar, unit} ->
-        fn x ->
-          at = DateTime.from_unix!(trunc(x), :millisecond)
-
-          next =
-            case unit do
-              "day" -> DateTime.add(at, 86_400, :second)
-              "week" -> DateTime.add(at, 7 * 86_400, :second)
-              "month" -> DateTime.shift(at, month: 1)
-              "year" -> DateTime.shift(at, year: 1)
-            end
-
-          DateTime.to_unix(next, :millisecond) * 1.0
-        end
+        &(&1
+          |> trunc()
+          |> DateTime.from_unix!(:millisecond)
+          |> next_unit(unit)
+          |> DateTime.to_unix(:millisecond)
+          |> Kernel.*(1.0))
     end
   end
+
+  defp next_unit(at, "day"), do: DateTime.add(at, 86_400, :second)
+  defp next_unit(at, "week"), do: DateTime.add(at, 7 * 86_400, :second)
+  defp next_unit(at, "month"), do: DateTime.shift(at, month: 1)
+  defp next_unit(at, "year"), do: DateTime.shift(at, year: 1)
 
   defp order(nil), do: order(%{"_count" => "desc"})
   defp order(list) when is_list(list), do: list |> Enum.reduce(%{}, &Map.merge(&2, &1)) |> order()

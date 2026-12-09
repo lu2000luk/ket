@@ -34,7 +34,13 @@ defmodule Ket.Obs.LogQL.Compile do
     {mconds, st} = Enum.map_reduce(ms, st, &matcher_sql(source, &1, &2))
     {sconds, st} = Enum.map_reduce(pushed, st, &stage_sql(source, &1, &2))
 
-    %{source: source, conds: mconds ++ sconds, params: st.params, rest: rest, complete: rest == []}
+    %{
+      source: source,
+      conds: mconds ++ sconds,
+      params: st.params,
+      rest: rest,
+      complete: rest == []
+    }
   end
 
   @doc "Every label a query names (matchers, filters, groupings, unwraps, drop/keep, label_format sources)."
@@ -44,7 +50,7 @@ defmodule Ket.Obs.LogQL.Compile do
   def labels_used({:range, _f, log, _r, _p, g}), do: labels_used(log) ++ grouping_labels(g)
   def labels_used({:agg, _op, g, _p, inner}), do: grouping_labels(g) ++ labels_used(inner)
   def labels_used({:bin, _op, a, b, _}), do: labels_used(a) ++ labels_used(b)
-  def labels_used({:num, _}), do: []
+  def labels_used({kind, _}) when kind in [:num, :vector], do: []
 
   def labels_used(%{matchers: ms, stages: stages}),
     do: Enum.map(ms, &elem(&1, 0)) ++ Enum.flat_map(stages, &stage_labels/1)
@@ -73,7 +79,9 @@ defmodule Ket.Obs.LogQL.Compile do
   defp pushable?(_source, {:label_filter, c}), do: pushable_cond?(c)
   defp pushable?(_source, _stage), do: false
 
-  defp pushable_cond?({op, a, b}) when op in [:and, :or], do: pushable_cond?(a) and pushable_cond?(b)
+  defp pushable_cond?({op, a, b}) when op in [:and, :or],
+    do: pushable_cond?(a) and pushable_cond?(b)
+
   defp pushable_cond?({:cmp, _l, _op, {t, _}}), do: t in [:str, :num]
 
   defp matcher_sql(source, {l, op, v}, st), do: str_cmp(Streams.label_sql(source, l), op, v, st)
@@ -112,7 +120,9 @@ defmodule Ket.Obs.LogQL.Compile do
 
   defp cond_sql(source, {:cmp, l, op, {:num, n}}, st) do
     {p, st} = param(st, "Float64", n * 1.0)
-    {"toFloat64OrNull(#{Streams.label_sql(source, l)}) #{if op == "==", do: "=", else: op} #{p}", st}
+
+    {"toFloat64OrNull(#{Streams.label_sql(source, l)}) #{if op == "==", do: "=", else: op} #{p}",
+     st}
   end
 
   defp str_cmp(x, op, v, st) when op in ["=", "!="] do
@@ -258,10 +268,16 @@ defmodule Ket.Obs.LogQL.Compile do
     window =
       case kind do
         :window ->
-          ["ts >= fromUnixTimestamp64Milli({from:Int64}, 'UTC')", "ts < fromUnixTimestamp64Milli({to:Int64}, 'UTC')"]
+          [
+            "ts >= fromUnixTimestamp64Milli({from:Int64}, 'UTC')",
+            "ts < fromUnixTimestamp64Milli({to:Int64}, 'UTC')"
+          ]
 
         :range ->
-          ["ts > fromUnixTimestamp64Milli({from:Int64}, 'UTC')", "ts <= fromUnixTimestamp64Milli({to:Int64}, 'UTC')"]
+          [
+            "ts > fromUnixTimestamp64Milli({from:Int64}, 'UTC')",
+            "ts <= fromUnixTimestamp64Milli({to:Int64}, 'UTC')"
+          ]
       end
 
     Enum.join(["env_id = {env:UUID}" | window] ++ plan.conds, " AND ")

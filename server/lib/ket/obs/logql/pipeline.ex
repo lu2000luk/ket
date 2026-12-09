@@ -66,15 +66,25 @@ defmodule Ket.Obs.LogQL.Pipeline do
 
   # ---- stages ----
 
-  defp stage({:line, :contains, alts}, e), do: keep_if(e, Enum.any?(alts, &String.contains?(e.line, &1)))
-  defp stage({:line, :not_contains, alts}, e), do: keep_if(e, not Enum.any?(alts, &String.contains?(e.line, &1)))
+  defp stage({:line, :contains, alts}, e),
+    do: keep_if(e, Enum.any?(alts, &String.contains?(e.line, &1)))
+
+  defp stage({:line, :not_contains, alts}, e),
+    do: keep_if(e, not Enum.any?(alts, &String.contains?(e.line, &1)))
+
   defp stage({:line, :match, res}, e), do: keep_if(e, Enum.any?(res, &re_match?(&1, e.line)))
-  defp stage({:line, :not_match, res}, e), do: keep_if(e, not Enum.any?(res, &re_match?(&1, e.line)))
+
+  defp stage({:line, :not_match, res}, e),
+    do: keep_if(e, not Enum.any?(res, &re_match?(&1, e.line)))
+
   defp stage({:json, params}, e), do: json(e, params)
   defp stage({:logfmt, params, flags}, e), do: logfmt(e, params, flags)
   defp stage({:label_filter, c}, e), do: keep_if(e, cond?(c, e.labels))
   defp stage({:line_format, tpl}, e), do: %{e | line: render(tpl, e)}
-  defp stage({:label_format, fs}, e), do: %{e | labels: Enum.reduce(fs, e.labels, &label_format(&1, &2, e))}
+
+  defp stage({:label_format, fs}, e),
+    do: %{e | labels: Enum.reduce(fs, e.labels, &label_format(&1, &2, e))}
+
   defp stage({:drop, ms}, e), do: %{e | labels: Map.reject(e.labels, &drop?(&1, ms))}
   defp stage({:keep, ms}, e), do: %{e | labels: Map.filter(e.labels, &keep?(&1, ms))}
   defp stage({:unwrap, l, conv}, e), do: unwrap(e, l, conv)
@@ -118,17 +128,17 @@ defmodule Ket.Obs.LogQL.Pipeline do
   defp logfmt(e, params, flags) do
     case logfmt_pairs(e.line, flags) do
       {:ok, pairs} ->
-        found =
-          if params == [],
-            do: Map.new(pairs, fn {k, v} -> {sanitize(k), v} end),
-            else: for({label, key} <- params, {^key, v} <- pairs, into: %{}, do: {label, v})
-
-        %{e | labels: add_labels(e.labels, found)}
+        %{e | labels: add_labels(e.labels, logfmt_found(pairs, params))}
 
       :error ->
         %{e | labels: Map.put(e.labels, "__error__", "LogfmtParserErr")}
     end
   end
+
+  defp logfmt_found(pairs, []), do: Map.new(pairs, fn {k, v} -> {sanitize(k), v} end)
+
+  defp logfmt_found(pairs, params),
+    do: for({label, key} <- params, {^key, v} <- pairs, into: %{}, do: {label, v})
 
   @doc false
   # `k=v k2="quoted \\"v\\"" flag`: `{:ok, [{k, v}]}`; standalone keys only with --keep-empty; --strict fails on a

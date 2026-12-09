@@ -35,7 +35,6 @@ defmodule Ket.Obs.LogQL.Parser do
     "label_replace" => "`label_replace`",
     "sort" => "`sort`",
     "sort_desc" => "`sort_desc`",
-    "vector" => "`vector()`",
     "approx_topk" => "`approx_topk`"
   }
   @unsupported_stages %{
@@ -87,7 +86,8 @@ defmodule Ket.Obs.LogQL.Parser do
   defp metric_root(ast), do: {:ok, {:metric, ast}}
 
   defp unsupported_error(msg, construct),
-    do: {:error, Error.new(:invalid_input, "LogQL: unsupported #{msg}", %{unsupported: construct})}
+    do:
+      {:error, Error.new(:invalid_input, "LogQL: unsupported #{msg}", %{unsupported: construct})}
 
   @doc "A duration (`5m`, `1h30m`, `250ms`, `1.5s`) in seconds, or `:error`."
   @spec duration_seconds(term()) :: {:ok, float()} | :error
@@ -142,7 +142,10 @@ defmodule Ket.Obs.LogQL.Parser do
   defp lex(<<?{, rest::binary>>, acc), do: lex(rest, [:lbrace | acc])
   defp lex(<<?}, rest::binary>>, acc), do: lex(rest, [:rbrace | acc])
   defp lex(<<?(, rest::binary>>, acc), do: lex(rest, [:lparen | acc])
-  defp lex(<<?|, c, rest::binary>>, acc) when c not in [?=, ?~, ?>], do: lex(<<c, rest::binary>>, [:bar | acc])
+
+  defp lex(<<?|, c, rest::binary>>, acc) when c not in [?=, ?~, ?>],
+    do: lex(<<c, rest::binary>>, [:bar | acc])
+
   defp lex(<<?|>>, acc), do: lex("", [:bar | acc])
   defp lex(<<?), rest::binary>>, acc), do: lex(rest, [:rparen | acc])
   defp lex(<<?[, rest::binary>>, acc), do: range_lit(rest, acc)
@@ -162,8 +165,13 @@ defmodule Ket.Obs.LogQL.Parser do
 
   defp lex(<<?-, ?-, rest::binary>>, acc) do
     case Regex.run(~r/\A[a-z-]+/, rest) do
-      [flag] -> lex(binary_part(rest, byte_size(flag), byte_size(rest) - byte_size(flag)), [{:flag, flag} | acc])
-      nil -> fail("unexpected --")
+      [flag] ->
+        lex(binary_part(rest, byte_size(flag), byte_size(rest) - byte_size(flag)), [
+          {:flag, flag} | acc
+        ])
+
+      nil ->
+        fail("unexpected --")
     end
   end
 
@@ -227,7 +235,10 @@ defmodule Ket.Obs.LogQL.Parser do
       (u = Regex.run(@bytes_unit, rest)) != nil ->
         [unit] = u
         {:ok, b} = bytes(n <> unit)
-        lex(binary_part(rest, byte_size(unit), byte_size(rest) - byte_size(unit)), [{:bytes, b} | acc])
+
+        lex(binary_part(rest, byte_size(unit), byte_size(rest) - byte_size(unit)), [
+          {:bytes, b} | acc
+        ])
 
       true ->
         lex(rest, [{:num, to_float(n)} | acc])
@@ -244,7 +255,10 @@ defmodule Ket.Obs.LogQL.Parser do
     with [n] <- Regex.run(@number, s),
          r = binary_part(s, byte_size(n), byte_size(s) - byte_size(n)),
          [u] <- Regex.run(@dur_unit, r) || Regex.run(@dur_part, r) do
-      duration(binary_part(r, byte_size(u), byte_size(r) - byte_size(u)), total + to_float(n) * unit_s(u))
+      duration(
+        binary_part(r, byte_size(u), byte_size(r) - byte_size(u)),
+        total + to_float(n) * unit_s(u)
+      )
     else
       _ -> {total, s}
     end
@@ -303,13 +317,17 @@ defmodule Ket.Obs.LogQL.Parser do
   defp bool_modifier(rest), do: {false, rest}
 
   defp bin(op, {:num, _} = a, {:num, _} = b, bool?), do: {:bin, op, a, b, bool?}
+  # two constant vectors without labels match one to one: a constant and a vector
+  defp bin(op, {:vector, n}, {:vector, _} = b, bool?), do: {:bin, op, {:num, n}, b, bool?}
   defp bin(op, {:num, _} = a, b, bool?), do: {:bin, op, a, metric(b), bool?}
   defp bin(op, a, {:num, _} = b, bool?), do: {:bin, op, metric(a), b, bool?}
 
   defp bin(_op, _a, _b, _bool?),
     do: unsupported("binary operations between two log metric queries", "vector op vector")
 
-  defp metric({:log, _}), do: fail("a log query cannot be a metric operand: wrap it in a range function")
+  defp metric({:log, _}),
+    do: fail("a log query cannot be a metric operand: wrap it in a range function")
+
   defp metric(m), do: m
 
   defp unary([{:op, "-"} | rest]) do
@@ -320,6 +338,8 @@ defmodule Ket.Obs.LogQL.Parser do
   end
 
   defp unary([{:num, n} | rest]), do: {{:num, n}, rest}
+  defp unary([{:word, "vector"}, :lparen, {:num, n}, :rparen | rest]), do: {{:vector, n}, rest}
+
   defp unary([:lparen | rest]) do
     case expr(rest) do
       {e, [:rparen | rest]} -> {e, rest}
@@ -355,7 +375,9 @@ defmodule Ket.Obs.LogQL.Parser do
 
   defp range_fn(fun, toks), do: expected("( after #{fun}", toks)
 
-  defp fn_param("quantile_over_time", [{:num, q}, :comma | rest]) when q >= 0 and q <= 1, do: {q, rest}
+  defp fn_param("quantile_over_time", [{:num, q}, :comma | rest]) when q >= 0 and q <= 1,
+    do: {q, rest}
+
   defp fn_param("quantile_over_time", toks), do: expected("a quantile 0..1", toks)
   defp fn_param(_fun, rest), do: {nil, rest}
 
@@ -382,10 +404,17 @@ defmodule Ket.Obs.LogQL.Parser do
     unwrapped? = Enum.any?(stages, &match?({:unwrap, _, _}, &1))
 
     cond do
-      fun in @unwrapped and not unwrapped? -> fail("#{fun} needs | unwrap <label>")
-      fun not in @unwrapped and fun != "rate" and unwrapped? -> fail("#{fun} does not take | unwrap")
-      grouping != nil and not unwrapped? -> fail("by/without after #{fun} needs | unwrap")
-      true -> :ok
+      fun in @unwrapped and not unwrapped? ->
+        fail("#{fun} needs | unwrap <label>")
+
+      fun not in @unwrapped and fun != "rate" and unwrapped? ->
+        fail("#{fun} does not take | unwrap")
+
+      grouping != nil and not unwrapped? ->
+        fail("by/without after #{fun} needs | unwrap")
+
+      true ->
+        :ok
     end
   end
 
@@ -416,7 +445,9 @@ defmodule Ket.Obs.LogQL.Parser do
   defp agg_param(op, [{:num, k}, :comma | rest]) when op in ~w(topk bottomk) and k >= 1,
     do: {trunc(k), rest}
 
-  defp agg_param(op, toks) when op in ~w(topk bottomk), do: expected("k, the first #{op} parameter", toks)
+  defp agg_param(op, toks) when op in ~w(topk bottomk),
+    do: expected("k, the first #{op} parameter", toks)
+
   defp agg_param(_op, rest), do: {nil, rest}
 
   defp grouping([{:word, kind} | rest]) when kind in ["by", "without"] do
@@ -443,7 +474,9 @@ defmodule Ket.Obs.LogQL.Parser do
     {selector, rest} = selector(toks)
 
     case rest do
-      [{:range, _} | _] -> fail("a range [..] belongs inside a range function such as count_over_time")
+      [{:range, _} | _] ->
+        fail("a range [..] belongs inside a range function such as count_over_time")
+
       rest ->
         {stages, rest} = stages(rest, [])
         {{:log, log(selector, stages)}, rest}
@@ -457,7 +490,8 @@ defmodule Ket.Obs.LogQL.Parser do
     {source, ms} = source(ms)
 
     if source == :logs and not Enum.any?(ms, &positive?/1),
-      do: fail("a stream selector needs at least one matcher that does not match the empty string")
+      do:
+        fail("a stream selector needs at least one matcher that does not match the empty string")
 
     {{source, ms}, rest}
   end
@@ -488,11 +522,15 @@ defmodule Ket.Obs.LogQL.Parser do
     end
   end
 
-  # a matcher that excludes the empty value (the regex passed check_regex/1)
+  # a matcher that excludes the empty value (the regex passed check_regex/1: at most 1024 bytes, no lookaround)
   # sobelow_skip ["DOS.Regex"]
-  defp positive?({_l, "=", v}), do: v != ""
-  defp positive?({_l, "=~", re}), do: not Regex.match?(Regex.compile!(re), "")
-  defp positive?(_m), do: false
+  defp positive?({_l, op, v}) do
+    case op do
+      "=" -> v != ""
+      "=~" -> not Regex.match?(Regex.compile!(v, "u"), "")
+      _ -> false
+    end
+  end
 
   defp stages([{:op, op}, {:word, "ip"} | _], _acc) when op in ~w(|= !=),
     do: unsupported("IP line filters", "ip()")
@@ -502,7 +540,9 @@ defmodule Ket.Obs.LogQL.Parser do
     stages(rest, [stage | acc])
   end
 
-  defp stages([{:op, op} | _], _acc) when op in ~w(|> !>), do: unsupported("pattern line filters", op)
+  defp stages([{:op, op} | _], _acc) when op in ~w(|> !>),
+    do: unsupported("pattern line filters", op)
+
   defp stages([:bar | rest], acc), do: stage(rest, acc)
   defp stages(rest, acc), do: {Enum.reverse(acc), rest}
 
@@ -564,8 +604,10 @@ defmodule Ket.Obs.LogQL.Parser do
     stages(rest, [{:label_filter, c} | acc])
   end
 
-  defp flags([{:flag, f} | rest], acc) when f in ["strict", "keep-empty"],
-    do: flags(rest, [String.to_atom(String.replace(f, "-", "_")) | acc])
+  @logfmt_flags %{"strict" => :strict, "keep-empty" => :keep_empty}
+
+  defp flags([{:flag, f} | rest], acc) when is_map_key(@logfmt_flags, f),
+    do: flags(rest, [@logfmt_flags[f] | acc])
 
   defp flags([{:flag, f} | _], _acc), do: fail("unknown logfmt flag --#{f}")
   defp flags(rest, acc), do: {acc, rest}
@@ -611,8 +653,14 @@ defmodule Ket.Obs.LogQL.Parser do
 
   defp json_path(p, acc) do
     case Regex.run(~r/\A[^.\[\]"]+/, p) do
-      [k] -> json_path(p |> binary_part(byte_size(k), byte_size(p) - byte_size(k)) |> String.trim_leading("."), [k | acc])
-      nil -> :error
+      [k] ->
+        json_path(
+          p |> binary_part(byte_size(k), byte_size(p) - byte_size(k)) |> String.trim_leading("."),
+          [k | acc]
+        )
+
+      nil ->
+        :error
     end
   end
 
@@ -647,7 +695,9 @@ defmodule Ket.Obs.LogQL.Parser do
        when conv in ["duration", "duration_seconds"],
        do: {{:unwrap, l, :duration}, rest}
 
-  defp unwrap([{:word, "bytes"}, :lparen, {:word, l}, :rparen | rest]), do: {{:unwrap, l, :bytes}, rest}
+  defp unwrap([{:word, "bytes"}, :lparen, {:word, l}, :rparen | rest]),
+    do: {{:unwrap, l, :bytes}, rest}
+
   defp unwrap([{:word, l} | rest]), do: {{:unwrap, l, nil}, rest}
   defp unwrap(toks), do: expected("a label to unwrap", toks)
 
@@ -689,10 +739,12 @@ defmodule Ket.Obs.LogQL.Parser do
     end
   end
 
-  defp label_atom([{:word, _l}, {:op, _}, {:word, "ip"} | _]), do: unsupported("IP label filters", "ip()")
+  defp label_atom([{:word, _l}, {:op, _}, {:word, "ip"} | _]),
+    do: unsupported("IP label filters", "ip()")
 
-  defp label_atom([{:word, l}, {:op, op}, {:op, "-"}, {:num, n} | rest]) when op in ~w(== != > >= < <=),
-    do: {{:cmp, l, op, {:num, -n}}, rest}
+  defp label_atom([{:word, l}, {:op, op}, {:op, "-"}, {:num, n} | rest])
+       when op in ~w(== != > >= < <=),
+       do: {{:cmp, l, op, {:num, -n}}, rest}
 
   defp label_atom([{:word, l}, {:op, op}, value | rest]) when op in ~w(= != =~ !~ == > >= < <=),
     do: {{:cmp, l, op, cmp_value(op, value)}, rest}
@@ -724,9 +776,14 @@ defmodule Ket.Obs.LogQL.Parser do
     [_, inner] = Regex.run(~r/\{\{-?\s*(.*?)\s*-?\}\}/s, part)
 
     cond do
-      inner == "__line__" -> :line
-      Regex.match?(~r/\A\.[A-Za-z_][A-Za-z0-9_]*\z/, inner) -> {:label, binary_part(inner, 1, byte_size(inner) - 1)}
-      true -> unsupported("template functions", inner)
+      inner == "__line__" ->
+        :line
+
+      Regex.match?(~r/\A\.[A-Za-z_][A-Za-z0-9_]*\z/, inner) ->
+        {:label, binary_part(inner, 1, byte_size(inner) - 1)}
+
+      true ->
+        unsupported("template functions", inner)
     end
   end
 
@@ -736,10 +793,17 @@ defmodule Ket.Obs.LogQL.Parser do
   # sobelow_skip ["DOS.Regex"]
   defp check_regex(re) do
     cond do
-      byte_size(re) > 1024 -> fail("the regex is longer than 1024 bytes")
-      re =~ ~r/\(\?[=!<]|\\[1-9]/ -> fail("unsupported regex: lookaround and backreferences are not RE2")
-      match?({:error, _}, Regex.compile(re, "u")) -> fail("invalid regex #{inspect(re)}")
-      true -> :ok
+      byte_size(re) > 1024 ->
+        fail("the regex is longer than 1024 bytes")
+
+      re =~ ~r/\(\?[=!<]|\\[1-9]/ ->
+        fail("unsupported regex: lookaround and backreferences are not RE2")
+
+      match?({:error, _}, Regex.compile(re, "u")) ->
+        fail("invalid regex #{inspect(re)}")
+
+      true ->
+        :ok
     end
   end
 
@@ -759,7 +823,10 @@ defmodule Ket.Obs.LogQL.Parser do
   defp show({:bytes, b}), do: "#{b}B"
   defp show({:range, ms}), do: "[#{ms}ms]"
   defp show({:flag, f}), do: "--" <> f
-  defp show(t), do: Map.get(%{lbrace: "{", rbrace: "}", lparen: "(", rparen: ")", comma: ",", bar: "|"}, t, "?")
+
+  defp show(t),
+    do:
+      Map.get(%{lbrace: "{", rbrace: "}", lparen: "(", rparen: ")", comma: ",", bar: "|"}, t, "?")
 
   defp fail(msg), do: throw({:logql, msg, nil})
   defp unsupported(msg, construct), do: throw({:logql, msg, construct})
