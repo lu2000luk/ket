@@ -7934,10 +7934,20 @@ export interface Schemas {
     /** the client's x-request-id */
     client_request_id?: string | null;
     country?: string | null;
+    /** that replica's Railway deployment */
+    deployment_id?: string | null;
     /** the app's user id; null without pii:read */
     distinct_id?: string | null;
     /** start to the last byte to the client */
     duration_us?: number;
+    /** railway when it came through Railway's edge */
+    edge_kind?: string | null;
+    /** time between the edge and Ket's start (X-Request-Start); null without an edge */
+    edge_queue_us?: number | null;
+    /** the edge's region (X-Railway-Edge) */
+    edge_region?: string | null;
+    /** the edge's request id (X-Railway-Request-Id) */
+    edge_request_id?: string | null;
     /** null for env-less requests */
     env_id?: string | null;
     error_code?: string | null;
@@ -7965,6 +7975,10 @@ export interface Schemas {
     post_us?: number;
     provider?: string | null;
     region?: string | null;
+    /** the Railway replica that served it */
+    replica_id?: string | null;
+    /** that replica's region */
+    replica_region?: string | null;
     /** `req_...` (an AI request's `air_` id has the same value) */
     request_id?: string;
     retention_days?: number;
@@ -22492,7 +22506,7 @@ export interface Ops {
       format?: "full" | "tree";
       /** for a trace or client id: default 24 hours ago */
       from?: string;
-      /** `req_...`, `air_...`, a 32-hex trace id or the client's x-request-id */
+      /** `req_...`, `air_...`, a 32-hex trace id, the client's x-request-id or the edge's request id */
       id: string;
       to?: string;
     };
@@ -22505,7 +22519,7 @@ export interface Ops {
       format?: "full" | "tree";
       /** for a trace or client id: default 24 hours ago */
       from?: string;
-      /** `req_...`, `air_...`, a 32-hex trace id or the client's x-request-id */
+      /** `req_...`, `air_...`, a 32-hex trace id, the client's x-request-id or the edge's request id */
       id: string;
       /** Organization id (`org_...`) */
       org_id: string;
@@ -22518,6 +22532,14 @@ export interface Ops {
     input: {
       /** `next` of the previous page */
       after?: string;
+      /** a Railway deployment id */
+      deployment_id?: string;
+      /** railway: came through Railway's edge */
+      edge_kind?: string;
+      /** the edge's region, e.g. us-west2 */
+      edge_region?: string;
+      /** the edge's request id */
+      edge_request_id?: string;
       /** Environment id (`env_...`) */
       env_id: string;
       error_code?: string;
@@ -22534,9 +22556,14 @@ export interface Ops {
       link_kind?: "agent_run" | "ai_request" | "crash" | "customer_trace" | "event_batch" | "flag_explain" | "job" | "journey_enrollment" | "message_delivery" | "script_invocation" | "webhook_delivery";
       method?: string;
       min_duration_ms?: number;
+      /** waited at least this long between the edge and Ket */
+      min_edge_queue_ms?: number;
       model?: string;
       op?: string;
       provider?: string;
+      /** the Railway replica that served it */
+      replica_id?: string;
+      replica_region?: string;
       /** route template, e.g. /ai/v1/chat/completions */
       route?: string;
       /** `scr_...` that ran on the request path */
@@ -22560,6 +22587,14 @@ export interface Ops {
     input: {
       /** `next` of the previous page */
       after?: string;
+      /** a Railway deployment id */
+      deployment_id?: string;
+      /** railway: came through Railway's edge */
+      edge_kind?: string;
+      /** the edge's region, e.g. us-west2 */
+      edge_region?: string;
+      /** the edge's request id */
+      edge_request_id?: string;
       error_code?: string;
       /** default 24 hours ago */
       from?: string;
@@ -22574,11 +22609,16 @@ export interface Ops {
       link_kind?: "agent_run" | "ai_request" | "crash" | "customer_trace" | "event_batch" | "flag_explain" | "job" | "journey_enrollment" | "message_delivery" | "script_invocation" | "webhook_delivery";
       method?: string;
       min_duration_ms?: number;
+      /** waited at least this long between the edge and Ket */
+      min_edge_queue_ms?: number;
       model?: string;
       op?: string;
       /** Organization id (`org_...`) */
       org_id: string;
       provider?: string;
+      /** the Railway replica that served it */
+      replica_id?: string;
+      replica_region?: string;
       /** route template, e.g. /ai/v1/chat/completions */
       route?: string;
       /** `scr_...` that ran on the request path */
@@ -26179,8 +26219,8 @@ export const routes: { readonly [N in keyof Ops]: Route } = {
   "request_trace_settings.variables": {"method":"GET","path":"/api/v1/environments/{env_id}/request-traces/variables","pathParams":["env_id"],"query":{},"body":false,"stream":false,"page":null,"permission":"analytics:read","scope":"environment","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
   "request_traces.get": {"method":"GET","path":"/api/v1/environments/{env_id}/request-traces/{id}","pathParams":["env_id","id"],"query":{"format":"string","from":"string","to":"string"},"body":false,"stream":false,"page":null,"permission":"analytics:read","scope":"environment","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
   "request_traces.get_instance": {"method":"GET","path":"/api/v1/orgs/{org_id}/admin/request-traces/{id}","pathParams":["org_id","id"],"query":{"format":"string","from":"string","to":"string"},"body":false,"stream":false,"page":null,"permission":"instance:admin","scope":"org","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
-  "request_traces.list": {"method":"GET","path":"/api/v1/environments/{env_id}/request-traces","pathParams":["env_id"],"query":{"after":"string","error_code":"string","from":"string","has_error":"boolean","keep_reason":"string","key_id":"string","limit":"number","link_kind":"string","method":"string","min_duration_ms":"number","model":"string","op":"string","provider":"string","route":"string","script_id":"string","source":"string","status":"number","status_class":"number","to":"string","type":"string","user_id":"string"},"body":false,"stream":false,"page":"requests","permission":"analytics:read","scope":"environment","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
-  "request_traces.list_instance": {"method":"GET","path":"/api/v1/orgs/{org_id}/admin/request-traces","pathParams":["org_id"],"query":{"after":"string","error_code":"string","from":"string","has_error":"boolean","keep_reason":"string","key_id":"string","limit":"number","link_kind":"string","method":"string","min_duration_ms":"number","model":"string","op":"string","provider":"string","route":"string","script_id":"string","source":"string","status":"number","status_class":"number","to":"string","type":"string","user_id":"string"},"body":false,"stream":false,"page":"requests","permission":"instance:admin","scope":"org","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
+  "request_traces.list": {"method":"GET","path":"/api/v1/environments/{env_id}/request-traces","pathParams":["env_id"],"query":{"after":"string","deployment_id":"string","edge_kind":"string","edge_region":"string","edge_request_id":"string","error_code":"string","from":"string","has_error":"boolean","keep_reason":"string","key_id":"string","limit":"number","link_kind":"string","method":"string","min_duration_ms":"number","min_edge_queue_ms":"number","model":"string","op":"string","provider":"string","replica_id":"string","replica_region":"string","route":"string","script_id":"string","source":"string","status":"number","status_class":"number","to":"string","type":"string","user_id":"string"},"body":false,"stream":false,"page":"requests","permission":"analytics:read","scope":"environment","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
+  "request_traces.list_instance": {"method":"GET","path":"/api/v1/orgs/{org_id}/admin/request-traces","pathParams":["org_id"],"query":{"after":"string","deployment_id":"string","edge_kind":"string","edge_region":"string","edge_request_id":"string","error_code":"string","from":"string","has_error":"boolean","keep_reason":"string","key_id":"string","limit":"number","link_kind":"string","method":"string","min_duration_ms":"number","min_edge_queue_ms":"number","model":"string","op":"string","provider":"string","replica_id":"string","replica_region":"string","route":"string","script_id":"string","source":"string","status":"number","status_class":"number","to":"string","type":"string","user_id":"string"},"body":false,"stream":false,"page":"requests","permission":"instance:admin","scope":"org","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
   "restores.cancel": {"method":"POST","path":"/api/v1/orgs/{org_id}/restores/{restore_id}/cancel","pathParams":["org_id","restore_id"],"query":{},"body":false,"stream":false,"page":null,"permission":"backups:admin","scope":"org","risk":"irreversible","confirm":"always","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["confirmation_required","conflict","forbidden","internal","invalid_input","not_found","payload_too_large","rate_limited","unauthenticated"]},
   "restores.create": {"method":"POST","path":"/api/v1/orgs/{org_id}/restores","pathParams":["org_id"],"query":{},"body":true,"stream":false,"page":null,"permission":"backups:admin","scope":"org","risk":"irreversible","confirm":"always","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":true,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["confirmation_required","conflict","forbidden","internal","invalid_input","not_found","payload_too_large","rate_limited","reauth_required","unauthenticated"]},
   "restores.get": {"method":"GET","path":"/api/v1/orgs/{org_id}/restores/{restore_id}","pathParams":["org_id","restore_id"],"query":{},"body":false,"stream":false,"page":null,"permission":"backups:read","scope":"org","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
