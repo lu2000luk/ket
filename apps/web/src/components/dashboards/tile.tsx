@@ -23,6 +23,7 @@ import { fmtNumber, fmtRatio } from "@/components/charts/format";
 import { TimeSeries, type TimeSeriesMode } from "@/components/charts/time-series";
 import { ActionTileBody } from "@/components/dashboards/action-tile";
 import { ExternalTileBody } from "@/components/dashboards/external-tile";
+import { isObsTile, ObsTileBody } from "@/components/dashboards/obs-tile";
 import { useMedia, WidgetBody } from "@/components/dashboards/widgets";
 import { type ExportActions, ExportSubmenu, useExport } from "@/components/exports/export-menu";
 import { isRange, type Range } from "@/components/filter-bar";
@@ -114,6 +115,8 @@ export interface TileActions {
   onEditAction?: () => void;
   /** edits an external tile's connector query */
   onEditExternal?: () => void;
+  /** edits a trace, log, metric or web vitals tile */
+  onEditObs?: () => void;
   /** edits a SQL insight tile's chart */
   onEditChart?: () => void;
 }
@@ -177,10 +180,12 @@ export function DashboardTile({
         } as SavedInsight)
       : saved;
   const external = tile.type === "external";
+  const obs = isObsTile(tile);
   const title =
     tile.title ||
     insight?.name ||
     (external ? String(tile.config?.connector ?? "") : "") ||
+    (obs ? t(`obs_tile.kind_${tile.type}` as MessageKey) : "") ||
     (tile.type === "text" ? "" : t("dash.tile_missing_title"));
   const placed = tileSpan(tile);
   const span = fill ? "h-full" : placed.className;
@@ -199,7 +204,12 @@ export function DashboardTile({
         actions={actions}
         onRefresh={onRefresh}
         asTable={
-          external || (insight && (tile.type === "insight" || tile.type === "query"))
+          external ||
+          (obs &&
+            tile.type !== "trace_list" &&
+            tile.type !== "log_stream" &&
+            tile.type !== "web_vitals") ||
+          (insight && (tile.type === "insight" || tile.type === "query"))
             ? asTable
             : undefined
         }
@@ -247,6 +257,8 @@ export function DashboardTile({
       return (
         <ExternalTileBody tile={tile} ctx={ctx} tick={tick} height={bodyPx} asTable={asTable} />
       );
+    if (obs)
+      return <ObsTileBody tile={tile} ctx={ctx} tick={tick} height={bodyPx} asTable={asTable} />;
     if (!insight)
       return insightsLoading ? (
         <ChartSkeleton height={Math.max(bodyPx - 8, 40)} />
@@ -483,6 +495,12 @@ function TileMenuBody({
               <MenuItem onClick={actions.onEditExternal}>
                 <Pencil aria-hidden />
                 {t("ext.edit")}
+              </MenuItem>
+            )}
+            {isObsTile(tile) && actions.onEditObs && (
+              <MenuItem onClick={actions.onEditObs}>
+                <Pencil aria-hidden />
+                {t("obs_tile.edit_ellipsis")}
               </MenuItem>
             )}
             {tile.type === "action" && actions.onEditAction && (

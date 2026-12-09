@@ -22,6 +22,7 @@ import { issuesEn } from "./issues";
 import { journeysEn } from "./journeys";
 import { marketingEn } from "./marketing";
 import { mcpEn } from "./mcp";
+import { obsTilesEn } from "./obs-tiles";
 import { opsAlertsEn } from "./ops-alerts";
 import { otelEn } from "./otel";
 import { peopleEn } from "./people";
@@ -44,6 +45,7 @@ export const en = {
   ...broadcastsEn,
   ...adSpendEn,
   ...otelEn,
+  ...obsTilesEn,
   ...widgetsEn,
   ...uiKitEn,
   ...backupsEn,
