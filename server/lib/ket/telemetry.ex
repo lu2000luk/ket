@@ -60,6 +60,29 @@ defmodule Ket.Telemetry do
     end
   end
 
+  @doc """
+  Every metric of this node with its tag sets, the source `Ket.Krm.SelfReport` reads (26 §10.3), so the self-monitor
+  and `/metrics` agree: `[{name, type, [{tags, value}]}]` with the dotted `name` (`"ket.ingest.wal.bytes"`) and
+  `type` `:counter`, `:gauge` or `:histogram` (a histogram's value is Peep's bucket map: upper bound string =>
+  count, plus `:sum` and `:infinity`). Empty when Peep does not run.
+  """
+  @spec all() :: [{String.t(), :counter | :gauge | :histogram, [{map(), term()}]}]
+  def all do
+    case Peep.get_all_metrics(@name) do
+      nil ->
+        []
+
+      metrics ->
+        for {metric, by_tags} <- metrics,
+            do:
+              {Enum.map_join(metric.name, ".", &to_string/1), type(metric), Map.to_list(by_tags)}
+    end
+  end
+
+  defp type(%Telemetry.Metrics.Distribution{}), do: :histogram
+  defp type(%Telemetry.Metrics.LastValue{}), do: :gauge
+  defp type(_counter_or_sum), do: :counter
+
   @doc "The Prometheus name Peep exports for a metric name path (`[:ket, :op, :calls, :total]` → `ket_op_calls_total`)."
   def prom_name(path), do: Enum.map_join(path, "_", &to_string/1)
 
@@ -396,6 +419,21 @@ defmodule Ket.Telemetry do
       counter("ket.scripts.scratch.runs.total",
         event_name: [:ket, :scripts, :scratch, :run],
         tags: [:outcome]
+      ),
+      # workerd processes and in-flight calls per pool and state, open breakers (`Ket.Scripts.Runtime.emit_stats/0`)
+      last_value("ket.workerd.processes",
+        event_name: [:ket, :workerd, :procs],
+        measurement: :count,
+        tags: [:pool, :state]
+      ),
+      last_value("ket.workerd.inflight",
+        event_name: [:ket, :workerd, :procs],
+        measurement: :inflight,
+        tags: [:pool, :state]
+      ),
+      last_value("ket.scripts.breakers.open",
+        event_name: [:ket, :scripts, :breakers],
+        measurement: :open
       ),
       counter("ket.scripts.process.restarts.total",
         event_name: [:ket, :scripts, :proc, :down],

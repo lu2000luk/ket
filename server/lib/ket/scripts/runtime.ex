@@ -24,6 +24,7 @@ defmodule Ket.Scripts.Runtime do
 
   alias Ket.Error
   alias Ket.Scripts.{Bridge, Build}
+  alias Ket.Scripts.Dispatch.Breaker
   alias Ket.Scripts.Runtime.{Cgroup, Proc, Router, Watchdog}
 
   require Logger
@@ -80,6 +81,9 @@ defmodule Ket.Scripts.Runtime do
         {Finch,
          name: Ket.Scripts.Runtime.Finch, pools: %{default: [size: max_inflight + 4, count: 1]}},
         Watchdog,
+        # workerd processes, in-flight calls and open breakers for /metrics and the KRM self-report (26 §10.3)
+        {:telemetry_poller,
+         name: :ket_workerd_poller, period: 10_000, measurements: [{__MODULE__, :emit_stats, []}]},
         # the host calls back into Ket here (03 §5): up before any workerd process
         {Bridge, sock: proc_opts[:bridge_sock]},
         %{
@@ -586,4 +590,30 @@ defmodule Ket.Scripts.Runtime do
 
   @doc false
   def now_ms, do: System.monotonic_time(:millisecond)
+
+  @doc false
+  # poller measurement: processes and in-flight calls per pool and state (zeros included, so a state that emptied
+  # does not keep its last count), and the open circuit breakers of this node
+  def emit_stats do
+    rows =
+      :ets.select(@procs, [
+        {{{:"$1", :_}, :_, :_, :_, :"$2", :"$3"}, [], [{{:"$1", :"$2", :"$3"}}]}
+      ])
+
+    for pool <- rows |> Enum.map(&elem(&1, 0)) |> Enum.uniq(),
+        state <- [:starting, :ready, :dead] do
+      here = for {^pool, ^state, inflight} <- rows, do: inflight
+
+      :telemetry.execute(
+        [:ket, :workerd, :procs],
+        %{count: length(here), inflight: Enum.sum(here)},
+        %{pool: pool, state: state}
+      )
+    end
+
+    :telemetry.execute([:ket, :scripts, :breakers], %{open: Breaker.open_count()}, %{})
+    :ok
+  rescue
+    ArgumentError -> :ok
+  end
 end
