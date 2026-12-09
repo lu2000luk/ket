@@ -148,4 +148,3 @@ func (a *Annotations) call(ctx context.Context, method, query string, body []byt
 	}
 	return json.Unmarshal(raw, out)
 }
-

@@ -5,8 +5,8 @@ import type { KpkEvent, Props } from "@ket/wire";
 import { purposeBits, recorded } from "./consent.ts";
 import { buildFrame, jsonBody, stamp, withUuids, type Zip } from "./frame.ts";
 import { type Counters, sanitize } from "./limits.ts";
-import { annotationsClient, type KetAnnotations } from "./server-annotations.ts";
 import { type AnyRequest, type RequestMetaOptions, requestMeta } from "./request.ts";
+import { annotationsClient, type KetAnnotations } from "./server-annotations.ts";
 import {
   type CaptureExceptionOptions,
   type CrashDeps,

@@ -291,7 +291,17 @@ describe("against a fake server", () => {
   test("ket annotate and ket annotations list (22 §20)", async () => {
     const dir = project(srv.url, "annotate");
     let r = await ket(
-      ["annotate", "Deployed v2", "--at", "1795168800", "--env", "production", "--tag", "ci", "--tag=v2"],
+      [
+        "annotate",
+        "Deployed v2",
+        "--at",
+        "1795168800",
+        "--env",
+        "production",
+        "--tag",
+        "ci",
+        "--tag=v2",
+      ],
       dir,
     );
     assert.equal(r.code, 0, r.err);
@@ -303,7 +313,7 @@ describe("against a fake server", () => {
       env_id: "production",
       tags: ["ci", "v2"],
     });
-    assert.match(r.out, /^ann_1	/);
+    assert.match(r.out, /^ann_1\t/);
 
     r = await ket(["annotate", "Every env", "--env", "all"], dir);
     assert.equal(srv.reqs.at(-1)?.body.env_id, null);
@@ -311,7 +321,7 @@ describe("against a fake server", () => {
     r = await ket(["annotations", "list", "--tag", "a,b"], dir);
     assert.equal(r.code, 0, r.err);
     assert.equal(srv.reqs.at(-1)?.query.tags, '["a,b"]');
-    assert.match(r.out, /ann_1	t1	api	ci,v2	Deployed/);
+    assert.match(r.out, /ann_1\tt1\tapi\tci,v2\tDeployed/);
 
     r = await ket(["annotate"], dir);
     assert.equal(r.code, 1);

@@ -181,8 +181,7 @@ export async function main(argv: string[], io: Io): Promise<number> {
         return await annotate(p, a, argv, io);
       case "annotations":
         if (sub === "list") return await listAnnotations(p, a, argv, io);
-        io.err(`unknown command: ket annotations ${sub ?? ""}
-${HELP}`);
+        io.err(`unknown command: ket annotations ${sub ?? ""}\n${HELP}`);
         return 2;
       case "debug-files":
         if (sub === "upload") return await debugFiles(p, a, io);
@@ -247,14 +246,16 @@ const timeFlag = (a: Args, k: string) => {
   const v = str(a, k);
   if (v === undefined) return undefined;
   const n = Number(v);
-  const t = v === "now" ? Date.now() : Number.isFinite(n) ? (n < 1e11 ? n * 1000 : n) : Date.parse(v);
+  const t =
+    v === "now" ? Date.now() : Number.isFinite(n) ? (n < 1e11 ? n * 1000 : n) : Date.parse(v);
   if (Number.isNaN(t)) throw new Error(`--${k}: not a time: ${v}`);
   return new Date(t).toISOString();
 };
 
 async function annotate(p: Project, a: Args, argv: string[], io: Io): Promise<number> {
   const text = a._[1];
-  if (!text) throw new Error('usage: ket annotate "<text>" [--at <time>] [--env <slug>] [--tag <t>]');
+  if (!text)
+    throw new Error('usage: ket annotate "<text>" [--at <time>] [--env <slug>] [--tag <t>]');
   const env = str(a, "env");
   const tags = repeated(argv, "tag");
   const r = await api(p, a, io).call<Obj>("annotations.create", {
@@ -267,9 +268,7 @@ async function annotate(p: Project, a: Args, argv: string[], io: Io): Promise<nu
     ...(tags.length ? { tags } : {}),
     url: str(a, "link"),
   });
-  io.out(a.flags.json ? `${JSON.stringify(r)}
-` : `${r.id}	${r.starts_at}	${r.text}
-`);
+  io.out(a.flags.json ? `${JSON.stringify(r)}\n` : `${r.id}\t${r.starts_at}\t${r.text}\n`);
   return 0;
 }
 
@@ -284,14 +283,11 @@ async function listAnnotations(p: Project, a: Args, argv: string[], io: Io): Pro
     tags: tags.length ? JSON.stringify(tags) : undefined,
     limit: 100,
   });
-  if (a.flags.json) io.out(`${JSON.stringify(r.annotations)}
-`);
-  else if (!r.annotations.length) io.out("no annotations
-");
+  if (a.flags.json) io.out(`${JSON.stringify(r.annotations)}\n`);
+  else if (!r.annotations.length) io.out("no annotations\n");
   else
     for (const n of r.annotations)
-      io.out(`${n.id}	${n.starts_at}	${n.kind}	${(n.tags as string[]).join(",")}	${n.text}
-`);
+      io.out(`${n.id}\t${n.starts_at}\t${n.kind}\t${(n.tags as string[]).join(",")}\t${n.text}\n`);
   return 0;
 }
 

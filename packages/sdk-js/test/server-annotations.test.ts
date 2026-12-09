@@ -6,7 +6,12 @@ afterEach(() => vi.unstubAllGlobals());
 
 test("create posts to the key's project and list reads one page", async () => {
   const calls: { url: string; init: RequestInit }[] = [];
-  const row = { id: "ann_1", text: "Deployed", starts_at: "2026-12-01T10:00:00.000Z", tags: ["ci"] };
+  const row = {
+    id: "ann_1",
+    text: "Deployed",
+    starts_at: "2026-12-01T10:00:00.000Z",
+    tags: ["ci"],
+  };
   vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
     calls.push({ url, init });
     const body = init.method === "POST" ? row : { annotations: [row], next: null };
