@@ -134,7 +134,14 @@ defmodule Ket.Scripts.Bridge.Catalog do
     "ad_spend.diagnose" => {"ad_spend:read", {:op, "ad_spend.diagnose"}},
     "ad_spend.audit" => {"ad_spend:read", {:op, "ad_spend.audit"}},
     "ad_spend_sources.get_state" => {"ad_spend:write", {:op, "ad_spend_sources.get_state"}},
-    "ad_spend_sources.set_state" => {"ad_spend:write", {:op, "ad_spend_sources.set_state"}}
+    "ad_spend_sources.set_state" => {"ad_spend:write", {:op, "ad_spend_sources.set_state"}},
+    # utils.metrics (26 §15.2, #554): KRM series, PromQL and the monitors; read only (configuration Ops need
+    # monitors:write through their own grants)
+    "krm_metrics.query" => {"metrics:read", {:op, "krm_metrics.query", "analytics:read"}},
+    "krm_metrics.latest" => {"metrics:read", {:op, "krm_metrics.latest", "analytics:read"}},
+    "obs.promql" => {"metrics:read", {:op, "obs.promql", "analytics:read"}},
+    "krm_monitors.list" => {"metrics:read", {:op, "krm_monitors.list", "monitors:read"}},
+    "krm_monitors.get" => {"metrics:read", {:op, "krm_monitors.get", "monitors:read"}}
   }
 
   @spec fetch(String.t()) :: {:ok, {String.t() | nil, term()}} | :error

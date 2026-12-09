@@ -465,6 +465,18 @@ defmodule Ket.Ops.Reports.Runner do
     Ops.run("otel_metrics.query", ctx.actor, input)
   end
 
+  # a KRM metric insight (26 §15.1) over the frozen window, in the trends shape
+  def run_tile(%{query: %{"kind" => "krm_metric"} = q}, _tile, %{window: w} = ctx) do
+    input =
+      Ket.Ops.Dashboards.Runner.krm_input(
+        q,
+        %{from: iso(w.from), to: iso(w.to), interval: w.interval},
+        %{env_id: ctx.env.id}
+      )
+
+    Ops.run("krm_metrics.query", ctx.actor, input)
+  end
+
   def run_tile(ins, _tile, ctx), do: Ops.run("insights.query", ctx.actor, ast(ins.query, ctx))
 
   defp sql_variables(%{window: w} = ctx),

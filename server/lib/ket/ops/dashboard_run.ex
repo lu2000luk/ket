@@ -8,7 +8,7 @@ defmodule Ket.Ops.Dashboards.Runner do
 
     * `insight`, `stat`, `view` tiles: a saved AST insight → `insights.query` with the variables applied, a saved
       SQL insight → `insights.run` with the range as `{date_from}`/`{date_to}`, a saved `otel_metric` insight →
-      `otel_metrics.query` over the window, a saved `ad_spend` insight → `ad_spend.query` over the window's days; `query` tiles the same inline (`sql.query` for SQL). `text` and `action` tiles have no data.
+      `otel_metrics.query` over the window, a saved `krm_metric` insight → `krm_metrics.query` (trends) over the window, a saved `ad_spend` insight → `ad_spend.query` over the window's days; `query` tiles the same inline (`sql.query` for SQL). `text` and `action` tiles have no data.
     * `widget` tiles: the catalog's calls (`widget_calls/4`). Every `web.*` widget and web KPI asks
       `insights.web` for the `sections` it draws; all of them merge into one call (sections joined, the largest
       `limit`, `compare` when any KPI wants it), so a whole web view is one `insights.web` call.
@@ -209,6 +209,14 @@ defmodule Ket.Ops.Dashboards.Runner do
       do: {:ok, [{"otel_metrics.query", metric_input(q, window(vars, tile, now), target)}]}
 
   def tile_calls(
+        %{"type" => "query", "query" => %{"kind" => "krm_metric"} = q} = tile,
+        vars,
+        target,
+        now
+      ),
+      do: {:ok, [{"krm_metrics.query", krm_input(q, window(vars, tile, now), target)}]}
+
+  def tile_calls(
         %{"type" => "query", "query" => %{"kind" => "ad_spend"} = q} = tile,
         vars,
         target,
@@ -248,6 +256,9 @@ defmodule Ket.Ops.Dashboards.Runner do
   defp insight_calls(%{query: %{"kind" => "otel_metric"} = q}, tile, vars, target, now),
     do: [{"otel_metrics.query", metric_input(q, window(vars, tile, now), target)}]
 
+  defp insight_calls(%{query: %{"kind" => "krm_metric"} = q}, tile, vars, target, now),
+    do: [{"krm_metrics.query", krm_input(q, window(vars, tile, now), target)}]
+
   defp insight_calls(%{query: %{"kind" => "ad_spend"} = q}, tile, vars, target, now),
     do: [{"ad_spend.query", spend_input(q, window(vars, tile, now), target)}]
 
@@ -263,6 +274,21 @@ defmodule Ket.Ops.Dashboards.Runner do
       "from" => w.from,
       "to" => w.to,
       "interval" => if(w.interval in ~w(minute hour day), do: w.interval, else: "day")
+    })
+  end
+
+  # a `krm_metric` insight (26 §15.1): krm_metrics.query over the tile's window, in the trends shape
+  @doc false
+  def krm_input(q, w, target) do
+    q
+    |> Map.take(~w(metric monitors aggregation group_by group_agg))
+    |> Map.merge(%{
+      "env_id" => target.env_id,
+      "labels" => Map.new(q["filters"] || [], &{&1["key"], &1["value"]}),
+      "from" => w.from,
+      "to" => w.to,
+      "interval" => if(w.interval in ~w(minute hour day), do: w.interval, else: q["interval"] || "hour"),
+      "format" => "trends"
     })
   end
 

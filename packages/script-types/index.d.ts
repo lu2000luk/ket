@@ -111,6 +111,7 @@ declare global {
       insights?: "read";                                  // insights.run / insights.export of saved insights and dashboards (R-33, 15 §10)
       notify?: ReadonlyArray<string> | "*";               // integrations utils.notify may send through (12 §2.5)
       adSpend?: "read" | "write";                         // utils.adSpend: read = query, write = upsert and the source's state (22 §9.4)
+      metrics?: "read";                                   // utils.metrics: KRM series, PromQL and monitors (26 §15.2)
       // No net or secrets entries: any host and any project secret are allowed (R-1, §5.5, §11).
     }
 
@@ -494,6 +495,28 @@ declare global {
     interface FeedbackApi {
       get submitted(): HookPoint<FeedbackContext>; set submitted(h: HookSlot<FeedbackContext>);
       get surveyResponse(): HookPoint<SurveyContext>; set surveyResponse(h: HookSlot<SurveyContext>);
+    }
+
+    // ───────── KRM (26 §15.3): triggers fired after the change commits, never on ingest ─────────
+    interface KrmMonitorView {
+      readonly id: string; readonly name: string; readonly state: Monitor["state"]; readonly labels: Readonly<Record<string, string>>;
+      readonly os: string | null; readonly arch: string | null; readonly hostname: string | null; readonly version: string | null;
+      readonly lastSeenAt: EpochMs | null;
+    }
+    interface KrmStatusContext extends BaseContext {
+      readonly monitor: KrmMonitorView; readonly state: Monitor["state"]; readonly previous: Monitor["state"]; readonly reason: string | null;
+    }
+    interface KrmCheckContext extends BaseContext {
+      readonly monitor: KrmMonitorView;
+      readonly check: { readonly name: string; readonly kind: string | null; readonly up: boolean; readonly previous: boolean | null; readonly message: string | null };
+    }
+    interface KrmConfigContext extends BaseContext {
+      readonly monitor: KrmMonitorView; readonly version: number; readonly ok: boolean; readonly error: string | null;
+    }
+    interface KrmApi {
+      get statusChanged(): HookPoint<KrmStatusContext>; set statusChanged(h: HookSlot<KrmStatusContext>);
+      get checkChanged(): HookPoint<KrmCheckContext>; set checkChanged(h: HookSlot<KrmCheckContext>);
+      get configApplied(): HookPoint<KrmConfigContext>; set configApplied(h: HookSlot<KrmConfigContext>);
     }
 
     // ───────── AI ─────────
@@ -1486,6 +1509,30 @@ declare global {
       trace: TraceUtils;
       /** Ad spend rows of spend sources (22 §9.4); needs capabilities({ adSpend: "read" | "write" }). */
       adSpend: AdSpendUtils;
+      /** KRM series, PromQL and monitors of the env (26 §15.2); needs capabilities({ metrics: "read" }). */
+      metrics: MetricsApi;
+    }
+
+    // ───────── metrics (26 §15.2) ─────────
+    interface MetricPoint { ts: EpochMs; value: number; min?: number; max?: number; p95?: number }
+    interface MetricSeries { metric: string; monitor: string; labels: Readonly<Record<string, string>>; points: ReadonlyArray<MetricPoint> }
+    interface MetricsQuery {
+      metric: string; monitors?: ReadonlyArray<string>; labels?: Readonly<Record<string, string>>;
+      aggregation?: "avg" | "min" | "max" | "p95" | "last" | "sum" | "rate" | "increase";
+      groupBy?: ReadonlyArray<string>; since: EpochMs; until?: EpochMs; stepMs?: number;
+    }
+    interface Monitor {
+      id: string; name: string; state: "pending" | "online" | "degraded" | "offline" | "disabled";
+      lastSeenAt: EpochMs | null; version: string | null; os: string | null; arch: string | null; labels: Readonly<Record<string, string>>;
+    }
+    interface MetricsApi {
+      /** krm_metrics.query: monitors by name, id or glob; null buckets (gaps) are left out of points. */
+      query(q: MetricsQuery): Promise<ReadonlyArray<MetricSeries>>;
+      /** krm_metrics.latest: the newest point of each series within the last 5 minutes. */
+      latest(q: Omit<MetricsQuery, "since" | "until" | "stepMs">): Promise<ReadonlyArray<{ metric: string; monitor: string; labels: Readonly<Record<string, string>>; ts: EpochMs; value: number }>>;
+      /** obs.promql (21 §5.3.4) in the script's env: an instant query at `at`, a range query with since/until/stepMs. */
+      promql(query: string, opts?: { at?: EpochMs; since?: EpochMs; until?: EpochMs; stepMs?: number }): Promise<JsonValue>;
+      monitors: { list(q?: { state?: Monitor["state"]; label?: string }): Promise<ReadonlyArray<Monitor>>; get(name: string): Promise<Monitor | null> };
     }
 
     // ───────── ad spend (22 §9.4) ─────────
@@ -1593,6 +1640,7 @@ declare global {
   const cohorts: Ket.CohortsApi;
   const crash: Ket.CrashApi;
   const feedback: Ket.FeedbackApi;
+  const krm: Ket.KrmApi;
   const ai: Ket.AiApi;
   const flags: Ket.FlagsApi;
   const journeys: Ket.JourneysApi;
