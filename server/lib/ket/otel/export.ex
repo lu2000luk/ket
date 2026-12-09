@@ -2,8 +2,10 @@ defmodule Ket.Otel.Export do
   @moduledoc """
   Per-env OTLP export (12 §6.3, #238): script invocations, AI proxy requests, script logs, kept request traces
   (13 §14, #258) and (opt-in) crash occurrences of an environment go to every `otlp` integration (`Ket.Integrations.Kinds.Otlp`, capability
-  `telemetry_sink`) that resolves in it. Ket's own process telemetry stays with #125 (the global Erlang SDK, which
-  cannot route per env).
+  `telemetry_sink`) that resolves in it, and to every observability kind install with `telemetry_sink`
+  (`Ket.Integrations.Obs`, #397: jaeger, zipkin, tempo, loki, prometheus), in the vendor's wire format
+  (`Ket.Integrations.Obs.post/4`: OTLP, Zipkin v2, Loki push, Prometheus remote write) for the signals its matrix
+  exports. Ket's own process telemetry stays with #125 (the global Erlang SDK, which cannot route per env).
 
   One process per node (every node: scripts, the AI proxy and the crash pipeline all report here). The callers
   (`Ket.Scripts.Observe`, `Ket.AI.Observe`, `Ket.Crashes.Pipeline`) first ask `wanted?/1`, an ETS read: an env's
@@ -30,6 +32,7 @@ defmodule Ket.Otel.Export do
   use GenServer
   require Logger
 
+  alias Ket.Integrations.{Kinds, Obs}
   alias Ket.Integrations.Kinds.Otlp
   alias Ket.Otel.Export.Build
 
@@ -182,8 +185,11 @@ defmodule Ket.Otel.Export do
 
   def handle_info({:DOWN, ref, _, _, _}, st), do: {:noreply, done(st, ref)}
 
-  def handle_info({:integrations_changed, "otlp"}, st),
-    do: {:noreply, Enum.reduce(Map.keys(st.targets), st, &load(&2, &1))}
+  def handle_info({:integrations_changed, kind}, st) do
+    if exporter(kind),
+      do: {:noreply, Enum.reduce(Map.keys(st.targets), st, &load(&2, &1))},
+      else: {:noreply, st}
+  end
 
   def handle_info(_msg, st), do: {:noreply, st}
 
@@ -235,11 +241,21 @@ defmodule Ket.Otel.Export do
       base = dashboard(env_id, project_id, org_id)
 
       for %{row: r, overridden_by: nil} <- Ket.Integrations.list(target),
-          r.kind == "otlp" and r.enabled and "telemetry_sink" in r.provides,
+          r.enabled and "telemetry_sink" in r.provides and exporter(r.kind) != nil,
           {:ok, inst} <- [Ket.Integrations.resolved(r, env_id)],
           do: Map.put(inst, :dashboard, base)
     else
       _ -> []
+    end
+  end
+
+  # how an install of `kind` is posted to: the OTLP kind itself, an observability kind's wire format, or nil
+  defp exporter("otlp"), do: :otlp
+
+  defp exporter(kind) do
+    case Kinds.fetch(kind) do
+      {:ok, mod} -> if Obs.kind?(mod), do: {:obs, mod}
+      _ -> nil
     end
   end
 
@@ -385,7 +401,10 @@ defmodule Ket.Otel.Export do
   end
 
   defp attempt(inst, signal, req, n, i, attempts, opts) do
-    case Otlp.post(inst, signal, req) do
+    case send_request(exporter(inst.kind), inst, signal, req) do
+      :skip ->
+        :ok
+
       :ok ->
         :telemetry.execute([:ket, :otlp, :export, :sent], %{items: n}, %{signal: signal})
 
@@ -406,6 +425,15 @@ defmodule Ket.Otel.Export do
       Logger.warning("OTLP export to integration #{inst.name} failed: #{Exception.message(e)}")
       dropped(n, signal, :rejected)
   end
+
+  defp send_request(:otlp, inst, signal, req), do: Otlp.post(inst, signal, req)
+
+  # an observability kind exports the signals of its matrix only
+  defp send_request({:obs, mod}, inst, signal, req) do
+    if signal in Obs.signals(mod, "export"), do: Obs.post(mod, inst, signal, req), else: :skip
+  end
+
+  defp send_request(nil, _inst, _signal, _req), do: {:error, "the kind no longer exports"}
 
   defp dropped(0, _signal, _reason), do: :ok
 

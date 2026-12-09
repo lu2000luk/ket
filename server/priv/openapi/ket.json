@@ -19909,7 +19909,7 @@
       "ConnectorsQueryOutput": {
         "properties": {
           "result": {
-            "description": "the kind's result: sql.query {columns, rows, rowCount, truncated, command}; redis the reply; mongodb documents or a count / write summary; http {status, headers, body, truncated}",
+            "description": "the kind's result: sql.query {columns, rows, rowCount, truncated, command}; redis the reply; mongodb documents or a count / write summary; http {status, headers, body, truncated}; prometheus and loki metric queries {result_type, series: [{labels, points: [[unix_seconds, value]]}], truncated}; loki logs {streams: [{labels, entries}]}; tempo a trace {trace_id, spans, ...} or {traces}",
             "x-struct": null,
             "x-validate": null
           }
@@ -27181,7 +27181,10 @@
               "mongodb",
               "sqlite",
               "clickhouse",
-              "http"
+              "http",
+              "prometheus",
+              "loki",
+              "tempo"
             ],
             "type": "string",
             "x-struct": null,
@@ -28825,6 +28828,87 @@
         "title": "DigestsPage",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Digests.List.Output",
+        "x-validate": null
+      },
+      "ObsPushGuideOutput": {
+        "properties": {
+          "alloy": {
+            "description": "Grafana Alloy config",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "collector": {
+            "description": "OpenTelemetry Collector config (YAML)",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "endpoint": {
+            "description": "the environment's OTLP/HTTP base URL",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "env": {
+            "additionalProperties": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "description": "OTEL_EXPORTER_OTLP_* variables for SDK-level dual shipping",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "key_id": {
+            "description": "the minted key (mint_key)",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "kind": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "notes": {
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "signals": {
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "token": {
+            "description": "the minted key's token, shown once",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "vendor_exporter": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ObsPushGuideOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Obs.PushGuide.Output",
         "x-validate": null
       },
       "BackupsUploadUrlOutput": {
@@ -36476,6 +36560,14 @@
           },
           "kind": {
             "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "matrix": {
+            "additionalProperties": true,
+            "description": "observability kinds (21 §3.2): per direction (push, pull, backfill, federated, export) the signals and limits",
+            "nullable": true,
+            "type": "object",
             "x-struct": null,
             "x-validate": null
           },
@@ -55462,7 +55554,7 @@
                   },
                   "tile": {
                     "additionalProperties": true,
-                    "description": "a tile: {\"id\"?, \"type\": \"insight\"|\"text\"|\"stat\"|\"view\"|\"query\"|\"widget\", \"insight_id\"?: \"ins_…\" (insight,\nstat, view), \"text\"?: markdown (text), \"query\"?: an insight query or a SQL insight {\"kind\": \"sql\",\n\"query\": \"SELECT …\"} (query; SQL tiles need sql:read and pii:read to be seen), \"widget\"?: a dashboards.widgets\nkey and \"config\"?: {...} (widget), \"lock\"?: {\"range\"?, \"interval\"?}, \"title\"?, \"w\"?: 1..12 (twelfths of the\nwidth), \"h\"?: 1..8 (rows), \"viz\"?: {...}}\n",
+                    "description": "a tile: {\"id\"?, \"type\": \"insight\"|\"text\"|\"stat\"|\"view\"|\"query\"|\"widget\"|\"action\"|\"external\", \"insight_id\"?:\n\"ins_…\" (insight, stat, view), \"text\"?: markdown (text), \"query\"?: an insight query or a SQL insight {\"kind\":\n\"sql\", \"query\": \"SELECT …\"} (query; SQL tiles need sql:read and pii:read to be seen), \"widget\"?: a\ndashboards.widgets key and \"config\"?: {...} (widget; external: {\"connector\": a prometheus, loki or tempo\nconnector, \"op\": \"query_range\"|\"query\"|\"logs\"|\"search\"|\"trace\", \"query\": PromQL/LogQL/TraceQL or a trace id,\n\"step\"?, \"limit\"?}), \"lock\"?: {\"range\"?, \"interval\"?}, \"title\"?, \"w\"?: 1..12 (twelfths of the width), \"h\"?:\n1..8 (rows), \"viz\"?: {...} (external: {\"mode\": \"line\"|\"area\"|\"bar\"|\"stacked\"|\"table\"})}\n",
                     "type": "object",
                     "x-struct": null,
                     "x-validate": null
@@ -72399,6 +72491,22 @@
                   "project_id": {
                     "description": "Project id (`prj_...`): project scope (the project's installs plus the org's); absent = org scope",
                     "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "signals": {
+                    "description": "observability kinds: the signals to backfill (default: every signal the kind backfills)",
+                    "items": {
+                      "enum": [
+                        "traces",
+                        "logs",
+                        "metrics"
+                      ],
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "type": "array",
                     "x-struct": null,
                     "x-validate": null
                   },
@@ -119679,7 +119787,7 @@
                   "tiles": {
                     "items": {
                       "additionalProperties": true,
-                      "description": "a tile: {\"id\"?, \"type\": \"insight\"|\"text\"|\"stat\"|\"view\"|\"query\"|\"widget\", \"insight_id\"?: \"ins_…\" (insight,\nstat, view), \"text\"?: markdown (text), \"query\"?: an insight query or a SQL insight {\"kind\": \"sql\",\n\"query\": \"SELECT …\"} (query; SQL tiles need sql:read and pii:read to be seen), \"widget\"?: a dashboards.widgets\nkey and \"config\"?: {...} (widget), \"lock\"?: {\"range\"?, \"interval\"?}, \"title\"?, \"w\"?: 1..12 (twelfths of the\nwidth), \"h\"?: 1..8 (rows), \"viz\"?: {...}}\n",
+                      "description": "a tile: {\"id\"?, \"type\": \"insight\"|\"text\"|\"stat\"|\"view\"|\"query\"|\"widget\"|\"action\"|\"external\", \"insight_id\"?:\n\"ins_…\" (insight, stat, view), \"text\"?: markdown (text), \"query\"?: an insight query or a SQL insight {\"kind\":\n\"sql\", \"query\": \"SELECT …\"} (query; SQL tiles need sql:read and pii:read to be seen), \"widget\"?: a\ndashboards.widgets key and \"config\"?: {...} (widget; external: {\"connector\": a prometheus, loki or tempo\nconnector, \"op\": \"query_range\"|\"query\"|\"logs\"|\"search\"|\"trace\", \"query\": PromQL/LogQL/TraceQL or a trace id,\n\"step\"?, \"limit\"?}), \"lock\"?: {\"range\"?, \"interval\"?}, \"title\"?, \"w\"?: 1..12 (twelfths of the width), \"h\"?:\n1..8 (rows), \"viz\"?: {...} (external: {\"mode\": \"line\"|\"area\"|\"bar\"|\"stacked\"|\"table\"})}\n",
                       "type": "object",
                       "x-struct": null,
                       "x-validate": null
@@ -119822,7 +119930,7 @@
     "/api/v1/environments/{env_id}/connectors/{id}/query": {
       "post": {
         "callbacks": {},
-        "description": "Runs one query on a connector in this environment, like a script's utils.app.db(name). postgres, mysql,\nsqlite, clickhouse: kind_op sql.query with {sql, params} (rows as objects, cut at max_rows, default 1000, or\n4 MiB with truncated true). redis: a command helper with {args} (read allowlist). mongodb:\ncollection.<method> with {collection, args} (find, findOne, countDocuments, distinct, aggregate read;\ninsert/update/replace/delete write). http: get/head/post/... with {args: [path, ...]} ({status, headers,\nbody}; read sends GET and HEAD only). Read access stays read-only even on a read_write connector. Errors:\nforbidden (read-only, not allowed), connector_error, deadline_exceeded, rate_limited (connector_busy),\nunavailable (not configured, disabled, circuit open). For MCP and the agent only when the project enabled\nmodel queries; read only, 200 rows.\n",
+        "description": "Runs one query on a connector in this environment, like a script's utils.app.db(name). postgres, mysql,\nsqlite, clickhouse: kind_op sql.query with {sql, params} (rows as objects, cut at max_rows, default 1000, or\n4 MiB with truncated true). redis: a command helper with {args} (read allowlist). mongodb:\ncollection.<method> with {collection, args} (find, findOne, countDocuments, distinct, aggregate read;\ninsert/update/replace/delete write). http: get/head/post/... with {args: [path, ...]} ({status, headers,\nbody}; read sends GET and HEAD only). prometheus: query, query_range, series, labels, label_values; loki:\nquery, query_range, labels, label_values; tempo: trace, search, tags, tag_values; payload {query, start, end,\nstep, limit} (series and log streams normalised; 500 series, 5000 lines, 100 traces). Read access stays\nread-only even on a read_write connector. Errors:\nforbidden (read-only, not allowed), connector_error, deadline_exceeded, rate_limited (connector_busy),\nunavailable (not configured, disabled, circuit open). For MCP and the agent only when the project enabled\nmodel queries; read only, 200 rows.\n",
         "operationId": "connectors.query",
         "parameters": [
           {
@@ -119875,7 +119983,7 @@
                     "x-validate": null
                   },
                   "kind_op": {
-                    "description": "postgres, mysql, sqlite, clickhouse: sql.query; redis: a command helper (get, mget, hgetall, scan, set, ...), command or pipeline; mongodb: collection.<method> (find, findOne, countDocuments, aggregate, insertOne, updateOne, deleteOne, ...); http: request, get, head, post, put, patch, delete",
+                    "description": "postgres, mysql, sqlite, clickhouse: sql.query; redis: a command helper (get, mget, hgetall, scan, set, ...), command or pipeline; mongodb: collection.<method> (find, findOne, countDocuments, aggregate, insertOne, updateOne, deleteOne, ...); http: request, get, head, post, put, patch, delete; prometheus: query, query_range, series, labels, label_values; loki: query, query_range, labels, label_values; tempo: trace, search, tags, tag_values",
                     "maxLength": 64,
                     "type": "string",
                     "x-struct": null,
@@ -119890,7 +119998,7 @@
                   },
                   "payload": {
                     "additionalProperties": true,
-                    "description": "sql.query: {sql, params}; redis: {args: [...]}; mongodb: {collection, args: [...]}; http: {args: [path, ...]} or {method, path, query, headers, json}",
+                    "description": "sql.query: {sql, params}; redis: {args: [...]}; mongodb: {collection, args: [...]}; http: {args: [path, ...]} or {method, path, query, headers, json}; prometheus, loki, tempo: {query, start, end, step, limit} (times unix seconds or ISO 8601), {match}, {label}, {id} (tempo trace)",
                     "type": "object",
                     "x-struct": null,
                     "x-validate": null
@@ -119967,6 +120075,36 @@
                         },
                         "status": 200,
                         "truncated": false
+                      }
+                    }
+                  },
+                  "example5": {
+                    "summary": "a PromQL range query on a prometheus connector",
+                    "value": {
+                      "result": {
+                        "end": 1.7672292e9,
+                        "result_type": "matrix",
+                        "series": [
+                          {
+                            "labels": {
+                              "job": "api"
+                            },
+                            "points": [
+                              [
+                                1767225600,
+                                12.5
+                              ],
+                              [
+                                1767225900,
+                                13.1
+                              ]
+                            ]
+                          }
+                        ],
+                        "start": 1.7672256e9,
+                        "step": 300.0,
+                        "truncated": false,
+                        "warnings": []
                       }
                     }
                   }
@@ -120064,6 +120202,20 @@
               }
             },
             "note": "http GET under the base URL"
+          },
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "metrics",
+              "kind_op": "query_range",
+              "payload": {
+                "end": "2026-01-01T01:00:00Z",
+                "query": "sum(rate(http_requests_total[5m])) by (job)",
+                "start": "2026-01-01T00:00:00Z",
+                "step": "5m"
+              }
+            },
+            "note": "a PromQL range query on a prometheus connector"
           }
         ],
         "x-ket-permission": "connectors:read",
@@ -136656,7 +136808,7 @@
                   "tiles": {
                     "items": {
                       "additionalProperties": true,
-                      "description": "a tile: {\"id\"?, \"type\": \"insight\"|\"text\"|\"stat\"|\"view\"|\"query\"|\"widget\", \"insight_id\"?: \"ins_…\" (insight,\nstat, view), \"text\"?: markdown (text), \"query\"?: an insight query or a SQL insight {\"kind\": \"sql\",\n\"query\": \"SELECT …\"} (query; SQL tiles need sql:read and pii:read to be seen), \"widget\"?: a dashboards.widgets\nkey and \"config\"?: {...} (widget), \"lock\"?: {\"range\"?, \"interval\"?}, \"title\"?, \"w\"?: 1..12 (twelfths of the\nwidth), \"h\"?: 1..8 (rows), \"viz\"?: {...}}\n",
+                      "description": "a tile: {\"id\"?, \"type\": \"insight\"|\"text\"|\"stat\"|\"view\"|\"query\"|\"widget\"|\"action\"|\"external\", \"insight_id\"?:\n\"ins_…\" (insight, stat, view), \"text\"?: markdown (text), \"query\"?: an insight query or a SQL insight {\"kind\":\n\"sql\", \"query\": \"SELECT …\"} (query; SQL tiles need sql:read and pii:read to be seen), \"widget\"?: a\ndashboards.widgets key and \"config\"?: {...} (widget; external: {\"connector\": a prometheus, loki or tempo\nconnector, \"op\": \"query_range\"|\"query\"|\"logs\"|\"search\"|\"trace\", \"query\": PromQL/LogQL/TraceQL or a trace id,\n\"step\"?, \"limit\"?}), \"lock\"?: {\"range\"?, \"interval\"?}, \"title\"?, \"w\"?: 1..12 (twelfths of the width), \"h\"?:\n1..8 (rows), \"viz\"?: {...} (external: {\"mode\": \"line\"|\"area\"|\"bar\"|\"stacked\"|\"table\"})}\n",
                       "type": "object",
                       "x-struct": null,
                       "x-validate": null
@@ -142296,6 +142448,151 @@
         "x-ket-permission": "data:export",
         "x-ket-risk": "write",
         "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/environments/{env_id}/obs/push_guide": {
+      "post": {
+        "callbacks": {},
+        "description": "Returns ready-to-paste configuration that sends the same traces, logs and metrics to a vendor (jaeger, zipkin,\ntempo, loki, prometheus) and to this environment's OTLP receiver: an OpenTelemetry Collector config and a\nGrafana Alloy config with both exporters in the same pipelines, the OTEL_EXPORTER_OTLP_* variables for SDK\ndual shipping, and vendor notes. Give an install (`integration`, its URLs fill the vendor side) or a `kind`.\nThe key is a placeholder unless `mint_key` is true: then an ingest-only secret key (surfaces: sdk) is minted\nand returned once (needs keys:write; not available to models).\n",
+        "operationId": "obs.push_guide",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "integration": {
+                    "description": "an observability install (id or name): its URLs fill the vendor side",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "kind": {
+                    "description": "an observability kind (jaeger, zipkin, tempo, loki, prometheus), without an install",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "mint_key": {
+                    "description": "mint an ingest-only secret key (surfaces: sdk) for the guide instead of a placeholder; needs keys:write",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "signals": {
+                    "description": "default: every signal the kind receives",
+                    "items": {
+                      "enum": [
+                        "traces",
+                        "logs",
+                        "metrics"
+                      ],
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Obs.PushGuide.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "a Collector fan-out to Tempo and Ket",
+                    "value": {
+                      "alloy": "otelcol.receiver.otlp \"default\" { ... }\n",
+                      "collector": "receivers:\n  otlp: ...\n",
+                      "endpoint": "https://ket.example.com/otlp",
+                      "env": {
+                        "OTEL_EXPORTER_OTLP_ENDPOINT": "https://ket.example.com/otlp"
+                      },
+                      "key_id": null,
+                      "kind": "tempo",
+                      "notes": [],
+                      "signals": [
+                        "traces"
+                      ],
+                      "token": null,
+                      "vendor_exporter": "otlphttp/tempo"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ObsPushGuideOutput"
+                }
+              }
+            },
+            "description": "Get the push guide of an observability kind"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Get the push guide of an observability kind",
+        "tags": [
+          "integrations"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "kind": "tempo",
+              "signals": [
+                "traces"
+              ]
+            },
+            "note": "a Collector fan-out to Tempo and Ket"
+          }
+        ],
+        "x-ket-permission": "integrations:read",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment",
+        "x-ket-secret-output": true
       }
     },
     "/api/v1/projects/{project_id}/script_versions/{from}/diff/{to}": {
@@ -166379,6 +166676,7 @@
                           "docs": "docs/guides/integrations/README.md",
                           "inbound": null,
                           "kind": "slack",
+                          "matrix": null,
                           "queries": false,
                           "syncs": false,
                           "testable": true,
@@ -171610,7 +171908,7 @@
                   "tiles": {
                     "items": {
                       "additionalProperties": true,
-                      "description": "a tile: {\"id\"?, \"type\": \"insight\"|\"text\"|\"stat\"|\"view\"|\"query\"|\"widget\", \"insight_id\"?: \"ins_…\" (insight,\nstat, view), \"text\"?: markdown (text), \"query\"?: an insight query or a SQL insight {\"kind\": \"sql\",\n\"query\": \"SELECT …\"} (query; SQL tiles need sql:read and pii:read to be seen), \"widget\"?: a dashboards.widgets\nkey and \"config\"?: {...} (widget), \"lock\"?: {\"range\"?, \"interval\"?}, \"title\"?, \"w\"?: 1..12 (twelfths of the\nwidth), \"h\"?: 1..8 (rows), \"viz\"?: {...}}\n",
+                      "description": "a tile: {\"id\"?, \"type\": \"insight\"|\"text\"|\"stat\"|\"view\"|\"query\"|\"widget\"|\"action\"|\"external\", \"insight_id\"?:\n\"ins_…\" (insight, stat, view), \"text\"?: markdown (text), \"query\"?: an insight query or a SQL insight {\"kind\":\n\"sql\", \"query\": \"SELECT …\"} (query; SQL tiles need sql:read and pii:read to be seen), \"widget\"?: a\ndashboards.widgets key and \"config\"?: {...} (widget; external: {\"connector\": a prometheus, loki or tempo\nconnector, \"op\": \"query_range\"|\"query\"|\"logs\"|\"search\"|\"trace\", \"query\": PromQL/LogQL/TraceQL or a trace id,\n\"step\"?, \"limit\"?}), \"lock\"?: {\"range\"?, \"interval\"?}, \"title\"?, \"w\"?: 1..12 (twelfths of the width), \"h\"?:\n1..8 (rows), \"viz\"?: {...} (external: {\"mode\": \"line\"|\"area\"|\"bar\"|\"stacked\"|\"table\"})}\n",
                       "type": "object",
                       "x-struct": null,
                       "x-validate": null
@@ -193066,7 +193364,7 @@
                   },
                   "settings": {
                     "additionalProperties": true,
-                    "description": "replaces the stored settings: host, port, database, tls {mode: disable|require|verify_full, ca_pem}; postgres search_path, application_name; mysql flavor (mysql|mariadb); mongodb auth_source; sqlite url or path; http base_url, headers, health_path",
+                    "description": "replaces the stored settings: host, port, database, tls {mode: disable|require|verify_full, ca_pem}; postgres search_path, application_name; mysql flavor (mysql|mariadb); mongodb auth_source; sqlite url or path; http base_url, headers, health_path; prometheus, loki, tempo the same plus tenant",
                     "type": "object",
                     "x-struct": null,
                     "x-validate": null
@@ -193079,7 +193377,7 @@
                     "x-validate": null
                   },
                   "url": {
-                    "description": "postgres://, mysql:// or mariadb://, redis[s]://, mongodb://, clickhouse[s]://, sqlite libsql:// or https:// (?authToken=) or file:/path, http(s):// base URL; split into settings and credentials (explicit fields win)",
+                    "description": "postgres://, mysql:// or mariadb://, redis[s]://, mongodb://, clickhouse[s]://, sqlite libsql:// or https:// (?authToken=) or file:/path, http(s):// base URL (also prometheus, loki, tempo; ?tenant= sets X-Scope-OrgID); split into settings and credentials (explicit fields win)",
                     "maxLength": 2048,
                     "type": "string",
                     "x-struct": null,
@@ -194664,7 +194962,7 @@
       },
       "post": {
         "callbacks": {},
-        "description": "Creates a project connector: a name (the same in every environment, used by scripts as utils.app.db(name)\nand by connectors.query) and a kind: postgres, mysql (MariaDB too), redis (Valkey too), mongodb, sqlite\n(Turso / libSQL over HTTP, or a local file where KET_CONNECTORS_ALLOW_LOCAL_FILES is on), clickhouse (the\ncustomer's own) or http (a base URL with secret headers). Point it at a database per environment with\nconnectors.configure.\n",
+        "description": "Creates a project connector: a name (the same in every environment, used by scripts as utils.app.db(name)\nand by connectors.query) and a kind: postgres, mysql (MariaDB too), redis (Valkey too), mongodb, sqlite\n(Turso / libSQL over HTTP, or a local file where KET_CONNECTORS_ALLOW_LOCAL_FILES is on), clickhouse (the\ncustomer's own), http (a base URL with secret headers), or the observability data sources prometheus (also\nMimir, Thanos, VictoriaMetrics), loki and tempo, which dashboards' external-query tiles and connector_query\nalert rules read. Point it at a target per environment with connectors.configure.\n",
         "operationId": "connectors.create",
         "parameters": [
           {
@@ -194693,7 +194991,7 @@
                     "x-validate": null
                   },
                   "kind": {
-                    "description": "postgres, mysql (also MariaDB), redis (also Valkey), mongodb, sqlite (Turso / libSQL; local files only with KET_CONNECTORS_ALLOW_LOCAL_FILES), clickhouse, http",
+                    "description": "postgres, mysql (also MariaDB), redis (also Valkey), mongodb, sqlite (Turso / libSQL; local files only with KET_CONNECTORS_ALLOW_LOCAL_FILES), clickhouse, http, prometheus (also Mimir, Thanos, VictoriaMetrics), loki, tempo",
                     "enum": [
                       "postgres",
                       "mysql",
@@ -194701,7 +194999,10 @@
                       "mongodb",
                       "sqlite",
                       "clickhouse",
-                      "http"
+                      "http",
+                      "prometheus",
+                      "loki",
+                      "tempo"
                     ],
                     "type": "string",
                     "x-struct": null,
@@ -199988,7 +200289,7 @@
     "/api/v1/orgs/{org_id}/integrations/{id}/query": {
       "post": {
         "callbacks": {},
-        "description": "Runs a query through an install whose kind is a data source (integrations.kinds `queries`), in env_id when\ngiven, with the kind's limits (rows, lines, traces) and the egress guard. The result is the kind's own shape.\nUpstream failures are connector_error with the upstream message (credentials masked).\n",
+        "description": "Runs a query through an install whose kind is a data source (integrations.kinds `queries`), in env_id when\ngiven, with the kind's limits (rows, lines, traces) and the egress guard. The result is the kind's own shape.\nObservability kinds (jaeger, zipkin, tempo, loki, prometheus) also answer normalized queries: `shape` plus its\nfields (trace_get: trace_id; trace_search: service, span_name, status, min/max_duration_ms, attributes;\nlog_search: contains, regex, min_severity, trace_id, services; metric_range: name, aggregation, matchers, by,\nstep_s; labels: signal, name; from_ms/to_ms default the last hour).\nUpstream failures are connector_error with the upstream message (credentials masked).\n",
         "operationId": "integrations.query",
         "parameters": [
           {
@@ -200036,7 +200337,7 @@
                   },
                   "query": {
                     "additionalProperties": true,
-                    "description": "the kind's query shape, e.g. {op: \"query_range\", query, start, end, step}",
+                    "description": "the kind's query shape, e.g. {op: \"query_range\", query, start, end, step}, or a normalized query of an observability kind: {shape: trace_get | trace_search | log_search | metric_range | labels, ...}",
                     "type": "object",
                     "x-struct": null,
                     "x-validate": null
@@ -200062,8 +200363,22 @@
                     "summary": "an instant query",
                     "value": {
                       "result": {
-                        "result": [],
-                        "resultType": "vector"
+                        "result_type": "vector",
+                        "series": [
+                          {
+                            "labels": {
+                              "job": "api"
+                            },
+                            "points": [
+                              [
+                                1767225600,
+                                1.0
+                              ]
+                            ]
+                          }
+                        ],
+                        "truncated": false,
+                        "warnings": []
                       }
                     }
                   }

@@ -30,7 +30,7 @@ defmodule Ket.Otel do
       Ket.Tenancy,
       Ket.Trace
     ],
-    exports: [Decode, Export, Metrics, Normalize, Read, Series, Settings]
+    exports: [Decode, Export, Import, Metrics, Normalize, Read, Series, Settings]
 
   alias Ket.Error
   alias Ket.Ingest
@@ -168,7 +168,8 @@ defmodule Ket.Otel do
     end
   end
 
-  defp ctx(auth, cfg, settings, format) do
+  @doc "The `Ket.Otel.Normalize` context of a request of `auth` (`env_id`, `kind`); `Ket.Otel.Import` uses it too."
+  def ctx(auth, cfg, settings, format) do
     %{
       env_id: auth.env_id,
       format: format,
@@ -241,8 +242,8 @@ defmodule Ket.Otel do
 
   defp rate(_auth, _ip, _items), do: :ok
 
-  # 12 §6.2: a new series past the per-metric cap is rejected (ingestion warning `otel_series_limit`)
-  defp series(env_id, %{entries: entries} = result, settings) do
+  @doc "12 §6.2: a new series past the per-metric cap is rejected (ingestion warning `otel_series_limit`)."
+  def series(env_id, %{entries: entries} = result, settings) do
     cap = settings["max_series_per_metric"]
 
     {kept, over} =
@@ -284,7 +285,8 @@ defmodule Ket.Otel do
     end
   end
 
-  defp warn(env_id, signal, %{reasons: reasons}) do
+  @doc "Records the ingestion warnings of a normalized result."
+  def warn(env_id, signal, %{reasons: reasons}) do
     for {name, n} <- Map.get(reasons, :series_limit, %{}),
         do: Warnings.record(env_id, "otel_series_limit", name, n)
 

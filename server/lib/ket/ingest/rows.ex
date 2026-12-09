@@ -32,7 +32,7 @@ defmodule Ket.Ingest.Rows do
   `{:otel_span, columns}`, `{:otel_log, columns}` and `{:otel_metric, columns}` entries (`Ket.Otel`, 12 §6.2) go to
   `otel_spans`, `otel_logs` and `otel_metrics`: every column but `env_id` was computed at the edge, timestamps as
   unix milliseconds (`ts`, `end_ts`, `observed_ts`, `start_ts`). Their column lists are the migration's
-  (`Ket.Analytics.Schema`).
+  (`Ket.Analytics.Schema`); `source` defaults to `otlp` and `integration_id` to zero (0397, pulls set both).
 
   A `{:request_trace, columns}` entry (`Ket.Traces.Store`, 13 §17.2) goes to `request_traces` the same way (its
   spans are `{:otel_span, columns}` entries of the same WAL record).
@@ -77,6 +77,7 @@ defmodule Ket.Ingest.Rows do
     request_trace: :request_traces
   }
   @otel_times ~w(ts end_ts observed_ts start_ts)a
+  @otel_defaults %{source: "otlp", integration_id: <<0::128>>}
   @retention_days 365
   # 06 §5.5.1 `consent_records`: the 5-year proof period
   @consent_retention_days 1825
@@ -314,8 +315,13 @@ defmodule Ket.Ingest.Rows do
     do: [values(:release_sessions, Map.put(columns, :env_id, env), %{})]
 
   defp rows(table, _env_id, env, {kind, %{} = columns}) when is_map_key(@otel, kind) do
-    # 0262's source: absent from request_trace WAL records written before it
-    columns = if kind == :request_trace, do: Map.put_new(columns, :source, ""), else: columns
+    # 0262's source: absent from request_trace WAL records written before it; 0397's source and integration_id:
+    # absent from receiver entries (`otlp`, zero install), set by pulls (`Ket.Otel.Import`)
+    columns =
+      if kind == :request_trace,
+        do: Map.put_new(columns, :source, ""),
+        else: Map.merge(@otel_defaults, columns)
+
     times = for k <- @otel_times, is_map_key(columns, k), into: %{}, do: {k, dt(columns[k])}
     [values(table, columns |> Map.merge(times) |> Map.put(:env_id, env), %{})]
   end
