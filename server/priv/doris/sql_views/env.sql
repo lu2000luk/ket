@@ -38,7 +38,7 @@ SELECT e.uuid AS uuid, e.event AS event, e.ts AS `timestamp`,
   e.utm_term AS utm_term, e.screen_name AS screen_name,
   e.group_0 AS group_0, e.group_1 AS group_1, e.group_2 AS group_2, e.group_3 AS group_3, e.group_4 AS group_4,
   e.properties AS properties, e.identity_verified AS identity_verified, e.consent AS consent, e.is_bot AS is_bot,
-  e.received_at AS received_at
+  e.received_at AS received_at, e.source AS source
 FROM {database}.events AS e
 LEFT JOIN {database}.user_overrides_map AS o ON o.env_id = '{env_id}' AND o.from_user_id = e.user_id
 WHERE e.env_id = '{env_id}';

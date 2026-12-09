@@ -11,6 +11,8 @@ defmodule Ket.Ingest.EnvConfig do
     * `otel`: the raw `"otel"` settings of the OTLP receiver (`Ket.Otel.Settings.effective/1` reads them)
     * `key_settings` (key id → `allowed_origins`, `rate`, `burst`): a publishable key's browser origins (02 §6.2)
       and a key's own rate limit (02 §6.3).
+    * `primary_source` (shown by `settings/1`, read by insights, not ingest): which collector's events insights
+      count by default (12 §9.4, `Ket.Integrations.Imports.primary_source/1`).
 
   Plus the project's enabled event send permissions, compiled (`event_rules`, `Ket.Ingest.EventRules`; a change
   broadcasts like a definition change).
@@ -168,7 +170,8 @@ defmodule Ket.Ingest.EnvConfig do
       "pii_props" =>
         for({k, v} <- map(s["pii_props"]), v in ["hash", "drop"], into: %{}, do: {k, v}),
       "strict_schema" => s["strict_schema"] == true,
-      "key_settings" => map(s["key_settings"])
+      "key_settings" => map(s["key_settings"]),
+      "primary_source" => if(is_binary(s["primary_source"]), do: s["primary_source"], else: "sdk")
     }
   end
 
