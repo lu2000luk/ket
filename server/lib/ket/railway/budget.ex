@@ -43,6 +43,12 @@ defmodule Ket.Railway.Budget do
   @spec acquire(String.t(), :background | :on_demand, keyword()) ::
           :ok | {:wait, pos_integer()} | {:error, {:paused, pos_integer()} | :budget}
   def acquire(key, class, opts \\ []) do
+    # the read-modify-write of the bucket is serialized per key (node-local lock) so concurrent callers cannot
+    # all take the same last token
+    :global.trans({{__MODULE__, key}, self()}, fn -> do_acquire(key, class, opts) end, [node()])
+  end
+
+  defp do_acquire(key, class, opts) do
     now = Keyword.get_lazy(opts, :now, &now/0)
     s = state(key)
 

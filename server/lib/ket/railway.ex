@@ -76,6 +76,11 @@ defmodule Ket.Railway do
   """
   @spec bootstrap(String.t()) :: :connected | :exists | :no_org | :retry | {:error, Error.t()}
   def bootstrap(token) do
+    # every jobs replica boots at once: one at a time cluster-wide, each re-checking connection() inside the lock
+    :global.trans({{__MODULE__, :bootstrap}, self()}, fn -> do_bootstrap(token) end)
+  end
+
+  defp do_bootstrap(token) do
     with nil <- connection(),
          [_ | _] = orgs <- Ket.Tenancy.list_orgs(),
          org = Enum.min_by(orgs, & &1.inserted_at, DateTime),
@@ -144,10 +149,38 @@ defmodule Ket.Railway do
   def connect(target, attrs, check, created_by) do
     config = connect_config(attrs, check)
     creds = %{"token" => attrs.token}
+    existing = connection()
 
-    case connection() do
-      nil -> create(target, attrs, config, creds, created_by)
-      i -> rotate(i, config, creds)
+    with :ok <- check_envs(Map.values(config["service_envs"]), (existing || target).org_id) do
+      case existing do
+        nil -> create(target, attrs, config, creds, created_by)
+        i -> rotate(i, config, creds)
+      end
+    end
+  end
+
+  # the envs receiving metrics must be live envs of the connection's org
+  defp check_envs(ids, org_id) do
+    case Enum.reject(ids, &own_env?(&1, org_id)) do
+      [] ->
+        :ok
+
+      bad ->
+        {:error,
+         Error.new(:invalid_input, "Unknown environment for this organization", %{
+           reason: "unknown_env",
+           env_ids: bad
+         })}
+    end
+  end
+
+  defp own_env?(id, org_id) do
+    with true <- is_binary(id),
+         %{project_id: pid} <- Ket.Tenancy.get_environment(id),
+         %{org_id: ^org_id} <- Ket.Tenancy.get_project(pid) do
+      true
+    else
+      _ -> false
     end
   end
 
