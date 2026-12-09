@@ -110,7 +110,7 @@ defmodule Ket.Railway.Env do
   @spec boot_adaptations(t() | nil, map(), keyword()) :: [adaptation()]
   def boot_adaptations(nil, _env, _boot), do: []
 
-  def boot_adaptations(_rw, env, boot) do
+  def boot_adaptations(rw, env, boot) do
     strategy =
       case strategy(env, boot) do
         %{configured: c} when c != nil ->
@@ -130,13 +130,24 @@ defmodule Ket.Railway.Env do
 
     [
       %{key: "bind", detail: "the public listener binds :: (IPv4 and IPv6)"},
-      %{key: "trusted_proxies", detail: "the railway proxy preset is trusted"},
+      trusted_proxies(rw),
       %{
         key: "public_health",
         detail: "/_health/live and /_health/ready answer on the public port"
       }
     ] ++ strategy
   end
+
+  # mirrors Ket.Proxy's config: a TCP proxy reaches the container from public addresses past the HTTP edge
+  defp trusted_proxies(%{tcp_proxy_domain: d}) when is_binary(d),
+    do: %{
+      key: "trusted_proxies",
+      detail:
+        "the railway proxy preset is off: a TCP proxy (#{d}) reaches Ket past the HTTP edge, so X-Real-IP is not trusted"
+    }
+
+  defp trusted_proxies(_rw),
+    do: %{key: "trusted_proxies", detail: "the railway proxy preset is trusted"}
 
   @doc """
   The cluster strategy (27 §12.1): `configured` (`KET_CLUSTER_STRATEGY` or nil), `effective` and, for `none`,

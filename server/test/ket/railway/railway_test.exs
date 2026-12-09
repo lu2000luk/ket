@@ -275,6 +275,11 @@ defmodule Ket.RailwayTest do
       assert %Integration{kind: "railway", org_id: org} = Railway.connection()
       assert is_binary(org)
       assert Railway.bootstrap(c.t.account) == :exists
+
+      # an admin removed the connection: the variable is not re-applied on the next boot
+      {:ok, _} = Integrations.delete(%{org_id: org}, Railway.connection().id)
+      assert Railway.bootstrap(c.t.project) == :declined
+      assert Railway.connection() == nil
     end
   end
 
@@ -377,6 +382,30 @@ defmodule Ket.RailwayTest do
       )
 
       assert %{trusted: false} = Proxy.resolve({34, 1, 2, 3}, headers)
+
+      # a manual `railway` entry off Railway is ignored
+      Application.put_env(:ket, :boot, Keyword.put(boot, :trusted_proxies, ["railway"]))
+      assert %{trusted: false} = Proxy.resolve({34, 1, 2, 3}, headers)
+
+      # a TCP proxy reaches the container past the HTTP edge: the preset is off
+      Application.put_env(:ket, :boot, Keyword.put(boot, :trusted_proxies, []))
+
+      Application.put_env(
+        :ket,
+        Ket.Railway,
+        Keyword.put(Application.get_env(:ket, Ket.Railway), :env, %{
+          service_id: "svc",
+          tcp_proxy_domain: "shuttle.proxy.rlwy.net"
+        })
+      )
+
+      assert %{trusted: false, client: {34, 1, 2, 3}} = Proxy.resolve({34, 1, 2, 3}, headers)
+
+      assert %{detail: "the railway proxy preset is off" <> _} =
+               Enum.find(
+                 Env.boot_adaptations(%{tcp_proxy_domain: "shuttle.proxy.rlwy.net"}, %{}, []),
+                 &(&1.key == "trusted_proxies")
+               )
     end
 
     test "preflight lists what stops replicas" do

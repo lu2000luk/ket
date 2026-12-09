@@ -79,12 +79,15 @@ defmodule Ket.Railway do
   end
 
   @doc """
-  Stores `token` as the instance connection unless one exists (`:exists`): `:connected`, `:no_org` (no org yet),
-  `:retry` (Railway unreachable or rate limited) or `{:error, e}` (the token was refused; logged without it).
+  Stores `token` as the instance connection unless one exists (`:exists`) or an admin removed the one it named
+  (`:declined`, so the variable is not re-applied): `:connected`, `:no_org` (no org yet), `:retry` (Railway
+  unreachable or rate limited) or `{:error, e}` (the token was refused; logged without it).
   """
-  @spec bootstrap(String.t()) :: :connected | :exists | :no_org | :retry | {:error, Error.t()}
+  @spec bootstrap(String.t()) ::
+          :connected | :exists | :declined | :no_org | :retry | {:error, Error.t()}
   def bootstrap(token) do
     with nil <- connection(),
+         nil <- setting(@connection_key),
          [_ | _] = orgs <- Ket.Tenancy.list_orgs(),
          org = Enum.min_by(orgs, & &1.inserted_at, DateTime),
          {:ok, check} <- TokenCheck.run(token),
@@ -97,6 +100,10 @@ defmodule Ket.Railway do
     else
       %Integration{} ->
         :exists
+
+      id when is_binary(id) ->
+        Logger.info("Railway: KET_RAILWAY_TOKEN not applied: the instance connection was removed")
+        :declined
 
       [] ->
         :no_org

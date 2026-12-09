@@ -159,6 +159,58 @@ defmodule Ket.Railway.RolesTest do
       assert Roles.mapping() == %{}
     end
 
+    test "a mapping that leaves no replica running api or jobs is refused", c do
+      base = %{"org_id" => c.org, "primary_region" => "us-west2"}
+
+      assert {:error, %Ket.Error{code: :invalid_input, details: %{reason: "no_api"}}} =
+               Ops.run(
+                 "railway_roles.update",
+                 c.owner,
+                 Map.put(base, "region_roles", %{"us-west2" => "ai"})
+               )
+
+      assert {:error, %Ket.Error{code: :invalid_input, details: %{reason: "no_jobs"}}} =
+               Ops.run(
+                 "railway_roles.update",
+                 c.owner,
+                 Map.put(base, "region_roles", %{"us-west2" => "edge,api"})
+               )
+
+      assert Roles.mapping() == %{}
+
+      # the regions replicas run in count, and env-pinned nodes keep their roles
+      nodes = %{
+        :"ket@10.0.0.1" => %{region: "us-west2", roles: ["api"], roles_source: "region"},
+        :"ket@10.0.0.2" => %{region: "us-east4-eqdc4a", roles: ["all"], roles_source: "default"}
+      }
+
+      assert :ok =
+               Roles.coverage(
+                 %{"us-west2" => "ai", "us-east4-eqdc4a" => "api,jobs"},
+                 "us-west2",
+                 nodes
+               )
+
+      assert {:error, %Ket.Error{details: %{reason: "no_api"}}} =
+               Roles.coverage(
+                 %{"us-west2" => "ai", "us-east4-eqdc4a" => "jobs"},
+                 "us-west2",
+                 nodes
+               )
+
+      pinned =
+        Map.put(nodes, :"ket@10.0.0.3", %{region: "us-west2", roles: ["api"], roles_source: "env"})
+
+      assert :ok =
+               Roles.coverage(
+                 %{"us-west2" => "jobs", "us-east4-eqdc4a" => "jobs"},
+                 "us-west2",
+                 pinned
+               )
+
+      assert :ok = Roles.coverage(%{"us-west2" => "ai"}, nil, %{})
+    end
+
     test "the edge preset maps every region outside the primary one", c do
       assert {:ok, out} =
                Ops.run("railway_roles.update", c.owner, %{
