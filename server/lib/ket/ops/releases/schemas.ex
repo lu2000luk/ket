@@ -13,6 +13,28 @@ defmodule Ket.Ops.Releases.ReleaseView do
       version: %Schema{type: :string},
       semver: %Schema{type: :boolean, description: "the version parses as semver (ordering)"},
       first_seen_at: %Schema{type: :string, format: :"date-time"},
+      source: %Schema{
+        type: :string,
+        description:
+          "how it was created: sdk (crash, session or releases.create) or forge (a release source)"
+      },
+      external_url: %Schema{
+        type: :string,
+        nullable: true,
+        description: "the forge release or tag page"
+      },
+      commit_sha: %Schema{type: :string, nullable: true},
+      notes: %Schema{
+        type: :string,
+        nullable: true,
+        description: "the forge release notes (≤ 64 KiB)"
+      },
+      released_at: %Schema{type: :string, format: :"date-time", nullable: true},
+      prerelease: %Schema{type: :boolean},
+      commits_truncated: %Schema{
+        type: :boolean,
+        description: "releases.commits stops at 1000 commits"
+      },
       deploys: %Schema{type: :array, items: DeployView}
     }
   })
@@ -25,6 +47,13 @@ defmodule Ket.Ops.Releases.ReleaseView do
       version: r.version,
       semver: r.semver_sort != nil,
       first_seen_at: r.first_seen_at,
+      source: r.source,
+      external_url: r.external_url,
+      commit_sha: r.commit_sha,
+      notes: r.notes,
+      released_at: r.released_at,
+      prerelease: r.prerelease == true,
+      commits_truncated: r.commits_truncated == true,
       deploys: Enum.map(deploys, &DeployView.view(&1, r.version))
     }
 
@@ -36,6 +65,13 @@ defmodule Ket.Ops.Releases.ReleaseView do
       version: "web@1.4.3",
       semver: true,
       first_seen_at: "2026-11-20T10:00:00.000Z",
+      source: "forge",
+      external_url: "https://github.com/acme/web/releases/tag/v1.4.3",
+      commit_sha: "6dcb09b5b57875f334f61aebed695e2e4193db5e",
+      notes: "Fixes the checkout total.",
+      released_at: "2026-11-20T09:55:00.000Z",
+      prerelease: false,
+      commits_truncated: false,
       deploys: [DeployView.example()]
     }
 end

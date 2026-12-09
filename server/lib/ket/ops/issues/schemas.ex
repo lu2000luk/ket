@@ -117,6 +117,15 @@ defmodule Ket.Ops.Issues.IssueDetail do
     properties:
       Map.merge(IssueView.fields(), %{
         merged_ids: %Schema{type: :array, items: %Schema{type: :string}},
+        suspect_commits: %Schema{
+          type: :object,
+          nullable: true,
+          description:
+            "commits of the release the issue appeared (or regressed) in that touched its in-app stack files " <>
+              "(the project's release source; null without stack paths): release, paths and up to 3 commits " <>
+              "(sha, author_name, author_email, message, url, files, score = matched frames)",
+          additionalProperties: true
+        },
         stats: %Schema{
           type: :object,
           nullable: true,

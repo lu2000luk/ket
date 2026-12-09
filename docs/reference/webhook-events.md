@@ -120,6 +120,7 @@ Received by org-level endpoints only (`webhooks.create {org_id, ...}` without `e
 | `member.role_changed` | yes | Not sent yet (no Op emits it in this version). A member's role changed; `data.changes.role` is `[old, new]`, `role` in the object is the new one. |
 | `project.created` | yes | Not sent yet (no Op emits it in this version). A project was created in the org. |
 | `project.deleted` | yes | Not sent yet (no Op emits it in this version). A project was deleted, with its environments and their data (shredded). |
+| `release.imported` | yes | A project's release source (14 §5) created a Ket release from a forge release or tag: the version after the version template, its commit, forge URL and date. Enriching an existing release sends nothing. |
 | `restore.failed` | yes | A restore failed or its verification found a mismatch (`error` says why); nothing is rolled back automatically: the `pre_restore_backup_id` backup is the undo, and a resumable run continues with restores.create `resume`. |
 | `restore.finished` | yes | A restore finished: its rows were loaded and verified against the backup's manifest, caches invalidated and maintenance mode left. |
 | `restore.started` | yes | A restore began writing (13 §8): validation and the pre_restore backup are done and its scope is in maintenance mode. Dry runs send no events. |
@@ -1118,6 +1119,21 @@ Received by org-level endpoints only (`webhooks.create {org_id, ...}` without `e
   "org_id": "org_01h455vb4pex5vsknk084sn02q",
   "slug": "app",
   "timezone": "UTC"
+}
+```
+
+### `release.imported`
+
+```json
+{
+  "commit_sha": "4f2c1d0e9b8a7f6e5d4c3b2a1908f7e6d5c4b3a2",
+  "external_url": "https://github.com/acme/shop/releases/tag/v1.4.3",
+  "integration_id": "int_01h455vb4pex5vsknk084sn02q",
+  "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+  "release_id": "rel_01h455vb4pex5vsknk084sn02q",
+  "released_at": "2026-12-01T10:00:00Z",
+  "repository": "acme/shop",
+  "version": "web@1.4.3"
 }
 ```
 
