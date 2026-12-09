@@ -5,8 +5,8 @@ defmodule Ket.Integrations.Obs.Wire do
 
     * Zipkin v2 JSON (`zipkin/1`, `from_zipkin/1`): microsecond `timestamp` / `duration`, `localEndpoint`
       `serviceName`, string `tags` (an error span gets `error` and `otel.status_code`), annotations from events.
-    * Jaeger query API JSON (`from_jaeger/1`): `data[].spans` with `processes`, `references` (`CHILD_OF`), typed
-      `tags` and `logs`.
+    * Jaeger query API JSON (`jaeger/1`, `from_jaeger/1`): `data[].spans` with `processes`, `references`
+      (`CHILD_OF`, span links as `FOLLOWS_FROM`), typed `tags` and `logs`; the file Jaeger UI opens.
     * Prometheus remote write 1.0 (`remote_write/1`): a `prometheus.WriteRequest` protobuf (series labels sorted,
       `__name__` first by order), snappy block-compressed (`snappy/1`, literal-only blocks, which every snappy
       decoder reads).
@@ -96,6 +96,113 @@ defmodule Ket.Integrations.Obs.Wire do
   defp kind_of(_), do: 1
 
   # --- jaeger -------------------------------------------------------------------------------------------------------
+
+  @doc """
+  Normalized spans as a Jaeger query API reply (`{data: [trace]}`, one trace per trace id, its processes `p1`,
+  `p2`, ... per service and resource): what `GET /api/traces/{id}` answers and Jaeger UI's "JSON File" upload
+  reads. The span kind, status and message are the `span.kind`, `error`, `otel.status_code` and
+  `otel.status_description` tags, as `from_jaeger/1` reads them back.
+  """
+  @spec jaeger([map()]) :: map()
+  def jaeger(spans) do
+    traces =
+      spans
+      |> Enum.group_by(& &1["trace_id"])
+      |> Enum.sort_by(fn {_id, ss} -> ss |> Enum.map(& &1["start_ns"]) |> Enum.min() end)
+      |> Enum.map(fn {id, ss} -> jaeger_trace(id, Enum.sort_by(ss, & &1["start_ns"])) end)
+
+    %{"data" => traces, "total" => 0, "limit" => 0, "offset" => 0, "errors" => nil}
+  end
+
+  defp jaeger_trace(trace_id, spans) do
+    procs =
+      spans
+      |> Enum.map(&{service(&1["service"]), &1["resource"] || %{}})
+      |> Enum.uniq()
+      |> Enum.with_index(1)
+      |> Map.new(fn {proc, i} -> {proc, "p#{i}"} end)
+
+    %{
+      "traceID" => trace_id,
+      "spans" =>
+        Enum.map(spans, &jaeger_out(&1, procs[{service(&1["service"]), &1["resource"] || %{}}])),
+      "processes" =>
+        Map.new(procs, fn {{svc, res}, pid} ->
+          {pid, %{"serviceName" => svc, "tags" => typed_tags(res)}}
+        end),
+      "warnings" => nil
+    }
+  end
+
+  defp jaeger_out(s, pid) do
+    %{
+      "traceID" => s["trace_id"],
+      "spanID" => s["span_id"],
+      "operationName" => s["name"],
+      "references" => references(s),
+      "startTime" => div(s["start_ns"], 1000),
+      "duration" => max(div((s["end_ns"] || s["start_ns"]) - s["start_ns"], 1000), 0),
+      "tags" => typed_tags(span_tags(s)),
+      "logs" =>
+        for(
+          e <- s["events"] || [],
+          do: %{
+            "timestamp" => div(e["time_ns"], 1000),
+            "fields" => typed_tags(Map.put(e["attributes"] || %{}, "event", e["name"]))
+          }
+        ),
+      "processID" => pid,
+      "warnings" => nil
+    }
+  end
+
+  # the attributes plus the kind and status as the tags Jaeger reads
+  defp span_tags(s) do
+    status =
+      if s["status_code"] == 2,
+        do: %{
+          "error" => true,
+          "otel.status_code" => "ERROR",
+          "otel.status_description" => blank(s["status_message"])
+        },
+        else: %{}
+
+    tags = Map.merge(s["attributes"] || %{}, status)
+
+    case Map.get(Otlp.kinds(), s["kind"]) do
+      k when k in [nil, "unspecified"] -> tags
+      k -> Map.put(tags, "span.kind", k)
+    end
+  end
+
+  defp references(s) do
+    parent =
+      if s["parent_span_id"] in [nil, ""],
+        do: [],
+        else: [ref("CHILD_OF", s["trace_id"], s["parent_span_id"])]
+
+    parent ++ for(l <- s["links"] || [], do: ref("FOLLOWS_FROM", l["trace_id"], l["span_id"]))
+  end
+
+  defp ref(type, trace, span), do: %{"refType" => type, "traceID" => trace, "spanID" => span}
+
+  # Jaeger's typed key-values, keys sorted; nil values left out, lists and maps as JSON strings
+  defp typed_tags(map) do
+    for {k, v} <- Enum.sort(map), v != nil do
+      {type, value} =
+        cond do
+          is_boolean(v) -> {"bool", v}
+          is_integer(v) -> {"int64", v}
+          is_float(v) -> {"float64", v}
+          true -> {"string", scalar(v)}
+        end
+
+      %{"key" => to_string(k), "type" => type, "value" => value}
+    end
+  end
+
+  defp blank(""), do: nil
+  defp blank(v), do: v
 
   @doc "A Jaeger query API reply (`{data: [trace]}`) as normalized spans."
   @spec from_jaeger(map()) :: [map()]

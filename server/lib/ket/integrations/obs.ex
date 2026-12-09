@@ -95,11 +95,21 @@ defmodule Ket.Integrations.Obs do
 
   # --- settings -----------------------------------------------------------------------------------------------------
 
-  @doc "The install settings every observability kind shares (merged into its `config_schema/0` properties)."
+  @doc """
+  The install settings every observability kind shares (merged into its `config_schema/0` properties); a kind that
+  exports also gets `signals`, the Ket data it is sent (`Ket.Integrations.Kinds.Otlp.signals_property/1`, 21 §5.1).
+  """
   @spec config_properties(module()) :: map()
   def config_properties(mod) do
     pulled = Enum.uniq(signals(mod, "pull") ++ signals(mod, "backfill"))
 
+    case Integrations.Kinds.Otlp.signals_property(signals(mod, "export")) do
+      nil -> shared_properties(pulled)
+      prop -> Map.put(shared_properties(pulled), "signals", prop)
+    end
+  end
+
+  defp shared_properties(pulled) do
     %{
       "env_id" => %{
         "type" => "string",
