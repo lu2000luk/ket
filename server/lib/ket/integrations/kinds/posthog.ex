@@ -18,7 +18,8 @@ defmodule Ket.Integrations.Kinds.PostHog do
 
   HogQL pages are capped by `page_size` (default 10 000, PostHog allows 50 000) and 50 pages per run, one request at
   a time; a `429` waits its `Retry-After` (at most 60 s) once, then the run ends with what it has and the next run
-  continues from the cursor. Parquet and Brotli export files are skipped (counted in `skipped_files`).
+  continues from the cursor. Parquet and Brotli export files, and files whose key names an interval outside the
+  window, are skipped (counted in `skipped_files`).
   """
   @behaviour Ket.Integrations.Kind
 
@@ -383,7 +384,7 @@ defmodule Ket.Integrations.Kinds.PostHog do
   # sobelow_skip ["Traversal.FileModule"]
   # the path is a file name this run makes under the temp dir, never input
   defp s3_file(inst, cfg, key, window) do
-    if String.ends_with?(key, [".parquet", ".br"]) do
+    if String.ends_with?(key, [".parquet", ".br"]) or outside_interval?(key, window) do
       {:ok, %{"skipped_files" => 1}}
     else
       path = Path.join(System.tmp_dir!(), "ket_posthog_#{System.unique_integer([:positive])}")
@@ -395,6 +396,22 @@ defmodule Ket.Integrations.Kinds.PostHog do
       after
         File.rm(path)
       end
+    end
+  end
+
+  # PostHog batch-export keys name their interval (`<start>-<end>.jsonl`); one outside the window is not downloaded.
+  # Keys without an interval are read and filtered per row.
+  defp outside_interval?(key, %{"from" => from, "to" => to}) do
+    with [_, s, e] <-
+           Regex.run(
+             ~r/(\d{4}-\d\d-\d\dT[\d:.]+(?:Z|[+-]\d\d:\d\d))-(\d{4}-\d\d-\d\dT[\d:.]+(?:Z|[+-]\d\d:\d\d))/,
+             Path.basename(key)
+           ),
+         s when is_integer(s) <- ms(s),
+         e when is_integer(e) <- ms(e) do
+      e <= ms(from) or s >= ms(to)
+    else
+      _ -> false
     end
   end
 

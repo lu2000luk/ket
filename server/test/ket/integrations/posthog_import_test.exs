@@ -142,7 +142,20 @@ defmodule Ket.Integrations.PostHogImportTest do
         )
 
       ev = fn id, name ->
-        %{"uuid" => id, "event" => name, "distinct_id" => "u1", "timestamp" => now_iso()}
+        %{
+          "uuid" => id,
+          "event" => name,
+          "distinct_id" => "u1",
+          "timestamp" => now_iso(),
+          "properties" => %{
+            "$device_id" => "dev-1",
+            "$session_id" => "s-1",
+            "$window_id" => "w-1",
+            "$ip" => "203.0.113.9",
+            "$groups" => %{"company" => "acme"},
+            "plan" => "pro"
+          }
+        }
       end
 
       receive!(i, %{
@@ -153,7 +166,10 @@ defmodule Ket.Integrations.PostHogImportTest do
         ]
       })
 
-      assert [{^env, [{signup, _}]}] = IngestWALMemory.appended()
+      assert [{^env, [{signup, _} = row]}] = IngestWALMemory.appended()
+      p = props(row)
+      assert p["plan"] == "pro"
+      refute Enum.any?(~w($device_id $session_id $window_id $ip $groups), &Map.has_key?(p, &1))
       assert elem(signup, 0) == "signup"
       # anonymized: no app user, an anonymous id of its own
       assert elem(signup, 3) == nil
@@ -232,6 +248,13 @@ defmodule Ket.Integrations.PostHogImportTest do
       )
 
       FakeS3.put(f, "ket", "ph/2026-11-01.parquet", "PAR1")
+      # an hourly export key from before the window: listed, never downloaded
+      FakeS3.put(
+        f,
+        "ket",
+        "ph/2026-10-01T00:00:00+00:00-2026-10-01T01:00:00+00:00.jsonl",
+        "not read"
+      )
 
       i =
         install(
@@ -263,7 +286,7 @@ defmodule Ket.Integrations.PostHogImportTest do
       run = backfill!(c, i)
       assert run.status == :ok
 
-      assert %{"files" => 2, "skipped_files" => 1, "written" => 3, "outside_window" => 1} =
+      assert %{"files" => 2, "skipped_files" => 2, "written" => 3, "outside_window" => 1} =
                run.stats
 
       reads = for {:get_object, %{}} = e <- FakeS3.log(f), do: e

@@ -179,12 +179,16 @@ defmodule Ket.Integrations.Imports do
       (include == [] or name in include or name in @identity)
   end
 
+  # stable per browser/person keys that would re-link anonymized events (the env's PII rules still run at ingest)
+  @anon_drop_props ~w($device_id $session_id $window_id $user_id $ip $anon_distinct_id $groups distinct_id)
+
   # anonymize: no identity, session or person properties; identity events have nothing left to say
   defp consent(_ev, "anonymize", name) when name in @identity, do: nil
 
   defp consent(ev, "anonymize", _name) do
     ev
-    |> Map.drop(~w(app_user_id set set_once unset session_id))
+    |> Map.drop(~w(app_user_id set set_once unset session_id groups))
+    |> Map.update!("properties", &Map.drop(&1, @anon_drop_props))
     |> Map.put("anonymous_id", "anonymized:" <> ev["uuid"])
   end
 
