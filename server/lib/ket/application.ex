@@ -63,6 +63,7 @@ defmodule Ket.Application do
   alias Ket.Messaging.Templates, as: MessagingTemplates
   alias Ket.Ops.Reports.Runner, as: ReportsRunner
   alias Ket.Otel.Export, as: OtlpExport
+  alias KetWeb.Edge.OtlpGrpc
 
   @impl true
   def start(_type, _args) do
@@ -116,7 +117,14 @@ defmodule Ket.Application do
       [Ket.Insights, Ket.Cohorts] ++
       Ket.Jobs.child_specs(boot, jobs()) ++
       [{Ket.Analytics.Freeze, load: boot[:app_db_url] != nil}] ++
-      Ket.Roles.child_specs(Keyword.fetch!(boot, :roles)) ++ public(boot)
+      Ket.Roles.child_specs(Keyword.fetch!(boot, :roles)) ++ public(boot) ++ otlp_grpc(boot)
+  end
+
+  # OTLP/gRPC (12 §6.2): its own Cowboy listener on edge nodes, only when KET_OTLP_GRPC_PORT is set
+  defp otlp_grpc(boot) do
+    if :edge in boot[:roles],
+      do: OtlpGrpc.child_specs(boot[:otlp_grpc_port]),
+      else: []
   end
 
   # last, so it stops first; every node with a request-serving role answers the public prefixes (01 §2.3)
