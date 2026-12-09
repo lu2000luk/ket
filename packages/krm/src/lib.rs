@@ -1,16 +1,21 @@
 //! KetResourceMonitor (KRM): the agent that measures a machine and sends it to Ket (docs/plan/26).
 //!
-//! This crate core (#545) holds the configuration model, the metric catalog, the collector scheduler with local
-//! aggregation, filters and cardinality caps, and the host collectors. Transport and the offline buffer (#546) plug in
-//! behind [`scheduler::Sink`].
+//! The crate core (#545) holds the configuration model, the metric catalog, the collector scheduler with local
+//! aggregation, filters and cardinality caps, and the host collectors. #546 adds the native protocol ([`proto`]), the
+//! transports and the shipper ([`transport`]), the offline buffer ([`buffer`]) and the agent loop with the agent API
+//! ([`agent`]).
 
+pub mod agent;
 pub mod aggregate;
+pub mod buffer;
 pub mod collect;
 pub mod config;
 pub mod filter;
+pub mod proto;
 pub mod scheduler;
 pub mod semconv;
 pub mod series;
+pub mod transport;
 
 /// Version of the agent (follows Ket's version, 26 §11.4).
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");

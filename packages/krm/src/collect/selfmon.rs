@@ -1,5 +1,5 @@
-//! `self`: KRM's own CPU and RSS, collector durations and misses, series counts (`krm.*`). Transport and buffer
-//! counters join here with #546.
+//! `self`: KRM's own CPU and RSS, collector durations and misses, series counts, and the transport and buffer
+//! counters (`krm.*`).
 
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -29,6 +29,14 @@ pub struct Stats {
     pub series_active: AtomicU64,
     pub series_dropped: AtomicU64,
     pub points: AtomicU64,
+    pub batches_sent: AtomicU64,
+    pub duplicates: AtomicU64,
+    pub resent_batches: AtomicU64,
+    pub send_errors: AtomicU64,
+    pub buffer_bytes: AtomicU64,
+    pub buffer_batches: AtomicU64,
+    pub dropped_batches: AtomicU64,
+    pub dropped_points: AtomicU64,
     pub collectors: Mutex<BTreeMap<&'static str, CollectorStatus>>,
 }
 
@@ -93,6 +101,13 @@ impl Collector for SelfCollector {
             ("krm.series.active", load(&self.stats.series_active)),
             ("krm.series.dropped", load(&self.stats.series_dropped)),
             ("krm.points.collected", load(&self.stats.points)),
+            ("krm.batches.sent", load(&self.stats.batches_sent)),
+            ("krm.batches.resent", load(&self.stats.resent_batches)),
+            ("krm.send.errors", load(&self.stats.send_errors)),
+            ("krm.buffer.bytes", load(&self.stats.buffer_bytes)),
+            ("krm.buffer.batches", load(&self.stats.buffer_batches)),
+            ("krm.buffer.dropped_batches", load(&self.stats.dropped_batches)),
+            ("krm.buffer.dropped_points", load(&self.stats.dropped_points)),
         ] {
             if due.has(m) {
                 out.push(Sample::new(m, v));

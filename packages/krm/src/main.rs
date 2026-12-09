@@ -7,10 +7,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use clap::{Parser, Subcommand};
-use krm::collect::selfmon::Stats;
-use krm::config::{self, Bootstrap};
+use krm::config::{self, Bootstrap, Endpoint};
 use krm::scheduler::{self, Sink, StdoutSink};
-use krm::{collect, semconv};
+use krm::{agent, buffer, collect, semconv};
 
 #[derive(Parser)]
 #[command(name = "krm", version, about = "KetResourceMonitor: measures this machine and sends it to Ket")]
@@ -44,6 +43,11 @@ enum Cmd {
         #[arg(long)]
         collector: Option<String>,
     },
+    /// Show or empty the offline buffer (while the agent is stopped)
+    Buffer {
+        #[command(subcommand)]
+        cmd: BufferCmd,
+    },
     /// Print the metric catalog (catalog.json)
     Catalog,
     /// Print the version, protocol and platform
@@ -51,8 +55,17 @@ enum Cmd {
 }
 
 #[derive(Subcommand)]
+enum BufferCmd {
+    /// Size, batches, oldest age and drops
+    Stats,
+    /// Delete every buffered batch
+    Clear,
+}
+
+#[derive(Subcommand)]
 enum ConfigCmd {
-    /// Print the bootstrap (token masked), or the effective config with the source of every key
+    /// Print the bootstrap (token masked), or the effective config with the source of every key (fetched from Ket
+    /// when an endpoint is set)
     Print {
         #[arg(long)]
         effective: bool,
@@ -94,6 +107,7 @@ fn main() -> ExitCode {
         Cmd::Config { cmd: ConfigCmd::Validate { path } } => validate(path.as_deref().or(cli.config.as_deref())),
         Cmd::Config { cmd: ConfigCmd::Print { effective } } => print(cli.config.as_deref(), effective),
         Cmd::Test { collector } => test(cli.config.as_deref(), collector.as_deref()),
+        Cmd::Buffer { cmd } => buffer_cmd(cli.config.as_deref(), &cmd),
         Cmd::Run { parent_watch, foreground: _ } => run(cli.config.as_deref(), parent_watch),
     };
     match result {
@@ -122,11 +136,37 @@ fn print(path: Option<&std::path::Path>, effective: bool) -> Result<(), String> 
         print!("{}", b.to_masked_toml());
         return Ok(());
     }
-    let (cfg, report, label) = config::local_effective(&b)?;
+    let (cfg, report, label) = match b.endpoint()? {
+        Endpoint::Standalone => config::local_effective(&b)?,
+        _ => {
+            let (cfg, report) = runtime(1)?.block_on(agent::fetch_config(&b))?;
+            (cfg, report, "server")
+        }
+    };
     let sources = config::overrides::sources(&cfg, label, &report);
     println!("{}", pretty(&serde_json::json!({"config": cfg, "sources": sources, "overrides": report})));
-    if label == "server" {
-        eprintln!("krm: built-in defaults shown for the server config; Ket's copy arrives when the agent connects");
+    Ok(())
+}
+
+fn runtime(threads: usize) -> Result<tokio::runtime::Runtime, String> {
+    tokio::runtime::Builder::new_multi_thread().worker_threads(threads).enable_all().build().map_err(|e| e.to_string())
+}
+
+fn buffer_cmd(path: Option<&std::path::Path>, cmd: &BufferCmd) -> Result<(), String> {
+    let b = load(path)?;
+    let dir = b.buffer_dir.clone().unwrap_or_else(buffer::default_dir);
+    let (cfg, _, _) = config::local_effective(&b)?;
+    let (mut buf, rec) =
+        buffer::Buffer::open(&dir, cfg.buffer).map_err(|e| format!("buffer {}: {e}", dir.display()))?;
+    match cmd {
+        BufferCmd::Stats => {
+            println!("{}", pretty(&serde_json::json!({"stats": buf.stats(scheduler::now_ms()), "recovered": rec})));
+        }
+        BufferCmd::Clear => {
+            let n = buf.len();
+            buf.clear().map_err(|e| e.to_string())?;
+            println!("cleared {n} batches");
+        }
     }
     Ok(())
 }
@@ -158,17 +198,10 @@ fn run(path: Option<&std::path::Path>, parent_watch: bool) -> Result<(), String>
     if !errs.is_empty() {
         return Err(format!("invalid configuration:\n  {}", errs.join("\n  ")));
     }
-    let (cfg, report, _) = config::local_effective(&b)?;
-    for i in &report.ignored {
-        eprintln!("krm: override {} ignored ({})", i.key, i.reason);
-    }
+    let (cfg, _, _) = config::local_effective(&b)?;
     let monitor = b.monitor_name();
     let host_name = sysinfo::System::host_name().unwrap_or_else(|_| monitor.clone());
-    let rt = tokio::runtime::Builder::new_multi_thread()
-        .worker_threads(cfg.agent.worker_threads.into())
-        .enable_all()
-        .build()
-        .map_err(|e| e.to_string())?;
+    let rt = runtime(cfg.agent.worker_threads.into())?;
     rt.block_on(async move {
         let (stop, shutdown) = tokio::sync::watch::channel(false);
         let stop = Arc::new(stop);
@@ -188,16 +221,9 @@ fn run(path: Option<&std::path::Path>, parent_watch: bool) -> Result<(), String>
                 let _ = stop.send(true);
             });
         }
-        let (tx, mut rx) = tokio::sync::mpsc::channel(64);
         let host = collect::host::detect(b.host_root.as_deref());
-        let stats = Arc::new(Stats::default());
-        eprintln!("krm {}: monitor {monitor}, points as JSON lines on stdout", krm::VERSION);
-        let sched = tokio::spawn(scheduler::run(cfg, monitor, host_name, host, stats, tx, shutdown));
-        let mut sink = StdoutSink;
-        while let Some(points) = rx.recv().await {
-            sink.send(points);
-        }
-        let _ = sched.await;
-    });
-    Ok(())
+        let opts = agent::Options::new(&b, host, host_name);
+        eprintln!("krm {}: monitor {monitor}", krm::VERSION);
+        agent::run(b, opts, shutdown).await
+    })
 }

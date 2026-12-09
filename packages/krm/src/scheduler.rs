@@ -1,7 +1,7 @@
 //! The collector scheduler (26 §3, §4.2): one task per collector on a shared Tokio runtime, blocking reads on the
 //! blocking pool with a deadline (default 80 % of the interval), ×2 backoff after three misses in a row, per-metric
-//! intervals, then the pipeline: label rules, the series cap and local aggregation. Points go to a [`Sink`]; the
-//! native and OTLP transports with batching and the offline buffer (#546) are sinks.
+//! intervals, then the pipeline: label rules, the series cap and local aggregation. Points go to a [`Sink`] (`krm
+//! test`, standalone without OTLP) or over a channel to the shipper (`transport`), which batches, sends and buffers.
 
 use std::collections::HashMap;
 use std::sync::atomic::Ordering;
@@ -216,13 +216,21 @@ pub async fn run(
         async move {
             let mut tick = tokio::time::interval(Duration::from_secs(1));
             loop {
-                tokio::select! {
-                    _ = tick.tick() => {}
-                    _ = shutdown.changed() => return,
-                }
+                let stopping = tokio::select! {
+                    _ = tick.tick() => false,
+                    _ = shutdown.changed() => true,
+                };
                 let mut out = Vec::new();
-                pipeline.lock().unwrap_or_else(|p| p.into_inner()).flush_windows(now_ms(), &mut out);
-                if !out.is_empty() && tx.send(out).await.is_err() {
+                // on stop (shutdown or a new config) open windows close early so their samples are not lost
+                let until = if stopping { i64::MAX } else { now_ms() };
+                pipeline.lock().unwrap_or_else(|p| p.into_inner()).flush_windows(until, &mut out);
+                if stopping {
+                    if !out.is_empty() {
+                        let _ = tx.try_send(out);
+                    }
+                    return;
+                }
+                if !send_or_stop(&tx, out, &mut shutdown).await {
                     return;
                 }
             }
@@ -278,7 +286,7 @@ async fn collector_loop(
                     interval_ms: backoff.interval().as_ms(),
                 },
             );
-            if !out.is_empty() && tx.send(out).await.is_err() {
+            if !send_or_stop(&tx, out, &mut shutdown).await {
                 return;
             }
         }
@@ -286,6 +294,22 @@ async fn collector_loop(
             _ = tokio::time::sleep_until(started + backoff.interval().duration()) => {}
             _ = shutdown.changed() => return,
         }
+    }
+}
+
+/// Sends unless empty; false when the receiver is gone or `shutdown` flips while the send waits (a full channel
+/// under the `block` buffer policy).
+async fn send_or_stop(
+    tx: &mpsc::Sender<Vec<Point>>,
+    out: Vec<Point>,
+    shutdown: &mut tokio::sync::watch::Receiver<bool>,
+) -> bool {
+    if out.is_empty() {
+        return true;
+    }
+    tokio::select! {
+        r = tx.send(out) => r.is_ok(),
+        _ = shutdown.changed() => false,
     }
 }
 
