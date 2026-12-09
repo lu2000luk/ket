@@ -119,6 +119,116 @@ defmodule Ket.Railway.Queries do
         vars: [{"id", "String!"}],
         select: [{"deploymentRestart", [id: {:var, "id"}], []}]
       },
+      # 27 §14 (#571): what the scale view and preflight read in one call
+      scale_state: %{
+        op: :query,
+        name: "KetScaleState",
+        vars: [{"projectId", "String!"}, {"environmentId", "String!"}, {"serviceId", "String!"}],
+        select: [
+          {"serviceInstance",
+           [environmentId: {:var, "environmentId"}, serviceId: {:var, "serviceId"}],
+           [
+             "id",
+             "serviceName",
+             "numReplicas",
+             "region",
+             "sleepApplication",
+             "drainingSeconds",
+             "overlapSeconds",
+             "railwayConfigFile",
+             "usesConfigAsCode",
+             {"resolvedFileConfig", [], ["configFile", "propertyFileMapping"]},
+             {"latestDeployment", [],
+              ["id", "status", "createdAt", {"instances", [], ["id", "region", "status"]}]}
+           ]},
+          {"environment", [id: {:var, "environmentId"}],
+           [
+             "id",
+             {"config", [decryptVariables: false], []},
+             {"volumeInstances", [first: 100],
+              [{"edges", [], [{"node", [], ["id", "serviceId", "mountPath", "region"]}]}]}
+           ]},
+          {"project", [id: {:var, "projectId"}], ["id", "subscriptionType"]},
+          {"regions", [projectId: {:var, "projectId"}], ["name", "country", "location"]}
+        ]
+      },
+      # the deployment and cluster-join watch of a scale change, every 10 s
+      scale_watch: %{
+        op: :query,
+        name: "KetScaleWatch",
+        vars: [{"environmentId", "String!"}, {"serviceId", "String!"}],
+        select: [
+          {"serviceInstance",
+           [environmentId: {:var, "environmentId"}, serviceId: {:var, "serviceId"}],
+           [
+             "id",
+             "numReplicas",
+             "region",
+             {"latestDeployment", [],
+              [
+                "id",
+                "status",
+                "statusUpdatedAt",
+                {"instances", [], ["id", "region", "status"]}
+              ]}
+           ]}
+        ]
+      },
+      service_instance_update: %{
+        op: :mutation,
+        name: "KetServiceInstanceUpdate",
+        vars: [
+          {"serviceId", "String!"},
+          {"environmentId", "String"},
+          {"input", "ServiceInstanceUpdateInput!"}
+        ],
+        select: [
+          {"serviceInstanceUpdate",
+           [
+             serviceId: {:var, "serviceId"},
+             environmentId: {:var, "environmentId"},
+             input: {:var, "input"}
+           ], []}
+        ]
+      },
+      service_instance_redeploy: %{
+        op: :mutation,
+        name: "KetServiceInstanceRedeploy",
+        vars: [{"environmentId", "String!"}, {"serviceId", "String!"}],
+        select: [
+          {"serviceInstanceRedeploy",
+           [environmentId: {:var, "environmentId"}, serviceId: {:var, "serviceId"}], []}
+        ]
+      },
+      environment_patch_commit: %{
+        op: :mutation,
+        name: "KetEnvironmentPatchCommit",
+        vars: [
+          {"environmentId", "String!"},
+          {"patch", "EnvironmentConfig"},
+          {"commitMessage", "String"}
+        ],
+        select: [
+          {"environmentPatchCommit",
+           [
+             environmentId: {:var, "environmentId"},
+             patch: {:var, "patch"},
+             commitMessage: {:var, "commitMessage"}
+           ], []}
+        ]
+      },
+      estimated_usage: %{
+        op: :query,
+        name: "KetEstimatedUsage",
+        vars: [{"projectId", "String!"}],
+        select: [
+          {"estimatedUsage",
+           [
+             projectId: {:var, "projectId"},
+             measurements: [:CPU_USAGE, :MEMORY_USAGE_GB, :NETWORK_TX_GB]
+           ], ["measurement", "estimatedValue"]}
+        ]
+      },
       probe_usage: %{
         op: :query,
         name: "KetProbeUsage",
