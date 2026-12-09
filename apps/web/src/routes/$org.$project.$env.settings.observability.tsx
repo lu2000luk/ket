@@ -1,5 +1,5 @@
-// `/settings/observability` (21 §5.3, #403): the env's read-only query APIs under /obs/v1/ — the Tempo and Jaeger
-// switches and limits (`obs_api.settings_get` / `.update`, analytics:write to edit), setup snippets per client
+// `/settings/observability` (21 §5.3, #403): the env's read-only query APIs under /obs/v1/ — the Tempo, Jaeger
+// and metrics (#406) switches and limits (`obs_api.settings_get` / `.update`, analytics:write to edit), setup snippets per client
 // (`obs_api.connect_snippet`) and a "Create read key" action: a `sat` with analytics:read on this env and only the
 // `obs` surface (`keys.create`), shown once and filled into the snippets.
 import { createFileRoute } from "@tanstack/react-router";
@@ -32,6 +32,8 @@ export type ObsApiSettings = {
   base_path: string;
   tempo: boolean;
   jaeger: boolean;
+  metrics: boolean;
+  product_series: number;
   max_range_days: number;
   max_traces: number;
   max_series: number;
@@ -43,7 +45,7 @@ export type ObsApiSettings = {
 
 type Snippet = { title: string; filename: string; language: string; content: string };
 
-const CLIENTS = ["grafana", "jaeger_ui", "curl"] as const;
+const CLIENTS = ["grafana", "jaeger_ui", "prometheus", "curl"] as const;
 type Client = (typeof CLIENTS)[number];
 const KEY_PLACEHOLDER = "$KET_OBS_KEY";
 
@@ -90,6 +92,12 @@ function ObservabilitySettingsPage() {
                   kind: "bool",
                   help: t("obs.jaeger_help"),
                 },
+                {
+                  name: "metrics",
+                  label: t("obs.metrics"),
+                  kind: "bool",
+                  help: t("obs.metrics_help"),
+                },
                 limit("max_range_days", 1, 400),
                 limit("max_traces", 1, 5000),
                 limit("max_series", 1, 10_000),
@@ -97,6 +105,7 @@ function ObservabilitySettingsPage() {
                 limit("timeout_s", 1, 300),
                 limit("concurrency", 1, 64),
                 limit("rate_per_minute", 1, 6000),
+                limit("product_series", 1, 200_000),
               ]}
             />
           )}

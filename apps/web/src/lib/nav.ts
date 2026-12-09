@@ -414,6 +414,12 @@ const ALL_NAV: NavSection[] = [
         perm: "analytics:read",
       },
       {
+        to: "/settings/product-metrics",
+        label: "nav.product_metrics",
+        icon: Gauge,
+        perm: "analytics:read",
+      },
+      {
         to: "/settings/crash-alerts",
         label: "nav.crash_alerts",
         icon: BellRing,

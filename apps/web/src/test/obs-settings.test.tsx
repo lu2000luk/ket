@@ -10,6 +10,8 @@ const SETTINGS = {
   base_path: "/obs/v1/e/env_production",
   tempo: true,
   jaeger: true,
+  metrics: true,
+  product_series: 20000,
   max_range_days: 30,
   max_traces: 5000,
   max_series: 500,
