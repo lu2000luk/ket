@@ -26,6 +26,7 @@ import { Input } from "@/components/ui/input";
 import { Tip } from "@/components/ui/tooltip";
 import { ApiError, opQuery, useApi, useOpMutation, useOpQuery } from "@/lib/api";
 import { type FeedbackItem, memberName, STATUSES } from "@/lib/feedback";
+import { platformName } from "@/lib/forms";
 import { formatDateTime, type MessageKey, t } from "@/lib/i18n";
 import { can } from "@/lib/session";
 import { toast } from "@/lib/toast";
@@ -35,6 +36,12 @@ export const Route = createFileRoute("/$org/$project/$env/feedback/$feedbackId")
   head: () => ({ meta: [{ title: `${t("fb.title")} · Ket` }] }),
   component: FeedbackPage,
 });
+
+/** The form platform a survey response was imported from (`metadata.import.platform`). */
+const importedFrom = (m: Record<string, unknown> | undefined) => {
+  const imp = m?.import as { platform?: string } | undefined;
+  return imp?.platform ? platformName(imp.platform) : "";
+};
 
 function FeedbackPage() {
   const { project } = Route.useRouteContext();
@@ -81,6 +88,9 @@ function FeedbackDetail() {
             <StatusBadge status={f.status} />
             <SentimentBadge f={f} />
             <span>{t(`fb.source_${f.source}` as MessageKey) ?? f.source}</span>
+            {importedFrom(f.metadata) && (
+              <span>{t("sf.imported_from", { platform: importedFrom(f.metadata) })}</span>
+            )}
             {f.priority != null && <Badge tone="warning" label={`P${f.priority}`} />}
             <Ago iso={f.inserted_at} />
           </>

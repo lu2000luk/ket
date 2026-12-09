@@ -1044,6 +1044,160 @@ const surveys = {
   next: null,
 };
 
+// survey sources (14 §12): a Typeform form, its proposed mapping and the linked state
+const formMapping = [
+  {
+    ref: "tf_nps",
+    title: "How likely are you to recommend Acme to a friend?",
+    kind: "opinion_scale",
+    type: "nps",
+    id: "nps",
+    low: 0,
+    high: 10,
+  },
+  {
+    ref: "tf_why",
+    title: "What is the main reason for your score?",
+    kind: "long_text",
+    type: "open_text",
+    id: "why",
+  },
+  {
+    ref: "tf_csat",
+    title: "How satisfied are you with checkout?",
+    kind: "rating",
+    type: "csat",
+    id: "csat",
+    low: 1,
+    high: 5,
+  },
+  {
+    ref: "tf_where",
+    title: "Where do you shop with us?",
+    kind: "multiple_choice",
+    type: "multi_choice",
+    id: "where",
+    choices: [
+      { label: "Website", value: "website" },
+      { label: "iOS app", value: "ios_app" },
+      { label: "Android app", value: "android_app" },
+    ],
+  },
+  { ref: "tf_rank", title: "Rank these features", kind: "ranking", type: "skip" },
+  { ref: "ket_respondent", title: "ket_respondent", kind: "hidden", type: "respondent" },
+];
+const linkedSurvey = {
+  ...survey,
+  external: {
+    integration: "int_typeform",
+    kind: "typeform",
+    form_id: "aBcD1234",
+    title: "Acme NPS · Q4",
+    url: "https://acme.typeform.com/to/aBcD1234",
+    mapping: formMapping,
+    respondent: { param: "ket_respondent", kind: "app_user_id", signed: true },
+    store_respondent_email: false,
+    pending: ["tf_rank"],
+    changed: [],
+    push: { status: "registered", at: "2026-12-01T09:12:00Z" },
+    last_response_at: "2026-12-09T08:41:00Z",
+    linked_at: "2026-12-01T09:12:00Z",
+  },
+};
+const importRun = (
+  id: string,
+  kind: string,
+  status: string,
+  stats: object,
+  at: string,
+  error?: string,
+) => ({
+  id,
+  integration_id: "int_typeform",
+  env_id: "env_production",
+  kind,
+  status,
+  stats,
+  error: error ?? null,
+  started_at: at,
+  finished_at: status === "running" ? null : at.replace(/:00Z$/, ":03Z"),
+});
+const sourceOps: Record<string, Fixture> = {
+  "integrations.list": {
+    integrations: [
+      {
+        id: "int_typeform",
+        kind: "typeform",
+        name: "typeform",
+        scope: "project",
+        status: "ok",
+        enabled: true,
+      },
+      {
+        id: "int_tally",
+        kind: "tally",
+        name: "tally",
+        scope: "project",
+        status: "ok",
+        enabled: true,
+      },
+    ],
+    next: null,
+  },
+  "forms.list": {
+    forms: [
+      { id: "aBcD1234", title: "Acme NPS · Q4", url: "https://acme.typeform.com/to/aBcD1234" },
+      {
+        id: "eFgH5678",
+        title: "Onboarding feedback",
+        url: "https://acme.typeform.com/to/eFgH5678",
+      },
+    ],
+  },
+  "forms.preview_mapping": {
+    form: { id: "aBcD1234", title: "Acme NPS · Q4", hidden: ["ket_respondent"] },
+    mapping: formMapping,
+    respondent: { param: "ket_respondent", kind: "app_user_id", signed: true },
+  },
+  "surveys.import_runs": {
+    runs: [
+      importRun(
+        "isr_4",
+        "sync",
+        "ok",
+        { imported: 12, duplicates: 2, updated: 0, skipped: 0, failed: 0 },
+        "2026-12-09T08:45:00Z",
+      ),
+      importRun(
+        "isr_3",
+        "sync",
+        "ok",
+        { imported: 4, duplicates: 0, updated: 1, skipped: 0, failed: 0 },
+        "2026-12-09T08:30:00Z",
+      ),
+      importRun(
+        "isr_2",
+        "sync",
+        "error",
+        {},
+        "2026-12-08T22:00:00Z",
+        "typeform answered 429: rate limited",
+      ),
+      importRun(
+        "isr_1",
+        "backfill",
+        "ok",
+        { imported: 318, duplicates: 0, updated: 0, skipped: 3, failed: 0 },
+        "2026-12-01T09:12:00Z",
+      ),
+    ],
+    next: null,
+  },
+  "surveys.link": {
+    url: "https://acme.typeform.com/to/aBcD1234#ket_respondent=ket_rt_SFMyNTY.g2gDbQ",
+  },
+};
+
 const feedbackOps: Record<string, Fixture> = {
   "members.list": members,
   "feedback_settings.get": fbSettings,
@@ -1304,6 +1458,25 @@ export const CRASH_SHOTS: Shot[] = [
     name: "survey-targeting",
     route: "/acme/app/production/surveys/srv_1?tab=targeting",
     ops: feedbackOps,
+  },
+  {
+    area: "feedback",
+    name: "survey-source",
+    route: "/acme/app/production/surveys/srv_1?tab=source",
+    ops: { ...feedbackOps, ...sourceOps, "surveys.get": linkedSurvey },
+    waitFor: "Acme NPS · Q4",
+  },
+  {
+    area: "feedback",
+    name: "survey-source-pick",
+    route: "/acme/app/production/surveys/srv_1?tab=source",
+    ops: { ...feedbackOps, ...sourceOps },
+    waitFor: "Pick a form",
+    play: async (page) => {
+      await page.getByRole("combobox", { name: "Form", exact: true }).click();
+      await page.getByRole("option", { name: "Acme NPS · Q4" }).click();
+      await page.getByRole("table", { name: "Mapping" }).waitFor();
+    },
   },
   {
     area: "feedback",

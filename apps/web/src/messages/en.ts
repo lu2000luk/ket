@@ -14,6 +14,7 @@ import { enData } from "./en-data";
 import { exportUiEn } from "./export-ui";
 import { feedbackEn } from "./feedback";
 import { flagsF } from "./flags-f";
+import { formsEn } from "./forms";
 import { gitBrowser } from "./git";
 import { iconsEn } from "./icons";
 import { insightsEn } from "./insights";
@@ -61,6 +62,7 @@ export const en = {
   ...enSettings,
   ...feedbackEn,
   ...flagsF,
+  ...formsEn,
   ...gitBrowser,
   ...insightsEn,
   ...integrationsEn,
