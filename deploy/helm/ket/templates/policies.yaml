@@ -16,7 +16,8 @@ spec:
       {{- include "ket.selector" $root | nindent 6 }}
       app.kubernetes.io/component: {{ $g }}
 {{- end }}
-{{- if and (hasKey $v "hpa") $v.hpa.enabled }}
+{{- /* never for edge: a scaled-down pod's PVC would strand WAL segments no node replays */ -}}
+{{- if and (ne $g "edge") (hasKey $v "hpa") $v.hpa.enabled }}
 ---
 apiVersion: autoscaling/v2
 kind: HorizontalPodAutoscaler

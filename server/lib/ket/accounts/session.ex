@@ -15,6 +15,8 @@ defmodule Ket.Accounts.Session do
     field :expires_at, :utc_datetime_usec
     # how it signed in: nil/"password" or "sso" (enforced SSO ends password sessions, 08 §9.3)
     field :auth_method, :string
+    # the org whose SSO connection signed an "sso" session in: only that org counts it as SSO
+    field :sso_org_id, Ket.ID.Type, prefix: "org"
     timestamps(updated_at: false)
   end
 end

@@ -236,7 +236,10 @@ function TwoFactorSection() {
     onError: (e) => toast.error(e),
   });
 
-  const required = status?.required_by ?? [];
+  // the API names orgs by slug; people know them by name
+  const required = (status?.required_by ?? []).map(
+    (slug) => me.data?.orgs.find((o) => o.slug === slug)?.name ?? slug,
+  );
   return (
     <Section title={t("tfa.title")}>
       <div className="flex flex-col gap-4">
@@ -279,7 +282,7 @@ function TwoFactorSection() {
                   <FieldLabel>{t("tfa.key")}</FieldLabel>
                   <span className="flex items-start gap-1">
                     {/* whole and in groups of four: it is typed by hand when the camera fails */}
-                    <code className="min-w-0 break-all font-mono text-mono">
+                    <code className="min-w-0 whitespace-normal font-mono text-mono">
                       {enrol.secret.match(/.{1,4}/g)?.join(" ")}
                     </code>
                     <CopyValue value={enrol.secret} label={t("tfa.key")}>

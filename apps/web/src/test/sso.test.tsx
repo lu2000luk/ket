@@ -137,7 +137,7 @@ describe("/account/security two-factor", () => {
       "/account/security",
       { api },
     );
-    expect(await findByText("Required by acme")).toBeTruthy();
+    expect(await findByText("Required by Acme Inc")).toBeTruthy();
     await user.click(await findByRole("button", { name: "Turn on" }));
     expect(await findByRole("img", { name: "QR code for the authenticator app" })).toBeTruthy();
     expect(
@@ -253,6 +253,8 @@ describe("org gates and settings", () => {
     );
     expect(await findByText("No connections")).toBeTruthy();
     await user.click(getByRole("button", { name: "New connection" }));
+    // the IdP needs the redirect URI before it gives the client ID
+    expect(await findByText(`${window.location.origin}/oauth/oidc/callback`)).toBeTruthy();
     await user.type(await findByLabelText("Name"), "Okta");
     await user.type(await findByLabelText("Issuer URL"), "https://acme.okta.com");
     await user.type(await findByLabelText("Client ID"), "cid");

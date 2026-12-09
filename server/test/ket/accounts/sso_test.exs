@@ -231,6 +231,57 @@ defmodule Ket.Accounts.SSOTest do
     end
   end
 
+  describe "session scope" do
+    setup c do
+      m = Repo.insert!(%Member{email: "h@acme.com", name: "H"})
+      Repo.insert!(%Membership{org_id: c.org.id, member_id: m.id, role: "owner"})
+      Repo.insert!(%Membership{org_id: c.other.id, member_id: m.id, role: "admin"})
+      %{member: m}
+    end
+
+    test "an SSO session counts only in the org whose connection signed it in", c do
+      {:ok, b} =
+        SSO.create(c.other.id, %{
+          name: "B",
+          issuer: FakeIdP.issuer(),
+          client_id: "b-client",
+          client_secret: "b"
+        })
+
+      {:ok, _} = SSO.update(c.other.id, b.id, %{enforced: true})
+      token = sign_in(claims("h@acme.com")).resp_cookies["ket_session"].value
+      h = [{"cookie", "ket_session=" <> token}]
+      assert req(:get, "/api/v1/orgs/#{c.org.id}/security", nil, h).status == 200
+
+      gated = req(:get, "/api/v1/orgs/#{c.other.id}/security", nil, h)
+      assert gated.status == 403 and Jason.decode!(gated.resp_body)["code"] == "sso_required"
+
+      # another org's IdP is not this org's second factor either
+      {:ok, _} = SSO.update(c.other.id, b.id, %{enforced: false})
+
+      c.other
+      |> Ecto.Changeset.change(settings: %{"security" => %{"require_2fa" => true}})
+      |> Repo.update!()
+
+      gated = req(:get, "/api/v1/orgs/#{c.other.id}/security", nil, h)
+      assert Jason.decode!(gated.resp_body)["code"] == "two_factor_required"
+    end
+
+    test "an owner with 2FA does not sign in through a connection that skips email verification",
+         c do
+      Repo.update_all(from(m in Member, where: m.id == ^c.member.id), set: [totp_secret: "x"])
+      assert location(sign_in(claims("h@acme.com"))) == "/acme"
+
+      {:ok, _} = SSO.update(c.org.id, c.sso.id, %{require_email_verified: false})
+      assert sso_error(sign_in(claims("h@acme.com"))) == "sso_email_unverified"
+    end
+
+    test "next must stay on this site" do
+      for next <- ~w(/%09/evil.example /%5C/evil.example /%0A/evil.example //evil.example),
+          do: assert(location(sign_in(claims("h@acme.com"), next: next)) == "/", next)
+    end
+  end
+
   describe "discovery" do
     test "finds the org's SSO from a verified email domain only", c do
       {:ok, d} = SSO.add_domain(c.org.id, "acme.com")

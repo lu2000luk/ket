@@ -36,6 +36,8 @@ const sets = {
     "--set",
     "roles.api.hpa.enabled=true",
     "--set",
+    "roles.edge.hpa.enabled=true",
+    "--set",
     "migrations.enabled=false",
     "--set",
     "cluster.enabled=false",
@@ -76,6 +78,11 @@ for (const [name, extra] of Object.entries(sets)) {
     );
     check(
       name,
+      !/template:[\s\S]*app.kubernetes.io\/name/.test(of("Job")[0]?.text ?? ""),
+      "the headless Service selects the migrate Job pod",
+    );
+    check(
+      name,
       workloads.every((w) => /KET_AUTO_MIGRATE\n\s+value: "false"/.test(w.text)),
       "pods migrate",
     );
@@ -106,7 +113,7 @@ for (const [name, extra] of Object.entries(sets)) {
 
   if (name === "monitoring") {
     check(name, of("ServiceMonitor").length === 1, "no ServiceMonitor");
-    check(name, of("HorizontalPodAutoscaler").length === 1, "no HPA for api");
+    check(name, of("HorizontalPodAutoscaler").length === 1, "one HPA (api; never edge)");
     check(
       name,
       !/replicas:/.test(of("Deployment").find((d) => d.name === "r-ket-api")?.text ?? ""),

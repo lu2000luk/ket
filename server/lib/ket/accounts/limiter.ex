@@ -1,8 +1,9 @@
 defmodule Ket.Accounts.Limiter do
   @moduledoc """
   Password-check guard for dashboard logins and re-auth (01 §4.4), the same rules as `Ket.Git.Auth`: at most 10
-  failures per (ip, email) and 30 per ip in a 5 minute window, and `max(2, dirty CPU schedulers / 2)` Argon2 checks
-  at once per node; past either a check is refused (`rate_limited`) without hashing. Per node, in ETS.
+  failures per (ip, email) and 30 per ip in a 5 minute window (a `2fa:` key also 20 per account from any ip),
+  and `max(2, dirty CPU schedulers / 2)` Argon2 checks at once per node; past either a check is refused
+  (`rate_limited`) without hashing. Per node, in ETS.
   """
   use GenServer
 
@@ -10,6 +11,8 @@ defmodule Ket.Accounts.Limiter do
   @window_ms 5 * 60_000
   @max_failures 10
   @max_ip_failures 30
+  # TOTP guesses: the caller already knows the password, so cap the account across ips
+  @max_account_failures 20
   @sweep_ms 60_000
 
   def start_link(_opts), do: GenServer.start_link(__MODULE__, [], name: __MODULE__)
@@ -39,7 +42,8 @@ defmodule Ket.Accounts.Limiter do
     email = String.downcase(email)
 
     cond do
-      over?({:fail, ip, email}, @max_failures) or over?({:fail_ip, ip}, @max_ip_failures) ->
+      over?({:fail, ip, email}, @max_failures) or over?({:fail_ip, ip}, @max_ip_failures) or
+          over?({:fail_acct, email}, @max_account_failures) ->
         {:error, :rate_limited}
 
       not take_slot() ->
@@ -50,6 +54,7 @@ defmodule Ket.Accounts.Limiter do
           with {:error, _} = err <- fun.() do
             bump({:fail, ip, email})
             bump({:fail_ip, ip})
+            if String.starts_with?(email, "2fa:"), do: bump({:fail_acct, email})
             err
           end
         after

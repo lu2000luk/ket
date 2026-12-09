@@ -2,7 +2,7 @@
 {{- range $g := splitList "," (include "ket.groups" .) }}
 {{- $v := index $root.Values.roles $g }}
 {{- $sts := or (eq $g "edge") (eq $g "all") }}
-{{- $hpa := and (hasKey $v "hpa") $v.hpa.enabled }}
+{{- $hpa := and (not $sts) (hasKey $v "hpa") $v.hpa.enabled }}
 ---
 apiVersion: apps/v1
 kind: {{ if $sts }}StatefulSet{{ else }}Deployment{{ end }}
