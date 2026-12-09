@@ -71,7 +71,11 @@ pub struct Converter {
     resource_keys: HashSet<String>,
     aggregate_as: AggregateAs,
     temporality: Temporality,
-    last: HashMap<u64, f64>,
+    /// Delta base per series hash: `(ts_ms, value)` of the newest delivered counter point.
+    last: HashMap<u64, (i64, f64)>,
+    /// Bases of the last conversion, moved into `last` by [`Converter::commit`] once that batch was delivered, so a
+    /// failed batch converts to the same deltas when it is resent from the buffer.
+    pending: HashMap<u64, (i64, f64)>,
 }
 
 impl Converter {
@@ -95,6 +99,7 @@ impl Converter {
             aggregate_as: cfg.aggregate_as,
             temporality: cfg.temporality,
             last: HashMap::new(),
+            pending: HashMap::new(),
         }
     }
 
@@ -116,11 +121,28 @@ impl Converter {
         }
     }
 
+    /// The delta of a counter point. The first point of a series only sets the base; a point not newer than the base
+    /// (a buffered batch resent after newer ones were delivered) has no delta, its increase is in theirs.
+    fn delta(&mut self, hash: u64, ts_ms: i64, value: f64) -> Option<f64> {
+        let prev = self.pending.get(&hash).or_else(|| self.last.get(&hash)).copied();
+        if prev.is_some_and(|(ts, _)| ts >= ts_ms) {
+            return None;
+        }
+        self.pending.insert(hash, (ts_ms, value));
+        prev.map(|(_, v)| (value - v).max(0.0))
+    }
+
+    /// Keeps the delta bases of the last conversion (call once its metrics were delivered).
+    pub fn commit(&mut self) {
+        self.last.extend(self.pending.drain());
+    }
+
     /// The metrics request of a batch (`None` without points) and its logs request (`None` without logs).
     pub fn convert(
         &mut self,
         batch: &Batch,
     ) -> (Option<ExportMetricsServiceRequest>, Option<ExportLogsServiceRequest>) {
+        self.pending.clear();
         let defs: HashMap<u32, &crate::proto::SeriesDef> = batch.defs.iter().map(|d| (d.r#ref, d)).collect();
         let mut metrics: Vec<Metric> = Vec::new();
         let mut index: HashMap<(String, u8), usize> = HashMap::new();
@@ -160,8 +182,7 @@ impl Converter {
             if Kind::try_from(d.kind) == Ok(Kind::Counter) {
                 let v = match self.temporality {
                     Temporality::Cumulative => Some(p.value),
-                    // the first point of a series only sets the base
-                    Temporality::Delta => self.last.insert(d.hash, p.value).map(|prev| (p.value - prev).max(0.0)),
+                    Temporality::Delta => self.delta(d.hash, p.ts_ms, p.value),
                 };
                 if let Some(v) = v {
                     let i = entry(&d.name, &d.unit, 1, || {
@@ -342,6 +363,7 @@ impl OtlpSender {
             if !matches!(o, Outcome::Ok { .. }) {
                 return o;
             }
+            self.converter.commit();
         }
         if let Some(l) = logs {
             return match &self.target {
@@ -515,6 +537,38 @@ mod tests {
             }
             other => panic!("{other:?}"),
         }
+    }
+
+    #[test]
+    fn delta_bases_move_only_on_commit() {
+        let cfg = OtlpConfig { temporality: Temporality::Delta, ..Default::default() };
+        let mut conv = Converter::new(&node(), &cfg);
+        let def = crate::proto::SeriesDef { r#ref: 1, hash: 7, kind: Kind::Counter as i32, ..Default::default() };
+        let at = |ts_ms: i64, value: f64| Batch {
+            defs: vec![def.clone()],
+            points: vec![crate::proto::Point { r#ref: 1, ts_ms, value, ..Default::default() }],
+            ..Default::default()
+        };
+        let sum = |conv: &mut Converter, b: &Batch| -> Option<f64> {
+            let m = conv.convert(b).0?;
+            match &m.resource_metrics[0].scope_metrics[0].metrics[0].data {
+                Some(metric::Data::Sum(s)) => match s.data_points[0].value {
+                    Some(number_data_point::Value::AsDouble(v)) => Some(v),
+                    _ => None,
+                },
+                _ => None,
+            }
+        };
+        assert_eq!(sum(&mut conv, &at(1, 10.0)), None, "the first point sets the base");
+        conv.commit();
+        // a failed send: the same batch converts to the same delta when resent
+        assert_eq!(sum(&mut conv, &at(2, 15.0)), Some(5.0));
+        assert_eq!(sum(&mut conv, &at(2, 15.0)), Some(5.0));
+        // a newer live batch delivered first, then the buffered one: the increase is counted once
+        assert_eq!(sum(&mut conv, &at(3, 18.0)), Some(8.0));
+        conv.commit();
+        assert_eq!(sum(&mut conv, &at(2, 15.0)), None);
+        assert_eq!(sum(&mut conv, &at(4, 20.0)), Some(2.0));
     }
 
     #[test]

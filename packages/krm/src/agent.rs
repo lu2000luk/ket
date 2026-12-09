@@ -79,13 +79,35 @@ fn save_token(path: &Path, token: &str) -> std::io::Result<()> {
     if let Some(dir) = path.parent() {
         std::fs::create_dir_all(dir)?;
     }
-    std::fs::write(path, format!("{token}\n"))?;
+    let mut opts = std::fs::OpenOptions::new();
+    opts.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut opts, 0o600);
+    // the handle keeps its write access after the ACL is narrowed below
+    let mut f = opts.open(path)?;
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
+        // an existing file keeps its old mode through open
         std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))?;
     }
-    Ok(())
+    #[cfg(windows)]
+    restrict_acl(path)?;
+    std::io::Write::write_all(&mut f, format!("{token}\n").as_bytes())
+}
+
+/// Replaces the inherited ACL (ProgramData grants Users read) with SYSTEM, Administrators and the owner only.
+#[cfg(windows)]
+fn restrict_acl(path: &Path) -> std::io::Result<()> {
+    let out = std::process::Command::new("icacls")
+        .arg(path)
+        .args(["/inheritance:r", "/grant:r", "*S-1-5-18:F", "*S-1-5-32-544:F", "*S-1-3-4:F"])
+        .output()?;
+    if out.status.success() {
+        Ok(())
+    } else {
+        Err(std::io::Error::other(format!("icacls: {}", String::from_utf8_lossy(&out.stderr).trim())))
+    }
 }
 
 fn hex_hash(s: &str) -> String {
@@ -565,6 +587,12 @@ mod tests {
         assert_eq!(current_token(&b, &buf).as_deref(), Some("ket_krm_enrollment_key_x"));
         save_token(&token_path(&b, &buf), "ket_krm_monitor_token_y").unwrap();
         assert_eq!(current_token(&b, &buf).as_deref(), Some("ket_krm_monitor_token_y"));
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = std::fs::metadata(token_path(&b, &buf)).unwrap().permissions().mode();
+            assert_eq!(mode & 0o777, 0o600);
+        }
         let f = Bootstrap { token_file: Some(dir.join("tf")), ..Default::default() };
         save_token(&token_path(&f, &buf), "ket_krm_from_file_z").unwrap();
         assert_eq!(current_token(&f, &buf).as_deref(), Some("ket_krm_from_file_z"));
