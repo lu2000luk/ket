@@ -131,9 +131,12 @@ defmodule Ket.Connectors.Loki do
   defp result(%{"data" => %{"resultType" => "streams", "result" => r}}) when is_list(r) do
     {streams, _left, truncated} =
       Enum.reduce_while(r, {[], @max_lines, false}, fn s, {acc, left, _} ->
-        values = List.wrap(s["values"])
+        s = if is_map(s), do: s, else: %{}
+        # malformed entries from a misbehaving upstream are dropped, never raised
+        values = for [_, _ | _] = v <- List.wrap(s["values"]), do: v
         taken = Enum.take(values, left)
-        entry = %{labels: s["stream"] || %{}, entries: Enum.map(taken, &entry/1)}
+        labels = if is_map(s["stream"]), do: s["stream"], else: %{}
+        entry = %{labels: labels, entries: Enum.map(taken, &entry/1)}
         left = left - length(taken)
         cut = length(taken) < length(values)
 
