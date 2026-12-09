@@ -365,17 +365,23 @@ defmodule Ket.Obs.ProductMetrics do
     {to - (m.params["window_s"] || d.window || m.interval_s) * 1000, to}
   end
 
+  # both ends trail `now` by the ingest lag, so rows still in the batcher/WAL at `now` fall in the next window
   defp window(m, now) do
-    to = DateTime.to_unix(now, :millisecond)
+    lag = lag_ms()
+    to = DateTime.to_unix(now, :millisecond) - lag
 
     from =
       case m.computed_at do
         nil -> to - m.interval_s * 1000
-        at -> max(DateTime.to_unix(at, :millisecond), to - @day_ms)
+        at -> max(DateTime.to_unix(at, :millisecond) - lag, to - @day_ms)
       end
 
     {from, to}
   end
+
+  @doc "How far counter and histogram windows trail `now` (ms; `config :ket, #{inspect(__MODULE__)}, lag_ms:`)."
+  @spec lag_ms() :: non_neg_integer()
+  def lag_ms, do: Application.get_env(:ket, __MODULE__, [])[:lag_ms] || 10_000
 
   defp rows(%{source: "insight"} = m, window, opts), do: insight_rows(m, window, opts)
 
@@ -386,11 +392,19 @@ defmodule Ket.Obs.ProductMetrics do
 
       case Ket.Analytics.query({stmt.sql, stmt.params},
              conn: Keyword.get(opts, :conn, :read),
-             settings: [readonly: 2]
+             settings: [readonly: 2, max_execution_time: timeout_s(m.env_id)]
            ) do
         {:ok, %{rows: rows}} -> {:ok, Sources.series(rows, m, stmt, m.env_id)}
         {:error, e} -> {:error, Error.new(:unavailable, "analytics query failed: #{message(e)}")}
       end
+    end
+  end
+
+  # the env's obs statement timeout, under the job's 55 s cut so a killed run leaves no query behind
+  defp timeout_s(env_id) do
+    case Ket.Tenancy.get_environment(env_id) do
+      nil -> 30
+      env -> min(Settings.of(env)["timeout_s"], 50)
     end
   end
 

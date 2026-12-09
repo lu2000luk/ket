@@ -518,6 +518,26 @@ defmodule Ket.Obs.ProductMetricsTest do
              DateTime.compare(m.reset_at, m.inserted_at) == :gt
   end
 
+  test "counters count late rows when they arrive and trail now by the ingest lag", c do
+    m =
+      metric!(c, %{"source" => "events", "measure" => "count", "params" => %{"event" => "signup"}})
+
+    m = compute!(c, m)
+    m = compute!(c, m, at(c, 60))
+    assert values(m) == %{%{} => 5.0}
+
+    lag = div(ProductMetrics.lag_ms(), 1000)
+    # an offline-queued row: its ts is in a window already computed, it reaches the store later
+    F.events(c.fx, [{"late", 6, "signup", ts(c, 10), [env: c.uuid, received: ts(c, 100)]}])
+    # a row received just before `now` may still be in the batcher: the next window takes it
+    F.events(c.fx, [{"fresh", 7, "signup", ts(c, 120 - div(lag, 2)), [env: c.uuid]}])
+
+    m = compute!(c, m, at(c, 120))
+    assert values(m) == %{%{} => 6.0}
+    m = compute!(c, m, at(c, 180))
+    assert values(m) == %{%{} => 7.0}
+  end
+
   test "the guard keeps the top label sets, folds the rest into __other__ and counts them", c do
     m =
       metric!(c, %{

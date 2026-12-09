@@ -78,7 +78,7 @@ defmodule Ket.QueryFixture do
 
   @doc """
   Inserts events. A row is `{id, user_n, event, "2026-03-01 10:00:00", opts}`; `opts`: `props` (map),
-  `env`, `session` (uuid n, or a uuid string), `bot`, `os`, `country`, `group0`, `group1`, `path` (pathname), `screen` (screen_name).
+  `env`, `session` (uuid n, or a uuid string), `received` (received_at, default `ts`), `bot`, `os`, `country`, `group0`, `group1`, `path` (pathname), `screen` (screen_name).
   """
   def events(%{backend: :duckdb} = fx, rows) do
     cols =
@@ -96,7 +96,7 @@ defmodule Ket.QueryFixture do
           sid(opts[:session]),
           opts[:bot] || 0,
           365,
-          ts
+          opts[:received] || ts
         ] ++
           [opts[:os] || "", opts[:country] || "", opts[:group0] || "", opts[:group1] || ""] ++
           [
@@ -117,7 +117,7 @@ defmodule Ket.QueryFixture do
         """
         SELECT toUUID('#{opts[:env] || @env}'), toDateTime64('#{ts}', 3, 'UTC'), #{lit(event)},
           reinterpretAsUUID(sipHash128('#{id}')), '#{id}', toUUID('#{uuid(user)}'),
-          toUUID('#{sid(opts[:session])}'), #{opts[:bot] || 0}, 365, toDateTime64('#{ts}', 3, 'UTC'),
+          toUUID('#{sid(opts[:session])}'), #{opts[:bot] || 0}, 365, toDateTime64('#{opts[:received] || ts}', 3, 'UTC'),
           #{lit(opts[:os] || "")}, #{lit(opts[:country] || "")}, #{lit(opts[:group0] || "")},
           #{lit(opts[:group1] || "")}, #{lit(Keyword.get(opts, :path, ""))}, #{lit(Keyword.get(opts, :screen, ""))},
           CAST(#{props} AS JSON)
