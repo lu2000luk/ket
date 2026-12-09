@@ -550,6 +550,32 @@ defmodule Ket.Obs.ProductMetricsTest do
              )
   end
 
+  test "preview computes a definition once without saving it, with the guard and the env cap",
+       c do
+    metric!(c, %{"source" => "ai", "measure" => "cost", "labels" => ["model"], "max_series" => 9})
+
+    assert {:ok, p} =
+             ProductMetrics.preview(
+               %{env_id: c.env},
+               %{
+                 "source" => "events",
+                 "measure" => "count",
+                 "labels" => ["event", "country"],
+                 "max_series" => 2
+               },
+               c.opts ++ [now: c.now]
+             )
+
+    assert %{estimate: 3, env_series: 10, env_cap: 20_000, series: 3, dropped: 2} = p
+
+    assert Enum.any?(
+             p.values,
+             &(&1.labels == %{"event" => "__other__", "country" => "__other__"})
+           )
+
+    assert Repo.aggregate(ProductMetric, :count) == 1
+  end
+
   test "the tick computes due metrics, stores them as ket.product points and is traced as analytics queries",
        c do
     stored =
