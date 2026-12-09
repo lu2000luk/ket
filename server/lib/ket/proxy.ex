@@ -257,7 +257,10 @@ defmodule Ket.Proxy do
     boot = Application.get_env(:ket, :boot, [])
     ingest = Application.get_env(:ket, :ingest, [])
 
-    {boot[:trusted_proxies] || [], ingest[:trusted_proxies] || [],
+    # on Railway the `railway` preset is always trusted (27 §4, §9.1); KET_RAILWAY=off drops it
+    railway = if Application.get_env(:ket, Ket.Railway, [])[:env], do: ["railway"], else: []
+
+    {(boot[:trusted_proxies] || []) ++ railway, ingest[:trusted_proxies] || [],
      boot[:client_ip_headers] || ["auto"], boot[:geo_headers] || :auto, geo_source(),
      boot[:geo_custom_headers] || [], ingest[:region_header], ingest[:region_subdivision_header],
      Ranges.data().version}

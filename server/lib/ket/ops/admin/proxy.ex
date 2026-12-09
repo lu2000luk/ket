@@ -171,7 +171,7 @@ defmodule Ket.Ops.Admin.ProxyGet do
     summary: "Trusted proxies, CDN presets and how this request reached Ket",
     description: """
     Reverse proxy and CDN setup of the public listener: the proxy settings (trusted_proxies with CIDRs and presets
-    cloudflare, fastly, cloudfront, vercel, akamai, private; client_ip_headers; geo_headers; geo_source;
+    cloudflare, fastly, cloudfront, vercel, akamai, railway, private; client_ip_headers; geo_headers; geo_source;
     geo_custom_headers; proxy_ranges_auto_update; the deprecated ingest_* forms) with their KET_* variable and
     source, each preset's ranges (count, fetched or bundled, last refresh, error), the effective client IP header
     order and geo mapping, and request: how the calling request reached Ket (peer, trusted, preset, header,
@@ -224,7 +224,7 @@ defmodule Ket.Ops.Admin.ProxyUpdate do
     summary: "Change trusted proxies and CDN headers",
     description: """
     Stores reverse proxy and CDN settings in the app DB, in the form of their KET_* variable: trusted_proxies (IPs,
-    CIDRs and presets cloudflare, fastly, cloudfront, vercel, akamai, private), client_ip_headers (["auto"] or an
+    CIDRs and presets cloudflare, fastly, cloudfront, vercel, akamai, railway, private), client_ip_headers (["auto"] or an
     ordered header list), geo_headers (auto, off, cloudflare, vercel, cloudfront, fastly, custom), geo_source
     (headers_then_geoip, geoip, headers), geo_custom_headers (field=header pairs for custom), proxy_ranges_auto_update.
     null clears one back to its default; a setting whose variable is set is refused. Validated, then applied on every
