@@ -370,7 +370,8 @@ defmodule Ket.Ops.Krm.StatusReport do
         inventory: Schemas.json("CPUs, mounts, interfaces, containers, GPUs, checks (≤ 256 KiB)"),
         runtimes: %Schema{type: :array, items: %Schema{type: :object}},
         clock_skew_ms: %Schema{type: :integer},
-        last_seq: %Schema{type: :integer}
+        last_seq: %Schema{type: :integer},
+        transport: Schemas.json("mode, state, last_error, last_success (shown on the monitor)")
       })
     )
   end
@@ -420,5 +421,128 @@ defmodule Ket.Ops.Krm.StatusReport do
     with {:ok, auth} <- Agent.auth(actor, opts),
          {:ok, m} <- Ket.Krm.status_report(auth, Agent.strings(input)),
          do: {:ok, %{state: m.state}, :unchanged}
+  end
+end
+
+defmodule Ket.Ops.Krm.Ingest do
+  @moduledoc "Op `krm.ingest` (26 §8.2, §12.4)."
+  alias Ket.Krm.Ingest, as: Batches
+  alias Ket.Ops.Krm.{Agent, Schemas}
+  alias OpenApiSpex.Schema
+
+  defmodule Input do
+    @moduledoc false
+    require OpenApiSpex
+    alias Ket.Ops.Krm.Schemas
+
+    OpenApiSpex.schema(
+      Schemas.input("KrmIngestInput", %{
+        batch_id: %Schema{
+          type: :string,
+          description: "16 bytes: base64, hex or a UUID (dedupe key)"
+        },
+        seq: %Schema{type: :integer},
+        sent_at_ms: %Schema{type: :integer},
+        config_version: %Schema{type: :string},
+        defs: %Schema{
+          type: :array,
+          items: Schemas.json("ref, name, kind (gauge | counter | histogram), unit, labels, hash")
+        },
+        points: %Schema{
+          type: :array,
+          items: Schemas.json("ref, ts_ms, value; min, max, count, p95 for an aggregated point")
+        },
+        logs: %Schema{type: :array, items: Schemas.json("OTLP ResourceLogs (JSON)")},
+        stats: Schemas.json("the agent's buffer and collection counters"),
+        part: %Schema{type: :integer},
+        parts: %Schema{type: :integer}
+      })
+    )
+  end
+
+  defmodule Output do
+    @moduledoc false
+    require OpenApiSpex
+
+    OpenApiSpex.schema(%{
+      title: "KrmIngestOutput",
+      type: :object,
+      properties: %{
+        accepted: %Schema{type: :integer, description: "points stored"},
+        duplicate: %Schema{type: :boolean, description: "the batch was already accepted"},
+        config_version: %Schema{
+          type: :string,
+          nullable: true,
+          description: "the monitor's current `krv_`"
+        },
+        series_refused: %Schema{
+          type: :integer,
+          description: "series over max_series or max_series_per_env"
+        },
+        logs: %Schema{type: :integer, description: "ResourceLogs passed to otel_logs"}
+      }
+    })
+  end
+
+  use Ket.Op,
+    name: "krm.ingest",
+    summary: "KRM agent batch ingest",
+    description: """
+    The KRM agent's metric batch (POST /krm/v1/ingest with its ket_krm_ token and scope ingest; not for members or
+    models): a krm.v1 Batch as application/x-krm-batch+protobuf or as JSON (proto JSON mapping), zstd or gzip
+    Content-Encoding, ≤ 8 MiB decoded and ≤ 50 000 points. A batch_id already accepted in the last 15 minutes
+    answers duplicate: true; new series past max_series (per monitor) or max_series_per_env are refused and
+    counted. Over 10 batches/s per monitor is 429, ingest backpressure 503 with Retry-After. Points land in
+    krm_samples (rolled up to 1 m, 1 h and 1 d), logs in otel_logs with source krm (scope logs). Not audited.
+    """,
+    permission: "monitors:write",
+    scope: :environment,
+    input: Input,
+    output: Output,
+    http: {:post, "/api/v1/environments/:env_id/krm/agent/ingest"},
+    risk: :read,
+    toolset: :monitors,
+    exposure: [:rest],
+    examples: [
+      %{
+        input: %{
+          env_id: Schemas.ids().env_id,
+          batch_id: "0f6f2c2e-7d41-4c55-9a0b-3d7c1b2a9e10",
+          seq: 42,
+          defs: [
+            %{
+              ref: 1,
+              name: "container.cpu.utilization",
+              kind: "gauge",
+              unit: "1",
+              labels: %{"cpu" => "total"}
+            }
+          ],
+          points: [%{ref: 1, ts_ms: 1_796_464_800_000, value: 0.42}]
+        },
+        output: %{
+          accepted: 1,
+          duplicate: false,
+          config_version: "krv_01h455vb4pex5vsknk084sn03r",
+          series_refused: 0,
+          logs: 0
+        },
+        note: "one point"
+      }
+    ]
+
+  @impl true
+  # `KetWeb.Krm` decodes the body (protobuf or JSON) into `opts[:batch]`; a JSON input is decoded here
+  def run(actor, input, opts) do
+    with {:ok, auth} <- Agent.auth(actor, opts),
+         {:ok, batch} <- batch(input, opts),
+         do: Batches.ingest(auth, batch)
+  end
+
+  defp batch(input, opts) do
+    case opts[:batch] do
+      %{} = b -> {:ok, b}
+      nil -> Batches.decode(Jason.encode!(Agent.strings(input)), "application/json", nil)
+    end
   end
 end

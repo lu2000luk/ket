@@ -470,6 +470,7 @@ defmodule Ket.Ops do
     Ket.Ops.Krm.ConfigPoll,
     Ket.Ops.Krm.ConfigAck,
     Ket.Ops.Krm.StatusReport,
+    Ket.Ops.Krm.Ingest,
     Ket.Ops.OtelSettings.Get,
     Ket.Ops.OtelSettings.Update,
     Ket.Ops.Otel.LogsSearch,

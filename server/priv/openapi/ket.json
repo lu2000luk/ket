@@ -2179,6 +2179,45 @@
         "x-struct": "Elixir.Ket.Ops.AI.Templating",
         "x-validate": null
       },
+      "KrmIngestOutput": {
+        "properties": {
+          "accepted": {
+            "description": "points stored",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "config_version": {
+            "description": "the monitor's current `krv_`",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "duplicate": {
+            "description": "the batch was already accepted",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "logs": {
+            "description": "ResourceLogs passed to otel_logs",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "series_refused": {
+            "description": "series over max_series or max_series_per_env",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "KrmIngestOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Krm.Ingest.Output",
+        "x-validate": null
+      },
       "AiRequestsGetBodyOutput": {
         "properties": {
           "masked": {
@@ -58762,7 +58801,7 @@
     "/api/v1/orgs/{org_id}/keys/{key_id}": {
       "delete": {
         "callbacks": {},
-        "description": "Revokes a key on every node (within about a second); its token never authenticates again. Revoking cannot be\r\nundone: issue a new key instead.\r\n",
+        "description": "Revokes a key on every node (within about a second); its token never authenticates again. Revoking cannot be\nundone: issue a new key instead.\n",
         "operationId": "keys.revoke",
         "parameters": [
           {
@@ -58891,7 +58930,7 @@
       },
       "get": {
         "callbacks": {},
-        "description": "One API key's metadata (never its token): kind, grants, IP allowlist, surfaces, expiry, rotation chain, last\r\nuse and `exceeds_creator`.\r\n",
+        "description": "One API key's metadata (never its token): kind, grants, IP allowlist, surfaces, expiry, rotation chain, last\nuse and `exceeds_creator`.\n",
         "operationId": "keys.get",
         "parameters": [
           {
@@ -59018,7 +59057,7 @@
       },
       "patch": {
         "callbacks": {},
-        "description": "Changes a live key's name, description, IP allowlist (CIDRs, empty = any), surfaces (rest, mcp, git, sdk) or\r\ngrants. Grants can only shrink: every new grant must lie within one existing grant (its permissions, scope and\r\nname patterns); to widen a key, issue a new one. Applies on every node within about a second.\r\n",
+        "description": "Changes a live key's name, description, IP allowlist (CIDRs, empty = any), surfaces (rest, mcp, git, sdk) or\ngrants. Grants can only shrink: every new grant must lie within one existing grant (its permissions, scope and\nname patterns); to widen a key, issue a new one. Applies on every node within about a second.\n",
         "operationId": "keys.update",
         "parameters": [
           {
@@ -91307,7 +91346,7 @@
     "/api/v1/orgs/{org_id}/keys": {
       "get": {
         "callbacks": {},
-        "description": "The org's API keys and tokens (metadata only, never a token), newest first, `limit` per page (default 50); pass\r\n`next` as `after`. Filter by `kind`, `member_id` (a member's personal tokens) or `env_id` (that environment's\r\nkeys). Each key shows its R-19 grants, IP allowlist, surfaces, expiry, last use, and `exceeds_creator`: a\r\nservice account token whose grants its creating member no longer holds (01 §4.5). Revoked keys only with\r\n`include_revoked`.\r\nWithout `keys:read` a member lists only its own personal tokens (`kind: \"pat\"`, `member_id` = itself).\r\n",
+        "description": "The org's API keys and tokens (metadata only, never a token), newest first, `limit` per page (default 50); pass\n`next` as `after`. Filter by `kind`, `member_id` (a member's personal tokens) or `env_id` (that environment's\nkeys). Each key shows its R-19 grants, IP allowlist, surfaces, expiry, last use, and `exceeds_creator`: a\nservice account token whose grants its creating member no longer holds (01 §4.5). Revoked keys only with\n`include_revoked`.\nWithout `keys:read` a member lists only its own personal tokens (`kind: \"pat\"`, `member_id` = itself).\n",
         "operationId": "keys.list",
         "parameters": [
           {
@@ -91512,7 +91551,7 @@
       },
       "post": {
         "callbacks": {},
-        "description": "Issues an API key and returns its token once (`token`). Kinds: `sat` (service account token: an org-owned bot\r\nwhose authority is its `grants` only), `pat` (personal token of the calling member: its roles ∩ grants, expiry\r\nrequired, ≤ 1 year), `sk` / `pk` (secret / public key of `env_id`; sk ∩ grants if set). A grant is a\r\npermission or role × envs or projects × an optional name pattern (`match.flag`, `script`, `branch`,\r\n`insight`, `dashboard`). The caller must hold every permission it grants on every scope it names (members,\r\ninstance and audit grants need the org owner); a caller restricted by its own key grants must pass grants.\r\n`ip_allow` (CIDRs) and `surfaces` (rest, mcp, git, sdk) restrict where the key works; omit `expires_at` for a\r\nnon-expiring key. Any org member may create its own `pat` without `keys:write` (and get, update, rotate,\r\nrevoke and read the usage of its own `pat`s).\r\n",
+        "description": "Issues an API key and returns its token once (`token`). Kinds: `sat` (service account token: an org-owned bot\nwhose authority is its `grants` only), `pat` (personal token of the calling member: its roles ∩ grants, expiry\nrequired, ≤ 1 year), `sk` / `pk` (secret / public key of `env_id`; sk ∩ grants if set). A grant is a\npermission or role × envs or projects × an optional name pattern (`match.flag`, `script`, `branch`,\n`insight`, `dashboard`). The caller must hold every permission it grants on every scope it names (members,\ninstance and audit grants need the org owner); a caller restricted by its own key grants must pass grants.\n`ip_allow` (CIDRs) and `surfaces` (rest, mcp, git, sdk) restrict where the key works; omit `expires_at` for a\nnon-expiring key. Any org member may create its own `pat` without `keys:write` (and get, update, rotate,\nrevoke and read the usage of its own `pat`s).\n",
         "operationId": "keys.create",
         "parameters": [
           {
@@ -98848,7 +98887,7 @@
     "/api/v1/orgs/{org_id}/keys/{key_id}/audit": {
       "get": {
         "callbacks": {},
-        "description": "The audit entries of key `key_id` and its rotation family, newest first, `limit` per page (pass `next` as\r\n`after`): every audited Op the key called (with surface, IP and request id) and every change made to the key\r\nitself (create, update, rotate, revoke).\r\n",
+        "description": "The audit entries of key `key_id` and its rotation family, newest first, `limit` per page (pass `next` as\n`after`): every audited Op the key called (with surface, IP and request id) and every change made to the key\nitself (create, update, rotate, revoke).\n",
         "operationId": "keys.audit",
         "parameters": [
           {
@@ -106003,7 +106042,7 @@
     "/api/v1/orgs/{org_id}/keys/{key_id}/rotate": {
       "post": {
         "callbacks": {},
-        "description": "Issues a new token for a pk, sk, sat or pat key with the same grants, restrictions, expiry and rotation family\r\n(audit identity), and returns it once (`token`). The old token keeps working for `grace_s` seconds (default one\r\nday), then expires. The caller must be able to issue the key's grants (as for keys.create); a pat is rotated\r\nonly by its member or the org owner.\r\n",
+        "description": "Issues a new token for a pk, sk, sat or pat key with the same grants, restrictions, expiry and rotation family\n(audit identity), and returns it once (`token`). The old token keeps working for `grace_s` seconds (default one\nday), then expires. The caller must be able to issue the key's grants (as for keys.create); a pat is rotated\nonly by its member or the org owner.\n",
         "operationId": "keys.rotate",
         "parameters": [
           {
@@ -109843,7 +109882,7 @@
     "/api/v1/orgs/{org_id}/keys/{key_id}/check": {
       "post": {
         "callbacks": {},
-        "description": "Answers whether key `key_id` would be allowed Op `op` on `target_env_id` (or `project_id`, or the org), for\r\n`name` when the Op matches names (flag key, script slug, branch, insight name), from `surface` and `ip` when\r\ngiven. Evaluates the key's grants, kind and, for a pat, its member's current roles, like a real call; nothing\r\nruns.\r\n",
+        "description": "Answers whether key `key_id` would be allowed Op `op` on `target_env_id` (or `project_id`, or the org), for\n`name` when the Op matches names (flag key, script slug, branch, insight name), from `surface` and `ip` when\ngiven. Evaluates the key's grants, kind and, for a pat, its member's current roles, like a real call; nothing\nruns.\n",
         "operationId": "keys.check",
         "parameters": [
           {
@@ -139341,7 +139380,7 @@
     "/api/v1/orgs/{org_id}/keys/{key_id}/usage": {
       "get": {
         "callbacks": {},
-        "description": "How key `key_id` (with its rotation family unless `family` is false) was used since `since` (default 7 days,\r\nat most 90): `summary` (totals, calls per hour, calls per Op) and `rows` per Op, surface (rest, mcp,\r\ngit, sdk) and peer IP with errors and last use, most calls first, `limit` per page; pass `next` as `after`.\r\nEvery Op call over the key counts, allowed or not; git and edge (sdk) requests count as `git` / `sdk`. Public\r\nkeys keep no IPs. Counts reach the database within about a minute.\r\n",
+        "description": "How key `key_id` (with its rotation family unless `family` is false) was used since `since` (default 7 days,\nat most 90): `summary` (totals, calls per hour, calls per Op) and `rows` per Op, surface (rest, mcp,\ngit, sdk) and peer IP with errors and last use, most calls first, `limit` per page; pass `next` as `after`.\nEvery Op call over the key counts, allowed or not; git and edge (sdk) requests count as `git` / `sdk`. Public\nkeys keep no IPs. Counts reach the database within about a minute.\n",
         "operationId": "keys.usage",
         "parameters": [
           {
@@ -151930,6 +151969,12 @@
                       "x-validate": null
                     },
                     "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "transport": {
+                    "description": "mode, state, last_error, last_success (shown on the monitor)",
+                    "type": "object",
                     "x-struct": null,
                     "x-validate": null
                   }
@@ -174989,6 +175034,191 @@
         "x-ket-idempotent": true,
         "x-ket-permission": "messaging:send",
         "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/environments/{env_id}/krm/agent/ingest": {
+      "post": {
+        "callbacks": {},
+        "description": "The KRM agent's metric batch (POST /krm/v1/ingest with its ket_krm_ token and scope ingest; not for members or\nmodels): a krm.v1 Batch as application/x-krm-batch+protobuf or as JSON (proto JSON mapping), zstd or gzip\nContent-Encoding, ≤ 8 MiB decoded and ≤ 50 000 points. A batch_id already accepted in the last 15 minutes\nanswers duplicate: true; new series past max_series (per monitor) or max_series_per_env are refused and\ncounted. Over 10 batches/s per monitor is 429, ingest backpressure 503 with Retry-After. Points land in\nkrm_samples (rolled up to 1 m, 1 h and 1 d), logs in otel_logs with source krm (scope logs). Not audited.\n",
+        "operationId": "krm.ingest",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "batch_id": {
+                    "description": "16 bytes: base64, hex or a UUID (dedupe key)",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "config_version": {
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "defs": {
+                    "items": {
+                      "description": "ref, name, kind (gauge | counter | histogram), unit, labels, hash",
+                      "type": "object",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "logs": {
+                    "items": {
+                      "description": "OTLP ResourceLogs (JSON)",
+                      "type": "object",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "part": {
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "parts": {
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "points": {
+                    "items": {
+                      "description": "ref, ts_ms, value; min, max, count, p95 for an aggregated point",
+                      "type": "object",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "sent_at_ms": {
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "seq": {
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "stats": {
+                    "description": "the agent's buffer and collection counters",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Krm.Ingest.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "one point",
+                    "value": {
+                      "accepted": 1,
+                      "config_version": "krv_01h455vb4pex5vsknk084sn03r",
+                      "duplicate": false,
+                      "logs": 0,
+                      "series_refused": 0
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/KrmIngestOutput"
+                }
+              }
+            },
+            "description": "KRM agent batch ingest"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "KRM agent batch ingest",
+        "tags": [
+          "monitors"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "batch_id": "0f6f2c2e-7d41-4c55-9a0b-3d7c1b2a9e10",
+              "defs": [
+                {
+                  "kind": "gauge",
+                  "labels": {
+                    "cpu": "total"
+                  },
+                  "name": "container.cpu.utilization",
+                  "ref": 1,
+                  "unit": "1"
+                }
+              ],
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "points": [
+                {
+                  "ref": 1,
+                  "ts_ms": 1796464800000,
+                  "value": 0.42
+                }
+              ],
+              "seq": 42
+            },
+            "note": "one point"
+          }
+        ],
+        "x-ket-permission": "monitors:write",
+        "x-ket-risk": "read",
         "x-ket-scope": "environment"
       }
     },

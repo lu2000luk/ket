@@ -18,7 +18,10 @@ defmodule Ket.Krm do
       profiles, labels, max uses): a hello with one creates (or adopts a `pending`) monitor and returns that
       monitor's own new token once.
     * **Agent API** (`KetWeb.Krm`, `/krm/v1/*`): `hello/2`, `config_poll/3` (long poll), `config_ack/2`,
-      `status_report/2`. Ingest is #552's; the local socket of the self-monitor is #553's.
+      `status_report/2`, `krm.ingest` (`Ket.Krm.Ingest`). The local socket of the self-monitor is #553's.
+    * **Storage** (#552): `krm_samples`, `krm_rollups` and `krm_series` on every analytics backend through the edge
+      WAL (`Ket.Krm.Ingest`, also for OTLP-mode agents: `Ket.Krm.Otlp`), rolled up each minute
+      (`Ket.Krm.Rollup`, `Ket.Krm.Sketch`) and read by step (`Ket.Krm.Read`).
 
   Env settings live in `environments.settings["krm"]`: `defaults` (a partial config, level 2), `offline_after_s`,
   `max_monitors` (5000), `max_profiles` (50) and `max_series_per_env` (2,000,000; enforced by ingest).
@@ -26,22 +29,40 @@ defmodule Ket.Krm do
   use Boundary,
     deps: [
       Ket.Actor,
+      Ket.Analytics,
       Ket.Error,
       Ket.Flags,
       Ket.ID,
+      Ket.Ingest,
       Ket.Keys,
+      Ket.Otel,
       Ket.Repo,
       Ket.Tenancy,
-      Ket.Types.JSON
+      Ket.Types.JSON,
+      Ket.Wire
     ],
-    exports: [Config, ConfigVersion, Install, Monitor, Presence, Profile]
+    exports: [
+      Config,
+      ConfigVersion,
+      Ingest,
+      IngestState,
+      Install,
+      Monitor,
+      Otlp,
+      Presence,
+      Profile,
+      Read,
+      Retention,
+      Rollup,
+      Sketch
+    ]
 
   import Ecto.Query
 
   alias Ket.Error
   alias Ket.Keys
   alias Ket.Keys.{Grants, Key}
-  alias Ket.Krm.{Config, ConfigVersion, Monitor, Presence, Profile}
+  alias Ket.Krm.{Config, ConfigVersion, IngestState, Monitor, Presence, Profile, Rollup}
   alias Ket.Repo
   alias Ket.Repo.Page
 
@@ -61,7 +82,10 @@ defmodule Ket.Krm do
 
   @doc false
   # `load: false` (no app DB): contacts are recorded but never flushed
-  def child_specs(opts), do: [{Presence, opts}]
+  def child_specs(opts), do: [{Presence, opts}, {IngestState, opts}]
+
+  @doc "This context's `Ket.Jobs` contribution: the rollup each minute (queue `rollups`)."
+  def jobs, do: [crontab: [Rollup.cron()]]
 
   @doc "The agent protocol range this server accepts: `{min, max}`."
   @spec protocols() :: {pos_integer(), pos_integer()}
@@ -908,10 +932,12 @@ defmodule Ket.Krm do
   def scope?(%{enroll: e}, _scope) when is_map(e), do: false
   def scope?(%{scopes: scopes}, scope), do: scope in List.wrap(scopes)
 
-  defp agent_monitor(%{monitor_id: nil}),
+  @doc false
+  # the monitor of an agent request (`Ket.Krm.Ingest`, `Ket.Krm.Otlp`)
+  def agent_monitor(%{monitor_id: nil}),
     do: {:error, Error.new(:forbidden, "an enrollment key may only say hello")}
 
-  defp agent_monitor(%{monitor_id: id}) do
+  def agent_monitor(%{monitor_id: id}) do
     case Repo.get(Monitor, id) do
       nil -> {:error, Error.new(:unauthenticated, "the token's monitor no longer exists")}
       %Monitor{enabled: false} -> {:error, Error.new(:forbidden, "this monitor is disabled")}
@@ -1081,8 +1107,9 @@ defmodule Ket.Krm do
     end
   end
 
+  @doc false
   # first contact or back from offline: online (or degraded); the contact time goes to this node's ETS
-  defp contact(%Monitor{} = m) do
+  def contact(%Monitor{} = m) do
     Presence.seen(m.id)
 
     if m.state in ["pending", "offline"],
@@ -1215,11 +1242,20 @@ defmodule Ket.Krm do
   @doc """
   `krm.status_report` (every 60 s and on change): `collectors` (name → `%{state, reason?, message?, grant?}`),
   `buffer` (`bytes`, `oldest_age_s`, `dropped_batches`, `dropped_points`), `inventory` (≤ 256 KiB of JSON),
-  `runtimes` (detected, 26 §6.1), `clock_skew_ms`, `last_seq`.
+  `runtimes` (detected, 26 §6.1), `clock_skew_ms`, `last_seq`, `transport` (mode, state, last error, last success;
+  kept in the inventory as `transport`).
   """
   @spec status_report(map(), map()) :: {:ok, Monitor.t()} | {:error, Error.t()}
   def status_report(auth, payload) do
-    inventory = Map.put(payload["inventory"] || %{}, "runtimes", payload["runtimes"] || [])
+    inventory =
+      (payload["inventory"] || %{})
+      |> Map.put("runtimes", payload["runtimes"] || [])
+      |> then(
+        &if(is_map(payload["transport"]),
+          do: Map.put(&1, "transport", payload["transport"]),
+          else: &1
+        )
+      )
 
     with {:ok, m} <- agent_monitor(auth),
          :ok <- inventory_size(inventory),
