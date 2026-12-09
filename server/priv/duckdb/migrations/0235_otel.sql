@@ -80,7 +80,8 @@ CREATE TABLE IF NOT EXISTS {database}.otel_logs
   "distinct_id"       VARCHAR DEFAULT '',
   "session_id"        UUID DEFAULT '00000000-0000-0000-0000-000000000000',
   "identity_verified" UTINYINT DEFAULT 0,
-  "retention_days"    USMALLINT DEFAULT 0
+  "retention_days"    USMALLINT DEFAULT 0,
+  "source"            VARCHAR DEFAULT ''
 );
 
 -- ket:sql_exposed: false

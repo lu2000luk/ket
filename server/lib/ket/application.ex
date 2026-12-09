@@ -36,6 +36,7 @@ defmodule Ket.Application do
       Ket.Integrations,
       Ket.Jobs,
       Ket.Keys,
+      Ket.Krm,
       Ket.Maintenance,
       Ket.Messaging,
       Ket.Messaging.Sync,
@@ -97,6 +98,9 @@ defmodule Ket.Application do
     if boot[:wal_fsync] == :none and :edge in Keyword.get(boot, :roles, []),
       do: Logger.warning("ingest acks are not durable: the WAL never fsyncs (KET_WAL_FSYNC=none)")
 
+    # Ket's own traces (08 §8.2): instrumentation only when KET_TELEMETRY_OTLP_ENDPOINT is set
+    Ket.Telemetry.setup_tracing()
+
     Supervisor.start_link(children(boot),
       strategy: :one_for_one,
       name: Ket.Supervisor
@@ -140,6 +144,7 @@ defmodule Ket.Application do
     # alert node metrics: every node publishes and keeps every node's (12 §4.2)
     # per-env OTLP export: scripts, the AI proxy and the crash pipeline report on any node (12 §6.3)
     # the analytics side of the delivery log, batched per node (05 §2.4)
+    # KRM agent contact times per node, flushed every 15 s with the offline sweep (26 §9.1)
     [
       {Phoenix.PubSub, name: Ket.PubSub},
       # request trace settings cache, expression error counters and write budgets (13 §16)
@@ -173,6 +178,7 @@ defmodule Ket.Application do
       # reads `config :ket, :boot` at init: the stored instance settings are merged by then
       {Ket.Scripts.ElixirHooks, load: boot[:app_db_url] != nil}
     ] ++
+      Ket.Krm.child_specs(load: boot[:app_db_url] != nil) ++
       Ket.Scripts.child_specs() ++
       Ket.Git.child_specs() ++
       [
@@ -222,7 +228,8 @@ defmodule Ket.Application do
       Ket.Messaging.jobs(),
       Ket.Growth.jobs(),
       MessagingSync.jobs(),
-      Ket.AdSpend.jobs()
+      Ket.AdSpend.jobs(),
+      Ket.Krm.jobs()
     ]
 
   # tests exercise the plug directly; the listener would collide on the fixed port

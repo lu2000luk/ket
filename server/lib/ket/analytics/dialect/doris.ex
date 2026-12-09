@@ -354,6 +354,7 @@ defmodule Ket.Analytics.Dialect.Doris do
   defp ttl_call("toDateTime", [x]), do: "cast(#{ttl_sql(x)} AS DATETIME(3))"
   defp ttl_call(f, [x]) when f in ["toDate", "toDate32"], do: "cast(#{ttl_sql(x)} AS DATE)"
   defp ttl_call("toIntervalDay", [x]), do: "INTERVAL (#{ttl_sql(x)}) DAY"
+  defp ttl_call("toIntervalHour", [x]), do: "INTERVAL (#{ttl_sql(x)}) HOUR"
   defp ttl_call(f, args), do: f <> "(" <> Enum.map_join(args, ", ", &ttl_sql/1) <> ")"
 
   # ---- stores (#198: DSR, retention, squash, exports) ----

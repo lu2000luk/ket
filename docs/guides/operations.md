@@ -36,6 +36,54 @@ restarts it after 5 s, 30 s, 2 min, then every 10 min. After 5 restarts that did
 the node running instead (liveness still fails; restart it yourself or with the admin restart command above). A role that stays up for 10 min has its count reset. The node log has a
 `role <name> is down` line for each attempt.
 
+## Monitoring Ket itself
+
+**Metrics.** Every node serves Prometheus text at `:9090/metrics`. Labels are bounded (`route`, `status_class`,
+`op`, `queue`, `table`, `pool`, ...); never env ids, users, keys or event names (per-env numbers are in the dashboard).
+The main families:
+
+| Family | What |
+|---|---|
+| `ket_http_requests_total{route,status_class}`, `ket_http_request_duration_ms{route}` | both listeners; `route` is `ingest`, `flags`, `computed`, `otlp`, `ai`, `api`, `mcp`, `ui`, `git`, `admin`, `ket`, `other` |
+| `ket_ingest_request_duration_ms`, `ket_api_request_duration_ms` | `/i/` and `/api/` request time |
+| `ket_ingest_wal_bytes`, `ket_ingest_wal_max_bytes`, `ket_ch_insert_errors_total`, `ket_ingest_batcher_*` | edge WAL and ClickHouse batchers |
+| `ket_op_calls_total{op,ok}`, `ket_op_duration_ms{op}` | every Op call (REST, MCP, scripts, dashboard) |
+| `ket_ai_requests_total{status,api_type}`, `ket_ai_proxy_overhead_ms`, `ket_ai_request_duration_ms` | AI proxy |
+| `ket_scripts_*`, `ket_bridge_call_duration_ms` | scripts runtime |
+| `ket_oban_queue_depth`, `ket_oban_job_latency_ms`, `ket_oban_job_duration_ms`, `ket_oban_job_failures_total` | background jobs |
+| `ket_repo_{pg,lite}_query_duration_ms`, `ket_repo_{pg,lite}_queue_duration_ms` | app DB queries and pool wait |
+| `ket_vm_*`, `ket_node_disk_free_ratio{volume}`, `ket_build_info{version,otp}` | BEAM, free space of the WAL and data volumes, version |
+
+The same numbers, summed per family, come from the `admin.telemetry` Op (`GET /api/v1/orgs/<org>/admin/telemetry`).
+
+**Dashboards and alerts.** `deploy/grafana/ket-*.json` are Grafana dashboards (Overview, Ingest, Query, Flags, AI
+proxy, Scripts, Jobs, BEAM, ClickHouse, App DB) with a data source and a node picker; import them in Grafana or let
+provisioning load them. `deploy/prometheus/ket-rules.yaml` holds the alert rules (`KetIngestP99High`,
+`KetWalFilling`, `KetClickHouseInsertFailing`, `KetFlagEvalP99High`, `KetObanBacklog`, `KetWorkerdRestarts`,
+`KetNodeDown`, `KetDiskLow`, `KetBackupStale`, `KetCertExpiry`, and more); `KetCertExpiry` needs a blackbox exporter
+probing your public URL as job `ket-blackbox`. With compose, the overlay runs both:
+
+```sh
+cd deploy/compose
+echo GRAFANA_ADMIN_PASSWORD=change-me >> .env
+docker compose -f docker-compose.yml -f monitoring.yml up -d
+```
+
+Grafana is then on `http://localhost:3000` and Prometheus on `http://localhost:9091` (loopback only). The overlay
+also turns on ClickHouse's own `/metrics` (`:9363`) for the ClickHouse dashboard. The App DB dashboard's Postgres
+panel reads a `postgres_exporter` scraped as job `postgres`. The dashboards are generated: edit
+`deploy/grafana/generate.mjs` and run `node deploy/grafana/generate.mjs`.
+
+**Traces.** Set `KET_TELEMETRY_OTLP_ENDPOINT` to an OTLP/HTTP base URL (`http://otel-collector:4318`; Ket posts to
+`/v1/traces`) and Ket exports its own spans: HTTP requests (Bandit), app DB queries inside a traced request (Ecto) and
+background jobs (Oban), with the `traceparent` carried into scripts. The standard `OTEL_EXPORTER_OTLP_HEADERS`,
+`OTEL_EXPORTER_OTLP_COMPRESSION` and `OTEL_SERVICE_NAME` vars apply on top. Sampling is parent-based: an incoming
+sampled `traceparent` is followed; new traces are sampled at `KET_TELEMETRY_SAMPLE_RATIO` (default 1 %), AI proxy
+requests at `KET_TELEMETRY_AI_SAMPLE_RATIO` (0.1 %); ingest, flag and computed edge requests and admin-port probes are
+never traced per request. To keep every failed request, set the ratio to `1` and let a collector tail-sample:
+`deploy/otel/collector.yaml` keeps errors, slow traces and 1 % of the rest. Customer telemetry (the OTLP receiver and
+per-env export) is separate: see [OpenTelemetry](opentelemetry.md).
+
 ## Instance settings (`/admin/settings`)
 
 These boot settings can also be stored in the instance (app DB) from the dashboard or `instance_settings.update`:

@@ -16,6 +16,10 @@ config :ket, Ket.Repo.Lite,
 # every log line of a public request carries its req_ id (13 §12.1)
 config :logger, :default_formatter, metadata: [:request_id]
 
+# Ket's own traces stay off until config/runtime.exs sees KET_TELEMETRY_OTLP_ENDPOINT (Ket.Telemetry.Otel); the SDK's
+# default would export to localhost:4318
+config :opentelemetry, traces_exporter: :none
+
 # os_mon only for disksup (the WAL free-disk gate, Ket.Ingest.WAL.Log)
 config :os_mon, start_cpu_sup: false, start_memsup: false
 
