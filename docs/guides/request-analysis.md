@@ -112,6 +112,9 @@ ai.cache == "miss" && ai.ttft_ms > 1500
 | `response.streamed`, `response.client_aborted` | bool | streamed answer; the client left before the end |
 | `geo.country`, `geo.region`, `geo.city`, `geo.continent` | string | from CDN headers or GeoIP ([reverse proxy guide](reverse-proxy.md)); computed even when the env drops IPs |
 | `geo.asn` | number | autonomous system number |
+| `edge.kind`, `edge.region` | string | the edge the request came through (`railway`) and its region; null without a trusted edge ([reverse proxy guide](reverse-proxy.md)) |
+| `edge.queue_ms` | number | time between the edge and Ket's start (`X-Request-Start`), clamped to 0–15 min, e.g. `edge.queue_ms > 200` |
+| `replica.id`, `replica.region` | string | the Railway replica that served the request; null off Railway |
 | `auth.kind` | string | `pk`, `sk`, `pat`, `sat`, `vk`, `session`, `oauth`, `none` |
 | `auth.key_id`, `auth.member_id` | string | `key_…`, `mem_…` or `""` |
 | `user.id`, `user.app_id`, `user.verified` | string, string, bool | the end user the request names |
