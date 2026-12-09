@@ -1,0 +1,12 @@
+# Provisions the example dashboards in deploy/grafana-examples. Copy to <grafana>/provisioning/dashboards/ and mount
+# deploy/grafana-examples at /var/lib/grafana/dashboards/ket-examples (kept apart from the monitoring overlay's
+# deploy/grafana, which has no Infinity data source).
+apiVersion: 1
+
+providers:
+  - name: ket-examples
+    folder: Ket examples
+    type: file
+    allowUiUpdates: true
+    options:
+      path: /var/lib/grafana/dashboards/ket-examples
