@@ -1,0 +1,3 @@
+# Package-local toolchain (the root mise.toml does not carry it).
+[tools]
+flutter = "3.50.2"

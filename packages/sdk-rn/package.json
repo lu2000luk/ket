@@ -1,0 +1,27 @@
+{
+  "name": "@ket/react-native-tracing",
+  "version": "0.1.0",
+  "description": "Zero-config tracing for React Native apps sending to Ket: app start, fetch and XHR, navigation, JS errors (plan 21 §6.3)",
+  "license": "AGPL-3.0-only",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "lint": "biome check .",
+    "test": "node --test test/*.test.ts"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.2",
+    "typescript": "6.0.3"
+  }
+}

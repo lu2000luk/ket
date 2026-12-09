@@ -166,6 +166,127 @@ jobs:
       - run: mix compile --warnings-as-errors
       - run: mix test
 
+  # #408, #44: the Go SDK (traceparent on its calls) and ket.dev/go/otel, toolchain from packages/sdk-go/mise.toml
+  sdk-go:
+    if: inputs.jobs == 'all' || contains(format(',{0},', inputs.jobs), ',sdk-go,')
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: jdx/mise-action@v5.2.10
+        with:
+          working_directory: packages/sdk-go
+          install_args: go
+      - working-directory: packages/sdk-go
+        run: test -z "$(gofmt -l .)" && go vet ./... && go test ./...
+      - working-directory: packages/sdk-go/otel
+        run: go vet ./... && go test ./...
+
+  # #409, #408: the Kotlin SDK with Android tracing (Robolectric), the dev.ket.tracing plugin and the Java agent
+  # extension; then the 21 §6.3 mobile tracing size budgets
+  sdk-kotlin:
+    if: inputs.jobs == 'all' || contains(format(',{0},', inputs.jobs), ',sdk-kotlin,')
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: packages/sdk-kotlin
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: jdx/mise-action@v5.2.10
+        with:
+          working_directory: packages/sdk-kotlin
+          install_args: java
+      - run: ./gradlew --max-workers=2 test :sdk:testDebugUnitTest :core:jar :sdk:bundleReleaseAar
+      - uses: jdx/mise-action@v5.2.10
+        with:
+          install_args: node pnpm
+      - name: Mobile tracing size budgets (21 §6.3)
+        working-directory: .
+        run: pnpm install --frozen-lockfile && node scripts/ci/mobile-tracing-size.mjs
+
+  # #408: the one-call OTel packages with a smoke span to a mock OTLP endpoint each
+  otel-python:
+    if: inputs.jobs == 'all' || contains(format(',{0},', inputs.jobs), ',otel-python,')
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: packages/otel-python
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: jdx/mise-action@v5.2.10
+        with:
+          working_directory: packages/otel-python
+          install_args: python
+      - run: python -m venv .venv && .venv/bin/pip install -e . && .venv/bin/python -m unittest discover -s tests -v
+
+  otel-dotnet:
+    if: inputs.jobs == 'all' || contains(format(',{0},', inputs.jobs), ',otel-dotnet,')
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-dotnet@v6.1.0
+        with:
+          dotnet-version: "10.0.103"
+      - working-directory: packages/otel-dotnet
+        run: dotnet test test/Ket.OpenTelemetry.Tests
+
+  otel-ruby:
+    if: inputs.jobs == 'all' || contains(format(',{0},', inputs.jobs), ',otel-ruby,')
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: packages/otel-ruby
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: ruby/setup-ruby@v1.349.0
+        with:
+          ruby-version: "4.0.10"
+          working-directory: packages/otel-ruby
+          bundler-cache: true
+      - run: bundle exec ruby -Itest test/ket_otel_test.rb
+
+  otel-php:
+    if: inputs.jobs == 'all' || contains(format(',{0},', inputs.jobs), ',otel-php,')
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: packages/otel-php
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: shivammathur/setup-php@2.40.0
+        with:
+          php-version: "8.5"
+      - run: composer install --no-interaction && vendor/bin/phpunit
+
+  # #409: the standalone mobile tracing packages against a mock OTLP endpoint (React Native runs in the js job)
+  tracing-flutter:
+    if: inputs.jobs == 'all' || contains(format(',{0},', inputs.jobs), ',tracing-flutter,')
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: packages/sdk-flutter/ket_tracing
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: subosito/flutter-action@v2.23.0
+        with:
+          flutter-version: "3.50.2"
+      - run: flutter pub get && flutter analyze && flutter test
+
+  tracing-swift:
+    if: inputs.jobs == 'all' || contains(format(',{0},', inputs.jobs), ',tracing-swift,')
+    runs-on: macos-15
+    defaults:
+      run:
+        working-directory: packages/sdk-swift
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - run: swift test
+      - name: KetTracing arm64 size (21 §6.3, budget 400 KB)
+        run: |
+          swift build -c release --arch arm64
+          size=$(find .build -path '*release*' -name '*.o' -path '*KetTracing*' -exec stat -f %z {} + | awk '{s+=$1} END {print s}')
+          echo "KetTracing arm64 objects: $size B (budget 409600 B)"
+          test "$size" -le 409600
+
   # 11 §7.6, §8 (#197): the ket_funnel Doris UDAF builds reproducibly and its golden runner matches the Elixir
   # oracle's 200 funnels (server/test/support/golden/doris/udf/funnel_oracle.json); Doris itself is never run
   doris-udf:
