@@ -1,13 +1,14 @@
 defmodule Ket.Obs.Snippets do
   @moduledoc """
   Setup snippets for the clients that read Ket through the query APIs (21 §5.3, `obs_api.connect_snippet`):
-  `grafana` (data source provisioning YAML for Tempo, Jaeger, Loki and Elasticsearch), `jaeger_ui` (an nginx site serving the Jaeger UI
-  build with its `/api/` proxied to Ket) and `curl`. Every snippet uses the path form `/obs/v1/e/<env_id>/…`, so
-  any key kind works, and the placeholder `$KET_OBS_KEY` for the key (Grafana expands it from its environment; the
-  dashboard fills in a key it just created). The Prometheus client comes with its API (#405).
+  `grafana` (data source provisioning YAML for Tempo, Jaeger, Loki, Elasticsearch and Prometheus), `prometheus` (a
+  `remote_read` block for a Prometheus server), `jaeger_ui` (an nginx site serving the Jaeger UI build with its
+  `/api/` proxied to Ket) and `curl`. Every snippet uses the path form `/obs/v1/e/<env_id>/…`, so any key kind
+  works, and the placeholder `$KET_OBS_KEY` for the key (Grafana expands it from its environment; the dashboard
+  fills in a key it just created).
   """
 
-  @clients ~w(grafana jaeger_ui curl)
+  @clients ~w(grafana prometheus jaeger_ui curl)
 
   @doc "The clients with snippets."
   def clients, do: @clients
@@ -87,6 +88,39 @@ defmodule Ket.Obs.Snippets do
               logMessageField: event
             secureJsonData:
               httpHeaderValue1: Bearer $KET_OBS_KEY
+          - name: Ket Prometheus
+            uid: ket-prometheus-#{env_id}
+            type: prometheus
+            access: proxy
+            url: #{base}/prometheus
+            jsonData:
+              httpMethod: POST
+              prometheusType: Prometheus
+              prometheusVersion: 2.53.0
+              httpHeaderName1: Authorization
+            secureJsonData:
+              httpHeaderValue1: Bearer $KET_OBS_KEY
+        """
+      }
+    ]
+  end
+
+  defp build("prometheus", base, _env_id) do
+    [
+      %{
+        title: "Prometheus remote read",
+        filename: "prometheus.yml",
+        language: "yaml",
+        content: """
+        # Prometheus reads Ket's metrics on demand (PromQL over its own and Ket's series); it does not expand
+        # environment variables here, so replace $KET_OBS_KEY with the key
+        remote_read:
+          - url: #{base}/prometheus/api/v1/read
+            name: ket
+            read_recent: true
+            authorization:
+              type: Bearer
+              credentials: $KET_OBS_KEY
         """
       }
     ]
@@ -156,6 +190,15 @@ defmodule Ket.Obs.Snippets do
         content: """
         curl -H "Authorization: Bearer $KET_OBS_KEY" -H "Content-Type: application/json" "#{base}/es/ket-events/_search" \\
           -d '{"size": 0, "aggs": {"events": {"terms": {"field": "event"}}}}'
+        """
+      },
+      %{
+        title: "PromQL query",
+        filename: "promql.sh",
+        language: "shell",
+        content: """
+        curl -H "Authorization: Bearer $KET_OBS_KEY" "#{base}/prometheus/api/v1/query" \\
+          --data-urlencode 'query=sum by (job) (rate(http_server_requests_total[5m]))'
         """
       }
     ]
