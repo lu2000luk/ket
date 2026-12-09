@@ -1,0 +1,3 @@
+# KRM musl cross builds (26 §11.4): cargo-zigbuild links with zig; same pin as packages/setup-cli
+[tools]
+zig = "0.15.2"

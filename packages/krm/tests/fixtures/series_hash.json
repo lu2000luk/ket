@@ -1,0 +1,61 @@
+[
+  {
+    "hash": "bc07d6738ec994a6",
+    "labels": [],
+    "name": "system.cpu.utilization"
+  },
+  {
+    "hash": "523720081704e971",
+    "labels": [
+      [
+        "state",
+        "user"
+      ],
+      [
+        "monitor",
+        "web-1"
+      ],
+      [
+        "host.name",
+        "web-1.fra1"
+      ]
+    ],
+    "name": "system.cpu.utilization"
+  },
+  {
+    "hash": "a2d8a9951895e08d",
+    "labels": [
+      [
+        "mountpoint",
+        "/data"
+      ],
+      [
+        "device",
+        "/dev/sdb1"
+      ],
+      [
+        "type",
+        "xfs"
+      ],
+      [
+        "state",
+        "used"
+      ]
+    ],
+    "name": "system.filesystem.usage"
+  },
+  {
+    "hash": "7577f1037da92e39",
+    "labels": [
+      [
+        "sensor",
+        "coretemp/Package id 0"
+      ],
+      [
+        "dc",
+        "fra1 ü"
+      ]
+    ],
+    "name": "hw.temperature"
+  }
+]
