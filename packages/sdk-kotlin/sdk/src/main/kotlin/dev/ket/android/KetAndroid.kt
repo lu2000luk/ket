@@ -111,6 +111,7 @@ public fun Ket.Companion.init(context: Context, key: String, config: KetConfig):
     // cookieless: nothing on disk (02 §3.1)
     val disk = config.persistence && !config.cookieless
     var lifecycle: Lifecycle? = null
+    var tracing: Application.ActivityLifecycleCallbacks? = null
     var anr: AnrWatchdog? = null
     val platform = KetPlatform(
         queue = if (disk) stores.getOrPut(name) { SqliteQueueStore(app, "$name.db") } else MemoryQueueStore(),
@@ -125,11 +126,14 @@ public fun Ket.Companion.init(context: Context, key: String, config: KetConfig):
         onShutdown = {
             synchronized(instances) { instances.remove(name) }
             lifecycle?.let { (app as? Application)?.unregisterActivityLifecycleCallbacks(it) }
+            tracing?.let { (app as? Application)?.unregisterActivityLifecycleCallbacks(it) }
             anr?.shutdown()
         },
     )
     val ket = Ket(key, config, platform)
     lifecycle = Lifecycle(ket, config.captureScreens).also { (app as? Application)?.registerActivityLifecycleCallbacks(it) }
+    // zero-config tracing (21 §6.3): on when the env's tracing settings say so
+    if (config.tracing) tracing = (app as? Application)?.let { installTracing(it, ket) }
     if (config.captureCrashes) {
         anr = AnrWatchdog(ket, if (disk) app.getSharedPreferences(name, Context.MODE_PRIVATE) else null).also { it.start() }
         if (disk) reportExitInfo(app, ket, app.getSharedPreferences(name, Context.MODE_PRIVATE))

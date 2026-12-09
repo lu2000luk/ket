@@ -61,6 +61,7 @@ class FakeHttp : HttpTransport {
     var envelope: (Req) -> HttpResponse? = { ok("{\"accepted\":1}") }
     var computed: (Req) -> HttpResponse? = { ok("{}") }
     var ui: (Req) -> HttpResponse? = { status(404) }
+    var other: (Req) -> HttpResponse? = { ok("{}") }
 
     val batches get() = requests.filter { it.url.endsWith("/i/v1/batch") }
     val evaluations get() = requests.filter { it.url.endsWith("/f/v1/evaluate") }
@@ -76,7 +77,7 @@ class FakeHttp : HttpTransport {
             url.endsWith("/i/v1/envelope") -> envelope(r)
             "/c/v1/" in url -> computed(r)
             "/u/v1/" in url -> ui(r)
-            else -> ok("{}")
+            else -> other(r)
         }
         return res ?: throw IOException("network down")
     }
