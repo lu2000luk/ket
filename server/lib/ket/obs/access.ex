@@ -13,6 +13,7 @@ defmodule Ket.Obs.Access do
 
   alias Ket.Error
   alias Ket.Ingest.RateLimit
+  alias Ket.Keys.Key
   alias Ket.Obs.Settings
 
   @kinds [:sk, :sat, :pat]
@@ -129,16 +130,56 @@ defmodule Ket.Obs.Access do
   @spec limited(Ket.Actor.t(), map(), (-> result)) :: result | {:error, Error.t()}
         when result: term()
   def limited(actor, settings, fun) do
+    with :ok <- charge(actor, settings, 1),
+         do: in_flight(actor.key_id, settings["concurrency"] || 4, fun)
+  end
+
+  @doc "Takes `n` queries from the key's `rate_per_minute` bucket: `:ok` or `rate_limited` (`details.retry_after`)."
+  @spec charge(Ket.Actor.t(), map(), pos_integer()) :: :ok | {:error, Error.t()}
+  def charge(actor, settings, n) do
     rpm = settings["rate_per_minute"] || Settings.defaults()["rate_per_minute"]
 
-    case RateLimit.check_api({:obs, actor.key_id}, 1, {max(div(rpm, 60), 1), rpm}) do
+    case RateLimit.check_api({:obs, actor.key_id}, n, {max(div(rpm, 60), 1), rpm}) do
       {:ok, _remaining, _reset} ->
-        in_flight(actor.key_id, settings["concurrency"] || 4, fun)
+        :ok
 
       {:error, secs} ->
         {:error, Error.new(:rate_limited, "too many queries", %{retry_after: secs})}
     end
   end
+
+  @doc """
+  Takes one of the key's live-tail slots (as many as its `concurrency`) for the calling process until it exits:
+  `:ok` or `rate_limited`.
+  """
+  @spec tail_slot(Ket.Actor.t(), map()) :: :ok | {:error, Error.t()}
+  def tail_slot(actor, settings) do
+    table = RateLimit.table()
+
+    cond do
+      :ets.whereis(table) == :undefined ->
+        :ok
+
+      length(live(table, :obs_tail, actor.key_id)) >= (settings["concurrency"] || 4) ->
+        {:error, Error.new(:rate_limited, "too many live tails for this key", %{retry_after: 1})}
+
+      true ->
+        :ets.insert(table, {{:obs_tail, actor.key_id, self()}, 0, 0})
+        :ok
+    end
+  end
+
+  @doc "Whether the actor's key is still live (not revoked or expired): read from the database."
+  @spec live?(Ket.Actor.t()) :: boolean()
+  def live?(%{key_id: id}) when is_binary(id) do
+    case Ket.Keys.actor(%Key{id: id}) do
+      {:ok, _actor, nil, _limits} -> true
+      {:ok, _actor, expires_us, _limits} -> expires_us > System.os_time(:microsecond)
+      :error -> false
+    end
+  end
+
+  def live?(_actor), do: false
 
   # shortcut: check-then-insert, so racing requests can pass the per-node cap by a few; a per-key semaphore process
   # if that ever matters
@@ -154,13 +195,7 @@ defmodule Ket.Obs.Access do
   defp in_flight(table, key_id, max, fun) do
     me = {:obs_inflight, key_id, self()}
 
-    live =
-      :ets.select(table, [{{{:obs_inflight, key_id, :"$1"}, :_, :_}, [], [:"$1"]}])
-      |> Enum.filter(fn pid ->
-        Process.alive?(pid) or (:ets.delete(table, {:obs_inflight, key_id, pid}) and false)
-      end)
-
-    if length(live) >= max do
+    if length(live(table, :obs_inflight, key_id)) >= max do
       {:error,
        Error.new(:rate_limited, "too many queries in flight for this key", %{retry_after: 1})}
     else
@@ -172,5 +207,13 @@ defmodule Ket.Obs.Access do
         :ets.delete(table, me)
       end
     end
+  end
+
+  # the live processes holding a `tag` slot of the key; dead ones are dropped
+  defp live(table, tag, key_id) do
+    :ets.select(table, [{{{tag, key_id, :"$1"}, :_, :_}, [], [:"$1"]}])
+    |> Enum.filter(fn pid ->
+      Process.alive?(pid) or (:ets.delete(table, {tag, key_id, pid}) and false)
+    end)
   end
 end

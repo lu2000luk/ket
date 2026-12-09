@@ -466,6 +466,58 @@ defmodule KetWeb.ObsLokiEsTest do
     end
   end
 
+  describe "limits (#404 review)" do
+    defp obs_settings!(c, patch),
+      do:
+        {:ok, _} = Ops.run("obs_api.settings_update", c.owner, Map.put(patch, "env_id", c.env.id))
+
+    defp sk_actor(c) do
+      {:ok, actor, _env} =
+        Ket.Obs.Access.authenticate(%{
+          token: c.sk,
+          user: nil,
+          tenant: nil,
+          path_env: nil,
+          ip: nil
+        })
+
+      actor
+    end
+
+    test "a [range] selector longer than max_range_days is a 400", c do
+      conn = loki(c, "query", [{"query", ~s'count_over_time({service_name=~".+"}[3650d])'}])
+      assert conn.status == 400
+      assert conn.resp_body =~ "range selector"
+    end
+
+    test "_msearch takes one rate token per search", c do
+      obs_settings!(c, %{"rate_per_minute" => 3})
+      body = %{"size" => 1, "query" => %{"match_all" => %{}}}
+
+      pairs =
+        for _ <- 1..5,
+            do: Jason.encode!(%{"index" => "ket-logs"}) <> "\n" <> Jason.encode!(body) <> "\n"
+
+      conn = post("/obs/v1/es/_msearch", Enum.join(pairs), "application/x-ndjson", bearer(c.sk))
+      assert conn.status == 429
+    end
+
+    test "tails are capped per key, and a revoked key closes its tail", c do
+      obs_settings!(c, %{"concurrency" => 1})
+      actor = sk_actor(c)
+      settings = Ket.Obs.Settings.of(Tenancy.get_environment(c.env.id))
+      assert :ok = Ket.Obs.Access.tail_slot(actor, settings)
+      assert {:error, %{code: :rate_limited}} = Ket.Obs.Access.tail_slot(actor, settings)
+
+      assert Ket.Obs.Access.live?(actor)
+      :ok = Keys.revoke(actor.key_id)
+      refute Ket.Obs.Access.live?(actor)
+
+      st = %{actor: actor, settings: settings, polls: 29}
+      assert {:stop, :normal, {1008, _}, _} = LokiTail.handle_info(:ket_tail_poll, st)
+    end
+  end
+
   describe "Elasticsearch (Grafana's Elasticsearch data source)" do
     defp es(c, path, key \\ nil), do: get("/obs/v1/es#{path}", bearer(key || c.sk))
 

@@ -304,6 +304,7 @@ defmodule KetWeb.Obs.Loki do
          {:ok, start} <- tail_start(q["start"]) do
       LokiTail.upgrade(conn, %{
         actor: ctx.actor,
+        settings: ctx.settings,
         env_id: ctx.env.id,
         query: query,
         limit: limit || 100,
