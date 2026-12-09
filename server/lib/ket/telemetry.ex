@@ -15,17 +15,17 @@ defmodule Ket.Telemetry do
 
   @name :ket_metrics
 
-  @doc "Peep and, on a `jobs` node with an app DB, the Oban depth poller."
-  def child_specs(boot) do
-    poller =
-      if :jobs in Keyword.get(boot, :roles, []) and boot[:app_db_url],
-        do: [
-          {:telemetry_poller,
-           name: :ket_oban_poller, period: 10_000, measurements: [{__MODULE__, :oban_depth, []}]}
-        ],
-        else: []
+  @doc "Peep (the Oban depth poller is `poller_specs/1`, started once the roles are known)."
+  def child_specs(_boot), do: [{Peep, name: @name, metrics: metrics()}]
 
-    [{Peep, name: @name, metrics: metrics()}] ++ poller
+  @doc "The Oban depth poller on a `jobs` node with an app DB (after the roles are known, 27 §13)."
+  def poller_specs(boot) do
+    if :jobs in Keyword.get(boot, :roles, []) and boot[:app_db_url],
+      do: [
+        {:telemetry_poller,
+         name: :ket_oban_poller, period: 10_000, measurements: [{__MODULE__, :oban_depth, []}]}
+      ],
+      else: []
   end
 
   @doc "Prometheus text exposition of every metric (empty when Peep does not run)."

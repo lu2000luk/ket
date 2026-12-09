@@ -3,6 +3,8 @@ defmodule Ket.Health do
   Readiness checks behind `/_health/ready` (01 §12). Live is "the BEAM answers and no role gave up for good"
   (`KetWeb.Admin`, `Ket.Roles.failed/0`).
 
+  A draining node (`Ket.Cluster.Drain`, SIGTERM) is not ready: check `draining`.
+
   Ready = boot migrations done, every role subtree up, app DB reachable, key snapshot loaded and fresh
   (`Ket.Keys.Cache.check/1`), each only when configured, plus the checks of this node's roles:
 
@@ -34,6 +36,7 @@ defmodule Ket.Health do
     ],
     exports: []
 
+  alias Ket.Cluster.Drain
   alias Ket.Ingest.WAL
   alias Ket.Keys.Cache
   alias Ket.Scripts.Runtime
@@ -55,6 +58,8 @@ defmodule Ket.Health do
     db? = boot[:app_db_url] != nil
 
     [
+      # a draining node (SIGTERM, 08 §6) leaves the load balancer first
+      {Drain.draining?(), [draining: fn -> {:error, :draining} end]},
       {true, [migrations: &migrations/0, roles: &roles/0]},
       {db?, [app_db: &app_db/0, keys: &Cache.check/0]},
       {Ket.Analytics.configured?(boot) and Enum.any?([:api, :query, :jobs], &(&1 in roles)),

@@ -711,6 +711,8 @@ export const OPS = {
   "ops.call": ["POST", "/orgs/{org_id}/ops/call", "Call a Ket tool by name"],
   "ops.describe": ["GET", "/orgs/{org_id}/ops/describe", "Describe a Ket tool"],
   "ops.search": ["GET", "/orgs/{org_id}/ops/search", "Search Ket's tools"],
+  "org_security.get": ["GET", "/orgs/{org_id}/security", "Get the org's sign-in rules"],
+  "org_security.update": ["PATCH", "/orgs/{org_id}/security", "Require two-factor sign-in in the org"],
   "orgs.get": ["GET", "/orgs/{org_id}", "Get an organization"],
   "orgs.update": ["PATCH", "/orgs/{org_id}", "Rename an organization or change its slug"],
   "otel_logs.search": ["POST", "/environments/{env_id}/otel/logs/search", "Search OpenTelemetry logs"],
@@ -763,6 +765,7 @@ export const OPS = {
   "proxy_settings.get": ["GET", "/orgs/{org_id}/admin/network", "Trusted proxies, CDN presets and how this request reached Ket"],
   "proxy_settings.refresh_ranges": ["POST", "/orgs/{org_id}/admin/network/refresh", "Fetch the CDN preset IP ranges now"],
   "proxy_settings.update": ["PATCH", "/orgs/{org_id}/admin/network", "Change trusted proxies and CDN headers"],
+  "railway_replicas.list": ["GET", "/orgs/{org_id}/admin/railway/replicas", "Ket's replicas and their cluster state"],
   "referrals.code": ["POST", "/environments/{env_id}/referral-programs/{program}/codes", "A user's referral code"],
   "referrals.create_program": ["POST", "/environments/{env_id}/referral-programs", "Create a referral program"],
   "referrals.get_program": ["GET", "/environments/{env_id}/referral-programs/{id}", "Get a referral program"],
@@ -888,6 +891,12 @@ export const OPS = {
   "sql.schema": ["GET", "/environments/{env_id}/schema", "List the SQL editor's views"],
   "sql.translate": ["POST", "/environments/{env_id}/sql/translate", "Translate KetQL to ClickHouse SQL"],
   "sql.unbuild": ["POST", "/environments/{env_id}/sql/unbuild", "Read a KetQL query back as a query builder state"],
+  "sso_connections.create": ["POST", "/orgs/{org_id}/sso/connections", "Create an SSO connection"],
+  "sso_connections.delete": ["DELETE", "/orgs/{org_id}/sso/connections/{id}", "Delete an SSO connection"],
+  "sso_connections.get": ["GET", "/orgs/{org_id}/sso/connections/{id}", "Get an SSO connection"],
+  "sso_connections.list": ["GET", "/orgs/{org_id}/sso/connections", "List SSO connections"],
+  "sso_connections.test": ["POST", "/orgs/{org_id}/sso/connections/{id}/test", "Test an SSO connection"],
+  "sso_connections.update": ["PATCH", "/orgs/{org_id}/sso/connections/{id}", "Update an SSO connection"],
   "subscriptions.get_user": ["GET", "/environments/{env_id}/subscriptions", "Read a user's subscription choices"],
   "subscriptions.set_user": ["PUT", "/environments/{env_id}/subscriptions", "Set a user's subscription choices"],
   "suppressions.add": ["POST", "/environments/{env_id}/suppressions", "Suppress an address"],
@@ -961,6 +970,10 @@ export const OPS = {
   "users.unmerge": ["POST", "/environments/{env_id}/users/{user_id}/unmerge", "Split a merged user id off its canonical user"],
   "vault.rewrap": ["POST", "/orgs/{org_id}/vault/rewrap", "Re-wrap secrets under the active key"],
   "vault.status": ["GET", "/orgs/{org_id}/vault", "Show the encryption key inventory"],
+  "verified_domains.create": ["POST", "/orgs/{org_id}/sso/domains", "Claim an email domain"],
+  "verified_domains.delete": ["DELETE", "/orgs/{org_id}/sso/domains/{id}", "Release an email domain"],
+  "verified_domains.list": ["GET", "/orgs/{org_id}/sso/domains", "List the org's email domains"],
+  "verified_domains.verify": ["POST", "/orgs/{org_id}/sso/domains/{id}/verify", "Check a domain's TXT record"],
   "webhooks.create": ["POST", "/orgs/{org_id}/webhooks", "Create a webhook endpoint"],
   "webhooks.delete": ["DELETE", "/orgs/{org_id}/webhooks/{id}", "Delete a webhook endpoint"],
   "webhooks.deliveries": ["GET", "/orgs/{org_id}/webhooks/{id}/deliveries", "List webhook deliveries"],
@@ -977,4 +990,4 @@ export const OPS = {
 export type OpName = keyof typeof OPS;
 
 /** Every permission an Op checks (x-ket-permission), sorted: the API key grant editor's catalog. */
-export const PERMISSIONS = ["ad_spend:delete","ad_spend:read","ad_spend:write","agent:admin","agent:read","agent:write","ai:admin","ai:read","ai:write","alerts:read","alerts:write","analytics:read","analytics:write","artifacts:read","artifacts:write","audiences:sync","audit:read","backups:admin","backups:delete","backups:read","backups:write","cohorts:read","cohorts:write","compliance:admin","compliance:read","computed:read","computed:write","config:read","config:write","connectors:admin","connectors:read","connectors:write","crashes:admin","crashes:read","dashboards:share","data:export","dsr:read","dsr:write","events:read","events:write","experiments:read","experiments:write","feedback:read","feedback:write","flags:read","flags:write","insights:read","insights:write","instance:admin","instance:read","integrations:delete","integrations:read","integrations:write","issues:admin","issues:read","issues:write","jobs:write","keys:read","keys:write","mcp:admin","mcp:connect","mcp:read","members:delete","members:read","members:write","messaging:admin","messaging:read","messaging:send","messaging:write","offers:read","offers:write","pipelines:read","pipelines:write","projects:admin","projects:read","projects:write","releases:read","releases:write","scripts:admin","scripts:deploy","scripts:read","scripts:write","secrets:read","secrets:reveal","secrets:write","sql:read","surveys:read","surveys:write","ui:deploy","ui:read","ui:write","users:delete","users:read","users:write"] as const;
+export const PERMISSIONS = ["ad_spend:delete","ad_spend:read","ad_spend:write","agent:admin","agent:read","agent:write","ai:admin","ai:read","ai:write","alerts:read","alerts:write","analytics:read","analytics:write","artifacts:read","artifacts:write","audiences:sync","audit:read","backups:admin","backups:delete","backups:read","backups:write","cohorts:read","cohorts:write","compliance:admin","compliance:read","computed:read","computed:write","config:read","config:write","connectors:admin","connectors:read","connectors:write","crashes:admin","crashes:read","dashboards:share","data:export","dsr:read","dsr:write","events:read","events:write","experiments:read","experiments:write","feedback:read","feedback:write","flags:read","flags:write","insights:read","insights:write","instance:admin","instance:read","integrations:delete","integrations:read","integrations:write","issues:admin","issues:read","issues:write","jobs:write","keys:read","keys:write","mcp:admin","mcp:connect","mcp:read","members:admin","members:delete","members:read","members:write","messaging:admin","messaging:read","messaging:send","messaging:write","monitors:read","offers:read","offers:write","pipelines:read","pipelines:write","projects:admin","projects:read","projects:write","releases:read","releases:write","scripts:admin","scripts:deploy","scripts:read","scripts:write","secrets:read","secrets:reveal","secrets:write","sql:read","surveys:read","surveys:write","ui:deploy","ui:read","ui:write","users:delete","users:read","users:write"] as const;

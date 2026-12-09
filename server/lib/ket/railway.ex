@@ -15,11 +15,19 @@ defmodule Ket.Railway do
   install), and ignored once one exists. The value is never logged.
 
   Later rows plug in here: the poller and backfill (#564) start from `connect/4`'s connection, auto clustering
-  (#569) reads `Env.strategy/2`, scaling (#571) extends `preflight/1`.
+  (#569) reads `Env.strategy/2`, scaling (#571) extends `preflight/1`, region roles (#570) are `Ket.Railway.Roles`.
   """
   use Boundary,
-    deps: [Ket.Error, Ket.Egress, Ket.Integrations, Ket.Repo, Ket.Tenancy],
-    exports: [Budget, Client, Env, GQL, Kind, Queries, TokenCheck]
+    deps: [
+      Ket.Cluster,
+      Ket.Config,
+      Ket.Error,
+      Ket.Egress,
+      Ket.Integrations,
+      Ket.Repo,
+      Ket.Tenancy
+    ],
+    exports: [Budget, Client, Env, GQL, Kind, Queries, Roles, TokenCheck]
 
   import Ecto.Query, only: [from: 2]
 
@@ -28,7 +36,7 @@ defmodule Ket.Railway do
   alias Ket.Error
   alias Ket.Integrations
   alias Ket.Integrations.Integration
-  alias Ket.Railway.{Budget, Env, TokenCheck}
+  alias Ket.Railway.{Budget, Env, Roles, TokenCheck}
 
   @connection_key "railway.connection_id"
   @bootstrap_retry_ms 60_000
@@ -187,6 +195,8 @@ defmodule Ket.Railway do
            ) do
       old = setting(@connection_key)
       put_setting(@connection_key, i.id)
+      # 27 §13: the replica that connects first names the primary region
+      Roles.default_primary()
 
       {:ok, i,
        %{

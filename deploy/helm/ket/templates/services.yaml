@@ -1,0 +1,51 @@
+{{- $all := .Values.roles.all.enabled }}
+{{- $web := ternary "all" "api" $all }}
+{{- $edge := ternary "all" "edge" $all }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "ket.fullname" . }}-http
+  labels:
+    {{- include "ket.labels" . | nindent 4 }}
+spec:
+  type: {{ .Values.service.type }}
+  selector:
+    {{- include "ket.selector" . | nindent 4 }}
+    app.kubernetes.io/component: {{ $web }}
+  ports:
+    - { name: http, port: {{ .Values.service.httpPort }}, targetPort: http }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "ket.fullname" . }}-edge
+  labels:
+    {{- include "ket.labels" . | nindent 4 }}
+spec:
+  type: {{ .Values.service.type }}
+  selector:
+    {{- include "ket.selector" . | nindent 4 }}
+    app.kubernetes.io/component: {{ $edge }}
+  ports:
+    - { name: http, port: {{ .Values.service.httpPort }}, targetPort: http }
+---
+# every Ket pod, ready or not: libcluster Kubernetes.DNS resolves the peers here (01 §7.1); the admin port is what
+# the ServiceMonitor scrapes
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "ket.headless" . }}
+  labels:
+    {{- include "ket.labels" . | nindent 4 }}
+    ket.dev/scrape: "true"
+spec:
+  clusterIP: None
+  publishNotReadyAddresses: true
+  selector:
+    {{- include "ket.selector" . | nindent 4 }}
+  ports:
+    - { name: admin, port: 9090, targetPort: admin }
+    {{- if .Values.cluster.enabled }}
+    - { name: epmd, port: 4369, targetPort: epmd }
+    - { name: dist, port: {{ .Values.cluster.distPort }}, targetPort: dist }
+    {{- end }}
