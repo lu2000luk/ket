@@ -9412,6 +9412,43 @@
         "x-struct": "Elixir.Ket.Ops.ScriptSchedules.Schedule",
         "x-validate": null
       },
+      "FormsListOutput": {
+        "properties": {
+          "forms": {
+            "items": {
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "title": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "url": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "FormsListOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Forms.List.Output",
+        "x-validate": null
+      },
       "FeedbackBulkUpdateOutput": {
         "properties": {
           "updated": {
@@ -19483,7 +19520,11 @@
               "none",
               "bearer",
               "grafana",
-              "cap"
+              "cap",
+              "typeform",
+              "tally",
+              "surveymonkey",
+              "url_secret"
             ],
             "type": "string",
             "x-struct": null,
@@ -24060,6 +24101,19 @@
         "x-struct": "Elixir.Ket.Ops.ConnectorSettings.Settings",
         "x-validate": null
       },
+      "SurveysLinkOutput": {
+        "properties": {
+          "url": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "SurveysLinkOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Surveys.Link.Output",
+        "x-validate": null
+      },
       "ScriptInvocationsGetOutput": {
         "properties": {
           "capture": {
@@ -27532,7 +27586,22 @@
             "x-struct": null,
             "x-validate": null
           },
+          "kind": {
+            "description": "set for a survey linked to a form platform: open `url` instead of rendering the questions",
+            "enum": [
+              "external"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
           "name": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "platform": {
+            "description": "external surveys: the form platform kind",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -27542,6 +27611,12 @@
               "$ref": "#/components/schemas/SurveyQuestion"
             },
             "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "url": {
+            "description": "external surveys: the caller's per-user form link",
+            "type": "string",
             "x-struct": null,
             "x-validate": null
           }
@@ -31758,6 +31833,29 @@
         "title": "CampaignsReportOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Attribution.Campaigns.Output",
+        "x-validate": null
+      },
+      "SurveysImportRunsOutput": {
+        "properties": {
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "runs": {
+            "items": {
+              "$ref": "#/components/schemas/IntegrationRun"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "SurveysImportRunsOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Surveys.ImportRuns.Output",
         "x-validate": null
       },
       "BehaviorSpacesStatusOutput": {
@@ -41382,6 +41480,38 @@
         "x-struct": "Elixir.Ket.Ops.BehaviorSpaces.Space",
         "x-validate": null
       },
+      "FormsPreviewMappingOutput": {
+        "properties": {
+          "form": {
+            "additionalProperties": true,
+            "description": "id, title, url, questions [{ref, title, kind, suggest, low, high, choices}], hidden",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "mapping": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "respondent": {
+            "additionalProperties": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "FormsPreviewMappingOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Forms.Preview.Output",
+        "x-validate": null
+      },
       "OpsDescribeOutput": {
         "properties": {
           "confirm": {
@@ -42137,6 +42267,14 @@
           "description": {
             "nullable": true,
             "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "external": {
+            "additionalProperties": true,
+            "description": "the linked form (surveys.link_form): integration, platform, form_id, mapping, respondent, link_url, import status; null for a native survey",
+            "nullable": true,
+            "type": "object",
             "x-struct": null,
             "x-validate": null
           },
@@ -65153,6 +65291,137 @@
           }
         ],
         "x-ket-permission": "insights:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/environments/{env_id}/surveys/{survey_id}/link": {
+      "post": {
+        "callbacks": {},
+        "description": "Builds one user's link to the platform form of a linked survey (surveys.link_form): the form URL (or the\npre-filled link) with the respondent hidden field set to a respondent token, ket_rt_…, the user id encrypted\nand bound to the environment and survey (not editable into another user, the id is not readable). The\nresponse it brings back is linked to that user and fires feedback.surveyResponse. For emails, messages,\njourneys and scripts (ket.utils.surveys.link); the SDK gets the same link from evaluate. Give app_user_id or\nanonymous_id.\n",
+        "operationId": "surveys.link",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`srv_` id or key",
+            "in": "path",
+            "name": "survey_id",
+            "required": true,
+            "schema": {
+              "description": "`srv_` id or key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "anonymous_id": {
+                    "description": "else their anonymousId",
+                    "maxLength": 200,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "app_user_id": {
+                    "description": "the user's appId",
+                    "maxLength": 200,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "params": {
+                    "additionalProperties": {
+                      "maxLength": 500,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "description": "more URL parameters (hidden fields such as plan or source)",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Surveys.Link.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "a link for an email",
+                    "value": {
+                      "url": "https://acme.typeform.com/to/aBcD1234#ket_respondent=ket_rt_SFMyNTY..."
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/SurveysLinkOutput"
+                }
+              }
+            },
+            "description": "A user's link to a linked survey's form"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "A user's link to a linked survey's form",
+        "tags": [
+          "feedback"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "app_user_id": "user_42",
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "survey_id": "nps-q4"
+            },
+            "note": "a link for an email"
+          }
+        ],
+        "x-ket-permission": "surveys:read",
         "x-ket-risk": "read",
         "x-ket-scope": "environment"
       }
@@ -95575,6 +95844,7 @@
                         {
                           "archived": false,
                           "description": null,
+                          "external": null,
                           "id": "srv_01h455vb4pex5vsknk084sn02q",
                           "inserted_at": "2026-11-21T10:00:00.000000Z",
                           "key": "nps-q4",
@@ -95986,6 +96256,7 @@
                     "value": {
                       "archived": false,
                       "description": null,
+                      "external": null,
                       "id": "srv_01h455vb4pex5vsknk084sn02q",
                       "inserted_at": "2026-11-21T10:00:00.000000Z",
                       "key": "nps-q4",
@@ -130069,6 +130340,128 @@
         "x-ket-scope": "org"
       }
     },
+    "/api/v1/environments/{env_id}/surveys/{survey_id}/import": {
+      "post": {
+        "callbacks": {},
+        "description": "Starts an import run of a survey linked to a form platform in one environment: what is new since its cursor,\nor every response with backfill true (responses already imported collapse onto their rows; edited ones are\nupdated). Returns the running isr_ run; follow it with surveys.import_runs. One import run per integration at\na time (conflict otherwise).\n",
+        "operationId": "surveys.import_now",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`srv_` id or key",
+            "in": "path",
+            "name": "survey_id",
+            "required": true,
+            "schema": {
+              "description": "`srv_` id or key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "backfill": {
+                    "description": "re-read every response from the start (no hooks fire); default false: what is new",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Surveys.ImportNow.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "pull what is new",
+                    "value": {
+                      "created_by": "member:mem_01h455vb4pex5vsknk084sn02q",
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "error": null,
+                      "finished_at": null,
+                      "id": "isr_01h455vb4pex5vsknk084sn02q",
+                      "integration_id": "int_01h455vb4pex5vsknk084sn02q",
+                      "kind": "sync",
+                      "params": null,
+                      "started_at": "2026-12-01T10:00:00Z",
+                      "stats": {},
+                      "status": "running"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/IntegrationRun"
+                }
+              }
+            },
+            "description": "Import a linked survey's responses now"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Import a linked survey's responses now",
+        "tags": [
+          "feedback"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "survey_id": "nps-q4"
+            },
+            "note": "pull what is new"
+          }
+        ],
+        "x-ket-permission": "surveys:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/environments/{env_id}/incoming-webhooks/{id}": {
       "delete": {
         "callbacks": {},
@@ -136002,6 +136395,100 @@
         "x-ket-permission": "flags:read",
         "x-ket-risk": "read",
         "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/projects/{project_id}/forms/{integration}": {
+      "get": {
+        "callbacks": {},
+        "description": "Lists the forms (id, title, public URL) that a form platform integration (capability survey_source: Typeform,\nGoogle Forms, Tally, Jotform, SurveyMonkey, Formbricks, LimeSurvey, Fillout or a form webhook) reaches with its\ncredentials, read live from the platform. Pick one for forms.preview_mapping and surveys.link_form. Needs\nintegrations:read too.\n",
+        "operationId": "forms.list",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "integration id (`int_...`) or name",
+            "in": "path",
+            "name": "integration",
+            "required": true,
+            "schema": {
+              "description": "integration id (`int_...`) or name",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "the forms of the typeform install",
+                    "value": {
+                      "forms": [
+                        {
+                          "id": "aBcD1234",
+                          "title": "Product NPS",
+                          "url": "https://acme.typeform.com/to/aBcD1234"
+                        }
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/FormsListOutput"
+                }
+              }
+            },
+            "description": "List the forms of a form platform integration"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List the forms of a form platform integration",
+        "tags": [
+          "feedback"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "integration": "typeform",
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "the forms of the typeform install"
+          }
+        ],
+        "x-ket-permission": "surveys:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "project"
       }
     },
     "/api/v1/environments/{env_id}/scripts/schedules/run": {
@@ -161425,6 +161912,632 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/projects/{project_id}/surveys/{id}/form": {
+      "delete": {
+        "callbacks": {},
+        "description": "Unlinks a survey from its form platform form: no more imports, the survey becomes native (served by the\nwidget when active) and keeps its questions and every imported response. The platform webhook Ket registered\nstays on the platform; pushes to it are ignored.\n",
+        "operationId": "surveys.unlink_form",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`srv_` id or the survey key",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`srv_` id or the survey key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "back to a native survey",
+                    "value": {
+                      "archived": false,
+                      "description": null,
+                      "external": null,
+                      "id": "srv_01h455vb4pex5vsknk084sn02q",
+                      "inserted_at": "2026-11-21T10:00:00.000000Z",
+                      "key": "nps-q4",
+                      "name": "NPS Q4",
+                      "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                      "questions": [
+                        {
+                          "high_label": "Very likely",
+                          "id": "nps",
+                          "low_label": "Not likely",
+                          "prompt": "How likely are you to recommend us to a friend?",
+                          "required": true,
+                          "type": "nps"
+                        },
+                        {
+                          "id": "why",
+                          "prompt": "What is the main reason for your score?",
+                          "required": false,
+                          "type": "open_text"
+                        }
+                      ],
+                      "type": "nps",
+                      "ui": null,
+                      "updated_at": "2026-11-21T10:00:00.000000Z"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Survey"
+                }
+              }
+            },
+            "description": "Unlink a survey from its platform form"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Unlink a survey from its platform form",
+        "tags": [
+          "feedback"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "id": "nps-q4",
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "back to a native survey"
+          }
+        ],
+        "x-ket-permission": "surveys:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "project"
+      },
+      "patch": {
+        "callbacks": {},
+        "description": "Changes how a linked survey maps its platform form (mapping, respondent, prefill_url,\nstore_respondent_email; omitted fields are kept) against the form's current definition, and confirms it:\nquestions the platform added (pending) or changed (changed, not imported until confirmed) are cleared. The\nsurvey's questions are rebuilt; past responses keep their answers.\n",
+        "operationId": "surveys.update_mapping",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`srv_` id or key",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`srv_` id or key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "mapping": {
+                    "description": "one entry per platform question: ref (the platform question id), type (nps, csat, ces, rating, single_choice, multi_choice, open_text, skip, respondent), id (the Ket question id, a-z0-9_), title, choices [{label, value}]; questions left out are skipped",
+                    "items": {
+                      "properties": {
+                        "choices": {
+                          "items": {
+                            "properties": {
+                              "label": {
+                                "maxLength": 200,
+                                "type": "string",
+                                "x-struct": null,
+                                "x-validate": null
+                              },
+                              "value": {
+                                "maxLength": 64,
+                                "type": "string",
+                                "x-struct": null,
+                                "x-validate": null
+                              }
+                            },
+                            "type": "object",
+                            "x-struct": null,
+                            "x-validate": null
+                          },
+                          "maxItems": 20,
+                          "type": "array",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "id": {
+                          "maxLength": 32,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "ref": {
+                          "maxLength": 200,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "title": {
+                          "maxLength": 500,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "type": {
+                          "maxLength": 20,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        }
+                      },
+                      "required": [
+                        "ref"
+                      ],
+                      "type": "object",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 200,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "prefill_url": {
+                    "description": "Google and Microsoft Forms: a pre-filled link with `ket-respondent` typed in the question that holds the token; empty clears it",
+                    "maxLength": 4096,
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "respondent": {
+                    "additionalProperties": false,
+                    "description": "how responses link to users: param (the hidden field or URL parameter, default ket_respondent), kind (app_user_id, distinct_id or email) and signed (default true: the value is Ket's respondent token)",
+                    "properties": {
+                      "kind": {
+                        "enum": [
+                          "app_user_id",
+                          "distinct_id",
+                          "email"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "param": {
+                        "maxLength": 64,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "signed": {
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "store_respondent_email": {
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Surveys.UpdateMapping.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "read a 5-point scale as CSAT",
+                    "value": {
+                      "archived": false,
+                      "description": null,
+                      "external": null,
+                      "id": "srv_01h455vb4pex5vsknk084sn02q",
+                      "inserted_at": "2026-11-21T10:00:00.000000Z",
+                      "key": "nps-q4",
+                      "name": "NPS Q4",
+                      "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                      "questions": [
+                        {
+                          "high_label": "Very likely",
+                          "id": "nps",
+                          "low_label": "Not likely",
+                          "prompt": "How likely are you to recommend us to a friend?",
+                          "required": true,
+                          "type": "nps"
+                        },
+                        {
+                          "id": "why",
+                          "prompt": "What is the main reason for your score?",
+                          "required": false,
+                          "type": "open_text"
+                        }
+                      ],
+                      "type": "nps",
+                      "ui": null,
+                      "updated_at": "2026-11-21T10:00:00.000000Z"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Survey"
+                }
+              }
+            },
+            "description": "Change a linked survey's mapping"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Change a linked survey's mapping",
+        "tags": [
+          "feedback"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "id": "nps-q4",
+              "mapping": [
+                {
+                  "id": "csat",
+                  "ref": "q2",
+                  "type": "csat"
+                }
+              ],
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "read a 5-point scale as CSAT"
+          }
+        ],
+        "x-ket-permission": "surveys:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "project"
+      },
+      "put": {
+        "callbacks": {},
+        "description": "Links a survey to a form of a form platform integration: the survey's questions are replaced by the mapped\nones (omit mapping for the proposal of forms.preview_mapping), Ket registers the platform's webhook or watch\nwhere it can, and past responses are imported in every environment where the survey is active or paused\n(backfill false skips that; backfilled responses fire no hooks). Responses land as feedback with source survey\nand metadata.import; a respondent token in the hidden field (surveys.link) links them to users. Respondent\nkind distinct_id or app_user_id with signed false trusts a raw id instead.\n",
+        "operationId": "surveys.link_form",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`srv_` id or key",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`srv_` id or key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "backfill": {
+                    "description": "import past responses now (default true)",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "form_id": {
+                    "maxLength": 200,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "integration": {
+                    "description": "integration id (`int_...`) or name",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "mapping": {
+                    "description": "one entry per platform question: ref (the platform question id), type (nps, csat, ces, rating, single_choice, multi_choice, open_text, skip, respondent), id (the Ket question id, a-z0-9_), title, choices [{label, value}]; questions left out are skipped",
+                    "items": {
+                      "properties": {
+                        "choices": {
+                          "items": {
+                            "properties": {
+                              "label": {
+                                "maxLength": 200,
+                                "type": "string",
+                                "x-struct": null,
+                                "x-validate": null
+                              },
+                              "value": {
+                                "maxLength": 64,
+                                "type": "string",
+                                "x-struct": null,
+                                "x-validate": null
+                              }
+                            },
+                            "type": "object",
+                            "x-struct": null,
+                            "x-validate": null
+                          },
+                          "maxItems": 20,
+                          "type": "array",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "id": {
+                          "maxLength": 32,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "ref": {
+                          "maxLength": 200,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "title": {
+                          "maxLength": 500,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "type": {
+                          "maxLength": 20,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        }
+                      },
+                      "required": [
+                        "ref"
+                      ],
+                      "type": "object",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 200,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "prefill_url": {
+                    "description": "Google and Microsoft Forms: a pre-filled link with `ket-respondent` typed in the question that holds the token; empty clears it",
+                    "maxLength": 4096,
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "respondent": {
+                    "additionalProperties": false,
+                    "description": "how responses link to users: param (the hidden field or URL parameter, default ket_respondent), kind (app_user_id, distinct_id or email) and signed (default true: the value is Ket's respondent token)",
+                    "properties": {
+                      "kind": {
+                        "enum": [
+                          "app_user_id",
+                          "distinct_id",
+                          "email"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "param": {
+                        "maxLength": 64,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "signed": {
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "store_respondent_email": {
+                    "description": "keep the platform's respondent email",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "integration",
+                  "form_id"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Surveys.LinkForm.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "link with the proposed mapping",
+                    "value": {
+                      "archived": false,
+                      "description": null,
+                      "external": null,
+                      "id": "srv_01h455vb4pex5vsknk084sn02q",
+                      "inserted_at": "2026-11-21T10:00:00.000000Z",
+                      "key": "nps-q4",
+                      "name": "NPS Q4",
+                      "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                      "questions": [
+                        {
+                          "high_label": "Very likely",
+                          "id": "nps",
+                          "low_label": "Not likely",
+                          "prompt": "How likely are you to recommend us to a friend?",
+                          "required": true,
+                          "type": "nps"
+                        },
+                        {
+                          "id": "why",
+                          "prompt": "What is the main reason for your score?",
+                          "required": false,
+                          "type": "open_text"
+                        }
+                      ],
+                      "type": "nps",
+                      "ui": null,
+                      "updated_at": "2026-11-21T10:00:00.000000Z"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Survey"
+                }
+              }
+            },
+            "description": "Link a survey to a platform form"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Link a survey to a platform form",
+        "tags": [
+          "feedback"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "form_id": "aBcD1234",
+              "id": "nps-q4",
+              "integration": "typeform",
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "link with the proposed mapping"
+          }
+        ],
+        "x-ket-permission": "surveys:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "project"
+      }
+    },
     "/api/v1/objects/{token}": {
       "get": {
         "callbacks": {},
@@ -164318,7 +165431,7 @@
       },
       "post": {
         "callbacks": {},
-        "description": "Creates an endpoint third parties POST to (`url`, no Ket key): each request is verified in Ket over the raw\nbody by `scheme` (standard_webhooks, stripe, github, gitlab, gitea, slack, shopify, twilio, jwt, basic, hmac,\nbearer, grafana, cap or none), stored, answered 202, and runs the environment's `webhooks.incoming(name).receive` script handlers\nas a durable job. Stripe, Slack, Shopify and Twilio need the provider's signing secret; the others generate one\nwhen absent. `allowed_cidrs` limits the callers' addresses, `handlers` the scripts that run. The secret is\nreturned only here, and never to an agent or MCP caller (they may create endpoints that generate one).\n",
+        "description": "Creates an endpoint third parties POST to (`url`, no Ket key): each request is verified in Ket over the raw\nbody by `scheme` (standard_webhooks, stripe, github, gitlab, gitea, slack, shopify, twilio, jwt, basic, hmac,\nbearer, grafana, cap, typeform, tally, surveymonkey, url_secret (`?key=` in the URL) or none), stored, answered 202, and runs the environment's `webhooks.incoming(name).receive` script handlers\nas a durable job. Stripe, Slack, Shopify and Twilio need the provider's signing secret; the others generate one\nwhen absent. `allowed_cidrs` limits the callers' addresses, `handlers` the scripts that run. The secret is\nreturned only here, and never to an agent or MCP caller (they may create endpoints that generate one).\n",
         "operationId": "incoming_webhooks.create",
         "parameters": [
           {
@@ -164394,7 +165507,11 @@
                       "none",
                       "bearer",
                       "grafana",
-                      "cap"
+                      "cap",
+                      "typeform",
+                      "tally",
+                      "surveymonkey",
+                      "url_secret"
                     ],
                     "type": "string",
                     "x-struct": null,
@@ -169112,6 +170229,156 @@
         "x-ket-permission": "insights:read",
         "x-ket-risk": "read",
         "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/projects/{project_id}/surveys/{id}/import_runs": {
+      "get": {
+        "callbacks": {},
+        "description": "Lists the import runs (isr_, newest first) of a survey linked to a form platform: sync and backfill runs of its\nintegration that covered the survey, with status and stats (imported, duplicates, updated, skipped, failed).\nPaged with limit/after over the integration's runs, so a page may hold fewer rows than limit. The survey's\nexternal.last_error and external.push hold the latest problem.\n",
+        "operationId": "surveys.import_runs",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`srv_` id or key",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`srv_` id or key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "only the runs of this environment",
+            "in": "query",
+            "name": "env_id",
+            "required": false,
+            "schema": {
+              "description": "only the runs of this environment",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "recent imports",
+                    "value": {
+                      "next": null,
+                      "runs": [
+                        {
+                          "created_by": "member:mem_01h455vb4pex5vsknk084sn02q",
+                          "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                          "error": null,
+                          "finished_at": "2026-12-01T10:00:42Z",
+                          "id": "isr_01h455vb4pex5vsknk084sn02q",
+                          "integration_id": "int_01h455vb4pex5vsknk084sn02q",
+                          "kind": "sync",
+                          "params": null,
+                          "started_at": "2026-12-01T10:00:00Z",
+                          "stats": {
+                            "rows_deduped": 20,
+                            "rows_read": 1200,
+                            "rows_written": 1180
+                          },
+                          "status": "ok"
+                        }
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/SurveysImportRunsOutput"
+                }
+              }
+            },
+            "description": "List a linked survey's import runs"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List a linked survey's import runs",
+        "tags": [
+          "feedback"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "id": "nps-q4",
+              "limit": 20,
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "recent imports"
+          }
+        ],
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "runs"
+        },
+        "x-ket-permission": "surveys:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "project"
       }
     },
     "/api/v1/environments/{env_id}/in_app/{key}/publish": {
@@ -184312,6 +185579,7 @@
                     "value": {
                       "archived": false,
                       "description": null,
+                      "external": null,
                       "id": "srv_01h455vb4pex5vsknk084sn02q",
                       "inserted_at": "2026-11-21T10:00:00.000000Z",
                       "key": "nps-q4",
@@ -184425,6 +185693,7 @@
                     "value": {
                       "archived": false,
                       "description": null,
+                      "external": null,
                       "id": "srv_01h455vb4pex5vsknk084sn02q",
                       "inserted_at": "2026-11-21T10:00:00.000000Z",
                       "key": "nps-q4",
@@ -184853,6 +186122,7 @@
                     "value": {
                       "archived": false,
                       "description": null,
+                      "external": null,
                       "id": "srv_01h455vb4pex5vsknk084sn02q",
                       "inserted_at": "2026-11-21T10:00:00.000000Z",
                       "key": "nps-q4",
@@ -184884,6 +186154,7 @@
                     "value": {
                       "archived": false,
                       "description": null,
+                      "external": null,
                       "id": "srv_01h455vb4pex5vsknk084sn02q",
                       "inserted_at": "2026-11-21T10:00:00.000000Z",
                       "key": "nps-q4",
@@ -198267,6 +199538,125 @@
           "items": "artifacts"
         },
         "x-ket-permission": "artifacts:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "project"
+      }
+    },
+    "/api/v1/projects/{project_id}/forms/{integration}/{form_id}/mapping": {
+      "get": {
+        "callbacks": {},
+        "description": "Reads one form of a form platform integration and proposes how it maps to a Ket survey: NPS questions → nps,\nscales and ratings → rating (csat or ces when picked), choices → single_choice / multi_choice with values\nslugged from the labels, text → open_text, matrix, ranking, uploads and the like → skip (kept raw). The\nrespondent proposal names the hidden field that links responses to users. Edit the mapping and pass it to\nsurveys.link_form. Needs integrations:read too.\n",
+        "operationId": "forms.preview_mapping",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "integration id (`int_...`) or name",
+            "in": "path",
+            "name": "integration",
+            "required": true,
+            "schema": {
+              "description": "integration id (`int_...`) or name",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "path",
+            "name": "form_id",
+            "required": true,
+            "schema": {
+              "maxLength": 200,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "propose a mapping",
+                    "value": {
+                      "form": {
+                        "hidden": [
+                          "ket_respondent"
+                        ],
+                        "id": "aBcD1234",
+                        "title": "Product NPS"
+                      },
+                      "mapping": [
+                        {
+                          "id": "nps",
+                          "ref": "q1",
+                          "title": "How likely are you to recommend us?",
+                          "type": "nps"
+                        }
+                      ],
+                      "respondent": {
+                        "kind": "app_user_id",
+                        "param": "ket_respondent",
+                        "signed": true
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/FormsPreviewMappingOutput"
+                }
+              }
+            },
+            "description": "Preview the mapping of a form"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Preview the mapping of a form",
+        "tags": [
+          "feedback"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "form_id": "aBcD1234",
+              "integration": "typeform",
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "propose a mapping"
+          }
+        ],
+        "x-ket-permission": "surveys:read",
         "x-ket-risk": "read",
         "x-ket-scope": "project"
       }

@@ -1486,6 +1486,15 @@ declare global {
       trace: TraceUtils;
       /** Ad spend rows of spend sources (22 §9.4); needs capabilities({ adSpend: "read" | "write" }). */
       adSpend: AdSpendUtils;
+      /** Surveys linked to form platforms (14 §10.4); no capability. */
+      surveys: SurveysUtils;
+    }
+
+    interface SurveysUtils {
+      /** A user's own link to a linked survey's platform form (surveys.link): the respondent hidden field carries a
+       *  signed token, so the response comes back linked to that user and fires feedback.surveyResponse. Give userId
+       *  (the appId) or anonymousId; params are more URL parameters. */
+      link(survey: string, opts: { userId?: string; anonymousId?: string; params?: Record<string, string> }): Promise<string>;
     }
 
     // ───────── ad spend (22 §9.4) ─────────

@@ -931,6 +931,14 @@ var adSpend = {
     await cur().call("ad_spend_sources.set_state", { id: source, state: value });
   }
 };
+var surveys = {
+  link: async (survey, o = {}) => (await cur().call("surveys.link", {
+    survey_id: survey,
+    app_user_id: o.userId,
+    anonymous_id: o.anonymousId,
+    params: o.params
+  })).url
+};
 var utils = {
   trace,
   now: () => Date.now(),
@@ -983,6 +991,7 @@ var utils = {
   verifyHmac,
   scratchpad,
   adSpend,
+  surveys,
   ext: new Proxy(
     {},
     {
