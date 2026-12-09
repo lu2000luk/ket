@@ -102,6 +102,23 @@ defmodule Ket.Railway.Queries do
            ["id", "numReplicas", "region"]}
         ]
       },
+      # 27 §13: "restart replicas now" restarts the latest deployment of Ket's service
+      latest_deployment: %{
+        op: :query,
+        name: "KetLatestDeployment",
+        vars: [{"environmentId", "String!"}, {"serviceId", "String!"}],
+        select: [
+          {"serviceInstance",
+           [environmentId: {:var, "environmentId"}, serviceId: {:var, "serviceId"}],
+           ["id", {"latestDeployment", [], ["id", "status"]}]}
+        ]
+      },
+      deployment_restart: %{
+        op: :mutation,
+        name: "KetDeploymentRestart",
+        vars: [{"id", "String!"}],
+        select: [{"deploymentRestart", [id: {:var, "id"}], []}]
+      },
       probe_usage: %{
         op: :query,
         name: "KetProbeUsage",

@@ -44,6 +44,7 @@ defmodule Ket.Application do
       Ket.Pipelines,
       Ket.Policies,
       Ket.Proxy,
+      Ket.Railway,
       Ket.Revenue,
       Ket.Roles,
       Ket.Scripts,
@@ -57,12 +58,14 @@ defmodule Ket.Application do
       KetWeb
     ]
 
+  alias Ket.Cluster.Drain
   alias Ket.Messaging.Journeys.Triggers, as: JourneyTriggers
   alias Ket.Messaging.Log, as: MessagingLog
   alias Ket.Messaging.Sync, as: MessagingSync
   alias Ket.Messaging.Templates, as: MessagingTemplates
   alias Ket.Ops.Reports.Runner, as: ReportsRunner
   alias Ket.Otel.Export, as: OtlpExport
+  alias Ket.Railway.Roles, as: RegionRoles
 
   @impl true
   def start(_type, _args) do
@@ -96,7 +99,7 @@ defmodule Ket.Application do
   defp start_server(boot) do
     # a release node drains on SIGTERM before it stops (08 §6 rolling upgrades); tests and mix runs keep OTP's handler
     if System.get_env("RELEASE_NAME") != nil and not Standalone.standalone?() do
-      case Ket.Cluster.Drain.install(boot[:drain_delay_ms] || 5_000) do
+      case Drain.install(boot[:drain_delay_ms] || 5_000) do
         :ok ->
           :ok
 
@@ -108,20 +111,62 @@ defmodule Ket.Application do
     if boot[:wal_fsync] == :none and :edge in Keyword.get(boot, :roles, []),
       do: Logger.warning("ingest acks are not durable: the WAL never fsyncs (KET_WAL_FSYNC=none)")
 
-    Supervisor.start_link(children(boot),
-      strategy: :one_for_one,
-      name: Ket.Supervisor
-    )
+    start_supervisor(boot)
+  end
+
+  defp start_supervisor(boot) do
+    case RegionRoles.boot_region(boot) do
+      nil -> Supervisor.start_link(children(boot), strategy: :one_for_one, name: Ket.Supervisor)
+      region -> start_in_region(boot, region)
+    end
+  end
+
+  # 27 §13: on Railway with KET_ROLES unset, the roles come from `railway.region_roles` in the app DB, so the repo,
+  # migrations and stored settings start first and every child that reads the roles after they are known
+  defp start_in_region(boot, region) do
+    with {:ok, sup} <-
+           Supervisor.start_link(head(boot), strategy: :one_for_one, name: Ket.Supervisor) do
+      boot = RegionRoles.at_boot(boot, region)
+
+      Application.put_env(
+        :ket,
+        :boot,
+        Keyword.merge(
+          Application.get_env(:ket, :boot, []),
+          Keyword.take(boot, [:roles, :roles_source])
+        )
+      )
+
+      start_children(sup, rest(boot))
+    end
+  end
+
+  defp start_children(sup, specs) do
+    Enum.reduce_while(specs, {:ok, sup}, fn spec, ok ->
+      case Supervisor.start_child(sup, spec) do
+        {:ok, _} -> {:cont, ok}
+        {:error, reason} -> {:halt, stop_with(sup, reason)}
+      end
+    end)
+  end
+
+  defp stop_with(sup, reason) do
+    Supervisor.stop(sup)
+    {:error, reason}
   end
 
   @doc false
   # admin first: liveness must answer (and readiness report `migrations: pending`) while boot migrates
-  def children(boot) do
+  def children(boot), do: head(boot) ++ rest(boot)
+
+  defp head(boot),
+    do: admin(boot) ++ Ket.Telemetry.child_specs(boot) ++ Ket.Boot.child_specs(boot)
+
+  # everything that reads the roles
+  defp rest(boot) do
     # after Ket.PubSub: the result cache subscribes to overrides changes
     # after Oban: a stored analytics write freeze pauses this node's queues at start (11 §10.5)
-    admin(boot) ++
-      Ket.Telemetry.child_specs(boot) ++
-      Ket.Boot.child_specs(boot) ++
+    Ket.Telemetry.poller_specs(boot) ++
       Ket.Cluster.child_specs(boot) ++
       Ket.Railway.child_specs(boot) ++
       keys(boot) ++
@@ -138,6 +183,8 @@ defmodule Ket.Application do
        do: [
          KetWeb.PathDispatch.child_spec(
            port: boot[:http_port],
+           # `::` (dual stack) on Railway (27 §4)
+           ip: Ket.Railway.listen_ip(),
            roles: boot[:roles],
            acceptors: boot[:http_acceptors],
            max_connections: boot[:http_max_connections]

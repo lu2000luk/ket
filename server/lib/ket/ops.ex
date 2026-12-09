@@ -263,6 +263,8 @@ defmodule Ket.Ops do
     Ket.Ops.Admin.SettingsGet,
     Ket.Ops.Admin.SettingsUpdate,
     Ket.Ops.Railway.Connect,
+    Ket.Ops.Railway.RolesGet,
+    Ket.Ops.Railway.RolesUpdate,
     Ket.Ops.Railway.Status,
     Ket.Ops.Railway.TokenCheck,
     Ket.Ops.Agent.ChangesGet,

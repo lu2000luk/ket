@@ -1133,8 +1133,9 @@ defmodule Ket.Config do
     URI.to_string(%{uri | userinfo: info})
   end
 
-  # state defaults on with edge or scripts (plan D19).
-  defp with_implied_state(roles) do
+  @doc "`roles` plus `state` when they include edge or scripts (plan D19); also used for Railway region roles."
+  @spec with_implied_state([atom]) :: [atom]
+  def with_implied_state(roles) do
     if Enum.any?(roles, &(&1 in [:edge, :scripts])),
       do: Enum.uniq(roles ++ [:state]),
       else: roles
