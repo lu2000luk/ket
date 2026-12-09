@@ -1,0 +1,27 @@
+[
+  {
+    "tag_name": "ios-2.1.0",
+    "name": "iOS 2.1.0",
+    "description": "iOS release",
+    "released_at": "2026-11-21T09:00:00.000Z",
+    "upcoming_release": false,
+    "commit": {"id": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"},
+    "_links": {"self": "https://gitlab.example.com/acme/mobile/-/releases/ios-2.1.0"},
+    "assets": {
+      "links": [
+        {"id": 31, "name": "dSYMs.zip", "url": "$BASE/acme/mobile/-/package_files/31/download", "direct_asset_url": "$BASE/acme/mobile/-/releases/ios-2.1.0/downloads/dSYMs.zip"},
+        {"id": 32, "name": "elsewhere.zip", "url": "https://cdn.example.org/elsewhere.zip"}
+      ]
+    }
+  },
+  {
+    "tag_name": "android-5.0.0",
+    "name": "Android 5.0.0",
+    "description": "",
+    "released_at": "2026-11-20T09:00:00.000Z",
+    "upcoming_release": false,
+    "commit": {"id": "ffffffffffffffffffffffffffffffffffffffff"},
+    "_links": {"self": "https://gitlab.example.com/acme/mobile/-/releases/android-5.0.0"},
+    "assets": {"links": []}
+  }
+]

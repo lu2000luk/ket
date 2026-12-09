@@ -1,0 +1,4 @@
+[
+  {"id": 501, "name": "proguard", "ref": "main", "commit": {"id": "ffffffffffffffffffffffffffffffffffffffff"}, "artifacts_file": {"filename": "artifacts.zip", "size": 300}, "artifacts_expire_at": "2099-01-01T00:00:00.000Z"},
+  {"id": 500, "name": "lint", "ref": "main", "commit": {"id": "ffffffffffffffffffffffffffffffffffffffff"}}
+]

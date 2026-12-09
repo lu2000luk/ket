@@ -1,0 +1,15 @@
+{
+  "status": "ahead",
+  "total_commits": 2,
+  "commits": [
+    {
+      "sha": "cccccccccccccccccccccccccccccccccccccccc",
+      "html_url": "https://github.com/acme/web/commit/cccccccccccccccccccccccccccccccccccccccc",
+      "commit": {
+        "author": {"name": "Grace", "email": "grace@example.com", "date": "2026-11-19T10:00:00Z"},
+        "message": "Fix checkout total"
+      },
+      "parents": [{"sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}]
+    }
+  ]
+}
