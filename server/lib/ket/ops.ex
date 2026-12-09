@@ -434,6 +434,7 @@ defmodule Ket.Ops do
     Ket.Ops.ConsentConfigs.Get,
     Ket.Ops.CrashSettings.Get,
     Ket.Ops.CrashSettings.Update,
+    Ket.Ops.Obs.PushGuide,
     Ket.Ops.OtelSettings.Get,
     Ket.Ops.OtelSettings.Update,
     Ket.Ops.Otel.LogsSearch,

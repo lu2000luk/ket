@@ -70,6 +70,7 @@ defmodule Ket.Ops.Integrations.Kinds do
               testable: true,
               syncs: false,
               queries: false,
+              matrix: nil,
               docs: "docs/guides/integrations/README.md"
             }
           ]
@@ -814,7 +815,13 @@ defmodule Ket.Ops.Integrations.Backfill do
             format: :"date-time",
             description: "start of the history to import"
           },
-          to: %Schema{type: :string, format: :"date-time", description: "end (default: now)"}
+          to: %Schema{type: :string, format: :"date-time", description: "end (default: now)"},
+          signals: %Schema{
+            type: :array,
+            items: %Schema{type: :string, enum: ["traces", "logs", "metrics"]},
+            description:
+              "observability kinds: the signals to backfill (default: every signal the kind backfills)"
+          }
         }),
       required: [:org_id, :id, :from],
       additionalProperties: false
@@ -862,6 +869,8 @@ defmodule Ket.Ops.Integrations.Backfill do
       "from" => input.from && DateTime.to_iso8601(input.from),
       "to" => input.to && DateTime.to_iso8601(input.to)
     }
+
+    params = if input.signals, do: Map.put(params, "signals", input.signals), else: params
 
     with :ok <- order(input.from, input.to),
          {:ok, run} <-
@@ -1031,7 +1040,7 @@ defmodule Ket.Ops.Integrations.Query do
             type: :object,
             additionalProperties: true,
             description:
-              "the kind's query shape, e.g. {op: \"query_range\", query, start, end, step}"
+              "the kind's query shape, e.g. {op: \"query_range\", query, start, end, step}, or a normalized query of an observability kind: {shape: trace_get | trace_search | log_search | metric_range | labels, ...}"
           }
         }),
       required: [:org_id, :id, :query],
@@ -1056,6 +1065,10 @@ defmodule Ket.Ops.Integrations.Query do
     description: """
     Runs a query through an install whose kind is a data source (integrations.kinds `queries`), in env_id when
     given, with the kind's limits (rows, lines, traces) and the egress guard. The result is the kind's own shape.
+    Observability kinds (jaeger, zipkin, tempo, loki, prometheus) also answer normalized queries: `shape` plus its
+    fields (trace_get: trace_id; trace_search: service, span_name, status, min/max_duration_ms, attributes;
+    log_search: contains, regex, min_severity, trace_id, services; metric_range: name, aggregation, matchers, by,
+    step_s; labels: signal, name; from_ms/to_ms default the last hour).
     Upstream failures are connector_error with the upstream message (credentials masked).
     """,
     permission: "integrations:read",
