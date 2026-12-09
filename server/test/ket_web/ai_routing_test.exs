@@ -423,6 +423,8 @@ defmodule KetWeb.AIRoutingTest do
     eventually(fn -> match?({:ok, _}, Ket.Shard.user_profile(c.env, id, timeout: 5_000)) end)
   end
 
+  # CI job owner-examples (01 §3.4) runs the tests with this tag
+  @tag :owner_example
   test "owner example 1: newer users get the smarter model, default is smart-decided, a slow decider keeps it",
        c do
     previous_shard = Application.get_env(:ket, Ket.Shard)

@@ -236,6 +236,8 @@ defmodule KetWeb.AIConversationsTest do
   end
   """
 
+  # CI job owner-examples (01 §3.4) runs the tests with this tag
+  @tag :owner_example
   test "owner example 4: the message that crosses the threshold and every later one route to cheaper",
        c do
     Process.register(self(), :ket_conv_test)
