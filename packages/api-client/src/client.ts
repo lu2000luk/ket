@@ -459,7 +459,15 @@ export class Client {
     const o = this.options;
     const doFetch = o.fetch ?? globalThis.fetch;
     const requestId = opts.requestId ?? (o.requestId ?? (() => globalThis.crypto.randomUUID()))();
-    const headers: Record<string, string> = { accept, ...o.headers, "x-request-id": requestId };
+    // 21 §6.5: the active span's traceparent (registered by @ket/otel or @ket/js tracing), so Ket's request trace
+    // joins the caller's
+    const trace = (globalThis as Record<symbol, unknown>)[Symbol.for("ket.trace.headers")];
+    const headers: Record<string, string> = {
+      accept,
+      ...(typeof trace === "function" ? (trace() as Record<string, string> | undefined) : undefined),
+      ...o.headers,
+      "x-request-id": requestId,
+    };
     if (body !== undefined) headers["content-type"] = "application/json";
     const key = await resolve(o.apiKey);
     if (key) headers.authorization = `Bearer ${key}`;

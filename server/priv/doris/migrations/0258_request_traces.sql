@@ -50,7 +50,9 @@ CREATE TABLE IF NOT EXISTS {database}.request_traces
   `node`              STRING,
   `ket_version`       STRING,
   `retention_days`    INT,
-  `source`            STRING
+  `source`            STRING,
+  `client_traced`     SMALLINT,
+  `client_sampled`    SMALLINT
 )
 DUPLICATE KEY (`env_id`, `ts`)
 AUTO PARTITION BY RANGE (date_trunc(`ts`, 'month')) ()

@@ -30,7 +30,7 @@ defmodule Ket.Otel do
       Ket.Tenancy,
       Ket.Trace
     ],
-    exports: [Decode, Export, Metrics, Normalize, Read, Series, Settings]
+    exports: [Decode, Export, Metrics, Normalize, Read, Series, Settings, Tracing]
 
   alias Ket.Error
   alias Ket.Ingest

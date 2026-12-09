@@ -9,6 +9,7 @@ defmodule Ket.Ingest.EnvConfig do
       `drop`, merged over the project's PII-tagged property definitions), `strict_schema` (names neither verified
       in `Ket.Events` nor built-in are stored with `$unverified: true`);
     * `otel`: the raw `"otel"` settings of the OTLP receiver (`Ket.Otel.Settings.effective/1` reads them)
+    * `tracing`: the raw `"tracing"` settings of SDK tracing (`Ket.Otel.Tracing.effective/1` reads them, 21 §6.1)
     * `key_settings` (key id → `allowed_origins`, `rate`, `burst`): a publishable key's browser origins (02 §6.2)
       and a key's own rate limit (02 §6.3).
 
@@ -68,6 +69,7 @@ defmodule Ket.Ingest.EnvConfig do
           known_events: MapSet.t(String.t()),
           keys: %{String.t() => key_settings()},
           otel: map(),
+          tracing: map(),
           event_rules: EventRules.compiled(),
           config_version: non_neg_integer()
         }
@@ -95,6 +97,7 @@ defmodule Ket.Ingest.EnvConfig do
       known_events: MapSet.new(),
       keys: %{},
       otel: %{},
+      tracing: %{},
       event_rules: EventRules.compile([]),
       config_version: 0
     }
@@ -297,6 +300,7 @@ defmodule Ket.Ingest.EnvConfig do
         if(strict?, do: Ket.Events.verified_names(env.project_id), else: MapSet.new()),
       keys: Map.new(s["key_settings"], fn {k, v} -> {k, key_settings(v)} end),
       otel: Map.get(env.settings || %{}, "otel") || %{},
+      tracing: Map.get(env.settings || %{}, "tracing") || %{},
       event_rules:
         EventRules.compile(Ket.Events.list_permissions(env.project_id, enabled_only: true)),
       config_version: env.config_version || 0

@@ -144,6 +144,8 @@ defmodule Ket.Traces.Store do
         ket_version: version(),
         retention_days: meta[:ttl_days] || 7,
         source: str(v["request.source"] || Vars.source(v)),
+        client_traced: flag(v["trace.client_traced"] == true),
+        client_sampled: flag(v["trace.client_sampled"] == true),
         identity_verified: flag(v["user.verified"] == true)
       })
 

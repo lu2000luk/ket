@@ -58,7 +58,10 @@ defmodule KetWeb.RequestId do
           "request.id" => rid,
           "request.type" => type(conn.path_info),
           "request.method" => conn.method,
-          "request.listener" => "public"
+          "request.listener" => "public",
+          # 21 §6.5: whether the caller sent its own trace, and that trace's sampled flag
+          "trace.client_traced" => parent != nil,
+          "trace.client_sampled" => parent != nil and client_sampled?(conn)
         }
       )
 
@@ -152,6 +155,17 @@ defmodule KetWeb.RequestId do
   end
 
   def traceparent(_), do: nil
+
+  # the trace-flags byte of a valid traceparent (bit 0: sampled)
+  defp client_sampled?(conn) do
+    case get_req_header(conn, "traceparent") do
+      [<<_::binary-53, f::binary-2>> | _] ->
+        match?({:ok, <<b>>} when Bitwise.band(b, 1) == 1, hex(f))
+
+      _ ->
+        false
+    end
+  end
 
   # lowercase only (the spec's form); Base.decode16 rejects other characters
   defp hex(s), do: Base.decode16(s, case: :lower)

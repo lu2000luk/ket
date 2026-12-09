@@ -50,5 +50,7 @@ CREATE TABLE IF NOT EXISTS {database}.request_traces
   "node"              VARCHAR DEFAULT '',
   "ket_version"       VARCHAR DEFAULT '',
   "retention_days"    USMALLINT DEFAULT 0,
-  "source"            VARCHAR DEFAULT ''
+  "source"            VARCHAR DEFAULT '',
+  "client_traced"     UTINYINT DEFAULT 0,
+  "client_sampled"    UTINYINT DEFAULT 0
 );

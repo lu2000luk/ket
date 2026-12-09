@@ -82,7 +82,12 @@ defmodule Ket.Ops.RequestTraces.Trace do
         enum: ~w(dashboard scripts custom_route ai_proxy other),
         description:
           "who sent it: the dashboard, a script, a script's HTTP route, the AI proxy or other"
-      }
+      },
+      client_traced: %Schema{
+        type: :boolean,
+        description: "the caller sent a valid traceparent (its trace id is trace_id)"
+      },
+      client_sampled: %Schema{type: :boolean, description: "that traceparent's sampled flag"}
     }
   })
 
@@ -165,7 +170,9 @@ defmodule Ket.Ops.RequestTraces.Trace do
           node: "ket@app-1",
           ket_version: "1.0.0",
           retention_days: 7,
-          source: "ai_proxy"
+          source: "ai_proxy",
+          client_traced: false,
+          client_sampled: false
         },
         extra
       )

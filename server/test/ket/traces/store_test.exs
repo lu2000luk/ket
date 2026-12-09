@@ -239,6 +239,15 @@ defmodule Ket.Traces.StoreTest do
     assert {:error, %{code: :invalid_input}} = get(c, c.admin, "not an id!")
   end
 
+  test "client_traced and client_sampled (21 §6.5) are stored and read back", c do
+    t1 = store!(c, trace(c.env, %{}, %{"trace.client_traced" => true, "trace.client_sampled" => true}, 120))
+    t2 = store!(c, trace(c.env, %{}, %{}, 60))
+
+    assert {:ok, %{requests: [r2, r1]}} = list(c, c.admin, %{})
+    assert r1.request_id == t1.request_id and r1.client_traced and r1.client_sampled
+    assert r2.request_id == t2.request_id and not r2.client_traced and not r2.client_sampled
+  end
+
   test "without pii:read the ip and the app user id are left out", c do
     t = store!(c, trace(c.env))
     assert {:ok, %{requests: [r]}} = list(c, c.viewer, %{})

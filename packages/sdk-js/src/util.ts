@@ -110,3 +110,19 @@ export const tm = (fn: () => void, ms: number) => {
   (t as { unref?: () => void }).unref?.();
   return t;
 };
+
+/** The global key under which `@ket/otel` (or any tracer) registers `() => {traceparent, tracestate}`. */
+export const TRACE_HEADERS = Symbol.for("ket.trace.headers");
+
+/**
+ * 21 §6.5: the active span's `traceparent` / `tracestate` for a synchronous Ket call made now, from the provider
+ * registered under `TRACE_HEADERS`; `{}` without one. Batched ingest flushes never carry them.
+ */
+export const traceHeaders = (): Record<string, string> => {
+  try {
+    const f = (globalThis as Record<symbol, unknown>)[TRACE_HEADERS];
+    return typeof f === "function" ? ((f() as Record<string, string> | undefined) ?? {}) : {};
+  } catch {
+    return {};
+  }
+};

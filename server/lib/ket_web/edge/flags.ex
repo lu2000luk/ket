@@ -13,7 +13,7 @@ defmodule KetWeb.Edge.Flags do
   | `POST /f/v1/exposures` | pk (+ token) or sk | `{"context", "exposures": [{"key", "variant", "reason"?, "ruleId"?, "fv"?, "unit"?, "ts"?}]}` → `{"accepted"}` |
   | `POST /f/v1/overrides` | sk | `{"user": {"appId"}, "key", "variant" \\| null,"ttlMs"?}` → `{"key", "variant", "expiresAt"}` |
   | `POST /f/v1/ui/props` | pk (+ token) or sk | `{"slot", "context"?, "ui_preview"?}` → `{"props", "source": "script" \| "static", "reason"?}` (19 §8, `Ket.UiKit.Props`: the `ui.props:<item path>` hook of the UI bound to the slot, fail-open) |
-  | `GET /f/v1/bootstrap` | pk or sk (`?region=` for an SSR bootstrap; `?include=ui&anonymous_id=&app_id=&locale=&ui_preview=&ui_platform=`) | → `{"consent_region", "consent_mode", "gpc", "banner", "ui"?}` (06 §5.3.1, `Ket.Compliance.Banner.bootstrap/2`; `banner.look` is the widget studio's look) |
+  | `GET /f/v1/bootstrap` | pk or sk (`?region=` for an SSR bootstrap; `?include=ui&anonymous_id=&app_id=&locale=&ui_preview=&ui_platform=`) | → `{"consent_region", "consent_mode", "gpc", "banner", "tracing", "ui"?}` (06 §5.3.1, `Ket.Compliance.Banner.bootstrap/2`; `banner.look` is the widget studio's look; `tracing` the env's SDK tracing settings, 21 §6.1) |
 
   `/f/v1/overrides` is the server SDK's `setUserOverride` (05 §19): the Op `flags.set_user_override` (or, with
   `"variant": null`, `flags.clear_user_override`) run as the key, audited like any API call.
@@ -174,7 +174,7 @@ defmodule KetWeb.Edge.Flags do
 
     # the widget studio's look styles the banner too (06 §3.6); nil keeps the banner's own defaults
     look = Ket.Feedback.banner_look(a.env_id)
-    body = %{body | banner: Map.put(body.banner, :look, look)}
+    body = %{body | banner: Map.put(body.banner, :look, look)} |> Map.put(:tracing, tracing(a))
     q = conn.query_params
 
     {body, exposed, ctx} =
@@ -184,6 +184,26 @@ defmodule KetWeb.Edge.Flags do
 
     {conn |> put_resp_header("cache-control", "private, no-store") |> json(200, body),
      fn -> record(conn, a, ctx, exposed, "ui") end}
+  end
+
+  # 21 §6.1: the env's zero-config tracing settings (only `enabled: false` while off), with the key's client slug
+  # as the default `service.name`
+  defp tracing(a) do
+    case Ingest.EnvConfig.fetch(a.env_id) do
+      {:ok, cfg} ->
+        t = Ket.Otel.Tracing.effective(cfg.tracing)
+
+        if t["enabled"] do
+          client = cfg.key_clients[a.key_id]
+          service = client && Enum.find_value(cfg.clients, fn {s, id} -> id == client && s end)
+          Map.merge(t, %{"service" => service, "otlp" => "/otlp/v1/traces"})
+        else
+          %{"enabled" => false}
+        end
+
+      {:error, _} ->
+        %{"enabled" => false}
+    end
   end
 
   # 19 §7.1: `?include=ui` (with the user as `anonymous_id` / `app_id` and `locale`, `ui_preview`) adds the UI

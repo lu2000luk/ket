@@ -312,8 +312,11 @@ defmodule Ket.Ingest.Rows do
     do: [values(:release_sessions, Map.put(columns, :env_id, env), %{})]
 
   defp rows(table, _env_id, env, {kind, %{} = columns}) when is_map_key(@otel, kind) do
-    # 0262's source: absent from request_trace WAL records written before it
-    columns = if kind == :request_trace, do: Map.put_new(columns, :source, ""), else: columns
+    # 0262's source and 0407's client flags: absent from request_trace WAL records written before them
+    columns =
+      if kind == :request_trace,
+        do: Map.merge(%{source: "", client_traced: 0, client_sampled: 0}, columns),
+        else: columns
     times = for k <- @otel_times, is_map_key(columns, k), into: %{}, do: {k, dt(columns[k])}
     [values(table, columns |> Map.merge(times) |> Map.put(:env_id, env), %{})]
   end

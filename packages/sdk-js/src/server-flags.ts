@@ -14,7 +14,7 @@ import {
 import type { Props } from "@ket/wire";
 import { openStream } from "./flags-stream.ts";
 import type { EvalContext, EvaluationDetails, FlagValue, KetBootstrap } from "./types.ts";
-import { hash, isObj, newAnonymousId, timeoutSignal, tm } from "./util.ts";
+import { hash, isObj, newAnonymousId, timeoutSignal, tm, traceHeaders } from "./util.ts";
 
 export type { FlagPayload } from "@ket/flags-core";
 
@@ -214,7 +214,7 @@ export function createServerFlags(o: ServerFlagsOptions | false | undefined, d: 
   const evaluateRemote = async (ctx: EvalContext, keys?: string[], clientOnly = false) => {
     const res = await fetch(`${d.host}/f/v1/evaluate`, {
       method: "POST",
-      headers: { ...auth, "content-type": "application/json" },
+      headers: { ...auth, "content-type": "application/json", ...traceHeaders() },
       body: JSON.stringify({
         context: ctx,
         ...(keys ? { keys } : {}),
@@ -679,7 +679,7 @@ export function createServerFlags(o: ServerFlagsOptions | false | undefined, d: 
   ) => {
     const res = await fetch(`${d.host}/f/v1/overrides`, {
       method: "POST",
-      headers: { ...auth, "content-type": "application/json" },
+      headers: { ...auth, "content-type": "application/json", ...traceHeaders() },
       body: JSON.stringify({
         user: { appId: user.appId },
         key,

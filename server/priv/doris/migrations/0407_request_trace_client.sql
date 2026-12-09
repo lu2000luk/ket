@@ -1,0 +1,2 @@
+-- Doris twin of priv/ch/migrations/0407_request_trace_client.sql (11 §6.1).
+-- ket:noop client_traced and client_sampled are in the request_traces CREATE TABLE of 0258

@@ -34,7 +34,7 @@ defmodule Ket.Traces.Read do
   op, listener, status, error_code, duration_us, ttfb_us, post_us, bytes_in, bytes_out, ip, country, region, city,
   asn, user_agent, toString(user_id), distinct_id, toString(key_id), toString(member_id), toString(ai_request_id),
   model, alias, provider, ai_cache, script_ids, invocation_ids, cache_hits, links, span_count, error_count,
-  keep_reason, partial, node, ket_version, retention_days, source
+  keep_reason, partial, node, ket_version, retention_days, source, client_traced, client_sampled
   """
 
   @filters [
@@ -441,7 +441,9 @@ defmodule Ket.Traces.Read do
           node,
           version,
           retention,
-          source
+          source,
+          client_traced,
+          client_sampled
         ],
         env_id,
         opts
@@ -493,7 +495,9 @@ defmodule Ket.Traces.Read do
       node: node,
       ket_version: version,
       retention_days: int(retention),
-      source: if(source in [nil, ""], do: "other", else: source)
+      source: if(source in [nil, ""], do: "other", else: source),
+      client_traced: truthy?(client_traced),
+      client_sampled: truthy?(client_sampled)
     }
   end
 
@@ -542,7 +546,9 @@ defmodule Ket.Traces.Read do
       "scripts.count" => length(r.invocation_ids),
       "cache.hits" => r.cache_hits,
       "trace.span_count" => r.span_count,
-      "trace.error_count" => r.error_count
+      "trace.error_count" => r.error_count,
+      "trace.client_traced" => r[:client_traced],
+      "trace.client_sampled" => r[:client_sampled]
     }
     |> Map.reject(fn {_, v} -> is_nil(v) end)
   end
@@ -655,4 +661,7 @@ defmodule Ket.Traces.Read do
   end
 
   defp int(_), do: 0
+
+  # a 0/1 column (rows stored before it: null)
+  defp truthy?(v), do: v == true or int(v) == 1
 end

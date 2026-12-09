@@ -224,6 +224,11 @@ export interface KetOptions {
   sampleRate?: number;
   /** Crash capture (lazy chunk). Default true; with `false`, `captureException` still reports. */
   crashes?: boolean | CrashOptions;
+  /**
+   * Zero-config tracing (21 §6.2): on when the env's tracing settings say so. `false` disables it whatever the env
+   * says; an object turns off parts (`{fetch: false}`) or names the service.
+   */
+  tracing?: boolean | TracingOptions;
   /** The crash `release`, e.g. "web@1.4.2"; default `appVersion`. */
   release?: string;
   /** The crash `dist` (build id). */
@@ -517,6 +522,39 @@ export interface ConsentBootstrap {
   consent_mode: ConsentMode;
   gpc?: boolean;
   banner?: BannerConfig;
+  /** The env's zero-config tracing settings (21 §6.1); only `enabled: false` while off. */
+  tracing?: TracingSettings;
+}
+
+/** One switch per browser instrumentation (21 §6.2). */
+export interface TracingSwitches {
+  page_load?: boolean;
+  fetch?: boolean;
+  xhr?: boolean;
+  routes?: boolean;
+  vitals?: boolean;
+  interactions?: boolean;
+  long_tasks?: boolean;
+  resources?: boolean;
+}
+
+/** The env tracing settings delivered on `GET /f/v1/bootstrap` (21 §6.1). */
+export interface TracingSettings {
+  enabled: boolean;
+  sample?: number;
+  /** Origins whose requests get `traceparent`: "self", "https://api.example.com", "https://*.example.com". */
+  propagate_origins?: string[];
+  browser?: TracingSwitches;
+  event_trace_ids?: boolean;
+  /** Default `service.name`: the key's client slug. */
+  service?: string | null;
+  /** The OTLP traces path on the host. */
+  otlp?: string;
+}
+
+/** `init(key, {tracing})`: parts to turn off, and the resource's service name. */
+export interface TracingOptions extends TracingSwitches {
+  service?: string;
 }
 
 export interface KetConsent {
