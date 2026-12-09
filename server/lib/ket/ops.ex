@@ -439,6 +439,8 @@ defmodule Ket.Ops do
     Ket.Ops.Obs.ApiSettingsUpdate,
     Ket.Ops.Obs.ConnectSnippet,
     Ket.Ops.Obs.TraceQL,
+    Ket.Ops.Obs.LogQL,
+    Ket.Ops.Obs.EsSearch,
     Ket.Ops.OtelSettings.Get,
     Ket.Ops.OtelSettings.Update,
     Ket.Ops.Otel.LogsSearch,

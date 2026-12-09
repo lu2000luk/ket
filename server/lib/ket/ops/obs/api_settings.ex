@@ -33,7 +33,7 @@ defmodule Ket.Ops.Obs.ApiSettings do
           env_id: %Schema{type: :string},
           base_path: %Schema{
             type: :string,
-            description: "the APIs' base path: /obs/v1/e/<env_id>/{tempo,jaeger}"
+            description: "the APIs' base path: /obs/v1/e/<env_id>/{tempo,jaeger,loki,es}"
           }
         },
         Map.new(Stored.keys(), fn k ->
@@ -79,10 +79,10 @@ defmodule Ket.Ops.Obs.ApiSettingsGet do
     summary: "Read an environment's observability query API settings",
     description: """
     Reads the switches and limits of the read-only query APIs that Grafana, Jaeger UI and other tools use to read
-    this environment's traces: tempo and jaeger (on by default), max_range_days of a query (30), max_traces per
-    search (5000), max_series (500) and max_points per series (11000) of a metrics query, timeout_s per statement
-    (30), concurrency (4 queries in flight per key) and rate_per_minute per key (60). base_path is where the APIs
-    answer for this environment.
+    this environment's traces, logs and events: tempo, jaeger, loki and elasticsearch (on by default),
+    max_range_days of a query (30), max_traces per search (5000), max_lines per log query (5000), max_series (500)
+    and max_points per series (11000) of a metrics query, timeout_s per statement (30), concurrency (4 queries in
+    flight per key) and rate_per_minute per key (60). base_path is where the APIs answer for this environment.
     """,
     permission: "analytics:read",
     scope: :environment,
@@ -132,8 +132,9 @@ defmodule Ket.Ops.Obs.ApiSettingsUpdate do
     name: "obs_api.settings_update",
     summary: "Change an environment's observability query API settings",
     description: """
-    Changes the read-only query APIs of this environment; omitted fields are kept. tempo / jaeger: false answers
-    403 on that API. Limits: max_range_days (1..400), max_traces per search (1..5000), max_series (1..10000) and
+    Changes the read-only query APIs of this environment; omitted fields are kept. tempo / jaeger / loki /
+    elasticsearch: false answers 403 on that API. Limits: max_range_days (1..400), max_traces per search
+    (1..5000), max_lines per log query (1..5000), max_series (1..10000) and
     max_points per series (100..11000) of a metrics query, timeout_s per statement (1..300), concurrency per key
     (1..64) and rate_per_minute per key (1..6000; past it the API answers 429 with Retry-After). Applies to the
     next request.
