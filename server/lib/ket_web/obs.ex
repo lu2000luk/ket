@@ -100,13 +100,15 @@ defmodule KetWeb.Obs do
   (tests: the fixture database's `conn` and `database`) goes to the Op.
   """
   @spec traceql(Plug.Conn.t(), map(), map()) :: {:ok, map()} | {:error, Error.t()}
-  def traceql(conn, ctx, input), do: op("obs.traceql", conn, ctx, input)
+  def traceql(conn, ctx, input), do: op(conn, ctx, "obs.traceql", input)
 
   @doc "Runs Op `obs.promql` for the request's env with `input`, as `traceql/3`."
   @spec promql(Plug.Conn.t(), map(), map()) :: {:ok, map()} | {:error, Error.t()}
-  def promql(conn, ctx, input), do: op("obs.promql", conn, ctx, input)
+  def promql(conn, ctx, input), do: op(conn, ctx, "obs.promql", input)
 
-  defp op(name, conn, ctx, input) do
+  @doc "Runs Op `name` for the request's env with `input` (string keys), as `traceql/3`."
+  @spec op(Plug.Conn.t(), map(), String.t(), map()) :: {:ok, map()} | {:error, Error.t()}
+  def op(conn, ctx, name, input) do
     Ket.Ops.run(
       name,
       ctx.actor,
