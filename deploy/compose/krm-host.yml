@@ -1,0 +1,14 @@
+# The krm-host override (26 §10.2, open default 8): the KRM self-monitor ("Install KRM on this node") reports the
+# host instead of the Ket container. Use it next to the main file:
+#   docker compose -f docker-compose.yml -f krm-host.yml up -d
+# It shares the host PID namespace and mounts the host's /, /proc and /sys read-only under /host; KRM reads them
+# through KRM_HOST_ROOT. The Helm chart uses the KRM DaemonSet instead (26 §11.3).
+services:
+  ket:
+    pid: host
+    environment:
+      KRM_HOST_ROOT: /host
+    volumes:
+      - /:/host:ro,rslave
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro

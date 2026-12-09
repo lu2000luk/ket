@@ -63,6 +63,9 @@ config :ket, Ket.Scripts.GitDeploy,
 # R-15: a branch flag write is a deploy (Ket.Flags cannot depend on Ket.Scripts, which evaluates flags)
 config :ket, Ket.Flags.Store, branch_routing: Ket.Scripts.BranchRouting
 
+# the KRM self-monitor's local socket serves the agent API routes (26 §10.1; Ket.Krm cannot depend on KetWeb)
+config :ket, Ket.Krm.Local, plug: KetWeb.Krm.Local
+
 # messaging email (05 §11.4): Swoosh adapters post through Ket.Egress (SSRF guard); no local mailbox process
 config :swoosh, api_client: Ket.Messaging.Email.ApiClient, local: false
 
