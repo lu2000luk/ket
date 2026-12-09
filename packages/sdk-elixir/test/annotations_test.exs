@@ -23,13 +23,20 @@ defmodule KetSdk.AnnotationsTest do
 
   test "create posts to the key's project; list reads one page", %{name: name} do
     row = ~s({"id":"ann_1","text":"Deployed","tags":["ci"]})
-    t = Task.async(fn -> Annotations.create(name, text: "Deployed", at: ~U[2026-12-01 10:00:00Z], env: nil) end)
+
+    t =
+      Task.async(fn ->
+        Annotations.create(name, text: "Deployed", at: ~U[2026-12-01 10:00:00Z], env: nil)
+      end)
+
     assert_receive {:ket_req, from, req}
     assert req.method == :post
     assert req.url == "http://ket.test/api/v1/projects/current/annotations"
     assert {"authorization", "Bearer ket_sk_test"} in req.headers
 
-    assert {:ok, %{"text" => "Deployed", "starts_at" => "2026-12-01T10:00:00.000Z", "env_id" => nil} = body} =
+    assert {:ok,
+            %{"text" => "Deployed", "starts_at" => "2026-12-01T10:00:00.000Z", "env_id" => nil} =
+              body} =
              JSON.decode(IO.iodata_to_binary(req.body))
 
     assert map_size(body) == 3

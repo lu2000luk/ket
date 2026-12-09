@@ -16,7 +16,7 @@ defmodule KetSdk.Annotations do
   @path "/api/v1/projects/current/annotations"
 
   @spec create(KetSdk.name(), map() | keyword()) :: {:ok, map()} | {:error, term()}
-  def create(name \ KetSdk, attrs) do
+  def create(name \\ KetSdk, attrs) do
     a = Map.new(attrs)
 
     body =
@@ -37,7 +37,7 @@ defmodule KetSdk.Annotations do
   end
 
   @spec list(KetSdk.name(), map() | keyword()) :: {:ok, [map()]} | {:error, term()}
-  def list(name \ KetSdk, query \ %{}) do
+  def list(name \\ KetSdk, query \\ %{}) do
     q = Map.new(query)
 
     params =
@@ -53,7 +53,9 @@ defmodule KetSdk.Annotations do
         tags: q[:tags] && JSON.encode!(q[:tags])
       ]
       |> Enum.reject(fn {_, v} -> is_nil(v) end)
-      |> Enum.map(fn {k, v} -> {k, if(is_struct(v, DateTime), do: DateTime.to_iso8601(v), else: v)} end)
+      |> Enum.map(fn {k, v} ->
+        {k, if(is_struct(v, DateTime), do: DateTime.to_iso8601(v), else: v)}
+      end)
 
     path = if params == [], do: @path, else: @path <> "?" <> URI.encode_query(params)
 
