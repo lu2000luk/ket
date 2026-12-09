@@ -16,7 +16,7 @@ defmodule KetWeb.PathDispatch do
   (`KetWeb.MessagingCallbacks`), signed message click links `GET /l/v1/c/<token>` (`KetWeb.MessageLinks`, edge), the preference center and unsubscribe pages `/p/v1/prefs/<token>`, `/p/v1/u/<token>` (`KetWeb.Preferences`, edge), dashboard sign-in and bootstrap `/api/v1/instance`, `/api/v1/session*`, `/api/v1/me*`
   (`KetWeb.Session`), the MCP server `/mcp` (`KetWeb.MCP`, 07 §4.3), its OAuth server `/oauth/{authorize,token,register,revoke}`
   and `/.well-known/*` (`KetWeb.OAuth`, 07 §4.10), the shadcn registry items `/r/<name>.json` (static files of the release, e.g. the consent
-  banner, 06 §5.3.5), the bundled Doris UDAF jar `GET /_ket/doris/ket-udf.jar` (11 §7.6), the proxy debug answer `GET /_ket/whoami` (`KetWeb.Whoami`, 12 §3.4), the rest of `/api/v1` (`KetWeb.OpsRouter`: every Op, the live tail stream, batch, the OpenAPI
+  banner, 06 §5.3.5), the bundled Doris UDAF jar `GET /_ket/doris/ket-udf.jar` (11 §7.6), the proxy debug answer `GET /_ket/whoami` (`KetWeb.Whoami`, 12 §3.4), the Tempo and Jaeger query APIs `/obs/v1/` (`KetWeb.Obs`, 21 §5.3), the rest of `/api/v1` (`KetWeb.OpsRouter`: every Op, the live tail stream, batch, the OpenAPI
   document) and git smart HTTP `/<org>/<project>.git/...` (`KetWeb.Git`, 03 §21.5). A prefix whose role does not run on this node (`edge` for the
   edge prefixes, `ai` for `/ai/`, `api` for the rest) answers `misdirected_request` (421, a load balancer
   misconfiguration). Plug opts: `roles:` (default: all three).
@@ -163,6 +163,9 @@ defmodule KetWeb.PathDispatch do
     do: serve(conn, roles, :api, fn -> UiPreview.call(conn, token, file) end)
 
   # the MCP server (07 §4.3): Bearer only, outside the browser pipeline
+  defp route(%{path_info: ["obs", "v1" | _]} = conn, roles),
+    do: serve(conn, roles, :api, fn -> KetWeb.Obs.call(conn) end)
+
   defp route(%{path_info: ["mcp"]} = conn, roles),
     do: serve(conn, roles, :api, fn -> MCP.call(conn) end)
 

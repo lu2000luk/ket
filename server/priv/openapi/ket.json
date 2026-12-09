@@ -6798,6 +6798,270 @@
         "x-struct": "Elixir.Ket.Ops.AI.DirectModel",
         "x-validate": null
       },
+      "ObsTraceqlOutput": {
+        "properties": {
+          "inspected": {
+            "description": "search: candidate traces",
+            "nullable": true,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "kind": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "series": {
+            "description": "metrics",
+            "items": {
+              "properties": {
+                "labels": {
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "points": {
+                  "description": "[unix ms, value]; durations in seconds",
+                  "items": {
+                    "items": {
+                      "type": "number",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "type": "array",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "nullable": true,
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "step_ms": {
+            "nullable": true,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "tags": {
+            "items": {
+              "properties": {
+                "scope": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "tags": {
+                  "items": {
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "type": "array",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "nullable": true,
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "trace": {
+            "description": "trace: its spans in start order",
+            "nullable": true,
+            "properties": {
+              "spans": {
+                "items": {
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "type": "array",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "trace_id": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "traces": {
+            "description": "search: newest first",
+            "items": {
+              "properties": {
+                "duration_ms": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "root_name": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "root_service": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "span_count": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "spans": {
+                  "description": "with full: every span (otel_traces.get span fields, start_ns absolute)",
+                  "items": {
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "type": "array",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "spansets": {
+                  "items": {
+                    "properties": {
+                      "attributes": {
+                        "description": "aggregates and by() values",
+                        "type": "object",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "matched": {
+                        "type": "integer",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "spans": {
+                        "items": {
+                          "properties": {
+                            "attributes": {
+                              "description": "the select()ed fields",
+                              "type": "object",
+                              "x-struct": null,
+                              "x-validate": null
+                            },
+                            "duration_ns": {
+                              "type": "integer",
+                              "x-struct": null,
+                              "x-validate": null
+                            },
+                            "name": {
+                              "type": "string",
+                              "x-struct": null,
+                              "x-validate": null
+                            },
+                            "service": {
+                              "type": "string",
+                              "x-struct": null,
+                              "x-validate": null
+                            },
+                            "span_id": {
+                              "type": "string",
+                              "x-struct": null,
+                              "x-validate": null
+                            },
+                            "start_ns": {
+                              "description": "unix nanoseconds",
+                              "type": "string",
+                              "x-struct": null,
+                              "x-validate": null
+                            }
+                          },
+                          "type": "object",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "type": "array",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "type": "array",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "start_ns": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "trace_id": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "nullable": true,
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "truncated": {
+            "nullable": true,
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "values": {
+            "items": {
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "value": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "nullable": true,
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ObsTraceqlOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Obs.TraceQL.Output",
+        "x-validate": null
+      },
       "GitTreesGetOutput": {
         "properties": {
           "commit": {
@@ -14464,7 +14728,7 @@
                   "x-validate": null
                 },
                 "via": {
-                  "description": "surface: rest, mcp, git, sdk",
+                  "description": "surface: rest, mcp, git, sdk, obs",
                   "nullable": true,
                   "type": "string",
                   "x-struct": null,
@@ -24240,6 +24504,52 @@
         "x-struct": "Elixir.Ket.Ops.ConnectorSettings.Settings",
         "x-validate": null
       },
+      "ObsConnectSnippetOutput": {
+        "properties": {
+          "client": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "snippets": {
+            "items": {
+              "properties": {
+                "content": {
+                  "description": "uses the placeholder $KET_OBS_KEY",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "filename": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "language": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "title": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ObsConnectSnippetOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Obs.ConnectSnippet.Output",
+        "x-validate": null
+      },
       "ScriptInvocationsGetOutput": {
         "properties": {
           "capture": {
@@ -27056,6 +27366,120 @@
         "title": "CrashAlertRule",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.CrashAlertRules.RuleView",
+        "x-validate": null
+      },
+      "ObsPromqlOutput": {
+        "properties": {
+          "data": {
+            "description": "labels, label_values",
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "nullable": true,
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "kind": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "metadata": {
+            "description": "metadata: family => [{type, help, unit}]",
+            "nullable": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "result": {
+            "description": "query, query_range: as the Prometheus API's data.result (values are strings: \"NaN\", \"+Inf\")",
+            "nullable": true,
+            "x-struct": null,
+            "x-validate": null
+          },
+          "result_type": {
+            "description": "query, query_range: vector, matrix, scalar or string",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "results": {
+            "description": "read: per query, its series",
+            "items": {
+              "properties": {
+                "series": {
+                  "items": {
+                    "properties": {
+                      "labels": {
+                        "type": "object",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "samples": {
+                        "description": "[unix ms, value string]",
+                        "items": {
+                          "items": {
+                            "x-struct": null,
+                            "x-validate": null
+                          },
+                          "type": "array",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "type": "array",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "type": "array",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "nullable": true,
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "series": {
+            "description": "series: label sets",
+            "items": {
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "nullable": true,
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "warnings": {
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "nullable": true,
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ObsPromqlOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Obs.PromQL.Output",
         "x-validate": null
       },
       "OffersStatsOutput": {
@@ -34104,6 +34528,80 @@
         "x-struct": "Elixir.Ket.Ops.UiKit.VendorList.Package",
         "x-validate": null
       },
+      "ObsApiSettings": {
+        "properties": {
+          "base_path": {
+            "description": "the APIs' base path: /obs/v1/e/<env_id>/{tempo,jaeger,prometheus}",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "concurrency": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "env_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "jaeger": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "max_metrics_range_days": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "max_points": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "max_range_days": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "max_series": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "max_traces": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "prometheus": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "rate_per_minute": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "tempo": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "timeout_s": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ObsApiSettings",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Obs.ApiSettings",
+        "x-validate": null
+      },
       "FlagsEvaluateOutput": {
         "properties": {
           "flags": {
@@ -40242,7 +40740,7 @@
                   "x-validate": null
                 },
                 "via": {
-                  "description": "surface: rest, mcp, git, sdk",
+                  "description": "surface: rest, mcp, git, sdk, obs",
                   "nullable": true,
                   "type": "string",
                   "x-struct": null,
@@ -48548,6 +49046,247 @@
         ],
         "x-ket-permission": "messaging:admin",
         "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/environments/{env_id}/obs/traceql": {
+      "post": {
+        "callbacks": {},
+        "description": "Runs TraceQL over the environment's OpenTelemetry spans (pushed, SDK and Ket request traces). kind search\n(default): traces matching query, newest first, each with root service and name, start, duration and its\nspansets (matched count, first spss spans, aggregates). Supported: { } filters with &&, ||, !, intrinsics name,\nstatus, statusMessage, kind, duration, rootName, rootServiceName, traceDuration, span:id, trace:id, span./\nresource./unscoped attributes, = != > >= < <= =~ !~, != nil; spanset && || and > >> < << ~; | count(),\navg/min/max/sum(field) compared to a value, select(), by(). kind metrics: { … } | rate(), count_over_time(),\nquantile_over_time(duration, .5, …), histogram_over_time(duration), min/max/avg/sum_over_time(field), each with\nby(…). kind trace (trace_id), tags (scope), tag_values (tag). Anything else is invalid_input naming it.\n",
+        "operationId": "obs.traceql",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "end": {
+                    "description": "default now",
+                    "format": "date-time",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "full": {
+                    "description": "search: also every span of each trace",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "kind": {
+                    "description": "default search",
+                    "enum": [
+                      "search",
+                      "metrics",
+                      "trace",
+                      "tags",
+                      "tag_values"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "limit": {
+                    "description": "traces, default 20",
+                    "maximum": 5000,
+                    "minimum": 1,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "query": {
+                    "description": "TraceQL (search, metrics; a filter narrowing tag_values)",
+                    "maxLength": 8192,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "scope": {
+                    "description": "tags: one scope (default all)",
+                    "enum": [
+                      "span",
+                      "resource",
+                      "intrinsic"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "spss": {
+                    "description": "spans per spanset, default 3",
+                    "maximum": 1000,
+                    "minimum": 1,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "start": {
+                    "description": "default end - 1 h",
+                    "format": "date-time",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "step_s": {
+                    "description": "metrics: bucket size, default ~ 1/100 of the range",
+                    "minimum": 0.001,
+                    "type": "number",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "tag": {
+                    "description": "tag_values: resource.service.name, span.http.method, .x, name, status, …",
+                    "maxLength": 512,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "trace_id": {
+                    "description": "trace: 32 hex characters",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Obs.TraceQL.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "traces of checkout with an error span",
+                    "value": {
+                      "inspected": 1,
+                      "kind": "search",
+                      "traces": [
+                        {
+                          "duration_ms": 250,
+                          "root_name": "POST /cart/checkout",
+                          "root_service": "checkout",
+                          "span_count": 3,
+                          "spansets": [
+                            {
+                              "attributes": {
+                                "count()": 1
+                              },
+                              "matched": 1,
+                              "spans": [
+                                {
+                                  "attributes": {},
+                                  "duration_ns": 190000000,
+                                  "name": "charge card",
+                                  "service": "checkout",
+                                  "span_id": "eee19b7ec3c1b175",
+                                  "start_ns": "1793491200010000000"
+                                }
+                              ]
+                            }
+                          ],
+                          "start_ns": "1793491200000000000",
+                          "trace_id": "5b8efff798038103d269b633813fc60c"
+                        }
+                      ]
+                    }
+                  },
+                  "example2": {
+                    "summary": "error spans per second by service",
+                    "value": {
+                      "kind": "metrics",
+                      "series": [
+                        {
+                          "labels": {
+                            "resource.service.name": "checkout"
+                          },
+                          "points": [
+                            [
+                              1795168800000,
+                              0.05
+                            ]
+                          ]
+                        }
+                      ],
+                      "step_ms": 60000,
+                      "truncated": false
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ObsTraceqlOutput"
+                }
+              }
+            },
+            "description": "Query traces with TraceQL"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Query traces with TraceQL",
+        "tags": [
+          "events"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "limit": 20,
+              "query": "{ resource.service.name = \"checkout\" && status = error } | count() > 0"
+            },
+            "note": "traces of checkout with an error span"
+          },
+          {
+            "input": {
+              "end": "2026-11-20T11:00:00Z",
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "kind": "metrics",
+              "query": "{ status = error } | rate() by (resource.service.name)",
+              "start": "2026-11-20T10:00:00Z",
+              "step_s": 60
+            },
+            "note": "error spans per second by service"
+          }
+        ],
+        "x-ket-permission": "analytics:read",
+        "x-ket-risk": "read",
         "x-ket-scope": "environment"
       }
     },
@@ -57884,7 +58623,7 @@
       },
       "patch": {
         "callbacks": {},
-        "description": "Changes a live key's name, description, IP allowlist (CIDRs, empty = any), surfaces (rest, mcp, git, sdk) or\ngrants. Grants can only shrink: every new grant must lie within one existing grant (its permissions, scope and\nname patterns); to widen a key, issue a new one. Applies on every node within about a second.\n",
+        "description": "Changes a live key's name, description, IP allowlist (CIDRs, empty = any), surfaces (rest, mcp, git, sdk, obs) or\ngrants. Grants can only shrink: every new grant must lie within one existing grant (its permissions, scope and\nname patterns); to widen a key, issue a new one. Applies on every node within about a second.\n",
         "operationId": "keys.update",
         "parameters": [
           {
@@ -57993,7 +58732,8 @@
                         "rest",
                         "mcp",
                         "git",
-                        "sdk"
+                        "sdk",
+                        "obs"
                       ],
                       "type": "string",
                       "x-struct": null,
@@ -89728,7 +90468,7 @@
       },
       "post": {
         "callbacks": {},
-        "description": "Issues an API key and returns its token once (`token`). Kinds: `sat` (service account token: an org-owned bot\nwhose authority is its `grants` only), `pat` (personal token of the calling member: its roles ∩ grants, expiry\nrequired, ≤ 1 year), `sk` / `pk` (secret / public key of `env_id`; sk ∩ grants if set). A grant is a\npermission or role × envs or projects × an optional name pattern (`match.flag`, `script`, `branch`,\n`insight`, `dashboard`). The caller must hold every permission it grants on every scope it names (members,\ninstance and audit grants need the org owner); a caller restricted by its own key grants must pass grants.\n`ip_allow` (CIDRs) and `surfaces` (rest, mcp, git, sdk) restrict where the key works; omit `expires_at` for a\nnon-expiring key. Any org member may create its own `pat` without `keys:write` (and get, update, rotate,\nrevoke and read the usage of its own `pat`s).\n",
+        "description": "Issues an API key and returns its token once (`token`). Kinds: `sat` (service account token: an org-owned bot\nwhose authority is its `grants` only), `pat` (personal token of the calling member: its roles ∩ grants, expiry\nrequired, ≤ 1 year), `sk` / `pk` (secret / public key of `env_id`; sk ∩ grants if set). A grant is a\npermission or role × envs or projects × an optional name pattern (`match.flag`, `script`, `branch`,\n`insight`, `dashboard`). The caller must hold every permission it grants on every scope it names (members,\ninstance and audit grants need the org owner); a caller restricted by its own key grants must pass grants.\n`ip_allow` (CIDRs) and `surfaces` (rest, mcp, git, sdk, obs) restrict where the key works; omit `expires_at` for a\nnon-expiring key. Any org member may create its own `pat` without `keys:write` (and get, update, rotate,\nrevoke and read the usage of its own `pat`s).\n",
         "operationId": "keys.create",
         "parameters": [
           {
@@ -89855,7 +90595,8 @@
                         "rest",
                         "mcp",
                         "git",
-                        "sdk"
+                        "sdk",
+                        "obs"
                       ],
                       "type": "string",
                       "x-struct": null,
@@ -107595,7 +108336,8 @@
                       "rest",
                       "mcp",
                       "git",
-                      "sdk"
+                      "sdk",
+                      "obs"
                     ],
                     "type": "string",
                     "x-struct": null,
@@ -136013,7 +136755,8 @@
                 "rest",
                 "mcp",
                 "git",
-                "sdk"
+                "sdk",
+                "obs"
               ],
               "type": "string",
               "x-struct": null,
@@ -140206,6 +140949,132 @@
         ],
         "x-ket-permission": "agent:write",
         "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/environments/{env_id}/obs/connect_snippet": {
+      "get": {
+        "callbacks": {},
+        "description": "Returns copy-paste setup for a client of this environment's read-only query APIs: grafana (data source\nprovisioning YAML for Tempo, Jaeger and Prometheus), prometheus (remote_read config for a Prometheus server),\njaeger_ui (an nginx site serving the Jaeger UI with its API proxied to Ket) or curl (a TraceQL search, a Jaeger\ncall and a PromQL query). Snippets use the path form /obs/v1/e/<env_id>/… and the\nplaceholder $KET_OBS_KEY for a key with analytics:read and the obs surface (a service account key or this\nenvironment's secret key). base_url defaults to KET_PUBLIC_URL.\n",
+        "operationId": "obs_api.connect_snippet",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "Ket's public URL as the client reaches it (default KET_PUBLIC_URL)",
+            "in": "query",
+            "name": "base_url",
+            "required": false,
+            "schema": {
+              "description": "Ket's public URL as the client reaches it (default KET_PUBLIC_URL)",
+              "maxLength": 512,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "client",
+            "required": true,
+            "schema": {
+              "enum": [
+                "grafana",
+                "prometheus",
+                "jaeger_ui",
+                "curl"
+              ],
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "curl calls",
+                    "value": {
+                      "client": "curl",
+                      "snippets": [
+                        {
+                          "content": "curl -G -H \"Authorization: Bearer $KET_OBS_KEY\" \"https://ket.example.com/obs/v1/e/env_01h455vb4pex5vsknk084sn02q/tempo/api/search\" \\\n  --data-urlencode 'q={ status = error } | count() > 1' \\\n  --data-urlencode \"start=$(($(date +%s) - 3600))\" --data-urlencode \"end=$(date +%s)\"\n",
+                          "filename": "search.sh",
+                          "language": "shell",
+                          "title": "TraceQL search"
+                        },
+                        {
+                          "content": "curl -H \"Authorization: Bearer $KET_OBS_KEY\" \"https://ket.example.com/obs/v1/e/env_01h455vb4pex5vsknk084sn02q/jaeger/api/services\"\n",
+                          "filename": "services.sh",
+                          "language": "shell",
+                          "title": "Jaeger services"
+                        },
+                        {
+                          "content": "curl -H \"Authorization: Bearer $KET_OBS_KEY\" \"https://ket.example.com/obs/v1/e/env_01h455vb4pex5vsknk084sn02q/prometheus/api/v1/query\" \\\n  --data-urlencode 'query=sum by (job) (rate(http_server_requests_total[5m]))'\n",
+                          "filename": "promql.sh",
+                          "language": "shell",
+                          "title": "PromQL query"
+                        }
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ObsConnectSnippetOutput"
+                }
+              }
+            },
+            "description": "Get setup snippets for Grafana, Jaeger UI or curl"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Get setup snippets for Grafana, Jaeger UI or curl",
+        "tags": [
+          "events"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "base_url": "https://ket.example.com",
+              "client": "curl",
+              "env_id": "env_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "curl calls"
+          }
+        ],
+        "x-ket-permission": "analytics:read",
+        "x-ket-risk": "read",
         "x-ket-scope": "environment"
       }
     },
@@ -146376,6 +147245,313 @@
         "x-ket-permission": "backups:admin",
         "x-ket-risk": "irreversible",
         "x-ket-scope": "org"
+      }
+    },
+    "/api/v1/environments/{env_id}/obs/promql": {
+      "post": {
+        "callbacks": {},
+        "description": "Runs PromQL over the environment's OpenTelemetry metrics. Names follow the OTel to Prometheus rules (. as _,\nunit suffix, _total on counters; histograms as _bucket with le, _sum, _count); job is the service, point\nattributes are labels. kind query (instant, at time) or query_range (start, end, step_s) answer like the\nPrometheus API's data. Supported: selectors with = != =~ !~, offset, @; rate irate increase delta idelta resets\nchanges deriv, *_over_time; sum avg min max count stddev stdvar group topk bottomk quantile count_values with\nby/without; arithmetic and comparisons (bool), on/ignoring one-to-one matching, and or unless;\nhistogram_quantile, abs ceil floor round clamp* sqrt exp ln, time vector scalar label_join label_replace sort*\nabsent. Subqueries, predict_linear, holt_winters, group_left/right and native histogram functions are\ninvalid_input naming them. kind series, labels, label_values (match selectors), metadata, read (remote read).\n",
+        "operationId": "obs.promql",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "end": {
+                    "description": "default now",
+                    "format": "date-time",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "kind": {
+                    "description": "default query",
+                    "enum": [
+                      "query",
+                      "query_range",
+                      "series",
+                      "labels",
+                      "label_values",
+                      "metadata",
+                      "read"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "label": {
+                    "description": "label_values: the label",
+                    "maxLength": 512,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "limit": {
+                    "description": "metadata: families",
+                    "maximum": 10000,
+                    "minimum": 1,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "lookback_s": {
+                    "description": "instant selectors' lookback, default 300",
+                    "maximum": 86400,
+                    "minimum": 1,
+                    "type": "number",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "match": {
+                    "description": "series selectors (series, labels, label_values)",
+                    "items": {
+                      "maxLength": 4096,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 100,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "metric": {
+                    "description": "metadata: one metric",
+                    "maxLength": 512,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "queries": {
+                    "description": "read: remote read queries",
+                    "items": {
+                      "properties": {
+                        "end_ms": {
+                          "type": "integer",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "matchers": {
+                          "items": {
+                            "properties": {
+                              "name": {
+                                "maxLength": 512,
+                                "type": "string",
+                                "x-struct": null,
+                                "x-validate": null
+                              },
+                              "op": {
+                                "enum": [
+                                  "=",
+                                  "!=",
+                                  "=~",
+                                  "!~"
+                                ],
+                                "type": "string",
+                                "x-struct": null,
+                                "x-validate": null
+                              },
+                              "value": {
+                                "maxLength": 4096,
+                                "type": "string",
+                                "x-struct": null,
+                                "x-validate": null
+                              }
+                            },
+                            "required": [
+                              "name",
+                              "op",
+                              "value"
+                            ],
+                            "type": "object",
+                            "x-struct": null,
+                            "x-validate": null
+                          },
+                          "maxItems": 64,
+                          "type": "array",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "start_ms": {
+                          "type": "integer",
+                          "x-struct": null,
+                          "x-validate": null
+                        }
+                      },
+                      "required": [
+                        "start_ms",
+                        "end_ms",
+                        "matchers"
+                      ],
+                      "type": "object",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 100,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "query": {
+                    "description": "PromQL (query, query_range)",
+                    "maxLength": 16384,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "start": {
+                    "description": "default end - 1 h",
+                    "format": "date-time",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "step_s": {
+                    "description": "query_range: default ~ 1/100 of the range",
+                    "minimum": 0.001,
+                    "type": "number",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "time": {
+                    "description": "query: default now",
+                    "format": "date-time",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Obs.PromQL.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "requests per second by route",
+                    "value": {
+                      "kind": "query",
+                      "result": [
+                        {
+                          "metric": {
+                            "http_route": "/cart"
+                          },
+                          "value": [
+                            1795168800,
+                            "1.25"
+                          ]
+                        }
+                      ],
+                      "result_type": "vector",
+                      "warnings": []
+                    }
+                  },
+                  "example2": {
+                    "summary": "p95 request duration every minute",
+                    "value": {
+                      "kind": "query_range",
+                      "result": [
+                        {
+                          "metric": {},
+                          "values": [
+                            [
+                              1795168800,
+                              "48.5"
+                            ],
+                            [
+                              1795168860,
+                              "47"
+                            ],
+                            [
+                              1795168920,
+                              "51.25"
+                            ]
+                          ]
+                        }
+                      ],
+                      "result_type": "matrix",
+                      "warnings": []
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ObsPromqlOutput"
+                }
+              }
+            },
+            "description": "Query metrics with PromQL"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Query metrics with PromQL",
+        "tags": [
+          "events"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "query": "sum by (http_route) (rate(http_server_requests_total[5m]))",
+              "time": "2026-11-20T10:00:00Z"
+            },
+            "note": "requests per second by route"
+          },
+          {
+            "input": {
+              "end": "2026-11-20T10:02:00Z",
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "kind": "query_range",
+              "query": "histogram_quantile(0.95, sum by (le) (rate(http_server_duration_milliseconds_bucket[5m])))",
+              "start": "2026-11-20T10:00:00Z",
+              "step_s": 60
+            },
+            "note": "p95 request duration every minute"
+          }
+        ],
+        "x-ket-permission": "analytics:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
       }
     },
     "/api/v1/orgs/{org_id}/maintenance": {
@@ -153341,6 +154517,281 @@
         ],
         "x-ket-idempotent": true,
         "x-ket-permission": "messaging:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/environments/{env_id}/obs/api_settings": {
+      "get": {
+        "callbacks": {},
+        "description": "Reads the switches and limits of the read-only query APIs that Grafana, Jaeger UI, Prometheus and other tools\nuse to read this environment's traces and metrics: tempo, jaeger and prometheus (on by default), max_range_days\nof a trace query (30), max_metrics_range_days of a metrics query (400), max_traces per search (5000), max_series (500) and max_points per series (11000) of a metrics query, timeout_s per statement\n(30), concurrency (4 queries in flight per key) and rate_per_minute per key (60). base_path is where the APIs\nanswer for this environment.\n",
+        "operationId": "obs_api.settings_get",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "the defaults",
+                    "value": {
+                      "base_path": "/obs/v1/e/env_01h455vb4pex5vsknk084sn02q",
+                      "concurrency": 4,
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "jaeger": true,
+                      "max_metrics_range_days": 400,
+                      "max_points": 11000,
+                      "max_range_days": 30,
+                      "max_series": 500,
+                      "max_traces": 5000,
+                      "prometheus": true,
+                      "rate_per_minute": 60,
+                      "tempo": true,
+                      "timeout_s": 30
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ObsApiSettings"
+                }
+              }
+            },
+            "description": "Read an environment's observability query API settings"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Read an environment's observability query API settings",
+        "tags": [
+          "events"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "the defaults"
+          }
+        ],
+        "x-ket-permission": "analytics:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      },
+      "patch": {
+        "callbacks": {},
+        "description": "Changes the read-only query APIs of this environment; omitted fields are kept. tempo / jaeger / prometheus:\nfalse answers 403 on that API. Limits: max_range_days of trace queries (1..400), max_metrics_range_days of\nmetrics queries and remote read (1..3650), max_traces per search (1..5000), max_series (1..10000) and\nmax_points per series (100..11000) of a metrics query, timeout_s per statement (1..300), concurrency per key\n(1..64) and rate_per_minute per key (1..6000; past it the API answers 429 with Retry-After). Applies to the\nnext request.\n",
+        "operationId": "obs_api.settings_update",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "concurrency": {
+                    "description": "default 4",
+                    "maximum": 64,
+                    "minimum": 1,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "jaeger": {
+                    "description": "the jaeger API is on",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "max_metrics_range_days": {
+                    "description": "default 400",
+                    "maximum": 3650,
+                    "minimum": 1,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "max_points": {
+                    "description": "default 11000",
+                    "maximum": 11000,
+                    "minimum": 100,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "max_range_days": {
+                    "description": "default 30",
+                    "maximum": 400,
+                    "minimum": 1,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "max_series": {
+                    "description": "default 500",
+                    "maximum": 10000,
+                    "minimum": 1,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "max_traces": {
+                    "description": "default 5000",
+                    "maximum": 5000,
+                    "minimum": 1,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "prometheus": {
+                    "description": "the prometheus API is on",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "rate_per_minute": {
+                    "description": "default 60",
+                    "maximum": 6000,
+                    "minimum": 1,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "tempo": {
+                    "description": "the tempo API is on",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "timeout_s": {
+                    "description": "default 30",
+                    "maximum": 300,
+                    "minimum": 1,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Obs.ApiSettingsUpdate.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "turn the Jaeger API off and allow more queries",
+                    "value": {
+                      "base_path": "/obs/v1/e/env_01h455vb4pex5vsknk084sn02q",
+                      "concurrency": 4,
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "jaeger": false,
+                      "max_metrics_range_days": 400,
+                      "max_points": 11000,
+                      "max_range_days": 30,
+                      "max_series": 500,
+                      "max_traces": 5000,
+                      "prometheus": true,
+                      "rate_per_minute": 120,
+                      "tempo": true,
+                      "timeout_s": 30
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ObsApiSettings"
+                }
+              }
+            },
+            "description": "Change an environment's observability query API settings"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Change an environment's observability query API settings",
+        "tags": [
+          "events"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "jaeger": false,
+              "rate_per_minute": 120
+            },
+            "note": "turn the Jaeger API off and allow more queries"
+          }
+        ],
+        "x-ket-idempotent": true,
+        "x-ket-permission": "analytics:write",
         "x-ket-risk": "write",
         "x-ket-scope": "environment"
       }
