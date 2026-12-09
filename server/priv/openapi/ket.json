@@ -26453,6 +26453,406 @@
         "x-struct": "Elixir.Ket.Ops.AI.RoutingRules.Reorder.Output",
         "x-validate": null
       },
+      "RailwayStatusOutput": {
+        "properties": {
+          "adaptations": {
+            "description": "what Ket changed at boot because it runs on Railway",
+            "items": {
+              "properties": {
+                "detail": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "key": {
+                  "enum": [
+                    "http_port",
+                    "telemetry_otlp",
+                    "bind",
+                    "trusted_proxies",
+                    "public_health",
+                    "cluster_strategy"
+                  ],
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "bootstrap_token": {
+            "description": "KET_RAILWAY_TOKEN is set",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "connection": {
+            "description": "the instance connection (the `railway` integration install Ket uses for its own service)",
+            "nullable": true,
+            "properties": {
+              "edge_sync": {
+                "enum": [
+                  "off",
+                  "kept",
+                  "errors",
+                  "all"
+                ],
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "environment_id": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "id": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "last_check_at": {
+                "format": "date-time",
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "last_error": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "name": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "org_id": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "project_id": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "rate_limit": {
+                "description": "the token's hourly API budget from Railway's rate-limit headers (null until a call answered)",
+                "nullable": true,
+                "properties": {
+                  "limit": {
+                    "nullable": true,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "paused_until": {
+                    "description": "after a 429, every call waits until then",
+                    "format": "date-time",
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "remaining": {
+                    "nullable": true,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "reset_at": {
+                    "format": "date-time",
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "throttled": {
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "services": {
+                "description": "tracked Railway service ids",
+                "items": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "type": "array",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "status": {
+                "enum": [
+                  "unknown",
+                  "ok",
+                  "degraded",
+                  "failing",
+                  "disabled"
+                ],
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "token_kind": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "token_set": {
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "detected": {
+            "description": "this node runs on Railway (RAILWAY_* variables)",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "mode": {
+            "description": "KET_RAILWAY",
+            "enum": [
+              "auto",
+              "off"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "preflight": {
+            "description": "what stops or risks running more than one replica",
+            "items": {
+              "properties": {
+                "check": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "level": {
+                  "enum": [
+                    "refuse",
+                    "warn"
+                  ],
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "message": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "railway": {
+            "description": "what the RAILWAY_* variables say (null off Railway)",
+            "nullable": true,
+            "properties": {
+              "deployment_id": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "draining_seconds": {
+                "nullable": true,
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "environment_id": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "environment_name": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "git": {
+                "additionalProperties": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "description": "GitHub-triggered deploys: commit_sha, branch, repo_owner, repo_name, author",
+                "nullable": true,
+                "type": "object",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "healthcheck_timeout_s": {
+                "nullable": true,
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "overlap_seconds": {
+                "nullable": true,
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "private_domain": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "project_id": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "project_name": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "public_domain": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "region": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "replica_id": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "service_id": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "service_name": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "tracing": {
+                "description": "Railway tracing injects its OTLP receiver",
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "volume_mount_path": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "volume_name": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "strategy": {
+            "properties": {
+              "configured": {
+                "description": "KET_CLUSTER_STRATEGY",
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "effective": {
+                "description": "railway, none or the configured strategy",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "node": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "peers": {
+                "items": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "type": "array",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "reason": {
+                "description": "why replicas cannot cluster",
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "token_page_url": {
+            "description": "where to create a project token",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "RailwayStatusOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Railway.Status.Output",
+        "x-validate": null
+      },
       "AiFilesListOutput": {
         "properties": {
           "files": {
@@ -28903,6 +29303,155 @@
         "title": "CrashIssueActivity",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Issues.Activity",
+        "x-validate": null
+      },
+      "RailwayTokenCheckOutput": {
+        "properties": {
+          "can": {
+            "description": "one probe query each: what the token can read (scale: it can read Ket's service instance)",
+            "properties": {
+              "deployments": {
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "http_logs": {
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "metrics": {
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "scale": {
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "traces": {
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "usage": {
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "environment_id": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "guidance": {
+            "description": "what this token kind reaches",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "kind": {
+            "enum": [
+              "project",
+              "workspace",
+              "account"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "project_id": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "project_name": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "projects_visible": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "rate_limit": {
+            "description": "the token's hourly API budget from Railway's rate-limit headers (null until a call answered)",
+            "nullable": true,
+            "properties": {
+              "limit": {
+                "nullable": true,
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "paused_until": {
+                "description": "after a 429, every call waits until then",
+                "format": "date-time",
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "remaining": {
+                "nullable": true,
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "reset_at": {
+                "format": "date-time",
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "throttled": {
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "workspaces": {
+            "items": {
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "name": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "RailwayTokenCheckOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Railway.TokenCheck.Output",
         "x-validate": null
       },
       "SyncDestinationsTestOutput": {
@@ -36260,6 +36809,297 @@
         "title": "FlagsListRolloutPlansOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Flags.ListRolloutPlans.Output",
+        "x-validate": null
+      },
+      "RailwayConnectOutput": {
+        "properties": {
+          "check": {
+            "properties": {
+              "can": {
+                "description": "one probe query each: what the token can read (scale: it can read Ket's service instance)",
+                "properties": {
+                  "deployments": {
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "http_logs": {
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "metrics": {
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "scale": {
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "traces": {
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "usage": {
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "environment_id": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "guidance": {
+                "description": "what this token kind reaches",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "kind": {
+                "enum": [
+                  "project",
+                  "workspace",
+                  "account"
+                ],
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "project_id": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "project_name": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "projects_visible": {
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "rate_limit": {
+                "description": "the token's hourly API budget from Railway's rate-limit headers (null until a call answered)",
+                "nullable": true,
+                "properties": {
+                  "limit": {
+                    "nullable": true,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "paused_until": {
+                    "description": "after a 429, every call waits until then",
+                    "format": "date-time",
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "remaining": {
+                    "nullable": true,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "reset_at": {
+                    "format": "date-time",
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "throttled": {
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "workspaces": {
+                "items": {
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "name": {
+                      "nullable": true,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    }
+                  },
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "type": "array",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "connection": {
+            "description": "the instance connection (the `railway` integration install Ket uses for its own service)",
+            "nullable": true,
+            "properties": {
+              "edge_sync": {
+                "enum": [
+                  "off",
+                  "kept",
+                  "errors",
+                  "all"
+                ],
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "environment_id": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "id": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "last_check_at": {
+                "format": "date-time",
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "last_error": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "name": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "org_id": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "project_id": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "rate_limit": {
+                "description": "the token's hourly API budget from Railway's rate-limit headers (null until a call answered)",
+                "nullable": true,
+                "properties": {
+                  "limit": {
+                    "nullable": true,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "paused_until": {
+                    "description": "after a 429, every call waits until then",
+                    "format": "date-time",
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "remaining": {
+                    "nullable": true,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "reset_at": {
+                    "format": "date-time",
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "throttled": {
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "services": {
+                "description": "tracked Railway service ids",
+                "items": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "type": "array",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "status": {
+                "enum": [
+                  "unknown",
+                  "ok",
+                  "degraded",
+                  "failing",
+                  "disabled"
+                ],
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "token_kind": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "token_set": {
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "RailwayConnectOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Railway.Connect.Output",
         "x-validate": null
       },
       "JourneysPublishOutput": {
@@ -112767,7 +113607,7 @@
     "/api/v1/orgs/{org_id}/admin/network": {
       "get": {
         "callbacks": {},
-        "description": "Reverse proxy and CDN setup of the public listener: the proxy settings (trusted_proxies with CIDRs and presets\ncloudflare, fastly, cloudfront, vercel, akamai, private; client_ip_headers; geo_headers; geo_source;\ngeo_custom_headers; proxy_ranges_auto_update; the deprecated ingest_* forms) with their KET_* variable and\nsource, each preset's ranges (count, fetched or bundled, last refresh, error), the effective client IP header\norder and geo mapping, and request: how the calling request reached Ket (peer, trusted, preset, header,\nclient IP, scheme, CDN geo fields; the /_ket/whoami answer). Needs instance admin.\n",
+        "description": "Reverse proxy and CDN setup of the public listener: the proxy settings (trusted_proxies with CIDRs and presets\ncloudflare, fastly, cloudfront, vercel, akamai, railway, private; client_ip_headers; geo_headers; geo_source;\ngeo_custom_headers; proxy_ranges_auto_update; the deprecated ingest_* forms) with their KET_* variable and\nsource, each preset's ranges (count, fetched or bundled, last refresh, error), the effective client IP header\norder and geo mapping, and request: how the calling request reached Ket (peer, trusted, preset, header,\nclient IP, scheme, CDN geo fields; the /_ket/whoami answer). Needs instance admin.\n",
         "operationId": "proxy_settings.get",
         "parameters": [
           {
@@ -112923,7 +113763,7 @@
       },
       "patch": {
         "callbacks": {},
-        "description": "Stores reverse proxy and CDN settings in the app DB, in the form of their KET_* variable: trusted_proxies (IPs,\nCIDRs and presets cloudflare, fastly, cloudfront, vercel, akamai, private), client_ip_headers ([\"auto\"] or an\nordered header list), geo_headers (auto, off, cloudflare, vercel, cloudfront, fastly, custom), geo_source\n(headers_then_geoip, geoip, headers), geo_custom_headers (field=header pairs for custom), proxy_ranges_auto_update.\nnull clears one back to its default; a setting whose variable is set is refused. Validated, then applied on every\nnode at once without a restart. Needs instance admin; audited.\n",
+        "description": "Stores reverse proxy and CDN settings in the app DB, in the form of their KET_* variable: trusted_proxies (IPs,\nCIDRs and presets cloudflare, fastly, cloudfront, vercel, akamai, railway, private), client_ip_headers ([\"auto\"] or an\nordered header list), geo_headers (auto, off, cloudflare, vercel, cloudfront, fastly, custom), geo_source\n(headers_then_geoip, geoip, headers), geo_custom_headers (field=header pairs for custom), proxy_ranges_auto_update.\nnull clears one back to its default; a setting whose variable is set is refused. Validated, then applied on every\nnode at once without a restart. Needs instance admin; audited.\n",
         "operationId": "proxy_settings.update",
         "parameters": [
           {
@@ -173725,6 +174565,209 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/orgs/{org_id}/admin/railway/connect": {
+      "post": {
+        "callbacks": {},
+        "description": "Checks a Railway token like railway.token_check, then stores it in the vault as the instance's Railway connection\r\n(a railway integration install in this org, named railway unless name is given): the token kind, project and\r\nenvironment it was checked against, tracked services (Ket's own always, plus services), the Ket env receiving\r\nthe metrics (env_id, service_envs) and the edge sync mode (default errors). When the connection exists, its token\r\nis replaced (rotation): the new token, of any kind, must reach the same project and environment; tracked services\r\nand settings stay. Refused tokens are invalid_input. Needs instance admin; audited without the token.\r\n",
+        "operationId": "railway.connect",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`) the connection is installed in",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`) the connection is installed in",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "edge_sync": {
+                    "description": "which Railway HTTP logs to fetch for request traces (default errors: kept plus edge-only 5xx)",
+                    "enum": [
+                      "off",
+                      "kept",
+                      "errors",
+                      "all"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "env_id": {
+                    "description": "the Ket env (`env_...`) that receives Ket's own Railway metrics",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "name": {
+                    "description": "install name (default railway)",
+                    "maxLength": 63,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "service_envs": {
+                    "additionalProperties": {
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "description": "Railway service id → Ket env id receiving its metrics",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "services": {
+                    "description": "more Railway service ids to track besides Ket's own",
+                    "items": {
+                      "maxLength": 64,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 49,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "token": {
+                    "description": "a Railway API token",
+                    "maxLength": 512,
+                    "minLength": 8,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "token"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Railway.Connect.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "the first connection from the Railway banner",
+                    "value": {
+                      "check": {
+                        "can": {
+                          "deployments": true,
+                          "http_logs": true,
+                          "metrics": true,
+                          "scale": true,
+                          "traces": true,
+                          "usage": false
+                        },
+                        "environment_id": "c3e1a9f0-7b2d-4c5e-8f16-2a9d0b4e6c71",
+                        "guidance": "Reaches one environment of one project: Ket's own service and the other services of that environment, with scaling. The least privilege Ket needs.",
+                        "kind": "project",
+                        "project_id": "8b2f6c1e-4d0a-4b7e-9a51-3f1c2d9e7a10",
+                        "project_name": "shop",
+                        "projects_visible": 1,
+                        "rate_limit": {
+                          "limit": 1000,
+                          "remaining": 992,
+                          "reset_at": "2026-12-09T11:00:00Z"
+                        },
+                        "workspaces": [
+                          {
+                            "id": "f0a1b2c3-d4e5-4f60-8a9b-0c1d2e3f4a5b",
+                            "name": null
+                          }
+                        ]
+                      },
+                      "connection": {
+                        "edge_sync": "errors",
+                        "environment_id": "c3e1a9f0-7b2d-4c5e-8f16-2a9d0b4e6c71",
+                        "id": "int_01jfx2q8e4b0c6d9a7f3k5m1n2",
+                        "last_check_at": "2026-12-09T10:05:00Z",
+                        "last_error": null,
+                        "name": "railway",
+                        "org_id": "org_01h455vb4pex5vsknk084sn02q",
+                        "project_id": "8b2f6c1e-4d0a-4b7e-9a51-3f1c2d9e7a10",
+                        "rate_limit": {
+                          "limit": 1000,
+                          "paused_until": null,
+                          "remaining": 940,
+                          "reset_at": "2026-12-09T11:00:00Z",
+                          "throttled": false
+                        },
+                        "services": [
+                          "5d7e9f1a-2b3c-4d5e-8f60-718293a4b5c6"
+                        ],
+                        "status": "ok",
+                        "token_kind": "project",
+                        "token_set": true
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/RailwayConnectOutput"
+                }
+              }
+            },
+            "description": "Connect Ket to Railway with an API token"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Connect Ket to Railway with an API token",
+        "tags": [
+          "projects"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02r",
+              "org_id": "org_01h455vb4pex5vsknk084sn02q",
+              "token": "3f0c9e2a-6b1d-4e7f-a8c9-0d1e2f3a4b5c"
+            },
+            "note": "the first connection from the Railway banner"
+          }
+        ],
+        "x-ket-permission": "instance:admin",
+        "x-ket-risk": "write",
+        "x-ket-scope": "org"
+      }
+    },
     "/c/v1/fn/{script}/{path}": {
       "get": {
         "callbacks": {},
@@ -182766,6 +183809,147 @@
         ]
       }
     },
+    "/api/v1/orgs/{org_id}/admin/railway/token-check": {
+      "post": {
+        "callbacks": {},
+        "description": "Tries a Railway token as a project token, then as a workspace or account token, and answers its kind, the\r\nproject and environment it reaches, its workspaces, how many projects it sees, one probe per capability (can:\r\nmetrics, http_logs, traces, deployments, scale, usage), a line of guidance on what that kind reaches, and the\r\ntoken's hourly API budget. A project token of another project or environment than the one Ket runs in (or the\r\ngiven project_id / environment_id), and a workspace or account token that cannot see it, are refused; a revoked\r\nor mistyped token is invalid_input with reason token_rejected. Stores nothing; the token is never echoed.\r\nRecommend a project token: the least privilege. Needs instance admin.\r\n",
+        "operationId": "railway.token_check",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`) the call is audited under",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`) the call is audited under",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "environment_id": {
+                    "description": "the Railway environment it must reach (default: the one Ket runs in)",
+                    "maxLength": 64,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "project_id": {
+                    "description": "the Railway project the token must reach (default: the one Ket runs in)",
+                    "maxLength": 64,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "token": {
+                    "description": "a Railway API token; never echoed",
+                    "maxLength": 512,
+                    "minLength": 8,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "token"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Railway.TokenCheck.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "a project token of Ket's own environment",
+                    "value": {
+                      "can": {
+                        "deployments": true,
+                        "http_logs": true,
+                        "metrics": true,
+                        "scale": true,
+                        "traces": true,
+                        "usage": false
+                      },
+                      "environment_id": "c3e1a9f0-7b2d-4c5e-8f16-2a9d0b4e6c71",
+                      "guidance": "Reaches one environment of one project: Ket's own service and the other services of that environment, with scaling. The least privilege Ket needs.",
+                      "kind": "project",
+                      "project_id": "8b2f6c1e-4d0a-4b7e-9a51-3f1c2d9e7a10",
+                      "project_name": "shop",
+                      "projects_visible": 1,
+                      "rate_limit": {
+                        "limit": 1000,
+                        "remaining": 992,
+                        "reset_at": "2026-12-09T11:00:00Z"
+                      },
+                      "workspaces": [
+                        {
+                          "id": "f0a1b2c3-d4e5-4f60-8a9b-0c1d2e3f4a5b",
+                          "name": null
+                        }
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/RailwayTokenCheckOutput"
+                }
+              }
+            },
+            "description": "Check a Railway API token: kind, reach, permissions"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Check a Railway API token: kind, reach, permissions",
+        "tags": [
+          "projects"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "org_id": "org_01h455vb4pex5vsknk084sn02q",
+              "token": "3f0c9e2a-6b1d-4e7f-a8c9-0d1e2f3a4b5c"
+            },
+            "note": "a project token of Ket's own environment"
+          }
+        ],
+        "x-ket-permission": "instance:admin",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
+      }
+    },
     "/api/v1/environments/{env_id}/surveys/{survey_id}/state": {
       "put": {
         "callbacks": {},
@@ -183680,6 +184864,163 @@
         "x-ket-permission": "issues:read",
         "x-ket-risk": "read",
         "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/orgs/{org_id}/admin/railway": {
+      "get": {
+        "callbacks": {},
+        "description": "Whether this Ket runs on Railway and what follows: the RAILWAY_* facts (project, environment, service, replica,\r\nregion, deployment, domains, volume, tracing, git), the boot adaptations Ket made (PORT, the :: bind, the\r\nrailway proxy preset, the public health paths, Ket's own traces to Railway's receiver, the cluster strategy),\r\nthe effective cluster strategy with this node and its peers, the instance connection (token kind, project and\r\nenvironment, tracked services, health, the token's API budget), whether KET_RAILWAY_TOKEN is set, where to\r\ncreate a project token, and the preflight for running more than one replica (refusals: local SQLite, DuckDB,\r\nfile:// storage, a volume; warnings: short draining, WAL on ephemeral disk). Needs instance admin.\r\n",
+        "operationId": "railway.status",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`) the call is audited under",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`) the call is audited under",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "one replica in Europe, connected with a project token",
+                    "value": {
+                      "adaptations": [
+                        {
+                          "detail": "the public listener uses PORT 8080",
+                          "key": "http_port"
+                        },
+                        {
+                          "detail": "the public listener binds :: (IPv4 and IPv6)",
+                          "key": "bind"
+                        },
+                        {
+                          "detail": "the railway proxy preset is trusted",
+                          "key": "trusted_proxies"
+                        },
+                        {
+                          "detail": "/_health/live and /_health/ready answer on the public port",
+                          "key": "public_health"
+                        },
+                        {
+                          "detail": "railway: replicas cluster over private networking",
+                          "key": "cluster_strategy"
+                        }
+                      ],
+                      "bootstrap_token": false,
+                      "connection": {
+                        "edge_sync": "errors",
+                        "environment_id": "c3e1a9f0-7b2d-4c5e-8f16-2a9d0b4e6c71",
+                        "id": "int_01jfx2q8e4b0c6d9a7f3k5m1n2",
+                        "last_check_at": "2026-12-09T10:05:00Z",
+                        "last_error": null,
+                        "name": "railway",
+                        "org_id": "org_01h455vb4pex5vsknk084sn02q",
+                        "project_id": "8b2f6c1e-4d0a-4b7e-9a51-3f1c2d9e7a10",
+                        "rate_limit": {
+                          "limit": 1000,
+                          "paused_until": null,
+                          "remaining": 940,
+                          "reset_at": "2026-12-09T11:00:00Z",
+                          "throttled": false
+                        },
+                        "services": [
+                          "5d7e9f1a-2b3c-4d5e-8f60-718293a4b5c6"
+                        ],
+                        "status": "ok",
+                        "token_kind": "project",
+                        "token_set": true
+                      },
+                      "detected": true,
+                      "mode": "auto",
+                      "preflight": [
+                        {
+                          "check": "wal",
+                          "level": "warn",
+                          "message": "The WAL is on ephemeral disk: events not yet flushed are lost when a replica is killed"
+                        }
+                      ],
+                      "railway": {
+                        "deployment_id": "9a8b7c6d-5e4f-4a3b-9c2d-1e0f9a8b7c6d",
+                        "draining_seconds": 30,
+                        "environment_id": "c3e1a9f0-7b2d-4c5e-8f16-2a9d0b4e6c71",
+                        "environment_name": "production",
+                        "git": null,
+                        "healthcheck_timeout_s": 300,
+                        "overlap_seconds": 20,
+                        "private_domain": "ket.railway.internal",
+                        "project_id": "8b2f6c1e-4d0a-4b7e-9a51-3f1c2d9e7a10",
+                        "project_name": "shop",
+                        "public_domain": "ket-production.up.railway.app",
+                        "region": "europe-west4-drams3a",
+                        "replica_id": "0f1e2d3c-4b5a-4968-8776-655443322110",
+                        "service_id": "5d7e9f1a-2b3c-4d5e-8f60-718293a4b5c6",
+                        "service_name": "ket",
+                        "tracing": false,
+                        "volume_mount_path": null,
+                        "volume_name": null
+                      },
+                      "strategy": {
+                        "configured": null,
+                        "effective": "railway",
+                        "node": "ket@fd12:3456::2",
+                        "peers": [],
+                        "reason": null
+                      },
+                      "token_page_url": "https://railway.com/project/8b2f6c1e-4d0a-4b7e-9a51-3f1c2d9e7a10/settings/tokens"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/RailwayStatusOutput"
+                }
+              }
+            },
+            "description": "Railway detection, adaptations, cluster and connection"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Railway detection, adaptations, cluster and connection",
+        "tags": [
+          "projects"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "org_id": "org_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "one replica in Europe, connected with a project token"
+          }
+        ],
+        "x-ket-permission": "instance:admin",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
       }
     },
     "/c/v1/values/{key}": {
