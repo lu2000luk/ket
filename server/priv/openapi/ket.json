@@ -4893,6 +4893,12 @@
             "x-struct": null,
             "x-validate": null
           },
+          "client_sampled": {
+            "description": "that traceparent's sampled flag",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
           "invocation_ids": {
             "description": "`inv_...` on the request path; empty without scripts:read",
             "items": {
@@ -4930,6 +4936,12 @@
           },
           "route": {
             "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "client_traced": {
+            "description": "the caller sent a valid traceparent (its trace id is trace_id)",
+            "type": "boolean",
             "x-struct": null,
             "x-validate": null
           },
@@ -19941,6 +19953,148 @@
         "title": "AdSpendSourcesTemplatesOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.AdSpendSources.Templates.Output",
+        "x-validate": null
+      },
+      "TracingSettings": {
+        "properties": {
+          "browser": {
+            "additionalProperties": false,
+            "properties": {
+              "fetch": {
+                "description": "default true",
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "interactions": {
+                "description": "default false",
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "long_tasks": {
+                "description": "default false",
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "page_load": {
+                "description": "default true",
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "resources": {
+                "description": "default false",
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "routes": {
+                "description": "default true",
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "vitals": {
+                "description": "default true",
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "xhr": {
+                "description": "default true",
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "enabled": {
+            "description": "the SDKs record spans (default false); consent still applies",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "env_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "event_trace_ids": {
+            "description": "events tracked inside a span carry $trace_id and $span_id (default true)",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "mobile": {
+            "additionalProperties": false,
+            "properties": {
+              "app_start": {
+                "description": "default true",
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "frames": {
+                "description": "default true",
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "http": {
+                "description": "default true",
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "screens": {
+                "description": "default true",
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "propagate_origins": {
+            "description": "origins whose requests get traceparent: self, https://api.example.com, https://*.example.com",
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "maxItems": 50,
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "sample": {
+            "description": "share of sessions traced (default 1.0)",
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "required": [
+          "env_id",
+          "enabled",
+          "sample",
+          "propagate_origins",
+          "browser",
+          "mobile",
+          "event_trace_ids"
+        ],
+        "title": "TracingSettings",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.TracingSettings.Settings",
         "x-validate": null
       },
       "SqlEstimateOutput": {
@@ -58201,6 +58355,7 @@
                         ],
                         "user_id": "usr_01h455vb4pex5vsknk084sn02q",
                         "ai_request_id": "air_01jf8x2m4kq7w3v9b5n6t0r1yz",
+                        "client_sampled": false,
                         "invocation_ids": [
                           "inv_01jf8x2m5c0d1e2f3g4h5j6k7m"
                         ],
@@ -58209,6 +58364,7 @@
                         "provider": "anthropic",
                         "ts": "2026-11-30T10:12:03.512Z",
                         "route": "/ai/v1/chat/completions",
+                        "client_traced": false,
                         "bytes_out": 9412
                       },
                       "tree": null
@@ -58274,6 +58430,7 @@
                         ],
                         "user_id": "usr_01h455vb4pex5vsknk084sn02q",
                         "ai_request_id": "air_01jf8x2m4kq7w3v9b5n6t0r1yz",
+                        "client_sampled": false,
                         "invocation_ids": [
                           "inv_01jf8x2m5c0d1e2f3g4h5j6k7m"
                         ],
@@ -58282,6 +58439,7 @@
                         "provider": "anthropic",
                         "ts": "2026-11-30T10:12:03.512Z",
                         "route": "/ai/v1/chat/completions",
+                        "client_traced": false,
                         "bytes_out": 9412
                       },
                       "tree": "POST /ai/v1/chat/completions 4215.10ms @0.00ms\n  ai.route 1.20ms @0.40ms [cached]\n  ai.upstream 4190.00ms @2.10ms [-> ai_request air_01jf8x2m4kq7w3v9b5n6t0r1yz]"
@@ -86558,6 +86716,7 @@
                         ],
                         "user_id": "usr_01h455vb4pex5vsknk084sn02q",
                         "ai_request_id": "air_01jf8x2m4kq7w3v9b5n6t0r1yz",
+                        "client_sampled": false,
                         "invocation_ids": [
                           "inv_01jf8x2m5c0d1e2f3g4h5j6k7m"
                         ],
@@ -86566,6 +86725,7 @@
                         "provider": "anthropic",
                         "ts": "2026-11-30T10:12:03.512Z",
                         "route": "/ai/v1/chat/completions",
+                        "client_traced": false,
                         "bytes_out": 9412
                       },
                       "tree": null
@@ -92862,6 +93022,7 @@
                           ],
                           "user_id": "usr_01h455vb4pex5vsknk084sn02q",
                           "ai_request_id": "air_01jf8x2m4kq7w3v9b5n6t0r1yz",
+                          "client_sampled": false,
                           "invocation_ids": [
                             "inv_01jf8x2m5c0d1e2f3g4h5j6k7m"
                           ],
@@ -92870,6 +93031,7 @@
                           "provider": "anthropic",
                           "ts": "2026-11-30T10:12:03.512Z",
                           "route": "/ai/v1/chat/completions",
+                          "client_traced": false,
                           "bytes_out": 9412
                         }
                       ]
@@ -109520,12 +109682,14 @@
                           "script_ids": [],
                           "user_id": "usr_01h455vb4pex5vsknk084sn02q",
                           "ai_request_id": null,
+                          "client_sampled": false,
                           "invocation_ids": [],
                           "trace_id": "0193a1b2c3d4e5f60718293a4b5c6d7e",
                           "retention_days": 7,
                           "provider": null,
                           "ts": "2026-11-30T10:12:03.512Z",
                           "route": "/oauth/token",
+                          "client_traced": false,
                           "bytes_out": 9412
                         }
                       ]
@@ -163355,6 +163519,344 @@
           }
         ],
         "x-ket-permission": "alerts:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/environments/{env_id}/tracing-settings": {
+      "get": {
+        "callbacks": {},
+        "description": "Reads the zero-config tracing settings the browser and mobile SDKs receive on GET /f/v1/bootstrap: enabled\n(default false), sample (share of sessions traced, default 1.0), propagate_origins (origins whose requests get a\ntraceparent header; self is the page's own origin, Ket's own host is always included), the per-platform switches\nbrowser (page_load, fetch, xhr, routes, vitals, interactions, long_tasks, resources) and mobile (app_start,\nscreens, http, frames), and event_trace_ids (events tracked inside a span carry $trace_id and $span_id). SDK spans\nreach the OTLP receiver with the SDK's key and never while the user has not consented to analytics.\n",
+        "operationId": "tracing_settings.get",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "the defaults: tracing off",
+                    "value": {
+                      "browser": {
+                        "fetch": true,
+                        "interactions": false,
+                        "long_tasks": false,
+                        "page_load": true,
+                        "resources": false,
+                        "routes": true,
+                        "vitals": true,
+                        "xhr": true
+                      },
+                      "enabled": false,
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "event_trace_ids": true,
+                      "mobile": {
+                        "app_start": true,
+                        "frames": true,
+                        "http": true,
+                        "screens": true
+                      },
+                      "propagate_origins": [
+                        "self"
+                      ],
+                      "sample": 1.0
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/TracingSettings"
+                }
+              }
+            },
+            "description": "Read an environment's SDK tracing settings"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Read an environment's SDK tracing settings",
+        "tags": [
+          "events"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "the defaults: tracing off"
+          }
+        ],
+        "x-ket-permission": "analytics:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      },
+      "patch": {
+        "callbacks": {},
+        "description": "Changes the zero-config tracing settings the browser and mobile SDKs read from GET /f/v1/bootstrap; omitted\nfields are kept and the browser and mobile maps merge switch by switch. enabled turns tracing on in every\ninstalled SDK without a code change (an app can still opt out with tracing: false). sample (0..1) traces that\nshare of sessions; 0.1 suits production. propagate_origins lists at most 50 origins whose requests get a\ntraceparent header (self, https://api.example.com, https://*.example.com); third-party origins need CORS for\ntraceparent, so none is added implicitly. Applies within seconds on every edge node.\n",
+        "operationId": "tracing_settings.update",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "browser": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "fetch": {
+                        "description": "default true",
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "interactions": {
+                        "description": "default false",
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "long_tasks": {
+                        "description": "default false",
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "page_load": {
+                        "description": "default true",
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "resources": {
+                        "description": "default false",
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "routes": {
+                        "description": "default true",
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "vitals": {
+                        "description": "default true",
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "xhr": {
+                        "description": "default true",
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "enabled": {
+                    "description": "the SDKs record spans (default false); consent still applies",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "event_trace_ids": {
+                    "description": "events tracked inside a span carry $trace_id and $span_id (default true)",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "mobile": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "app_start": {
+                        "description": "default true",
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "frames": {
+                        "description": "default true",
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "http": {
+                        "description": "default true",
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "screens": {
+                        "description": "default true",
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "propagate_origins": {
+                    "description": "origins whose requests get traceparent: self, https://api.example.com, https://*.example.com",
+                    "items": {
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 50,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "sample": {
+                    "description": "share of sessions traced (default 1.0)",
+                    "maximum": 1,
+                    "minimum": 0,
+                    "type": "number",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.TracingSettings.Update.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "trace 10% of sessions and propagate to the app's API",
+                    "value": {
+                      "browser": {
+                        "fetch": true,
+                        "interactions": false,
+                        "long_tasks": false,
+                        "page_load": true,
+                        "resources": false,
+                        "routes": true,
+                        "vitals": true,
+                        "xhr": true
+                      },
+                      "enabled": true,
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "event_trace_ids": true,
+                      "mobile": {
+                        "app_start": true,
+                        "frames": true,
+                        "http": true,
+                        "screens": true
+                      },
+                      "propagate_origins": [
+                        "self",
+                        "https://api.example.com"
+                      ],
+                      "sample": 0.1
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/TracingSettings"
+                }
+              }
+            },
+            "description": "Change an environment's SDK tracing settings"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Change an environment's SDK tracing settings",
+        "tags": [
+          "events"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "enabled": true,
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "propagate_origins": [
+                "self",
+                "https://api.example.com"
+              ],
+              "sample": 0.1
+            },
+            "note": "trace 10% of sessions and propagate to the app's API"
+          }
+        ],
+        "x-ket-idempotent": true,
+        "x-ket-permission": "events:write",
         "x-ket-risk": "write",
         "x-ket-scope": "environment"
       }

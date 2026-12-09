@@ -32,7 +32,7 @@ defmodule Ket.Ops.TracingSettings.Get do
     scope: :environment,
     input: Input,
     output: Settings,
-    http: {:get, "/api/v1/environments/:env_id/tracing_settings"},
+    http: {:get, "/api/v1/environments/:env_id/tracing-settings"},
     risk: :read,
     toolset: :events,
     examples: [

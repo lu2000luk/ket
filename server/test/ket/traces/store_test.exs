@@ -240,7 +240,12 @@ defmodule Ket.Traces.StoreTest do
   end
 
   test "client_traced and client_sampled (21 §6.5) are stored and read back", c do
-    t1 = store!(c, trace(c.env, %{}, %{"trace.client_traced" => true, "trace.client_sampled" => true}, 120))
+    t1 =
+      store!(
+        c,
+        trace(c.env, %{}, %{"trace.client_traced" => true, "trace.client_sampled" => true}, 120)
+      )
+
     t2 = store!(c, trace(c.env, %{}, %{}, 60))
 
     assert {:ok, %{requests: [r2, r1]}} = list(c, c.admin, %{})

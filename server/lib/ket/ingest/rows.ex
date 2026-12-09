@@ -317,6 +317,7 @@ defmodule Ket.Ingest.Rows do
       if kind == :request_trace,
         do: Map.merge(%{source: "", client_traced: 0, client_sampled: 0}, columns),
         else: columns
+
     times = for k <- @otel_times, is_map_key(columns, k), into: %{}, do: {k, dt(columns[k])}
     [values(table, columns |> Map.merge(times) |> Map.put(:env_id, env), %{})]
   end

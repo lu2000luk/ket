@@ -31,7 +31,7 @@ defmodule Ket.Otel.TracingTest do
     }
   end
 
-  defp update(c, params, actor \\ nil),
+  defp patch(c, params, actor \\ nil),
     do: Ops.run("tracing_settings.update", actor || c.owner, Map.put(params, "env_id", c.env.id))
 
   defp bootstrap(c) do
@@ -48,7 +48,14 @@ defmodule Ket.Otel.TracingTest do
     d = Tracing.defaults()
     assert d["enabled"] == false and d["sample"] == 1.0 and d["propagate_origins"] == ["self"]
     assert d["browser"]["fetch"] and not d["browser"]["interactions"]
-    assert d["mobile"] == %{"app_start" => true, "screens" => true, "http" => true, "frames" => true}
+
+    assert d["mobile"] == %{
+             "app_start" => true,
+             "screens" => true,
+             "http" => true,
+             "frames" => true
+           }
+
     assert d["event_trace_ids"]
     # stored garbage falls back per field
     assert Tracing.effective(%{"sample" => 7, "browser" => %{"fetch" => "x"}}) == d
@@ -59,7 +66,7 @@ defmodule Ket.Otel.TracingTest do
              Ops.run("tracing_settings.get", c.viewer, %{"env_id" => c.env.id})
 
     assert {:ok, s} =
-             update(c, %{
+             patch(c, %{
                "enabled" => true,
                "sample" => 0.25,
                "propagate_origins" => ["self", "https://api.example.com", "https://*.example.org"],
@@ -69,10 +76,10 @@ defmodule Ket.Otel.TracingTest do
     assert s.enabled and s.sample == 0.25
     assert s.browser["interactions"] and s.browser["fetch"]
 
-    assert {:ok, s} = update(c, %{"browser" => %{"fetch" => false}})
+    assert {:ok, s} = patch(c, %{"browser" => %{"fetch" => false}})
     assert s.enabled and s.browser["interactions"] and not s.browser["fetch"]
 
-    assert {:error, %Error{code: :forbidden}} = update(c, %{"enabled" => false}, c.viewer)
+    assert {:error, %Error{code: :forbidden}} = patch(c, %{"enabled" => false}, c.viewer)
   end
 
   test "invalid values are refused with the field named", c do
@@ -82,7 +89,7 @@ defmodule Ket.Otel.TracingTest do
           {%{"propagate_origins" => ["https://a.com/path"]}, "propagate_origins"},
           {%{"propagate_origins" => List.duplicate("self", 51)}, "propagate_origins"}
         ] do
-      assert {:error, %Error{code: :invalid_input} = e} = update(c, bad)
+      assert {:error, %Error{code: :invalid_input} = e} = patch(c, bad)
       assert inspect(e) =~ field
     end
 
@@ -93,7 +100,7 @@ defmodule Ket.Otel.TracingTest do
   test "the bootstrap carries the settings: enabled false while off, the full set once on", c do
     assert bootstrap(c)["tracing"] == %{"enabled" => false}
 
-    {:ok, _} = update(c, %{"enabled" => true, "sample" => 0.5})
+    {:ok, _} = patch(c, %{"enabled" => true, "sample" => 0.5})
     t = bootstrap(c)["tracing"]
 
     assert %{"enabled" => true, "sample" => 0.5, "propagate_origins" => ["self"]} = t

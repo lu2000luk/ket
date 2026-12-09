@@ -263,6 +263,9 @@ defmodule Ket.Ingest.EnvConfig do
         do: bin(c.id)
   end
 
+  # a raw settings block (`Ket.Otel.Settings` / `Ket.Otel.Tracing` read it)
+  defp raw(env, key), do: Map.get(env.settings || %{}, key) || %{}
+
   defp build(env) do
     s = settings(env.settings)
     strict? = s["strict_schema"]
@@ -299,8 +302,8 @@ defmodule Ket.Ingest.EnvConfig do
       known_events:
         if(strict?, do: Ket.Events.verified_names(env.project_id), else: MapSet.new()),
       keys: Map.new(s["key_settings"], fn {k, v} -> {k, key_settings(v)} end),
-      otel: Map.get(env.settings || %{}, "otel") || %{},
-      tracing: Map.get(env.settings || %{}, "tracing") || %{},
+      otel: raw(env, "otel"),
+      tracing: raw(env, "tracing"),
       event_rules:
         EventRules.compile(Ket.Events.list_permissions(env.project_id, enabled_only: true)),
       config_version: env.config_version || 0

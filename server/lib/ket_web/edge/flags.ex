@@ -57,6 +57,7 @@ defmodule KetWeb.Edge.Flags do
   alias Ket.Growth.Offers
   alias Ket.Ingest.{Dedup, Inflight, RateLimit}
   alias Ket.Messaging.InApp
+  alias Ket.Otel.Tracing
   alias Ket.Scripts.FlagHook
   alias Ket.UiKit.Delivery
   alias Ket.UiKit.Props, as: UiProps
@@ -189,21 +190,17 @@ defmodule KetWeb.Edge.Flags do
   # 21 §6.1: the env's zero-config tracing settings (only `enabled: false` while off), with the key's client slug
   # as the default `service.name`
   defp tracing(a) do
-    case Ingest.EnvConfig.fetch(a.env_id) do
-      {:ok, cfg} ->
-        t = Ket.Otel.Tracing.effective(cfg.tracing)
-
-        if t["enabled"] do
-          client = cfg.key_clients[a.key_id]
-          service = client && Enum.find_value(cfg.clients, fn {s, id} -> id == client && s end)
-          Map.merge(t, %{"service" => service, "otlp" => "/otlp/v1/traces"})
-        else
-          %{"enabled" => false}
-        end
-
-      {:error, _} ->
-        %{"enabled" => false}
+    with {:ok, cfg} <- Ingest.EnvConfig.fetch(a.env_id),
+         %{"enabled" => true} = t <- Tracing.effective(cfg.tracing) do
+      Map.merge(t, %{"service" => service(cfg, a.key_id), "otlp" => "/otlp/v1/traces"})
+    else
+      _ -> %{"enabled" => false}
     end
+  end
+
+  defp service(cfg, key_id) do
+    client = cfg.key_clients[key_id]
+    client && Enum.find_value(cfg.clients, fn {s, id} -> id == client && s end)
   end
 
   # 19 §7.1: `?include=ui` (with the user as `anonymous_id` / `app_id` and `locale`, `ui_preview`) adds the UI

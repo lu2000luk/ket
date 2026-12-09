@@ -40,7 +40,7 @@ defmodule Ket.Ops.TracingSettings.Update do
     scope: :environment,
     input: Input,
     output: Settings,
-    http: {:patch, "/api/v1/environments/:env_id/tracing_settings"},
+    http: {:patch, "/api/v1/environments/:env_id/tracing-settings"},
     risk: :write,
     toolset: :events,
     idempotent: true,

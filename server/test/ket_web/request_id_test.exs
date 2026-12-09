@@ -258,8 +258,7 @@ defmodule KetWeb.RequestIdTest do
       conn = req(:get, path, auth ++ headers)
       rid = header(conn, "ket-request-id")
 
-      assert_received {[:ket, :trace, :kept], _, _,
-                       %{trace: %{request_id: ^rid} = trace}}
+      assert_received {[:ket, :trace, :kept], _, _, %{trace: %{request_id: ^rid} = trace}}
 
       assert trace.vars["trace.client_traced"] == traced
       assert trace.vars["trace.client_sampled"] == sampled
