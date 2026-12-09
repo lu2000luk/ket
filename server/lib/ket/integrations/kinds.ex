@@ -27,7 +27,14 @@ defmodule Ket.Integrations.Kinds do
     "hf_bucket" => BackupTargets.HFBucket,
     "google_ads" => Ket.Integrations.Kinds.AdSpend.Google,
     "meta_ads" => Ket.Integrations.Kinds.AdSpend.Meta,
-    "linkedin_ads" => Ket.Integrations.Kinds.AdSpend.LinkedIn
+    "linkedin_ads" => Ket.Integrations.Kinds.AdSpend.LinkedIn,
+    # R-32 forges: the clients live in Ket.Forges (14 §4), which depends on this context; a kind is a module name
+    "github" => Ket.Forges.GitHub,
+    "gitlab" => Ket.Forges.GitLab,
+    "bitbucket" => Ket.Forges.Bitbucket,
+    "bitbucket_dc" => Ket.Forges.BitbucketDC,
+    "gitea" => Ket.Forges.Gitea,
+    "forgejo" => Ket.Forges.Forgejo
   }
 
   @doc "Every kind: key → module."

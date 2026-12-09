@@ -9,7 +9,7 @@ defmodule Ket.Webhooks.Verify do
   | `standard_webhooks` | `webhook-id`, `webhook-timestamp`, `webhook-signature: v1,<base64>` (space-separated list) | HMAC-SHA256 over `<id>.<ts>.<body>` | base64-decoded part of `whsec_…` | ±5 min; the `webhook-id` |
   | `stripe` | `stripe-signature: t=<ts>,v1=<hex>[,v1=<hex>]` | HMAC-SHA256 over `<ts>.<body>` | the `whsec_…` string | ±5 min; the signature |
   | `github` | `x-hub-signature-256: sha256=<hex>` | HMAC-SHA256 over the body | the secret | none; the signature |
-  | `gitlab` | `x-gitlab-token: <secret>` | equality | the secret | none; `idempotency-key` / `x-gitlab-event-uuid` (unsigned: the token is a static secret) |
+  | `gitlab` | `x-gitlab-token: <secret>`; or GitLab's signing token as Standard Webhooks headers (`webhook-id`, `webhook-timestamp`, `webhook-signature`) when present | equality; or HMAC-SHA256 over `<id>.<ts>.<body>` | the secret (`whsec_` base64-decoded) | none, or ±5 min when signed; `idempotency-key` / `x-gitlab-event-uuid` (unsigned: the token is a static secret), or the `webhook-id` |
   | `gitea` | `x-gitea-signature: <hex>` (Forgejo `x-forgejo-signature`) | HMAC-SHA256 over the body | the secret | none; the signature |
   | `slack` | `x-slack-signature: v0=<hex>`, `x-slack-request-timestamp` | HMAC-SHA256 over `v0:<ts>:<body>` | the app's signing secret | ±5 min; the signature |
   | `shopify` | `x-shopify-hmac-sha256: <base64>` | HMAC-SHA256 over the body | the app's client secret | none; the signature |
@@ -93,6 +93,16 @@ defmodule Ket.Webhooks.Verify do
     with {:ok, sig} <- sha256_sig(h["x-hub-signature-256"]),
          :ok <- match(e, now, [sig], &hex(mac(&1, body))),
          do: {:ok, "sig:" <> sig}
+  end
+
+  # GitLab 19.1 signing tokens send Standard Webhooks headers (14 §4.3); without them the plain `x-gitlab-token`
+  def check(%{scheme: :gitlab} = e, %{"webhook-signature" => _} = h, body, now, _opts) do
+    sigs = for "v1," <> s <- String.split(h["webhook-signature"], " "), do: s
+
+    with {:ok, id, ts} <- std_headers(h, sigs),
+         :ok <- fresh(ts, now),
+         :ok <- match(e, now, sigs, &Base.encode64(mac(signing_key(&1), "#{id}.#{ts}.#{body}"))),
+         do: {:ok, "id:" <> id}
   end
 
   def check(%{scheme: :gitlab} = e, h, _body, now, _opts) do
@@ -356,6 +366,16 @@ defmodule Ket.Webhooks.Verify do
   end
 
   defp std_key("whsec_" <> b64), do: Base.decode64!(b64)
+
+  # a GitLab signing token pasted as the endpoint secret may be `whsec_<base64>` or a plain string
+  defp signing_key("whsec_" <> b64 = s) do
+    case Base.decode64(b64) do
+      {:ok, key} -> key
+      :error -> s
+    end
+  end
+
+  defp signing_key(s), do: s
 
   defp mac(key, data), do: :crypto.mac(:hmac, :sha256, key, data)
   defp hex(bin), do: Base.encode16(bin, case: :lower)

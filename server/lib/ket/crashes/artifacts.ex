@@ -67,7 +67,7 @@ defmodule Ket.Crashes.Artifacts do
   @doc """
   Starts an upload in `target` (`org_id`, `project_id`): `attrs` `type` (required), `name` (the file name, or the
   URL of a lone source map's minified file), `release`, `dist`, `size_bytes` (when given, the link takes exactly
-  that many bytes at most). Returns the upload, the `PUT` URL and its expiry.
+  that many bytes at most), and from the forge import (14 §6) `sha256` and `source`. Returns the upload, the `PUT` URL and its expiry.
   """
   @spec create_upload(map(), map(), String.t() | nil) :: {:ok, map()} | {:error, Error.t()}
   def create_upload(target, attrs, created_by) do
@@ -95,6 +95,8 @@ defmodule Ket.Crashes.Artifacts do
             name: attrs[:name],
             release: attrs[:release],
             dist: attrs[:dist],
+            sha256: attrs[:sha256],
+            source: attrs[:source] || "api",
             storage_key: key,
             max_bytes: cap,
             created_by: created_by

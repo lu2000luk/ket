@@ -38,7 +38,8 @@ defmodule Ket.Crashes.DebugArtifactUpload do
   (`pending`), its bytes `PUT` to the presigned link, `artifacts.finalize` queues it (`queued`), then
   `Ket.Crashes.Jobs.ProcessArtifact` builds the caches (`processing` → `done`, or `failed` with `error`).
   `type` is `bundle` (a JS artifact bundle zip with `manifest.json`), `sourcemap`, `proguard` or a native debug
-  file type (`dsym`, `macho`, `elf`, `pe`, `pdb`, `breakpad`, `wasm`).
+  file type (`dsym`, `macho`, `elf`, `pe`, `pdb`, `breakpad`, `wasm`). `source` is `api` or `forge` (14 §6, with
+  `sha256` of the bytes for dedupe and `created_by` `forge:<fsr_ id>`).
   """
   use Ket.ID.Schema, prefix: "aup"
 
@@ -56,6 +57,8 @@ defmodule Ket.Crashes.DebugArtifactUpload do
     field :status, :string, default: "pending"
     field :error, :string
     field :artifact_count, :integer, default: 0
+    field :sha256, :string
+    field :source, :string, default: "api"
     field :created_by, :string
     timestamps()
   end

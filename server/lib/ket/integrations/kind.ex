@@ -3,7 +3,7 @@ defmodule Ket.Integrations.Kind do
   One integration kind (12 §2.3): a module compiled into Ket and listed in `Ket.Integrations.Kinds`.
 
   - `meta/0`: `%{title, category, description}` plus optional `inbound` (`[scheme: atom, signature_header: s,
-    timestamp_header: s]`: the kind receives requests, so an install gets a `Ket.Webhooks.Incoming` endpoint verified
+    timestamp_header: s, oversize: :trigger]`: the kind receives requests, so an install gets a `Ket.Webhooks.Incoming` endpoint verified
     under that scheme) and `docs` (a path under `docs/`). `category` groups the dashboard list: `notifications`,
     `automation`, `observability`, `analytics`, `crashes`, `status`, `backups`, `forges`, `forms`, `ai`, `testing`.
   - `config_schema/0`: a JSON Schema object (string keys) of the install's settings; properties with
@@ -13,7 +13,10 @@ defmodule Ket.Integrations.Kind do
   - `capabilities/0`: what the kind can provide (`Ket.Integrations.capabilities/0`); an install turns on a subset.
   - `test/2`: one check with the given (maybe unsaved) install: send a test notification, query `up`, list one page.
     `{:ok, details}` (a JSON map shown to the caller) or `{:error, message}` (short, secrets masked).
-  - `health/2`: the periodic check; `:skip` when the kind has no cheap check (status then follows real use).
+  - `health/2`: the periodic check; `:skip` when the kind has no cheap check (status then follows real use);
+    `{:degraded, message}` works but needs attention soon (a token near its expiry): status `degraded`.
+  - optional `validate/2`: checks beyond the schema on create, update and test (`{:error, message}` refuses the
+    settings with that message, e.g. Bitbucket app passwords).
   - optional `deliver/3` (notification channels and sinks: `message` = `%{title, text, severity, url, dedup_key,
     action}`), `receive/3` (a verified inbound request: `%{headers, body, received_at, verified}`), `sync/3` (one
     import run: `%{kind: :sync | :backfill, params, cursor}` → `{:ok, stats, new_cursor}`) and `query/3`
@@ -40,10 +43,12 @@ defmodule Ket.Integrations.Kind do
   @callback config_schema() :: map()
   @callback capabilities() :: [String.t()]
   @callback test(install(), keyword()) :: {:ok, map()} | {:error, String.t()}
-  @callback health(install(), keyword()) :: :ok | :skip | {:error, String.t()}
+  @callback health(install(), keyword()) ::
+              :ok | :skip | {:degraded, String.t()} | {:error, String.t()}
+  @callback validate(map(), map()) :: :ok | {:error, String.t()}
   @callback deliver(install(), map(), keyword()) :: :ok | {:error, String.t()}
   @callback receive(install(), map(), keyword()) :: {:ok, map()} | {:error, String.t()}
   @callback sync(install(), map(), keyword()) :: {:ok, map(), map()} | {:error, String.t()}
   @callback query(install(), map(), keyword()) :: {:ok, map()} | {:error, String.t()}
-  @optional_callbacks deliver: 3, receive: 3, sync: 3, query: 3
+  @optional_callbacks deliver: 3, receive: 3, sync: 3, query: 3, validate: 2
 end

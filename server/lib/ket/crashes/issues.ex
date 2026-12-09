@@ -220,6 +220,13 @@ defmodule Ket.Crashes.Issues do
     end
   end
 
+  @doc "Stores the suspect commits of issue `id` (14 §5.3, ranked by `Ket.Forges.Suspects`)."
+  @spec put_suspect_commits(String.t(), map()) :: :ok
+  def put_suspect_commits(id, suspects) do
+    from(i in Issue, where: i.id == ^id) |> Repo.update_all(set: [suspect_commits: suspects])
+    :ok
+  end
+
   @doc "The ids of an issue and of the issues merged into it."
   @spec with_merged(String.t(), String.t()) :: {:ok, [String.t()]} | {:error, Error.t()}
   def with_merged(env_id, id) do
