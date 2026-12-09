@@ -134,6 +134,13 @@ defmodule Ket.Integrations.Obs.Common do
      }}
   end
 
+  @doc """
+  `values` as one RE2 alternation (Tempo, Loki): only RE2 metacharacters are escaped, since RE2 refuses a backslash
+  before a space or `#` (which `Regex.escape/1` adds).
+  """
+  def re2_alternation(values),
+    do: Enum.map_join(values, "|", &String.replace(&1, ~r/[\\.+*?()|\[\]{}^$]/, "\\\\\\0"))
+
   @doc "A TraceQL / LogQL / PromQL double-quoted string literal."
   def quote_string(s), do: Jason.encode!(s)
 

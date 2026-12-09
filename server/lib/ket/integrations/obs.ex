@@ -341,25 +341,36 @@ defmodule Ket.Integrations.Obs do
   defp pull(mod, inst, env_id, cursor, c) do
     state = cursor["pull"] || %{}
     start = %{"read" => 0, "written" => 0, "deduped" => 0, "rejected" => 0, "pages" => 0}
+    sigs = pulled_signals(mod, inst)
+    # each signal gets its share of the run budget, so a busy one cannot starve the others
+    share = div(c.budget, max(length(sigs), 1))
 
     result =
-      Enum.reduce_while(pulled_signals(mod, inst), {:ok, start, state}, fn sig,
-                                                                           {:ok, st, state} ->
-        s = state[sig] || %{}
-        last = s["to"] || c.now - c.interval
-        from = max(last - c.overlap, c.now - max_range(c, "pull"))
-        save = fn s2 -> save(inst, Map.put(cursor, "pull", Map.put(state, sig, s2))) end
-
-        case windows({inst, env_id, sig, :pull, c, save}, from, c.now, s, st) do
-          {:ok, st, s} -> {:cont, {:ok, st, Map.put(state, sig, s)}}
-          {:stop, st, s} -> {:halt, {:ok, st, Map.put(state, sig, s)}}
-          {:error, _} = e -> {:halt, e}
-        end
+      Enum.reduce_while(sigs, {:ok, start, state}, fn sig, {:ok, st, state} ->
+        pull_signal({inst, env_id, sig, cursor, %{c | budget: st["read"] + share}}, st, state)
       end)
 
     case result do
       {:ok, st, state} -> {:ok, st, Map.merge(cursor, %{"pull" => state, "pulled_at" => c.now})}
       error -> error
+    end
+  end
+
+  defp pull_signal({inst, env_id, sig, cursor, c}, st, state) do
+    s = state[sig] || %{}
+    last = s["to"] || c.now - c.interval
+    floor = c.now - max_range(c, "pull")
+    from = max(last - c.overlap, floor)
+    # a cursor older than the pull range skips the gap: counted so the run shows it
+    st = if last < floor, do: add(st, %{"skipped_ms" => floor - last}), else: st
+    save = fn s2 -> save(inst, Map.put(cursor, "pull", Map.put(state, sig, s2))) end
+
+    case windows({inst, env_id, sig, :pull, c, save}, from, c.now, s, st) do
+      {:ok, st, s} -> {:cont, {:ok, st, Map.put(state, sig, s)}}
+      # a 429 holds for the whole vendor; a spent share only ends this signal
+      {:stop, %{"rate_limited" => true} = st, s} -> {:halt, {:ok, st, Map.put(state, sig, s)}}
+      {:stop, st, s} -> {:cont, {:ok, st, Map.put(state, sig, s)}}
+      {:error, _} = e -> {:halt, e}
     end
   end
 

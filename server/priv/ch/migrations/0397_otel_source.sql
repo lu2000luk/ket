@@ -26,9 +26,8 @@ ALTER TABLE {database}.otel_metrics {on_cluster} ADD INDEX IF NOT EXISTS idx_sou
 
 ALTER TABLE {database}.otel_traces {on_cluster} ADD COLUMN IF NOT EXISTS source SimpleAggregateFunction(max, String);
 
-DROP VIEW IF EXISTS {database}.otel_traces_mv {on_cluster};
-
-CREATE MATERIALIZED VIEW IF NOT EXISTS {database}.otel_traces_mv {on_cluster} TO {database}.otel_traces AS
+-- MODIFY QUERY, not DROP + CREATE: spans inserted during a live upgrade still reach otel_traces
+ALTER TABLE {database}.otel_traces_mv {on_cluster} MODIFY QUERY
 SELECT e.env_id AS env_id, toDate(e.ts) AS day, e.trace_id AS trace_id, e.user_id AS user_id,
        min(e.ts) AS start_ts, max(e.end_ts) AS end_ts,
        argMinStateIf(e.service_name, e.ts, e.parent_span_id = '') AS root_service,
