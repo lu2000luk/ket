@@ -9,6 +9,9 @@ defmodule Ket.Integrations.Kinds.DataSources do
 
   Config: `base_url`, `tenant` (`X-Scope-OrgID`), `headers` (non-secret); credentials (write-only): `bearer_token`,
   or `username` + `password` (Grafana Cloud: instance id and access-policy token).
+
+  Extended (21 §3.3, #397): each is also an observability kind (`Ket.Integrations.Obs`) with pull, backfill,
+  federated queries and export; the vendor code is `Ket.Integrations.Obs.Prometheus`, `.Loki` and `.Tempo`.
   """
 
   alias Ket.Connectors.{Driver, Observability}
@@ -108,9 +111,13 @@ defmodule Ket.Integrations.Kinds.DataSources do
   defmodule Prometheus do
     @moduledoc "Kind `prometheus` (12 §7.2): Prometheus, Mimir, Thanos, VictoriaMetrics, Grafana Cloud Metrics."
     @behaviour Ket.Integrations.Kind
+    @behaviour Ket.Integrations.Obs
     alias Ket.Integrations.Kinds.DataSources
+    alias Ket.Integrations.Obs
+    alias Ket.Integrations.Obs.Common
+    alias Ket.Integrations.Obs.Prometheus, as: Vendor
 
-    @impl true
+    @impl Ket.Integrations.Kind
     def meta,
       do: %{
         title: "Prometheus",
@@ -119,33 +126,62 @@ defmodule Ket.Integrations.Kinds.DataSources do
         docs: "docs/guides/integrations/prometheus-loki-tempo.md"
       }
 
-    @impl true
+    @impl Ket.Integrations.Kind
     def config_schema,
-      do: DataSources.config_schema("https://prometheus-prod-01-eu-west-0.grafana.net/api/prom")
+      do:
+        Common.config_schema(
+          __MODULE__,
+          "https://prometheus-prod-01-eu-west-0.grafana.net/api/prom",
+          Vendor.config_properties()
+        )
 
-    @impl true
-    def capabilities, do: ["data_source"]
+    @impl Ket.Integrations.Kind
+    def capabilities, do: ["data_source" | Obs.capabilities(Vendor.matrix())]
 
-    @impl true
+    @impl Ket.Integrations.Kind
     def test(install, _opts) do
       with :ok <- DataSources.check(Ket.Connectors.Prometheus, install),
            do: {:ok, %{"query" => "vector(1)"}}
     end
 
-    @impl true
+    @impl Ket.Integrations.Kind
     def health(install, _opts), do: DataSources.check(Ket.Connectors.Prometheus, install)
 
-    @impl true
+    @impl Ket.Integrations.Kind
+    def query(install, %{__struct__: _} = q, opts), do: Vendor.query(install, q, opts)
+
     def query(install, query, _opts),
       do: DataSources.query(Ket.Connectors.Prometheus, install, query)
+
+    @impl Ket.Integrations.Kind
+    def sync(inst, args, opts), do: Obs.sync(__MODULE__, inst, args, opts)
+
+    @impl Ket.Integrations.Obs
+    defdelegate matrix(), to: Vendor
+
+    @impl Ket.Integrations.Obs
+    defdelegate push_guide(inst, opts), to: Vendor
+
+    @impl Ket.Integrations.Obs
+    def pull(inst, req, _opts), do: Vendor.page(inst, req)
+
+    @impl Ket.Integrations.Obs
+    def backfill(inst, req, _opts), do: Vendor.page(inst, req)
+
+    @impl Ket.Integrations.Obs
+    defdelegate encode(inst, signal, req), to: Vendor
   end
 
   defmodule Loki do
     @moduledoc "Kind `loki` (12 §7.2): Grafana Loki and Grafana Cloud Logs."
     @behaviour Ket.Integrations.Kind
+    @behaviour Ket.Integrations.Obs
     alias Ket.Integrations.Kinds.DataSources
+    alias Ket.Integrations.Obs
+    alias Ket.Integrations.Obs.Common
+    alias Ket.Integrations.Obs.Loki, as: Vendor
 
-    @impl true
+    @impl Ket.Integrations.Kind
     def meta,
       do: %{
         title: "Loki",
@@ -154,32 +190,61 @@ defmodule Ket.Integrations.Kinds.DataSources do
         docs: "docs/guides/integrations/prometheus-loki-tempo.md"
       }
 
-    @impl true
+    @impl Ket.Integrations.Kind
     def config_schema,
-      do: DataSources.config_schema("https://logs-prod-eu-west-0.grafana.net")
+      do:
+        Common.config_schema(
+          __MODULE__,
+          "https://logs-prod-eu-west-0.grafana.net",
+          Vendor.config_properties()
+        )
 
-    @impl true
-    def capabilities, do: ["data_source"]
+    @impl Ket.Integrations.Kind
+    def capabilities, do: ["data_source" | Obs.capabilities(Vendor.matrix())]
 
-    @impl true
+    @impl Ket.Integrations.Kind
     def test(install, _opts) do
       with :ok <- DataSources.check(Ket.Connectors.Loki, install),
            do: {:ok, %{"labels" => "ok"}}
     end
 
-    @impl true
+    @impl Ket.Integrations.Kind
     def health(install, _opts), do: DataSources.check(Ket.Connectors.Loki, install)
 
-    @impl true
+    @impl Ket.Integrations.Kind
+    def query(install, %{__struct__: _} = q, opts), do: Vendor.query(install, q, opts)
+
     def query(install, query, _opts), do: DataSources.query(Ket.Connectors.Loki, install, query)
+
+    @impl Ket.Integrations.Kind
+    def sync(inst, args, opts), do: Obs.sync(__MODULE__, inst, args, opts)
+
+    @impl Ket.Integrations.Obs
+    defdelegate matrix(), to: Vendor
+
+    @impl Ket.Integrations.Obs
+    defdelegate push_guide(inst, opts), to: Vendor
+
+    @impl Ket.Integrations.Obs
+    def pull(inst, req, _opts), do: Vendor.page(inst, req)
+
+    @impl Ket.Integrations.Obs
+    def backfill(inst, req, _opts), do: Vendor.page(inst, req)
+
+    @impl Ket.Integrations.Obs
+    defdelegate encode(inst, signal, req), to: Vendor
   end
 
   defmodule Tempo do
     @moduledoc "Kind `tempo` (12 §7.2): Grafana Tempo and Grafana Cloud Traces."
     @behaviour Ket.Integrations.Kind
+    @behaviour Ket.Integrations.Obs
     alias Ket.Integrations.Kinds.DataSources
+    alias Ket.Integrations.Obs
+    alias Ket.Integrations.Obs.Common
+    alias Ket.Integrations.Obs.Tempo, as: Vendor
 
-    @impl true
+    @impl Ket.Integrations.Kind
     def meta,
       do: %{
         title: "Tempo",
@@ -188,23 +253,43 @@ defmodule Ket.Integrations.Kinds.DataSources do
         docs: "docs/guides/integrations/prometheus-loki-tempo.md"
       }
 
-    @impl true
+    @impl Ket.Integrations.Kind
     def config_schema,
-      do: DataSources.config_schema("https://tempo-prod-eu-west-0.grafana.net/tempo")
+      do: Common.config_schema(__MODULE__, "https://tempo-prod-eu-west-0.grafana.net/tempo")
 
-    @impl true
-    def capabilities, do: ["data_source"]
+    @impl Ket.Integrations.Kind
+    def capabilities, do: ["data_source" | Obs.capabilities(Vendor.matrix())]
 
-    @impl true
+    @impl Ket.Integrations.Kind
     def test(install, _opts) do
       with :ok <- DataSources.check(Ket.Connectors.Tempo, install),
            do: {:ok, %{"tags" => "ok"}}
     end
 
-    @impl true
+    @impl Ket.Integrations.Kind
     def health(install, _opts), do: DataSources.check(Ket.Connectors.Tempo, install)
 
-    @impl true
+    @impl Ket.Integrations.Kind
+    def query(install, %{__struct__: _} = q, opts), do: Vendor.query(install, q, opts)
+
     def query(install, query, _opts), do: DataSources.query(Ket.Connectors.Tempo, install, query)
+
+    @impl Ket.Integrations.Kind
+    def sync(inst, args, opts), do: Obs.sync(__MODULE__, inst, args, opts)
+
+    @impl Ket.Integrations.Obs
+    defdelegate matrix(), to: Vendor
+
+    @impl Ket.Integrations.Obs
+    defdelegate push_guide(inst, opts), to: Vendor
+
+    @impl Ket.Integrations.Obs
+    def pull(inst, req, _opts), do: Vendor.page(inst, req)
+
+    @impl Ket.Integrations.Obs
+    def backfill(inst, req, _opts), do: Vendor.page(inst, req)
+
+    @impl Ket.Integrations.Obs
+    defdelegate encode(inst, signal, req), to: Vendor
   end
 end
