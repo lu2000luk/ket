@@ -48,9 +48,12 @@ const IDLE_MS = 500;
 
 const g = globalThis as unknown as Window & typeof globalThis;
 const hex = (n: number) =>
-  Array.from(crypto.getRandomValues(new Uint8Array(n)), (b) => b.toString(16).padStart(2, "0")).join("");
+  Array.from(crypto.getRandomValues(new Uint8Array(n)), (b) =>
+    b.toString(16).padStart(2, "0"),
+  ).join("");
 const t0 = () => (typeof performance !== "undefined" ? performance.timeOrigin : 0);
-const now = () => t0() + (typeof performance !== "undefined" ? performance.now() : Date.now() - t0());
+const now = () =>
+  t0() + (typeof performance !== "undefined" ? performance.now() : Date.now() - t0());
 /** Epoch ms → OTLP unix nanos as a decimal string, keeping sub-ms digits. */
 export const nanos = (ms: number) => {
   const whole = Math.floor(ms);
@@ -97,7 +100,13 @@ export const setContextProvider = (p?: () => Ctx | undefined) => {
 };
 
 /** Starts a span under `parent` (default: the active span; `null` starts a new trace). */
-export function startSpan(name: string, attrs: Attrs = {}, parent?: Ctx | null, kind = 1, start = now()): Span {
+export function startSpan(
+  name: string,
+  attrs: Attrs = {},
+  parent?: Ctx | null,
+  kind = 1,
+  start = now(),
+): Span {
   const p = parent === undefined ? active() : parent;
   const d: SpanData = {
     traceId: p?.traceId ?? hex(16),
@@ -138,7 +147,10 @@ export function withSpan<T>(name: string, fn: (span: Span) => T, attrs?: Attrs):
     const r = fn(s);
     if (r instanceof Promise)
       return r.then(
-        (v) => (s.end(), v),
+        (v) => {
+          s.end();
+          return v;
+        },
         (e) => {
           s.fail();
           s.end();
@@ -259,9 +271,7 @@ export async function flush(hide = false): Promise<void> {
 
 const originRe = (o: string) =>
   new RegExp(
-    `^${o
-      .replace(/[.+?^${}()|[\]\\]/g, "\\$&")
-      .replace("*\\.", "([a-z0-9-]+\\.)+")}$`,
+    `^${o.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace("*\\.", "([a-z0-9-]+\\.)+")}$`,
     "i",
   );
 
@@ -336,7 +346,11 @@ const patchFetch = () => {
         set = true;
       }
     });
-    const p = orig.call(this, input, set ? { ...init, headers: Object.fromEntries(headers) } : init) as Promise<Response>;
+    const p = orig.call(
+      this,
+      input,
+      set ? { ...init, headers: Object.fromEntries(headers) } : init,
+    ) as Promise<Response>;
     if (done)
       p.then(
         (r) => done(r.status, Number(r.headers.get("content-length")) || undefined),
@@ -373,8 +387,10 @@ const patchXhr = () => {
 const at = (ms: number) => t0() + ms;
 
 const pageLoad = () => {
-  const n = performance.getEntriesByType?.("navigation")[0] as PerformanceNavigationTiming | undefined;
-  if (!n || !n.loadEventEnd) return;
+  const n = performance.getEntriesByType?.("navigation")[0] as
+    | PerformanceNavigationTiming
+    | undefined;
+  if (!n?.loadEventEnd) return;
   const root = startSpan(
     "documentLoad",
     { "url.full": cleanUrl(location.href), "http.response.status_code": n.responseStatus || 0 },
@@ -402,7 +418,11 @@ const pageLoad = () => {
       resources++;
       startSpan(
         "resource",
-        { "url.full": cleanUrl(r.name), "resource.type": r.initiatorType, "http.response.body.size": r.transferSize },
+        {
+          "url.full": cleanUrl(r.name),
+          "resource.type": r.initiatorType,
+          "http.response.body.size": r.transferSize,
+        },
         root,
         1,
         at(r.startTime),
@@ -414,7 +434,11 @@ const pageLoad = () => {
 /** A web vital: an attribute and event on the page span's trace, and a zero-duration `web_vital.<name>` span. */
 const vital = (name: string, value: number) => {
   if (conf.browser.vitals === false || !(value >= 0)) return;
-  const s = startSpan(`web_vital.${name}`, { "web_vital.name": name, "web_vital.value": value }, pageSpan ?? null);
+  const s = startSpan(
+    `web_vital.${name}`,
+    { "web_vital.name": name, "web_vital.value": value },
+    pageSpan ?? null,
+  );
   s.addEvent("web_vital", { name, value });
   s.end();
 };
@@ -471,7 +495,11 @@ const routes = () => {
     if (to === from) return;
     endNav();
     count = 0;
-    const s = startSpan("navigation", { "url.full": cleanUrl(to), "url.from": cleanUrl(from) }, null);
+    const s = startSpan(
+      "navigation",
+      { "url.full": cleanUrl(to), "url.from": cleanUrl(from) },
+      null,
+    );
     from = to;
     nav = s;
     setTimeout(() => s === nav && endNav(), NAV_MAX);
@@ -515,7 +543,10 @@ const interactions = () => {
 
 const longTasks = () =>
   observe("longtask", (es) => {
-    for (const e of es) startSpan("long_task", { duration_ms: e.duration }, undefined, 1, at(e.startTime)).end(at(e.startTime + e.duration));
+    for (const e of es)
+      startSpan("long_task", { duration_ms: e.duration }, undefined, 1, at(e.startTime)).end(
+        at(e.startTime + e.duration),
+      );
   });
 
 /** `$trace_id` / `$span_id` on events tracked inside an active span (21 §6.1). */
@@ -531,13 +562,27 @@ const stamp = (e: KetEvent) => {
  * Called by the core once the bootstrap is in (`boot` is null when it was not fetched, e.g. a fixed consent mode:
  * the settings are fetched here). Installs the instrumentations the env and `init` options allow.
  */
-export async function start(a: KetPluginApi, boot?: { tracing?: TracingSettings } | null): Promise<void> {
+export async function start(
+  a: KetPluginApi,
+  boot?: { tracing?: TracingSettings } | null,
+): Promise<void> {
   if (started || typeof window === "undefined") return;
   const st = a.state();
   let t = boot?.tracing;
+  // opted out: no request to Ket for the settings until consent comes
+  if (!boot && st.consent === "denied") {
+    const off = a.ket.consent.onChange(() => {
+      if (a.state().consent === "denied") return;
+      off();
+      void start(a, boot);
+    });
+    return;
+  }
   if (!boot)
     try {
-      const r = await fetch(`${st.host}/f/v1/bootstrap`, { headers: { authorization: `Bearer ${st.key}` } });
+      const r = await fetch(`${st.host}/f/v1/bootstrap`, {
+        headers: { authorization: `Bearer ${st.key}` },
+      });
       t = r.ok ? (await r.json()).tracing : undefined;
     } catch (e) {
       a.log("tracing settings unavailable", e);
@@ -551,9 +596,10 @@ export async function start(a: KetPluginApi, boot?: { tracing?: TracingSettings 
   sampled = Number.parseInt(st.sessionId.slice(-8), 16) / 2 ** 32 < (t.sample ?? 1);
   const host = new URL(st.host, location.href).origin;
   exportUrl = `${host}${t.otlp ?? "/otlp/v1/traces"}?k=${encodeURIComponent(st.key)}`;
-  origins = [host, ...(t.propagate_origins ?? ["self"]).map((x) => (x === "self" ? location.origin : x))].map(
-    originRe,
-  );
+  origins = [
+    host,
+    ...(t.propagate_origins ?? ["self"]).map((x) => (x === "self" ? location.origin : x)),
+  ].map(originRe);
   a.ket.consent.onChange(() => {
     if (!recording()) queue = [];
   });

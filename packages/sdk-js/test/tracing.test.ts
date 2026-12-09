@@ -1,7 +1,7 @@
 // #407 (21 §6.2, §6.5): zero-config browser tracing through the real core: the bootstrap switch, consent, fetch and
 // XHR client spans with traceparent only on allowed origins (Ket's own calls included, its ingest excluded), SPA
 // routes, $trace_id on events, the OTLP/HTTP JSON export with the 21 §6.1 resource, and the @ket/js/otel bridge.
-import { afterEach, describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import { ketOtlpExporter, otlpJson, useOtelContext } from "../src/otel.ts";
 import * as tracing from "../src/tracing.ts";
 import { mk, mockEdge, type Req, settle } from "./helpers.ts";
@@ -25,7 +25,13 @@ const edge = (t: object = ON, mode = "opt_out") =>
     return undefined;
   });
 
-type OtlpSpan = { name: string; traceId: string; spanId: string; parentSpanId?: string; kind: number };
+type OtlpSpan = {
+  name: string;
+  traceId: string;
+  spanId: string;
+  parentSpanId?: string;
+  kind: number;
+};
 const exported = (reqs: Req[]) =>
   reqs
     .filter((r) => r.path === "/otlp/v1/traces")
@@ -36,7 +42,10 @@ const exported = (reqs: Req[]) =>
       );
     });
 
-afterEach(() => tracing._reset());
+afterEach(() => {
+  tracing._reset();
+  vi.restoreAllMocks();
+});
 
 const boot = async () => {
   await settle(40);
@@ -64,6 +73,10 @@ describe("zero-config tracing", () => {
   });
 
   test("fetch and XHR spans; traceparent only on allowed origins and Ket's calls, never its ingest", async () => {
+    // happy-dom's XHR goes to the network: a native send that only ends the request, stubbed before the SDK wraps it
+    vi.spyOn(XMLHttpRequest.prototype, "send").mockImplementation(function (this: XMLHttpRequest) {
+      this.dispatchEvent(new Event("loadend"));
+    });
     const e = edge();
     const k = mk();
     await boot();
@@ -93,12 +106,7 @@ describe("zero-config tracing", () => {
       sent.push(h);
       set(h, v);
     };
-    try {
-      xhr.send();
-      xhr.abort();
-    } catch {
-      // the header is set before the request goes out
-    }
+    xhr.send();
     expect(sent).toContain("traceparent");
 
     await tracing.flush();
@@ -112,10 +120,9 @@ describe("zero-config tracing", () => {
 
     const body = JSON.parse(e.reqs.find((r) => r.path === "/otlp/v1/traces")?.body as string);
     const attrs = Object.fromEntries(
-      body.resourceSpans[0].resource.attributes.map((a: { key: string; value: Record<string, unknown> }) => [
-        a.key,
-        Object.values(a.value)[0],
-      ]),
+      body.resourceSpans[0].resource.attributes.map(
+        (a: { key: string; value: Record<string, unknown> }) => [a.key, Object.values(a.value)[0]],
+      ),
     );
     expect(attrs["service.name"]).toBe("web");
     expect(attrs["telemetry.sdk.name"]).toBe("@ket/js");
@@ -139,7 +146,9 @@ describe("zero-config tracing", () => {
     await fetch("https://api.example.com/a");
     await tracing.flush();
     expect(exported(e.reqs)).toEqual([]);
-    expect(e.reqs.find((r) => r.url.startsWith("https://api.example.com"))?.headers.traceparent).toBeUndefined();
+    expect(
+      e.reqs.find((r) => r.url.startsWith("https://api.example.com"))?.headers.traceparent,
+    ).toBeUndefined();
   });
 
   test("an unsampled session records nothing", async () => {

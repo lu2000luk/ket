@@ -10,7 +10,12 @@ defmodule KetSdk.MixProject do
       elixir: "~> 1.18",
       elixirc_paths: if(Mix.env() == :test, do: ["lib", "test/support"], else: ["lib"]),
       start_permanent: Mix.env() == :prod,
-      deps: [{:plug, "1.20.4", optional: true}],
+      deps: [
+        {:plug, "1.20.4", optional: true},
+        {:opentelemetry_api, "1.5.0", optional: true},
+        {:opentelemetry, "1.7.0", optional: true},
+        {:opentelemetry_exporter, "1.11.0", optional: true}
+      ],
       description: "Ket server SDK for Elixir: KPK events, user tokens, local flag evaluation",
       package: [licenses: ["AGPL-3.0-only"]]
     ]

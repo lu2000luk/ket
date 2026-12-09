@@ -464,7 +464,9 @@ export class Client {
     const trace = (globalThis as Record<symbol, unknown>)[Symbol.for("ket.trace.headers")];
     const headers: Record<string, string> = {
       accept,
-      ...(typeof trace === "function" ? (trace() as Record<string, string> | undefined) : undefined),
+      ...(typeof trace === "function"
+        ? (trace() as Record<string, string> | undefined)
+        : undefined),
       ...o.headers,
       "x-request-id": requestId,
     };

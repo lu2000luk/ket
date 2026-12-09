@@ -269,7 +269,7 @@ describe("integrations", () => {
     });
     const ket = mk({ consent: { tcf: true } });
     await ket.consent.ready;
-    await settle(); // the TCF listener is a lazy chunk
+    await vi.waitFor(() => expect(cb).toBeDefined()); // the TCF listener is a lazy chunk
     const data = {
       eventStatus: "useractioncomplete",
       gdprApplies: true,

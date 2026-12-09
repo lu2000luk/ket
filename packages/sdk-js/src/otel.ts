@@ -86,8 +86,15 @@ export function otlpJson(spans: ReadableSpanLike[]): unknown {
               startTimeUnixNano: hr(s.startTime),
               endTimeUnixNano: hr(s.endTime),
               attributes: kv(s.attributes),
-              events: s.events.map((e) => ({ name: e.name, timeUnixNano: ms(e.time), attributes: kv(e.attributes ?? {}) })),
-              status: { code: s.status.code, ...(s.status.message ? { message: s.status.message } : {}) },
+              events: s.events.map((e) => ({
+                name: e.name,
+                timeUnixNano: ms(e.time),
+                attributes: kv(e.attributes ?? {}),
+              })),
+              status: {
+                code: s.status.code,
+                ...(s.status.message ? { message: s.status.message } : {}),
+              },
             };
           }),
         };
