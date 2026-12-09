@@ -81,15 +81,16 @@ defmodule Ket.CLI.Railway do
   @spec pick([:inet.ip_address()], String.t() | nil, function(), integer(), function()) ::
           :inet.ip_address() | nil
   def pick(local, domain, resolve, deadline, sleep) do
-    a = if domain, do: resolve.(domain, :a), else: []
-    aaaa = if domain, do: resolve.(domain, :aaaa), else: []
+    a = records(resolve, domain, :a)
+    v6 = Enum.find(local, &(&1 in records(resolve, domain, :aaaa)))
 
     cond do
       ip = Enum.find(local, &(&1 in a)) ->
         ip
 
-      ip = Enum.find(local, &(&1 in aaaa)) ->
-        ip
+      # a dual-stack domain may publish this replica's AAAA before its A: wait for the A while the deadline lasts
+      v6 != nil and (a == [] or now() >= deadline) ->
+        v6
 
       domain != nil and now() < deadline ->
         sleep.(1_000)
@@ -99,6 +100,9 @@ defmodule Ket.CLI.Railway do
         Enum.find(local, &private_v4?/1) || Enum.find(local, &ula?/1)
     end
   end
+
+  defp records(_resolve, nil, _type), do: []
+  defp records(resolve, domain, type), do: resolve.(domain, type)
 
   defp exports(env, ip, opts) do
     cookie = Railway.cookie(env, secret(env, opts))

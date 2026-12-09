@@ -120,6 +120,49 @@ defmodule Ket.CLI.RailwayTest do
            ] == "ket@10.250.12.7"
   end
 
+  test "dual stack: an AAAA answer before this replica's A record waits for the A" do
+    answers = :counters.new(1, [])
+
+    late_a = fn _, t ->
+      :counters.add(answers, 1, 1)
+
+      cond do
+        t == :aaaa -> [@v6]
+        :counters.get(answers, 1) > 2 -> [{10, 250, 12, 9}, @v4]
+        true -> [{10, 250, 12, 9}]
+      end
+    end
+
+    e = exports(@env, addrs: [@v6, @v4], resolve: late_a, wait_ms: 5_000, sleep: fn _ -> :ok end)
+    assert e["RELEASE_NODE"] == "ket@10.250.12.7"
+  end
+
+  @tag :tmp_dir
+  test "ket-entry: client commands (restart included) never get the server's fixed port", %{
+    tmp_dir: dir
+  } do
+    File.cp!("rel/overlays/bin/ket-entry", Path.join(dir, "ket-entry"))
+    # a stub release script: prints the distribution options it was started with
+    File.write!(Path.join(dir, "ket"), "#!/bin/sh\necho \"opts=$ELIXIR_ERL_OPTIONS\"\n")
+    File.chmod!(Path.join(dir, "ket"), 0o755)
+
+    env = [
+      {"KET_DIST_PORT", "9100"},
+      {"RAILWAY_ENVIRONMENT_ID", nil},
+      {"ELIXIR_ERL_OPTIONS", nil}
+    ]
+
+    run = fn cmd -> System.cmd("sh", [Path.join(dir, "ket-entry"), cmd], env: env) end
+
+    for cmd <- ~w(restart stop rpc remote pid eval) do
+      assert {out, 0} = run.(cmd)
+      refute out =~ "inet_dist_listen_min", cmd
+    end
+
+    assert {out, 0} = run.("start")
+    assert out =~ "inet_dist_listen_min 9100"
+  end
+
   test "the command: exit 1 off Railway or without a private address, 2 on usage errors" do
     io = [tty: false, color: false]
 
