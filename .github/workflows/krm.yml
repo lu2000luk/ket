@@ -1,0 +1,221 @@
+name: krm release
+
+# KetResourceMonitor binaries, SBOM and image (26 §11.4, R-25: manual only). Builds the seven targets and the two
+# glibc GPU variants, runs the native tests, writes SHA256SUMS and a CycloneDX SBOM, attaches everything to the
+# GitHub release krm-v<version> (the version of packages/krm/Cargo.toml) and pushes ghcr.io/<owner>/ket-krm:<version>
+# for linux/amd64 and linux/arm64. The Ket image then bundles this release (deploy/docker/krm-dist.sh).
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "create the release and push the image (false: build and test only)"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+env:
+  KRM_IMAGE: ghcr.io/${{ github.repository_owner }}/ket-krm
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, macos-15, windows-2025]
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: packages/krm
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: jdx/mise-action@v5.2.10
+        with:
+          install_args: rust
+      - run: cargo test --locked
+
+  # Linux: static musl (the default binaries) and glibc 2.28 (the GPU variants: NVML is dlopen'ed, 26 §27), all
+  # through cargo-zigbuild with zig from packages/krm/mise.toml
+  linux:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: x86_64-unknown-linux-musl, asset: linux-x86_64 }
+          - { target: aarch64-unknown-linux-musl, asset: linux-aarch64 }
+          - { target: x86_64-unknown-linux-gnu, glibc: ".2.28", asset: linux-x86_64-gpu }
+          - { target: aarch64-unknown-linux-gnu, glibc: ".2.28", asset: linux-aarch64-gpu }
+    defaults:
+      run:
+        working-directory: packages/krm
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: jdx/mise-action@v5.2.10
+        with:
+          install_args: rust
+      - run: |
+          mise trust && mise install zig
+          rustup target add ${{ matrix.target }}
+          cargo install cargo-zigbuild --version 0.24.1 --locked
+          KRM_IMAGE="$KRM_IMAGE" mise x -- cargo zigbuild --locked --release --target ${{ matrix.target }}${{ matrix.glibc }}
+          v=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[0].version')
+          mkdir -p ../../out && cp "target/${{ matrix.target }}/release/krm" "../../out/krm-$v-${{ matrix.asset }}"
+          file "../../out/krm-$v-${{ matrix.asset }}"
+      - if: ${{ !matrix.glibc }}
+        run: file ../../out/krm-* | grep -q 'statically linked'
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: krm-${{ matrix.asset }}
+          path: out/
+
+  # macOS: native builds on the Apple Silicon runner, ad-hoc signed (notarization is an owner step, 26 §11.4)
+  macos:
+    runs-on: macos-15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: x86_64-apple-darwin, asset: macos-x86_64 }
+          - { target: aarch64-apple-darwin, asset: macos-aarch64 }
+    defaults:
+      run:
+        working-directory: packages/krm
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: jdx/mise-action@v5.2.10
+        with:
+          install_args: rust
+      - run: |
+          rustup target add ${{ matrix.target }}
+          KRM_IMAGE="$KRM_IMAGE" cargo build --locked --release --target ${{ matrix.target }}
+          v=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[0].version')
+          mkdir -p ../../out && cp "target/${{ matrix.target }}/release/krm" "../../out/krm-$v-${{ matrix.asset }}"
+          codesign --force --sign - "../../out/krm-$v-${{ matrix.asset }}"
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: krm-${{ matrix.asset }}
+          path: out/
+
+  windows:
+    runs-on: windows-2025
+    defaults:
+      run:
+        shell: bash
+        working-directory: packages/krm
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: jdx/mise-action@v5.2.10
+        with:
+          install_args: rust
+      - run: |
+          KRM_IMAGE="$KRM_IMAGE" cargo build --locked --release --target x86_64-pc-windows-msvc
+          v=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[0].version')
+          mkdir -p ../../out && cp target/x86_64-pc-windows-msvc/release/krm.exe "../../out/krm-$v-windows-x86_64.exe"
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: krm-windows-x86_64
+          path: out/
+
+  # FreeBSD: native builds in a FreeBSD 15 VM (aarch64 through QEMU, slow) [verify the runner time per release];
+  # rustup has no aarch64 FreeBSD host, so that VM builds with the ports toolchain (`pkg install rust`, which must be
+  # at least the crate's rust-version)
+  freebsd:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { arch: x86_64, asset: freebsd-x86_64 }
+          - { arch: aarch64, asset: freebsd-aarch64 }
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: vmactions/freebsd-vm@v1.5.9
+        with:
+          release: "15.0"
+          arch: ${{ matrix.arch }}
+          usesh: true
+          envs: KRM_IMAGE
+          prepare: |
+            pkg install -y curl jq
+            if [ "$(uname -m)" = amd64 ]; then
+              curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain 1.100.0
+            else
+              pkg install -y rust
+            fi
+          run: |
+            [ -f "$HOME/.cargo/env" ] && . "$HOME/.cargo/env"
+            cd packages/krm
+            cargo test --locked
+            cargo build --locked --release
+            v=$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[0].version')
+            mkdir -p ../../out && cp target/release/krm "../../out/krm-$v-${{ matrix.asset }}"
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: krm-${{ matrix.asset }}
+          path: out/
+
+  release:
+    needs: [test, linux, macos, windows, freebsd]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      packages: write
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: jdx/mise-action@v5.2.10
+        with:
+          install_args: rust
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          pattern: krm-*
+          path: out
+          merge-multiple: true
+      - name: Checksums and SBOM
+        id: sums
+        run: |
+          v=$(cargo metadata --manifest-path packages/krm/Cargo.toml --no-deps --format-version 1 | jq -r '.packages[0].version')
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          test "$(ls out/krm-"$v"-* | wc -l)" -eq 9
+          cargo install cargo-cyclonedx --version 0.5.10 --locked
+          (cd packages/krm && cargo cyclonedx --format json --override-filename krm-sbom)
+          cp packages/krm/krm-sbom.json "out/krm-sbom-$v.cdx.json"
+          cd out && chmod 755 krm-"$v"-* && sha256sum krm-* > SHA256SUMS && cat SHA256SUMS
+      - if: inputs.publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          V: ${{ steps.sums.outputs.version }}
+        run: |
+          if gh release view "krm-v$V" > /dev/null 2>&1; then
+            gh release upload "krm-v$V" out/* --clobber
+          else
+            gh release create "krm-v$V" out/* --title "krm $V" --notes "KetResourceMonitor $V: binaries, SHA256SUMS and a CycloneDX SBOM."
+          fi
+      # the image: scratch + the static musl binary + a CA bundle (packages/krm/dist/Dockerfile), multi-arch
+      - name: Image context
+        env:
+          V: ${{ steps.sums.outputs.version }}
+        run: |
+          mkdir ctx
+          cp "out/krm-$V-linux-x86_64" ctx/krm-linux-amd64
+          cp "out/krm-$V-linux-aarch64" ctx/krm-linux-arm64
+          cp /etc/ssl/certs/ca-certificates.crt ctx/
+      - uses: docker/setup-buildx-action@v4.4.1
+      - if: inputs.publish
+        uses: docker/login-action@v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v7.4.0
+        with:
+          context: ctx
+          file: packages/krm/dist/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: ${{ inputs.publish }}
+          tags: ${{ env.KRM_IMAGE }}:${{ steps.sums.outputs.version }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.licenses=AGPL-3.0-only
