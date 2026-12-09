@@ -245,7 +245,9 @@ SELECT r.request_id AS request_id, r.ts AS `timestamp`, r.trace_id AS trace_id, 
   r.distinct_id AS distinct_id, r.key_id AS key_id, r.member_id AS member_id, r.ai_request_id AS ai_request_id,
   r.model AS model, r.alias AS alias, r.provider AS provider, r.ai_cache AS ai_cache, r.script_ids AS script_ids,
   r.invocation_ids AS invocation_ids, r.cache_hits AS cache_hits, r.links AS links, r.span_count AS span_count,
-  r.error_count AS error_count, r.keep_reason AS keep_reason, r.partial AS partial
+  r.error_count AS error_count, r.keep_reason AS keep_reason, r.partial AS partial, r.edge_kind AS edge_kind,
+  r.edge_request_id AS edge_request_id, r.edge_region AS edge_region, r.edge_queue_us AS edge_queue_us,
+  r.replica_id AS replica_id, r.replica_region AS replica_region, r.deployment_id AS deployment_id
 FROM ket.request_traces AS r
 LEFT JOIN ket.user_overrides_map AS o ON o.env_id = '00000000-0000-0000-0000-0000000000e1' AND o.from_user_id = r.user_id
 WHERE r.env_id = '00000000-0000-0000-0000-0000000000e1';
@@ -416,4 +418,4 @@ CREATE ROW POLICY IF NOT EXISTS ket_sqlx_000000000000000000000000000000e1 ON ket
 CREATE ROW POLICY IF NOT EXISTS ket_sqlx_000000000000000000000000000000e1 ON ket.ad_spend AS RESTRICTIVE TO ket_sqlx_000000000000000000000000000000e1
   USING (env_id = '00000000-0000-0000-0000-0000000000e1');
 
-INSERT INTO ket.ket_editor_envs (env_hex, version) VALUES ('000000000000000000000000000000e1', '2d0e0b186c151f5f');
+INSERT INTO ket.ket_editor_envs (env_hex, version) VALUES ('000000000000000000000000000000e1', '66669130a6344069');

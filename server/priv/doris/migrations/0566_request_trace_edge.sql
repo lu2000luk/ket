@@ -1,0 +1,2 @@
+-- Doris twin of priv/ch/migrations/0566_request_trace_edge.sql (11 §6.1).
+-- ket:noop the edge columns are in the request_traces CREATE TABLE of 0258

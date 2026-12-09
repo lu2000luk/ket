@@ -44,13 +44,20 @@ CREATE TABLE IF NOT EXISTS ket.request_traces
   `node`              STRING,
   `ket_version`       STRING,
   `retention_days`    INT,
-  `source`            STRING
+  `source`            STRING,
+  `edge_kind`         STRING,
+  `edge_request_id`   STRING,
+  `edge_region`       STRING,
+  `edge_queue_us`     BIGINT,
+  `replica_id`        STRING,
+  `replica_region`    STRING,
+  `deployment_id`     STRING
 )
 DUPLICATE KEY (`env_id`, `ts`)
 AUTO PARTITION BY RANGE (date_trunc(`ts`, 'month')) ()
 DISTRIBUTED BY HASH(`request_id`) BUCKETS AUTO
 PROPERTIES (
   "replication_num" = "1",
-  "bloom_filter_columns" = "request_id, trace_id, client_request_id, user_id",
+  "bloom_filter_columns" = "request_id, trace_id, client_request_id, user_id, edge_request_id",
   "compression" = "zstd"
 )

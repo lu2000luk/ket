@@ -75,6 +75,16 @@ defmodule Ket.Ingest.Rows do
     request_trace: :request_traces
   }
   @otel_times ~w(ts end_ts observed_ts start_ts)a
+  @trace_defaults %{
+    source: "",
+    edge_kind: "",
+    edge_request_id: "",
+    edge_region: "",
+    edge_queue_us: 0,
+    replica_id: "",
+    replica_region: "",
+    deployment_id: ""
+  }
   @retention_days 365
   # 06 §5.5.1 `consent_records`: the 5-year proof period
   @consent_retention_days 1825
@@ -312,8 +322,12 @@ defmodule Ket.Ingest.Rows do
     do: [values(:release_sessions, Map.put(columns, :env_id, env), %{})]
 
   defp rows(table, _env_id, env, {kind, %{} = columns}) when is_map_key(@otel, kind) do
-    # 0262's source: absent from request_trace WAL records written before it
-    columns = if kind == :request_trace, do: Map.put_new(columns, :source, ""), else: columns
+    # 0262's source and 0566's edge columns: absent from request_trace WAL records written before them
+    columns =
+      if kind == :request_trace,
+        do: Map.merge(@trace_defaults, columns),
+        else: columns
+
     times = for k <- @otel_times, is_map_key(columns, k), into: %{}, do: {k, dt(columns[k])}
     [values(table, columns |> Map.merge(times) |> Map.put(:env_id, env), %{})]
   end
