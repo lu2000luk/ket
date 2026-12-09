@@ -392,6 +392,31 @@ export const ENV_GROUPS: { group: string; vars: EnvVar[] }[] = [
     ]
   },
   {
+    "group": "cluster and rolling upgrades (01 §7.1, 08 §6)",
+    "vars": [
+      {
+        "name": "KET_CLUSTER_STRATEGY",
+        "def": "none",
+        "help": "private networking; chosen when unset on Railway unless the app DB is a local SQLite file or the backend DuckDB)"
+      },
+      {
+        "name": "KET_CLUSTER_QUERY",
+        "def": "",
+        "help": "k8s_dns: the headless service (ket-headless); epmd: comma-separated node names"
+      },
+      {
+        "name": "KET_DIST_PORT",
+        "def": "",
+        "help": "fixed Erlang distribution port, set by bin/ket-entry (9100 on Railway; unset: the OTP range)"
+      },
+      {
+        "name": "KET_DRAIN_DELAY_MS",
+        "def": "5000",
+        "help": "on SIGTERM: readiness and new ingest answer 503 this long before the node stops (single node: 0)"
+      }
+    ]
+  },
+  {
     "group": "crash reporting (06 §2.3)",
     "vars": [
       {

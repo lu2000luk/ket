@@ -40,6 +40,7 @@ Ecto.Migrator.run(repo, [Ecto.Migrator.migrations_path(repo), "test/support/migr
 if repo == Ket.Repo.PG, do: Ecto.Adapters.SQL.Sandbox.mode(repo, :manual)
 
 ExUnit.start(
+  # IPv6 distribution cases (27 §12) need an IPv6 loopback
   exclude:
     [:ch_cluster, :ch_s3, :ch_spike] ++
       if(System.get_env("KET_TEST_TURSO_URL"), do: [], else: [:turso]) ++
@@ -53,5 +54,13 @@ ExUnit.start(
         else: [:esbuild]
       ) ++
       if(System.find_executable("git"), do: [], else: [:git_interop]) ++
+      if(
+        match?({:ok, ifs} when is_list(ifs), :inet.getifaddrs()) and
+          Enum.any?(elem(:inet.getifaddrs(), 1), fn {_, f} ->
+            {:addr, {0, 0, 0, 0, 0, 0, 0, 1}} in f
+          end),
+        do: [],
+        else: [:ipv6]
+      ) ++
       if(System.find_executable(System.get_env("KET_NODE_BIN", "node")), do: [], else: [:node])
 )
