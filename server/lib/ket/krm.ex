@@ -1222,6 +1222,7 @@ defmodule Ket.Krm do
     inventory = Map.put(payload["inventory"] || %{}, "runtimes", payload["runtimes"] || [])
 
     with {:ok, m} <- agent_monitor(auth),
+         :ok <- report_ok(payload),
          :ok <- inventory_size(inventory),
          {:ok, m} <-
            m |> Ecto.Changeset.change(status_changes(m, payload, inventory)) |> Repo.update(),
@@ -1246,6 +1247,29 @@ defmodule Ket.Krm do
       last_seen_at: DateTime.utc_now()
     ]
   end
+
+  # buffer/collectors are free-form JSON in the Op schema: a bad agent must get invalid_input, not a 500
+  defp report_ok(payload) do
+    buffer = payload["buffer"] || %{}
+    collectors = payload["collectors"] || %{}
+
+    cond do
+      not Enum.all?(~w(bytes oldest_age_s dropped_batches dropped_points), &count?(buffer[&1])) ->
+        {:error,
+         Error.new(
+           :invalid_input,
+           "buffer bytes, oldest_age_s and dropped_* must be non-negative integers"
+         )}
+
+      not Enum.all?(collectors, fn {_, v} -> is_map(v) end) ->
+        {:error, Error.new(:invalid_input, "collectors must map each name to an object")}
+
+      true ->
+        :ok
+    end
+  end
+
+  defp count?(v), do: v == nil or (is_integer(v) and v >= 0)
 
   defp inventory_size(inventory) do
     if byte_size(Jason.encode!(inventory)) > @max_inventory,

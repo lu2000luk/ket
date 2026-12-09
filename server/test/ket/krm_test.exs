@@ -282,6 +282,13 @@ defmodule Ket.KrmTest do
     assert {:ok, %{collectors: %{"cpu" => _}}} =
              run("krm_monitors.status", ctx.owner, ctx.env, %{"monitor" => "web-1"})
 
+    # malformed agent JSON is refused, not a 500
+    assert agent(:post, "/krm/v1/status", token, %{"buffer" => %{"bytes" => "12 MB"}}).status ==
+             400
+
+    assert agent(:post, "/krm/v1/status", token, %{"collectors" => %{"cpu" => "ok"}}).status ==
+             400
+
     # a protocol this Ket does not speak: 426; a copied token on another machine is flagged
     assert agent(:post, "/krm/v1/hello", token, %{
              hello
@@ -381,6 +388,20 @@ defmodule Ket.KrmTest do
 
     assert [%{command: cmd}] = out.commands
     assert String.contains?(cmd, out.token)
+
+    # minting adds a token: the running agent's token keeps working with no expiry
+    token!(ctx, "web-1")
+    {:ok, m} = Krm.get_monitor(%{env_id: ctx.env.id}, "web-1")
+    [%{id: old_id, expires_at: nil} | _] = Krm.tokens(m)
+
+    {:ok, %{token_key: %{id: new_id}}} =
+      run("krm_monitors.install_commands", ctx.owner, ctx.env, %{
+        "monitor" => "web-1",
+        "mint_token" => true
+      })
+
+    keys = Map.new(Krm.tokens(m), &{&1.id, &1.expires_at})
+    assert %{^old_id => nil, ^new_id => nil} = keys
 
     assert {:error, %{code: :forbidden}} =
              run("krm_monitors.install_commands", ctx.viewer, ctx.env, %{
