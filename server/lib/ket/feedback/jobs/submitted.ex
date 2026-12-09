@@ -15,6 +15,11 @@ defmodule Ket.Feedback.Jobs.Submitted do
        `rating`, `rating_scale`, `nps_category`, `sentiment_value`, `sentiment_score`, `answers`) and the user's
        `$survey.<srv_id>` User Store mark.
 
+  A survey response also runs the `feedback.surveyResponse` hook and its `.background` twin (`SurveyContext`:
+  `survey {id, key}`, `answers`, `user`, `feedback`) before step 5. A response imported from a form platform
+  (`metadata.import`, `Ket.Feedback.Imports`) adds `$survey_source` (the platform) and `$import_integration` to
+  `$survey_response`; a backfilled one (`metadata.import.backfill`) runs no hooks (12 §9.3).
+
   Estimated rows (`source = "estimated"`) and re-mirrors after an edit (`mirror_only`) do step 3 only. A test
   survey response (`metadata.test`, `surveys.submit_test`) does none: no hook, webhook, mirror or event. A retry
   repeats every step; each is idempotent (hook bridge writes dedupe on the trigger id, the tables replace by id).
@@ -27,6 +32,7 @@ defmodule Ket.Feedback.Jobs.Submitted do
   alias Ket.Scripts.{Dispatch, HookUser}
 
   @hook "feedback.submitted"
+  @survey_hook "feedback.surveyResponse"
   @hook_wait_ms 35_000
 
   @impl true
@@ -44,7 +50,9 @@ defmodule Ket.Feedback.Jobs.Submitted do
   end
 
   defp submitted(e, cfg) do
-    e = Inbox.apply_effects(e, hook(e, cfg), cfg)
+    hooks? = not backfill?(e)
+    e = if hooks?, do: Inbox.apply_effects(e, hook(e, cfg), cfg), else: e
+    if hooks? and e.survey_id, do: survey_hook(e, cfg)
 
     Ket.Webhooks.enqueue(
       "feedback.created",
@@ -67,6 +75,8 @@ defmodule Ket.Feedback.Jobs.Submitted do
     if e.user_id && markable?(e), do: Surveys.mark_responded(e.env_id, e.user_id, e.survey_id, at)
 
     # free text stays in the feedback row (masked there); the analytics event keeps scores and choices
+    imported = (e.metadata || %{})["import"] || %{}
+
     answers =
       ((e.metadata || %{})["answers"] || %{})
       |> Map.drop(open_text_ids(e.survey_id))
@@ -82,11 +92,39 @@ defmodule Ket.Feedback.Jobs.Submitted do
         "nps_category" => nps_category(e),
         "sentiment_value" => e.sentiment_value,
         "sentiment_score" => e.sentiment_score,
-        "answers" => answers
+        "answers" => answers,
+        "$survey_source" => imported["platform"],
+        "$import_integration" => imported["integration"]
       }
       |> Map.reject(fn {_, v} -> is_nil(v) end)
 
     send_event(e, "$survey_response", props, survey_uuid(e.id))
+  end
+
+  defp backfill?(e), do: match?(%{"import" => %{"backfill" => true}}, e.metadata)
+
+  # 03 §6.2 `feedback.surveyResponse` (trigger, log on failure): awaited like `feedback.submitted`, no effects
+  defp survey_hook(e, cfg) do
+    ctx = fn -> survey_ctx(e, cfg) end
+    opts = [trigger_id: "survey:" <> e.id, user: e.user_id]
+    Dispatch.run(e.env_id, @survey_hook <> ".background", ctx, opts)
+
+    case Dispatch.run(e.env_id, @survey_hook, ctx, opts) do
+      %Task{} = t -> Task.yield(t, @hook_wait_ms) || Task.shutdown(t)
+      _ -> :ok
+    end
+  end
+
+  @doc false
+  # the 03 §7 SurveyContext of a survey response row
+  def survey_ctx(e, cfg) do
+    meta = e.metadata || %{}
+
+    ctx(e, cfg)
+    |> Map.merge(%{
+      "survey" => %{"id" => e.survey_id, "key" => meta["survey_key"]},
+      "answers" => meta["answers"] || %{}
+    })
   end
 
   defp open_text_ids(survey_id) do

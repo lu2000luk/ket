@@ -3,7 +3,8 @@ defmodule Ket.Feedback.Survey do
   A survey definition (06 §3.5, `surveys`): project scoped, `key` unique per project, `questions` the validated
   question list (`Ket.Feedback.Surveys.validate_questions/1`, string keys). Per-environment state is
   `Ket.Feedback.SurveyState`. `ui` (19 §9.2) names its UI Kit template and input kit (`%{"template" => uik_…,
-  "kit" => uik_…}`), nil for the env's bindings.
+  "kit" => uik_…}`), nil for the env's bindings. `external` (14 §10.1): the form a survey imports from a form platform
+  (`Ket.Feedback.Imports`), nil for a native survey.
   """
   use Ecto.Schema
 
@@ -18,6 +19,7 @@ defmodule Ket.Feedback.Survey do
     field :description, :string
     field :questions, Ket.Types.JSON, default: []
     field :ui, Ket.Types.JSON
+    field :external, Ket.Types.JSON
     field :archived_at, :utc_datetime_usec
     timestamps()
   end

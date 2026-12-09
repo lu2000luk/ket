@@ -134,7 +134,9 @@ defmodule Ket.Scripts.Bridge.Catalog do
     "ad_spend.diagnose" => {"ad_spend:read", {:op, "ad_spend.diagnose"}},
     "ad_spend.audit" => {"ad_spend:read", {:op, "ad_spend.audit"}},
     "ad_spend_sources.get_state" => {"ad_spend:write", {:op, "ad_spend_sources.get_state"}},
-    "ad_spend_sources.set_state" => {"ad_spend:write", {:op, "ad_spend_sources.set_state"}}
+    "ad_spend_sources.set_state" => {"ad_spend:write", {:op, "ad_spend_sources.set_state"}},
+    # utils.surveys.link (14 §10.4): a user's form link, allowed in every hook class without a capability
+    "surveys.link" => {nil, {:op, "surveys.link", "surveys:read"}}
   }
 
   @spec fetch(String.t()) :: {:ok, {String.t() | nil, term()}} | :error

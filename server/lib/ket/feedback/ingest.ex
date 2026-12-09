@@ -343,7 +343,8 @@ defmodule Ket.Feedback.Ingest do
       {:error,
        Error.new(:invalid_input, "unknown feedback source #{inspect(s)}", %{reason: "source"})}
 
-  defp without_answers(%{} = m), do: Map.delete(m, "answers")
+  # checked survey answers and the import record of a form response (`Ket.Feedback.Imports`) have their own bounds
+  defp without_answers(%{} = m), do: Map.drop(m, ["answers", "import"])
   defp without_answers(m), do: m
 
   defp metadata(m, max) do
@@ -618,9 +619,13 @@ defmodule Ket.Feedback.Ingest do
 
   defp user_id(env_id, anon, nil), do: Ket.ID.derive_user(env_id, :anonymous, anon)
 
-  @doc "Accepts one feedback field map from a server caller (Op `feedback.create`): no rate limit, verified ids."
-  @spec create(String.t(), map()) :: {:ok, map()} | {:error, Error.t()}
-  def create(env_id, f) do
+  @doc """
+  Accepts one feedback field map from a server caller (Op `feedback.create`, the form imports): no rate limit.
+  `opts`: `verified` (the identity is proven, default true), `at` (the row's time instead of now: an imported
+  response's submit time), `with_row` (the result also carries the built `row`).
+  """
+  @spec create(String.t(), map(), keyword()) :: {:ok, map()} | {:error, Error.t()}
+  def create(env_id, f, opts \\ []) do
     case Settings.for_env(env_id) do
       nil ->
         {:error, Error.new(:not_found, "no such environment")}
@@ -629,7 +634,18 @@ defmodule Ket.Feedback.Ingest do
         base = %{id: nil, message: nil, email: nil, crash_id: nil, source: nil}
         f = Map.merge(sentry(base), f)
 
-        with {:ok, row} <- build(f, cfg, true), do: submit(row, cfg)
+        with {:ok, row} <- build(f, cfg, Keyword.get(opts, :verified, true)),
+             row = at(row, opts[:at]),
+             {:ok, result} <- submit(row, cfg) do
+          {:ok, if(opts[:with_row], do: Map.put(result, :row, row), else: result)}
+        end
     end
   end
+
+  defp at(row, %DateTime{} = t) do
+    t = %{t | microsecond: {elem(t.microsecond, 0), 6}}
+    %{row | inserted_at: t, updated_at: t}
+  end
+
+  defp at(row, _), do: row
 end

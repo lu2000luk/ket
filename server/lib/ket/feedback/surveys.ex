@@ -43,7 +43,7 @@ defmodule Ket.Feedback.Surveys do
   import Ecto.Query, only: [from: 2, where: 3]
 
   alias Ket.Error
-  alias Ket.Feedback.{Entry, Sentiment, Settings, Survey, SurveyState}
+  alias Ket.Feedback.{Entry, Imports, Sentiment, Settings, Survey, SurveyState}
   alias Ket.Flags.{Expr, Hash, KIR, Schema, Snapshot}
   alias Ket.Flags.KIR.Eval
   alias Ket.{Repo, UserKV}
@@ -488,6 +488,7 @@ defmodule Ket.Feedback.Surveys do
       type: primary_type(s.questions),
       questions: s.questions,
       ui: s.ui,
+      external: s.external,
       archived: s.archived_at != nil,
       inserted_at: s.inserted_at,
       updated_at: s.updated_at
@@ -667,7 +668,7 @@ defmodule Ket.Feedback.Surveys do
         |> eligible(full, kv(env_id, usr), cfg["survey_cooldown_days"], now)
         |> Enum.take(1)
 
-      wire = for {s, _} <- picked, do: wire(s, cfg)
+      wire = for {s, _} <- picked, do: s |> wire(cfg) |> external(env_id, s, full, verified)
 
       # an unverified claimed appId must not write another user's markers (cooldown poisoning, row growth)
       if wire != [] and Keyword.get(opts, :mark, true) and markable?(full, verified),
@@ -689,7 +690,7 @@ defmodule Ket.Feedback.Surveys do
          [_] = pair <- Enum.filter(active(env_id), &(elem(&1, 0).id == survey_id)),
          %{} = cfg <- Settings.for_env(env_id),
          [{s, _}] <- eligible(pair, ctx, kv(env_id, usr), cfg["survey_cooldown_days"], now) do
-      wire(s, cfg)
+      s |> wire(cfg) |> external(env_id, s, ctx, false)
     else
       _ -> nil
     end
@@ -789,6 +790,25 @@ defmodule Ket.Feedback.Surveys do
     |> then(&if s.ui, do: Map.put(&1, "ui_items", s.ui), else: &1)
   end
 
+  # a survey linked to a form platform is answered there (14 §10.4): the wire form carries `kind: "external"` and the
+  # per-user link, signed for a verified appId, else for the caller's anonymousId (an unverified appId must not
+  # answer as that user), else the form's plain link
+  defp external(wire, _env_id, %Survey{external: nil}, _ctx, _verified), do: wire
+
+  defp external(wire, env_id, %Survey{external: ext} = s, ctx, verified) do
+    app = get_in(ctx, ["user", "appId"])
+    anon = get_in(ctx, ["user", "anonymousId"])
+
+    url =
+      cond do
+        verified and is_binary(app) and app != "" -> Imports.url(env_id, s, ext, {"u", app})
+        is_binary(anon) and anon != "" -> Imports.url(env_id, s, ext, {"a", anon})
+        true -> ext["link_url"] || ext["url"]
+      end
+
+    Map.merge(wire, %{"kind" => "external", "url" => url, "platform" => ext["kind"]})
+  end
+
   @doc """
   Marks survey `survey_id` answered by user `usr` (`$survey.<id>`), so it is not served to them again.
   """
@@ -811,8 +831,9 @@ defmodule Ket.Feedback.Surveys do
   @spec response(map(), String.t(), map()) :: {:ok, map(), map()} | {:error, Error.t()}
   def response(f, "survey", cfg) do
     test? = Map.get(f, :test) == true
-    # only surveys.submit_test marks a test response; a client's own flag is dropped
-    meta = Map.delete(f.metadata || %{}, "test")
+
+    # only surveys.submit_test marks a test response and only the form imports an import; a client's own are dropped
+    meta = Map.drop(f.metadata || %{}, ["test", "import"])
 
     with {:ok, s} <- responding(cfg, meta["survey_id"], test?),
          {:ok, answers} <- answers(s.questions, meta["answers"], f) do
@@ -837,6 +858,7 @@ defmodule Ket.Feedback.Surveys do
             meta
             |> Map.merge(%{"survey_id" => s.id, "survey_key" => s.key, "answers" => answers})
             |> Map.merge(if(test?, do: %{"test" => true}, else: %{}))
+            |> Map.merge(if(is_map(f[:import]), do: %{"import" => f[:import]}, else: %{}))
         })
         |> Map.put(:survey_id, s.id)
 

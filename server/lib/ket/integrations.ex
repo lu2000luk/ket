@@ -46,6 +46,7 @@ defmodule Ket.Integrations do
       AdSpend,
       AdSpend.Versions,
       EnvOverride,
+      Forms,
       Integration,
       Kind,
       Kinds,
@@ -1006,7 +1007,7 @@ defmodule Ket.Integrations do
       inbound ->
         attrs = %{
           name: i.id,
-          scheme: inbound[:scheme],
+          scheme: inbound_scheme(i, inbound),
           signature_header: inbound[:signature_header],
           timestamp_header: inbound[:timestamp_header],
           description: "Integration #{i.name}"
@@ -1015,6 +1016,17 @@ defmodule Ket.Integrations do
         with {:ok, e} <- Webhooks.create_incoming(endpoint_target(i), attrs),
              {:ok, i} <- i |> Ecto.Changeset.change(whk_id: e.id) |> Repo.update(),
              do: {:ok, i, e.secret}
+    end
+  end
+
+  # a kind may let its config pick the scheme (`config_scheme: {config key, allowed schemes}`, `form_webhook`)
+  defp inbound_scheme(i, inbound) do
+    with {key, allowed} <- inbound[:config_scheme],
+         name when is_binary(name) <- (i.config || %{})[key],
+         scheme when not is_nil(scheme) <- Enum.find(allowed, &(Atom.to_string(&1) == name)) do
+      scheme
+    else
+      _ -> inbound[:scheme]
     end
   end
 

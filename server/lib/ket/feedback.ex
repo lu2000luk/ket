@@ -24,6 +24,7 @@ defmodule Ket.Feedback do
       Ket.Flags,
       Ket.ID,
       Ket.Ingest,
+      Ket.Integrations,
       Ket.Keys,
       Ket.Repo,
       Ket.Scripts,
@@ -38,6 +39,7 @@ defmodule Ket.Feedback do
       Cluster,
       Clusters,
       Entry,
+      Imports,
       Inbox,
       Ingest,
       Sentiment,
@@ -50,6 +52,9 @@ defmodule Ket.Feedback do
     ]
 
   alias Ket.Feedback.{Entry, Inbox, Sentiment, Settings}
+
+  @doc "This context's `Ket.Jobs` contribution: the form platform poll (14 §10.3)."
+  def jobs, do: [crontab: [Ket.Feedback.Jobs.FormPoll.cron()]]
 
   @doc """
   Records a satisfaction estimate of an assistant message as estimated feedback (06 §3.1, 04 §13.3): `est` has
