@@ -53,7 +53,10 @@ defmodule Ket.Krm.HooksTest do
       )
 
     {:ok, _} = ElixirHooks.load(p.id, v.id)
-    {:ok, hooks} = ElixirHooks.handlers(v.id, %{deployment_id: "dpl_krmhooks"}, script: "krm-hooks")
+
+    {:ok, hooks} =
+      ElixirHooks.handlers(v.id, %{deployment_id: "dpl_krmhooks"}, script: "krm-hooks")
+
     :ok = Dispatch.install(env.id, %{version: 1, project_id: p.id, org_id: org.id, hooks: hooks})
 
     {:ok, m} =
@@ -71,20 +74,27 @@ defmodule Ket.Krm.HooksTest do
     assert_receive {"krm.statusChanged", ctx}, 5_000
 
     assert %{"state" => "online", "previous" => "pending", "reason" => nil, "user" => nil} = ctx
-    assert %{"name" => "web-1", "state" => "online", "labels" => %{"role" => "web"}} = ctx["monitor"]
+
+    assert %{"name" => "web-1", "state" => "online", "labels" => %{"role" => "web"}} =
+             ctx["monitor"]
 
     # no change, no hook
     {:ok, _} = Krm.set_state(m, "online", nil)
     refute_receive {"krm.statusChanged", _}, 200
   end
 
-  test "krm.checkChanged.background fires for checks that turned up or down in a status report", c do
+  test "krm.checkChanged.background fires for checks that turned up or down in a status report",
+       c do
     report = fn checks ->
       {:ok, _} = Krm.status_report(%{monitor_id: c.m.id}, %{"inventory" => %{"checks" => checks}})
     end
 
     # a new check that is up does not fire; a new one that is down does
-    report.([%{"name" => "api", "up" => true}, %{"name" => "db", "state" => "down", "kind" => "tcp"}])
+    report.([
+      %{"name" => "api", "up" => true},
+      %{"name" => "db", "state" => "down", "kind" => "tcp"}
+    ])
+
     assert_receive {"krm.checkChanged.background", %{"check" => db}}, 5_000
     assert %{"name" => "db", "up" => false, "kind" => "tcp", "previous" => nil} = db
     refute_receive {"krm.checkChanged.background", _}, 200
@@ -96,11 +106,17 @@ defmodule Ket.Krm.HooksTest do
   end
 
   test "krm.configApplied fires on an ack and on a rejection", c do
-    {:ok, _} = Krm.config_ack(%{monitor_id: c.m.id}, %{"version" => 1, "ok" => false, "error" => "bad key"})
-    assert_receive {"krm.configApplied", %{"version" => 1, "ok" => false, "error" => "bad key"}}, 5_000
+    {:ok, _} =
+      Krm.config_ack(%{monitor_id: c.m.id}, %{"version" => 1, "ok" => false, "error" => "bad key"})
+
+    assert_receive {"krm.configApplied", %{"version" => 1, "ok" => false, "error" => "bad key"}},
+                   5_000
 
     {:ok, _} = Krm.config_ack(%{monitor_id: c.m.id}, %{"version" => 1})
-    assert_receive {"krm.configApplied", %{"ok" => true, "error" => nil, "monitor" => %{"name" => "web-1"}}}, 5_000
+
+    assert_receive {"krm.configApplied",
+                    %{"ok" => true, "error" => nil, "monitor" => %{"name" => "web-1"}}},
+                   5_000
   end
 
   test "checks are normalized: up as a boolean, 0/1 or a state; anything else is dropped" do

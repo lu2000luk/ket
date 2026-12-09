@@ -46,9 +46,15 @@ defmodule Ket.Krm.MetricsGoldenTest do
     ed = {@env, "ket"}
     f = %{since: @since, metric: "system.cpu.utilization", monitors: [@mon]}
 
-    check(:names, fn -> Metrics.statement(:names, ed, %{since: @since, q: "cpu", monitors: nil}) end)
+    check(:names, fn ->
+      Metrics.statement(:names, ed, %{since: @since, q: "cpu", monitors: nil})
+    end)
+
     check(:label_keys, fn -> Metrics.statement(:label_keys, ed, f) end)
-    check(:label_values, fn -> Metrics.statement(:label_values, ed, Map.merge(f, %{label: "state", q: "us"})) end)
+
+    check(:label_values, fn ->
+      Metrics.statement(:label_values, ed, Map.merge(f, %{label: "state", q: "us"}))
+    end)
 
     check(:series_page, fn ->
       Metrics.statement(
@@ -63,7 +69,11 @@ defmodule Ket.Krm.MetricsGoldenTest do
     ed = {@env, "ket"}
 
     check(:table_processes, fn ->
-      Metrics.statement(:table, ed, %{match: {:prefix, "process."}, monitors: [@mon], since: @since})
+      Metrics.statement(:table, ed, %{
+        match: {:prefix, "process."},
+        monitors: [@mon],
+        since: @since
+      })
     end)
 
     check(:table_runtimes, fn ->
@@ -81,20 +91,46 @@ defmodule Ket.Krm.MetricsGoldenTest do
     mon = Ket.ID.encode("krm", <<2::128>>)
 
     {:ok, s} =
-      Metrics.preset(%{metric: "system.cpu.utilization", resolution: "1h", monitor_ids: [mon], hours: 168})
+      Metrics.preset(%{
+        metric: "system.cpu.utilization",
+        resolution: "1h",
+        monitor_ids: [mon],
+        hours: 168
+      })
 
     assert {:ok, q} = Builder.build(s)
-    assert q =~ "FROM krm_rollups" and q =~ "res = 3600" and q =~ "toStartOfHour(timestamp)"
+
+    for part <- [
+          "FROM krm_rollups",
+          "krm_rollups.res = 3600",
+          "toStartOfHour(krm_rollups.timestamp)",
+          "avg(krm_rollups.v_avg)",
+          "IN ('#{mon}')"
+        ],
+        do: assert(q =~ part, q)
 
     {:ok, raw} = Metrics.preset(%{metric: "system.cpu.utilization", resolution: "raw"})
     assert {:ok, q} = Builder.build(raw)
-    assert q =~ "FROM krm_samples" and q =~ "avg(value)"
+    assert q =~ "FROM krm_samples" and q =~ "avg(krm_samples.value)"
 
     assert {:error, %{code: :invalid_input}} = Metrics.preset(%{metric: "m", resolution: "5m"})
   end
 
+  test "monitor globs" do
+    g = &Metrics.glob?(&1, String.split(&2, "*"))
+
+    assert g.("web-1", "web-*") and g.("web-1", "*") and g.("web-1", "*-1") and
+             g.("web-1", "w*b*1")
+
+    assert g.("web-1", "w**1") and g.("a.b", "a.*")
+
+    refute g.("db-1", "web-*") or g.("web-1", "web-*-2") or g.("web", "web-*") or
+             g.("ab", "a*b*b")
+  end
+
   test "insight checks" do
-    assert {:ok, _} = Metrics.check_insight(%{"kind" => "krm_metric", "metric" => "m", "range" => "7d"})
+    assert {:ok, _} =
+             Metrics.check_insight(%{"kind" => "krm_metric", "metric" => "m", "range" => "7d"})
 
     for bad <- [
           %{"kind" => "krm_metric"},

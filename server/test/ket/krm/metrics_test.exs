@@ -152,11 +152,15 @@ defmodule Ket.Krm.MetricsTest do
     {:ok, names} = Metrics.names(c.env.id, %{}, c.opts)
     cpu = Enum.find(names, &(&1.metric == @cpu))
     assert %{series: 3, monitors: 2, catalog: %{"collector" => "cpu"}} = cpu
-    assert {:ok, [%{metric: "process.cpu.utilization"}]} = Metrics.names(c.env.id, %{q: "PROCESS.CPU"}, c.opts)
+
+    assert {:ok, [%{metric: "process.cpu.utilization"}]} =
+             Metrics.names(c.env.id, %{q: "PROCESS.CPU"}, c.opts)
 
     {:ok, keys} = Metrics.labels(c.env.id, %{metric: @cpu}, c.opts)
     assert "monitor" in keys and "state" in keys
-    assert {:ok, ["system", "user"]} = Metrics.labels(c.env.id, %{metric: @cpu, label: "state"}, c.opts)
+
+    assert {:ok, ["system", "user"]} =
+             Metrics.labels(c.env.id, %{metric: @cpu, label: "state"}, c.opts)
 
     pages =
       Stream.unfold(:start, fn
@@ -189,7 +193,9 @@ defmodule Ket.Krm.MetricsTest do
     assert %{key: %{"check" => "api"}, metrics: %{"krm.check.up" => 1.0}} = check
     assert check.labels["kind"] == "http"
 
-    assert {:ok, %{rows: []}} = Metrics.table(c.env.id, "processes", %{monitor_ids: [c.db.id]}, c.opts)
+    assert {:ok, %{rows: []}} =
+             Metrics.table(c.env.id, "processes", %{monitor_ids: [c.db.id]}, c.opts)
+
     assert {:error, %{code: :invalid_input}} = Metrics.table(c.env.id, "nope", %{}, c.opts)
   end
 
@@ -230,7 +236,11 @@ defmodule Ket.Krm.MetricsTest do
     assert {:ok, %{metrics: [_ | _]}} = run.("krm_metrics.catalog", %{"collector" => "cpu"})
 
     {:ok, %{builder: b, query: ketql}} =
-      run.("krm_metrics.preset", %{"metric" => @cpu, "resolution" => "1m", "monitors" => ["web-1"]})
+      run.("krm_metrics.preset", %{
+        "metric" => @cpu,
+        "resolution" => "1m",
+        "monitors" => ["web-1"]
+      })
 
     assert b["source"] == "krm_rollups" and ketql =~ "FROM krm_rollups"
 
@@ -257,7 +267,10 @@ defmodule Ket.Krm.MetricsTest do
     vars = %{"date_from" => window["from"], "date_to" => window["to"]}
 
     {:ok, r} =
-      Ops.run("insights.run", c.owner, %{"env_id" => c.env.id, "id" => ins.id, "variables" => vars},
+      Ops.run(
+        "insights.run",
+        c.owner,
+        %{"env_id" => c.env.id, "id" => ins.id, "variables" => vars},
         conn: c.fx.r,
         database: c.fx.db
       )
@@ -300,11 +313,19 @@ defmodule Ket.Krm.MetricsTest do
     assert msg =~ "metrics:read"
 
     for op <- ~w(krm_metrics.latest obs.promql krm_monitors.list krm_monitors.get),
-        do: assert({:error, :forbidden_capability, _, _} = Bridge.run(call.(%{"kv" => "read"}), op, %{}))
+        do:
+          assert(
+            {:error, :forbidden_capability, _, _} = Bridge.run(call.(%{"kv" => "read"}), op, %{})
+          )
 
-    assert "metrics:read" in Capabilities.grants("all")
-    assert {:ok, %{monitors: ms}} = Bridge.run(call.(%{"metrics" => "read"}), "krm_monitors.list", %{})
+    assert "metrics:read" in Capabilities.grants(%{"all" => true})
+
+    assert {:ok, %{monitors: ms}} =
+             Bridge.run(call.(%{"metrics" => "read"}), "krm_monitors.list", %{})
+
     assert ms |> Enum.map(& &1.name) |> Enum.sort() == ["db-1", "web-1"]
-    assert {:ok, %{name: "web-1"}} = Bridge.run(call.("all"), "krm_monitors.get", %{"monitor" => "web-1"})
+
+    assert {:ok, %{name: "web-1"}} =
+             Bridge.run(call.(%{"all" => true}), "krm_monitors.get", %{"monitor" => "web-1"})
   end
 end

@@ -6,6 +6,7 @@ defmodule Ket.Query.BuilderTest do
   use ExUnit.Case, async: true
   use ExUnitProperties
 
+  alias Ket.Krm.Metrics
   alias Ket.Query.{Builder, KetQL}
   alias Ket.Test.{BuilderCases, Golden}
 
@@ -400,7 +401,9 @@ defmodule Ket.Query.BuilderTest do
       mon = Ket.ID.encode("krm", <<2::128>>)
 
       preset = fn res, extra ->
-        {:ok, s} = Ket.Krm.Metrics.preset(Map.merge(%{metric: "system.cpu.utilization", resolution: res}, extra))
+        {:ok, s} =
+          Metrics.preset(Map.merge(%{metric: "system.cpu.utilization", resolution: res}, extra))
+
         s
       end
 
@@ -409,7 +412,10 @@ defmodule Ket.Query.BuilderTest do
         "joins" => [
           %{
             "relation" => "krm_series.samples",
-            "measures" => [%{"fn" => "count"}, %{"fn" => "max", "ref" => "krm_samples.value"}],
+            "measures" => [
+              %{"fn" => "count"},
+              %{"fn" => "max", "ref" => "krm_samples.value", "as" => "peak"}
+            ],
             "within" => %{"n" => 1, "unit" => "day"}
           }
         ],
@@ -417,9 +423,13 @@ defmodule Ket.Query.BuilderTest do
           %{"ref" => "krm_series.metric"},
           %{"ref" => "krm_series.monitor_id"},
           %{"ref" => "their_samples.count"},
-          %{"ref" => "their_samples.max"}
+          %{"ref" => "their_samples.peak"}
         ],
-        "filters" => %{"all" => [%{"ref" => "krm_series.metric", "op" => "eq", "value" => "system.cpu.utilization"}]}
+        "filters" => %{
+          "all" => [
+            %{"ref" => "krm_series.metric", "op" => "eq", "value" => "system.cpu.utilization"}
+          ]
+        }
       }
 
       check_group("builder", :krm, [
