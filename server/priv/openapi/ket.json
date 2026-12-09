@@ -31789,6 +31789,145 @@
         "x-struct": "Elixir.Ket.Ops.AdSpend.Audit.Output",
         "x-validate": null
       },
+      "RailwayReplicasListOutput": {
+        "properties": {
+          "items": {
+            "items": {
+              "properties": {
+                "address": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "deployment_id": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "error": {
+                  "description": "last connect error",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "first_seen_at": {
+                  "nullable": true,
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "node": {
+                  "description": "Erlang node",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "region": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "replica_id": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "roles": {
+                  "items": {
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "type": "array",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "self": {
+                  "description": "the node answering",
+                  "type": "boolean",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "state": {
+                  "description": "clustered: connected; joining: found < 60 s ago, not connected yet; not_clustered: found earlier, not connected",
+                  "enum": [
+                    "clustered",
+                    "joining",
+                    "not_clustered"
+                  ],
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "via": {
+                  "description": "how the strategy found it (empty: connected otherwise)",
+                  "items": {
+                    "enum": [
+                      "dns",
+                      "heartbeat"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "type": "array",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "polled_at": {
+            "description": "last discovery poll of this node (ms); null without the railway strategy",
+            "nullable": true,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "strategy": {
+            "description": "the effective KET_CLUSTER_STRATEGY",
+            "enum": [
+              "none",
+              "gossip",
+              "k8s_dns",
+              "epmd",
+              "railway"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "strategy_note": {
+            "description": "why clustering is off on Railway (a local SQLite app DB or DuckDB)",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "RailwayReplicasListOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Railway.ReplicasList.Output",
+        "x-validate": null
+      },
       "CampaignsReportOutput": {
         "properties": {
           "half_life_days": {
@@ -158737,6 +158876,152 @@
         "x-ket-permission": "connectors:write",
         "x-ket-risk": "write",
         "x-ket-scope": "project"
+      }
+    },
+    "/api/v1/orgs/{org_id}/admin/railway/replicas": {
+      "get": {
+        "callbacks": {},
+        "description": "The nodes of this Ket cluster and the replicas the railway cluster strategy found over Railway private\nnetworking (DNS of RAILWAY_PRIVATE_DOMAIN and recent node heartbeats), sorted by node. Each has its Erlang node,\nprivate address, Railway replica id, region and deployment, roles and cluster state: clustered (connected),\njoining (found less than 60 s ago) or not_clustered (found earlier but not connected; error has the last\nconnect error). strategy is the effective KET_CLUSTER_STRATEGY; strategy_note says why clustering is off on\nRailway (a local SQLite app DB or DuckDB run on one node only). Paged with limit/after.\n",
+        "operationId": "railway_replicas.list",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "one replica clustered, a new one joining",
+                    "value": {
+                      "items": [
+                        {
+                          "address": "10.250.0.4",
+                          "deployment_id": "9a8b7c6d-5e4f-4a3b-9c2d-1e0f9a8b7c6d",
+                          "error": null,
+                          "first_seen_at": null,
+                          "node": "ket@10.250.0.4",
+                          "region": "europe-west4-drams3a",
+                          "replica_id": "0f1e2d3c-4b5a-4968-8776-655443322110",
+                          "roles": [
+                            "edge",
+                            "api",
+                            "query",
+                            "ai",
+                            "scripts",
+                            "jobs",
+                            "state"
+                          ],
+                          "self": true,
+                          "state": "clustered",
+                          "via": []
+                        },
+                        {
+                          "address": "10.250.0.7",
+                          "deployment_id": null,
+                          "error": "unreachable",
+                          "first_seen_at": 1765299990000,
+                          "node": "ket@10.250.0.7",
+                          "region": null,
+                          "replica_id": null,
+                          "roles": [],
+                          "self": false,
+                          "state": "joining",
+                          "via": [
+                            "dns"
+                          ]
+                        }
+                      ],
+                      "next": null,
+                      "polled_at": 1765300000000,
+                      "strategy": "railway",
+                      "strategy_note": null
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/RailwayReplicasListOutput"
+                }
+              }
+            },
+            "description": "Ket's replicas and their cluster state"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Ket's replicas and their cluster state",
+        "tags": [
+          "projects"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "org_id": "org_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "one replica clustered, a new one joining"
+          }
+        ],
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "items"
+        },
+        "x-ket-permission": "monitors:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
       }
     },
     "/api/v1/environments/{env_id}/ad-spend/query": {
