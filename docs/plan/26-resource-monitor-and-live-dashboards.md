@@ -333,6 +333,47 @@ Off by default. When on, KRM listens on `127.0.0.1:4318` (HTTP) and optionally `
 - **Cap and policy:** when `buffer.max_bytes` is reached, `drop_oldest` deletes the oldest segment, `drop_newest` drops incoming batches, `block` pauses collection (gauges stop, counters keep counting so rates recover). Drops are counted (`krm.buffer.dropped_batches`, `krm.buffer.dropped_points`) and reported, and the server marks the gap on charts (§12.4).
 - **Crash safety:** a torn last record fails its CRC and is truncated at startup; at-least-once delivery with server-side dedupe (§8.2).
 
+**As built (#546, transport and offline buffer).**
+- **Protocol.** `packages/krm/proto/krm.proto` is the wire format; the agent's prost messages (`src/proto.rs`) are written by hand, so the build needs no `protoc`. Encoding goldens are in `tests/fixtures/transport/`, and a test checks every field tag against the `.proto`.
+  - Every batch is self-contained: it carries the defs of every series its points use, with batch-local refs. HTTP is stateless and a buffered batch must decode alone, so defs are not sent "once per connection".
+  - `config_version` is the `krv_` id. `AgentStats` holds totals since the agent started.
+  - `part` gives the 413 halves: the halves of piece `h` are `2h` and `2h + 1`, and the whole batch is `h = 1`, sent as `part = 0`. The server dedupes on `(batch_id, part)`.
+- **Flush.** A batch also flushes at 50 000 points. The ±10 % jitter is drawn again for every flush.
+- **Responses.**
+  - `403` is handled like `401`: sending stops until the token changes, and the token is re-read every 30 s.
+  - `408`, `425` and any `5xx` back off like `429` and `503`. Without `Retry-After` the wait is 1 s, doubling to 60 s. `Retry-After` is capped at 10 min.
+  - Any other `4xx` drops the batch and counts it in `krm.send.errors`.
+  - `426` pauses sending for 10 min.
+  - `413` also halves the batch limits until the next config. A single point over the limit is dropped.
+- **Order.** While the buffer holds batches, live batches go through it too, unless `buffer.live_first` is on. Resends are spaced `flush_interval / buffer.resend_rate` apart, at least 100 ms. Under `block`, the shipper stops reading the points channel, so the collectors wait on it. A held batch that still does not fit at shutdown is lost and logged.
+- **Agent API (the #551 routes).**
+  - The hello sends the fields of `krm.hello`. `machine_id_hash` is a SipHash of `/etc/machine-id` (or the dbus id, or FreeBSD `hostid`), else of the host name. `boot_id` is the Linux `boot_id`, else the boot time.
+  - An enrollment's token goes to `token_file`, else to `token` next to `buffer_dir`. That saved token wins over an inline `token`.
+  - A clock offset of 1 s or more shifts timestamps.
+  - The long-poll wait comes from the hello (`poll_wait_s`).
+  - A refused version is acked with `ok: false` and the error, and is not asked for again. Acks are sent once.
+  - The status goes out every `status_interval_s` and whenever collector states, the transport state or the drop count change. It adds a `transport` object (mode, state, last error, last success) and an inventory built from the label values the agent saw: `cpus`, `mounts`, `devices`, `interfaces` and `sensors`, at most 256 each.
+  - `krm config print --effective` fetches the config with `GET /krm/v1/config?wait=0` when an endpoint is set.
+- **Live apply.** The collectors restart in place only when the parts they use change. On a restart, open aggregation windows close early, and rates and CPU shares skip one interval. Transport, compression and buffer changes go to the shipper without touching the collectors: the sender is rebuilt, and the buffer limits apply from the next segment. Batches carry the version the shipper took after flushing the previous config's points.
+- **OTLP.**
+  - To Ket the paths are `/otlp/v1/{metrics,logs}` with the monitor token. To a collector they are `<otlp.endpoint>/v1/{metrics,logs}` with `otlp.headers`. gRPC goes to the endpoint URL itself and does not work over a socket or pipe.
+  - With `delta` temporality, a counter's first point only sets the base.
+  - The `summary` sum is value × count, which is exact when `avg` is one of the stats. `gauges` writes one metric per stat: `<name>`, `.min`, `.max`, `.p95` and `.count`.
+- **Local and TLS.**
+  - The socket and the pipe use reqwest's `unix_socket` and `windows_named_pipe` (`\\.\pipe\<name>`), with `http://localhost` URLs and no token.
+  - HTTPS uses rustls with the ring provider and the system trust store (reqwest 0.13 uses `rustls-platform-verifier`; tonic uses its native roots), plus `ca_file` and `proxy`. Ring has no post-quantum key exchange and is deprecated in rustls 0.23.48. It stays until the aws-lc-rs cross builds are checked in `krm.yml` (#550).
+- **Buffer.**
+  - Segment files are `<20-digit id>.seg` and start with `KRMBUF1\n`.
+  - Each record has a 28-byte header (length, CRC32 over seq, created time, points and payload, then seq, created time and points) and a zstd payload, which is the protobuf batch.
+  - Each start opens a new segment. A `seq` file keeps the last seq, so seqs continue after a restart with an empty buffer.
+  - Default directories are `/var/lib/krm/buffer`, `/var/db/krm/buffer` (FreeBSD), `/Library/Application Support/krm/buffer` and `%ProgramData%\krm\buffer`.
+  - `krm buffer stats` and `krm buffer clear` work while the agent is stopped.
+- **Standalone.** With `transport.mode = otlp` and `otlp.endpoint` set, the agent sends OTLP through the buffer. Otherwise it writes JSON lines to stdout.
+- **Self metrics added:** `krm.batches.sent`, `krm.batches.resent`, `krm.send.errors`, `krm.buffer.bytes`, `krm.buffer.batches`, `krm.buffer.dropped_batches` and `krm.buffer.dropped_points`.
+- **Crates.** Added: `reqwest` with the `rustls-no-provider`, `json` and `query` features; `rustls` (ring); `prost`; `opentelemetry-proto` (`gen-tonic`, `metrics`, `logs`, `with-serde`); `tonic` (`channel`, `tls-ring`, `tls-native-roots`); `zstd`; and `crc32fast` at the §3.1 pins. Also `flate2` 1.1.11 for gzip, checked on 2026-12-09. Test-only: `hyper` 1.13.0, `hyper-util` 0.1.21 and `http-body-util` 0.1.5 for the fakes. `hyper` joins the runtime dependencies with the local OTLP receiver (#549).
+- **Tests.** `tests/transport.rs` runs against a fake agent API and a fake OTLP collector (HTTP and gRPC). It covers every response path, dedupe, live config apply and ack, enrollment, status, the local pipe or socket, OTLP in all three protocols, restart and resend, and an outage under each drop policy. `tests/buffer_crash.rs` kills a writing child process and checks recovery. The buffer unit tests cover torn tails and the cap policies.
+- **Left to later rows.** The server's `krm.ingest` with the protobuf decode in `ket_wire`, dedupe on `(batch_id, part)` and storing `transport` from the status (#552). Logs in batches (#549). Runtimes in the hello and status (#548). The musl and FreeBSD release builds of the new C dependencies (ring, zstd) in `krm.yml` (#550).
+
 ## 9. Monitors, tokens and the agent API (server side, `Ket.Krm`)
 
 ### 9.1 Monitors
