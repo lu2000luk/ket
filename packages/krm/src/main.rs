@@ -9,6 +9,7 @@ use std::time::Duration;
 use clap::{Parser, Subcommand};
 use krm::config::{self, Bootstrap, Endpoint};
 use krm::scheduler::{self, Sink, StdoutSink};
+use krm::service::{self, Credential, Init, InstallOpts, Layout, docker};
 use krm::{agent, buffer, collect, semconv};
 
 #[derive(Parser)]
@@ -31,6 +32,19 @@ enum Cmd {
         /// Stay in the foreground (the default outside a service manager)
         #[arg(long)]
         foreground: bool,
+        /// Run under the Windows service manager (the service `krm service install` registers passes it)
+        #[arg(long, hide = true)]
+        windows_service: bool,
+    },
+    /// Install, remove or control KRM as a system service (systemd, OpenRC, launchd, Windows service, rc.d)
+    Service {
+        #[command(subcommand)]
+        cmd: ServiceCmd,
+    },
+    /// Run KRM as a Docker container
+    Docker {
+        #[command(subcommand)]
+        cmd: DockerCmd,
     },
     /// Show, check or describe the configuration
     Config {
@@ -52,6 +66,114 @@ enum Cmd {
     Catalog,
     /// Print the version, protocol and platform
     Version,
+}
+
+#[derive(clap::Args)]
+struct InitArgs {
+    /// Init system (default: this machine's): systemd, openrc, launchd, windows or rcd
+    #[arg(long)]
+    init: Option<String>,
+    /// Print the plan and change nothing
+    #[arg(long)]
+    print: bool,
+}
+
+#[derive(Subcommand)]
+enum ServiceCmd {
+    /// Install the service and write its krm.toml (the binary is copied to the system location)
+    Install {
+        /// Monitor name
+        #[arg(long)]
+        name: Option<String>,
+        /// Ket base URL
+        #[arg(long)]
+        endpoint: Option<String>,
+        /// Monitor token
+        #[arg(long, conflicts_with_all = ["token_file", "enroll"])]
+        token: Option<String>,
+        /// Read the monitor token from a file (`-` or /dev/stdin: standard input)
+        #[arg(long, conflicts_with = "enroll")]
+        token_file: Option<PathBuf>,
+        /// Enrollment key: the first hello creates the monitor and saves its own token
+        #[arg(long)]
+        enroll: Option<String>,
+        /// Service user (default krm, created when missing; root on macOS; NT SERVICE\krm on Windows)
+        #[arg(long)]
+        run_as: Option<String>,
+        /// Linux capability granted through systemd (repeat), e.g. CAP_DAC_READ_SEARCH
+        #[arg(long = "cap")]
+        caps: Vec<String>,
+        /// Supplementary group (repeat), e.g. docker
+        #[arg(long = "group")]
+        groups: Vec<String>,
+        /// Start it now
+        #[arg(long)]
+        start: bool,
+        #[command(flatten)]
+        how: InitArgs,
+    },
+    /// Stop and remove the service
+    Uninstall {
+        /// Also delete krm.toml, the buffer and the saved token
+        #[arg(long)]
+        purge: bool,
+        #[command(flatten)]
+        how: InitArgs,
+    },
+    /// Show whether the service runs
+    Status {
+        #[command(flatten)]
+        how: InitArgs,
+    },
+    /// Start the service
+    Start {
+        #[command(flatten)]
+        how: InitArgs,
+    },
+    /// Stop the service
+    Stop {
+        #[command(flatten)]
+        how: InitArgs,
+    },
+    /// Restart the service
+    Restart {
+        #[command(flatten)]
+        how: InitArgs,
+    },
+}
+
+#[derive(Subcommand)]
+enum DockerCmd {
+    /// Start the ket-krm container (name, endpoint and token from the flags, krm.toml or KRM_*)
+    Install {
+        #[arg(long)]
+        image: Option<String>,
+        /// Container name
+        #[arg(long, default_value = "ket-krm")]
+        name: String,
+        /// Monitor name
+        #[arg(long)]
+        monitor: Option<String>,
+        #[arg(long)]
+        endpoint: Option<String>,
+        #[arg(long, conflicts_with = "token_file")]
+        token: Option<String>,
+        #[arg(long)]
+        token_file: Option<PathBuf>,
+        /// Measure the host: host PID namespace and network, / read-only at /host, the Docker socket
+        #[arg(long)]
+        host_mounts: bool,
+        /// Only print the docker command
+        #[arg(long)]
+        print: bool,
+    },
+    /// Remove the container
+    Uninstall {
+        #[arg(long, default_value = "ket-krm")]
+        name: String,
+        #[arg(long)]
+        print: bool,
+    },
 }
 
 #[derive(Subcommand)]
@@ -108,7 +230,15 @@ fn main() -> ExitCode {
         Cmd::Config { cmd: ConfigCmd::Print { effective } } => print(cli.config.as_deref(), effective),
         Cmd::Test { collector } => test(cli.config.as_deref(), collector.as_deref()),
         Cmd::Buffer { cmd } => buffer_cmd(cli.config.as_deref(), &cmd),
-        Cmd::Run { parent_watch, foreground: _ } => run(cli.config.as_deref(), parent_watch),
+        Cmd::Run { parent_watch, foreground: _, windows_service } => {
+            if windows_service {
+                run_windows_service(cli.config)
+            } else {
+                run(cli.config.as_deref(), parent_watch, None)
+            }
+        }
+        Cmd::Service { cmd } => service_cmd(cli.config.as_deref(), cmd),
+        Cmd::Docker { cmd } => docker_cmd(cli.config.as_deref(), cmd),
     };
     match result {
         Ok(()) => ExitCode::SUCCESS,
@@ -192,7 +322,156 @@ fn test(path: Option<&std::path::Path>, only: Option<&str>) -> Result<(), String
     Ok(())
 }
 
-fn run(path: Option<&std::path::Path>, parent_watch: bool) -> Result<(), String> {
+fn init_of(how: &InitArgs) -> Result<Init, String> {
+    how.init.as_deref().map_or_else(Init::detect, Init::parse)
+}
+
+fn finish(plan: &service::Plan, print: bool) -> Result<(), String> {
+    if print {
+        print!("{}", plan.render());
+        Ok(())
+    } else {
+        plan.execute()
+    }
+}
+
+fn service_cmd(config: Option<&std::path::Path>, cmd: ServiceCmd) -> Result<(), String> {
+    match cmd {
+        ServiceCmd::Install { name, endpoint, token, token_file, enroll, run_as, caps, groups, start, how } => {
+            let init = init_of(&how)?;
+            let layout = Layout::new(init, &env);
+            let credential = match (token, token_file, enroll) {
+                (Some(t), _, _) => Credential::Token(t.trim().to_string()),
+                (_, Some(f), _) => Credential::Token(service::read_token_file(&f)?),
+                (_, _, Some(k)) => Credential::Enroll(k.trim().to_string()),
+                _ => Credential::Keep,
+            };
+            let target = config.map(std::path::Path::to_path_buf).unwrap_or_else(|| layout.config.clone());
+            // the file only: KRM_* of this shell must not end up in the service's krm.toml
+            let existing = match std::fs::read_to_string(&target) {
+                Ok(src) => Some(Bootstrap::parse(&src)?),
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+                Err(e) => return Err(format!("{}: {e}", target.display())),
+            };
+            let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+            let opts = InstallOpts {
+                name,
+                endpoint,
+                credential,
+                run_as,
+                config: config.map(std::path::Path::to_path_buf),
+                start,
+                caps,
+                groups,
+                exe,
+            };
+            finish(&service::install(init, &layout, &opts, existing)?, how.print)
+        }
+        ServiceCmd::Uninstall { purge, how } => {
+            let init = init_of(&how)?;
+            finish(&service::uninstall(init, &Layout::new(init, &env), config, purge), how.print)
+        }
+        ServiceCmd::Status { how } => control(&how, "status"),
+        ServiceCmd::Start { how } => control(&how, "start"),
+        ServiceCmd::Stop { how } => control(&how, "stop"),
+        ServiceCmd::Restart { how } => control(&how, "restart"),
+    }
+}
+
+fn control(how: &InitArgs, action: &str) -> Result<(), String> {
+    let init = init_of(how)?;
+    finish(&service::control(init, &Layout::new(init, &env), action)?, how.print)
+}
+
+fn docker_cmd(cfg_path: Option<&std::path::Path>, cmd: DockerCmd) -> Result<(), String> {
+    let (argv, vars) = match cmd {
+        DockerCmd::Install { image, name, monitor, endpoint, token, token_file, host_mounts, print } => {
+            let mut b = load(cfg_path)?;
+            b.name = monitor.or(b.name);
+            b.endpoint = endpoint.or(b.endpoint);
+            if let Some(f) = token_file {
+                b.token = Some(service::read_token_file(&f)?);
+            } else if token.is_some() {
+                b.token = token;
+            }
+            let mut vars: Vec<(&str, String)> = vec![("KRM_NAME", b.monitor_name())];
+            if let Some(e) = &b.endpoint {
+                vars.push(("KRM_ENDPOINT", e.clone()));
+            }
+            if let Some(t) = b.token()? {
+                vars.push(("KRM_TOKEN", t));
+            }
+            let opts =
+                docker::DockerOpts { image: image.unwrap_or_else(docker::default_image), container: name, host_mounts };
+            let names: Vec<&str> = vars.iter().map(|(k, _)| *k).collect();
+            let argv = docker::run_argv(&opts, &names);
+            if print {
+                for (k, v) in &vars {
+                    let shown = if *k == "KRM_TOKEN" { config::bootstrap::mask(v) } else { v.clone() };
+                    println!("export {k}={shown}");
+                }
+                println!("{}", argv.join(" "));
+                return Ok(());
+            }
+            (argv, vars)
+        }
+        DockerCmd::Uninstall { name, print } => {
+            let argv = docker::rm_argv(&name);
+            if print {
+                println!("{}", argv.join(" "));
+                return Ok(());
+            }
+            (argv, vec![])
+        }
+    };
+    let st = std::process::Command::new(&argv[0])
+        .args(&argv[1..])
+        .envs(vars)
+        .status()
+        .map_err(|e| format!("docker: {e}"))?;
+    if st.success() { Ok(()) } else { Err(format!("docker exited with {st}")) }
+}
+
+#[cfg(windows)]
+fn run_windows_service(config: Option<PathBuf>) -> Result<(), String> {
+    service::winsvc::dispatch(Box::new(move |wait_for_stop| {
+        let (stop, shutdown) = tokio::sync::watch::channel(false);
+        let stop = Arc::new(stop);
+        let s = stop.clone();
+        std::thread::spawn(move || {
+            wait_for_stop();
+            let _ = s.send(true);
+        });
+        run(config.as_deref(), false, Some((stop, shutdown)))
+    }))
+}
+
+#[cfg(not(windows))]
+fn run_windows_service(_config: Option<PathBuf>) -> Result<(), String> {
+    Err("--windows-service works only on Windows".into())
+}
+
+/// Readiness and the watchdog for systemd's `Type=notify` (no-ops outside systemd).
+#[cfg(target_os = "linux")]
+fn notify_systemd() {
+    let _ = sd_notify::notify(&[sd_notify::NotifyState::Ready]);
+    if let Some(every) = sd_notify::watchdog_enabled() {
+        tokio::spawn(async move {
+            let mut tick = tokio::time::interval(every / 2);
+            loop {
+                tick.tick().await;
+                let _ = sd_notify::notify(&[sd_notify::NotifyState::Watchdog]);
+            }
+        });
+    }
+}
+
+#[cfg(not(target_os = "linux"))]
+fn notify_systemd() {}
+
+type Stop = (Arc<tokio::sync::watch::Sender<bool>>, tokio::sync::watch::Receiver<bool>);
+
+fn run(path: Option<&std::path::Path>, parent_watch: bool, external: Option<Stop>) -> Result<(), String> {
     let b = load(path)?;
     let errs = config::validate_all(&b);
     if !errs.is_empty() {
@@ -203,8 +482,10 @@ fn run(path: Option<&std::path::Path>, parent_watch: bool) -> Result<(), String>
     let host_name = sysinfo::System::host_name().unwrap_or_else(|_| monitor.clone());
     let rt = runtime(cfg.agent.worker_threads.into())?;
     rt.block_on(async move {
-        let (stop, shutdown) = tokio::sync::watch::channel(false);
-        let stop = Arc::new(stop);
+        let (stop, shutdown) = external.unwrap_or_else(|| {
+            let (stop, shutdown) = tokio::sync::watch::channel(false);
+            (Arc::new(stop), shutdown)
+        });
         if parent_watch {
             let stop = stop.clone();
             std::thread::spawn(move || {
@@ -221,6 +502,18 @@ fn run(path: Option<&std::path::Path>, parent_watch: bool) -> Result<(), String>
                 let _ = stop.send(true);
             });
         }
+        // service managers stop with SIGTERM
+        #[cfg(unix)]
+        {
+            let stop = stop.clone();
+            if let Ok(mut term) = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()) {
+                tokio::spawn(async move {
+                    term.recv().await;
+                    let _ = stop.send(true);
+                });
+            }
+        }
+        notify_systemd();
         let host = collect::host::detect(b.host_root.as_deref());
         let opts = agent::Options::new(&b, host, host_name);
         eprintln!("krm {}: monitor {monitor}", krm::VERSION);

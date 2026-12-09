@@ -1,0 +1,3 @@
+docker run -d --name ket-krm --restart unless-stopped --pid host --network host -v /:/host:ro -v /var/run/docker.sock:/var/run/docker.sock:ro -e KRM_HOST_ROOT=/host -v ket-krm:/var/lib/krm -e KRM_NAME -e KRM_ENDPOINT -e KRM_TOKEN ghcr.io/example/ket-krm:1.4.0
+docker run -d --name ket-krm --restart unless-stopped -v ket-krm:/var/lib/krm -e KRM_NAME ghcr.io/example/ket-krm:1.4.0
+docker rm -f ket-krm
