@@ -43,6 +43,7 @@ what it can provide. Ket ships these today:
 | `google_ads` | ad spend | OAuth client ID and secret, developer token, refresh token (credentials), manager account ID; see [Ad spend](../ad-spend-and-roas.md) |
 | `meta_ads` | ad spend | App ID, app secret and access token (credentials); connect with `integrations.oauth_start`; see [Ad spend](../ad-spend-and-roas.md) |
 | `linkedin_ads` | ad spend | Client ID, client secret, refresh or access token (credentials); see [Ad spend](../ad-spend-and-roas.md) |
+| `typeform`, `google_forms`, `tally`, `jotform`, `surveymonkey`, `formbricks`, `limesurvey`, `fillout`, `form_webhook` | survey source | Each platform's API key or token (credential); see [Form platforms](../form-platforms.md) |
 
 Every notification kind answers HTTP 429 by waiting the `Retry-After` it got (Discord: `X-RateLimit-Reset-After`)
 before the next attempt. Ops alert rules ([alerts guide](../alerts.md)), crash alert rules (`{"integration": "<name>"}`

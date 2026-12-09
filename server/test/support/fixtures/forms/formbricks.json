@@ -1,0 +1,105 @@
+{
+  "surveys": {
+    "data": [
+      {
+        "id": "fb1",
+        "name": "Product NPS",
+        "status": "inProgress"
+      }
+    ]
+  },
+  "survey": {
+    "data": {
+      "id": "fb1",
+      "name": "Product NPS",
+      "hiddenFields": {
+        "enabled": true,
+        "fieldIds": [
+          "ket_respondent"
+        ]
+      },
+      "questions": [
+        {
+          "id": "q_nps",
+          "type": "nps",
+          "headline": {
+            "default": "How likely are you to recommend us to a friend?"
+          }
+        },
+        {
+          "id": "q_sat",
+          "type": "rating",
+          "scale": "star",
+          "range": 5,
+          "headline": {
+            "default": "How satisfied are you?"
+          }
+        },
+        {
+          "id": "q_plan",
+          "type": "multipleChoiceSingle",
+          "headline": {
+            "default": "Which plan are you on?"
+          },
+          "choices": [
+            {
+              "id": "c1",
+              "label": {
+                "default": "Free"
+              }
+            },
+            {
+              "id": "c2",
+              "label": {
+                "default": "Pro"
+              }
+            }
+          ]
+        },
+        {
+          "id": "q_why",
+          "type": "openText",
+          "headline": {
+            "default": "What could we improve?"
+          }
+        },
+        {
+          "id": "q_rank",
+          "type": "ranking",
+          "headline": {
+            "default": "Rank features"
+          }
+        }
+      ]
+    }
+  },
+  "responses": [
+    {
+      "id": "fr1",
+      "surveyId": "fb1",
+      "finished": true,
+      "createdAt": "2026-12-01T10:00:00Z",
+      "updatedAt": "2026-12-01T10:00:00Z",
+      "data": {
+        "q_nps": 9,
+        "q_sat": 4,
+        "q_plan": "Pro",
+        "q_why": "Faster exports",
+        "ket_respondent": "__RESPONDENT__"
+      }
+    },
+    {
+      "id": "fr2",
+      "surveyId": "fb1",
+      "finished": true,
+      "createdAt": "2026-12-01T11:00:00Z",
+      "updatedAt": "2026-12-01T11:00:00Z",
+      "data": {
+        "q_nps": 3,
+        "q_sat": 2,
+        "q_plan": "Free",
+        "q_why": "Too slow"
+      }
+    }
+  ]
+}

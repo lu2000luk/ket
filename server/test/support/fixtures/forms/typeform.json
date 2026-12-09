@@ -1,0 +1,176 @@
+{
+  "forms": {
+    "items": [
+      {
+        "id": "tf1",
+        "title": "Product NPS",
+        "_links": {
+          "display": "https://acme.typeform.com/to/tf1"
+        }
+      }
+    ],
+    "total_items": 1,
+    "page_count": 1
+  },
+  "definition": {
+    "id": "tf1",
+    "title": "Product NPS",
+    "_links": {
+      "display": "https://acme.typeform.com/to/tf1"
+    },
+    "fields": [
+      {
+        "id": "f_nps",
+        "ref": "nps",
+        "title": "How likely are you to recommend us to a friend?",
+        "type": "nps",
+        "properties": {}
+      },
+      {
+        "id": "f_grp",
+        "title": "About you",
+        "type": "group",
+        "properties": {
+          "fields": [
+            {
+              "id": "f_sat",
+              "title": "How satisfied are you?",
+              "type": "rating",
+              "properties": {
+                "steps": 5,
+                "shape": "star"
+              }
+            },
+            {
+              "id": "f_plan",
+              "title": "Which plan are you on?",
+              "type": "multiple_choice",
+              "properties": {
+                "allow_multiple_selection": false,
+                "choices": [
+                  {
+                    "id": "c1",
+                    "label": "Free"
+                  },
+                  {
+                    "id": "c2",
+                    "label": "Pro"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      },
+      {
+        "id": "f_why",
+        "title": "What could we improve?",
+        "type": "long_text",
+        "properties": {}
+      },
+      {
+        "id": "f_file",
+        "title": "Add a screenshot",
+        "type": "file_upload",
+        "properties": {}
+      }
+    ],
+    "hidden": [
+      "ket_respondent"
+    ]
+  },
+  "responses": [
+    {
+      "landing_id": "tr1",
+      "token": "tr1",
+      "response_id": "tr1",
+      "landed_at": "2026-12-01T10:00:00Z",
+      "submitted_at": "2026-12-01T10:00:00Z",
+      "hidden": {
+        "ket_respondent": "__RESPONDENT__"
+      },
+      "answers": [
+        {
+          "field": {
+            "id": "f_nps",
+            "type": "nps"
+          },
+          "type": "number",
+          "number": 9
+        },
+        {
+          "field": {
+            "id": "f_sat",
+            "type": "rating"
+          },
+          "type": "number",
+          "number": 4
+        },
+        {
+          "field": {
+            "id": "f_plan",
+            "type": "multiple_choice"
+          },
+          "type": "choice",
+          "choice": {
+            "id": "c2",
+            "label": "Pro"
+          }
+        },
+        {
+          "field": {
+            "id": "f_why",
+            "type": "long_text"
+          },
+          "type": "text",
+          "text": "Faster exports"
+        }
+      ]
+    },
+    {
+      "landing_id": "tr2",
+      "token": "tr2",
+      "response_id": "tr2",
+      "landed_at": "2026-12-01T11:00:00Z",
+      "submitted_at": "2026-12-01T11:00:00Z",
+      "hidden": {},
+      "answers": [
+        {
+          "field": {
+            "id": "f_nps",
+            "type": "nps"
+          },
+          "type": "number",
+          "number": 3
+        },
+        {
+          "field": {
+            "id": "f_sat",
+            "type": "rating"
+          },
+          "type": "number",
+          "number": 2
+        },
+        {
+          "field": {
+            "id": "f_plan",
+            "type": "multiple_choice"
+          },
+          "type": "choice",
+          "choice": {
+            "id": "c1",
+            "label": "Free"
+          }
+        },
+        {
+          "field": {
+            "id": "f_why",
+            "type": "long_text"
+          },
+          "type": "text",
+          "text": "Too slow"
+        }
+      ]
+    }
+  ]
+}
