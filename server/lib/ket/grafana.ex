@@ -32,6 +32,7 @@ defmodule Ket.Grafana do
       Ket.ID,
       Ket.Integrations,
       Ket.Keys,
+      Ket.Krm,
       Ket.Obs,
       Ket.Repo,
       Ket.Tenancy,
@@ -528,7 +529,8 @@ defmodule Ket.Grafana do
   @doc """
   The generation context of install `inst` in `env` (`Ket.Grafana.Generate.ctx/0`): links to the env's pages
   under `KET_PUBLIC_URL`, the runtimes in use (`opts[:runtimes]`, else the `runtime` label values of the KRM
-  series of the last day) and the live push settings.
+  series of the last day), the live push settings and whether the env has Railway monitors (`opts[:railway]`,
+  27 §8.4: the Railway dashboards).
   """
   @spec context(map(), map(), keyword()) :: map()
   def context(inst, env, opts \\ []) do
@@ -536,6 +538,7 @@ defmodule Ket.Grafana do
       env_id: env.id,
       links: links(env),
       runtimes: Keyword.get_lazy(opts, :runtimes, fn -> runtimes(env.id) end),
+      railway: Keyword.get_lazy(opts, :railway, fn -> railway?(env.id) end),
       live:
         if(inst.config["live_push"] == true,
           do: %{stream: Generate.stream(env.id), metrics: live_metrics(inst)}
@@ -550,6 +553,13 @@ defmodule Ket.Grafana do
       [_ | _] = l -> l
       _ -> ["system.cpu.utilization", "system.memory.utilization", "system.network.io"]
     end
+  end
+
+  defp railway?(env_id) do
+    Repo.exists?(
+      from m in Ket.Krm.Monitor,
+        where: m.env_id == ^env_id and m.platform == "railway" and m.state != "retired"
+    )
   end
 
   defp runtimes(env_id) do

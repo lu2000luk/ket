@@ -9,7 +9,8 @@ defmodule Ket.Obs.PromQL.Krm do
       whose descriptions are the metadata HELP.
     * **Labels**: the series labels (static labels included) named as attribute labels (`host.name` → `host_name`),
       plus `monitor` and `instance` (the monitor's name) and `job="krm"`, so node_exporter-style dashboards filter
-      the same way. Matchers on `job`, `monitor` and `instance` are resolved here (monitors by name to
+      the same way. Railway series (27 §8.4, #565: they carry `railway.service_id`) have `job="railway"` instead
+      and keep a `quantile` label (`railway.http.duration`). Matchers on `job`, `monitor` and `instance` are resolved here (monitors by name to
       `monitor_id`), the other ones compile to SQL over `labels`; every series is re-checked against all matchers.
     * **Resolution routing** (26 §12.3): a selector is read at the coarsest resolution whose bucket is ≤ the query
       step (raw below 60 s; instant queries and remote read raw), stitched to coarser levels where a level's
@@ -27,15 +28,21 @@ defmodule Ket.Obs.PromQL.Krm do
 
   @levels [60, 3600, 86_400]
   @own ~w(job monitor instance)
+  @jobs ~w(krm railway)
   @max_names 10_000
   @hour 3_600_000
 
   @external_resource Path.expand("../../../../priv/krm/catalog.json", __DIR__)
-  @help __DIR__
-        |> Path.join("../../../../priv/krm/catalog.json")
-        |> File.read!()
-        |> Jason.decode!()
-        |> Map.fetch!("metrics")
+  @external_resource Path.expand("../../../../priv/krm/platform_catalog.json", __DIR__)
+  # the agent's catalog wins for a name both list (container.*)
+  @help ~w(platform_catalog.json catalog.json)
+        |> Enum.flat_map(fn f ->
+          __DIR__
+          |> Path.join("../../../../priv/krm/" <> f)
+          |> File.read!()
+          |> Jason.decode!()
+          |> Map.fetch!("metrics")
+        end)
         |> Map.new(&{&1["name"], &1["description"]})
 
   @doc "The HELP of a KRM metric from the agent's catalog (`\"\"` when it is not a built-in metric)."
@@ -154,10 +161,17 @@ defmodule Ket.Obs.PromQL.Krm do
         end)
 
       cond do
-        plan.names == [] or not Compile.matches?(%{"job" => "krm"}, jobs) -> {:ok, :none}
-        named == [] -> {:ok, Map.put(plan, :monitors, monitors)}
-        picked == [] -> {:ok, :none}
-        true -> {:ok, restrict(plan, monitors, picked)}
+        plan.names == [] or not Enum.any?(@jobs, &Compile.matches?(%{"job" => &1}, jobs)) ->
+          {:ok, :none}
+
+        named == [] ->
+          {:ok, Map.put(plan, :monitors, monitors)}
+
+        picked == [] ->
+          {:ok, :none}
+
+        true ->
+          {:ok, restrict(plan, monitors, picked)}
       end
     end
   end
@@ -289,10 +303,28 @@ defmodule Ket.Obs.PromQL.Krm do
   defp labels(prom, mon, [_m, _mon, _h, keys, values | _], monitors) do
     name = Map.get(monitors, mon) || monitor_id(mon)
 
+    attrs = Enum.zip(as_list(keys), as_list(values))
+    job = if List.keymember?(attrs, "railway.service_id", 0), do: "railway", else: "krm"
+
     prom
-    |> Series.base_labels("krm", keys, values, MapSet.new())
+    |> Series.base_labels(job, keys, values, MapSet.new())
     |> Map.merge(%{"monitor" => name, "instance" => name})
+    |> put_quantile(job, attrs)
   end
+
+  # Railway's latency quantiles are separate gauge series: their `quantile` label tells them apart
+  defp put_quantile(labels, "railway", attrs) do
+    case List.keyfind(attrs, "quantile", 0) do
+      {_, q} when q not in [nil, ""] -> Map.put(labels, "quantile", to_string(q))
+      _ -> labels
+    end
+  end
+
+  defp put_quantile(labels, _job, _attrs), do: labels
+
+  defp as_list(l) when is_list(l), do: l
+  defp as_list(s) when is_binary(s), do: s |> Jason.decode!() |> as_list()
+  defp as_list(_), do: []
 
   defp monitor_id(uuid) do
     case Ecto.UUID.dump(uuid) do

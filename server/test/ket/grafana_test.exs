@@ -99,6 +99,32 @@ defmodule Ket.GrafanaTest do
       d = hd(dashboards)
       assert Generate.hash(d.json) == Generate.hash(Jason.decode!(Generate.encode(d.json)))
     end
+
+    # 27 §8.4 (#565): the Railway dashboards read job="railway" series by the PromQL API's names
+    test "the Railway dashboards: a golden each, only with railway on" do
+      ctx = %{env_id: @env_id, links: %{"nodes" => "https://ket.example.com/acme/app/prod/nodes"}}
+      refute Enum.any?(Generate.dashboards(ctx), &String.starts_with?(&1.key, "railway"))
+
+      railway =
+        ctx
+        |> Map.put(:railway, true)
+        |> Generate.dashboards()
+        |> Enum.filter(&String.starts_with?(&1.key, "railway"))
+
+      assert Enum.map(railway, & &1.key) == ~w(railway railway-service)
+
+      for d <- railway do
+        path = Path.join(@goldens, d.key <> ".json")
+        json = Generate.encode(d.json, pretty: true) <> "\n"
+
+        if @update,
+          do: File.write!(path, json),
+          else: assert(File.read!(path) == json, "#{d.key} differs from its golden")
+
+        exprs = for p <- d.json["panels"], t <- p["targets"], do: t["expr"]
+        assert Enum.all?(exprs, &(&1 =~ ~s(job="railway")))
+      end
+    end
   end
 
   describe "data sources" do
@@ -187,6 +213,25 @@ defmodule Ket.GrafanaTest do
       assert length(page) == 4 and next
       assert {:ok, got} = op(c, "grafana_dashboards.get", %{id: fleet.id})
       assert got.uid == fleet.uid
+    end
+
+    test "an env with Railway monitors gets the Railway dashboards", c do
+      Repo.insert!(%Monitor{
+        org_id: c.org,
+        project_id: c.project,
+        env_id: c.env,
+        name: "rw.api",
+        platform: "railway",
+        group_key: "railway:s1",
+        state: "online"
+      })
+
+      assert {:ok, %{created: 11, results: results}} =
+               op(c, "grafana_dashboards.generate", %{integration: "grafana"})
+
+      assert action(results, "railway-service") == "pushed"
+      pushed = FakeGrafana.dashboard(c.fake, row(c, "railway").uid)
+      assert pushed.folder == "ket"
     end
 
     test "only the given keys", c do

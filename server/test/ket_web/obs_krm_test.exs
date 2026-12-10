@@ -272,6 +272,52 @@ defmodule KetWeb.ObsKrmTest do
              }
     end
 
+    # #565 (27 §8.4): Railway series (they carry railway.service_id) answer as job="railway", quantiles kept
+    test "Railway series answer with job railway and their quantile label", c do
+      rw =
+        Repo.insert!(%Monitor{
+          org_id: c.web.org_id,
+          project_id: c.web.project_id,
+          env_id: c.env.id,
+          name: "rw.api",
+          platform: "railway",
+          group_key: "railway:s1"
+        })
+
+      labels = %{"railway.service" => "api", "railway.service_id" => "s1"}
+
+      write!(c, rw, fn _k ->
+        [
+          {def_(rw, {"container.memory.usage", "By"}, "gauge", labels), 5.0e8},
+          {def_(
+             rw,
+             {"railway.http.duration", "ms"},
+             "gauge",
+             Map.put(labels, "quantile", "0.99")
+           ), 120.0},
+          {def_(rw, {"railway.http.duration", "ms"}, "gauge", Map.put(labels, "quantile", "0.5")),
+           12.0}
+        ]
+      end)
+
+      t = c.s0 + 610
+
+      assert %{"result" => [%{"metric" => metric, "value" => [_, "500000000"]}]} =
+               instant(
+                 c,
+                 ~s(container_memory_usage_bytes{job="railway", railway_service="api"}),
+                 t
+               )
+
+      assert %{"job" => "railway", "instance" => "rw.api", "railway_service_id" => "s1"} = metric
+      assert %{"result" => []} = instant(c, ~s(container_memory_usage_bytes{job="krm"}), t)
+
+      assert %{"result" => [%{"metric" => %{"quantile" => "0.99"}, "value" => [_, "120"]}]} =
+               instant(c, ~s(railway_http_duration_milliseconds{quantile="0.99"}), t)
+
+      assert "railway" in ok!(get(c, @base <> "/api/v1/label/job/values", range(c)))
+    end
+
     test "a range query at step 60 s reads the 1 m rollups, at 1 h the 1 h rollups", c do
       by = matrix(c, ~s(system_cpu_utilization_ratio{job="krm"}), c.s0 + 600, c.s0 + 1200, 60)
       assert Enum.all?(by["web-1"]["values"], fn [_, v] -> v == "0.5" end)
