@@ -106,6 +106,10 @@ defmodule Ket.Keys.Cache do
         key.kind == :mcp ->
           {["mcp"], Grants.compile_cidrs(key.ip_allow)}
 
+        # 26 §9.2: a KRM token is valid on the agent API only (`/krm/v1/*`), with its own IP allowlist
+        key.kind == :krm ->
+          {["krm"], Grants.compile_cidrs(key.ip_allow)}
+
         true ->
           :any
       end
@@ -138,6 +142,7 @@ defmodule Ket.Keys.Cache do
   defp actor_kind(:sat), do: :service_account
   defp actor_kind(:mcp), do: :mcp
   defp actor_kind(:agt), do: :agent
+  defp actor_kind(:krm), do: :krm
 
   # a missing table (owner restarting) fails closed instead of raising
   def fetch(hash) do

@@ -1,0 +1,610 @@
+{
+  "$defs": {
+    "AgentConfig": {
+      "properties": {
+        "clock": {
+          "$ref": "#/$defs/ClockConfig",
+          "default": {
+            "correct": true
+          }
+        },
+        "log_level": {
+          "$ref": "#/$defs/LogLevel",
+          "default": "info"
+        },
+        "worker_threads": {
+          "default": 2,
+          "description": "Tokio worker threads (1..8).",
+          "format": "uint8",
+          "maximum": 255,
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "Aggregate": {
+      "enum": [
+        "off",
+        "window"
+      ],
+      "type": "string"
+    },
+    "AggregateAs": {
+      "enum": [
+        "summary",
+        "gauges"
+      ],
+      "type": "string"
+    },
+    "BufferConfig": {
+      "properties": {
+        "live_first": {
+          "default": false,
+          "description": "Send live batches before buffered ones (false: strict order).",
+          "type": "boolean"
+        },
+        "max_bytes": {
+          "default": 536870912,
+          "description": "Disk buffer cap in bytes.",
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        },
+        "policy": {
+          "$ref": "#/$defs/BufferPolicy",
+          "default": "drop_oldest"
+        },
+        "resend_rate": {
+          "default": 4.0,
+          "description": "Resend pace as a multiple of the flush rate.",
+          "format": "double",
+          "type": "number"
+        },
+        "segment_bytes": {
+          "default": 8388608,
+          "format": "uint64",
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "type": "object"
+    },
+    "BufferPolicy": {
+      "oneOf": [
+        {
+          "enum": [
+            "drop_oldest",
+            "drop_newest"
+          ],
+          "type": "string"
+        },
+        {
+          "const": "block",
+          "description": "Collection pauses while the buffer is full.",
+          "type": "string"
+        }
+      ]
+    },
+    "ClockConfig": {
+      "properties": {
+        "correct": {
+          "default": true,
+          "description": "Shift points by the skew the hello measured.",
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "CollectorConfig": {
+      "description": "One collector. Unset fields take the catalog defaults.",
+      "properties": {
+        "deadline": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Duration"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Longest a run may take before it counts as missed [80 % of the interval]."
+        },
+        "enabled": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "filters": {
+          "additionalProperties": {
+            "$ref": "#/$defs/FilterSpec"
+          },
+          "description": "Include/exclude per dimension (`mounts`, `fs_types`, `devices`, `interfaces`, `cpus`, `sensors`).",
+          "type": "object"
+        },
+        "interval": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Duration"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Interval for every metric of the collector (100ms..1h); a metric's own interval wins."
+        },
+        "metrics": {
+          "additionalProperties": {
+            "$ref": "#/$defs/MetricConfig"
+          },
+          "description": "Per-metric settings by metric name.",
+          "type": "object"
+        }
+      },
+      "type": "object"
+    },
+    "Collectors": {
+      "properties": {
+        "cpu": {
+          "$ref": "#/$defs/CollectorConfig",
+          "default": {}
+        },
+        "disk": {
+          "$ref": "#/$defs/CollectorConfig",
+          "default": {}
+        },
+        "fds": {
+          "$ref": "#/$defs/CollectorConfig",
+          "default": {}
+        },
+        "memory": {
+          "$ref": "#/$defs/CollectorConfig",
+          "default": {}
+        },
+        "network": {
+          "$ref": "#/$defs/CollectorConfig",
+          "default": {}
+        },
+        "self": {
+          "$ref": "#/$defs/CollectorConfig",
+          "default": {}
+        },
+        "temperature": {
+          "$ref": "#/$defs/CollectorConfig",
+          "default": {}
+        },
+        "uptime": {
+          "$ref": "#/$defs/CollectorConfig",
+          "default": {}
+        }
+      },
+      "type": "object"
+    },
+    "Compression": {
+      "enum": [
+        "zstd",
+        "gzip",
+        "none"
+      ],
+      "type": "string"
+    },
+    "Duration": {
+      "anyOf": [
+        {
+          "pattern": "^[0-9]+(ms|s|m|h|d)?$",
+          "type": "string"
+        },
+        {
+          "minimum": 0,
+          "type": "integer"
+        }
+      ],
+      "description": "A duration: \"100ms\", \"10s\", \"5m\", \"1h\", \"30d\", or an integer of milliseconds"
+    },
+    "FilterSpec": {
+      "description": "Globs, or regexes written `/…/`; `exclude` wins; an empty `include` keeps everything. A set list replaces the\ndefault list of that side.",
+      "properties": {
+        "exclude": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "include": {
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "Lock": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/LockMode"
+        },
+        {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      ]
+    },
+    "LockMode": {
+      "enum": [
+        "none",
+        "all"
+      ],
+      "type": "string"
+    },
+    "LogLevel": {
+      "enum": [
+        "error",
+        "warn",
+        "info",
+        "debug",
+        "trace"
+      ],
+      "type": "string"
+    },
+    "MetricConfig": {
+      "properties": {
+        "aggregate": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Aggregate"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "`window` aggregates points locally; required for intervals under 1s."
+        },
+        "drop_labels": {
+          "description": "Collector labels dropped from this metric.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "enabled": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "interval": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Duration"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "stats": {
+          "description": "Stats per window [avg, min, max, p95]; counters always keep `last` and add `rate` when asked.",
+          "items": {
+            "$ref": "#/$defs/Stat"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "window": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Duration"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Aggregation window (≥ the interval, ≤ the flush interval) [the flush interval]."
+        }
+      },
+      "type": "object"
+    },
+    "MetricRetention": {
+      "properties": {
+        "1d": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Duration"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "1h": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Duration"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "1m": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Duration"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "raw": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Duration"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "OtlpConfig": {
+      "properties": {
+        "aggregate_as": {
+          "$ref": "#/$defs/AggregateAs",
+          "default": "summary"
+        },
+        "endpoint": {
+          "description": "Collector base URL; unset sends to Ket's own receiver.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "headers": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "Extra headers (values are vault references resolved by the server).",
+          "type": "object"
+        },
+        "protocol": {
+          "$ref": "#/$defs/OtlpProtocol",
+          "default": "http/protobuf"
+        },
+        "temporality": {
+          "$ref": "#/$defs/Temporality",
+          "default": "cumulative"
+        }
+      },
+      "type": "object"
+    },
+    "OtlpProtocol": {
+      "enum": [
+        "http/protobuf",
+        "http/json",
+        "grpc"
+      ],
+      "type": "string"
+    },
+    "Retention": {
+      "properties": {
+        "1d": {
+          "$ref": "#/$defs/Duration",
+          "default": "1825d"
+        },
+        "1h": {
+          "$ref": "#/$defs/Duration",
+          "default": "400d"
+        },
+        "1m": {
+          "$ref": "#/$defs/Duration",
+          "default": "30d"
+        },
+        "metrics": {
+          "additionalProperties": {
+            "$ref": "#/$defs/MetricRetention"
+          },
+          "description": "Per-metric overrides by metric name.",
+          "type": "object"
+        },
+        "raw": {
+          "$ref": "#/$defs/Duration",
+          "default": "3d",
+          "description": "Raw points (≥ 1h, or 0 to keep only rollups)."
+        }
+      },
+      "type": "object"
+    },
+    "Stat": {
+      "oneOf": [
+        {
+          "enum": [
+            "min",
+            "max",
+            "avg",
+            "p95",
+            "last",
+            "count"
+          ],
+          "type": "string"
+        },
+        {
+          "const": "rate",
+          "description": "Counters only: per-second increase over the window.",
+          "type": "string"
+        }
+      ]
+    },
+    "Temporality": {
+      "enum": [
+        "cumulative",
+        "delta"
+      ],
+      "type": "string"
+    },
+    "TransportConfig": {
+      "properties": {
+        "mode": {
+          "$ref": "#/$defs/TransportMode",
+          "default": "native"
+        },
+        "otlp": {
+          "$ref": "#/$defs/OtlpConfig",
+          "default": {
+            "aggregate_as": "summary",
+            "protocol": "http/protobuf",
+            "temporality": "cumulative"
+          }
+        },
+        "timeout": {
+          "$ref": "#/$defs/Duration",
+          "default": "10s"
+        }
+      },
+      "type": "object"
+    },
+    "TransportMode": {
+      "enum": [
+        "native",
+        "otlp"
+      ],
+      "type": "string"
+    }
+  },
+  "$id": "https://ket.dev/schemas/krm/config.schema.json",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "description": "Full configuration of one monitor.",
+  "properties": {
+    "agent": {
+      "$ref": "#/$defs/AgentConfig",
+      "default": {
+        "clock": {
+          "correct": true
+        },
+        "log_level": "info",
+        "worker_threads": 2
+      }
+    },
+    "buffer": {
+      "$ref": "#/$defs/BufferConfig",
+      "default": {
+        "live_first": false,
+        "max_bytes": 536870912,
+        "policy": "drop_oldest",
+        "resend_rate": 4.0,
+        "segment_bytes": 8388608
+      }
+    },
+    "collectors": {
+      "$ref": "#/$defs/Collectors",
+      "default": {
+        "cpu": {},
+        "disk": {},
+        "fds": {},
+        "memory": {},
+        "network": {},
+        "self": {},
+        "temperature": {},
+        "uptime": {}
+      },
+      "description": "Built-in collectors (26 §4.3); every one can be switched off, re-timed and filtered."
+    },
+    "compression": {
+      "$ref": "#/$defs/Compression",
+      "default": "zstd"
+    },
+    "drop_labels": {
+      "default": [],
+      "description": "Collector labels dropped from every series.",
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "flush_interval": {
+      "$ref": "#/$defs/Duration",
+      "default": "10s",
+      "description": "How often a batch is sent (1s..10m)."
+    },
+    "labels": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "default": {},
+      "description": "Static labels on every series of this monitor (≤ 32 keys, values ≤ 256 bytes).",
+      "type": "object"
+    },
+    "lock": {
+      "$ref": "#/$defs/Lock",
+      "default": "none",
+      "description": "Which keys ignore `krm.toml` `[overrides]`: `\"none\"`, `\"all\"`, or a list of key paths."
+    },
+    "max_batch_bytes": {
+      "default": 1048576,
+      "description": "A batch also flushes at this many encoded bytes.",
+      "format": "uint64",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "max_batch_series": {
+      "default": 2000,
+      "description": "A batch also flushes at this many series.",
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "max_series": {
+      "default": 20000,
+      "description": "New series beyond this many are dropped at the agent and counted (`krm.series.dropped`).",
+      "format": "uint32",
+      "minimum": 0,
+      "type": "integer"
+    },
+    "rename_labels": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "default": {},
+      "description": "Collector labels renamed on every series (`from` → `to`).",
+      "type": "object"
+    },
+    "retention": {
+      "$ref": "#/$defs/Retention",
+      "default": {
+        "1d": "1825d",
+        "1h": "400d",
+        "1m": "30d",
+        "raw": "3d"
+      },
+      "description": "Storage retention (applied by the server, 26 §12.2)."
+    },
+    "transport": {
+      "$ref": "#/$defs/TransportConfig",
+      "default": {
+        "mode": "native",
+        "otlp": {
+          "aggregate_as": "summary",
+          "protocol": "http/protobuf",
+          "temporality": "cumulative"
+        },
+        "timeout": "10s"
+      }
+    }
+  },
+  "title": "KRM monitor configuration",
+  "type": "object"
+}

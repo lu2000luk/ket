@@ -1,0 +1,21 @@
+{
+ "/": {
+  "total": 1000000,
+  "free": 400000,
+  "avail": 350000,
+  "inodes_total": 1000,
+  "inodes_free": 600
+ },
+ "/data": {
+  "total": 2000000,
+  "free": 1500000,
+  "avail": 1500000,
+  "inodes_total": 5000,
+  "inodes_free": 4999
+ },
+ "/mnt/backup disk": {
+  "total": 0,
+  "free": 0,
+  "avail": 0
+ }
+}
