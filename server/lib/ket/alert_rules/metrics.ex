@@ -16,6 +16,8 @@ defmodule Ket.AlertRules.Metrics do
       or per-second `rate`;
     * the app DB: Oban (`jobs.backlog`, `jobs.oldest_age`), its size (`appdb.size`) and integration health
       (`integration.failing`);
+    * KRM (`Ket.AlertRules.Krm`, 26 §14): `krm.metric` over any KRM series through `Ket.Krm.Read`, and the
+      monitor state metrics `krm.offline`, `krm.check`, `krm.buffer`, `krm.config` (#556);
     * event metrics (`kind: event`): types of the internal event bus (`Ket.Webhooks` events), handled by
       `Ket.AlertRules.on_event/3`, never evaluated here.
 
@@ -32,7 +34,7 @@ defmodule Ket.AlertRules.Metrics do
   """
   import Ecto.Query, only: [from: 2]
 
-  alias Ket.AlertRules.{NodeMetrics, Rule}
+  alias Ket.AlertRules.{Krm, NodeMetrics, Rule}
   alias Ket.Backups.Lifecycle
   alias Ket.Query.Prop
   alias Ket.Repo
@@ -366,7 +368,7 @@ defmodule Ket.AlertRules.Metrics do
               )
           }
 
-    analytics ++ node ++ app ++ events
+    analytics ++ node ++ app ++ Krm.catalog() ++ events
   end
 
   @doc "The catalog entry of `key`."
@@ -403,7 +405,8 @@ defmodule Ket.AlertRules.Metrics do
          :ok <- keys(plain_filters(m, rule.filters || %{}), m.filters, "filters"),
          :ok <- filter_values(rule.filters || %{}),
          :ok <- event_filters(m, agg, rule.filters || %{}),
-         :ok <- keys(rule.group_by || [], m.group_by, "group_by"),
+         :ok <- any_label(m, rule),
+         :ok <- keys(if(m[:any_label], do: [], else: rule.group_by || []), m.group_by, "group_by"),
          do: {:ok, agg}
   end
 
@@ -421,7 +424,12 @@ defmodule Ket.AlertRules.Metrics do
   defp plain_filters(%{key: "event.custom"}, filters),
     do: Map.reject(filters, fn {k, _} -> String.starts_with?(to_string(k), "prop.") end)
 
+  # KRM metrics take any label as a filter or group key (`Ket.AlertRules.Krm.validate/2`)
+  defp plain_filters(%{any_label: true}, _filters), do: %{}
   defp plain_filters(_m, filters), do: filters
+
+  defp any_label(%{any_label: true} = m, rule), do: Krm.validate(m, rule)
+  defp any_label(_m, _rule), do: :ok
 
   defp event_filters(%{key: "event.custom"}, agg, filters) do
     props = for {"prop." <> k, _} <- filters, do: k
@@ -520,6 +528,7 @@ defmodule Ket.AlertRules.Metrics do
     case m.source do
       "analytics" -> analytics(rule, raw(rule.metric), agg, envs, now, opts)
       "node" -> {:ok, node(rule, m, agg, now, opts)}
+      "krm" -> Krm.values(%{rule | aggregation: agg}, envs, now, opts)
       "appdb" -> appdb()
       source -> {:ok, local(source, rule, now)}
     end
@@ -545,7 +554,9 @@ defmodule Ket.AlertRules.Metrics do
   @spec zero?(String.t(), String.t() | nil) :: boolean()
   def zero?(key, agg \\ nil)
   def zero?("event.custom", agg), do: (agg || "count") in @event_zero
-  def zero?(key, _agg), do: Enum.any?(@analytics ++ @app, &(&1.key == key and &1[:zero]))
+
+  def zero?(key, _agg),
+    do: Enum.any?(@analytics ++ @app, &(&1.key == key and &1[:zero])) or Krm.zero?(key)
 
   # -- analytics
 
