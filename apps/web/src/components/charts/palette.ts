@@ -17,24 +17,39 @@ const FALLBACK = [
   "#64748b",
 ];
 
-export function readChartColors(): string[] {
-  if (typeof document === "undefined") return FALLBACK;
+export function readChartColors(tokens?: readonly string[]): string[] {
+  if (typeof document === "undefined")
+    return tokens ? tokens.map((_, i) => colorAt(FALLBACK, i)) : FALLBACK;
   const style = getComputedStyle(document.documentElement);
+  if (tokens) return tokens.map((v, i) => style.getPropertyValue(v).trim() || colorAt(FALLBACK, i));
   return FALLBACK.map((f, i) => style.getPropertyValue(`--chart-${i + 1}`).trim() || f);
 }
 
-/** Every series color, re-read when the theme class on <html> changes. */
-export function useChartColors(): string[] {
-  const [colors, setColors] = useState(readChartColors);
+/**
+ * Every series color, re-read when the theme class on <html> changes; `tokens` (CSS variable names) reads those
+ * instead of the chart palette.
+ */
+export function useChartColors(tokens?: readonly string[]): string[] {
+  const [colors, setColors] = useState(() => readChartColors(tokens));
+  // the tokens' text, not the array: callers pass a new array each render
+  const key = tokens?.join(" ");
+  // biome-ignore lint/correctness/useExhaustiveDependencies: re-read only when the token names change
   useEffect(() => {
+    // keep the same array when nothing changed, so charts do not rebuild
+    const read = () =>
+      setColors((prev) => {
+        const next = readChartColors(tokens);
+        return next.join() === prev.join() ? prev : next;
+      });
+    read();
     if (typeof MutationObserver === "undefined") return;
-    const mo = new MutationObserver(() => setColors(readChartColors()));
+    const mo = new MutationObserver(read);
     mo.observe(document.documentElement, {
       attributes: true,
       attributeFilter: ["class", "style"],
     });
     return () => mo.disconnect();
-  }, []);
+  }, [key]);
   return colors;
 }
 

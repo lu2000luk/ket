@@ -572,7 +572,11 @@ defmodule Ket.Otel.Read do
 
   @doc false
   def run(opts, %{sql: sql, params: params}) do
-    case Ket.Analytics.query({sql, params}, conn: Keyword.get(opts, :conn, :read)) do
+    query_opts =
+      [conn: Keyword.get(opts, :conn, :read)] ++
+        if(opts[:timeout], do: [timeout: opts[:timeout]], else: [])
+
+    case Ket.Analytics.query({sql, params}, query_opts) do
       {:ok, %{rows: rows}} -> {:ok, rows}
       {:error, e} -> {:error, Error.ch_unavailable(__MODULE__, e)}
     end

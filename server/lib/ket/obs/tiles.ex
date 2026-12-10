@@ -535,22 +535,29 @@ defmodule Ket.Obs.Tiles do
   @doc false
   def fill(config, vars) do
     config
-    |> Map.new(fn {k, v} -> {k, fill_value(v, vars)} end)
+    |> Map.new(fn {k, v} -> {k, fill_value(v, vars, k in ["traceql", "promql"])} end)
     |> Map.reject(fn {_, v} -> is_binary(v) and String.trim(v) == "" end)
   end
 
-  defp fill_value(s, vars) when is_binary(s),
+  defp fill_value(s, vars, quote?) when is_binary(s),
     do:
       Regex.replace(~r/\$\{(\w+)\}/, s, fn _m, k ->
         case Map.fetch(vars, k) do
-          {:ok, v} when is_binary(v) or is_number(v) or is_boolean(v) -> to_string(v)
+          {:ok, v} when is_binary(v) or is_number(v) or is_boolean(v) ->
+            escape(to_string(v), quote?)
+
           # an unset param empties its placeholder (a filter left empty is dropped)
-          _ -> ""
+          _ ->
+            ""
         end
       end)
 
-  defp fill_value(l, vars) when is_list(l), do: Enum.map(l, &fill_value(&1, vars))
-  defp fill_value(v, _vars), do: v
+  defp fill_value(l, vars, quote?) when is_list(l), do: Enum.map(l, &fill_value(&1, vars, quote?))
+  defp fill_value(v, _vars, _quote?), do: v
+
+  # a param inside TraceQL/PromQL text stays one double-quoted string literal
+  defp escape(v, true), do: v |> String.replace("\\", "\\\\") |> String.replace("\"", "\\\"")
+  defp escape(v, false), do: v
 
   defp ceil_div(a, b), do: div(a + b - 1, b)
 end

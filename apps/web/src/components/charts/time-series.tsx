@@ -38,6 +38,8 @@ export interface TimeSeriesProps {
   legend?: boolean;
   /** a dashed horizontal reference line (an alert rule's threshold); the y axis always includes it */
   threshold?: number;
+  /** CSS variables coloring the series in order (e.g. severities) in place of the chart palette */
+  colorTokens?: readonly string[];
 }
 
 // x tick steps (days) never finer than the bucket: a wide daily chart must not tick at 12am/12pm
@@ -87,6 +89,7 @@ export function TimeSeries({
   log = false,
   legend = true,
   threshold,
+  colorTokens,
 }: TimeSeriesProps) {
   const timeZone = safeTimeZone(tzIn);
   const box = useRef<HTMLDivElement>(null);
@@ -100,7 +103,7 @@ export function TimeSeries({
   // read through a ref: callers pass new closures each render, which must not rebuild the chart
   const fmtRef = useRef(format);
   fmtRef.current = format;
-  const colors = useChartColors();
+  const colors = useChartColors(colorTokens);
   const nCurrent = cols.ys.length;
 
   useEffect(() => {

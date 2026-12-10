@@ -156,7 +156,7 @@ defmodule Ket.Ops.Obs.Tile do
     config = stringify(input.config || %{})
 
     with :ok <- ObsTiles.check(input.type, config),
-         :ok <- range(settings, input.type, config, from, to),
+         :ok <- range(settings, input.type, from, to),
          {:ok, r} <-
            Tiles.run(
              t,
@@ -169,7 +169,7 @@ defmodule Ket.Ops.Obs.Tile do
                vars: stringify(input.params || %{})
              },
              mask: Common.mask(actor, t),
-             read_opts: Common.read_opts(actor, opts),
+             read_opts: Common.read_opts(actor, opts) ++ [timeout: settings["timeout_s"] * 1000],
              timeout_ms: input.timeout_ms,
              limits: %{max_series: settings["max_series"], max_points: settings["max_points"]},
              query_opts:
@@ -185,20 +185,13 @@ defmodule Ket.Ops.Obs.Tile do
     end
   end
 
-  # the query languages read Ket's tables under the query APIs' range limits (metrics: the longer one)
-  defp range(settings, type, config, from, to) do
+  # every tile reads Ket's tables under the query APIs' range limits (metrics: the longer one)
+  defp range(settings, type, from, to) do
     limit = if type == "metric", do: "max_metrics_range_days", else: "max_range_days"
 
-    cond do
-      from >= to ->
-        {:error, Ket.Error.new(:invalid_input, "from_ms must be before to_ms")}
-
-      Enum.any?(~w(traceql promql), &Map.has_key?(config, &1)) or type == "web_vitals" ->
-        Access.range(settings, ms(from), ms(to), limit)
-
-      true ->
-        :ok
-    end
+    if from >= to,
+      do: {:error, Ket.Error.new(:invalid_input, "from_ms must be before to_ms")},
+      else: Access.range(settings, ms(from), ms(to), limit)
   end
 
   defp atomize(r),
