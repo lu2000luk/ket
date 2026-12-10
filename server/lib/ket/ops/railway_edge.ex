@@ -361,7 +361,7 @@ defmodule Ket.Ops.RailwayEdge.SettingsUpdate do
     edge_all_max_per_s (1..500). Absent fields keep their value. The next minute's sync uses them; stored rows stay
     until their retention.
     """,
-    permission: "analytics:write",
+    permission: "instance:admin",
     scope: :org,
     input: Input,
     output: Output,

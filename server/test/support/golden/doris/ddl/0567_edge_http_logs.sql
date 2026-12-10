@@ -1,7 +1,7 @@
 CREATE TABLE IF NOT EXISTS ket.edge_http_logs
 (
-  `env_id`           VARCHAR(36) NOT NULL,
   `edge_request_id`  VARCHAR(255) NOT NULL,
+  `env_id`           VARCHAR(36) NOT NULL,
   `ts`               DATETIME(3),
   `edge_kind`        STRING,
   `request_id`       VARCHAR(36),
@@ -28,7 +28,7 @@ CREATE TABLE IF NOT EXISTS ket.edge_http_logs
   `edge_only`        SMALLINT,
   `retention_days`   INT
 )
-UNIQUE KEY (`env_id`, `edge_request_id`)
+UNIQUE KEY (`edge_request_id`)
 DISTRIBUTED BY HASH(`edge_request_id`) BUCKETS AUTO
 PROPERTIES (
   "replication_num" = "1",

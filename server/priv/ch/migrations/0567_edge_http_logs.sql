@@ -3,7 +3,9 @@
 -- 5xx during deploys, upstream connect errors, edge timeouts; or every log in the `all` sync mode). Written through
 -- the edge WAL (record kind edge_http_log) by its own batcher (Ket.Ingest.Rows). request_id is Ket's req_ (16 bytes)
 -- when a kept trace has this edge request id, else zero; user_id is copied from that trace (zero otherwise). A row
--- fetched again (an edge-only row whose trace became visible later) replaces it by key. path has its query string
+-- fetched again replaces it by key: the key is edge_request_id alone (Railway's ids are unique across envs), so an
+-- edge-only row of Ket's own service (stored in the instance env) is replaced when its kept trace shows up in a later
+-- run and the log is stored again in the trace's env. path has its query string
 -- stripped; ip follows the env's ip_mode; upstream_errors and response_details are cut at 1 KiB. retention_days is
 -- the matched trace's (else the env's request trace ttl_days). Erasure also removes rows whose request_id belongs to
 -- an erased subject's request_traces rows (Ket.Compliance.DSR.CH linked tables).
@@ -23,6 +25,6 @@ CREATE TABLE IF NOT EXISTS {database}.edge_http_logs {on_cluster}
 )
 ENGINE = {engine}ReplacingMergeTree
 PARTITION BY toDate(ts)
-ORDER BY (env_id, edge_request_id)
+ORDER BY (edge_request_id)
 TTL toDateTime(least(ts + toIntervalDay(retention_days), toDateTime64(4294967295, 3, 'UTC')))
 SETTINGS non_replicated_deduplication_window = 1000;

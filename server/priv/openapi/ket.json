@@ -179021,7 +179021,7 @@
             "note": "only the logs of kept requests"
           }
         ],
-        "x-ket-permission": "analytics:write",
+        "x-ket-permission": "instance:admin",
         "x-ket-risk": "write",
         "x-ket-scope": "org"
       }

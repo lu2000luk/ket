@@ -320,7 +320,7 @@ CH `ReplacingMergeTree`, sort key `(env_id, edge_request_id)`, partition `toDate
 
 **As built (#567):**
 
-- `edge_http_logs.user_id` is a `UUID` (zero when unmatched) like `request_traces.user_id`, so DSR's `user_id` parameters match on every backend. Doris has the Unique Key `(env_id, edge_request_id)` with merge-on-write and no partitioning. DuckDB upserts it like the other versionless replacing tables. The table is `sql_exposed: true` but has no SQL-editor view yet, like `krm_samples`.
+- `edge_http_logs.user_id` is a `UUID` (zero when unmatched) like `request_traces.user_id`, so DSR's `user_id` parameters match on every backend. The key is `edge_request_id` alone (CH sort key, DuckDB primary key, Doris Unique Key with merge-on-write and no partitioning): an edge-only row of Ket's own service sits in the instance env, and when its kept trace shows up in a later run the matched row (in the trace's env) replaces it. The sync's already-matched check is bounded to the window ± 1 h. DuckDB upserts it like the other versionless replacing tables. The table is `sql_exposed: true` but has no SQL-editor view yet, like `krm_samples`.
 - The Ops are `railway_edge.http_log` (`GET /api/v1/environments/:env_id/railway/edge/:id`, by edge request id or `req_` id) and `railway_edge_settings.get` / `railway_edge_settings.update` (`/api/v1/orgs/:org_id/integrations/:id/railway/edge`), because Op names have two parts. The install config holds `edge_sync` (default `errors`), `edge_spans` (default on) and `edge_all_max_per_s` (default and max 500).
 - The edge stream is the poller's `edge` stream (priority 7, every 60 s, one call per public tracked service). Its window starts at the last watermark minus 2 min (first run: the last 5 min, at most 1 h back). A log matched to a kept trace lands in that trace's env with its `request_id`, `user_id` and `retention_days`. An edge-only log of Ket's own service lands in the instance env, like env-less requests. One of another tracked service lands in that service's env. Both take the env's request trace TTL.
 - `all` reads the window with the same paged `httpLogs` query, up to `edge_all_max_per_s` × the window (≤ 30 000 logs). A full page is cut there and the run is marked `sampled`. The subscription replaces this once its WebSocket transport is verified (§25).
@@ -440,7 +440,7 @@ All are in the Op registry (REST, MCP, the agent's tools, scripts through the Op
 | `railway_metrics.backfill`, `railway_metrics.streams` | `monitors:write` / `monitors:read` | §7.4; stream intervals, watermarks, throttling |
 | `railway_replicas.list` | `monitors:read` | replicas with status, region, node, roles and cluster state (§12.2, §15) |
 | `railway_edge.http_log` | `analytics:read` | one HTTP log by edge or Ket request id (§10.2); masked without `pii:read` |
-| `railway_edge.settings.get`, `railway_edge.settings.update` | `analytics:read` / `analytics:write` | edge sync mode per install (§10.2) |
+| `railway_edge.settings.get`, `railway_edge.settings.update` | `analytics:read` / `instance:admin` | edge sync mode per install (§10.2) |
 | `railway_scale.get`, `railway_scale.preview`, `railway_scale.apply`, `railway_scale.rollback`, `railway_scale.changes` | `instance:admin` (`integrations:admin` for other services, §16 idea 8) | §14 |
 | `railway_roles.get`, `railway_roles.update` | `instance:admin` | §13 region roles and the primary region |
 | `railway_settings.check`, `railway_settings.apply_recommended` | `instance:admin` | §16 idea 5 |
