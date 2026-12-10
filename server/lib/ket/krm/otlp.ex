@@ -133,6 +133,7 @@ defmodule Ket.Krm.Otlp do
       end)
 
     {entries, stats} = Ingest.samples(m, items, now)
+    Ingest.published(m, items)
     Ingest.late(m, stats, now)
     _ = Ket.Krm.contact(m)
     rejected = length(other) + length(items) - stats.accepted

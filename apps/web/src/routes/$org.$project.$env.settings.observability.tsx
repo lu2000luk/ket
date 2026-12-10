@@ -1,5 +1,5 @@
-// `/settings/observability` (21 §5.3, #403, #404, #406): the env's read-only query APIs under /obs/v1/ — the Tempo,
-// Jaeger, Loki, Elasticsearch, Prometheus and metrics switches and limits (`obs_api.settings_get` / `.update`, analytics:write to edit), setup snippets per client
+// `/settings/observability` (21 §5.3, #403, #404, #405, #406): the env's read-only query APIs under /obs/v1/ — the
+// Tempo, Jaeger, Loki, Elasticsearch, Prometheus and metrics switches and limits (`obs_api.settings_get` / `.update`, analytics:write to edit), setup snippets per client
 // (`obs_api.connect_snippet`) and a "Create read key" action: a `sat` with analytics:read on this env and only the
 // `obs` surface (`keys.create`), shown once and filled into the snippets.
 import { createFileRoute } from "@tanstack/react-router";

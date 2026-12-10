@@ -30,6 +30,7 @@ defmodule Ket.Application do
       Ket.Experiments,
       Ket.Flags,
       Ket.Git,
+      Ket.Grafana,
       Ket.Growth,
       Ket.Idempotency,
       Ket.Ingest,
@@ -243,6 +244,7 @@ defmodule Ket.Application do
       {Ket.Scripts.ElixirHooks, load: boot[:app_db_url] != nil}
     ] ++
       Ket.Krm.child_specs(load: boot[:app_db_url] != nil) ++
+      Ket.Grafana.child_specs(load: boot[:app_db_url] != nil) ++
       Ket.Scripts.child_specs() ++
       Ket.Git.child_specs() ++
       [
@@ -301,7 +303,8 @@ defmodule Ket.Application do
       Ket.Annotations.jobs(),
       Ket.Obs.jobs(),
       Ket.Krm.jobs(),
-      Ket.Railway.jobs()
+      Ket.Railway.jobs(),
+      Ket.Grafana.jobs()
     ]
 
   # tests exercise the plug directly; the listener would collide on the fixed port

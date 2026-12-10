@@ -84,7 +84,7 @@ defmodule Ket.Integrations do
   @capabilities ~w(notification_channel alert_sink alert_source script_source data_source event_source annotation_sink
     telemetry_sink status_target backup_target benchmark_source release_source artifact_source git_source
     survey_source ad_spend platform_metrics platform_edge platform_scale platform_events otel_pull otel_backfill
-    otel_federated)
+    otel_federated dashboard_sink)
   @failing_after 3
   @secret_ref ~r"\Ahttps://ket-secret\.invalid/([A-Za-z_][A-Za-z0-9_-]{0,63})\z"
   @min_mask 6

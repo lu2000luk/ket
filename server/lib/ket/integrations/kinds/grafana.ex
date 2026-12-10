@@ -14,6 +14,11 @@ defmodule Ket.Integrations.Kinds.Grafana do
       (`Ket.Integrations.Annotations`).
     * `notification_channel`: through the Grafana IRM (or OnCall) formatted webhook in `irm_url`, as the
       `grafana_irm` kind sends it.
+    * `dashboard_sink` (26 §17, #559): `Ket.Grafana` provisions the Ket Prometheus, Loki and Tempo data sources and
+      pushes the generated dashboards into `folder` (default "Ket"), drift handled by `drift_policy`; `live_push`
+      streams the `live_metrics` KRM series to Grafana Live. The token needs Editor on the folder (Admin to
+      provision data sources). `ket_url` is Ket's URL as Grafana reaches it (default `KET_PUBLIC_URL`). `api/4` is
+      the HTTP call `Ket.Grafana` makes.
 
   Ket.AlertRules depends on this context, so its functions are named at run time (as `ScriptJob` does with the
   script dispatcher). `config :ket, Ket.Integrations.Kinds.Grafana, allow_hosts: [...]` lets tests reach a fake.
@@ -44,7 +49,7 @@ defmodule Ket.Integrations.Kinds.Grafana do
       title: "Grafana",
       category: :observability,
       description:
-        "Grafana alerts in as incidents; deploys, flag changes, releases, experiments and incidents out as annotations.",
+        "Grafana alerts in as incidents; annotations out; Ket data sources and generated dashboards pushed and kept in sync.",
       inbound: [scheme: :grafana],
       docs: "docs/guides/integrations/grafana.md"
     }
@@ -99,6 +104,37 @@ defmodule Ket.Integrations.Kinds.Grafana do
           "description" => "Set when the contact point signs <timestamp>:<body>",
           "pattern" => @header
         },
+        "folder" => %{
+          "type" => "string",
+          "title" => "Dashboard folder",
+          "description" => "Created when missing",
+          "default" => "Ket",
+          "minLength" => 1,
+          "maxLength" => 100
+        },
+        "ket_url" =>
+          Map.merge(Channels.url("Ket URL as Grafana reaches it"), %{
+            "description" => "Default: KET_PUBLIC_URL"
+          }),
+        "drift_policy" => %{
+          "type" => "string",
+          "title" => "When a generated dashboard was edited in Grafana",
+          "enum" => ["overwrite", "keep_theirs", "copy"],
+          "default" => "overwrite"
+        },
+        "live_push" => %{
+          "type" => "boolean",
+          "title" => "Grafana Live push",
+          "description" => "Sends the live metrics every second and adds streaming panels",
+          "default" => false
+        },
+        "live_metrics" => %{
+          "type" => "array",
+          "title" => "Live metrics",
+          "description" => "KRM metric names; default CPU, memory and network",
+          "items" => %{"type" => "string", "pattern" => "^[a-z][a-z0-9_.]{0,199}$"},
+          "maxItems" => 20
+        },
         "irm_url" => Channels.secret_url("Grafana IRM formatted webhook URL"),
         "irm_token" => %{
           "type" => "string",
@@ -110,7 +146,8 @@ defmodule Ket.Integrations.Kinds.Grafana do
     }
 
   @impl true
-  def capabilities, do: ["alert_source", "annotation_sink", "notification_channel"]
+  def capabilities,
+    do: ["alert_source", "annotation_sink", "notification_channel", "dashboard_sink"]
 
   @impl true
   def test(install, _opts) do
@@ -346,11 +383,44 @@ defmodule Ket.Integrations.Kinds.Grafana do
     end
   end
 
-  defp request(install, method, path, body) do
+  @doc """
+  One call to the install's Grafana HTTP API (`Ket.Grafana`): `body` a map (sent as JSON), iodata or nil, `type`
+  its content type. `{:ok, status, decoded}` for any HTTP status (the body decoded from JSON when it is, else the
+  raw text), `{:error, message}` without the URL and token, or a transport failure.
+  """
+  @spec api(map(), String.t(), String.t(), term(), String.t()) ::
+          {:ok, pos_integer(), term()} | {:error, String.t()}
+  def api(install, method, path, body, type \\ "application/json") do
+    if configured?(install) do
+      payload = if is_map(body) or is_list(body), do: Jason.encode!(body), else: body || ""
+
+      case call(install, method, path, payload, type) do
+        {:ok, %{status: s, body: b}} -> {:ok, s, decode(b)}
+        error -> transport(error)
+      end
+    else
+      {:error, "the Grafana URL and a service account token are not set"}
+    end
+  end
+
+  defp decode(b) when is_binary(b) do
+    case Jason.decode(b) do
+      {:ok, v} -> v
+      _ -> b
+    end
+  end
+
+  defp decode(b), do: b
+
+  defp transport({:error, {:blocked, r}}), do: {:error, "blocked target (#{r})"}
+  defp transport({:error, r}) when is_atom(r), do: {:error, Atom.to_string(r)}
+  defp transport(_), do: {:error, "request failed"}
+
+  defp call(install, method, path, body, type) do
     url = String.trim_trailing(install.config["url"], "/") <> path
 
     headers = [
-      {"content-type", "application/json"},
+      {"content-type", type},
       {"accept", "application/json"},
       {"authorization", "Bearer " <> install.credentials["token"]}
     ]
@@ -361,7 +431,11 @@ defmodule Ket.Integrations.Kinds.Grafana do
       allow_hosts: Keyword.get(Application.get_env(:ket, __MODULE__, []), :allow_hosts, [])
     ]
 
-    case Ket.Egress.request(method, url, headers, body, opts) do
+    Ket.Egress.request(method, url, headers, body, opts)
+  end
+
+  defp request(install, method, path, body) do
+    case call(install, method, path, body, "application/json") do
       {:ok, %{status: s} = resp} when s in 200..299 ->
         {:ok, resp}
 
