@@ -2,13 +2,14 @@
 // kind, reach, health, Replace token) and its settings (edge sync, background API share, RailQL); the API budget;
 // usage and cost (`railway_usage.get`); recommended settings with apply; limits; deploy events, the tracing export
 // and the Sign in with Railway app; what Ket detected at boot and the replica preflight.
-import { AlertTriangle, CircleCheck, CircleX, Info } from "lucide-react";
+import { AlertTriangle, CircleCheck, CircleX, Info, MoreHorizontal } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { type Column, DataGrid } from "@/components/data-grid";
 import { KpiCard } from "@/components/kpi";
 import {
   Ago,
   ConfirmButton,
+  ConfirmDialog,
   Facts,
   Loaded,
   Section,
@@ -20,12 +21,14 @@ import { StatusBadge } from "@/components/status-badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { CopyValue } from "@/components/ui/copy-value";
+import { Menu, MenuItem, MenuPopup, MenuTrigger } from "@/components/ui/menu";
 import { Progress, ProgressIndicator, ProgressTrack } from "@/components/ui/progress";
 import { useOpQuery } from "@/lib/api";
 import { formatDateTime, formatNumber, type MessageKey, t } from "@/lib/i18n";
 import { type Status, usd } from "@/lib/railway";
 import type { Out } from "@/lib/scripts";
 import type { MeOrg } from "@/lib/session";
+import { en } from "@/messages/en";
 import { ConnectDialog, RailwayBanner } from "./connect";
 import { ConnectionState, Region } from "./parts";
 
@@ -35,6 +38,10 @@ type Measurement = NonNullable<Project["measurements"]>[number];
 type SettingsCheck = Out<"railway_settings.check">;
 type CheckRow = NonNullable<SettingsCheck["checks"]>[number];
 type Integration = Out<"integrations.get">;
+
+// Railway enums (usage measurements, restart policies) as words; an unknown value stays as sent
+const enumLabel = (prefix: "rw.meas." | "rw.policy.", v: string) =>
+  `${prefix}${v}` in en ? t(`${prefix}${v}` as MessageKey) : v;
 
 const mono = (v: string | null | undefined) =>
   v ? <span className="font-mono text-mono [overflow-wrap:anywhere]">{v}</span> : "—";
@@ -194,7 +201,8 @@ function UsageCost({ orgId, install }: { orgId: string; install: string }) {
     {
       id: "m",
       header: t("rw.measurement"),
-      cell: (m) => <span className="font-mono text-mono">{m.measurement}</span>,
+      title: (m) => m.measurement ?? undefined,
+      cell: (m) => (m.measurement ? enumLabel("rw.meas.", m.measurement) : "—"),
     },
     {
       id: "now",
@@ -312,7 +320,9 @@ const show = (v: unknown) =>
       ? v
         ? t("rw.on")
         : t("rw.off")
-      : String(v);
+      : typeof v === "string"
+        ? enumLabel("rw.policy.", v)
+        : String(v);
 
 function Recommended({ orgId }: { orgId: string }) {
   const q = useOpQuery<SettingsCheck>("railway_settings.check", { org_id: orgId });
@@ -343,12 +353,12 @@ function Recommended({ orgId }: { orgId: string }) {
         c.ok ? (
           <span className="inline-flex items-center gap-1.5 text-body">
             <CircleCheck className="size-3.5 text-success-foreground" aria-hidden />
-            {t("rw.can_yes")}
+            {t("rw.matches")}
           </span>
         ) : (
           <span className="inline-flex items-center gap-1.5 text-body">
             <AlertTriangle className="size-3.5 text-warning-foreground" aria-hidden />
-            {t("rw.recommended_value")}
+            {t("rw.differs")}
           </span>
         ),
     },
@@ -552,19 +562,36 @@ function Detection({ status: s }: { status: Status }) {
 function OAuthApp({ orgId }: { orgId: string }) {
   const q = useOpQuery<Out<"railway_oauth.get">>("railway_oauth.get", { org_id: orgId });
   const save = useSave("railway_oauth.update", undefined, t("rw.oauth_saved"));
+  const [removing, setRemoving] = useState(false);
   return (
     <Section
       title={t("rw.oauth_app")}
       variant="flush"
       actions={
         q.data?.configured ? (
-          <ConfirmButton
-            label={t("rw.remove_app")}
-            title={t("rw.remove_app")}
-            description={t("rw.remove_app_body")}
-            pending={save.isPending}
-            onConfirm={() => save.mutate({ org_id: orgId, client_id: null })}
-          />
+          <>
+            <Menu>
+              <MenuTrigger
+                render={<Button size="icon-xs" variant="ghost" aria-label={t("rw.oauth_app")} />}
+              >
+                <MoreHorizontal aria-hidden />
+              </MenuTrigger>
+              <MenuPopup align="end">
+                <MenuItem variant="destructive" onClick={() => setRemoving(true)}>
+                  {t("rw.remove_app")}
+                </MenuItem>
+              </MenuPopup>
+            </Menu>
+            <ConfirmDialog
+              open={removing}
+              onOpenChange={setRemoving}
+              title={t("rw.remove_app")}
+              description={t("rw.remove_app_body")}
+              confirmLabel={t("rw.remove_app")}
+              pending={save.isPending}
+              onConfirm={() => save.mutate({ org_id: orgId, client_id: null })}
+            />
+          </>
         ) : undefined
       }
     >
