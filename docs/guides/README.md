@@ -1,5 +1,7 @@
 Hand-written markdown guides (quickstart, identity verification, self-hosting, ...); filled by roadmap #122.
 
+- [Features](../features.md): a tour of what Ket does
+- [Architecture](../architecture.md): roles, routing and storage
 - [Self-hosting Ket](self-hosting/README.md): backends, ket-setup, binaries, `ket migrate`
 - [Operating Ket](operations.md)
 - [Backups and restore](self-hosting/backups.md): plans, S3, R2 and Hugging Face destinations, keys, `ket-setup restore`

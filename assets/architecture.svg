@@ -1,0 +1,99 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 560" width="880" height="560" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" role="img" aria-labelledby="t d">
+  <title id="t">Ket architecture</title>
+  <desc id="d">Clients reach one public hostname. Ket routes by path to the edge, AI and API roles. Hooks run in the scripts role on self-hosted workerd. Data is stored in the analytics backend, the app database and object storage. The jobs role runs background work.</desc>
+  <style>
+    .bg { fill: #ffffff; }
+    .box { fill: #f6f8fa; stroke: #d0d7de; }
+    .accent { fill: #0d1117; stroke: #0d1117; }
+    .store { fill: #ffffff; stroke: #8c959f; stroke-dasharray: 4 3; }
+    .t { fill: #1f2328; font-size: 14px; font-weight: 600; }
+    .s { fill: #57606a; font-size: 12px; }
+    .ta { fill: #ffffff; font-size: 14px; font-weight: 600; }
+    .sa { fill: #d0d7de; font-size: 12px; }
+    .line { stroke: #8c959f; stroke-width: 1.5; fill: none; marker-end: url(#arrow); }
+    .head { fill: #8c959f; }
+    @media (prefers-color-scheme: dark) {
+      .bg { fill: #0d1117; }
+      .box { fill: #161b22; stroke: #30363d; }
+      .accent { fill: #f0f6fc; stroke: #f0f6fc; }
+      .store { fill: #0d1117; stroke: #6e7681; }
+      .t { fill: #e6edf3; }
+      .s { fill: #8d96a0; }
+      .ta { fill: #0d1117; }
+      .sa { fill: #424a53; }
+      .line { stroke: #6e7681; }
+      .head { fill: #6e7681; }
+    }
+  </style>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" class="head"/>
+    </marker>
+  </defs>
+  <rect class="bg" x="0" y="0" width="880" height="560" rx="12"/>
+
+  <!-- clients -->
+  <rect class="box" x="30" y="24" width="250" height="56" rx="8"/>
+  <text class="t" x="155" y="48" text-anchor="middle">SDKs</text>
+  <text class="s" x="155" y="66" text-anchor="middle">web · mobile · server</text>
+  <rect class="box" x="315" y="24" width="250" height="56" rx="8"/>
+  <text class="t" x="440" y="48" text-anchor="middle">Your app's AI calls</text>
+  <text class="s" x="440" y="66" text-anchor="middle">OpenAI / Anthropic format</text>
+  <rect class="box" x="600" y="24" width="250" height="56" rx="8"/>
+  <text class="t" x="725" y="48" text-anchor="middle">Dashboard · MCP · apps</text>
+  <text class="s" x="725" y="66" text-anchor="middle">REST · WebSocket · MCP</text>
+
+  <!-- hostname bar -->
+  <rect class="accent" x="30" y="112" width="820" height="40" rx="8"/>
+  <text class="ta" x="440" y="137" text-anchor="middle">One public hostname on :8080, routed by path</text>
+
+  <path class="line" d="M155 80 V110"/>
+  <path class="line" d="M440 80 V110"/>
+  <path class="line" d="M725 80 V110"/>
+
+  <!-- roles -->
+  <rect class="box" x="30" y="184" width="250" height="72" rx="8"/>
+  <text class="t" x="155" y="212" text-anchor="middle">edge</text>
+  <text class="s" x="155" y="232" text-anchor="middle">ingest, flags, config → WAL</text>
+  <rect class="box" x="315" y="184" width="250" height="72" rx="8"/>
+  <text class="t" x="440" y="212" text-anchor="middle">ai</text>
+  <text class="s" x="440" y="232" text-anchor="middle">gateway: route, hook, stream</text>
+  <rect class="box" x="600" y="184" width="250" height="72" rx="8"/>
+  <text class="t" x="725" y="212" text-anchor="middle">api</text>
+  <text class="s" x="725" y="232" text-anchor="middle">Op registry → REST, MCP, agent</text>
+
+  <path class="line" d="M155 152 V182"/>
+  <path class="line" d="M440 152 V182"/>
+  <path class="line" d="M725 152 V182"/>
+
+  <!-- scripts -->
+  <rect class="box" x="130" y="296" width="270" height="64" rx="8"/>
+  <text class="t" x="265" y="322" text-anchor="middle">scripts</text>
+  <text class="s" x="265" y="342" text-anchor="middle">hooks, jobs, journeys, bridge</text>
+  <rect class="accent" x="440" y="296" width="240" height="64" rx="8"/>
+  <text class="ta" x="560" y="322" text-anchor="middle">workerd</text>
+  <text class="sa" x="560" y="342" text-anchor="middle">sandboxed, no direct network</text>
+
+  <path class="line" d="M200 256 L240 294"/>
+  <path class="line" d="M420 256 L330 294"/>
+  <path class="line" d="M402 328 H438"/>
+
+  <!-- storage -->
+  <rect class="store" x="30" y="404" width="250" height="72" rx="8"/>
+  <text class="t" x="155" y="432" text-anchor="middle">Analytics backend</text>
+  <text class="s" x="155" y="452" text-anchor="middle">ClickHouse · DuckDB · Doris</text>
+  <rect class="store" x="315" y="404" width="250" height="72" rx="8"/>
+  <text class="t" x="440" y="432" text-anchor="middle">App database</text>
+  <text class="s" x="440" y="452" text-anchor="middle">SQLite · Turso · Postgres</text>
+  <rect class="store" x="600" y="404" width="250" height="72" rx="8"/>
+  <text class="t" x="725" y="432" text-anchor="middle">Object storage</text>
+  <text class="s" x="725" y="452" text-anchor="middle">crash files, exports, bundles</text>
+
+  <path class="line" d="M70 256 V402"/>
+  <path class="line" d="M300 360 L400 402"/>
+  <path class="line" d="M790 256 V402"/>
+
+  <!-- footer -->
+  <text class="s" x="440" y="512" text-anchor="middle">jobs role: rollups, symbolication, exports, messaging, retention</text>
+  <text class="s" x="440" y="532" text-anchor="middle">One release; every node runs the roles you choose and joins the cluster.</text>
+</svg>
