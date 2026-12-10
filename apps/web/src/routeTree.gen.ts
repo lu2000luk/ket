@@ -47,6 +47,11 @@ import { Route as OrgSettingsMembersRouteImport } from './routes/$org.settings.m
 import { Route as OrgSettingsSecurityRouteImport } from './routes/$org.settings.security'
 import { Route as OrgSettingsSharesRouteImport } from './routes/$org.settings.shares'
 import { Route as OrgSettingsSsoRouteImport } from './routes/$org.settings.sso'
+import { Route as AdminRailwayIndexRouteImport } from './routes/admin.railway.index'
+import { Route as AdminRailwayAutoscaleRouteImport } from './routes/admin.railway.autoscale'
+import { Route as AdminRailwayClusterRouteImport } from './routes/admin.railway.cluster'
+import { Route as AdminRailwayScaleRouteImport } from './routes/admin.railway.scale'
+import { Route as AdminRailwayServicesRouteImport } from './routes/admin.railway.services'
 import { Route as AdminRequestsIndexRouteImport } from './routes/admin.requests.index'
 import { Route as AdminRequestsRequestIdRouteImport } from './routes/admin.requests.$requestId'
 import { Route as AdminRequestsSettingsRouteImport } from './routes/admin.requests.settings'
@@ -431,6 +436,31 @@ const OrgSettingsSsoRoute = OrgSettingsSsoRouteImport.update({
   id: '/settings/sso',
   path: '/settings/sso',
   getParentRoute: () => OrgRoute,
+} as any)
+const AdminRailwayIndexRoute = AdminRailwayIndexRouteImport.update({
+  id: '/railway/',
+  path: '/railway/',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminRailwayAutoscaleRoute = AdminRailwayAutoscaleRouteImport.update({
+  id: '/railway/autoscale',
+  path: '/railway/autoscale',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminRailwayClusterRoute = AdminRailwayClusterRouteImport.update({
+  id: '/railway/cluster',
+  path: '/railway/cluster',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminRailwayScaleRoute = AdminRailwayScaleRouteImport.update({
+  id: '/railway/scale',
+  path: '/railway/scale',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminRailwayServicesRoute = AdminRailwayServicesRouteImport.update({
+  id: '/railway/services',
+  path: '/railway/services',
+  getParentRoute: () => AdminRoute,
 } as any)
 const AdminRequestsIndexRoute = AdminRequestsIndexRouteImport.update({
   id: '/requests/',
@@ -1601,10 +1631,15 @@ export interface FileRoutesByFullPath {
   '/$org/settings/security': typeof OrgSettingsSecurityRoute
   '/$org/settings/shares': typeof OrgSettingsSharesRoute
   '/$org/settings/sso': typeof OrgSettingsSsoRoute
+  '/admin/railway/autoscale': typeof AdminRailwayAutoscaleRoute
+  '/admin/railway/cluster': typeof AdminRailwayClusterRoute
+  '/admin/railway/scale': typeof AdminRailwayScaleRoute
+  '/admin/railway/services': typeof AdminRailwayServicesRoute
   '/admin/requests/$requestId': typeof AdminRequestsRequestIdRoute
   '/admin/requests/settings': typeof AdminRequestsSettingsRoute
   '/$org/$project/': typeof OrgProjectIndexRoute
   '/$org/settings/': typeof OrgSettingsIndexRoute
+  '/admin/railway/': typeof AdminRailwayIndexRoute
   '/admin/requests/': typeof AdminRequestsIndexRoute
   '/$org/$project/$env/$': typeof OrgProjectEnvSplatRoute
   '/$org/$project/$env/alerts': typeof OrgProjectEnvAlertsRoute
@@ -1830,10 +1865,15 @@ export interface FileRoutesByTo {
   '/$org/settings/security': typeof OrgSettingsSecurityRoute
   '/$org/settings/shares': typeof OrgSettingsSharesRoute
   '/$org/settings/sso': typeof OrgSettingsSsoRoute
+  '/admin/railway/autoscale': typeof AdminRailwayAutoscaleRoute
+  '/admin/railway/cluster': typeof AdminRailwayClusterRoute
+  '/admin/railway/scale': typeof AdminRailwayScaleRoute
+  '/admin/railway/services': typeof AdminRailwayServicesRoute
   '/admin/requests/$requestId': typeof AdminRequestsRequestIdRoute
   '/admin/requests/settings': typeof AdminRequestsSettingsRoute
   '/$org/$project': typeof OrgProjectIndexRoute
   '/$org/settings': typeof OrgSettingsIndexRoute
+  '/admin/railway': typeof AdminRailwayIndexRoute
   '/admin/requests': typeof AdminRequestsIndexRoute
   '/$org/$project/$env/$': typeof OrgProjectEnvSplatRoute
   '/$org/$project/$env/alerts': typeof OrgProjectEnvAlertsRoute
@@ -2061,10 +2101,15 @@ export interface FileRoutesById {
   '/$org/settings/security': typeof OrgSettingsSecurityRoute
   '/$org/settings/shares': typeof OrgSettingsSharesRoute
   '/$org/settings/sso': typeof OrgSettingsSsoRoute
+  '/admin/railway/autoscale': typeof AdminRailwayAutoscaleRoute
+  '/admin/railway/cluster': typeof AdminRailwayClusterRoute
+  '/admin/railway/scale': typeof AdminRailwayScaleRoute
+  '/admin/railway/services': typeof AdminRailwayServicesRoute
   '/admin/requests/$requestId': typeof AdminRequestsRequestIdRoute
   '/admin/requests/settings': typeof AdminRequestsSettingsRoute
   '/$org/$project/': typeof OrgProjectIndexRoute
   '/$org/settings/': typeof OrgSettingsIndexRoute
+  '/admin/railway/': typeof AdminRailwayIndexRoute
   '/admin/requests/': typeof AdminRequestsIndexRoute
   '/$org/$project/$env/$': typeof OrgProjectEnvSplatRoute
   '/$org/$project/$env/alerts': typeof OrgProjectEnvAlertsRoute
@@ -2297,10 +2342,15 @@ export interface FileRouteTypes {
     | '/$org/settings/security'
     | '/$org/settings/shares'
     | '/$org/settings/sso'
+    | '/admin/railway/autoscale'
+    | '/admin/railway/cluster'
+    | '/admin/railway/scale'
+    | '/admin/railway/services'
     | '/admin/requests/$requestId'
     | '/admin/requests/settings'
     | '/$org/$project/'
     | '/$org/settings/'
+    | '/admin/railway/'
     | '/admin/requests/'
     | '/$org/$project/$env/$'
     | '/$org/$project/$env/alerts'
@@ -2526,10 +2576,15 @@ export interface FileRouteTypes {
     | '/$org/settings/security'
     | '/$org/settings/shares'
     | '/$org/settings/sso'
+    | '/admin/railway/autoscale'
+    | '/admin/railway/cluster'
+    | '/admin/railway/scale'
+    | '/admin/railway/services'
     | '/admin/requests/$requestId'
     | '/admin/requests/settings'
     | '/$org/$project'
     | '/$org/settings'
+    | '/admin/railway'
     | '/admin/requests'
     | '/$org/$project/$env/$'
     | '/$org/$project/$env/alerts'
@@ -2756,10 +2811,15 @@ export interface FileRouteTypes {
     | '/$org/settings/security'
     | '/$org/settings/shares'
     | '/$org/settings/sso'
+    | '/admin/railway/autoscale'
+    | '/admin/railway/cluster'
+    | '/admin/railway/scale'
+    | '/admin/railway/services'
     | '/admin/requests/$requestId'
     | '/admin/requests/settings'
     | '/$org/$project/'
     | '/$org/settings/'
+    | '/admin/railway/'
     | '/admin/requests/'
     | '/$org/$project/$env/$'
     | '/$org/$project/$env/alerts'
@@ -3236,6 +3296,41 @@ declare module '@tanstack/react-router' {
       fullPath: '/$org/settings/sso'
       preLoaderRoute: typeof OrgSettingsSsoRouteImport
       parentRoute: typeof OrgRoute
+    }
+    '/admin/railway/': {
+      id: '/admin/railway/'
+      path: '/railway'
+      fullPath: '/admin/railway/'
+      preLoaderRoute: typeof AdminRailwayIndexRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/railway/autoscale': {
+      id: '/admin/railway/autoscale'
+      path: '/railway/autoscale'
+      fullPath: '/admin/railway/autoscale'
+      preLoaderRoute: typeof AdminRailwayAutoscaleRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/railway/cluster': {
+      id: '/admin/railway/cluster'
+      path: '/railway/cluster'
+      fullPath: '/admin/railway/cluster'
+      preLoaderRoute: typeof AdminRailwayClusterRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/railway/scale': {
+      id: '/admin/railway/scale'
+      path: '/railway/scale'
+      fullPath: '/admin/railway/scale'
+      preLoaderRoute: typeof AdminRailwayScaleRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/railway/services': {
+      id: '/admin/railway/services'
+      path: '/railway/services'
+      fullPath: '/admin/railway/services'
+      preLoaderRoute: typeof AdminRailwayServicesRouteImport
+      parentRoute: typeof AdminRoute
     }
     '/admin/requests/': {
       id: '/admin/requests/'
@@ -5176,8 +5271,13 @@ interface AdminRouteChildren {
   AdminQueuesRoute: typeof AdminQueuesRoute
   AdminSettingsRoute: typeof AdminSettingsRoute
   AdminIndexRoute: typeof AdminIndexRoute
+  AdminRailwayAutoscaleRoute: typeof AdminRailwayAutoscaleRoute
+  AdminRailwayClusterRoute: typeof AdminRailwayClusterRoute
+  AdminRailwayScaleRoute: typeof AdminRailwayScaleRoute
+  AdminRailwayServicesRoute: typeof AdminRailwayServicesRoute
   AdminRequestsRequestIdRoute: typeof AdminRequestsRequestIdRoute
   AdminRequestsSettingsRoute: typeof AdminRequestsSettingsRoute
+  AdminRailwayIndexRoute: typeof AdminRailwayIndexRoute
   AdminRequestsIndexRoute: typeof AdminRequestsIndexRoute
 }
 
@@ -5189,8 +5289,13 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminQueuesRoute: AdminQueuesRoute,
   AdminSettingsRoute: AdminSettingsRoute,
   AdminIndexRoute: AdminIndexRoute,
+  AdminRailwayAutoscaleRoute: AdminRailwayAutoscaleRoute,
+  AdminRailwayClusterRoute: AdminRailwayClusterRoute,
+  AdminRailwayScaleRoute: AdminRailwayScaleRoute,
+  AdminRailwayServicesRoute: AdminRailwayServicesRoute,
   AdminRequestsRequestIdRoute: AdminRequestsRequestIdRoute,
   AdminRequestsSettingsRoute: AdminRequestsSettingsRoute,
+  AdminRailwayIndexRoute: AdminRailwayIndexRoute,
   AdminRequestsIndexRoute: AdminRequestsIndexRoute,
 }
 

@@ -28,6 +28,7 @@ import { opsAlertsEn } from "./ops-alerts";
 import { otelEn } from "./otel";
 import { peopleEn } from "./people";
 import { queryBuilderEn } from "./query-builder";
+import { railwayEn } from "./railway";
 import { reportsEn } from "./reports";
 import { requestsEn } from "./requests";
 import { scratchpad } from "./scratchpad";
@@ -76,6 +77,7 @@ export const en = {
   ...journeysEn,
   ...mcpEn,
   ...nodesEn,
+  ...railwayEn,
   ...opsAlertsEn,
   ...peopleEn,
   ...reportsEn,
