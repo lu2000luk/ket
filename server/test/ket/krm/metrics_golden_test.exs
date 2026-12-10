@@ -84,7 +84,16 @@ defmodule Ket.Krm.MetricsGoldenTest do
   test "the bundled metric catalog is the agent's" do
     root = Path.expand("../../../..", __DIR__)
     agent = root |> Path.join("packages/krm/catalog.json") |> File.read!() |> Jason.decode!()
-    assert Metrics.catalog() == agent
+    c = Metrics.catalog()
+
+    # the platform collectors (Railway, #565) are the server's own additions
+    own = %{
+      c
+      | "collectors" => Enum.reject(c["collectors"], &(&1["name"] == "railway")),
+        "metrics" => Enum.reject(c["metrics"], &(&1["collector"] == "railway"))
+    }
+
+    assert own == agent
   end
 
   test "the Node metrics preset builds over the rollups or the raw samples" do

@@ -315,9 +315,9 @@ defmodule Ket.Railway.ExtrasTest do
       assert [_] = events("railway.deploy_failed")
       assert events("railway.deploy_succeeded") == []
 
-      assert_receive {:hook, %{"deployment" => d, "integrationId" => iid}}, 5_000
-      assert d["id"] == "dep-9" and d["status"] == "FAILED" and d["commitSha"] == "abcdef1234567"
-      assert iid == c.i.id
+      # #565's RailwayDeployContext (Ket.Railway.Hooks), fired once from here
+      assert_receive {:hook, %{"deploymentId" => "dep-9", "service" => svc} = d}, 5_000
+      assert d["status"] == "FAILED" and d["commit"] == "abcdef1234567" and svc["id"] == @service
 
       # Railway's retry: nothing new
       assert post_hook(c, "Bearer " <> secret, body).status == 202
@@ -381,8 +381,7 @@ defmodule Ket.Railway.ExtrasTest do
       assert a.source_ref == "railway:dep-2" and a.text == "Deploy ket 9f3c2a1 building"
       assert [%{"object" => %{"source" => "poll"}}] = events("railway.deploy_changed")
 
-      assert_receive {:hook, %{"deployment" => %{"source" => "poll", "status" => "BUILDING"}}},
-                     5_000
+      assert_receive {:hook, %{"deploymentId" => "dep-2", "status" => "BUILDING"}}, 5_000
 
       # the webhook of the same status changes nothing
       assert {:ok, %{"result" => "duplicate"}} =

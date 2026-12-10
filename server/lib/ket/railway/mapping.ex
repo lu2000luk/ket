@@ -10,6 +10,7 @@ defmodule Ket.Railway.Mapping do
   | `CPU_USAGE` | `container.cpu.usage` (`{cpu}`, gauge) |
   | `CPU_LIMIT` | `railway.cpu.limit` (`{cpu}`, gauge) |
   | `MEMORY_USAGE_GB`, `MEMORY_LIMIT_GB` | `container.memory.usage`, `railway.memory.limit` (`By`, gauge, × 10⁹) |
+  | both | `railway.memory.utilization` (`1`, gauge: usage over limit at the same timestamp, #565) |
   | `NETWORK_RX_GB`, `NETWORK_TX_GB` | `container.network.io` (`By`, counter by accumulation; `network.io.direction`) |
   | `EPHEMERAL_DISK_USAGE_GB` | `container.filesystem.usage` (`By`, gauge) |
   | `DISK_USAGE_GB` (volume) | `railway.volume.usage` (`By`) and `railway.volume.utilization` (`1`, over `sizeMB`) |
@@ -127,7 +128,26 @@ defmodule Ket.Railway.Mapping do
         }
       end)
 
-    Enum.sort_by(replicas ++ sums, &{&1.monitor, &1.name, Enum.sort(&1.labels)})
+    series = replicas ++ sums
+    Enum.sort_by(series ++ utilization(series), &{&1.monitor, &1.name, Enum.sort(&1.labels)})
+  end
+
+  # railway.memory.utilization: usage over limit at the same timestamp, per replica and service (#565: the shipped
+  # "memory > 90 % of the limit" rule and the dashboards read one series)
+  defp utilization(series) do
+    limits =
+      for s <- series,
+          s.name == "railway.memory.limit",
+          into: %{},
+          do: {s.monitor, Map.new(s.points)}
+
+    for s <- series,
+        s.name == "container.memory.usage",
+        lim = limits[s.monitor],
+        lim != nil,
+        pts = for({ts, v} <- s.points, l = lim[ts], is_number(l) and l > 0, do: {ts, v / l}),
+        pts != [],
+        do: %{s | name: "railway.memory.utilization", unit: "1", points: pts}
   end
 
   @doc "Whether any result carries a replica tag (per-replica grouping worked)."

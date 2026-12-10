@@ -146,7 +146,17 @@ defmodule Ket.Scripts.Bridge.Catalog do
     "krm_metrics.latest" => {"metrics:read", {:op, "krm_metrics.latest", "analytics:read"}},
     "obs.promql" => {"metrics:read", {:op, "obs.promql", "analytics:read"}},
     "krm_monitors.list" => {"metrics:read", {Ket.Scripts.Bridge.Dispatch, :krm_monitors_list}},
-    "krm_monitors.get" => {"metrics:read", {:op, "krm_monitors.get", "monitors:read"}}
+    "krm_monitors.get" => {"metrics:read", {:op, "krm_monitors.get", "monitors:read"}},
+    # utils.railway (27 §18.1, #565): status and replicas read Ket.Railway in the invocation's env (its Ops are
+    # instance-level, beyond a script actor); the edge log (#567) and the scale Ops (#571) arrive with their rows,
+    # scale.apply only with `railway: "admin"` granted by name
+    "railway.status" => {"railway:read", {Module.concat(["Ket", "Railway", "Script"]), :status}},
+    "railway.replicas" =>
+      {"railway:read", {Module.concat(["Ket", "Railway", "Script"]), :replicas}},
+    "railway_edge.http_log" => {"railway:read", {:op, "railway_edge.http_log", "analytics:read"}},
+    "railway_scale.get" => {"railway:read", {:unavailable, "Railway scaling"}},
+    "railway_scale.preview" => {"railway:read", {:unavailable, "Railway scaling"}},
+    "railway_scale.apply" => {"railway:admin", {:unavailable, "Railway scaling"}}
   }
 
   @spec fetch(String.t()) :: {:ok, {String.t() | nil, term()}} | :error

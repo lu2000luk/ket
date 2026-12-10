@@ -206,7 +206,8 @@ defmodule Ket.Railway.Poller do
   defp sample_s(_), do: @default_sample_s
 
   # Ket's own service when `i` is the instance connection
-  defp own_service(i) do
+  @doc false
+  def own_service(i) do
     case Env.current() do
       %{service_id: sid} -> if Ket.Railway.setting("railway.connection_id") == i.id, do: sid
       _ -> nil
@@ -472,7 +473,14 @@ defmodule Ket.Railway.Poller do
   # one tracked service against the environment's service instances
   defp instances(ctx, cursor, svc, nodes) do
     node = Enum.find(nodes, &(&1["serviceId"] == svc.id))
-    info = service_info(cursor, svc, node)
+    dep = get_in(node || %{}, ["latestDeployment"]) || %{}
+
+    info =
+      cursor
+      |> service_info(svc, node)
+      |> Map.merge(%{own: svc.own, deployment_id: dep["id"], deployment_status: dep["status"]})
+
+    # the one firing path of railway.deployChanged (with the webhook): Deploys dedupes per deployment and status
     Deploys.observed(ctx.install, svc, get_in(cursor, ["services", svc.id]), node)
 
     with %{} = target <- target(ctx, svc),
@@ -482,8 +490,6 @@ defmodule Ket.Railway.Poller do
           Monitors.service_state(sm, [], "railway: not in the environment")
 
         _ ->
-          dep = node["latestDeployment"] || %{}
-
           replicas =
             Monitors.sync_replicas(target, info, dep["instances"] || [], dep["id"], ctx.now)
 
@@ -498,15 +504,17 @@ defmodule Ket.Railway.Poller do
       "name" => info[:name],
       "region" => info[:region],
       "public" => public_domain?(node),
-      "deployment_id" => get_in(node || %{}, ["latestDeployment", "id"]),
-      "deployment_status" => get_in(node || %{}, ["latestDeployment", "status"]),
-      "replicas" => length(get_in(node || %{}, ["latestDeployment", "instances"]) || []),
+      "deployment_id" => dep["id"],
+      "deployment_status" => dep["status"],
+      "replicas" => length(dep["instances"] || []),
       "present" => node != nil
     }
 
     put_in(cursor, [Access.key("services", %{}), svc.id], entry)
   end
 
+  # railway.deployChanged (27 §18.2): the latest deployment changed id or status since the last run; the first
+  # sight of a service only records it
   defp public_domain?(nil), do: false
 
   defp public_domain?(node) do

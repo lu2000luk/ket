@@ -1,0 +1,223 @@
+{
+  "name": "Railway service",
+  "description": "CPU, memory, network, disk, HTTP and volumes of a Railway service per replica",
+  "category": "nodes",
+  "params": [
+    {
+      "name": "service",
+      "label": "Service",
+      "default": "",
+      "source": {
+        "kind": "krm_label",
+        "metric": "container.cpu.usage",
+        "label": "railway.service",
+        "multi": false
+      }
+    }
+  ],
+  "variables": {
+    "range": "1h"
+  },
+  "live": {
+    "step": 30,
+    "window_s": 3600
+  },
+  "tiles": [
+    {
+      "type": "metric",
+      "title": "CPU",
+      "config": {
+        "signal": "krm",
+        "name": "container.cpu.usage",
+        "aggregation": "avg",
+        "by": [
+          "railway.replica_id",
+          "railway.region"
+        ],
+        "matchers": [
+          [
+            "railway.service",
+            "=~",
+            "${service}"
+          ],
+          [
+            "railway.replica_id",
+            "!=",
+            ""
+          ]
+        ]
+      },
+      "w": 6,
+      "h": 3
+    },
+    {
+      "type": "metric",
+      "title": "Memory",
+      "config": {
+        "signal": "krm",
+        "name": "container.memory.usage",
+        "aggregation": "avg",
+        "by": [
+          "railway.replica_id",
+          "railway.region"
+        ],
+        "matchers": [
+          [
+            "railway.service",
+            "=~",
+            "${service}"
+          ],
+          [
+            "railway.replica_id",
+            "!=",
+            ""
+          ]
+        ]
+      },
+      "w": 6,
+      "h": 3
+    },
+    {
+      "type": "metric",
+      "title": "Memory of the limit",
+      "config": {
+        "signal": "krm",
+        "name": "railway.memory.utilization",
+        "aggregation": "max",
+        "by": [
+          "railway.replica_id"
+        ],
+        "matchers": [
+          [
+            "railway.service",
+            "=~",
+            "${service}"
+          ],
+          [
+            "railway.replica_id",
+            "!=",
+            ""
+          ]
+        ]
+      },
+      "w": 6,
+      "h": 3
+    },
+    {
+      "type": "metric",
+      "title": "Network",
+      "config": {
+        "signal": "krm",
+        "name": "container.network.io",
+        "aggregation": "rate",
+        "by": [
+          "railway.replica_id",
+          "network.io.direction"
+        ],
+        "matchers": [
+          [
+            "railway.service",
+            "=~",
+            "${service}"
+          ],
+          [
+            "railway.replica_id",
+            "!=",
+            ""
+          ]
+        ]
+      },
+      "w": 6,
+      "h": 3
+    },
+    {
+      "type": "metric",
+      "title": "Ephemeral disk",
+      "config": {
+        "signal": "krm",
+        "name": "container.filesystem.usage",
+        "aggregation": "max",
+        "by": [
+          "railway.replica_id"
+        ],
+        "matchers": [
+          [
+            "railway.service",
+            "=~",
+            "${service}"
+          ],
+          [
+            "railway.replica_id",
+            "!=",
+            ""
+          ]
+        ]
+      },
+      "w": 6,
+      "h": 3
+    },
+    {
+      "type": "metric",
+      "title": "HTTP requests by status",
+      "config": {
+        "signal": "krm",
+        "name": "railway.http.requests",
+        "aggregation": "rate",
+        "by": [
+          "http.response.status_code"
+        ],
+        "matchers": [
+          [
+            "railway.service",
+            "=~",
+            "${service}"
+          ]
+        ]
+      },
+      "w": 6,
+      "h": 3
+    },
+    {
+      "type": "metric",
+      "title": "HTTP latency",
+      "config": {
+        "signal": "krm",
+        "name": "railway.http.duration",
+        "aggregation": "max",
+        "by": [
+          "quantile"
+        ],
+        "matchers": [
+          [
+            "railway.service",
+            "=~",
+            "${service}"
+          ]
+        ]
+      },
+      "w": 6,
+      "h": 3
+    },
+    {
+      "type": "metric",
+      "title": "Volumes",
+      "config": {
+        "signal": "krm",
+        "name": "railway.volume.utilization",
+        "aggregation": "max",
+        "by": [
+          "railway.volume"
+        ],
+        "matchers": [
+          [
+            "railway.service",
+            "=~",
+            "${service}"
+          ]
+        ]
+      },
+      "w": 6,
+      "h": 3
+    }
+  ]
+}

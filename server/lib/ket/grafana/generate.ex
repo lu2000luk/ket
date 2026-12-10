@@ -14,6 +14,8 @@ defmodule Ket.Grafana.Generate do
   | `ai` | AI gateway requests, tokens, cost, p95 latency and errors by model and provider | Prometheus |
   | `scripts` | invocations, errors and p95 duration by script and hook | Prometheus |
   | `ket-self` | the self-monitors' BEAM and Ket internals (26 §10.3) | Prometheus |
+  | `railway` | Railway: services (CPU, memory and its share of the limit, network, HTTP requests and p99, volumes; links to `railway-service`), with `railway: true` (27 §8.4) | Prometheus |
+  | `railway-service` | Railway: service (`$service`: per replica CPU, memory, limit share, network, ephemeral disk; HTTP by status and latency quantiles; volumes) | Prometheus |
 
   Metric names are the KRM (OpenTelemetry) names turned into Prometheus names by the rules of the PromQL API
   (`Ket.Obs.PromQL.Compile.families/1`), so the panels read what `/obs/v1/prometheus` serves. The `ai` and
@@ -72,7 +74,8 @@ defmodule Ket.Grafana.Generate do
           required(:env_id) => String.t(),
           optional(:links) => map() | nil,
           optional(:runtimes) => [String.t()],
-          optional(:live) => map() | nil
+          optional(:live) => map() | nil,
+          optional(:railway) => boolean()
         }
 
   @doc "The runtimes that get a dashboard."
@@ -86,13 +89,14 @@ defmodule Ket.Grafana.Generate do
     if v in @runtimes, do: v
   end
 
-  @doc "The keys generated for `runtimes`, in order."
-  @spec keys([String.t()]) :: [String.t()]
-  def keys(runtimes),
+  @doc "The keys generated for `runtimes` (and the Railway dashboards with `railway`), in order."
+  @spec keys([String.t()], boolean()) :: [String.t()]
+  def keys(runtimes, railway \\ false),
     do:
       ~w(fleet node containers gpus) ++
         Enum.map(Enum.filter(@runtimes, &(&1 in runtimes)), &("runtime-" <> &1)) ++
-        ~w(requests logs ai scripts ket-self)
+        ~w(requests logs ai scripts ket-self) ++
+        if(railway, do: ~w(railway railway-service), else: [])
 
   @doc "The short stable hash of an env id in uids."
   @spec env_hash(String.t()) :: String.t()
@@ -152,9 +156,9 @@ defmodule Ket.Grafana.Generate do
   @doc "Every generated dashboard of `ctx`: `[%{key, title, uid, json}]` (`json` a map; `encode/1` writes it)."
   @spec dashboards(ctx()) :: [map()]
   def dashboards(ctx) do
-    ctx = Map.merge(%{links: nil, runtimes: [], live: nil}, ctx)
+    ctx = Map.merge(%{links: nil, runtimes: [], live: nil, railway: false}, ctx)
 
-    for key <- keys(ctx.runtimes) do
+    for key <- keys(ctx.runtimes, ctx.railway) do
       {title, page, vars, panels} = build(key, ctx)
       uid = uid(ctx.env_id, key)
 
@@ -646,6 +650,145 @@ defmodule Ket.Grafana.Generate do
   # --- runtimes -----------------------------------------------------------------------------------------------------
 
   # {title, otel name, unit, kind, aggregation, by, grafana unit, extra matcher}
+  # 27 §8.4: Railway series are KRM series with job="railway"; service series have no replica id
+  defp build("railway", ctx) do
+    svc = uid(ctx.env_id, "railway-service")
+    s = ~s(job="railway", railway_replica_id="")
+
+    link = [
+      %{
+        "title" => "Service",
+        "url" => "/d/#{svc}?var-service=${__field.labels.railway_service}&${__url_time_range}"
+      }
+    ]
+
+    {"Railway: services", "nodes", [],
+     [
+       stat(
+         "Running replicas",
+         prom_t(ctx, ~s|count(#{rw_cpu()}{job="railway", railway_replica_id!=""})|, "")
+       ),
+       ts(
+         "CPU",
+         prom_t(ctx, "sum by (railway_service) (#{rw_cpu()}{#{s}})", "{{railway_service}}"),
+         "short",
+         links: link
+       ),
+       ts(
+         "Memory",
+         prom_t(ctx, "sum by (railway_service) (#{rw_mem()}{#{s}})", "{{railway_service}}"),
+         "bytes",
+         links: link
+       ),
+       ts(
+         "Memory of the limit, fullest replica",
+         prom_t(
+           ctx,
+           ~s|max by (railway_service) (#{rw_mem_util()}{job="railway", railway_replica_id!=""})|,
+           "{{railway_service}}"
+         ),
+         "percentunit",
+         links: link
+       ),
+       ts(
+         "Network",
+         prom_t(
+           ctx,
+           "sum by (railway_service, network_io_direction) (#{rate(rw_net(), s)})",
+           "{{railway_service}} {{network_io_direction}}"
+         ),
+         "Bps"
+       ),
+       ts(
+         "HTTP requests",
+         prom_t(
+           ctx,
+           ~s|sum by (railway_service) (#{rate(rw_http(), ~s(job="railway"))})|,
+           "{{railway_service}}"
+         ),
+         "reqps"
+       ),
+       ts(
+         "HTTP p99",
+         prom_t(
+           ctx,
+           ~s|max by (railway_service) (#{rw_latency()}{job="railway", quantile="0.99"})|,
+           "{{railway_service}}"
+         ),
+         "ms"
+       ),
+       ts(
+         "Volumes",
+         prom_t(
+           ctx,
+           ~s|max by (railway_service, railway_volume) (#{prom("railway.volume.utilization", "1", "gauge")}{job="railway"})|,
+           "{{railway_service}} {{railway_volume}}"
+         ),
+         "percentunit"
+       )
+     ]}
+  end
+
+  defp build("railway-service", ctx) do
+    r = ~s(job="railway", railway_service=~"$service", railway_replica_id!="")
+    s = ~s(job="railway", railway_service=~"$service")
+    by = "railway_replica_id, railway_region"
+    legend = "{{railway_replica_id}} {{railway_region}}"
+
+    {"Railway: service", "nodes", [service_var(ctx)],
+     [
+       ts("CPU", prom_t(ctx, "sum by (#{by}) (#{rw_cpu()}{#{r}})", legend), "short"),
+       ts("Memory", prom_t(ctx, "sum by (#{by}) (#{rw_mem()}{#{r}})", legend), "bytes"),
+       ts(
+         "Memory of the limit",
+         prom_t(ctx, "max by (#{by}) (#{rw_mem_util()}{#{r}})", legend),
+         "percentunit"
+       ),
+       ts(
+         "Network",
+         prom_t(
+           ctx,
+           "sum by (railway_replica_id, network_io_direction) (#{rate(rw_net(), r)})",
+           "{{railway_replica_id}} {{network_io_direction}}"
+         ),
+         "Bps"
+       ),
+       ts(
+         "Ephemeral disk",
+         prom_t(
+           ctx,
+           "max by (#{by}) (#{prom("container.filesystem.usage", "By", "gauge")}{#{r}})",
+           legend
+         ),
+         "bytes"
+       ),
+       ts(
+         "HTTP requests by status",
+         prom_t(
+           ctx,
+           "sum by (http_response_status_code) (#{rate(rw_http(), s)})",
+           "{{http_response_status_code}}"
+         ),
+         "reqps",
+         stack: true
+       ),
+       ts(
+         "HTTP latency",
+         prom_t(ctx, "max by (quantile) (#{rw_latency()}{#{s}})", "p{{quantile}}"),
+         "ms"
+       ),
+       ts(
+         "Volumes",
+         prom_t(
+           ctx,
+           "max by (railway_volume) (#{prom("railway.volume.usage", "By", "gauge")}{#{s}})",
+           "{{railway_volume}}"
+         ),
+         "bytes"
+       )
+     ]}
+  end
+
   defp runtime_panels("jvm"),
     do: [
       {"Heap used", "jvm.memory.used", "By", "gauge", "avg", "monitor, target", "bytes",
@@ -782,6 +925,13 @@ defmodule Ket.Grafana.Generate do
   defp disk_util, do: prom("system.filesystem.utilization", "1", "gauge")
   defp disk_io, do: prom("system.disk.io", "By", "counter")
   defp net_io, do: prom("system.network.io", "By", "counter")
+
+  defp rw_cpu, do: prom("container.cpu.usage", "{cpu}", "gauge")
+  defp rw_mem, do: prom("container.memory.usage", "By", "gauge")
+  defp rw_mem_util, do: prom("railway.memory.utilization", "1", "gauge")
+  defp rw_net, do: prom("container.network.io", "By", "counter")
+  defp rw_http, do: prom("railway.http.requests", "{request}", "counter")
+  defp rw_latency, do: prom("railway.http.duration", "ms", "gauge")
 
   defp pm(name, kind) do
     {_, source, measure, _} = Enum.find(@product_metrics, &(elem(&1, 0) == name))
@@ -951,6 +1101,21 @@ defmodule Ket.Grafana.Generate do
       "multi" => multi?,
       "includeAll" => true,
       "allValue" => ".*",
+      "current" => %{}
+    }
+
+  defp service_var(ctx),
+    do: %{
+      "name" => "service",
+      "label" => "Service",
+      "type" => "query",
+      "datasource" => ds(ctx, :prom),
+      "definition" => ~s|label_values(#{rw_cpu()}{job="railway"}, railway_service)|,
+      "query" => ~s|label_values(#{rw_cpu()}{job="railway"}, railway_service)|,
+      "refresh" => 2,
+      "sort" => 1,
+      "multi" => false,
+      "includeAll" => false,
       "current" => %{}
     }
 

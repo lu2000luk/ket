@@ -367,6 +367,8 @@ defmodule Ket.Railway.MetricsTest do
                  {"By", "gauge", false, [{1_796_464_800_000, 2.0e9}]},
                {:replica, "railway.memory.limit", nil} =>
                  {"By", "gauge", false, [{1_796_464_800_000, 2.0e9}]},
+               {:replica, "railway.memory.utilization", nil} =>
+                 {"1", "gauge", false, [{1_796_464_800_000, 1.0}]},
                {:replica, "container.network.io", "receive"} =>
                  {"By", "counter", true, [{1_796_464_800_000, 2.0e9}]},
                {:replica, "container.network.io", "transmit"} =>
@@ -381,6 +383,8 @@ defmodule Ket.Railway.MetricsTest do
                  {"By", "gauge", false, [{1_796_464_800_000, 2.0e9}]},
                {:service, "railway.memory.limit", nil} =>
                  {"By", "gauge", false, [{1_796_464_800_000, 2.0e9}]},
+               {:service, "railway.memory.utilization", nil} =>
+                 {"1", "gauge", false, [{1_796_464_800_000, 1.0}]},
                {:service, "container.network.io", "receive"} =>
                  {"By", "counter", true, [{1_796_464_800_000, 2.0e9}]},
                {:service, "container.network.io", "transmit"} =>

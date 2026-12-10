@@ -18,6 +18,8 @@ defmodule Ket.AlertRules.Metrics do
       (`integration.failing`);
     * KRM (`Ket.AlertRules.Krm`, 26 §14): `krm.metric` over any KRM series through `Ket.Krm.Read`, and the
       monitor state metrics `krm.offline`, `krm.check`, `krm.buffer`, `krm.config` (#556);
+    * Railway (`Ket.AlertRules.Railway`, 27 §8.3, #565): `railway.deploy`, `railway.cluster` and `railway.budget`
+      (`railway.cost` is #573's, below);
     * event metrics (`kind: event`): types of the internal event bus (`Ket.Webhooks` events), handled by
       `Ket.AlertRules.on_event/3`, never evaluated here.
 
@@ -46,7 +48,7 @@ defmodule Ket.AlertRules.Metrics do
   """
   import Ecto.Query, only: [from: 2]
 
-  alias Ket.AlertRules.{Krm, NodeMetrics, Rule}
+  alias Ket.AlertRules.{Krm, NodeMetrics, Railway, Rule}
   alias Ket.Backups.Lifecycle
   alias Ket.Error
   alias Ket.Query.Prop
@@ -354,7 +356,7 @@ defmodule Ket.AlertRules.Metrics do
     {"backup.failed", "backup.succeeded", "Backup failed"},
     {"backup.verify_failed", "backup.succeeded", "Backup verification failed"},
     {"crm_sync.failing", "crm_sync.recovered", "CRM sync failing"},
-    {"railway.deploy_failed", "railway.deploy_succeeded", "Railway deploy failed"}
+    {"railway.deploy_failed", "railway.deploy_succeeded", "Railway deploy failed (event)"}
   ]
 
   @doc "Every metric of the catalog (threshold metrics first, then event metrics)."
@@ -407,7 +409,7 @@ defmodule Ket.AlertRules.Metrics do
               )
           }
 
-    analytics ++ node ++ app ++ Krm.catalog() ++ events
+    analytics ++ node ++ app ++ Krm.catalog() ++ Railway.catalog() ++ events
   end
 
   @doc "The catalog entry of `key`."
@@ -582,6 +584,9 @@ defmodule Ket.AlertRules.Metrics do
       "analytics" -> analytics(rule, raw(rule.metric), agg, envs, now, opts)
       "node" -> {:ok, node(rule, m, agg, now, opts)}
       "krm" -> Krm.values(%{rule | aggregation: agg}, envs, now, opts)
+      # railway.cost (#573) reads the install cursors; the other Railway metrics are #565's
+      "railway" when rule.metric == "railway.cost" -> {:ok, railway_cost(rule)}
+      "railway" -> Railway.values(%{rule | aggregation: agg}, envs, now, opts)
       "appdb" -> appdb()
       "connector" -> connector_query(rule, envs, now)
       source -> {:ok, local(source, rule, now)}
@@ -593,7 +598,6 @@ defmodule Ket.AlertRules.Metrics do
   defp local("integrations", rule, _now), do: integrations(rule)
   defp local("backups", rule, now), do: backups(rule, now)
   defp local("ad_spend", rule, now), do: ad_spend(rule, now)
-  defp local("railway", rule, _now), do: railway_cost(rule)
   defp local(_source, _rule, _now), do: []
 
   defp raw(key), do: Enum.find(@analytics, &(&1.key == key))
@@ -611,7 +615,9 @@ defmodule Ket.AlertRules.Metrics do
   def zero?("event.custom", agg), do: (agg || "count") in @event_zero
 
   def zero?(key, _agg),
-    do: Enum.any?(@analytics ++ @app, &(&1.key == key and &1[:zero])) or Krm.zero?(key)
+    do:
+      Enum.any?(@analytics ++ @app, &(&1.key == key and &1[:zero])) or Krm.zero?(key) or
+        Railway.zero?(key)
 
   # -- connector_query
 

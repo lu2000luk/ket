@@ -12,8 +12,8 @@ defmodule Ket.Railway.Deploys do
   `railway:<deployment id>`) records the last status in its tags, so Railway's retries and the poller seeing what
   a webhook already delivered change nothing. A new status updates the annotation ("Deploy api 3f2a1c9 succeeded"),
   queues the webhook event `railway.deploy_changed` (plus `railway.deploy_failed` for FAILED / CRASHED, the alert
-  metric, and `railway.deploy_succeeded` for SUCCESS, its recovery) and fires the `.background` hook
-  `railway.deployChanged`, all in the Ket env the service maps to. Events of untracked services are ignored.
+  metric, and `railway.deploy_succeeded` for SUCCESS, its recovery) and fires the hook family
+  `railway.deployChanged` through `Ket.Railway.Hooks.deploy_changed/4` (#565's context), all in the Ket env the service maps to. Events of untracked services are ignored.
 
   Payload shapes **[verify]** (27 §3.7): the documented `{type, details, resource {project, environment, service,
   deployment}, severity, timestamp}` and the older flat `{type: "DEPLOY", status, deployment, service, project,
@@ -28,11 +28,8 @@ defmodule Ket.Railway.Deploys do
   alias Ket.Error
   alias Ket.Integrations
   alias Ket.Integrations.Integration
-  alias Ket.Railway.{Client, Kind, Monitors, Poller}
+  alias Ket.Railway.{Client, Hooks, Kind, Monitors, Poller}
   alias Ket.Repo
-  alias Ket.Scripts.Dispatch
-
-  @hook "railway.deployChanged"
   @failed ~w(FAILED CRASHED)
   @actor %Ket.Actor{kind: :system, id: "railway"}
   # Railway's notification event types for deployments **[verify]** (27 §3.7)
@@ -165,6 +162,8 @@ defmodule Ket.Railway.Deploys do
         service_name: node["serviceName"],
         status: dep["status"],
         previous: if(prev["deployment_id"] == dep["id"], do: prev["deployment_status"]),
+        # #565's context: the deployment the cursor held before, with its status
+        previous_deployment: %{id: prev["deployment_id"], status: prev["deployment_status"]},
         at: time(dep["createdAt"]) || DateTime.utc_now(),
         commit: commit(meta),
         url: nil,
@@ -217,7 +216,7 @@ defmodule Ket.Railway.Deploys do
       previous = ev.previous || previous_status(prev)
       object = object(i, ev, previous)
       events(target.env_id, ev, object)
-      hook(target.env_id, ev, object)
+      hook(i, target.env_id, Map.put(ev, :previous_status, previous))
       :recorded
     end
   end
@@ -281,41 +280,35 @@ defmodule Ket.Railway.Deploys do
           )
   end
 
-  # `RailwayDeployContext` (packages/script-types): the event's object, camelCase
-  defp hook(env_id, ev, o) do
-    ctx = fn ->
-      %{
-        "deployment" => %{
-          "id" => o.deployment_id,
-          "serviceId" => o.service_id,
-          "service" => o.service,
-          "status" => o.status,
-          "previousStatus" => o.previous_status,
-          "commitSha" => o.commit_sha,
-          "commitMessage" => o.commit_message,
-          "author" => ev.commit[:author],
-          "branch" => o.branch,
-          "url" => o.url,
-          "at" => DateTime.to_unix(ev.at, :millisecond),
-          "source" => o.source
-        },
-        "integrationId" => o.integration_id
-      }
-    end
+  # the hook family is #565's (`Ket.Railway.Hooks`, `RailwayDeployContext`); it runs off the caller's process, so a
+  # slow handler never holds Railway's webhook delivery open or stalls the poll loop
+  defp hook(i, env_id, ev) do
+    names = (i.cursor || %{})["names"] || %{}
+    project_id = get_in(i.config, ["service_settings", ev.service_id, "project_id"]) || i.config["project_id"]
 
-    opts = [trigger_id: "railway:#{ev.deployment_id}:#{ev.status}"]
-    Dispatch.run(env_id, @hook <> ".background", ctx, opts)
+    env_ref =
+      get_in(i.config, ["service_settings", ev.service_id, "environment_id"]) || i.config["environment_id"]
 
-    # the sync variant's result is ignored (logged on failure); it runs off the caller's process so a slow handler
-    # never holds Railway's webhook delivery open or stalls the poll loop, waiting within its 30 s maximum
-    Task.start(fn ->
-      case Dispatch.run(env_id, @hook, ctx, opts) do
-        %Task{} = t -> Task.yield(t, 30_000) || Task.shutdown(t)
-        _ -> nil
-      end
-    end)
+    svc = %{
+      id: ev.service_id,
+      name: ev.service_name,
+      project: get_in(names, ["projects", project_id]),
+      environment: get_in(names, ["environments", env_ref]),
+      own: ev.service_id == Poller.own_service(i)
+    }
 
-    :ok
+    meta = %{
+      "commitHash" => ev.commit[:sha],
+      "commitAuthor" => ev.commit[:author],
+      "commitMessage" => ev.commit[:message],
+      "branch" => ev.commit[:branch]
+    }
+
+    prev =
+      ev[:previous_deployment] ||
+        if(ev[:previous_status], do: %{id: ev.deployment_id, status: ev[:previous_status]})
+
+    Hooks.deploy_changed(env_id, svc, %{id: ev.deployment_id, status: ev.status, meta: meta}, prev)
   rescue
     e -> Logger.warning("railway.deployChanged: #{Exception.message(e)}")
   end

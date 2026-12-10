@@ -26,6 +26,10 @@ defmodule Ket.Railway do
   settings and vertical limits (`Ket.Railway.Settings`) and the "Railway tracing" `otlp` preset
   (`tracing_preset/3`).
 
+  **Alerts, queries, scripts and Grafana** (#565, 27 §8.3–§8.4, §18): the alert metrics of `Ket.AlertRules.Railway`,
+  `job="railway"` in the PromQL API, the generated Railway Grafana dashboards, `utils.railway`
+  (`Ket.Railway.Script`) and the hook families of `Ket.Railway.Hooks`.
+
   Later rows plug in here: auto clustering (#569) reads `Env.strategy/2`, region roles (#570) are
   `Ket.Railway.Roles`, scaling (#571) is `Ket.Railway.Scale` (its preflight reuses `preflight/1`); `own_service/0`
   is the API target of both.
@@ -61,6 +65,7 @@ defmodule Ket.Railway do
       Edge,
       Env,
       GQL,
+      Hooks,
       Kind,
       Logs,
       Mapping,
