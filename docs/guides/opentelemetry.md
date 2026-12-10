@@ -95,6 +95,11 @@ exporters retry both.
 The same reads are Ops (REST, MCP, scripts): `otel_traces.list`, `otel_traces.get`, `otel_logs.search`,
 `otel_metrics.names` and `otel_metrics.query`, all with `analytics:read`.
 
+Grafana: the `grafana` connect snippet provisions Prometheus, Loki and Tempo data sources with the uids
+`ket-prom-<env>`, `ket-loki-<env>` and `ket-tempo-<env>`. Snippets from before this release named the Prometheus
+source `ket-prometheus-<env>`: delete that data source (or change its uid to `ket-prom-<env>`) after provisioning
+the new snippet, and repoint saved dashboards that still use the old uid.
+
 ## Storage, privacy and retention
 
 Data lands in `otel_spans`, `otel_traces` (one row per trace, day and user), `otel_logs` and `otel_metrics` on

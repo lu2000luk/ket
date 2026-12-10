@@ -309,7 +309,11 @@ defmodule Ket.Krm.IngestTest do
     logs = [
       %{
         "resource" => %{
-          "attributes" => [%{"key" => "service.name", "value" => %{"stringValue" => "krm"}}]
+          "attributes" => [
+            %{"key" => "service.name", "value" => %{"stringValue" => "krm"}},
+            # an agent claiming another monitor's name is overwritten with its token's
+            %{"key" => "ket.krm.monitor", "value" => %{"stringValue" => "someone-else"}}
+          ]
         },
         "scopeLogs" => [
           %{

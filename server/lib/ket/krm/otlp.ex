@@ -181,9 +181,9 @@ defmodule Ket.Krm.Otlp do
 
   defp series(_m, _entry), do: :other
 
-  # the Loki API's `ket_krm_monitor` label (26 §15.4): the resource names the monitor unless the agent already did
+  # the Loki API's `ket_krm_monitor` label (26 §15.4): always the token's monitor, never the agent's own claim
   defp with_monitor(json, name),
-    do: json |> resource() |> Map.put_new("ket.krm.monitor", name) |> Jason.encode!()
+    do: json |> resource() |> Map.put("ket.krm.monitor", name) |> Jason.encode!()
 
   defp resource(json) when is_binary(json) do
     case Jason.decode(json) do

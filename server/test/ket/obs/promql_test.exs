@@ -245,6 +245,23 @@ defmodule Ket.Obs.PromQLTest do
     assert Enum.map(vals, fn [t, v] -> [t, round9(v)] end) == [[120, "1"], [180, "1"], [240, "1"]]
   end
 
+  test "a series' own :lookback widens only that series (KRM rollups), not the others" do
+    old = %{"__name__" => "z", "job" => "otel"}
+    krm = %{"__name__" => "z", "job" => "krm"}
+
+    all = [
+      series(old, [{0, 1}]),
+      Map.put(series(krm, [{0, 2}]), :lookback, 3_600_000)
+    ]
+
+    # 30 min after the last sample: past the 5 min lookback, inside the KRM series' 1 h one
+    {:ok, %{result: result}} = instant("z", 1_800_000, all)
+    assert Enum.map(result, & &1.metric["job"]) == ["krm"]
+
+    {:ok, %{result: ts}} = instant("timestamp(z)", 1_800_000, all)
+    assert Enum.map(ts, & &1.metric["job"]) == ["krm"]
+  end
+
   # ---- rows to series ----
 
   # a row as the :samples statement reads it
