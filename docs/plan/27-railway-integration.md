@@ -318,6 +318,14 @@ CH `ReplacingMergeTree`, sort key `(env_id, edge_request_id)`, partition `toDate
 - Returned spans that are not Ket's own (component `edge`, and spans of other services auto-instrumented by Railway) are written to `otel_spans` with their `service_name` (`railway-edge` for the edge), the same trace id and `retention_days` of the kept trace, through the OTLP storage path of #235. The waterfall of #259 then shows them with no special case: the edge span is the parent of Ket's root, and a customer's app that called Ket over the public domain shows above it.
 - Ket's own spans already exported to Railway (§16 idea 4) are skipped by span id.
 
+**As built (#567):**
+
+- `edge_http_logs.user_id` is a `UUID` (zero when unmatched) like `request_traces.user_id`, so DSR's `user_id` parameters match on every backend. Doris has the Unique Key `(env_id, edge_request_id)` with merge-on-write and no partitioning. DuckDB upserts it like the other versionless replacing tables. The table is `sql_exposed: true` but has no SQL-editor view yet, like `krm_samples`.
+- The Ops are `railway_edge.http_log` (`GET /api/v1/environments/:env_id/railway/edge/:id`, by edge request id or `req_` id) and `railway_edge_settings.get` / `railway_edge_settings.update` (`/api/v1/orgs/:org_id/integrations/:id/railway/edge`), because Op names have two parts. The install config holds `edge_sync` (default `errors`), `edge_spans` (default on) and `edge_all_max_per_s` (default and max 500).
+- The edge stream is the poller's `edge` stream (priority 7, every 60 s, one call per public tracked service). Its window starts at the last watermark minus 2 min (first run: the last 5 min, at most 1 h back). A log matched to a kept trace lands in that trace's env with its `request_id`, `user_id` and `retention_days`. An edge-only log of Ket's own service lands in the instance env, like env-less requests. One of another tracked service lands in that service's env. Both take the env's request trace TTL.
+- `all` reads the window with the same paged `httpLogs` query, up to `edge_all_max_per_s` × the window (≤ 30 000 logs). A full page is cut there and the run is marked `sampled`. The subscription replaces this once its WebSocket transport is verified (§25).
+- Imported spans get `scope_name = 'railway'` and the attribute `ket.source = railway`. `Ket.Traces.Read` reads `service_name = 'ket' OR scope_name = 'railway'`, starts the span window one edge queue time plus 60 s before the root, and adds the Railway ancestors of Ket's root to its subtree. `tracingStatus` is read at most every 10 min and cached in the install cursor. At most 20 traces get spans per run.
+
 ## 11. Request detail and waterfall
 
 ### 11.1 Detail (`/requests/$requestId`, extends #259)
