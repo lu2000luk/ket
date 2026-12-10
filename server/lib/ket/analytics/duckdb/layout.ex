@@ -22,8 +22,9 @@ defmodule Ket.Analytics.DuckDB.Layout do
 
   @sentinel "ffffffff-ffff-ffff-ffff-ffffffffffff"
   @zero_uuid "00000000-0000-0000-0000-000000000000"
-  # versionless ReplacingMergeTree tables Ket rewrites by key (regroup, SDK session retries, feedback triage)
-  @replace ~w(release_sessions crash_occurrences feedback)
+  # versionless ReplacingMergeTree tables Ket rewrites by key (regroup, SDK session retries, feedback triage, KRM
+  # batches resent after an outage)
+  @replace ~w(release_sessions crash_occurrences feedback krm_samples)
   # ClickHouse String columns that hold compressed bytes: BLOB here (a VARCHAR rejects non-UTF-8), staged as hex
   @binary %{"ai_bodies" => ~w(request response), "crash_occurrences" => ~w(payload)}
 
@@ -348,7 +349,7 @@ defmodule Ket.Analytics.DuckDB.Layout do
   @doc """
   The DuckDB predicate a ClickHouse `TTL` expression expires rows by (`Ket.Analytics.Janitor`): the TTL rendered
   in DuckDB SQL, `<=` the `{now:DateTime64(3)}` parameter. Covers the functions Ket's TTLs use (`toDateTime`,
-  `toDate`, `toDate32`, `toDateTime64` saturation, `toIntervalDay`, `least`, `if`, `INTERVAL n DAY|HOUR`).
+  `toDate`, `toDate32`, `toDateTime64` saturation, `toIntervalDay`, `toIntervalHour`, `least`, `if`, `INTERVAL n DAY|HOUR`).
   """
   @spec ttl_expired(String.t()) :: String.t()
   def ttl_expired(ttl),
@@ -386,6 +387,7 @@ defmodule Ket.Analytics.DuckDB.Layout do
   defp call("toDateTime", [x]), do: "CAST(#{ttl_sql(x)} AS TIMESTAMP)"
   defp call(f, [x]) when f in ["toDate", "toDate32"], do: "CAST(#{ttl_sql(x)} AS DATE)"
   defp call("toIntervalDay", [x]), do: "to_days(CAST(#{ttl_sql(x)} AS INTEGER))"
+  defp call("toIntervalHour", [x]), do: "to_hours(CAST(#{ttl_sql(x)} AS BIGINT))"
   defp call("least", args), do: "least(" <> Enum.map_join(args, ", ", &ttl_sql/1) <> ")"
   defp call("if", [c, a, b]), do: "if(#{ttl_sql(c)}, #{ttl_sql(a)}, #{ttl_sql(b)})"
   defp call(f, args), do: f <> "(" <> Enum.map_join(args, ", ", &ttl_sql/1) <> ")"

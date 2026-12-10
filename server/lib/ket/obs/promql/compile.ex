@@ -165,20 +165,24 @@ defmodule Ket.Obs.PromQL.Compile do
   Plans a selector (`%{name, matchers}`) against `families` and the attribute `keys` seen in the window:
   `{:ok, %{names, parts, conds, params, matchers}}` (`parts` `%{otel_name => [{prom_name, part}]}`, `matchers` the
   compiled matchers to re-check on the series) or `forbidden` (a matcher on a masked attribute: `opts[:masked]`).
+  `opts[:column]` is the label map column (`attrs`, KRM's `labels`); `opts[:skip]` labels never compiled to SQL
+  (only re-checked on the series).
   """
   @spec plan(map(), [family()], [String.t()], keyword()) :: {:ok, map()} | {:error, Error.t()}
   def plan(sel, families, keys, opts \\ []) do
     masked = Keyword.get(opts, :masked, MapSet.new())
+    col = Keyword.get(opts, :column, "attrs")
+    skip = @synthetic ++ Keyword.get(opts, :skip, [])
     by_label = keys |> Enum.uniq() |> Enum.sort() |> Enum.group_by(&label_name/1)
 
     with {:ok, matchers} <- compiled(all_matchers(sel)),
          {names, rest} = Enum.split_with(matchers, &(elem(&1, 0) == "__name__")),
-         sql_matchers = Enum.reject(rest, &(elem(&1, 0) in @synthetic)),
+         sql_matchers = Enum.reject(rest, &(elem(&1, 0) in skip)),
          :ok <- check_masked(sql_matchers, by_label, masked) do
       selected = Enum.filter(families, fn f -> Enum.all?(names, &holds?(&1, f.prom)) end)
 
       {conds, st} =
-        Enum.map_reduce(sql_matchers, %{params: %{}, n: 0}, &cond_sql(&1, &2, by_label))
+        Enum.map_reduce(sql_matchers, %{params: %{}, n: 0}, &cond_sql(&1, &2, by_label, col))
 
       {:ok,
        %{
@@ -231,8 +235,8 @@ defmodule Ket.Obs.PromQL.Compile do
       else: :ok
   end
 
-  defp cond_sql({l, op, v, _re}, st, by_label) do
-    {x, st} = label_sql(l, Map.get(by_label, l, []), st)
+  defp cond_sql({l, op, v, _re}, st, by_label, col) do
+    {x, st} = label_sql(l, Map.get(by_label, l, []), st, col)
     {p, st} = param(st, "String", if(op in ["=~", "!~"], do: "^(?s:" <> v <> ")$", else: v))
 
     sql =
@@ -246,14 +250,14 @@ defmodule Ket.Obs.PromQL.Compile do
     {sql, st}
   end
 
-  defp label_sql("job", _keys, st), do: {"service_name", st}
-  defp label_sql(_l, [], st), do: {"''", st}
+  defp label_sql("job", _keys, st, "attrs"), do: {"service_name", st}
+  defp label_sql(_l, [], st, _col), do: {"''", st}
 
-  defp label_sql(_l, keys, st) do
+  defp label_sql(_l, keys, st, col) do
     {exprs, st} =
       Enum.map_reduce(keys, st, fn k, st ->
         {p, st} = param(st, "String", k)
-        {"coalesce(mapValues(attrs)[indexOf(mapKeys(attrs), #{p})], '')", st}
+        {"coalesce(mapValues(#{col})[indexOf(mapKeys(#{col}), #{p})], '')", st}
       end)
 
     d = Ket.Analytics.dialect()

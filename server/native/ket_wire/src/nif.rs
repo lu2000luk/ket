@@ -3,6 +3,7 @@
 
 use crate::{
     Batch, Error, Event, NORMAL_OUTPUT_PER_BODY_BYTE, OUTPUT_PER_BODY_BYTE, crc32c, decode_with,
+    krm,
 };
 use rustler::types::tuple::make_tuple;
 use rustler::{Binary, Encoder, Env, NewBinary, NifResult, Term};
@@ -267,6 +268,111 @@ fn fsync_dir_nif(env: Env, path: String) -> Term {
         Ok(()) => atoms::ok().encode(env),
         Err(e) => (atoms::error(), e.to_string()).encode(env),
     }
+}
+
+/// A KRM native batch (26 §8.2, `Ket.Wire.krm_decode/1`):
+/// `{:ok, {batch_id, seq, sent_at_ms, config_version, defs, points, logs, stats, part, parts}}` with defs
+/// `{ref, name, kind, unit, [{key, value}], hash}`, points `{ref, ts_ms, value, min, max, count, p95}` (nil when
+/// absent or not finite), logs the encoded `ResourceLogs` and stats a keyword-ordered tuple of the nine counters or nil;
+/// `{:error, :invalid_frame | :batch_too_large}`.
+#[rustler::nif(name = "krm_decode", schedule = "DirtyCpu")]
+fn krm_decode_nif<'a>(env: Env<'a>, body: Binary) -> Term<'a> {
+    match krm::decode(&body) {
+        Ok(b) => (atoms::ok(), krm_batch(env, &b)).encode(env),
+        Err(krm::KrmError::Invalid) => (atoms::error(), atoms::invalid_frame()).encode(env),
+        Err(krm::KrmError::TooLarge) => (atoms::error(), atoms::batch_too_large()).encode(env),
+    }
+}
+
+fn krm_batch<'a>(env: Env<'a>, b: &krm::Batch) -> Term<'a> {
+    let defs: Vec<Term> = b
+        .defs
+        .iter()
+        .map(|d| {
+            let labels: Vec<(&str, &str)> = d
+                .labels
+                .iter()
+                .map(|l| (l.key.as_str(), l.value.as_str()))
+                .collect();
+            make_tuple(
+                env,
+                &[
+                    d.r#ref.encode(env),
+                    d.name.encode(env),
+                    d.kind.encode(env),
+                    d.unit.encode(env),
+                    labels.encode(env),
+                    d.hash.encode(env),
+                ],
+            )
+        })
+        .collect();
+    let points: Vec<Term> = b
+        .points
+        .iter()
+        .map(|p| {
+            make_tuple(
+                env,
+                &[
+                    p.r#ref.encode(env),
+                    p.ts_ms.encode(env),
+                    finite(Some(p.value)).encode(env),
+                    finite(p.min).encode(env),
+                    finite(p.max).encode(env),
+                    p.count.encode(env),
+                    finite(p.p95).encode(env),
+                ],
+            )
+        })
+        .collect();
+    let logs: Vec<Term> = b.logs.iter().map(|l| binary(env, l)).collect();
+    let stats = match &b.stats {
+        None => atoms::nil().encode(env),
+        Some(s) => make_tuple(
+            env,
+            &[
+                s.points_collected.encode(env),
+                s.series_active.encode(env),
+                s.series_dropped.encode(env),
+                s.buffer_bytes.encode(env),
+                s.buffer_batches.encode(env),
+                s.dropped_batches.encode(env),
+                s.dropped_points.encode(env),
+                s.send_errors.encode(env),
+                s.resent_batches.encode(env),
+            ],
+        ),
+    };
+    make_tuple(
+        env,
+        &[
+            binary(env, &b.batch_id),
+            b.seq.encode(env),
+            b.sent_at_ms.encode(env),
+            b.config_version.encode(env),
+            defs.encode(env),
+            points.encode(env),
+            logs.encode(env),
+            stats,
+            b.part.encode(env),
+            b.parts.encode(env),
+        ],
+    )
+}
+
+// NaN and infinities have no Erlang float: nil (the server drops a point without a value)
+fn finite(v: Option<f64>) -> Option<f64> {
+    v.filter(|x| x.is_finite())
+}
+
+/// The agent's `series_hash` (26 §4.1) of each `{name, [{key, value}]}`, for series the server builds itself (OTLP
+/// mode, JSON batches without hashes).
+#[rustler::nif(name = "krm_series_hashes", schedule = "DirtyCpu")]
+fn krm_series_hashes_nif(series: Vec<(String, Vec<(String, String)>)>) -> Vec<u64> {
+    series
+        .iter()
+        .map(|(name, labels)| krm::series_hash(name, labels))
+        .collect()
 }
 
 rustler::init!("Elixir.Ket.Wire.Native");

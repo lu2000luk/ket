@@ -1,4 +1,4 @@
-SELECT toUnixTimestamp64Milli(ts), toString(time_ns), service_name, severity_number, severity_text, trace_id, event_name, resource_attrs, attrs, body
+SELECT toUnixTimestamp64Milli(ts), toString(time_ns), service_name, severity_number, severity_text, trace_id, event_name, source, resource_attrs, attrs, body
 FROM ket.otel_logs
 WHERE env_id = {env:UUID} AND ts >= fromUnixTimestamp64Milli({from:Int64}, 'UTC') AND ts < fromUnixTimestamp64Milli({to:Int64}, 'UTC') AND trace_id = {p0:String}
 ORDER BY ts ASC, time_ns ASC LIMIT {limit:UInt32}

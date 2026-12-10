@@ -33,7 +33,8 @@ defmodule Ket.Ops.Obs.ApiSettings do
           env_id: %Schema{type: :string},
           base_path: %Schema{
             type: :string,
-            description: "the APIs ' base path: /obs/v1/e/<env_id>/{tempo,jaeger,loki,es,prometheus,metrics}"
+            description:
+              "the APIs' base path: /obs/v1/e/<env_id>/{tempo,jaeger,loki,es,prometheus,metrics}"
           }
         },
         Map.new(Stored.keys(), fn k ->

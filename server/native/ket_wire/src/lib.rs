@@ -17,6 +17,7 @@
 mod crc;
 mod frame;
 mod json;
+pub mod krm;
 #[cfg(feature = "nif")]
 mod nif;
 mod reader;

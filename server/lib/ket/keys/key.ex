@@ -4,8 +4,10 @@ defmodule Ket.Keys.Key do
 
   alias Ket.Keys.Grants
 
-  @kinds [:pk, :sk, :vk, :pat, :sat, :mcp, :mcr, :agt]
-  @env_kinds [:pk, :sk, :vk]
+  @kinds [:pk, :sk, :vk, :pat, :sat, :mcp, :mcr, :agt, :krm]
+  @env_kinds [:pk, :sk, :vk, :krm]
+  # 26 §9.2: a monitor token's scopes, or an enrollment key's single `enroll` scope
+  @krm_scopes ~w(ingest logs config otlp)
   # kinds acting for a member, and the longest lifetime (seconds) of the kinds that must expire (01 4.3)
   @member_kinds [:pat, :mcp, :mcr, :agt]
   @max_ttl %{pat: 365 * 86_400, mcp: 3_600, mcr: 30 * 86_400, agt: 7_200}
@@ -17,6 +19,12 @@ defmodule Ket.Keys.Key do
     field :env_id, Ket.ID.Type, prefix: "env"
     field :client_id, Ket.ID.Type, prefix: "cli"
     field :member_id, Ket.ID.Type, prefix: "mem"
+
+    # `krm` keys (26 §9.2): the monitor a token belongs to; an enrollment key has none but `krm_enroll`
+    # (`name_pattern`, `profile_ids`, `labels`, `max_uses`) and counts its `enroll_uses`
+    field :monitor_id, Ket.ID.Type, prefix: "krm"
+    field :krm_enroll, Ket.Types.JSON
+    field :enroll_uses, :integer, default: 0
     field :kind, Ecto.Enum, values: @kinds
     field :name, :string
     field :display_prefix, :string
@@ -50,6 +58,9 @@ defmodule Ket.Keys.Key do
 
   def kinds, do: @kinds
 
+  @doc "The scopes of a `krm` monitor token (an enrollment key has `[\"enroll\"]`)."
+  def krm_scopes, do: @krm_scopes
+
   # kinds that carry R-19 restrictions (grants, ip_allow, surfaces); the others ignore them
   @restricted_kinds [:pat, :sat, :sk]
   def restricted_kinds, do: @restricted_kinds
@@ -72,7 +83,9 @@ defmodule Ket.Keys.Key do
       :created_by,
       :family_id,
       :rotated_from,
-      :oauth_grant_id
+      :oauth_grant_id,
+      :monitor_id,
+      :krm_enroll
     ])
     |> validate_required([:org_id, :kind, :name])
     |> validate_length(:name, max: 200)
@@ -82,6 +95,7 @@ defmodule Ket.Keys.Key do
     |> validate_ip_allow()
     |> validate_surfaces()
     |> validate_member()
+    |> validate_krm()
     |> validate_expiry()
     |> foreign_key_constraint(:org_id)
     |> foreign_key_constraint(:env_id)
@@ -147,6 +161,38 @@ defmodule Ket.Keys.Key do
 
       _ ->
         add_error(cs, :surfaces, "must be a non-empty list")
+    end
+  end
+
+  # a krm key is a monitor token (scopes ⊂ ingest, logs, config, otlp) or an enrollment key (`["enroll"]`, no
+  # monitor); other kinds carry neither
+  defp validate_krm(cs) do
+    krm? = get_field(cs, :kind) == :krm
+    monitor = get_field(cs, :monitor_id)
+    enroll = get_field(cs, :krm_enroll)
+    scopes = get_field(cs, :scopes)
+
+    cond do
+      not krm? and (monitor != nil or enroll != nil) ->
+        add_error(cs, :monitor_id, "is only for krm keys")
+
+      not krm? ->
+        cs
+
+      enroll != nil ->
+        if monitor == nil and scopes == ["enroll"],
+          do: cs,
+          else:
+            add_error(cs, :scopes, "of an enrollment key must be [\"enroll\"] without a monitor")
+
+      monitor == nil ->
+        add_error(cs, :monitor_id, "is required for a krm token")
+
+      is_list(scopes) and scopes != [] and Enum.all?(scopes, &(&1 in @krm_scopes)) ->
+        cs
+
+      true ->
+        add_error(cs, :scopes, "must be a non-empty subset of ingest, logs, config, otlp")
     end
   end
 

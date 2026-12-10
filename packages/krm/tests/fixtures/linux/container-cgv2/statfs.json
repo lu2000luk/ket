@@ -1,0 +1,9 @@
+{
+ "/etc/hosts": {
+  "total": 500000,
+  "free": 100000,
+  "avail": 100000,
+  "inodes_total": 100,
+  "inodes_free": 50
+ }
+}

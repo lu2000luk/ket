@@ -1,4 +1,4 @@
-SELECT DISTINCT service_name, severity_number, severity_text, trace_id, event_name, resource_attrs, attrs
+SELECT DISTINCT service_name, severity_number, severity_text, trace_id, event_name, source, resource_attrs, attrs
 FROM ket.otel_logs
 WHERE env_id = {env:UUID} AND ts >= from_millisecond({from:Int64}) AND ts < from_millisecond({to:Int64}) AND service_name = {p0:String}
 LIMIT {limit:UInt32}
