@@ -259,6 +259,7 @@ Backfill an integration's history. Permission `integrations:write`, risk write �
 | `id` | string | yes | integration id (`int_...`) or name |
 | `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
 | `project_id` | string |  | Project id (`prj_...`): project scope (the project's installs plus the org's); absent = org scope |
+| `signals` | "traces" \| "logs" \| "metrics"[] |  | observability kinds: the signals to backfill (default: every signal the kind backfills) |
 | `to` | string (date-time) |  | end (default: now) |
 
 ### `integrations_cancel_run`
@@ -410,7 +411,7 @@ Query an integration data source. Permission `integrations:read`, risk read (rea
 | `id` | string | yes | integration id (`int_...`) or name |
 | `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
 | `project_id` | string |  | Project id (`prj_...`): project scope (the project's installs plus the org's); absent = org scope |
-| `query` | object | yes | the kind's query shape, e.g. {op: "query_range", query, start, end, step} |
+| `query` | object | yes | the kind's query shape, e.g. {op: "query_range", query, start, end, step}, or a normalized query of an observability kind: {shape: trace_get \| trace_search \| log_search \| metric_range \| labels, ...} |
 
 ### `integrations_rotate_inbound_secret`
 
@@ -468,3 +469,16 @@ Update an integration. Permission `integrations:write`, risk write · REST: [`in
 | `project_id` | string |  | Project id (`prj_...`): project scope (the project's installs plus the org's); absent = org scope |
 | `provides` | string[] |  |  |
 | `reset_override` | boolean |  | drop env_id's override of a project install |
+
+### `obs_push_guide`
+
+Get the push guide of an observability kind. Permission `integrations:read`, risk write · REST: [`obs.push_guide`](../api/integrations/obs.push_guide.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `integration` | string |  | an observability install (id or name): its URLs fill the vendor side |
+| `kind` | string |  | an observability kind (jaeger, zipkin, tempo, loki, prometheus), without an install |
+| `mint_key` | boolean |  | mint an ingest-only secret key (surfaces: sdk) for the guide instead of a placeholder; needs keys:write |
+| `signals` | "traces" \| "logs" \| "metrics"[] |  | default: every signal the kind receives |

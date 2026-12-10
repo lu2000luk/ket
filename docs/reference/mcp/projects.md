@@ -518,6 +518,24 @@ Change trusted proxies and CDN headers. Permission `instance:admin`, risk write 
 | `proxy_ranges_auto_update` | boolean \| null |  | KET_PROXY_RANGES_AUTO_UPDATE; null clears back to the default |
 | `trusted_proxies` | string[] \| null |  | KET_TRUSTED_PROXIES; null clears back to the default |
 
+### `railway_status`
+
+Railway detection, adaptations, cluster and connection. Permission `instance:admin`, risk read (read-only, idempotent) · REST: [`railway.status`](../api/projects/railway.status.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
+
+### `railway_token_check`
+
+Check a Railway API token: kind, reach, permissions. Permission `instance:admin`, risk read (read-only, idempotent) · REST: [`railway.token_check`](../api/projects/railway.token_check.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `environment_id` | string |  | the Railway environment it must reach (default: the one Ket runs in) |
+| `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
+| `project_id` | string |  | the Railway project the token must reach (default: the one Ket runs in) |
+
 ### `registries_archive`
 
 Archive a custom registry entry. Permission `projects:write`, risk write (idempotent) · REST: [`registries.archive`](../api/projects/registries.archive.md).

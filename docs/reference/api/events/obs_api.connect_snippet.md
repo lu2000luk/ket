@@ -19,8 +19,10 @@ GET /api/v1/environments/{env_id}/obs/connect_snippet
 | MCP tool | [`obs_api_connect_snippet`](../../mcp/events.md#obs_api_connect_snippet) |
 
 Returns copy-paste setup for a client of this environment's read-only query APIs: grafana (data source
-provisioning YAML for Tempo and Jaeger), jaeger_ui (an nginx site serving the Jaeger UI with its API proxied to
-Ket) or curl (a TraceQL search and a Jaeger call). Snippets use the path form /obs/v1/e/<env_id>/… and the
+provisioning YAML for Tempo, Jaeger, Loki, Elasticsearch and Prometheus), prometheus (remote_read config for a
+Prometheus server), jaeger_ui (an nginx site serving the Jaeger UI with its API proxied to Ket) or curl (a
+TraceQL search, a Jaeger call, a LogQL query, an Elasticsearch search and a PromQL query). Snippets use the path
+form /obs/v1/e/<env_id>/… and the
 placeholder $KET_OBS_KEY for a key with analytics:read and the obs surface (a service account key or this
 environment's secret key). base_url defaults to KET_PUBLIC_URL.
 
@@ -30,7 +32,7 @@ environment's secret key). base_url defaults to KET_PUBLIC_URL.
 |---|---|---|---|---|
 | `env_id` | path | string | yes | Environment id (`env_...`) |
 | `base_url` | query | string |  | Ket's public URL as the client reaches it (default KET_PUBLIC_URL) |
-| `client` | query | "grafana" \| "jaeger_ui" \| "curl" | yes |  |
+| `client` | query | "grafana" \| "prometheus" \| "jaeger_ui" \| "curl" | yes |  |
 
 ## Example
 
@@ -61,6 +63,24 @@ Response `200`:
       "filename": "services.sh",
       "language": "shell",
       "title": "Jaeger services"
+    },
+    {
+      "content": "curl -G -H \"Authorization: Bearer $KET_OBS_KEY\" \"https://ket.example.com/obs/v1/e/env_01h455vb4pex5vsknk084sn02q/loki/loki/api/v1/query_range\" \\\n  --data-urlencode 'query={level=\"error\"} |= \"timeout\"' --data-urlencode 'since=1h' --data-urlencode 'limit=100'\n",
+      "filename": "logql.sh",
+      "language": "shell",
+      "title": "LogQL query"
+    },
+    {
+      "content": "curl -H \"Authorization: Bearer $KET_OBS_KEY\" -H \"Content-Type: application/json\" \"https://ket.example.com/obs/v1/e/env_01h455vb4pex5vsknk084sn02q/es/ket-events/_search\" \\\n  -d '{\"size\": 0, \"aggs\": {\"events\": {\"terms\": {\"field\": \"event\"}}}}'\n",
+      "filename": "es-search.sh",
+      "language": "shell",
+      "title": "Elasticsearch search"
+    },
+    {
+      "content": "curl -H \"Authorization: Bearer $KET_OBS_KEY\" \"https://ket.example.com/obs/v1/e/env_01h455vb4pex5vsknk084sn02q/prometheus/api/v1/query\" \\\n  --data-urlencode 'query=sum by (job) (rate(http_server_requests_total[5m]))'\n",
+      "filename": "promql.sh",
+      "language": "shell",
+      "title": "PromQL query"
     }
   ]
 }

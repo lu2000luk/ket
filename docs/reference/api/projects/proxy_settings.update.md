@@ -20,7 +20,7 @@ PATCH /api/v1/orgs/{org_id}/admin/network
 | MCP tool | [`proxy_settings_update`](../../mcp/projects.md#proxy_settings_update) |
 
 Stores reverse proxy and CDN settings in the app DB, in the form of their KET_* variable: trusted_proxies (IPs,
-CIDRs and presets cloudflare, fastly, cloudfront, vercel, akamai, private), client_ip_headers (["auto"] or an
+CIDRs and presets cloudflare, fastly, cloudfront, vercel, akamai, railway, private), client_ip_headers (["auto"] or an
 ordered header list), geo_headers (auto, off, cloudflare, vercel, cloudfront, fastly, custom), geo_source
 (headers_then_geoip, geoip, headers), geo_custom_headers (field=header pairs for custom), proxy_ranges_auto_update.
 null clears one back to its default; a setting whose variable is set is refused. Validated, then applied on every

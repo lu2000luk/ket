@@ -38,3 +38,4 @@
 | [`integrations.sync_now`](integrations.sync_now.md) | `POST /api/v1/orgs/{org_id}/integrations/{id}/sync` | Run an integration import now |
 | [`integrations.test`](integrations.test.md) | `POST /api/v1/orgs/{org_id}/integrations/test` | Test an integration |
 | [`integrations.update`](integrations.update.md) | `PATCH /api/v1/orgs/{org_id}/integrations/{id}` | Update an integration |
+| [`obs.push_guide`](obs.push_guide.md) | `POST /api/v1/environments/{env_id}/obs/push_guide` | Get the push guide of an observability kind |

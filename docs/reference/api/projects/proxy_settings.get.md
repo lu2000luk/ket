@@ -19,7 +19,7 @@ GET /api/v1/orgs/{org_id}/admin/network
 | MCP tool | [`proxy_settings_get`](../../mcp/projects.md#proxy_settings_get) |
 
 Reverse proxy and CDN setup of the public listener: the proxy settings (trusted_proxies with CIDRs and presets
-cloudflare, fastly, cloudfront, vercel, akamai, private; client_ip_headers; geo_headers; geo_source;
+cloudflare, fastly, cloudfront, vercel, akamai, railway, private; client_ip_headers; geo_headers; geo_source;
 geo_custom_headers; proxy_ranges_auto_update; the deprecated ingest_* forms) with their KET_* variable and
 source, each preset's ranges (count, fetched or bundled, last refresh, error), the effective client IP header
 order and geo mapping, and request: how the calling request reached Ket (peer, trusted, preset, header,

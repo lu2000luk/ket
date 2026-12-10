@@ -189,6 +189,56 @@ Change an environment's ingest settings. Permission `events:write`, risk write (
 | `store_ip` | "none" \| "full" \| "truncated" |  |  |
 | `strict_schema` | boolean |  |  |
 
+### `obs_es_search`
+
+Search Ket's data with the Elasticsearch query DSL. Permission `analytics:read`, risk read (read-only, idempotent) · REST: [`obs.es_search`](../api/events/obs.es_search.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `body` | object |  | search: the request body (query, aggs, size, from, sort, search_after, _source, …) |
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `fields` | string |  | field_caps: field patterns, comma separated |
+| `index` | string | yes | ket-logs, ket-spans, ket-metrics, ket-events, ket-requests; patterns and comma lists |
+| `kind` | "search" \| "mapping" \| "field_caps" |  | default search |
+
+### `obs_logql`
+
+Query logs with LogQL. Permission `analytics:read`, risk read (read-only, idempotent) · REST: [`obs.logql`](../api/events/obs.logql.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `direction` | "backward" \| "forward" |  | default backward |
+| `end` | string (date-time) |  | default now |
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `kind` | "query_range" \| "query" \| "labels" \| "label_values" \| "series" \| "stats" |  | default query_range |
+| `label` | string |  | label_values: the label |
+| `limit` | integer |  | log lines, default 100 |
+| `match` | string[] |  | series: stream selectors |
+| `query` | string |  | LogQL (query_range, query); a selector narrowing labels, label_values and stats |
+| `start` | string (date-time) |  | default end - 1 h |
+| `step_s` | number |  | metric query_range: default range / 250 |
+| `time` | string (date-time) |  | query: the instant, default now |
+
+### `obs_promql`
+
+Query metrics with PromQL. Permission `analytics:read`, risk read (read-only, idempotent) · REST: [`obs.promql`](../api/events/obs.promql.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `end` | string (date-time) |  | default now |
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `kind` | "query" \| "query_range" \| "series" \| "labels" \| "label_values" \| "metadata" \| "read" |  | default query |
+| `label` | string |  | label_values: the label |
+| `limit` | integer |  | metadata: families |
+| `lookback_s` | number |  | instant selectors' lookback, default 300 |
+| `match` | string[] |  | series selectors (series, labels, label_values) |
+| `metric` | string |  | metadata: one metric |
+| `queries` | object[] |  | read: remote read queries |
+| `query` | string |  | PromQL (query, query_range) |
+| `start` | string (date-time) |  | default end - 1 h |
+| `step_s` | number |  | query_range: default ~ 1/100 of the range |
+| `time` | string (date-time) |  | query: default now |
+
 ### `obs_traceql`
 
 Query traces with TraceQL. Permission `analytics:read`, risk read (read-only, idempotent) · REST: [`obs.traceql`](../api/events/obs.traceql.md).
@@ -215,7 +265,7 @@ Get setup snippets for Grafana, Jaeger UI or curl. Permission `analytics:read`, 
 | Argument | Type | Required | Description |
 |---|---|---|---|
 | `base_url` | string |  | Ket's public URL as the client reaches it (default KET_PUBLIC_URL) |
-| `client` | "grafana" \| "jaeger_ui" \| "curl" | yes |  |
+| `client` | "grafana" \| "prometheus" \| "jaeger_ui" \| "curl" | yes |  |
 | `env_id` | string | yes | Environment id (`env_...`) |
 
 ### `obs_api_settings_get`
@@ -234,12 +284,17 @@ Change an environment's observability query API settings. Permission `analytics:
 |---|---|---|---|
 | `concurrency` | integer |  | default 4 |
 | `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `elasticsearch` | boolean |  | the elasticsearch API is on |
 | `env_id` | string | yes | Environment id (`env_...`) |
 | `jaeger` | boolean |  | the jaeger API is on |
+| `loki` | boolean |  | the loki API is on |
+| `max_lines` | integer |  | default 5000 |
+| `max_metrics_range_days` | integer |  | default 400 |
 | `max_points` | integer |  | default 11000 |
 | `max_range_days` | integer |  | default 30 |
 | `max_series` | integer |  | default 500 |
 | `max_traces` | integer |  | default 5000 |
+| `prometheus` | boolean |  | the prometheus API is on |
 | `rate_per_minute` | integer |  | default 60 |
 | `tempo` | boolean |  | the tempo API is on |
 | `timeout_s` | integer |  | default 30 |

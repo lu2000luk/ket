@@ -18,11 +18,12 @@ GET /api/v1/environments/{env_id}/obs/api_settings
 | Confirmation | never |
 | MCP tool | [`obs_api_settings_get`](../../mcp/events.md#obs_api_settings_get) |
 
-Reads the switches and limits of the read-only query APIs that Grafana, Jaeger UI and other tools use to read
-this environment's traces: tempo and jaeger (on by default), max_range_days of a query (30), max_traces per
-search (5000), max_series (500) and max_points per series (11000) of a metrics query, timeout_s per statement
-(30), concurrency (4 queries in flight per key) and rate_per_minute per key (60). base_path is where the APIs
-answer for this environment.
+Reads the switches and limits of the read-only query APIs that Grafana, Jaeger UI, Prometheus and other tools
+use to read this environment's traces, logs, events and metrics: tempo, jaeger, loki, elasticsearch and
+prometheus (on by default), max_range_days of a trace or log query (30), max_metrics_range_days of a metrics
+query (400), max_traces per search (5000), max_lines per log query (5000), max_series (500) and max_points per
+series (11000) of a metrics query, timeout_s per statement (30), concurrency (4 queries in flight per key) and
+rate_per_minute per key (60). base_path is where the APIs answer for this environment.
 
 ## Parameters
 
@@ -46,12 +47,17 @@ Response `200`:
 {
   "base_path": "/obs/v1/e/env_01h455vb4pex5vsknk084sn02q",
   "concurrency": 4,
+  "elasticsearch": true,
   "env_id": "env_01h455vb4pex5vsknk084sn02q",
   "jaeger": true,
+  "loki": true,
+  "max_lines": 5000,
+  "max_metrics_range_days": 400,
   "max_points": 11000,
   "max_range_days": 30,
   "max_series": 500,
   "max_traces": 5000,
+  "prometheus": true,
   "rate_per_minute": 60,
   "tempo": true,
   "timeout_s": 30
