@@ -98,7 +98,7 @@ defmodule Ket.Obs.Access do
 
   defp env_id(_actor, tenant), do: {:ok, tenant}
 
-  @doc "`:ok` when `api` (tempo or jaeger) is on for the env's `settings`, else `forbidden`."
+  @doc "`:ok` when `api` (tempo, jaeger or prometheus) is on for the env's `settings`, else `forbidden`."
   @spec enabled(map(), String.t()) :: :ok | {:error, Error.t()}
   def enabled(settings, api) do
     if settings[api] == false,
@@ -106,16 +106,15 @@ defmodule Ket.Obs.Access do
       else: :ok
   end
 
-  @doc "`:ok` when `[from, to)` is a forward range within the env's `max_range_days`."
-  @spec range(map(), DateTime.t(), DateTime.t()) :: :ok | {:error, Error.t()}
-  def range(settings, from, to) do
+  @doc "`:ok` when `[from, to)` is a forward range within the env's `max_range_days` (or the `limit` named)."
+  @spec range(map(), DateTime.t(), DateTime.t(), String.t()) :: :ok | {:error, Error.t()}
+  def range(settings, from, to, limit \\ "max_range_days") do
     cond do
       DateTime.compare(from, to) != :lt ->
         {:error, Error.new(:invalid_input, "start must be before end")}
 
-      DateTime.diff(to, from, :second) > settings["max_range_days"] * 86_400 ->
-        {:error,
-         Error.new(:invalid_input, "the range is longer than #{settings["max_range_days"]} days")}
+      DateTime.diff(to, from, :second) > settings[limit] * 86_400 ->
+        {:error, Error.new(:invalid_input, "the range is longer than #{settings[limit]} days")}
 
       true ->
         :ok

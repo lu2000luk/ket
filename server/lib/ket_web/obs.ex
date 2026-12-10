@@ -1,29 +1,31 @@
 defmodule KetWeb.Obs do
   @moduledoc """
   `/obs/v1/` (21 §5.3): the read-only Tempo (`/obs/v1/tempo/…`), Jaeger (`/obs/v1/jaeger/…`), Loki
-  (`/obs/v1/loki/…`) and Elasticsearch (`/obs/v1/es/…`) query APIs on the `api` role, without session or CSRF.
-  `/obs/v1/e/<env_id>/<api>/…` names the environment in the path.
+  (`/obs/v1/loki/…`), Elasticsearch (`/obs/v1/es/…`) and Prometheus (`/obs/v1/prometheus/…`) query APIs on the
+  `api` role, without session or CSRF. `/obs/v1/e/<env_id>/<api>/…` names the environment in the path.
 
   Every request: the key and tenant (`Ket.Obs.Access.authenticate/1`: Bearer or Basic, `X-Scope-OrgID`, the
   Basic user, the path), the env's switch for the API, then the key's rate and concurrency limits around the
-  handler (`KetWeb.Obs.Tempo`, `KetWeb.Obs.Jaeger`, `KetWeb.Obs.Loki`, `KetWeb.Obs.Elastic`), which makes one Op
-  call (`obs.traceql`, `obs.logql`, `obs.es_search`) per query. Errors use the emulated API's shape (Tempo and
-  Loki plain text; Jaeger `{"data": null, "errors": [{code, msg}]}`; Elasticsearch `{"error": {type, reason},
-  "status"}`) with the `ket-request-id` header `KetWeb.RequestId` set.
+  handler (`KetWeb.Obs.Tempo`, `KetWeb.Obs.Jaeger`, `KetWeb.Obs.Loki`, `KetWeb.Obs.Elastic`,
+  `KetWeb.Obs.Prometheus`), which makes one Op call (`obs.traceql`, `obs.logql`, `obs.es_search`, `obs.promql`)
+  per query. Errors use the emulated API's shape (Tempo and Loki plain text; Jaeger `{"data": null, "errors":
+  [{code, msg}]}`; Elasticsearch `{"error": {type, reason}, "status"}`; Prometheus `{"status": "error",
+  "errorType", "error"}`) with the `ket-request-id` header `KetWeb.RequestId` set.
   """
 
   import Plug.Conn
 
   alias Ket.Error
   alias Ket.Obs.{Access, Settings}
-  alias KetWeb.Obs.{Elastic, Jaeger, Loki, Tempo}
+  alias KetWeb.Obs.{Elastic, Jaeger, Loki, Prometheus, Tempo}
   alias KetWeb.Plugs.ClientIP
 
   @apis %{
     "tempo" => {"tempo", Tempo},
     "jaeger" => {"jaeger", Jaeger},
     "loki" => {"loki", Loki},
-    "es" => {"elasticsearch", Elastic}
+    "es" => {"elasticsearch", Elastic},
+    "prometheus" => {"prometheus", Prometheus}
   }
 
   @spec call(Plug.Conn.t()) :: Plug.Conn.t()
@@ -102,6 +104,10 @@ defmodule KetWeb.Obs do
   """
   @spec traceql(Plug.Conn.t(), map(), map()) :: {:ok, map()} | {:error, Error.t()}
   def traceql(conn, ctx, input), do: op(conn, ctx, "obs.traceql", input)
+
+  @doc "Runs Op `obs.promql` for the request's env with `input`, as `traceql/3`."
+  @spec promql(Plug.Conn.t(), map(), map()) :: {:ok, map()} | {:error, Error.t()}
+  def promql(conn, ctx, input), do: op(conn, ctx, "obs.promql", input)
 
   @doc "Runs Op `name` for the request's env with `input` (string keys), as `traceql/3`."
   @spec op(Plug.Conn.t(), map(), String.t(), map()) :: {:ok, map()} | {:error, Error.t()}

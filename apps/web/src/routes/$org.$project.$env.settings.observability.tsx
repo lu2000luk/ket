@@ -34,7 +34,9 @@ export type ObsApiSettings = {
   jaeger: boolean;
   loki: boolean;
   elasticsearch: boolean;
+  prometheus: boolean;
   max_range_days: number;
+  max_metrics_range_days: number;
   max_traces: number;
   max_lines: number;
   max_series: number;
@@ -46,7 +48,7 @@ export type ObsApiSettings = {
 
 type Snippet = { title: string; filename: string; language: string; content: string };
 
-const CLIENTS = ["grafana", "jaeger_ui", "curl"] as const;
+const CLIENTS = ["grafana", "prometheus", "jaeger_ui", "curl"] as const;
 type Client = (typeof CLIENTS)[number];
 const KEY_PLACEHOLDER = "$KET_OBS_KEY";
 
@@ -100,7 +102,14 @@ function ObservabilitySettingsPage() {
                   kind: "bool",
                   help: t("obs.elasticsearch_help"),
                 },
+                {
+                  name: "prometheus",
+                  label: t("obs.prometheus"),
+                  kind: "bool",
+                  help: t("obs.prometheus_help"),
+                },
                 limit("max_range_days", 1, 400),
+                limit("max_metrics_range_days", 1, 3650),
                 limit("max_traces", 1, 5000),
                 limit("max_lines", 1, 5000),
                 limit("max_series", 1, 10_000),

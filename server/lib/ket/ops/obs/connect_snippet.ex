@@ -14,7 +14,7 @@ defmodule Ket.Ops.Obs.ConnectSnippet do
       type: :object,
       properties: %{
         env_id: %Schema{type: :string, description: "Environment id (`env_...`)"},
-        client: %Schema{type: :string, enum: ["grafana", "jaeger_ui", "curl"]},
+        client: %Schema{type: :string, enum: ["grafana", "prometheus", "jaeger_ui", "curl"]},
         base_url: %Schema{
           type: :string,
           maxLength: 512,
@@ -56,8 +56,10 @@ defmodule Ket.Ops.Obs.ConnectSnippet do
     summary: "Get setup snippets for Grafana, Jaeger UI or curl",
     description: """
     Returns copy-paste setup for a client of this environment's read-only query APIs: grafana (data source
-    provisioning YAML for Tempo, Jaeger, Loki and Elasticsearch), jaeger_ui (an nginx site serving the Jaeger UI with its API proxied to
-    Ket) or curl (a TraceQL search, a Jaeger call, a LogQL query and an Elasticsearch search). Snippets use the path form /obs/v1/e/<env_id>/… and the
+    provisioning YAML for Tempo, Jaeger, Loki, Elasticsearch and Prometheus), prometheus (remote_read config for a
+    Prometheus server), jaeger_ui (an nginx site serving the Jaeger UI with its API proxied to Ket) or curl (a
+    TraceQL search, a Jaeger call, a LogQL query, an Elasticsearch search and a PromQL query). Snippets use the
+    path form /obs/v1/e/<env_id>/… and the
     placeholder $KET_OBS_KEY for a key with analytics:read and the obs surface (a service account key or this
     environment's secret key). base_url defaults to KET_PUBLIC_URL.
     """,

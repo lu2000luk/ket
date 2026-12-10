@@ -13,7 +13,11 @@ export const otelEn = {
   "obs.elasticsearch": "Elasticsearch API",
   "obs.elasticsearch_help":
     "Search and aggregations over the ket-* indices for Grafana's Elasticsearch data source.",
+  "obs.prometheus": "Prometheus API",
+  "obs.prometheus_help":
+    "PromQL and remote read for Grafana's Prometheus data source and Prometheus servers.",
   "obs.max_range_days": "Longest range (days)",
+  "obs.max_metrics_range_days": "Longest metrics range (days)",
   "obs.max_traces": "Traces per search",
   "obs.max_lines": "Lines per log query",
   "obs.max_series": "Series per metrics query",
@@ -23,6 +27,7 @@ export const otelEn = {
   "obs.rate_per_minute": "Queries per minute per key",
   "obs.connect": "Connect",
   "obs.client.grafana": "Grafana",
+  "obs.client.prometheus": "Prometheus",
   "obs.client.jaeger_ui": "Jaeger UI",
   "obs.client.curl": "curl",
   "obs.create_key": "Create read key",
