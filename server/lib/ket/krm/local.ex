@@ -182,8 +182,15 @@ defmodule Ket.Krm.Local do
 
     st =
       case result do
-        {:ok, state} -> %{st | report_state: state, reported_at: DateTime.utc_now()}
-        {:error, _} -> st
+        {:ok, state, m} ->
+          reported(st, state, m)
+
+        # deleted or disabled by an admin: nothing is written until it is enabled again
+        {:error, %Ket.Error{code: code} = e} when code in [:forbidden, :unauthenticated] ->
+          mark(st, "error", e.message)
+
+        {:error, _} ->
+          st
       end
 
     {:noreply, schedule_report(%{st | report: nil})}
@@ -303,21 +310,70 @@ defmodule Ket.Krm.Local do
   # sobelow_skip ["Traversal.FileModule"]
   defp ensure_listener(st) do
     sock = st.opts.socket
-    private_dir(Path.dirname(sock))
-    File.rm(sock)
+    parent = Path.dirname(sock)
 
-    case Bandit.start_link(
-           plug: {st.opts.plug, auth(st.monitor)},
-           ip: {:local, sock},
-           port: 0,
-           startup_log: false
-         ) do
-      {:ok, pid} ->
-        File.chmod(sock, 0o600)
-        %{st | listener: pid}
+    # only Ket's own directory is made private; a KET_KRM_SOCKET parent (/run, /tmp) keeps its mode
+    if parent == st.opts.dir, do: private_dir(parent), else: File.mkdir_p!(parent)
 
-      {:error, reason} ->
-        mark(st, "error", "the local socket #{sock}: #{inspect(reason)}")
+    with :ok <- clear_socket(sock),
+         {:ok, pid} <- bind(st, sock) do
+      %{st | listener: pid}
+    else
+      {:error, reason} -> mark(st, "error", "the local socket #{sock}: #{socket_reason(reason)}")
+    end
+  end
+
+  defp socket_reason(reason) when is_binary(reason), do: reason
+  defp socket_reason(reason), do: inspect(reason)
+
+  # a stale socket is removed; any other file at the path is left alone and refused
+  # sobelow_skip ["Traversal.FileModule"]
+  defp clear_socket(sock) do
+    case File.lstat(sock) do
+      {:error, :enoent} -> :ok
+      {:ok, %File.Stat{type: :other}} -> File.rm(sock)
+      {:ok, %File.Stat{type: type}} -> {:error, "#{type} exists at the path and is not a socket"}
+      {:error, reason} -> {:error, reason}
+    end
+  end
+
+  # binds in a fresh 0700 directory next to the path, makes the socket 0600 and renames it into place, so it is
+  # never reachable with the umask mode
+  # sobelow_skip ["Traversal.FileModule"]
+  defp bind(st, sock) do
+    tmp =
+      Path.join(
+        Path.dirname(sock),
+        ".krm-" <> Base.encode16(:crypto.strong_rand_bytes(4), case: :lower)
+      )
+
+    File.mkdir!(tmp)
+    File.chmod!(tmp, 0o700)
+    tmp_sock = Path.join(tmp, "s")
+
+    try do
+      case Bandit.start_link(
+             plug: {st.opts.plug, auth(st.monitor)},
+             ip: {:local, tmp_sock},
+             port: 0,
+             startup_log: false
+           ) do
+        {:ok, pid} ->
+          with :ok <- File.chmod(tmp_sock, 0o600),
+               :ok <- File.rename(tmp_sock, sock) do
+            {:ok, pid}
+          else
+            err ->
+              stop(pid)
+              err
+          end
+
+        err ->
+          err
+      end
+    after
+      File.rm(tmp_sock)
+      File.rmdir(tmp)
     end
   end
 
@@ -528,6 +584,12 @@ defmodule Ket.Krm.Local do
   end
 
   defp report(st), do: st
+
+  # keep the fresh row unless the monitor changed while the task ran
+  defp reported(%{monitor: %Monitor{id: id}} = st, state, %Monitor{id: id} = m),
+    do: %{st | report_state: state, reported_at: DateTime.utc_now(), monitor: m}
+
+  defp reported(st, state, _m), do: %{st | report_state: state, reported_at: DateTime.utc_now()}
 
   ## the view
 
