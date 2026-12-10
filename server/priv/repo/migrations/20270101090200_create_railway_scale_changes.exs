@@ -28,5 +28,11 @@ defmodule Ket.Repo.Migrations.CreateRailwayScaleChanges do
     end
 
     create index(:railway_scale_changes, [:integration_id, :service_id, :state])
+
+    # one open change per service, also against two concurrent applies (Ket.Railway.Scale.create/3)
+    create unique_index(:railway_scale_changes, [:integration_id, :service_id],
+             where: "state IN ('pending', 'applying', 'waiting')",
+             name: :railway_scale_changes_open_index
+           )
   end
 end
