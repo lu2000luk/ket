@@ -3,7 +3,7 @@
 // waiting state that turns green on the agent's first hello. Enrollment keys are the second tab, for fleets.
 import { useNavigate } from "@tanstack/react-router";
 import { CircleCheck, KeyRound, Plus } from "lucide-react";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 import { CodeBlock } from "@/components/ai-obs/parts";
 import { type Column, DataGrid } from "@/components/data-grid";
 import { OptionalField, OptionalFields } from "@/components/optional-field";
@@ -243,12 +243,25 @@ function Install({ monitor, onDone }: { monitor: Monitor; onDone: () => void }) 
   const { org, project, env } = useScope();
   const navigate = useNavigate();
   const mint = can(project, "monitors:admin");
-  // one call: the token is minted and embedded once, every platform's commands come back together
-  const cmds = useOpQuery<Commands>(
+  // minting rotates the token, so it is a mutation run once per mount (a refetch would void the copied command);
+  // without monitors:admin the query returns the <TOKEN> placeholder commands
+  const minted = useOpMutation<Commands>("krm_monitors.install_commands");
+  const plain = useOpQuery<Commands>(
     "krm_monitors.install_commands",
-    { env_id: env.id, monitor: monitor.id, ...(mint ? { mint_token: true } : {}) },
-    { staleTime: Number.POSITIVE_INFINITY, refetchOnWindowFocus: false },
+    { env_id: env.id, monitor: monitor.id },
+    { enabled: !mint, staleTime: Number.POSITIVE_INFINITY, refetchOnWindowFocus: false },
   );
+  const mintOnce = useRef(false);
+  const runMint = () => minted.mutate({ env_id: env.id, monitor: monitor.id, mint_token: true });
+  // biome-ignore lint/correctness/useExhaustiveDependencies: mints once when the step mounts
+  useEffect(() => {
+    if (!mint || mintOnce.current) return;
+    mintOnce.current = true;
+    runMint();
+  }, []);
+  const cmds = mint
+    ? { data: minted.data, isError: minted.isError, error: minted.error, refetch: runMint }
+    : plain;
   const live = useOpQuery<Monitor>(
     "krm_monitors.get",
     { env_id: env.id, monitor: monitor.id },

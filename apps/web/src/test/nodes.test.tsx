@@ -125,7 +125,7 @@ describe("node config editor", () => {
     });
     expect(await findByText("Default")).toBeTruthy();
     expect(getByText("This node")).toBeTruthy();
-    await user.click(await findByRole("button", { name: "Cpu" }));
+    await user.click(await findByRole("button", { name: "CPU" }));
     expect(await findByText("Profile linux-web")).toBeTruthy();
     expect(getByText("transport.endpoint")).toBeTruthy();
     expect(getByText("v3 · Applied")).toBeTruthy();
@@ -233,6 +233,8 @@ describe("add node wizard", () => {
     });
     expect(await findByText("The token in these commands is shown once")).toBeTruthy();
     expect(await findByText("web-2 connected")).toBeTruthy();
+    // minting rotates the token: the connected refetch must not mint (and replace the shown command) again
+    expect(a.calls.filter((c) => c.name === "krm_monitors.install_commands")).toHaveLength(1);
   });
 
   it("refuses a name the agent cannot use", async () => {

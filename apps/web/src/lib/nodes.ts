@@ -381,9 +381,21 @@ export function formTree(schema: unknown): FormNode[] {
 export const fieldsOf = (nodes: FormNode[]): FormNode[] =>
   nodes.flatMap((n) => (n.kind === "group" ? fieldsOf(n.children ?? []) : [n]));
 
-/** "flush_interval" → "Flush interval"; "1m" stays. */
+// schema keys whose capitalized form is not a name (collectors, transport, retention tiers)
+const KEY_LABEL: Record<string, string> = {
+  cpu: "CPU",
+  fds: "Open files",
+  self: "Agent",
+  otlp: "OTLP",
+  raw: "Raw samples",
+  "1m": "Per-minute rollups",
+  "1h": "Hourly rollups",
+  "1d": "Daily rollups",
+};
+
+/** "flush_interval" → "Flush interval"; "cpu" → "CPU". */
 export const keyLabel = (k: string) =>
-  k.length ? (k[0].toUpperCase() + k.slice(1)).replace(/_/g, " ") : k;
+  KEY_LABEL[k] ?? (k.length ? (k[0].toUpperCase() + k.slice(1)).replace(/_/g, " ") : k);
 
 /** A duration as the agent takes it: "100ms", "10s", "5m", "1h", "30d" or whole milliseconds. */
 export const DURATION_RE = /^[0-9]+(ms|s|m|h|d)?$/;
