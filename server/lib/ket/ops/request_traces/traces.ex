@@ -254,8 +254,13 @@ end
 defmodule Ket.Ops.RequestTraces.Shared do
   @moduledoc false
   # the list and get bodies shared by the env and instance Ops
+  alias Ket.Obs.{Federation, Query}
+  alias Ket.Ops.Obs.Common, as: ObsCommon
   alias Ket.Ops.RequestTraces.Trace
   alias Ket.Traces.{Links, Read}
+
+  # the customer parent span is a nicety on the request detail: a slow vendor must not hold the page
+  @customer_timeout 3000
 
   @doc false
   def list(actor, env_id, input, opts) do
@@ -303,7 +308,8 @@ defmodule Ket.Ops.RequestTraces.Shared do
         links: resolved.links,
         spans: spans,
         invocations: if(allowed.("script_invocation"), do: invs, else: []),
-        tree: if(input.format == "tree", do: tree(spans))
+        tree: if(input.format == "tree", do: tree(spans)),
+        customer_parent: customer_parent(actor, target, row, spans, opts)
       }
 
       {:ok, if(input.format == "tree", do: %{out | spans: []}, else: out)}
@@ -312,6 +318,46 @@ defmodule Ket.Ops.RequestTraces.Shared do
 
   defp read_opts(actor, target, opts),
     do: Keyword.take(opts, [:conn]) ++ [mask_pii: Trace.mask?(actor, target)]
+
+  # 21 §4.5: a request that adopted a customer `traceparent` shows the customer's parent span, wherever it is stored
+  # (Ket's own spans, a federated vendor or a peer); nil for instance requests and without an inbound parent
+  defp customer_parent(_actor, %{env_id: nil}, _row, _spans, _opts), do: nil
+
+  defp customer_parent(actor, target, row, spans, opts) do
+    root = Enum.find(spans, &(&1.span_id == row.root_span_id))
+
+    with %{parent_span_id: parent} when is_binary(parent) <- root,
+         at = DateTime.to_unix(row.ts, :millisecond),
+         root_ns = at * 1_000_000,
+         {:ok, q} <-
+           Query.new("trace_get", %{
+             "trace_id" => row.trace_id,
+             "from_ms" => max(at - 3_600_000, 0),
+             "to_ms" => at + 3_600_000
+           }),
+         {:ok, fed} <-
+           Federation.query(target, q,
+             timeout_ms: @customer_timeout,
+             mask: ObsCommon.mask(actor, target),
+             read_opts:
+               Keyword.take(opts, [:conn, :database]) ++ [mask_pii: Trace.mask?(actor, target)]
+           ),
+         %{} = s <- Enum.find(fed["result"]["spans"], &(&1["span_id"] == parent)) do
+      %{
+        span_id: s["span_id"],
+        name: s["name"],
+        service: s["service"],
+        kind: s["kind"],
+        status: s["status"],
+        duration_us: div(s["duration_ns"] || 0, 1000),
+        start_us: div((s["start_ns"] || root_ns) - root_ns, 1000),
+        attributes: s["attributes"] || %{},
+        source: s["source"]
+      }
+    else
+      _ -> nil
+    end
+  end
 
   # 13 §18 `format: "tree"`: one line per span, indented by depth, for agents
   defp tree(spans) do
@@ -467,7 +513,28 @@ defmodule Ket.Ops.RequestTraces.Schemas do
           }
         }
       },
-      tree: %Schema{type: :string, nullable: true}
+      tree: %Schema{type: :string, nullable: true},
+      customer_parent: %Schema{
+        type: :object,
+        nullable: true,
+        description:
+          "the customer's span this request was called from (its traceparent), from Ket's spans or a " <>
+            "federated source; null when the request had no inbound parent or no source has it",
+        properties: %{
+          span_id: %Schema{type: :string},
+          name: %Schema{type: :string},
+          service: %Schema{type: :string},
+          kind: %Schema{type: :string},
+          status: %Schema{type: :string},
+          duration_us: %Schema{type: :integer},
+          start_us: %Schema{
+            type: :integer,
+            description: "from the request's start (negative: before it)"
+          },
+          attributes: %Schema{type: :object},
+          source: %Schema{type: :string, description: "local, a peer or an integration name"}
+        }
+      }
     }
   end
 
@@ -487,7 +554,8 @@ defmodule Ket.Ops.RequestTraces.Schemas do
           ],
           spans: [Span.example()],
           invocations: [],
-          tree: nil
+          tree: nil,
+          customer_parent: nil
         },
         extra
       )

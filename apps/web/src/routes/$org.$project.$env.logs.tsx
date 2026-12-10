@@ -1,6 +1,7 @@
 // `/logs` (12 §6.4): the environment's OpenTelemetry log records through otel_logs.search, newest first, with body
 // search, minimum severity, service, a trace or span (`?trace_id=`, `?span_id=`, set by the trace page), attribute
-// filters (`key=value` chips), the time range and a live mode; a row opens the record's drawer.
+// filters (`key=value` chips), the time range and a live mode; a row opens the record's drawer. The Sources picker
+// (21 §4.5) adds the peers and federated integrations: rows then come from obs.query with a Source column.
 import { createFileRoute } from "@tanstack/react-router";
 import { Search, X } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -15,12 +16,18 @@ import {
   useUrlSearch,
 } from "@/components/filter-bar";
 import { LogsGrid, NoMatch, OtlpSnippet } from "@/components/otel/parts";
+import {
+  PartialNotice,
+  SourcesPicker,
+  useFederatedQuery,
+  useObsSources,
+} from "@/components/otel/sources";
 import { Page, PageHeader } from "@/components/page";
 import { EmptyState, NoAccess, QueryError } from "@/components/states";
 import { Input } from "@/components/ui/input";
 import { useOpPages } from "@/lib/data";
 import { t } from "@/lib/i18n";
-import { type LogRecord, SEVERITIES } from "@/lib/otel";
+import { type FedLog, fedLogRow, type LogRecord, SEVERITIES, toLogSearch } from "@/lib/otel";
 import { can } from "@/lib/session";
 import { useDebounced } from "@/lib/use-debounced";
 
@@ -64,14 +71,25 @@ function LogsPage() {
       return { key: a.slice(0, i), value: a.slice(i + 1) };
     });
 
+  const src = useObsSources(env.id, "logs", can(project, "analytics:read"));
   const pages = useOpPages<{ logs: LogRecord[]; next: string | null }>("otel_logs.search", input, {
-    enabled: can(project, "analytics:read"),
+    enabled: can(project, "analytics:read") && !src.federated,
     staleTime: live ? 0 : 15_000,
     refetchInterval: live ? 5000 : false,
   });
+  const fed = useFederatedQuery<{ logs: FedLog[] }>(
+    env.id,
+    "log_search",
+    toLogSearch(input),
+    src.picked,
+    { enabled: src.federated, live },
+  );
   if (!can(project, "analytics:read")) return <NoAccess />;
 
-  const rows = pages.data?.pages.flatMap((p) => p.logs);
+  const rows = src.federated
+    ? fed.data?.result.logs.map(fedLogRow)
+    : pages.data?.pages.flatMap((p) => p.logs);
+  const failed = src.federated ? fed : pages;
   const services = [
     ...new Set([
       ...(rows ?? []).map((r) => r.service),
@@ -110,76 +128,81 @@ function LogsPage() {
         title={t("otel.logs_title")}
         actions={<LiveButton live={live} onChange={setLive} />}
       />
-      {pages.isError && !rows ? (
-        <QueryError error={pages.error} retry={() => pages.refetch()} className="" />
+      {failed.isError && !rows ? (
+        <QueryError error={failed.error} retry={() => failed.refetch()} className="" />
       ) : (
-        <LogsGrid
-          id="otel-logs"
-          rows={rows}
-          loading={pages.isPending}
-          paging={pages}
-          toolbar={
-            <FilterBar filters={filters} end={<TimeRangePicker fallback="1h" />}>
-              <div className="relative">
-                <Search
-                  aria-hidden
-                  className="-translate-y-1/2 pointer-events-none absolute start-2 top-1/2 z-10 size-3.5 text-muted-foreground"
-                />
+        <>
+          {src.federated && <PartialNotice result={fed.data} />}
+          <LogsGrid
+            id="otel-logs"
+            rows={rows}
+            loading={src.federated ? fed.isPending : pages.isPending}
+            paging={src.federated ? undefined : pages}
+            sources={src.federated ? src.available : undefined}
+            toolbar={
+              <FilterBar filters={filters} end={<TimeRangePicker fallback="1h" />}>
+                <SourcesPicker available={src.available} picked={src.picked} />
+                <div className="relative">
+                  <Search
+                    aria-hidden
+                    className="-translate-y-1/2 pointer-events-none absolute start-2 top-1/2 z-10 size-3.5 text-muted-foreground"
+                  />
+                  <Input
+                    size="sm"
+                    value={typed}
+                    onChange={(e) => setTyped(e.target.value)}
+                    placeholder={t("otel.search_logs")}
+                    aria-label={t("otel.search_logs")}
+                    className="w-40 ps-6 lg:w-52"
+                  />
+                </div>
                 <Input
                   size="sm"
-                  value={typed}
-                  onChange={(e) => setTyped(e.target.value)}
-                  placeholder={t("otel.search_logs")}
-                  aria-label={t("otel.search_logs")}
-                  className="w-40 ps-6 lg:w-52"
+                  value={attrDraft}
+                  onChange={(e) => setAttrDraft(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      addAttr();
+                    }
+                  }}
+                  placeholder="key=value"
+                  aria-label={t("otel.attribute_filter")}
+                  className="w-36 font-mono"
                 />
-              </div>
-              <Input
-                size="sm"
-                value={attrDraft}
-                onChange={(e) => setAttrDraft(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") {
-                    e.preventDefault();
-                    addAttr();
-                  }
-                }}
-                placeholder="key=value"
-                aria-label={t("otel.attribute_filter")}
-                className="w-36 font-mono"
-              />
-              {(["trace_id", "span_id"] as const).map(
-                (k) =>
-                  str(k) && (
-                    <ToggleChip key={k} pressed onPressedChange={() => set({ [k]: undefined })}>
-                      {k === "trace_id" ? t("otel.trace") : t("otel.span")}:{" "}
-                      <span className="font-mono">{(str(k) as string).slice(0, 12)}</span>
-                      <X aria-hidden className="size-3" />
-                    </ToggleChip>
-                  ),
-              )}
-              {attrs.map((a) => (
-                <ToggleChip key={a} pressed onPressedChange={() => dropAttr(a)}>
-                  <span className="font-mono">{a}</span>
-                  <X aria-hidden className="size-3" />
-                </ToggleChip>
-              ))}
-            </FilterBar>
-          }
-          empty={
-            filtered ? (
-              <NoMatch
-                title={t("otel.logs_none_match")}
-                onClear={() => {
-                  setTyped("");
-                  set(Object.fromEntries(KEYS.map((k) => [k, undefined])));
-                }}
-              />
-            ) : (
-              <EmptyState title={t("otel.logs_empty")} action={<OtlpSnippet />} />
-            )
-          }
-        />
+                {(["trace_id", "span_id"] as const).map(
+                  (k) =>
+                    str(k) && (
+                      <ToggleChip key={k} pressed onPressedChange={() => set({ [k]: undefined })}>
+                        {k === "trace_id" ? t("otel.trace") : t("otel.span")}:{" "}
+                        <span className="font-mono">{(str(k) as string).slice(0, 12)}</span>
+                        <X aria-hidden className="size-3" />
+                      </ToggleChip>
+                    ),
+                )}
+                {attrs.map((a) => (
+                  <ToggleChip key={a} pressed onPressedChange={() => dropAttr(a)}>
+                    <span className="font-mono">{a}</span>
+                    <X aria-hidden className="size-3" />
+                  </ToggleChip>
+                ))}
+              </FilterBar>
+            }
+            empty={
+              filtered ? (
+                <NoMatch
+                  title={t("otel.logs_none_match")}
+                  onClear={() => {
+                    setTyped("");
+                    set(Object.fromEntries(KEYS.map((k) => [k, undefined])));
+                  }}
+                />
+              ) : (
+                <EmptyState title={t("otel.logs_empty")} action={<OtlpSnippet />} />
+              )
+            }
+          />
+        </>
       )}
     </Page>
   );

@@ -32,6 +32,7 @@ import {
 } from "@/components/ui/sheet";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs";
+import { Textarea } from "@/components/ui/textarea";
 import { useApi, useOpMutation, useOpQuery } from "@/lib/api";
 import { useOpPages } from "@/lib/data";
 import { formatDateTime, type MessageKey, t } from "@/lib/i18n";
@@ -373,6 +374,8 @@ function useKrmCatalog(scope: AlertScope, metric: string, on: boolean) {
 
 const uniq = (xs: string[]) => [...new Set(xs)];
 const EVENT_NUMERIC = ["sum", "avg", "min", "max", "p95"];
+/** A PromQL instant query on a prometheus connector (12 §7.2): filters `connector` and `query`, kept whole. */
+const PROM_METRIC = "connector_query";
 const aggLabel = (a: string) =>
   a === "unique_users" ? t("oa.agg_unique_users") : a === "absence" ? t("oa.agg_absence") : a;
 
@@ -386,6 +389,7 @@ export function ruleInput(d: Draft) {
       .map(([k, v]) => {
         // a custom event metric names one event (or glob) and one property
         if (d.metric === EVENT_METRIC && (k === "event" || k === "property")) return [k, v.trim()];
+        if (d.metric === PROM_METRIC) return [k, v.trim()];
         const vs = v
           .split(",")
           .map((x) => x.trim())
@@ -416,6 +420,68 @@ export function ruleInput(d: Draft) {
     no_data: d.no_data,
     group_by: d.group_by,
   };
+}
+
+/** The connector and PromQL of a `connector_query` rule; a project or env rule picks from the project's connectors. */
+function PromQueryFields({
+  scope,
+  connector,
+  query,
+  onConnector,
+  onQuery,
+}: {
+  scope: AlertScope;
+  connector: string;
+  query: string;
+  onConnector: (v: string) => void;
+  onQuery: (v: string) => void;
+}) {
+  const list = useOpQuery<{ connectors: { name: string; kind: string }[] }>(
+    "connectors.list",
+    { project_id: scope.project_id, limit: 200 },
+    { enabled: !!scope.project_id },
+  );
+  const options: PickerOption[] = (list.data?.connectors ?? [])
+    .filter((c) => c.kind === "prometheus")
+    .map((c) => ({ value: c.name, label: c.name, icon: kindIcon("prometheus") }));
+  return (
+    <>
+      <Field>
+        <FieldLabel>{t("oa.connector")}</FieldLabel>
+        {scope.project_id ? (
+          <Picker
+            label={t("oa.connector")}
+            className="w-full"
+            options={options}
+            value={connector || null}
+            onChange={(v) => onConnector(v ?? "")}
+            empty={t("oa.no_prometheus")}
+          />
+        ) : (
+          <Input
+            required
+            maxLength={63}
+            value={connector}
+            onChange={(e) => onConnector(e.target.value)}
+          />
+        )}
+      </Field>
+      <Field>
+        <FieldLabel>{t("oa.promql")}</FieldLabel>
+        <Textarea
+          required
+          rows={4}
+          maxLength={4000}
+          spellCheck={false}
+          value={query}
+          onChange={(e) => onQuery(e.target.value)}
+          placeholder='sum by (service) (rate(http_requests_total{code=~"5.."}[5m]))'
+          className="font-mono"
+        />
+        <FieldDescription>{t("oa.promql_help")}</FieldDescription>
+      </Field>
+    </>
+  );
 }
 
 function RuleSheet({
@@ -501,6 +567,7 @@ function RuleForm({
   }));
   const threshold = d.kind === "threshold";
   const custom = d.metric === EVENT_METRIC;
+  const prom = d.metric === PROM_METRIC;
   const agg = d.aggregation || (m?.default ?? "");
   const absence = custom && agg === "absence";
   const filter = (k: string) => d.filters.find(([x]) => x === k)?.[1] ?? "";
@@ -618,18 +685,21 @@ function RuleForm({
                 </Field>
               </>
             )}
-            <Field className="w-28">
-              <FieldLabel>{absence ? t("oa.absence_window") : t("oa.window")}</FieldLabel>
-              <Choice
-                label={t("oa.window")}
-                value={String(d.window_s)}
-                className="w-full min-w-0"
-                options={WINDOWS.concat(WINDOWS.includes(d.window_s) ? [] : [d.window_s]).map(
-                  (w) => ({ value: String(w), label: windowLabel(w) }),
-                )}
-                onChange={(v) => set("window_s", Number(v))}
-              />
-            </Field>
+            {/* a PromQL query carries its own range ([5m]); the rule's window does not apply */}
+            {!prom && (
+              <Field className="w-28">
+                <FieldLabel>{absence ? t("oa.absence_window") : t("oa.window")}</FieldLabel>
+                <Choice
+                  label={t("oa.window")}
+                  value={String(d.window_s)}
+                  className="w-full min-w-0"
+                  options={WINDOWS.concat(WINDOWS.includes(d.window_s) ? [] : [d.window_s]).map(
+                    (w) => ({ value: String(w), label: windowLabel(w) }),
+                  )}
+                  onChange={(v) => set("window_s", Number(v))}
+                />
+              </Field>
+            )}
           </div>
         )}
         {custom && (
@@ -666,7 +736,16 @@ function RuleForm({
             }
           />
         )}
-        {!custom && filterKeys.length > 0 && (
+        {prom && (
+          <PromQueryFields
+            scope={scope}
+            connector={filter("connector")}
+            query={filter("query")}
+            onConnector={(v) => setFilter("connector", v)}
+            onQuery={(v) => setFilter("query", v)}
+          />
+        )}
+        {!custom && !prom && filterKeys.length > 0 && (
           <FiltersEditor
             keys={filterKeys}
             suggest={suggest}

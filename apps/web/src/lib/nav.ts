@@ -82,6 +82,7 @@ import {
   Table2,
   Tags,
   Target,
+  Telescope,
   Terminal,
   TicketPercent,
   Timer,
@@ -406,6 +407,12 @@ const ALL_NAV: NavSection[] = [
       },
       { to: "/settings/ingest", label: "nav.ingest", icon: Table2, perm: "events:read" },
       { to: "/settings/crashes", label: "nav.crash_settings", icon: Bug, perm: "crashes:read" },
+      {
+        to: "/settings/observability",
+        label: "nav.obs_settings",
+        icon: Telescope,
+        perm: "analytics:read",
+      },
       {
         to: "/settings/crash-alerts",
         label: "nav.crash_alerts",

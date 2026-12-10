@@ -8,8 +8,10 @@ defmodule Ket.Connectors do
   Drivers (`Ket.Connectors.Driver`), one per kind: `postgres` (`Ket.Connectors.Postgres`), `mysql`
   (`Ket.Connectors.MySQL`, also MariaDB), `redis` (`Ket.Connectors.Redis`), `mongodb` (`Ket.Connectors.MongoDB`),
   `sqlite` (`Ket.Connectors.SQLite`: Turso / libSQL over HTTP, local files behind
-  `KET_CONNECTORS_ALLOW_LOCAL_FILES`), `clickhouse` (`Ket.Connectors.ClickHouse`) and `http`
-  (`Ket.Connectors.HTTP`).
+  `KET_CONNECTORS_ALLOW_LOCAL_FILES`), `clickhouse` (`Ket.Connectors.ClickHouse`), `http`
+  (`Ket.Connectors.HTTP`), and the observability data sources of 12 §7.2: `prometheus`
+  (`Ket.Connectors.Prometheus`), `loki` (`Ket.Connectors.Loki`) and `tempo` (`Ket.Connectors.Tempo`), HTTP APIs
+  whose replies come back normalised (series, log streams, traces) with their own caps on top of these.
 
   Execution (`query/5`), in order:
     1. the connector (`cnn_` id or name) and its config in the caller's environment; `disabled` -> `unavailable`
@@ -70,7 +72,11 @@ defmodule Ket.Connectors do
       MongoDB,
       SQLite,
       ClickHouse,
-      HTTP
+      HTTP,
+      Loki,
+      Observability,
+      Prometheus,
+      Tempo
     ]
 
   use Supervisor
@@ -103,7 +109,10 @@ defmodule Ket.Connectors do
     mongodb: Ket.Connectors.MongoDB,
     sqlite: Ket.Connectors.SQLite,
     clickhouse: Ket.Connectors.ClickHouse,
-    http: Ket.Connectors.HTTP
+    http: Ket.Connectors.HTTP,
+    prometheus: Ket.Connectors.Prometheus,
+    loki: Ket.Connectors.Loki,
+    tempo: Ket.Connectors.Tempo
   }
 
   @type target :: %{
@@ -495,11 +504,21 @@ defmodule Ket.Connectors do
   `{settings, credentials}` from a connection URL: `postgres[ql]://` (`sslmode`), `mysql://` / `mariadb://`
   (`ssl-mode`, `ssl=true`), `redis[s]://`, `mongodb://` (`authSource`, `tls`/`ssl`), `clickhouse[s]://` or
   `http[s]://` (the ClickHouse HTTP interface), sqlite `libsql://` / `https://` (Turso, `authToken`) or
-  `file:<path>`, and http `http[s]://` (the base URL; userinfo becomes basic auth).
+  `file:<path>`, and http, prometheus, loki and tempo `http[s]://` (the base URL; userinfo becomes basic auth; for
+  the observability kinds a `tenant` query parameter becomes `settings.tenant`, Loki/Tempo/Mimir `X-Scope-OrgID`).
   """
   def parse_url(_kind, nil), do: {:ok, %{}, %{}}
   def parse_url(:sqlite, url) when is_binary(url), do: sqlite_url(URI.parse(url))
   def parse_url(:http, url) when is_binary(url), do: http_url(URI.parse(url))
+
+  def parse_url(kind, url) when kind in [:prometheus, :loki, :tempo] and is_binary(url) do
+    uri = URI.parse(url)
+    tenant = URI.decode_query(uri.query || "")["tenant"]
+
+    with {:ok, settings, creds} <- http_url(uri) do
+      {:ok, if(tenant, do: Map.put(settings, "tenant", tenant), else: settings), creds}
+    end
+  end
 
   def parse_url(kind, url) when is_binary(url) do
     with %URI{scheme: scheme, host: host} = uri when is_binary(host) and host != "" <-

@@ -37,9 +37,11 @@ defmodule Ket.Application do
       Ket.Jobs,
       Ket.Keys,
       Ket.Krm,
+      Ket.Live,
       Ket.Maintenance,
       Ket.Messaging,
       Ket.Messaging.Sync,
+      Ket.Obs.Federation,
       Ket.Ops,
       Ket.Otel,
       Ket.Pipelines,
@@ -62,6 +64,7 @@ defmodule Ket.Application do
   alias Ket.Messaging.Log, as: MessagingLog
   alias Ket.Messaging.Sync, as: MessagingSync
   alias Ket.Messaging.Templates, as: MessagingTemplates
+  alias Ket.Obs.Federation, as: ObsFederation
   alias Ket.Ops.Reports.Runner, as: ReportsRunner
   alias Ket.Otel.Export, as: OtlpExport
 
@@ -184,10 +187,13 @@ defmodule Ket.Application do
       [
         KetWeb.Edge.ComputedStream,
         # every node: edge nodes publish the live tail, api nodes hold the viewers (02 §6.9)
-        Ket.Ingest.Tail
+        Ket.Ingest.Tail,
+        # every node: ingest folds live board points, api nodes hold the streams (26 §16.1)
+        Ket.Live
       ] ++
       if(OtlpExport.enabled?(), do: [OtlpExport], else: []) ++
       Ket.Agent.child_specs() ++
+      ObsFederation.child_specs() ++
       Ket.AlertRules.child_specs() ++
       MessagingLog.child_specs() ++
       MessagingTemplates.child_specs() ++

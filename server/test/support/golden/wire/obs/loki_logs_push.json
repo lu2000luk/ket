@@ -1,0 +1,22 @@
+/loki/api/v1/push
+application/json
+{
+  "streams": [
+    {
+      "stream": {
+        "level": "error",
+        "service_name": "checkout"
+      },
+      "values": [
+        [
+          "1793491200000000007",
+          "payment declined",
+          {
+            "span_id": "eee19b7ec3c1b174",
+            "trace_id": "5b8efff798038103d269b633813fc60c"
+          }
+        ]
+      ]
+    }
+  ]
+}

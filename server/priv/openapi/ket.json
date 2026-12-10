@@ -128,6 +128,47 @@
         "x-struct": "Elixir.Ket.Ops.Reports.Export.Output",
         "x-validate": null
       },
+      "LiveMetricsFrame": {
+        "description": "SSE events: `backfill` once per subscription on join ({id, step_s, series [{labels, points [[t_ms, v]]}]}),\nthen `points` every step with the buckets that changed ({tiles [{id, series}]}, a client replaces a point\nof the same t_ms), `status` for monitor state changes ({monitor_id, name, from, to, reason}), `error`\nbefore the stream ends.\n",
+        "properties": {
+          "id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "series": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "step_s": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "tiles": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "LiveMetricsFrame",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.LiveMetrics.Stream.Output",
+        "x-validate": null
+      },
       "BehaviorSpacesListOutput": {
         "properties": {
           "behavior_spaces": {
@@ -1552,6 +1593,45 @@
         "title": "OtelAttributeFilter",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Otel.AttributeFilter",
+        "x-validate": null
+      },
+      "ObsQueryOutput": {
+        "properties": {
+          "cached": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "partial": {
+            "description": "a source failed, timed out or applied a filter it cannot express",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "result": {
+            "additionalProperties": true,
+            "description": "spans, traces, logs, series, names or values by shape; every item carries `source`",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "shape": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/ObsSourceStatus"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ObsQueryOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Obs.Query.Output",
         "x-validate": null
       },
       "RequestTraceVariables": {
@@ -4292,6 +4372,47 @@
         "x-struct": "Elixir.Ket.Ops.Git.Schemas.RepoInfo",
         "x-validate": null
       },
+      "ObsImportTraceOutput": {
+        "properties": {
+          "deduped": {
+            "description": "spans this integration had already imported",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "read": {
+            "description": "spans the source returned",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "rejected": {
+            "description": "spans over the receiver's limits",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "source": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "trace_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "written": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ObsImportTraceOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Obs.ImportTrace.Output",
+        "x-validate": null
+      },
       "InsightsListOutput": {
         "properties": {
           "insights": {
@@ -6755,6 +6876,270 @@
         "title": "AiDirectModel",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.AI.DirectModel",
+        "x-validate": null
+      },
+      "ObsTraceqlOutput": {
+        "properties": {
+          "inspected": {
+            "description": "search: candidate traces",
+            "nullable": true,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "kind": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "series": {
+            "description": "metrics",
+            "items": {
+              "properties": {
+                "labels": {
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "points": {
+                  "description": "[unix ms, value]; durations in seconds",
+                  "items": {
+                    "items": {
+                      "type": "number",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "type": "array",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "nullable": true,
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "step_ms": {
+            "nullable": true,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "tags": {
+            "items": {
+              "properties": {
+                "scope": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "tags": {
+                  "items": {
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "type": "array",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "nullable": true,
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "trace": {
+            "description": "trace: its spans in start order",
+            "nullable": true,
+            "properties": {
+              "spans": {
+                "items": {
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "type": "array",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "trace_id": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "traces": {
+            "description": "search: newest first",
+            "items": {
+              "properties": {
+                "duration_ms": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "root_name": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "root_service": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "span_count": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "spans": {
+                  "description": "with full: every span (otel_traces.get span fields, start_ns absolute)",
+                  "items": {
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "type": "array",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "spansets": {
+                  "items": {
+                    "properties": {
+                      "attributes": {
+                        "description": "aggregates and by() values",
+                        "type": "object",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "matched": {
+                        "type": "integer",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "spans": {
+                        "items": {
+                          "properties": {
+                            "attributes": {
+                              "description": "the select()ed fields",
+                              "type": "object",
+                              "x-struct": null,
+                              "x-validate": null
+                            },
+                            "duration_ns": {
+                              "type": "integer",
+                              "x-struct": null,
+                              "x-validate": null
+                            },
+                            "name": {
+                              "type": "string",
+                              "x-struct": null,
+                              "x-validate": null
+                            },
+                            "service": {
+                              "type": "string",
+                              "x-struct": null,
+                              "x-validate": null
+                            },
+                            "span_id": {
+                              "type": "string",
+                              "x-struct": null,
+                              "x-validate": null
+                            },
+                            "start_ns": {
+                              "description": "unix nanoseconds",
+                              "type": "string",
+                              "x-struct": null,
+                              "x-validate": null
+                            }
+                          },
+                          "type": "object",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "type": "array",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "type": "array",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "start_ns": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "trace_id": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "nullable": true,
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "truncated": {
+            "nullable": true,
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "values": {
+            "items": {
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "value": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "nullable": true,
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ObsTraceqlOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Obs.TraceQL.Output",
         "x-validate": null
       },
       "GitTreesGetOutput": {
@@ -10141,6 +10526,13 @@
             "x-struct": null,
             "x-validate": null
           },
+          "source": {
+            "description": "with federated: local, a peer or the integration it came from",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
           "span_id": {
             "type": "string",
             "x-struct": null,
@@ -11217,6 +11609,94 @@
         "title": "LinksStatsOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Links.Stats.Output",
+        "x-validate": null
+      },
+      "ObsSourcesOutput": {
+        "properties": {
+          "max_sources": {
+            "description": "the most sources one query asks",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "sources": {
+            "items": {
+              "properties": {
+                "error": {
+                  "description": "the last check's error",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "importable": {
+                  "description": "obs.import_trace can copy a trace from it",
+                  "type": "boolean",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "integration_id": {
+                  "description": "`int_` id",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "kind": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "name": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "signals": {
+                  "description": "the signals it answers",
+                  "items": {
+                    "enum": [
+                      "traces",
+                      "logs",
+                      "metrics"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "type": "array",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "status": {
+                  "description": "health: ok, degraded, failing or unknown",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "type": {
+                  "enum": [
+                    "local",
+                    "peer",
+                    "integration"
+                  ],
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ObsSourcesOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Obs.Sources.Output",
         "x-validate": null
       },
       "DocsScriptApiOutput": {
@@ -14171,6 +14651,11 @@
             "x-struct": null,
             "x-validate": null
           },
+          "primary_source": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
           "property_allowlist": {
             "items": {
               "maxLength": 200,
@@ -14730,7 +15215,7 @@
                   "x-validate": null
                 },
                 "via": {
-                  "description": "surface: rest, mcp, git, sdk",
+                  "description": "surface: rest, mcp, git, sdk, obs",
                   "nullable": true,
                   "type": "string",
                   "x-struct": null,
@@ -14756,6 +15241,42 @@
         "title": "AuditListOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Audit.List.Output",
+        "x-validate": null
+      },
+      "DashboardsVariableValuesOutput": {
+        "properties": {
+          "values": {
+            "items": {
+              "properties": {
+                "label": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "state": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "value": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "DashboardsVariableValuesOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.LiveMetrics.VariableValues.Output",
         "x-validate": null
       },
       "ScriptsHooksCatalogOutput": {
@@ -20560,7 +21081,7 @@
       "ConnectorsQueryOutput": {
         "properties": {
           "result": {
-            "description": "the kind's result: sql.query {columns, rows, rowCount, truncated, command}; redis the reply; mongodb documents or a count / write summary; http {status, headers, body, truncated}",
+            "description": "the kind's result: sql.query {columns, rows, rowCount, truncated, command}; redis the reply; mongodb documents or a count / write summary; http {status, headers, body, truncated}; prometheus and loki metric queries {result_type, series: [{labels, points: [[unix_seconds, value]]}], truncated}; loki logs {streams: [{labels, entries}]}; tempo a trace {trace_id, spans, ...} or {traces}",
             "x-struct": null,
             "x-validate": null
           }
@@ -21534,6 +22055,24 @@
           "id": {
             "description": "`dsh_` id",
             "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "live": {
+            "description": "streams its metric and node tiles (26 §16.2)",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "live_step": {
+            "description": "live tick in seconds (1..60)",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "live_window_s": {
+            "description": "seconds a live board shows (300..21600)",
+            "type": "integer",
             "x-struct": null,
             "x-validate": null
           },
@@ -24820,6 +25359,52 @@
         "x-struct": "Elixir.Ket.Ops.ConnectorSettings.Settings",
         "x-validate": null
       },
+      "ObsConnectSnippetOutput": {
+        "properties": {
+          "client": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "snippets": {
+            "items": {
+              "properties": {
+                "content": {
+                  "description": "uses the placeholder $KET_OBS_KEY",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "filename": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "language": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "title": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ObsConnectSnippetOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Obs.ConnectSnippet.Output",
+        "x-validate": null
+      },
       "ScriptInvocationsGetOutput": {
         "properties": {
           "capture": {
@@ -27285,6 +27870,11 @@
             "x-struct": null,
             "x-validate": null
           },
+          "federation_cache_s": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
           "max_attribute_value_bytes": {
             "type": "integer",
             "x-struct": null,
@@ -27659,6 +28249,120 @@
         "x-struct": "Elixir.Ket.Ops.CrashAlertRules.RuleView",
         "x-validate": null
       },
+      "ObsPromqlOutput": {
+        "properties": {
+          "data": {
+            "description": "labels, label_values",
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "nullable": true,
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "kind": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "metadata": {
+            "description": "metadata: family => [{type, help, unit}]",
+            "nullable": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "result": {
+            "description": "query, query_range: as the Prometheus API's data.result (values are strings: \"NaN\", \"+Inf\")",
+            "nullable": true,
+            "x-struct": null,
+            "x-validate": null
+          },
+          "result_type": {
+            "description": "query, query_range: vector, matrix, scalar or string",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "results": {
+            "description": "read: per query, its series",
+            "items": {
+              "properties": {
+                "series": {
+                  "items": {
+                    "properties": {
+                      "labels": {
+                        "type": "object",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "samples": {
+                        "description": "[unix ms, value string]",
+                        "items": {
+                          "items": {
+                            "x-struct": null,
+                            "x-validate": null
+                          },
+                          "type": "array",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "type": "array",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "type": "array",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "nullable": true,
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "series": {
+            "description": "series: label sets",
+            "items": {
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "nullable": true,
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "warnings": {
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "nullable": true,
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ObsPromqlOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Obs.PromQL.Output",
+        "x-validate": null
+      },
       "OffersStatsOutput": {
         "properties": {
           "rows": {
@@ -27962,7 +28666,10 @@
               "mongodb",
               "sqlite",
               "clickhouse",
-              "http"
+              "http",
+              "prometheus",
+              "loki",
+              "tempo"
             ],
             "type": "string",
             "x-struct": null,
@@ -29651,6 +30358,87 @@
         "x-struct": "Elixir.Ket.Ops.Digests.List.Output",
         "x-validate": null
       },
+      "ObsPushGuideOutput": {
+        "properties": {
+          "alloy": {
+            "description": "Grafana Alloy config",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "collector": {
+            "description": "OpenTelemetry Collector config (YAML)",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "endpoint": {
+            "description": "the environment's OTLP/HTTP base URL",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "env": {
+            "additionalProperties": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "description": "OTEL_EXPORTER_OTLP_* variables for SDK-level dual shipping",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "key_id": {
+            "description": "the minted key (mint_key)",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "kind": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "notes": {
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "signals": {
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "token": {
+            "description": "the minted key's token, shown once",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "vendor_exporter": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ObsPushGuideOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Obs.PushGuide.Output",
+        "x-validate": null
+      },
       "BackupsUploadUrlOutput": {
         "properties": {
           "expires_at": {
@@ -29851,6 +30639,69 @@
         "title": "BackupsDownloadOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Backups.Download.Output",
+        "x-validate": null
+      },
+      "ObsSourceStatus": {
+        "properties": {
+          "error": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "items": {
+            "description": "spans, traces, logs or series it answered",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "kind": {
+            "description": "ket, or the integration kind",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "name": {
+            "description": "local, a peer or an integration name",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "partial": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "error",
+              "timeout",
+              "skipped"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "took_ms": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "type": {
+            "enum": [
+              "local",
+              "peer",
+              "integration"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ObsSourceStatus",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Obs.Common.SourceStatus",
         "x-validate": null
       },
       "ActionProposal": {
@@ -30418,6 +31269,62 @@
       },
       "RequestTracesGetInstanceOutput": {
         "properties": {
+          "customer_parent": {
+            "description": "the customer's span this request was called from (its traceparent), from Ket's spans or a federated source; null when the request had no inbound parent or no source has it",
+            "nullable": true,
+            "properties": {
+              "attributes": {
+                "type": "object",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "duration_us": {
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "kind": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "name": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "service": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "source": {
+                "description": "local, a peer or an integration name",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "span_id": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "start_us": {
+                "description": "from the request's start (negative: before it)",
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "status": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
           "invocations": {
             "description": "script invocations naming the request: on its path and follow-up work",
             "items": {
@@ -35104,6 +36011,80 @@
         "x-struct": "Elixir.Ket.Ops.UiKit.VendorList.Package",
         "x-validate": null
       },
+      "ObsApiSettings": {
+        "properties": {
+          "base_path": {
+            "description": "the APIs' base path: /obs/v1/e/<env_id>/{tempo,jaeger,prometheus}",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "concurrency": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "env_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "jaeger": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "max_metrics_range_days": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "max_points": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "max_range_days": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "max_series": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "max_traces": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "prometheus": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "rate_per_minute": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "tempo": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "timeout_s": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ObsApiSettings",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Obs.ApiSettings",
+        "x-validate": null
+      },
       "FlagsEvaluateOutput": {
         "properties": {
           "flags": {
@@ -37910,6 +38891,14 @@
           },
           "kind": {
             "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "matrix": {
+            "additionalProperties": true,
+            "description": "observability kinds (21 §3.2): per direction (push, pull, backfill, federated, export) the signals and limits",
+            "nullable": true,
+            "type": "object",
             "x-struct": null,
             "x-validate": null
           },
@@ -41426,7 +42415,7 @@
                   "x-validate": null
                 },
                 "via": {
-                  "description": "surface: rest, mcp, git, sdk",
+                  "description": "surface: rest, mcp, git, sdk, obs",
                   "nullable": true,
                   "type": "string",
                   "x-struct": null,
@@ -44540,6 +45529,120 @@
         "x-struct": "Elixir.Ket.Ops.Messaging.AudienceListsMembers.Output",
         "x-validate": null
       },
+      "DashboardsTemplatesOutput": {
+        "properties": {
+          "templates": {
+            "items": {
+              "properties": {
+                "category": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "description": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "key": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "live": {
+                  "additionalProperties": false,
+                  "description": "a live board: its dashboards are created live with this step and window",
+                  "nullable": true,
+                  "properties": {
+                    "step": {
+                      "type": "integer",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "window_s": {
+                      "type": "integer",
+                      "x-struct": null,
+                      "x-validate": null
+                    }
+                  },
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "name": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "params": {
+                  "description": "values dashboards.create_from_template takes; tiles read them as ${name}",
+                  "items": {
+                    "properties": {
+                      "default": {
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "label": {
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "name": {
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "source": {
+                        "additionalProperties": true,
+                        "description": "where the param's values come from: {kind: krm_monitor | krm_label, metric?, label?, multi?}",
+                        "type": "object",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "type": "array",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "tiles": {
+                  "items": {
+                    "additionalProperties": true,
+                    "description": "a tile: {\"id\"?, \"type\": \"insight\"|\"text\"|\"stat\"|\"view\"|\"query\"|\"widget\"|\"action\"|\"external\", \"insight_id\"?:\n\"ins_…\" (insight, stat, view), \"text\"?: markdown (text), \"query\"?: an insight query or a SQL insight {\"kind\":\n\"sql\", \"query\": \"SELECT …\"} (query; SQL tiles need sql:read and pii:read to be seen), \"widget\"?: a\ndashboards.widgets key and \"config\"?: {...} (widget; external: {\"connector\": a prometheus, loki or tempo\nconnector, \"op\": \"query_range\"|\"query\"|\"logs\"|\"search\"|\"trace\", \"query\": PromQL/LogQL/TraceQL or a trace id,\n\"step\"?, \"limit\"?}), \"lock\"?: {\"range\"?, \"interval\"?}, \"title\"?, \"w\"?: 1..12 (twelfths of the width), \"h\"?:\n1..8 (rows), \"viz\"?: {...} (external: {\"mode\": \"line\"|\"area\"|\"bar\"|\"stacked\"|\"table\"})}\n",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "type": "array",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "variables": {
+                  "additionalProperties": true,
+                  "description": "dashboard-level variables every tile gets: \"range\" (e.g. \"7d\"), \"date_from\"/\"date_to\" (dates), \"interval\"\n(minute..year), \"filters\" (list), \"params\" (SQL insight params by name), \"param_sources\" (per param:\n{\"kind\": \"krm_monitor\" | \"krm_label\", \"metric\"?, \"label\"?, \"multi\"?}, where its values come from)\n",
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "DashboardsTemplatesOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Dashboards.Templates.Output",
+        "x-validate": null
+      },
       "KrmMonitorsInstallCommandsOutput": {
         "properties": {
           "commands": {
@@ -44757,6 +45860,44 @@
         "title": "FlagsListScheduledChangesOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Flags.ListScheduledChanges.Output",
+        "x-validate": null
+      },
+      "ObsTileOutput": {
+        "properties": {
+          "partial": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "result": {
+            "additionalProperties": true,
+            "description": "trace_stats: groups [{key, source, sampled, points [[t_ms, count, errors, p50, p95, p99]]}] and totals, or series (TraceQL); trace_list: traces; log_volume: groups [{key, source, sampled, points [[t_ms, count]]}]; log_stream: logs; metric: series [{labels, points [[t_ms, value]]}]; web_vitals: vitals [{name, p75, count, good, poor, rating}]; node_status: monitors [{id, name, state, last_seen_at, ...}]; top_processes: processes [{monitor, pid, name, cpu, memory}]",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/ObsSourceStatus"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "step_s": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "type": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ObsTileOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Obs.Tile.Output",
         "x-validate": null
       },
       "GitCommitsGetOutput": {
@@ -47337,6 +48478,62 @@
       },
       "RequestTracesGetOutput": {
         "properties": {
+          "customer_parent": {
+            "description": "the customer's span this request was called from (its traceparent), from Ket's spans or a federated source; null when the request had no inbound parent or no source has it",
+            "nullable": true,
+            "properties": {
+              "attributes": {
+                "type": "object",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "duration_us": {
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "kind": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "name": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "service": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "source": {
+                "description": "local, a peer or an integration name",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "span_id": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "start_us": {
+                "description": "from the request's start (negative: before it)",
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "status": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
           "invocations": {
             "description": "script invocations naming the request: on its path and follow-up work",
             "items": {
@@ -47798,6 +48995,16 @@
             "x-struct": null,
             "x-validate": null
           },
+          "sources": {
+            "description": "with federated: every source asked and how it answered (null otherwise)",
+            "items": {
+              "$ref": "#/components/schemas/ObsSourceStatus"
+            },
+            "nullable": true,
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
           "span_count": {
             "type": "integer",
             "x-struct": null,
@@ -47815,6 +49022,12 @@
           "start": {
             "format": "date-time",
             "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "start_ns": {
+            "description": "the first span's start, unix nanoseconds",
+            "type": "integer",
             "x-struct": null,
             "x-validate": null
           },
@@ -50289,6 +51502,247 @@
         ],
         "x-ket-permission": "messaging:admin",
         "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/environments/{env_id}/obs/traceql": {
+      "post": {
+        "callbacks": {},
+        "description": "Runs TraceQL over the environment's OpenTelemetry spans (pushed, SDK and Ket request traces). kind search\n(default): traces matching query, newest first, each with root service and name, start, duration and its\nspansets (matched count, first spss spans, aggregates). Supported: { } filters with &&, ||, !, intrinsics name,\nstatus, statusMessage, kind, duration, rootName, rootServiceName, traceDuration, span:id, trace:id, span./\nresource./unscoped attributes, = != > >= < <= =~ !~, != nil; spanset && || and > >> < << ~; | count(),\navg/min/max/sum(field) compared to a value, select(), by(). kind metrics: { … } | rate(), count_over_time(),\nquantile_over_time(duration, .5, …), histogram_over_time(duration), min/max/avg/sum_over_time(field), each with\nby(…). kind trace (trace_id), tags (scope), tag_values (tag). Anything else is invalid_input naming it.\n",
+        "operationId": "obs.traceql",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "end": {
+                    "description": "default now",
+                    "format": "date-time",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "full": {
+                    "description": "search: also every span of each trace",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "kind": {
+                    "description": "default search",
+                    "enum": [
+                      "search",
+                      "metrics",
+                      "trace",
+                      "tags",
+                      "tag_values"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "limit": {
+                    "description": "traces, default 20",
+                    "maximum": 5000,
+                    "minimum": 1,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "query": {
+                    "description": "TraceQL (search, metrics; a filter narrowing tag_values)",
+                    "maxLength": 8192,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "scope": {
+                    "description": "tags: one scope (default all)",
+                    "enum": [
+                      "span",
+                      "resource",
+                      "intrinsic"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "spss": {
+                    "description": "spans per spanset, default 3",
+                    "maximum": 1000,
+                    "minimum": 1,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "start": {
+                    "description": "default end - 1 h",
+                    "format": "date-time",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "step_s": {
+                    "description": "metrics: bucket size, default ~ 1/100 of the range",
+                    "minimum": 0.001,
+                    "type": "number",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "tag": {
+                    "description": "tag_values: resource.service.name, span.http.method, .x, name, status, …",
+                    "maxLength": 512,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "trace_id": {
+                    "description": "trace: 32 hex characters",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Obs.TraceQL.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "traces of checkout with an error span",
+                    "value": {
+                      "inspected": 1,
+                      "kind": "search",
+                      "traces": [
+                        {
+                          "duration_ms": 250,
+                          "root_name": "POST /cart/checkout",
+                          "root_service": "checkout",
+                          "span_count": 3,
+                          "spansets": [
+                            {
+                              "attributes": {
+                                "count()": 1
+                              },
+                              "matched": 1,
+                              "spans": [
+                                {
+                                  "attributes": {},
+                                  "duration_ns": 190000000,
+                                  "name": "charge card",
+                                  "service": "checkout",
+                                  "span_id": "eee19b7ec3c1b175",
+                                  "start_ns": "1793491200010000000"
+                                }
+                              ]
+                            }
+                          ],
+                          "start_ns": "1793491200000000000",
+                          "trace_id": "5b8efff798038103d269b633813fc60c"
+                        }
+                      ]
+                    }
+                  },
+                  "example2": {
+                    "summary": "error spans per second by service",
+                    "value": {
+                      "kind": "metrics",
+                      "series": [
+                        {
+                          "labels": {
+                            "resource.service.name": "checkout"
+                          },
+                          "points": [
+                            [
+                              1795168800000,
+                              0.05
+                            ]
+                          ]
+                        }
+                      ],
+                      "step_ms": 60000,
+                      "truncated": false
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ObsTraceqlOutput"
+                }
+              }
+            },
+            "description": "Query traces with TraceQL"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Query traces with TraceQL",
+        "tags": [
+          "events"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "limit": 20,
+              "query": "{ resource.service.name = \"checkout\" && status = error } | count() > 0"
+            },
+            "note": "traces of checkout with an error span"
+          },
+          {
+            "input": {
+              "end": "2026-11-20T11:00:00Z",
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "kind": "metrics",
+              "query": "{ status = error } | rate() by (resource.service.name)",
+              "start": "2026-11-20T10:00:00Z",
+              "step_s": 60
+            },
+            "note": "error spans per second by service"
+          }
+        ],
+        "x-ket-permission": "analytics:read",
+        "x-ket-risk": "read",
         "x-ket-scope": "environment"
       }
     },
@@ -54763,6 +56217,9 @@
                       "description": "Weekly growth review",
                       "hidden_tiles": 0,
                       "id": "dsh_01h455vb4pex5vsknk084sn02q",
+                      "live": false,
+                      "live_step": 5,
+                      "live_window_s": 900,
                       "name": "Growth",
                       "private": false,
                       "project_id": "prj_01h455vb4pex5vsknk084sn02q",
@@ -56448,7 +57905,7 @@
     "/api/v1/environments/{env_id}/otel/traces/{trace_id}": {
       "get": {
         "callbacks": {},
-        "description": "Returns one trace the environment received over OTLP: start, duration, span and error counts, services and its\nspans in start order (at most 5000; `truncated` past that), each with parent, name, kind, status, service,\noffset_ns from the trace start, duration_ns, attributes, resource attributes, events and links. Also the AI proxy\nrequests (`air_` ids, for ai:read) and crash occurrences (for crashes:read) whose trace id matches. Optional\nfrom/to bound the read. Without pii:read distinct_id is null and PII in crash messages is masked. `not_found`\nwhen no span has that trace id.\n",
+        "description": "Returns one trace the environment received over OTLP: start, duration, span and error counts, services and its\nspans in start order (at most 5000; `truncated` past that), each with parent, name, kind, status, service,\noffset_ns from the trace start, duration_ns, attributes, resource attributes, events and links. Also the AI proxy\nrequests (`air_` ids, for ai:read) and crash occurrences (for crashes:read) whose trace id matches. Optional\nfrom/to bound the read. federated: true also asks the federated sources (Tempo, Jaeger, peers, ...) when the\ntrace is missing here or has spans whose parent is missing, merges their spans into one tree (span source) and\nlists the sources asked. Without pii:read distinct_id is null and PII in crash messages and federated spans is\nmasked. `not_found` when no source has that trace id.\n",
         "operationId": "otel_traces.get",
         "parameters": [
           {
@@ -56473,6 +57930,18 @@
               "maxLength": 32,
               "minLength": 32,
               "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "also ask the federated sources (obs.sources) when the trace is not here or a span's parent is missing, and merge their spans in (each span's source says where it came from)",
+            "in": "query",
+            "name": "federated",
+            "required": false,
+            "schema": {
+              "description": "also ask the federated sources (obs.sources) when the trace is not here or a span's parent is missing, and merge their spans in (each span's source says where it came from)",
+              "type": "boolean",
               "x-struct": null,
               "x-validate": null
             }
@@ -57790,7 +59259,7 @@
                   },
                   "tile": {
                     "additionalProperties": true,
-                    "description": "a tile: {\"id\"?, \"type\": \"insight\"|\"text\"|\"stat\"|\"view\"|\"query\"|\"widget\", \"insight_id\"?: \"ins_…\" (insight,\nstat, view), \"text\"?: markdown (text), \"query\"?: an insight query or a SQL insight {\"kind\": \"sql\",\n\"query\": \"SELECT …\"} (query; SQL tiles need sql:read and pii:read to be seen), \"widget\"?: a dashboards.widgets\nkey and \"config\"?: {...} (widget), \"lock\"?: {\"range\"?, \"interval\"?}, \"title\"?, \"w\"?: 1..12 (twelfths of the\nwidth), \"h\"?: 1..8 (rows), \"viz\"?: {...}}\n",
+                    "description": "a tile: {\"id\"?, \"type\": \"insight\"|\"text\"|\"stat\"|\"view\"|\"query\"|\"widget\"|\"action\"|\"external\", \"insight_id\"?:\n\"ins_…\" (insight, stat, view), \"text\"?: markdown (text), \"query\"?: an insight query or a SQL insight {\"kind\":\n\"sql\", \"query\": \"SELECT …\"} (query; SQL tiles need sql:read and pii:read to be seen), \"widget\"?: a\ndashboards.widgets key and \"config\"?: {...} (widget; external: {\"connector\": a prometheus, loki or tempo\nconnector, \"op\": \"query_range\"|\"query\"|\"logs\"|\"search\"|\"trace\", \"query\": PromQL/LogQL/TraceQL or a trace id,\n\"step\"?, \"limit\"?}), \"lock\"?: {\"range\"?, \"interval\"?}, \"title\"?, \"w\"?: 1..12 (twelfths of the width), \"h\"?:\n1..8 (rows), \"viz\"?: {...} (external: {\"mode\": \"line\"|\"area\"|\"bar\"|\"stacked\"|\"table\"})}\n",
                     "type": "object",
                     "x-struct": null,
                     "x-validate": null
@@ -57820,6 +59289,9 @@
                       "description": "Weekly growth review",
                       "hidden_tiles": 0,
                       "id": "dsh_01h455vb4pex5vsknk084sn02q",
+                      "live": false,
+                      "live_step": 5,
+                      "live_window_s": 900,
                       "name": "Growth",
                       "private": false,
                       "project_id": "prj_01h455vb4pex5vsknk084sn02q",
@@ -58956,7 +60428,7 @@
                 "properties": {
                   "variables": {
                     "additionalProperties": true,
-                    "description": "dashboard-level variables every tile gets: \"range\" (e.g. \"7d\"), \"date_from\"/\"date_to\" (dates), \"interval\"\n(minute..year), \"filters\" (list), \"params\" (SQL insight params by name)\n",
+                    "description": "dashboard-level variables every tile gets: \"range\" (e.g. \"7d\"), \"date_from\"/\"date_to\" (dates), \"interval\"\n(minute..year), \"filters\" (list), \"params\" (SQL insight params by name), \"param_sources\" (per param:\n{\"kind\": \"krm_monitor\" | \"krm_label\", \"metric\"?, \"label\"?, \"multi\"?}, where its values come from)\n",
                     "type": "object",
                     "x-struct": null,
                     "x-validate": null
@@ -58986,6 +60458,9 @@
                       "description": "Weekly growth review",
                       "hidden_tiles": 0,
                       "id": "dsh_01h455vb4pex5vsknk084sn02q",
+                      "live": false,
+                      "live_step": 5,
+                      "live_window_s": 900,
                       "name": "Growth",
                       "private": false,
                       "project_id": "prj_01h455vb4pex5vsknk084sn02q",
@@ -59737,7 +61212,7 @@
       },
       "patch": {
         "callbacks": {},
-        "description": "Changes a live key's name, description, IP allowlist (CIDRs, empty = any), surfaces (rest, mcp, git, sdk) or\ngrants. Grants can only shrink: every new grant must lie within one existing grant (its permissions, scope and\nname patterns); to widen a key, issue a new one. Applies on every node within about a second.\n",
+        "description": "Changes a live key's name, description, IP allowlist (CIDRs, empty = any), surfaces (rest, mcp, git, sdk, obs) or\ngrants. Grants can only shrink: every new grant must lie within one existing grant (its permissions, scope and\nname patterns); to widen a key, issue a new one. Applies on every node within about a second.\n",
         "operationId": "keys.update",
         "parameters": [
           {
@@ -59846,7 +61321,8 @@
                         "rest",
                         "mcp",
                         "git",
-                        "sdk"
+                        "sdk",
+                        "obs"
                       ],
                       "type": "string",
                       "x-struct": null,
@@ -60452,6 +61928,7 @@
                   "example1": {
                     "summary": "a kept AI request",
                     "value": {
+                      "customer_parent": null,
                       "invocations": [],
                       "links": [
                         {
@@ -60550,6 +62027,7 @@
                   "example2": {
                     "summary": "the same request as a tree",
                     "value": {
+                      "customer_parent": null,
                       "invocations": [],
                       "links": [
                         {
@@ -68816,6 +70294,128 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/environments/{env_id}/dashboards/variable-values": {
+      "get": {
+        "callbacks": {},
+        "description": "The values a dashboard param with a source can take: krm_monitor lists the environment's KRM monitors (value\nthe krm_ id, label the name, with their state), krm_label the values of one label of a KRM metric from the\nseries catalog (at most 1000, sorted). Node boards use them for their $monitor and $target variables.\n",
+        "operationId": "dashboards.variable_values",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "enum": [
+                "krm_monitor",
+                "krm_label"
+              ],
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "krm_label: the label",
+            "in": "query",
+            "name": "label",
+            "required": false,
+            "schema": {
+              "description": "krm_label: the label",
+              "maxLength": 256,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "krm_label: the metric",
+            "in": "query",
+            "name": "metric",
+            "required": false,
+            "schema": {
+              "description": "krm_label: the metric",
+              "maxLength": 256,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "the monitors of an environment",
+                    "value": {
+                      "values": [
+                        {
+                          "label": "web-1",
+                          "state": "online",
+                          "value": "krm_01h455vb4pex5vsknk084sn02q"
+                        }
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/DashboardsVariableValuesOutput"
+                }
+              }
+            },
+            "description": "List the values of a dashboard variable"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List the values of a dashboard variable",
+        "tags": [
+          "insights"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "kind": "krm_monitor"
+            },
+            "note": "the monitors of an environment"
+          }
+        ],
+        "x-ket-permission": "analytics:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/environments/{env_id}/policies/{id}/results": {
       "get": {
         "callbacks": {},
@@ -69977,6 +71577,328 @@
         "x-ket-permission": "flags:read",
         "x-ket-risk": "read",
         "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/projects/{project_id}/dashboards/templates": {
+      "get": {
+        "callbacks": {},
+        "description": "Lists the dashboard templates Ket ships (Service overview, Web performance, Mobile performance, Logs\noverview, Ket request traces, AI latency and cost, Collector forwarding health, and the node boards: Fleet,\nNode overview, Containers, GPUs, one per language runtime, Health checks, Ket self): key, name,\ndescription, category, params (with defaults and, for node boards, where their values come from: monitors\nor label values), the dashboard variables, live (node boards stream) and the tiles.\ndashboards.create_from_template makes a dashboard of one.\n",
+        "operationId": "dashboards.templates",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "one template, shortened",
+                    "value": {
+                      "templates": [
+                        {
+                          "category": "logs",
+                          "description": "Log volume by severity and service, and the latest errors",
+                          "key": "logs_overview",
+                          "name": "Logs overview",
+                          "params": [
+                            {
+                              "default": "",
+                              "label": "Service",
+                              "name": "service"
+                            }
+                          ],
+                          "tiles": [
+                            {
+                              "config": {
+                                "breakdown": "severity",
+                                "service": "${service}"
+                              },
+                              "h": 3,
+                              "title": "Volume by severity",
+                              "type": "log_volume",
+                              "w": 12
+                            }
+                          ],
+                          "variables": {
+                            "range": "24h"
+                          }
+                        }
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/DashboardsTemplatesOutput"
+                }
+              }
+            },
+            "description": "List the dashboard templates"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List the dashboard templates",
+        "tags": [
+          "insights"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "one template, shortened"
+          }
+        ],
+        "x-ket-permission": "insights:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "project"
+      },
+      "post": {
+        "callbacks": {},
+        "description": "Creates a normal dashboard of the project from a shipped template (dashboards.templates): its tiles and\nvariables, with the template's params (a service, a page path) stored in the dashboard's variables.params,\nwhere its tiles read them as ${name}; change them later with dashboards.variables_update. `name` replaces the\ntemplate's name; `private: true` keeps it to the caller.\n",
+        "operationId": "dashboards.create_from_template",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "icon": {
+                    "additionalProperties": false,
+                    "description": "sets the icon; null removes it. emoji: value = one emoji. icon: value = a Lucide icon name (kebab case),\ncolor? = brand, success, warning, destructive, info, chart-1, chart-2, chart-3, chart-4, chart-5, chart-6, chart-7, chart-8, chart-9, chart-10. image: data = a base64 PNG, WebP or SVG (at most 256 KB;\nSVGs are sanitized), or value = an image icon already uploaded.\n",
+                    "nullable": true,
+                    "properties": {
+                      "color": {
+                        "enum": [
+                          "brand",
+                          "success",
+                          "warning",
+                          "destructive",
+                          "info",
+                          "chart-1",
+                          "chart-2",
+                          "chart-3",
+                          "chart-4",
+                          "chart-5",
+                          "chart-6",
+                          "chart-7",
+                          "chart-8",
+                          "chart-9",
+                          "chart-10"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "data": {
+                        "maxLength": 360000,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "type": {
+                        "enum": [
+                          "emoji",
+                          "icon",
+                          "image"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "value": {
+                        "maxLength": 128,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "required": [
+                      "type"
+                    ],
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "name": {
+                    "description": "the dashboard's name (default: the template's)",
+                    "maxLength": 200,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "params": {
+                    "additionalProperties": {
+                      "maxLength": 1024,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "description": "values of the template's params by name (default: the template's defaults)",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "private": {
+                    "description": "true: only the caller (a member) lists and opens it; false: the whole project (15 §5.1)",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "template": {
+                    "description": "a dashboards.templates key",
+                    "maxLength": 64,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "template"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Dashboards.CreateFromTemplate.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "logs of one service",
+                    "value": {
+                      "created_at": "2026-03-01T10:00:00.000Z",
+                      "created_by": "mem_01h455vb4pex5vsknk084sn02q",
+                      "description": "Log volume by severity and service, and the latest errors",
+                      "hidden_tiles": 0,
+                      "id": "dsh_01h455vb4pex5vsknk084sn02q",
+                      "live": false,
+                      "live_step": 5,
+                      "live_window_s": 900,
+                      "name": "Logs overview",
+                      "private": false,
+                      "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                      "sidebar": null,
+                      "tiles": [
+                        {
+                          "config": {
+                            "breakdown": "severity",
+                            "service": "${service}"
+                          },
+                          "h": 3,
+                          "id": "t1a2b3c4d",
+                          "title": "Volume by severity",
+                          "type": "log_volume",
+                          "w": 12
+                        }
+                      ],
+                      "updated_at": "2026-03-01T10:00:00.000Z",
+                      "variables": {
+                        "params": {
+                          "service": "checkout"
+                        },
+                        "range": "24h"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Dashboard"
+                }
+              }
+            },
+            "description": "Create a dashboard from a template"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Create a dashboard from a template",
+        "tags": [
+          "insights"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "params": {
+                "service": "checkout"
+              },
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+              "template": "logs_overview"
+            },
+            "note": "logs of one service"
+          }
+        ],
+        "x-ket-permission": "insights:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "project"
       }
     },
     "/api/v1/projects/{project_id}/ui-kit/preview-files": {
@@ -75001,6 +76923,22 @@
                     "x-struct": null,
                     "x-validate": null
                   },
+                  "signals": {
+                    "description": "observability kinds: the signals to backfill (default: every signal the kind backfills)",
+                    "items": {
+                      "enum": [
+                        "traces",
+                        "logs",
+                        "metrics"
+                      ],
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
                   "to": {
                     "description": "end (default: now)",
                     "format": "date-time",
@@ -78476,6 +80414,15 @@
                     "nullable": true,
                     "type": "array",
                     "uniqueItems": true,
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "source": {
+                    "description": "which collector's events count: sdk, all, import:<kind> or an import integration `int_...`; default the environment's primary analytics source",
+                    "maxLength": 64,
+                    "nullable": true,
+                    "pattern": "^(sdk|all|import:[a-z][a-z0-9_]{0,31}|int_[0-9a-z]{26})$",
+                    "type": "string",
                     "x-struct": null,
                     "x-validate": null
                   }
@@ -82739,6 +84686,9 @@
                       "description": "Weekly growth review",
                       "hidden_tiles": 0,
                       "id": "dsh_01h455vb4pex5vsknk084sn02q",
+                      "live": false,
+                      "live_step": 5,
+                      "live_window_s": 900,
                       "name": "Growth",
                       "private": false,
                       "project_id": "prj_01h455vb4pex5vsknk084sn02q",
@@ -84216,6 +86166,15 @@
                     },
                     "minItems": 1,
                     "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "source": {
+                    "description": "which collector's events count (12 §9.4): sdk (Ket's SDKs), all, import:<kind> (posthog, umami, matomo) or one import integration `int_...`; default the environment's primary analytics source",
+                    "maxLength": 64,
+                    "nullable": true,
+                    "pattern": "^(sdk|all|import:[a-z][a-z0-9_]{0,31}|int_[0-9a-z]{26})$",
+                    "type": "string",
                     "x-struct": null,
                     "x-validate": null
                   },
@@ -89715,6 +91674,7 @@
                   "example1": {
                     "summary": "one env-less request",
                     "value": {
+                      "customer_parent": null,
                       "invocations": [],
                       "links": [
                         {
@@ -92630,7 +94590,7 @@
       },
       "post": {
         "callbacks": {},
-        "description": "Issues an API key and returns its token once (`token`). Kinds: `sat` (service account token: an org-owned bot\nwhose authority is its `grants` only), `pat` (personal token of the calling member: its roles ∩ grants, expiry\nrequired, ≤ 1 year), `sk` / `pk` (secret / public key of `env_id`; sk ∩ grants if set). A grant is a\npermission or role × envs or projects × an optional name pattern (`match.flag`, `script`, `branch`,\n`insight`, `dashboard`). The caller must hold every permission it grants on every scope it names (members,\ninstance and audit grants need the org owner); a caller restricted by its own key grants must pass grants.\n`ip_allow` (CIDRs) and `surfaces` (rest, mcp, git, sdk) restrict where the key works; omit `expires_at` for a\nnon-expiring key. Any org member may create its own `pat` without `keys:write` (and get, update, rotate,\nrevoke and read the usage of its own `pat`s).\n",
+        "description": "Issues an API key and returns its token once (`token`). Kinds: `sat` (service account token: an org-owned bot\nwhose authority is its `grants` only), `pat` (personal token of the calling member: its roles ∩ grants, expiry\nrequired, ≤ 1 year), `sk` / `pk` (secret / public key of `env_id`; sk ∩ grants if set). A grant is a\npermission or role × envs or projects × an optional name pattern (`match.flag`, `script`, `branch`,\n`insight`, `dashboard`). The caller must hold every permission it grants on every scope it names (members,\ninstance and audit grants need the org owner); a caller restricted by its own key grants must pass grants.\n`ip_allow` (CIDRs) and `surfaces` (rest, mcp, git, sdk, obs) restrict where the key works; omit `expires_at` for a\nnon-expiring key. Any org member may create its own `pat` without `keys:write` (and get, update, rotate,\nrevoke and read the usage of its own `pat`s).\n",
         "operationId": "keys.create",
         "parameters": [
           {
@@ -92757,7 +94717,8 @@
                         "rest",
                         "mcp",
                         "git",
-                        "sdk"
+                        "sdk",
+                        "obs"
                       ],
                       "type": "string",
                       "x-struct": null,
@@ -99963,6 +101924,109 @@
         ]
       }
     },
+    "/api/v1/environments/{env_id}/obs/sources": {
+      "get": {
+        "callbacks": {},
+        "description": "Lists the sources obs.query asks in this environment, in merge order: local (Ket's own traces, logs and\nmetrics), Ket peers, then every enabled observability integration whose provides include otel_federated\n(Tempo, Jaeger, Zipkin, Loki, Prometheus, ...), each with the signals it answers, its health and whether a\ntrace can be imported from it (obs.import_trace).\n",
+        "operationId": "obs.sources",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "Ket and one Tempo",
+                    "value": {
+                      "max_sources": 8,
+                      "sources": [
+                        {
+                          "error": null,
+                          "importable": false,
+                          "integration_id": null,
+                          "kind": "ket",
+                          "name": "local",
+                          "signals": [
+                            "traces",
+                            "logs",
+                            "metrics"
+                          ],
+                          "status": "ok",
+                          "type": "local"
+                        },
+                        {
+                          "error": null,
+                          "importable": true,
+                          "integration_id": "int_01h455vb4pex5vsknk084sn02q",
+                          "kind": "tempo",
+                          "name": "tempo",
+                          "signals": [
+                            "traces"
+                          ],
+                          "status": "ok",
+                          "type": "integration"
+                        }
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ObsSourcesOutput"
+                }
+              }
+            },
+            "description": "List the federated observability sources"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List the federated observability sources",
+        "tags": [
+          "events"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "Ket and one Tempo"
+          }
+        ],
+        "x-ket-permission": "analytics:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/orgs/{org_id}/keys/{key_id}/audit": {
       "get": {
         "callbacks": {},
@@ -105904,6 +107968,221 @@
         ]
       }
     },
+    "/api/v1/environments/{env_id}/obs/tile": {
+      "post": {
+        "callbacks": {},
+        "description": "Answers one trace, log, metric or web vitals tile of a dashboard over a time range: trace_stats (rate,\nerrors and p50/p95/p99 latency per bucket, by a breakdown, or a TraceQL metrics query), trace_list (latest\nor slowest traces, or a TraceQL search), log_volume (log counts per bucket by severity, service or source),\nlog_stream (latest log lines), metric (an OTel metric by name with matchers, or PromQL; signal krm: a node\nmetric of KRM monitors), web_vitals (p75 of LCP, INP, CLS, FCP and TTFB with ratings), node_status (KRM\nmonitors with state and last seen) and top_processes (the busiest processes of the nodes). source picks\nKet's own data (local), one federated source or all; aggregates are exact on local data and sampled from\nfederated searches (sampled: true). ${name} in the config is filled from params. Without pii:read names, bodies and attributes are masked.\n",
+        "operationId": "obs.tile",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "config": {
+                    "additionalProperties": true,
+                    "description": "the tile's config: source (all, local or a source name); trace_stats/trace_list: service, span_name, status, min_duration_ms, max_duration_ms, breakdown (none, service, span_name, source), order (latest, slowest), limit, or traceql; log_volume/log_stream: service, min_severity, contains, breakdown (severity, service, source, none), limit; metric: name, matchers, aggregation, by, or promql, signal (otel, or krm for node metrics); web_vitals: page, device, country; node_status: monitor, state, label; top_processes: monitor, by (cpu, memory), limit",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "from_ms": {
+                    "description": "unix ms (default: an hour before to_ms)",
+                    "maximum": 253402300799999,
+                    "minimum": 0,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "params": {
+                    "additionalProperties": true,
+                    "description": "dashboard params filling ${name} in the config",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "step_s": {
+                    "description": "bucket size (default ~ 120 buckets)",
+                    "maximum": 86400,
+                    "minimum": 1,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "timeout_ms": {
+                    "maximum": 60000,
+                    "minimum": 100,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "to_ms": {
+                    "description": "unix ms (default: now)",
+                    "maximum": 253402300799999,
+                    "minimum": 0,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "type": {
+                    "enum": [
+                      "trace_stats",
+                      "trace_list",
+                      "log_volume",
+                      "log_stream",
+                      "metric",
+                      "web_vitals",
+                      "node_status",
+                      "top_processes"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "type"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Obs.Tile.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "RED of one service over two minutes",
+                    "value": {
+                      "partial": false,
+                      "result": {
+                        "breakdown": "none",
+                        "groups": [
+                          {
+                            "key": "",
+                            "points": [
+                              [
+                                1795000000000,
+                                120,
+                                3,
+                                41.0,
+                                180.0,
+                                420.0
+                              ],
+                              [
+                                1795000060000,
+                                98,
+                                0,
+                                39.0,
+                                160.0,
+                                310.0
+                              ]
+                            ],
+                            "sampled": false,
+                            "source": "local"
+                          }
+                        ],
+                        "totals": {
+                          "count": 218,
+                          "errors": 3,
+                          "p50": 40.0,
+                          "p95": 172.0,
+                          "p99": 390.0,
+                          "sampled": false
+                        }
+                      },
+                      "sources": [
+                        {
+                          "error": null,
+                          "items": 218,
+                          "kind": "ket",
+                          "name": "local",
+                          "partial": false,
+                          "status": "ok",
+                          "took_ms": 42,
+                          "type": "local"
+                        }
+                      ],
+                      "step_s": 60,
+                      "type": "trace_stats"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ObsTileOutput"
+                }
+              }
+            },
+            "description": "Run an observability dashboard tile"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Run an observability dashboard tile",
+        "tags": [
+          "events"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "config": {
+                "breakdown": "none",
+                "service": "${service}"
+              },
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "from_ms": 1795000000000,
+              "params": {
+                "service": "checkout"
+              },
+              "step_s": 60,
+              "to_ms": 1795000120000,
+              "type": "trace_stats"
+            },
+            "note": "RED of one service over two minutes"
+          }
+        ],
+        "x-ket-permission": "analytics:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/environments/{env_id}/ai/eval-runs/{id}": {
       "get": {
         "callbacks": {},
@@ -106951,6 +109230,198 @@
         ],
         "x-ket-permission": "messaging:write",
         "x-ket-risk": "egress",
+        "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/environments/{env_id}/obs/query": {
+      "post": {
+        "callbacks": {},
+        "description": "Runs one normalized query (trace_get, trace_search, log_search, metric_range, labels) on Ket's own telemetry\n(source local) and every federated observability integration (Tempo, Jaeger, Zipkin, Loki, Prometheus, ...)\nof the environment at once, without copying. Each source answers in parallel under timeout_ms; one that fails\nor times out is listed in sources with its status and the others still answer (partial). Results are merged:\na trace's spans by span id into one tree, searches by time and deduped, metric series kept apart with the\nlabel ket_source; every item carries source. Without pii:read, span names, attributes and log bodies are\nmasked. Answers are cached for the environment's federation_cache_s. obs.sources lists the sources.\n",
+        "operationId": "obs.query",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "query": {
+                    "additionalProperties": true,
+                    "description": "the shape's fields: trace_get {trace_id}; trace_search {service, span_name, status, min_duration_ms, max_duration_ms, attributes, limit, order: latest|slowest}; log_search {services, min_severity, max_severity, contains, regex, trace_id, attributes, limit, direction}; metric_range {name, matchers, aggregation, by, step_s}; labels {signal, name}; all take from_ms / to_ms (unix ms, default the last hour)",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "shape": {
+                    "enum": [
+                      "trace_get",
+                      "trace_search",
+                      "log_search",
+                      "metric_range",
+                      "labels"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "sources": {
+                    "description": "source names from obs.sources (default: all)",
+                    "items": {
+                      "maxLength": 64,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 32,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "timeout_ms": {
+                    "description": "per-source deadline (default 10000)",
+                    "maximum": 60000,
+                    "minimum": 100,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "shape"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Obs.Query.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "a trace split between Ket and Tempo",
+                    "value": {
+                      "cached": false,
+                      "partial": false,
+                      "result": {
+                        "spans": [
+                          {
+                            "attributes": {},
+                            "duration_ns": 300000000,
+                            "kind": "server",
+                            "name": "GET /checkout",
+                            "parent_span_id": null,
+                            "service": "web",
+                            "source": "tempo",
+                            "span_id": "eee19b7ec3c1b173",
+                            "start_ns": 1795000000000000000,
+                            "status": "ok",
+                            "trace_id": "5b8efff798038103d269b633813fc60c"
+                          },
+                          {
+                            "attributes": {},
+                            "duration_ns": 250000000,
+                            "kind": "server",
+                            "name": "POST /cart/checkout",
+                            "parent_span_id": "eee19b7ec3c1b173",
+                            "service": "checkout",
+                            "source": "local",
+                            "span_id": "eee19b7ec3c1b174",
+                            "start_ns": 1795000000010000000,
+                            "status": "ok",
+                            "trace_id": "5b8efff798038103d269b633813fc60c"
+                          }
+                        ]
+                      },
+                      "shape": "trace_get",
+                      "sources": [
+                        {
+                          "error": null,
+                          "items": 1,
+                          "kind": "ket",
+                          "name": "local",
+                          "partial": false,
+                          "status": "ok",
+                          "took_ms": 42,
+                          "type": "local"
+                        },
+                        {
+                          "error": null,
+                          "items": 1,
+                          "kind": "tempo",
+                          "name": "tempo",
+                          "partial": false,
+                          "status": "ok",
+                          "took_ms": 42,
+                          "type": "integration"
+                        }
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ObsQueryOutput"
+                }
+              }
+            },
+            "description": "Query traces, logs and metrics across federated sources"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Query traces, logs and metrics across federated sources",
+        "tags": [
+          "events"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "query": {
+                "trace_id": "5b8efff798038103d269b633813fc60c"
+              },
+              "shape": "trace_get"
+            },
+            "note": "a trace split between Ket and Tempo"
+          }
+        ],
+        "x-ket-permission": "analytics:read",
+        "x-ket-risk": "read",
         "x-ket-scope": "environment"
       }
     },
@@ -111024,7 +113495,8 @@
                       "rest",
                       "mcp",
                       "git",
-                      "sdk"
+                      "sdk",
+                      "obs"
                     ],
                     "type": "string",
                     "x-struct": null,
@@ -120586,6 +123058,245 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/environments/{env_id}/live/metrics": {
+      "get": {
+        "callbacks": {},
+        "description": "Opens a live metric stream (Server-Sent Events), what live boards draw: for each subscription (an id, source\nkrm for node metrics or otel for OTLP metrics, a metric name, matchers [label, op, value], by labels and an\naggregation avg, min, max, sum, count, last or p95) a backfill of the last window_s seconds, then one frame\nevery step_s seconds (1..60) with the buckets that changed, merged across Ket's nodes. status adds KRM\nmonitor state changes. Grouping OTel metrics by attributes other than service.name needs pii:read. At most\n50 subscriptions per stream and 200 per environment. A stream, so it is not available to models.\n",
+        "operationId": "live_metrics.stream",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "also stream KRM monitor state changes (node status tiles)",
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "description": "also stream KRM monitor state changes (node status tiles)",
+              "type": "boolean",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "step_s",
+            "required": false,
+            "schema": {
+              "default": 5,
+              "maximum": 60,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "the series to stream, one per tile (as JSON text in the query string)",
+            "in": "query",
+            "name": "subs",
+            "required": false,
+            "schema": {
+              "description": "the series to stream, one per tile (as JSON text in the query string)",
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "agg": {
+                    "enum": [
+                      "avg",
+                      "min",
+                      "max",
+                      "sum",
+                      "count",
+                      "last",
+                      "p95"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "by": {
+                    "items": {
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "id": {
+                    "description": "the tile id frames carry",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "matchers": {
+                    "description": "[label, op, value], op = != =~ !~ (=~ takes a|b alternatives)",
+                    "items": {
+                      "items": {
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "type": "array",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "metric": {
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "source": {
+                    "enum": [
+                      "krm",
+                      "otel"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "id",
+                  "source",
+                  "metric"
+                ],
+                "type": "object",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "maxItems": 50,
+              "type": "array",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "the backfill on join (and after a reconnect), and how long buckets are kept",
+            "in": "query",
+            "name": "window_s",
+            "required": false,
+            "schema": {
+              "default": 900,
+              "description": "the backfill on join (and after a reconnect), and how long buckets are kept",
+              "maximum": 21600,
+              "minimum": 60,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "the backfill frame of one node's load",
+                    "value": {
+                      "id": "cpu",
+                      "series": [
+                        {
+                          "labels": {
+                            "monitor": "krm_01h455vb4pex5vsknk084sn02q"
+                          },
+                          "points": [
+                            [
+                              1795000000000,
+                              0.42
+                            ],
+                            [
+                              1795000005000,
+                              0.47
+                            ]
+                          ]
+                        }
+                      ],
+                      "step_s": 5
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/LiveMetricsFrame"
+                }
+              }
+            },
+            "description": "Stream live metrics of an environment"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Stream live metrics of an environment",
+        "tags": [
+          "events"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "step_s": 5,
+              "subs": [
+                {
+                  "agg": "avg",
+                  "by": [
+                    "monitor"
+                  ],
+                  "id": "cpu",
+                  "matchers": [
+                    [
+                      "monitor",
+                      "=~",
+                      "krm_01h455vb4pex5vsknk084sn02q"
+                    ]
+                  ],
+                  "metric": "system.cpu.load_average.1m",
+                  "source": "krm"
+                }
+              ],
+              "window_s": 900
+            },
+            "note": "the backfill frame of one node's load"
+          }
+        ],
+        "x-ket-permission": "analytics:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/projects/{project_id}/elixir_hooks/{id}/load": {
       "post": {
         "callbacks": {},
@@ -124168,7 +126879,7 @@
                   "tiles": {
                     "items": {
                       "additionalProperties": true,
-                      "description": "a tile: {\"id\"?, \"type\": \"insight\"|\"text\"|\"stat\"|\"view\"|\"query\"|\"widget\", \"insight_id\"?: \"ins_…\" (insight,\nstat, view), \"text\"?: markdown (text), \"query\"?: an insight query or a SQL insight {\"kind\": \"sql\",\n\"query\": \"SELECT …\"} (query; SQL tiles need sql:read and pii:read to be seen), \"widget\"?: a dashboards.widgets\nkey and \"config\"?: {...} (widget), \"lock\"?: {\"range\"?, \"interval\"?}, \"title\"?, \"w\"?: 1..12 (twelfths of the\nwidth), \"h\"?: 1..8 (rows), \"viz\"?: {...}}\n",
+                      "description": "a tile: {\"id\"?, \"type\": \"insight\"|\"text\"|\"stat\"|\"view\"|\"query\"|\"widget\"|\"action\"|\"external\", \"insight_id\"?:\n\"ins_…\" (insight, stat, view), \"text\"?: markdown (text), \"query\"?: an insight query or a SQL insight {\"kind\":\n\"sql\", \"query\": \"SELECT …\"} (query; SQL tiles need sql:read and pii:read to be seen), \"widget\"?: a\ndashboards.widgets key and \"config\"?: {...} (widget; external: {\"connector\": a prometheus, loki or tempo\nconnector, \"op\": \"query_range\"|\"query\"|\"logs\"|\"search\"|\"trace\", \"query\": PromQL/LogQL/TraceQL or a trace id,\n\"step\"?, \"limit\"?}), \"lock\"?: {\"range\"?, \"interval\"?}, \"title\"?, \"w\"?: 1..12 (twelfths of the width), \"h\"?:\n1..8 (rows), \"viz\"?: {...} (external: {\"mode\": \"line\"|\"area\"|\"bar\"|\"stacked\"|\"table\"})}\n",
                       "type": "object",
                       "x-struct": null,
                       "x-validate": null
@@ -124180,7 +126891,7 @@
                   },
                   "variables": {
                     "additionalProperties": true,
-                    "description": "dashboard-level variables every tile gets: \"range\" (e.g. \"7d\"), \"date_from\"/\"date_to\" (dates), \"interval\"\n(minute..year), \"filters\" (list), \"params\" (SQL insight params by name)\n",
+                    "description": "dashboard-level variables every tile gets: \"range\" (e.g. \"7d\"), \"date_from\"/\"date_to\" (dates), \"interval\"\n(minute..year), \"filters\" (list), \"params\" (SQL insight params by name), \"param_sources\" (per param:\n{\"kind\": \"krm_monitor\" | \"krm_label\", \"metric\"?, \"label\"?, \"multi\"?}, where its values come from)\n",
                     "type": "object",
                     "x-struct": null,
                     "x-validate": null
@@ -124311,7 +127022,7 @@
     "/api/v1/environments/{env_id}/connectors/{id}/query": {
       "post": {
         "callbacks": {},
-        "description": "Runs one query on a connector in this environment, like a script's utils.app.db(name). postgres, mysql,\nsqlite, clickhouse: kind_op sql.query with {sql, params} (rows as objects, cut at max_rows, default 1000, or\n4 MiB with truncated true). redis: a command helper with {args} (read allowlist). mongodb:\ncollection.<method> with {collection, args} (find, findOne, countDocuments, distinct, aggregate read;\ninsert/update/replace/delete write). http: get/head/post/... with {args: [path, ...]} ({status, headers,\nbody}; read sends GET and HEAD only). Read access stays read-only even on a read_write connector. Errors:\nforbidden (read-only, not allowed), connector_error, deadline_exceeded, rate_limited (connector_busy),\nunavailable (not configured, disabled, circuit open). For MCP and the agent only when the project enabled\nmodel queries; read only, 200 rows.\n",
+        "description": "Runs one query on a connector in this environment, like a script's utils.app.db(name). postgres, mysql,\nsqlite, clickhouse: kind_op sql.query with {sql, params} (rows as objects, cut at max_rows, default 1000, or\n4 MiB with truncated true). redis: a command helper with {args} (read allowlist). mongodb:\ncollection.<method> with {collection, args} (find, findOne, countDocuments, distinct, aggregate read;\ninsert/update/replace/delete write). http: get/head/post/... with {args: [path, ...]} ({status, headers,\nbody}; read sends GET and HEAD only). prometheus: query, query_range, series, labels, label_values; loki:\nquery, query_range, labels, label_values; tempo: trace, search, tags, tag_values; payload {query, start, end,\nstep, limit} (series and log streams normalised; 500 series, 5000 lines, 100 traces). Read access stays\nread-only even on a read_write connector. Errors:\nforbidden (read-only, not allowed), connector_error, deadline_exceeded, rate_limited (connector_busy),\nunavailable (not configured, disabled, circuit open). For MCP and the agent only when the project enabled\nmodel queries; read only, 200 rows.\n",
         "operationId": "connectors.query",
         "parameters": [
           {
@@ -124364,7 +127075,7 @@
                     "x-validate": null
                   },
                   "kind_op": {
-                    "description": "postgres, mysql, sqlite, clickhouse: sql.query; redis: a command helper (get, mget, hgetall, scan, set, ...), command or pipeline; mongodb: collection.<method> (find, findOne, countDocuments, aggregate, insertOne, updateOne, deleteOne, ...); http: request, get, head, post, put, patch, delete",
+                    "description": "postgres, mysql, sqlite, clickhouse: sql.query; redis: a command helper (get, mget, hgetall, scan, set, ...), command or pipeline; mongodb: collection.<method> (find, findOne, countDocuments, aggregate, insertOne, updateOne, deleteOne, ...); http: request, get, head, post, put, patch, delete; prometheus: query, query_range, series, labels, label_values; loki: query, query_range, labels, label_values; tempo: trace, search, tags, tag_values",
                     "maxLength": 64,
                     "type": "string",
                     "x-struct": null,
@@ -124379,7 +127090,7 @@
                   },
                   "payload": {
                     "additionalProperties": true,
-                    "description": "sql.query: {sql, params}; redis: {args: [...]}; mongodb: {collection, args: [...]}; http: {args: [path, ...]} or {method, path, query, headers, json}",
+                    "description": "sql.query: {sql, params}; redis: {args: [...]}; mongodb: {collection, args: [...]}; http: {args: [path, ...]} or {method, path, query, headers, json}; prometheus, loki, tempo: {query, start, end, step, limit} (times unix seconds or ISO 8601), {match}, {label}, {id} (tempo trace)",
                     "type": "object",
                     "x-struct": null,
                     "x-validate": null
@@ -124456,6 +127167,36 @@
                         },
                         "status": 200,
                         "truncated": false
+                      }
+                    }
+                  },
+                  "example5": {
+                    "summary": "a PromQL range query on a prometheus connector",
+                    "value": {
+                      "result": {
+                        "end": 1.7672292e9,
+                        "result_type": "matrix",
+                        "series": [
+                          {
+                            "labels": {
+                              "job": "api"
+                            },
+                            "points": [
+                              [
+                                1767225600,
+                                12.5
+                              ],
+                              [
+                                1767225900,
+                                13.1
+                              ]
+                            ]
+                          }
+                        ],
+                        "start": 1.7672256e9,
+                        "step": 300.0,
+                        "truncated": false,
+                        "warnings": []
                       }
                     }
                   }
@@ -124553,6 +127294,20 @@
               }
             },
             "note": "http GET under the base URL"
+          },
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "metrics",
+              "kind_op": "query_range",
+              "payload": {
+                "end": "2026-01-01T01:00:00Z",
+                "query": "sum(rate(http_requests_total[5m])) by (job)",
+                "start": "2026-01-01T00:00:00Z",
+                "step": "5m"
+              }
+            },
+            "note": "a PromQL range query on a prometheus connector"
           }
         ],
         "x-ket-permission": "connectors:read",
@@ -135908,7 +138663,7 @@
     "/api/v1/environments/{env_id}/ingest/settings": {
       "get": {
         "callbacks": {},
-        "description": "The ingest settings of an environment with their defaults: store_ip (none, full, truncated), bot_policy (tag,\ndrop), the governance lists blocked_events, event_allowlist and property_allowlist (null: no allowlist),\npii_props (key => hash or drop, on top of the project's PII-tagged properties), strict_schema, and key_settings\n(per key: allowed_origins, rate, burst).\n",
+        "description": "The ingest settings of an environment with their defaults: store_ip (none, full, truncated), bot_policy (tag,\ndrop), the governance lists blocked_events, event_allowlist and property_allowlist (null: no allowlist),\npii_props (key => hash or drop, on top of the project's PII-tagged properties), strict_schema, key_settings\n(per key: allowed_origins, rate, burst) and primary_source (what insights count by default when analytics\nimports run: sdk, all, import:<kind> or an import integration).\n",
         "operationId": "ingest.get_settings",
         "parameters": [
           {
@@ -135937,6 +138692,7 @@
                       "event_allowlist": null,
                       "key_settings": {},
                       "pii_props": {},
+                      "primary_source": "sdk",
                       "property_allowlist": null,
                       "store_ip": "none",
                       "strict_schema": false
@@ -135988,7 +138744,7 @@
       },
       "patch": {
         "callbacks": {},
-        "description": "Changes how the edge treats an environment's events; omitted fields are kept, an empty allowlist removes it. store_ip: none (default), full or truncated (/24, /48). bot_policy: tag (default) or drop.\nblocked_events: names dropped at ingest. event_allowlist: when set, only these names and the $ built-ins are\nstored. property_allowlist: when set, other non-$ property keys are removed. pii_props: key => hash (HMAC-SHA256)\nor drop, in properties, set, set_once and promoted columns ($current_url also clears host, path, UTM and click\nids). strict_schema: names neither verified (events.update_definition) nor\nbuilt-in are stored marked $unverified. key_settings: per key id, allowed_origins (publishable keys: other\nbrowser origins get 403) and rate/burst (events/s), for keys of this environment; changing it needs keys:write.\nApplies within seconds on every node; stored events are not rewritten.\n",
+        "description": "Changes how the edge treats an environment's events; omitted fields are kept, an empty allowlist removes it. store_ip: none (default), full or truncated (/24, /48). bot_policy: tag (default) or drop.\nblocked_events: names dropped at ingest. event_allowlist: when set, only these names and the $ built-ins are\nstored. property_allowlist: when set, other non-$ property keys are removed. pii_props: key => hash (HMAC-SHA256)\nor drop, in properties, set, set_once and promoted columns ($current_url also clears host, path, UTM and click\nids). strict_schema: names neither verified (events.update_definition) nor\nbuilt-in are stored marked $unverified. key_settings: per key id, allowed_origins (publishable keys: other\nbrowser origins get 403) and rate/burst (events/s), for keys of this environment; changing it needs keys:write.\nprimary_source: what insights and web analytics count by default while analytics imports run (sdk\ndefault, all, import:<kind> or an import integration int_...; each insight can override it with source).\nApplies within seconds on every node; stored events are not rewritten.\n",
         "operationId": "ingest.update_settings",
         "parameters": [
           {
@@ -136103,6 +138859,14 @@
                     "x-struct": null,
                     "x-validate": null
                   },
+                  "primary_source": {
+                    "description": "what insights and web analytics count by default when imports run: sdk, all, import:<kind> or one import integration `int_...`",
+                    "maxLength": 64,
+                    "pattern": "^(sdk|all|import:[a-z][a-z0-9_]{0,31}|int_[0-9a-z]{26})$",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
                   "property_allowlist": {
                     "items": {
                       "maxLength": 200,
@@ -136155,6 +138919,7 @@
                       "pii_props": {
                         "email": "hash"
                       },
+                      "primary_source": "sdk",
                       "property_allowlist": null,
                       "store_ip": "none",
                       "strict_schema": false
@@ -140698,7 +143463,8 @@
                 "rest",
                 "mcp",
                 "git",
-                "sdk"
+                "sdk",
+                "obs"
               ],
               "type": "string",
               "x-struct": null,
@@ -141966,6 +144732,9 @@
                       "description": "Weekly growth review",
                       "hidden_tiles": 0,
                       "id": "dsh_01h455vb4pex5vsknk084sn02q",
+                      "live": false,
+                      "live_step": 5,
+                      "live_window_s": 900,
                       "name": "Growth",
                       "private": false,
                       "project_id": "prj_01h455vb4pex5vsknk084sn02q",
@@ -142083,6 +144852,9 @@
                       "description": "Weekly growth review",
                       "hidden_tiles": 0,
                       "id": "dsh_01h455vb4pex5vsknk084sn02q",
+                      "live": false,
+                      "live_step": 5,
+                      "live_window_s": 900,
                       "name": "Growth",
                       "private": false,
                       "project_id": "prj_01h455vb4pex5vsknk084sn02q",
@@ -142300,7 +145072,7 @@
                   "tiles": {
                     "items": {
                       "additionalProperties": true,
-                      "description": "a tile: {\"id\"?, \"type\": \"insight\"|\"text\"|\"stat\"|\"view\"|\"query\"|\"widget\", \"insight_id\"?: \"ins_…\" (insight,\nstat, view), \"text\"?: markdown (text), \"query\"?: an insight query or a SQL insight {\"kind\": \"sql\",\n\"query\": \"SELECT …\"} (query; SQL tiles need sql:read and pii:read to be seen), \"widget\"?: a dashboards.widgets\nkey and \"config\"?: {...} (widget), \"lock\"?: {\"range\"?, \"interval\"?}, \"title\"?, \"w\"?: 1..12 (twelfths of the\nwidth), \"h\"?: 1..8 (rows), \"viz\"?: {...}}\n",
+                      "description": "a tile: {\"id\"?, \"type\": \"insight\"|\"text\"|\"stat\"|\"view\"|\"query\"|\"widget\"|\"action\"|\"external\", \"insight_id\"?:\n\"ins_…\" (insight, stat, view), \"text\"?: markdown (text), \"query\"?: an insight query or a SQL insight {\"kind\":\n\"sql\", \"query\": \"SELECT …\"} (query; SQL tiles need sql:read and pii:read to be seen), \"widget\"?: a\ndashboards.widgets key and \"config\"?: {...} (widget; external: {\"connector\": a prometheus, loki or tempo\nconnector, \"op\": \"query_range\"|\"query\"|\"logs\"|\"search\"|\"trace\", \"query\": PromQL/LogQL/TraceQL or a trace id,\n\"step\"?, \"limit\"?}), \"lock\"?: {\"range\"?, \"interval\"?}, \"title\"?, \"w\"?: 1..12 (twelfths of the width), \"h\"?:\n1..8 (rows), \"viz\"?: {...} (external: {\"mode\": \"line\"|\"area\"|\"bar\"|\"stacked\"|\"table\"})}\n",
                       "type": "object",
                       "x-struct": null,
                       "x-validate": null
@@ -142312,7 +145084,7 @@
                   },
                   "variables": {
                     "additionalProperties": true,
-                    "description": "dashboard-level variables every tile gets: \"range\" (e.g. \"7d\"), \"date_from\"/\"date_to\" (dates), \"interval\"\n(minute..year), \"filters\" (list), \"params\" (SQL insight params by name)\n",
+                    "description": "dashboard-level variables every tile gets: \"range\" (e.g. \"7d\"), \"date_from\"/\"date_to\" (dates), \"interval\"\n(minute..year), \"filters\" (list), \"params\" (SQL insight params by name), \"param_sources\" (per param:\n{\"kind\": \"krm_monitor\" | \"krm_label\", \"metric\"?, \"label\"?, \"multi\"?}, where its values come from)\n",
                     "type": "object",
                     "x-struct": null,
                     "x-validate": null
@@ -142339,6 +145111,9 @@
                       "description": "Weekly growth review",
                       "hidden_tiles": 0,
                       "id": "dsh_01h455vb4pex5vsknk084sn02q",
+                      "live": false,
+                      "live_step": 5,
+                      "live_window_s": 900,
                       "name": "Growth",
                       "private": false,
                       "project_id": "prj_01h455vb4pex5vsknk084sn02q",
@@ -145115,6 +147890,132 @@
         ],
         "x-ket-permission": "agent:write",
         "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/environments/{env_id}/obs/connect_snippet": {
+      "get": {
+        "callbacks": {},
+        "description": "Returns copy-paste setup for a client of this environment's read-only query APIs: grafana (data source\nprovisioning YAML for Tempo, Jaeger and Prometheus), prometheus (remote_read config for a Prometheus server),\njaeger_ui (an nginx site serving the Jaeger UI with its API proxied to Ket) or curl (a TraceQL search, a Jaeger\ncall and a PromQL query). Snippets use the path form /obs/v1/e/<env_id>/… and the\nplaceholder $KET_OBS_KEY for a key with analytics:read and the obs surface (a service account key or this\nenvironment's secret key). base_url defaults to KET_PUBLIC_URL.\n",
+        "operationId": "obs_api.connect_snippet",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "Ket's public URL as the client reaches it (default KET_PUBLIC_URL)",
+            "in": "query",
+            "name": "base_url",
+            "required": false,
+            "schema": {
+              "description": "Ket's public URL as the client reaches it (default KET_PUBLIC_URL)",
+              "maxLength": 512,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "client",
+            "required": true,
+            "schema": {
+              "enum": [
+                "grafana",
+                "prometheus",
+                "jaeger_ui",
+                "curl"
+              ],
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "curl calls",
+                    "value": {
+                      "client": "curl",
+                      "snippets": [
+                        {
+                          "content": "curl -G -H \"Authorization: Bearer $KET_OBS_KEY\" \"https://ket.example.com/obs/v1/e/env_01h455vb4pex5vsknk084sn02q/tempo/api/search\" \\\n  --data-urlencode 'q={ status = error } | count() > 1' \\\n  --data-urlencode \"start=$(($(date +%s) - 3600))\" --data-urlencode \"end=$(date +%s)\"\n",
+                          "filename": "search.sh",
+                          "language": "shell",
+                          "title": "TraceQL search"
+                        },
+                        {
+                          "content": "curl -H \"Authorization: Bearer $KET_OBS_KEY\" \"https://ket.example.com/obs/v1/e/env_01h455vb4pex5vsknk084sn02q/jaeger/api/services\"\n",
+                          "filename": "services.sh",
+                          "language": "shell",
+                          "title": "Jaeger services"
+                        },
+                        {
+                          "content": "curl -H \"Authorization: Bearer $KET_OBS_KEY\" \"https://ket.example.com/obs/v1/e/env_01h455vb4pex5vsknk084sn02q/prometheus/api/v1/query\" \\\n  --data-urlencode 'query=sum by (job) (rate(http_server_requests_total[5m]))'\n",
+                          "filename": "promql.sh",
+                          "language": "shell",
+                          "title": "PromQL query"
+                        }
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ObsConnectSnippetOutput"
+                }
+              }
+            },
+            "description": "Get setup snippets for Grafana, Jaeger UI or curl"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Get setup snippets for Grafana, Jaeger UI or curl",
+        "tags": [
+          "events"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "base_url": "https://ket.example.com",
+              "client": "curl",
+              "env_id": "env_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "curl calls"
+          }
+        ],
+        "x-ket-permission": "analytics:read",
+        "x-ket-risk": "read",
         "x-ket-scope": "environment"
       }
     },
@@ -148038,6 +150939,151 @@
         "x-ket-permission": "data:export",
         "x-ket-risk": "write",
         "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/environments/{env_id}/obs/push_guide": {
+      "post": {
+        "callbacks": {},
+        "description": "Returns ready-to-paste configuration that sends the same traces, logs and metrics to a vendor (jaeger, zipkin,\ntempo, loki, prometheus) and to this environment's OTLP receiver: an OpenTelemetry Collector config and a\nGrafana Alloy config with both exporters in the same pipelines, the OTEL_EXPORTER_OTLP_* variables for SDK\ndual shipping, and vendor notes. Give an install (`integration`, its URLs fill the vendor side) or a `kind`.\nThe key is a placeholder unless `mint_key` is true: then an ingest-only secret key (surfaces: sdk) is minted\nand returned once (needs keys:write; not available to models).\n",
+        "operationId": "obs.push_guide",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "integration": {
+                    "description": "an observability install (id or name): its URLs fill the vendor side",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "kind": {
+                    "description": "an observability kind (jaeger, zipkin, tempo, loki, prometheus), without an install",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "mint_key": {
+                    "description": "mint an ingest-only secret key (surfaces: sdk) for the guide instead of a placeholder; needs keys:write",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "signals": {
+                    "description": "default: every signal the kind receives",
+                    "items": {
+                      "enum": [
+                        "traces",
+                        "logs",
+                        "metrics"
+                      ],
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Obs.PushGuide.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "a Collector fan-out to Tempo and Ket",
+                    "value": {
+                      "alloy": "otelcol.receiver.otlp \"default\" { ... }\n",
+                      "collector": "receivers:\n  otlp: ...\n",
+                      "endpoint": "https://ket.example.com/otlp",
+                      "env": {
+                        "OTEL_EXPORTER_OTLP_ENDPOINT": "https://ket.example.com/otlp"
+                      },
+                      "key_id": null,
+                      "kind": "tempo",
+                      "notes": [],
+                      "signals": [
+                        "traces"
+                      ],
+                      "token": null,
+                      "vendor_exporter": "otlphttp/tempo"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ObsPushGuideOutput"
+                }
+              }
+            },
+            "description": "Get the push guide of an observability kind"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Get the push guide of an observability kind",
+        "tags": [
+          "integrations"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "kind": "tempo",
+              "signals": [
+                "traces"
+              ]
+            },
+            "note": "a Collector fan-out to Tempo and Ket"
+          }
+        ],
+        "x-ket-permission": "integrations:read",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment",
+        "x-ket-secret-output": true
       }
     },
     "/api/v1/projects/{project_id}/script_versions/{from}/diff/{to}": {
@@ -151335,6 +154381,313 @@
         "x-ket-permission": "backups:admin",
         "x-ket-risk": "irreversible",
         "x-ket-scope": "org"
+      }
+    },
+    "/api/v1/environments/{env_id}/obs/promql": {
+      "post": {
+        "callbacks": {},
+        "description": "Runs PromQL over the environment's OpenTelemetry metrics. Names follow the OTel to Prometheus rules (. as _,\nunit suffix, _total on counters; histograms as _bucket with le, _sum, _count); job is the service, point\nattributes are labels. kind query (instant, at time) or query_range (start, end, step_s) answer like the\nPrometheus API's data. Supported: selectors with = != =~ !~, offset, @; rate irate increase delta idelta resets\nchanges deriv, *_over_time; sum avg min max count stddev stdvar group topk bottomk quantile count_values with\nby/without; arithmetic and comparisons (bool), on/ignoring one-to-one matching, and or unless;\nhistogram_quantile, abs ceil floor round clamp* sqrt exp ln, time vector scalar label_join label_replace sort*\nabsent. Subqueries, predict_linear, holt_winters, group_left/right and native histogram functions are\ninvalid_input naming them. kind series, labels, label_values (match selectors), metadata, read (remote read).\n",
+        "operationId": "obs.promql",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "end": {
+                    "description": "default now",
+                    "format": "date-time",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "kind": {
+                    "description": "default query",
+                    "enum": [
+                      "query",
+                      "query_range",
+                      "series",
+                      "labels",
+                      "label_values",
+                      "metadata",
+                      "read"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "label": {
+                    "description": "label_values: the label",
+                    "maxLength": 512,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "limit": {
+                    "description": "metadata: families",
+                    "maximum": 10000,
+                    "minimum": 1,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "lookback_s": {
+                    "description": "instant selectors' lookback, default 300",
+                    "maximum": 86400,
+                    "minimum": 1,
+                    "type": "number",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "match": {
+                    "description": "series selectors (series, labels, label_values)",
+                    "items": {
+                      "maxLength": 4096,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 100,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "metric": {
+                    "description": "metadata: one metric",
+                    "maxLength": 512,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "queries": {
+                    "description": "read: remote read queries",
+                    "items": {
+                      "properties": {
+                        "end_ms": {
+                          "type": "integer",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "matchers": {
+                          "items": {
+                            "properties": {
+                              "name": {
+                                "maxLength": 512,
+                                "type": "string",
+                                "x-struct": null,
+                                "x-validate": null
+                              },
+                              "op": {
+                                "enum": [
+                                  "=",
+                                  "!=",
+                                  "=~",
+                                  "!~"
+                                ],
+                                "type": "string",
+                                "x-struct": null,
+                                "x-validate": null
+                              },
+                              "value": {
+                                "maxLength": 4096,
+                                "type": "string",
+                                "x-struct": null,
+                                "x-validate": null
+                              }
+                            },
+                            "required": [
+                              "name",
+                              "op",
+                              "value"
+                            ],
+                            "type": "object",
+                            "x-struct": null,
+                            "x-validate": null
+                          },
+                          "maxItems": 64,
+                          "type": "array",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "start_ms": {
+                          "type": "integer",
+                          "x-struct": null,
+                          "x-validate": null
+                        }
+                      },
+                      "required": [
+                        "start_ms",
+                        "end_ms",
+                        "matchers"
+                      ],
+                      "type": "object",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 100,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "query": {
+                    "description": "PromQL (query, query_range)",
+                    "maxLength": 16384,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "start": {
+                    "description": "default end - 1 h",
+                    "format": "date-time",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "step_s": {
+                    "description": "query_range: default ~ 1/100 of the range",
+                    "minimum": 0.001,
+                    "type": "number",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "time": {
+                    "description": "query: default now",
+                    "format": "date-time",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Obs.PromQL.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "requests per second by route",
+                    "value": {
+                      "kind": "query",
+                      "result": [
+                        {
+                          "metric": {
+                            "http_route": "/cart"
+                          },
+                          "value": [
+                            1795168800,
+                            "1.25"
+                          ]
+                        }
+                      ],
+                      "result_type": "vector",
+                      "warnings": []
+                    }
+                  },
+                  "example2": {
+                    "summary": "p95 request duration every minute",
+                    "value": {
+                      "kind": "query_range",
+                      "result": [
+                        {
+                          "metric": {},
+                          "values": [
+                            [
+                              1795168800,
+                              "48.5"
+                            ],
+                            [
+                              1795168860,
+                              "47"
+                            ],
+                            [
+                              1795168920,
+                              "51.25"
+                            ]
+                          ]
+                        }
+                      ],
+                      "result_type": "matrix",
+                      "warnings": []
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ObsPromqlOutput"
+                }
+              }
+            },
+            "description": "Query metrics with PromQL"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Query metrics with PromQL",
+        "tags": [
+          "events"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "query": "sum by (http_route) (rate(http_server_requests_total[5m]))",
+              "time": "2026-11-20T10:00:00Z"
+            },
+            "note": "requests per second by route"
+          },
+          {
+            "input": {
+              "end": "2026-11-20T10:02:00Z",
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "kind": "query_range",
+              "query": "histogram_quantile(0.95, sum by (le) (rate(http_server_duration_milliseconds_bucket[5m])))",
+              "start": "2026-11-20T10:00:00Z",
+              "step_s": 60
+            },
+            "note": "p95 request duration every minute"
+          }
+        ],
+        "x-ket-permission": "analytics:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
       }
     },
     "/api/v1/orgs/{org_id}/maintenance": {
@@ -158553,6 +161906,281 @@
         ],
         "x-ket-idempotent": true,
         "x-ket-permission": "messaging:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/environments/{env_id}/obs/api_settings": {
+      "get": {
+        "callbacks": {},
+        "description": "Reads the switches and limits of the read-only query APIs that Grafana, Jaeger UI, Prometheus and other tools\nuse to read this environment's traces and metrics: tempo, jaeger and prometheus (on by default), max_range_days\nof a trace query (30), max_metrics_range_days of a metrics query (400), max_traces per search (5000), max_series (500) and max_points per series (11000) of a metrics query, timeout_s per statement\n(30), concurrency (4 queries in flight per key) and rate_per_minute per key (60). base_path is where the APIs\nanswer for this environment.\n",
+        "operationId": "obs_api.settings_get",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "the defaults",
+                    "value": {
+                      "base_path": "/obs/v1/e/env_01h455vb4pex5vsknk084sn02q",
+                      "concurrency": 4,
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "jaeger": true,
+                      "max_metrics_range_days": 400,
+                      "max_points": 11000,
+                      "max_range_days": 30,
+                      "max_series": 500,
+                      "max_traces": 5000,
+                      "prometheus": true,
+                      "rate_per_minute": 60,
+                      "tempo": true,
+                      "timeout_s": 30
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ObsApiSettings"
+                }
+              }
+            },
+            "description": "Read an environment's observability query API settings"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Read an environment's observability query API settings",
+        "tags": [
+          "events"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "the defaults"
+          }
+        ],
+        "x-ket-permission": "analytics:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      },
+      "patch": {
+        "callbacks": {},
+        "description": "Changes the read-only query APIs of this environment; omitted fields are kept. tempo / jaeger / prometheus:\nfalse answers 403 on that API. Limits: max_range_days of trace queries (1..400), max_metrics_range_days of\nmetrics queries and remote read (1..3650), max_traces per search (1..5000), max_series (1..10000) and\nmax_points per series (100..11000) of a metrics query, timeout_s per statement (1..300), concurrency per key\n(1..64) and rate_per_minute per key (1..6000; past it the API answers 429 with Retry-After). Applies to the\nnext request.\n",
+        "operationId": "obs_api.settings_update",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "concurrency": {
+                    "description": "default 4",
+                    "maximum": 64,
+                    "minimum": 1,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "jaeger": {
+                    "description": "the jaeger API is on",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "max_metrics_range_days": {
+                    "description": "default 400",
+                    "maximum": 3650,
+                    "minimum": 1,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "max_points": {
+                    "description": "default 11000",
+                    "maximum": 11000,
+                    "minimum": 100,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "max_range_days": {
+                    "description": "default 30",
+                    "maximum": 400,
+                    "minimum": 1,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "max_series": {
+                    "description": "default 500",
+                    "maximum": 10000,
+                    "minimum": 1,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "max_traces": {
+                    "description": "default 5000",
+                    "maximum": 5000,
+                    "minimum": 1,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "prometheus": {
+                    "description": "the prometheus API is on",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "rate_per_minute": {
+                    "description": "default 60",
+                    "maximum": 6000,
+                    "minimum": 1,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "tempo": {
+                    "description": "the tempo API is on",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "timeout_s": {
+                    "description": "default 30",
+                    "maximum": 300,
+                    "minimum": 1,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Obs.ApiSettingsUpdate.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "turn the Jaeger API off and allow more queries",
+                    "value": {
+                      "base_path": "/obs/v1/e/env_01h455vb4pex5vsknk084sn02q",
+                      "concurrency": 4,
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "jaeger": false,
+                      "max_metrics_range_days": 400,
+                      "max_points": 11000,
+                      "max_range_days": 30,
+                      "max_series": 500,
+                      "max_traces": 5000,
+                      "prometheus": true,
+                      "rate_per_minute": 120,
+                      "tempo": true,
+                      "timeout_s": 30
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ObsApiSettings"
+                }
+              }
+            },
+            "description": "Change an environment's observability query API settings"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Change an environment's observability query API settings",
+        "tags": [
+          "events"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "jaeger": false,
+              "rate_per_minute": 120
+            },
+            "note": "turn the Jaeger API off and allow more queries"
+          }
+        ],
+        "x-ket-idempotent": true,
+        "x-ket-permission": "analytics:write",
         "x-ket-risk": "write",
         "x-ket-scope": "environment"
       }
@@ -169119,6 +172747,172 @@
         "x-ket-scope": "project"
       }
     },
+    "/api/v1/projects/{project_id}/dashboards/{id}/live": {
+      "put": {
+        "callbacks": {},
+        "description": "Makes a dashboard a live board or a normal one again. A live board streams its metric tiles (by metric name,\nOTel or node metrics), node status and top processes tiles every live_step seconds (1..60) over the last\nlive_window_s seconds (300..21600) through live_metrics.stream; its other tiles refresh on their own every 10\nseconds or more. Steps and windows left out keep their values.\n",
+        "operationId": "dashboards.set_live",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`dsh_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`dsh_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "live": {
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "live_step": {
+                    "description": "seconds between live frames (default: kept, 5 at first)",
+                    "maximum": 60,
+                    "minimum": 1,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "live_window_s": {
+                    "description": "seconds of history a live board shows (default: kept, 900 at first)",
+                    "maximum": 21600,
+                    "minimum": 300,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "live"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Dashboards.SetLive.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "a 15-minute live board ticking every 5 seconds",
+                    "value": {
+                      "created_at": "2026-03-01T10:00:00.000Z",
+                      "created_by": "mem_01h455vb4pex5vsknk084sn02q",
+                      "description": "Weekly growth review",
+                      "hidden_tiles": 0,
+                      "id": "dsh_01h455vb4pex5vsknk084sn02q",
+                      "live": true,
+                      "live_step": 5,
+                      "live_window_s": 900,
+                      "name": "Growth",
+                      "private": false,
+                      "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                      "sidebar": null,
+                      "tiles": [
+                        {
+                          "h": 3,
+                          "id": "t1a2b3c4d",
+                          "insight_id": "ins_01h455vb4pex5vsknk084sn02q",
+                          "type": "insight",
+                          "w": 6
+                        },
+                        {
+                          "h": 2,
+                          "id": "t5e6f7a8b",
+                          "text": "## Notes",
+                          "type": "text",
+                          "w": 6
+                        }
+                      ],
+                      "updated_at": "2026-03-01T10:00:00.000Z",
+                      "variables": {
+                        "interval": "day",
+                        "range": "30d"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Dashboard"
+                }
+              }
+            },
+            "description": "Turn a dashboard's live mode on or off"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Turn a dashboard's live mode on or off",
+        "tags": [
+          "insights"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "id": "dsh_01h455vb4pex5vsknk084sn02q",
+              "live": true,
+              "live_step": 5,
+              "live_window_s": 900,
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "a 15-minute live board ticking every 5 seconds"
+          }
+        ],
+        "x-ket-idempotent": true,
+        "x-ket-permission": "insights:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "project"
+      }
+    },
     "/api/v1/environments/{env_id}/groups/{group_type}/{group_key}": {
       "get": {
         "callbacks": {},
@@ -172385,7 +176179,7 @@
     "/api/v1/environments/{env_id}/otel-settings": {
       "get": {
         "callbacks": {},
-        "description": "Reads how the edge's OTLP/HTTP receiver (POST /otlp/v1/traces, /logs, /metrics; protobuf or JSON) treats this\nenvironment: enabled, accept_publishable_keys (publishable keys may send traces and logs, never metrics) and\nthe limits with their defaults: max_items per request (10000), max_attributes per item (128),\nmax_attribute_value_bytes (4096), max_log_body_bytes (65536), max_span_events (128), max_span_links (128) and\nmax_series_per_metric (10000). Items over a limit are rejected and counted in the OTLP partial_success answer.\n",
+        "description": "Reads how the edge's OTLP/HTTP receiver (POST /otlp/v1/traces, /logs, /metrics; protobuf or JSON) treats this\nenvironment: enabled, accept_publishable_keys (publishable keys may send traces and logs, never metrics) and\nthe limits with their defaults: max_items per request (10000), max_attributes per item (128),\nmax_attribute_value_bytes (4096), max_log_body_bytes (65536), max_span_events (128), max_span_links (128) and\nmax_series_per_metric (10000), plus federation_cache_s (30: seconds a federated obs.query answer is cached).\nItems over a limit are rejected and counted in the OTLP partial_success answer.\n",
         "operationId": "otel_settings.get",
         "parameters": [
           {
@@ -172413,6 +176207,7 @@
                       "enabled": true,
                       "endpoint": "/otlp",
                       "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "federation_cache_s": 30,
                       "max_attribute_value_bytes": 4096,
                       "max_attributes": 128,
                       "max_items": 10000,
@@ -172468,7 +176263,7 @@
       },
       "patch": {
         "callbacks": {},
-        "description": "Changes how the edge's OTLP/HTTP receiver treats this environment; omitted fields are kept. enabled: false\nrefuses every OTLP request (403). accept_publishable_keys: false limits traces and logs to secret keys. Limits:\nmax_items per request (1..50000), max_attributes per item (1..1024), max_attribute_value_bytes (64..65536),\nmax_log_body_bytes (256..1048576), max_span_events and max_span_links (0..1024), max_series_per_metric\n(1..1000000; new series past it are rejected with the ingestion warning otel_series_limit). Applies within\nseconds on every edge node; stored telemetry is not rewritten.\n",
+        "description": "Changes how the edge's OTLP/HTTP receiver treats this environment; omitted fields are kept. enabled: false\nrefuses every OTLP request (403). accept_publishable_keys: false limits traces and logs to secret keys. Limits:\nmax_items per request (1..50000), max_attributes per item (1..1024), max_attribute_value_bytes (64..65536),\nmax_log_body_bytes (256..1048576), max_span_events and max_span_links (0..1024), max_series_per_metric\n(1..1000000; new series past it are rejected with the ingestion warning otel_series_limit),\nfederation_cache_s (0..600 seconds a federated obs.query answer is cached; 0 off). Applies within seconds on\nevery edge node; stored telemetry is not rewritten.\n",
         "operationId": "otel_settings.update",
         "parameters": [
           {
@@ -172499,6 +176294,14 @@
                   "enabled": {
                     "description": "false answers 403 to every OTLP request",
                     "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "federation_cache_s": {
+                    "description": "default 30",
+                    "maximum": 600,
+                    "minimum": 0,
+                    "type": "integer",
                     "x-struct": null,
                     "x-validate": null
                   },
@@ -172579,6 +176382,7 @@
                       "enabled": true,
                       "endpoint": "/otlp",
                       "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "federation_cache_s": 30,
                       "max_attribute_value_bytes": 4096,
                       "max_attributes": 128,
                       "max_items": 10000,
@@ -173227,6 +177031,7 @@
                           "docs": "docs/guides/integrations/README.md",
                           "inbound": null,
                           "kind": "slack",
+                          "matrix": null,
                           "queries": false,
                           "syncs": false,
                           "testable": true,
@@ -178559,6 +182364,9 @@
                           "description": "Weekly growth review",
                           "hidden_tiles": 0,
                           "id": "dsh_01h455vb4pex5vsknk084sn02q",
+                          "live": false,
+                          "live_step": 5,
+                          "live_window_s": 900,
                           "name": "Growth",
                           "private": false,
                           "project_id": "prj_01h455vb4pex5vsknk084sn02q",
@@ -178764,7 +182572,7 @@
                   "tiles": {
                     "items": {
                       "additionalProperties": true,
-                      "description": "a tile: {\"id\"?, \"type\": \"insight\"|\"text\"|\"stat\"|\"view\"|\"query\"|\"widget\", \"insight_id\"?: \"ins_…\" (insight,\nstat, view), \"text\"?: markdown (text), \"query\"?: an insight query or a SQL insight {\"kind\": \"sql\",\n\"query\": \"SELECT …\"} (query; SQL tiles need sql:read and pii:read to be seen), \"widget\"?: a dashboards.widgets\nkey and \"config\"?: {...} (widget), \"lock\"?: {\"range\"?, \"interval\"?}, \"title\"?, \"w\"?: 1..12 (twelfths of the\nwidth), \"h\"?: 1..8 (rows), \"viz\"?: {...}}\n",
+                      "description": "a tile: {\"id\"?, \"type\": \"insight\"|\"text\"|\"stat\"|\"view\"|\"query\"|\"widget\"|\"action\"|\"external\", \"insight_id\"?:\n\"ins_…\" (insight, stat, view), \"text\"?: markdown (text), \"query\"?: an insight query or a SQL insight {\"kind\":\n\"sql\", \"query\": \"SELECT …\"} (query; SQL tiles need sql:read and pii:read to be seen), \"widget\"?: a\ndashboards.widgets key and \"config\"?: {...} (widget; external: {\"connector\": a prometheus, loki or tempo\nconnector, \"op\": \"query_range\"|\"query\"|\"logs\"|\"search\"|\"trace\", \"query\": PromQL/LogQL/TraceQL or a trace id,\n\"step\"?, \"limit\"?}), \"lock\"?: {\"range\"?, \"interval\"?}, \"title\"?, \"w\"?: 1..12 (twelfths of the width), \"h\"?:\n1..8 (rows), \"viz\"?: {...} (external: {\"mode\": \"line\"|\"area\"|\"bar\"|\"stacked\"|\"table\"})}\n",
                       "type": "object",
                       "x-struct": null,
                       "x-validate": null
@@ -178776,7 +182584,7 @@
                   },
                   "variables": {
                     "additionalProperties": true,
-                    "description": "dashboard-level variables every tile gets: \"range\" (e.g. \"7d\"), \"date_from\"/\"date_to\" (dates), \"interval\"\n(minute..year), \"filters\" (list), \"params\" (SQL insight params by name)\n",
+                    "description": "dashboard-level variables every tile gets: \"range\" (e.g. \"7d\"), \"date_from\"/\"date_to\" (dates), \"interval\"\n(minute..year), \"filters\" (list), \"params\" (SQL insight params by name), \"param_sources\" (per param:\n{\"kind\": \"krm_monitor\" | \"krm_label\", \"metric\"?, \"label\"?, \"multi\"?}, where its values come from)\n",
                     "type": "object",
                     "x-struct": null,
                     "x-validate": null
@@ -178806,6 +182614,9 @@
                       "description": "Weekly growth review",
                       "hidden_tiles": 0,
                       "id": "dsh_01h455vb4pex5vsknk084sn02q",
+                      "live": false,
+                      "live_step": 5,
+                      "live_window_s": 900,
                       "name": "Growth",
                       "private": false,
                       "project_id": "prj_01h455vb4pex5vsknk084sn02q",
@@ -182481,6 +186292,123 @@
           }
         ],
         "x-ket-permission": "ai:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/environments/{env_id}/obs/import_trace": {
+      "post": {
+        "callbacks": {},
+        "description": "Copies one trace from a federated observability integration (Tempo, Jaeger, Zipkin, ...) into this\nenvironment's span store, marked source import:<kind>, through the same normalization, linking and PII policy\nas pushed spans. A second import of the same trace writes nothing (deduped). Afterwards the trace opens\nlocally even when the vendor's retention drops it. not_found when the source has no such trace.\n",
+        "operationId": "obs.import_trace",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "source": {
+                    "description": "the integration to read it from (an obs.sources name with importable true)",
+                    "maxLength": 64,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "trace_id": {
+                    "pattern": "^[0-9a-fA-F]{1,32}$",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "trace_id",
+                  "source"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Obs.ImportTrace.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "four spans copied from Tempo",
+                    "value": {
+                      "deduped": 0,
+                      "read": 4,
+                      "rejected": 0,
+                      "source": "tempo",
+                      "trace_id": "5b8efff798038103d269b633813fc60c",
+                      "written": 4
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ObsImportTraceOutput"
+                }
+              }
+            },
+            "description": "Import a federated trace"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Import a federated trace",
+        "tags": [
+          "integrations"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "source": "tempo",
+              "trace_id": "5b8efff798038103d269b633813fc60c"
+            },
+            "note": "four spans copied from Tempo"
+          }
+        ],
+        "x-ket-permission": "integrations:write",
         "x-ket-risk": "write",
         "x-ket-scope": "environment"
       }
@@ -200613,7 +204541,7 @@
                   },
                   "settings": {
                     "additionalProperties": true,
-                    "description": "replaces the stored settings: host, port, database, tls {mode: disable|require|verify_full, ca_pem}; postgres search_path, application_name; mysql flavor (mysql|mariadb); mongodb auth_source; sqlite url or path; http base_url, headers, health_path",
+                    "description": "replaces the stored settings: host, port, database, tls {mode: disable|require|verify_full, ca_pem}; postgres search_path, application_name; mysql flavor (mysql|mariadb); mongodb auth_source; sqlite url or path; http base_url, headers, health_path; prometheus, loki, tempo the same plus tenant",
                     "type": "object",
                     "x-struct": null,
                     "x-validate": null
@@ -200626,7 +204554,7 @@
                     "x-validate": null
                   },
                   "url": {
-                    "description": "postgres://, mysql:// or mariadb://, redis[s]://, mongodb://, clickhouse[s]://, sqlite libsql:// or https:// (?authToken=) or file:/path, http(s):// base URL; split into settings and credentials (explicit fields win)",
+                    "description": "postgres://, mysql:// or mariadb://, redis[s]://, mongodb://, clickhouse[s]://, sqlite libsql:// or https:// (?authToken=) or file:/path, http(s):// base URL (also prometheus, loki, tempo; ?tenant= sets X-Scope-OrgID); split into settings and credentials (explicit fields win)",
                     "maxLength": 2048,
                     "type": "string",
                     "x-struct": null,
@@ -202211,7 +206139,7 @@
       },
       "post": {
         "callbacks": {},
-        "description": "Creates a project connector: a name (the same in every environment, used by scripts as utils.app.db(name)\nand by connectors.query) and a kind: postgres, mysql (MariaDB too), redis (Valkey too), mongodb, sqlite\n(Turso / libSQL over HTTP, or a local file where KET_CONNECTORS_ALLOW_LOCAL_FILES is on), clickhouse (the\ncustomer's own) or http (a base URL with secret headers). Point it at a database per environment with\nconnectors.configure.\n",
+        "description": "Creates a project connector: a name (the same in every environment, used by scripts as utils.app.db(name)\nand by connectors.query) and a kind: postgres, mysql (MariaDB too), redis (Valkey too), mongodb, sqlite\n(Turso / libSQL over HTTP, or a local file where KET_CONNECTORS_ALLOW_LOCAL_FILES is on), clickhouse (the\ncustomer's own), http (a base URL with secret headers), or the observability data sources prometheus (also\nMimir, Thanos, VictoriaMetrics), loki and tempo, which dashboards' external-query tiles and connector_query\nalert rules read. Point it at a target per environment with connectors.configure.\n",
         "operationId": "connectors.create",
         "parameters": [
           {
@@ -202240,7 +206168,7 @@
                     "x-validate": null
                   },
                   "kind": {
-                    "description": "postgres, mysql (also MariaDB), redis (also Valkey), mongodb, sqlite (Turso / libSQL; local files only with KET_CONNECTORS_ALLOW_LOCAL_FILES), clickhouse, http",
+                    "description": "postgres, mysql (also MariaDB), redis (also Valkey), mongodb, sqlite (Turso / libSQL; local files only with KET_CONNECTORS_ALLOW_LOCAL_FILES), clickhouse, http, prometheus (also Mimir, Thanos, VictoriaMetrics), loki, tempo",
                     "enum": [
                       "postgres",
                       "mysql",
@@ -202248,7 +206176,10 @@
                       "mongodb",
                       "sqlite",
                       "clickhouse",
-                      "http"
+                      "http",
+                      "prometheus",
+                      "loki",
+                      "tempo"
                     ],
                     "type": "string",
                     "x-struct": null,
@@ -208027,7 +211958,7 @@
     "/api/v1/orgs/{org_id}/integrations/{id}/query": {
       "post": {
         "callbacks": {},
-        "description": "Runs a query through an install whose kind is a data source (integrations.kinds `queries`), in env_id when\ngiven, with the kind's limits (rows, lines, traces) and the egress guard. The result is the kind's own shape.\nUpstream failures are connector_error with the upstream message (credentials masked).\n",
+        "description": "Runs a query through an install whose kind is a data source (integrations.kinds `queries`), in env_id when\ngiven, with the kind's limits (rows, lines, traces) and the egress guard. The result is the kind's own shape.\nObservability kinds (jaeger, zipkin, tempo, loki, prometheus) also answer normalized queries: `shape` plus its\nfields (trace_get: trace_id; trace_search: service, span_name, status, min/max_duration_ms, attributes;\nlog_search: contains, regex, min_severity, trace_id, services; metric_range: name, aggregation, matchers, by,\nstep_s; labels: signal, name; from_ms/to_ms default the last hour).\nUpstream failures are connector_error with the upstream message (credentials masked).\n",
         "operationId": "integrations.query",
         "parameters": [
           {
@@ -208075,7 +212006,7 @@
                   },
                   "query": {
                     "additionalProperties": true,
-                    "description": "the kind's query shape, e.g. {op: \"query_range\", query, start, end, step}",
+                    "description": "the kind's query shape, e.g. {op: \"query_range\", query, start, end, step}, or a normalized query of an observability kind: {shape: trace_get | trace_search | log_search | metric_range | labels, ...}",
                     "type": "object",
                     "x-struct": null,
                     "x-validate": null
@@ -208101,8 +212032,22 @@
                     "summary": "an instant query",
                     "value": {
                       "result": {
-                        "result": [],
-                        "resultType": "vector"
+                        "result_type": "vector",
+                        "series": [
+                          {
+                            "labels": {
+                              "job": "api"
+                            },
+                            "points": [
+                              [
+                                1767225600,
+                                1.0
+                              ]
+                            ]
+                          }
+                        ],
+                        "truncated": false,
+                        "warnings": []
                       }
                     }
                   }

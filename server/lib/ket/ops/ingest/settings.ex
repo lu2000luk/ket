@@ -35,6 +35,16 @@ defmodule Ket.Ops.Ingest.Settings do
       }
     }
 
+  def primary_source,
+    do: %Schema{
+      type: :string,
+      maxLength: 64,
+      pattern: "^(sdk|all|import:[a-z][a-z0-9_]{0,31}|int_[0-9a-z]{26})$",
+      description:
+        "what insights and web analytics count by default when imports run: sdk, all, " <>
+          "import:<kind> or one import integration `int_...`"
+    }
+
   def pii_props,
     do: %Schema{
       type: :object,
@@ -54,7 +64,8 @@ defmodule Ket.Ops.Ingest.Settings do
       property_allowlist: %{@names | nullable: true},
       pii_props: %Schema{type: :object, additionalProperties: %Schema{type: :string}},
       strict_schema: %Schema{type: :boolean},
-      key_settings: %Schema{type: :object, additionalProperties: %Schema{type: :object}}
+      key_settings: %Schema{type: :object, additionalProperties: %Schema{type: :object}},
+      primary_source: %Schema{type: :string}
     }
   })
 
@@ -87,8 +98,9 @@ defmodule Ket.Ops.Ingest.GetSettings do
     description: """
     The ingest settings of an environment with their defaults: store_ip (none, full, truncated), bot_policy (tag,
     drop), the governance lists blocked_events, event_allowlist and property_allowlist (null: no allowlist),
-    pii_props (key => hash or drop, on top of the project's PII-tagged properties), strict_schema, and key_settings
-    (per key: allowed_origins, rate, burst).
+    pii_props (key => hash or drop, on top of the project's PII-tagged properties), strict_schema, key_settings
+    (per key: allowed_origins, rate, burst) and primary_source (what insights count by default when analytics
+    imports run: sdk, all, import:<kind> or an import integration).
     """,
     permission: "events:read",
     scope: :environment,
@@ -108,7 +120,8 @@ defmodule Ket.Ops.Ingest.GetSettings do
           property_allowlist: nil,
           pii_props: %{},
           strict_schema: false,
-          key_settings: %{}
+          key_settings: %{},
+          primary_source: "sdk"
         },
         note: "current settings"
       }
@@ -127,7 +140,7 @@ defmodule Ket.Ops.Ingest.UpdateSettings do
   alias OpenApiSpex.Schema
 
   @fields ~w(store_ip bot_policy blocked_events event_allowlist property_allowlist pii_props strict_schema
-    key_settings)a
+    key_settings primary_source)a
 
   defmodule Input do
     @moduledoc false
@@ -146,7 +159,8 @@ defmodule Ket.Ops.Ingest.UpdateSettings do
         property_allowlist: Settings.names(),
         pii_props: Settings.pii_props(),
         strict_schema: %Schema{type: :boolean},
-        key_settings: Settings.key_settings()
+        key_settings: Settings.key_settings(),
+        primary_source: Settings.primary_source()
       },
       required: [:env_id],
       additionalProperties: false
@@ -164,6 +178,8 @@ defmodule Ket.Ops.Ingest.UpdateSettings do
     ids). strict_schema: names neither verified (events.update_definition) nor
     built-in are stored marked $unverified. key_settings: per key id, allowed_origins (publishable keys: other
     browser origins get 403) and rate/burst (events/s), for keys of this environment; changing it needs keys:write.
+    primary_source: what insights and web analytics count by default while analytics imports run (sdk
+    default, all, import:<kind> or an import integration int_...; each insight can override it with source).
     Applies within seconds on every node; stored events are not rewritten.
     """,
     permission: "events:write",
@@ -186,7 +202,8 @@ defmodule Ket.Ops.Ingest.UpdateSettings do
           property_allowlist: nil,
           pii_props: %{"email" => "hash"},
           strict_schema: false,
-          key_settings: %{}
+          key_settings: %{},
+          primary_source: "sdk"
         },
         note: "hash emails before they are stored"
       }

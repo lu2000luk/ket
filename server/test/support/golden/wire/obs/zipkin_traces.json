@@ -1,0 +1,42 @@
+/api/v2/spans
+application/json
+[
+  {
+    "annotations": [
+      {
+        "timestamp": 1793491200010000,
+        "value": "retry"
+      }
+    ],
+    "duration": 250000,
+    "id": "eee19b7ec3c1b174",
+    "kind": "SERVER",
+    "localEndpoint": {
+      "serviceName": "checkout"
+    },
+    "name": "GET /items",
+    "tags": {
+      "error": "boom",
+      "http.route": "/items",
+      "http.status_code": "500",
+      "otel.status_code": "ERROR"
+    },
+    "timestamp": 1793491200000000,
+    "traceId": "5b8efff798038103d269b633813fc60c"
+  },
+  {
+    "duration": 100000,
+    "id": "eee19b7ec3c1b175",
+    "kind": "CLIENT",
+    "localEndpoint": {
+      "serviceName": "checkout"
+    },
+    "name": "SELECT items",
+    "parentId": "eee19b7ec3c1b174",
+    "tags": {
+      "db.system": "postgresql"
+    },
+    "timestamp": 1793491200005000,
+    "traceId": "5b8efff798038103d269b633813fc60c"
+  }
+]

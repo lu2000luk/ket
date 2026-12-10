@@ -56,5 +56,6 @@ CREATE TABLE IF NOT EXISTS {database}.events
   "ip"                  VARCHAR DEFAULT '::',
   "ts_offset_ms"        INTEGER DEFAULT 0,
   "received_at"         TIMESTAMP DEFAULT '1970-01-01 00:00:00',
-  "retention_days"      USMALLINT DEFAULT 0
+  "retention_days"      USMALLINT DEFAULT 0,
+  "source"              VARCHAR DEFAULT 'sdk'
 );

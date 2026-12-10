@@ -113,6 +113,20 @@ const RULES = [
     severity: "error",
     routes: [route("ops-slack")],
   }),
+  rule("alr_prom", {
+    name: "API error ratio (Prometheus)",
+    metric: "connector_query",
+    aggregation: "last",
+    threshold: 0.05,
+    for_s: 300,
+    filters: {
+      connector: "metrics",
+      query:
+        'sum by (job) (rate(http_requests_total{code=~"5.."}[5m])) / sum by (job) (rate(http_requests_total[5m]))',
+    },
+    severity: "error",
+    routes: [route("ops-slack")],
+  }),
   rule("alr_quarantine", {
     name: "Script quarantined",
     kind: "event",
@@ -270,6 +284,13 @@ const METRICS = [
     filters: ["check", "kind", "monitor", "profile"],
     group_by: ["check", "kind", "monitor"],
     any_label: true,
+  }),
+  metric("connector_query", "Prometheus query", "connector", {
+    description: "A PromQL instant query on a prometheus connector: one value per series",
+    unit: "",
+    aggregations: ["last"],
+    default: "last",
+    filters: ["connector", "query"],
   }),
   metric("script.quarantined", "Script quarantined", "events", {
     kind: "event",
@@ -501,6 +522,13 @@ const ops = (rules: unknown[], filtered = INCIDENTS) => ({
   }),
   "alert_settings.get": SETTINGS,
   "integrations.list": { integrations: CHANNELS, next: null },
+  "connectors.list": {
+    connectors: [
+      { id: "cnn_metrics", name: "metrics", kind: "prometheus", description: null },
+      { id: "cnn_orders", name: "orders_db", kind: "postgres", description: null },
+    ],
+    next: null,
+  },
 });
 
 const AREA = "alerts";
@@ -517,6 +545,14 @@ export const ALERT_SHOTS: Shot[] = [
     ops: ops(RULES),
     click: "Edit Checkout script errors",
     steps: [{ click: "Preview" }],
+    widths: WIDTHS,
+  },
+  {
+    name: "rule-sheet-prometheus",
+    area: AREA,
+    route: BASE,
+    ops: ops(RULES),
+    click: "Edit API error ratio (Prometheus)",
     widths: WIDTHS,
   },
   { name: "new-rule", area: AREA, route: BASE, ops: ops(RULES), click: "New rule", widths: WIDTHS },

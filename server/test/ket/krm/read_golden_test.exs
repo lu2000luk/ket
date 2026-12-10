@@ -39,6 +39,12 @@ defmodule Ket.Krm.ReadGoldenTest do
     end)
   end
 
+  test "label values of a metric from the series catalog (#558)" do
+    check(:series_labels, fn ->
+      Read.labels_statement(%{env: @env, db: "ket", metric: "jvm.memory.used"})
+    end)
+  end
+
   test "rollup pages: raw and rollup sources, a monitor's re-roll, the keyset cursor" do
     ctx = %{db: "ket", filter: nil}
 

@@ -190,6 +190,21 @@ describe("project and environment settings", () => {
     expect((await findByText("Strict schema")).closest("div")).toBeTruthy();
   });
 
+  it("shows the primary analytics source", async () => {
+    const a = api(adminMe(["projects:read", "events:read"]), {
+      "ingest.get_settings": () => ({
+        store_ip: "none",
+        bot_policy: "tag",
+        primary_source: "import:posthog",
+        strict_schema: false,
+      }),
+      "ingest.list_warnings": () => ({ warnings: [] }),
+    });
+    const { findByText } = renderRoute("/acme/app/production/settings/ingest", { api: a });
+    expect(await findByText("Primary analytics source")).toBeTruthy();
+    expect(await findByText("PostHog import")).toBeTruthy();
+  });
+
   it("opens an ingest warning's sample formatted in a sheet", async () => {
     const a = api(adminMe(["projects:read", "events:read"]), {
       "ingest.get_settings": () => ({ store_ip: "none", bot_policy: "tag", strict_schema: false }),

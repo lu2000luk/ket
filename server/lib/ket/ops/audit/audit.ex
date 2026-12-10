@@ -27,7 +27,11 @@ defmodule Ket.Ops.Audit.Schemas do
         actor_id: %Schema{type: :string},
         on_behalf_of: @nstr,
         key_id: @nstr,
-        via: %Schema{type: :string, nullable: true, description: "surface: rest, mcp, git, sdk"},
+        via: %Schema{
+          type: :string,
+          nullable: true,
+          description: "surface: rest, mcp, git, sdk, obs"
+        },
         resource_type: %Schema{type: :string},
         resource_id: @nstr,
         project_id: @nstr,

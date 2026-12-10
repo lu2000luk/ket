@@ -1,0 +1,1 @@
+-- ket:noop source and integration_id are in the otel CREATE TABLEs of 0235 (a DuckDB database starts at the final schema)
