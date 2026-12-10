@@ -160,7 +160,8 @@ enum DockerCmd {
         token: Option<String>,
         #[arg(long)]
         token_file: Option<PathBuf>,
-        /// Measure the host: host PID namespace and network, / read-only at /host, the Docker socket
+        /// Measure the host: host PID namespace and network, / read-only at /host, the Docker socket (`:ro` on a socket
+        /// restricts nothing: this gives the container root on the host)
         #[arg(long)]
         host_mounts: bool,
         /// Only print the docker command

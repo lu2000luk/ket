@@ -2,6 +2,7 @@
 # warning: --cap applies to systemd only; ignored for windows
 install /tmp/krm -> C:\Program Files\krm\krm.exe
 mkdir C:\ProgramData\krm (0750)
+run icacls C:\ProgramData\krm /inheritance:r /grant:r *S-1-5-18:(OI)(CI)F *S-1-5-32-544:(OI)(CI)F
 write C:\ProgramData\krm\krm.toml (0640)
   | name = "web-1"
   | endpoint = "https://ket.example.com"
@@ -20,13 +21,14 @@ scm create krm
   | failure_reset = 86400s
   | failure_actions_on_non_crash = true
   | sid_type = unrestricted
-run icacls C:\ProgramData\krm /inheritance:r /grant:r *S-1-5-18:(OI)(CI)F *S-1-5-32-544:(OI)(CI)F "NT SERVICE\krm:(OI)(CI)M"
+run icacls C:\ProgramData\krm /grant:r "NT SERVICE\krm:(OI)(CI)M"
 scm start krm
 
 # krm service install (windows)
 # warning: --cap applies to systemd only; ignored for windows
 install /tmp/krm -> C:\Program Files\krm\krm.exe
 mkdir C:\ProgramData\krm (0750)
+run icacls C:\ProgramData\krm /inheritance:r /grant:r *S-1-5-18:(OI)(CI)F *S-1-5-32-544:(OI)(CI)F
 write C:\ProgramData\krm\krm.toml (0640)
   | name = "web-1"
   | endpoint = "https://ket.example.com"
@@ -43,7 +45,7 @@ scm create krm
   | failure_reset = 86400s
   | failure_actions_on_non_crash = true
   | sid_type = unrestricted
-run icacls C:\ProgramData\krm /inheritance:r /grant:r *S-1-5-18:(OI)(CI)F *S-1-5-32-544:(OI)(CI)F "NT SERVICE\krm:(OI)(CI)M"
+run icacls C:\ProgramData\krm /grant:r "NT SERVICE\krm:(OI)(CI)M"
 scm start krm
 
 # krm service uninstall (windows)
