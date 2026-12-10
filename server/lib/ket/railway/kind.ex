@@ -6,7 +6,8 @@ defmodule Ket.Railway.Kind do
 
   `config`: `token_kind` (`project`, `workspace`, `account`), the Railway `project_id`, `environment_id` and
   `workspace_id` the token was checked against, `services` (tracked Railway service ids; Ket's own is always one),
-  `service_envs` (service id → Ket env id receiving its metrics), `edge_sync` (27 §10.2) and `budget_share` (the
+  `service_envs` (service id → Ket env id receiving its metrics), `service_settings` (service id → the tracked
+  service's settings, `Ket.Railway.Services`), `edge_sync` (27 §10.2) and `budget_share` (the
   share of the token's hourly limit background streams may use, 27 §7.3). The instance's own install is the one
   `railway.connection_id` names (`Ket.Railway.connection/0`); other installs track services of other projects with
   a workspace or account token.
@@ -68,6 +69,13 @@ defmodule Ket.Railway.Kind do
           "enum" => ["off", "kept", "errors", "all"],
           "default" => "errors",
           "description" => "errors: kept requests plus edge-only 5xx"
+        },
+        "service_settings" => %{
+          "type" => "object",
+          "title" => "Settings per service",
+          "description" =>
+            "service id → sample_s, http_metrics, volumes, measurements, project_id, environment_id (railway_services.update)",
+          "additionalProperties" => %{"type" => "object"}
         },
         "budget_share" => %{
           "type" => "number",

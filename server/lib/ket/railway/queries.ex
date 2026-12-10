@@ -3,6 +3,7 @@ defmodule Ket.Railway.Queries do
   Every GraphQL operation Ket sends to Railway (27 §25), as `Ket.Railway.GQL` data, by name. The schema guard test
   validates each one against the snapshot and the health check fingerprints them, so a later row adds its
   operations here (#564 metrics and instances, #567 HTTP logs, #571 scale, …) and they are covered at once.
+  The metrics streams of #564 use `instances`, `metrics`, `volumes`, `volume_metrics` and `http_metrics`.
 
   The probes of the token check (27 §5.2 step 3) are cheap reads: one per `can` entry, a "Not Authorized" answer
   means `false`.
@@ -118,6 +119,171 @@ defmodule Ket.Railway.Queries do
         name: "KetDeploymentRestart",
         vars: [{"id", "String!"}],
         select: [{"deploymentRestart", [id: {:var, "id"}], []}]
+      },
+      # 27 §7.1 instances stream: every service instance of an environment with its latest deployment's replicas
+      instances: %{
+        op: :query,
+        name: "KetInstances",
+        vars: [{"environmentId", "String!"}],
+        select: [
+          {"environment", [id: {:var, "environmentId"}],
+           [
+             "id",
+             "name",
+             {"serviceInstances", [first: 100],
+              [
+                {"edges", [],
+                 [
+                   {"node", [],
+                    [
+                      "serviceId",
+                      "serviceName",
+                      "region",
+                      "numReplicas",
+                      {"domains", [],
+                       [{"serviceDomains", [], ["domain"]}, {"customDomains", [], ["domain"]}]},
+                      {"latestDeployment", [],
+                       [
+                         "id",
+                         "status",
+                         "createdAt",
+                         {"instances", [], ["id", "region", "status"]}
+                       ]}
+                    ]}
+                 ]}
+              ]}
+           ]}
+        ]
+      },
+      # 27 §7.1 metrics streams and backfill: one service (`serviceId`) or a whole environment (null), grouped by
+      # replica (`DEPLOYMENT_INSTANCE_ID`) or, as the fallback, by deployment
+      metrics: %{
+        op: :query,
+        name: "KetMetrics",
+        vars: [
+          {"projectId", "String"},
+          {"environmentId", "String"},
+          {"serviceId", "String"},
+          {"startDate", "DateTime!"},
+          {"endDate", "DateTime"},
+          {"sampleRateSeconds", "Int"},
+          {"groupBy", "[MetricTag!]"}
+        ],
+        select: [
+          {"metrics",
+           [
+             projectId: {:var, "projectId"},
+             environmentId: {:var, "environmentId"},
+             serviceId: {:var, "serviceId"},
+             startDate: {:var, "startDate"},
+             endDate: {:var, "endDate"},
+             sampleRateSeconds: {:var, "sampleRateSeconds"},
+             groupBy: {:var, "groupBy"},
+             measurements: [
+               :CPU_USAGE,
+               :CPU_LIMIT,
+               :MEMORY_USAGE_GB,
+               :MEMORY_LIMIT_GB,
+               :NETWORK_RX_GB,
+               :NETWORK_TX_GB,
+               :EPHEMERAL_DISK_USAGE_GB
+             ]
+           ],
+           [
+             "measurement",
+             {"tags", [], ["serviceId", "deploymentId", "deploymentInstanceId", "region"]},
+             {"values", [], ["ts", "value"]}
+           ]}
+        ]
+      },
+      # 27 §7.1 volumes stream: the volume instances of an environment, then their usage and backups
+      volumes: %{
+        op: :query,
+        name: "KetVolumes",
+        vars: [{"environmentId", "String!"}],
+        select: [
+          {"environment", [id: {:var, "environmentId"}],
+           [
+             {"volumeInstances", [first: 100],
+              [
+                {"edges", [],
+                 [
+                   {"node", [],
+                    [
+                      "id",
+                      "volumeId",
+                      "serviceId",
+                      "mountPath",
+                      "currentSizeMB",
+                      "sizeMB",
+                      "region",
+                      "state",
+                      {"volume", [], ["id", "name"]}
+                    ]}
+                 ]}
+              ]}
+           ]}
+        ]
+      },
+      volume_metrics: %{
+        op: :query,
+        name: "KetVolumeMetrics",
+        vars: [
+          {"projectId", "String"},
+          {"environmentId", "String"},
+          {"volumeId", "String"},
+          {"startDate", "DateTime!"},
+          {"endDate", "DateTime"},
+          {"sampleRateSeconds", "Int"}
+        ],
+        select: [
+          {"metrics",
+           [
+             projectId: {:var, "projectId"},
+             environmentId: {:var, "environmentId"},
+             volumeId: {:var, "volumeId"},
+             startDate: {:var, "startDate"},
+             endDate: {:var, "endDate"},
+             sampleRateSeconds: {:var, "sampleRateSeconds"},
+             measurements: [:DISK_USAGE_GB, :BACKUP_USAGE_GB],
+             groupBy: [:VOLUME_ID]
+           ],
+           [
+             "measurement",
+             {"tags", [], ["volumeId", "serviceId"]},
+             {"values", [], ["ts", "value"]}
+           ]}
+        ]
+      },
+      # 27 §7.1 HTTP metrics stream (preview API): requests by status and the duration quantiles of one service
+      http_metrics: %{
+        op: :query,
+        name: "KetHttpMetrics",
+        vars: [
+          {"serviceId", "String!"},
+          {"environmentId", "String!"},
+          {"startDate", "DateTime!"},
+          {"endDate", "DateTime!"},
+          {"stepSeconds", "Int"}
+        ],
+        select: [
+          {"httpMetricsGroupedByStatus",
+           [
+             serviceId: {:var, "serviceId"},
+             environmentId: {:var, "environmentId"},
+             startDate: {:var, "startDate"},
+             endDate: {:var, "endDate"},
+             stepSeconds: {:var, "stepSeconds"}
+           ], ["statusCode", {"samples", [], ["ts", "value"]}]},
+          {"httpDurationMetrics",
+           [
+             serviceId: {:var, "serviceId"},
+             environmentId: {:var, "environmentId"},
+             startDate: {:var, "startDate"},
+             endDate: {:var, "endDate"},
+             stepSeconds: {:var, "stepSeconds"}
+           ], [{"samples", [], ["ts", "p50", "p90", "p95", "p99"]}]}
+        ]
       },
       probe_usage: %{
         op: :query,

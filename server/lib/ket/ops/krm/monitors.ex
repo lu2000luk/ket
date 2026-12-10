@@ -18,8 +18,21 @@ defmodule Ket.Ops.Krm.MonitorsList do
             type: :string,
             description: "only this environment; omitted: every one the caller reads"
           },
-          state: %Schema{type: :string, enum: ~w(pending online degraded offline disabled)},
+          state: %Schema{
+            type: :string,
+            enum: ~w(pending online degraded offline disabled retired)
+          },
           os: %Schema{type: :string, description: "linux, macos, windows or freebsd"},
+          platform: %Schema{
+            type: :string,
+            enum: ["railway"],
+            description: "only monitors a platform feeds (no agent)"
+          },
+          group_key: %Schema{
+            type: :string,
+            description:
+              "one platform group, e.g. `railway:<service id>` (a service and its replicas)"
+          },
           label: %Schema{type: :string, description: "`key` (has the label) or `key=value`"},
           profile_id: %Schema{type: :string, description: "monitors using this `krp_` profile"}
         }),
@@ -47,8 +60,9 @@ defmodule Ket.Ops.Krm.MonitorsList do
     Lists KetResourceMonitor monitors (one per host, container or VM running the KRM agent) by name, paged with
     limit/after. With env_id: that environment's; without: every environment of the org the caller may read.
     Filters: state (pending = never connected, online, degraded = collector errors, buffer drops, a rejected config
-    or clock skew > 30 s, offline = silent past offline_after, disabled), os, label (`key` or `key=value`),
-    profile_id, q (name, description, hostname). Each row has its agent version, update_available, config_version
+    or clock skew > 30 s, offline = silent past offline_after, disabled, retired = a platform replica that is gone),
+    os, label (`key` or `key=value`), profile_id, platform (railway: monitors fed by Railway, no agent), group_key,
+    q (name, description, hostname). Each row has its agent version, update_available, config_version
     and applied_version. Live collector states and the inventory: krm_monitors.status.
     """,
     permission: "monitors:read",
@@ -73,7 +87,14 @@ defmodule Ket.Ops.Krm.MonitorsList do
 
     opts =
       Page.opts(input) ++
-        [state: input.state, os: input.os, label: input.label, profile_id: input.profile_id]
+        [
+          state: input.state,
+          os: input.os,
+          label: input.label,
+          profile_id: input.profile_id,
+          platform: input.platform,
+          group_key: input.group_key
+        ]
 
     with {:ok, {rows, next}} <- Ket.Krm.list_monitors(env_ids, opts) do
       {:ok,

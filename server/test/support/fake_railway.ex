@@ -10,7 +10,8 @@ defmodule Ket.Test.FakeRailway do
     * the rate-limit headers on every answer (`X-RateLimit-Limit`, `-Remaining` counting down, `-Reset`);
       `throttle/3` answers 429 with `Retry-After` to the next n requests;
     * `KetSchemaFingerprint` introspection from the snapshot `priv/railway/schema.json`; `drift/2` removes a field;
-    * `redirect/1` answers 302 to everything (the client must not follow).
+    * `redirect/1` answers 302 to everything (the client must not follow);
+    * `respond/3` answers an operation from a function of its variables (metrics and instances over time).
 
   `calls/1` lists `%{op, auth: :project | :bearer | nil, vars}` in order; `headers/1` the auth header names seen.
   """
@@ -31,7 +32,8 @@ defmodule Ket.Test.FakeRailway do
           throttle: 0,
           retry_after: 30,
           drift: nil,
-          redirect: false
+          redirect: false,
+          handlers: %{}
         }
       end)
 
@@ -64,6 +66,14 @@ defmodule Ket.Test.FakeRailway do
   def drift(%{agent: a}, type_field), do: Agent.update(a, &%{&1 | drift: type_field})
 
   def redirect(%{agent: a}), do: Agent.update(a, &%{&1 | redirect: true})
+
+  @doc """
+  Answers operation `op` with `fun.(vars, spec)` instead of its fixture (#564: metrics and instances that change
+  between calls): a data map, `{:error, message}` for a GraphQL error, or `:not_authorized`. Auth runs first.
+  """
+  def respond(%{agent: a}, op, fun) when is_function(fun, 2),
+    do: Agent.update(a, &put_in(&1, [:handlers, op], fun))
+
   def calls(%{agent: a}), do: Agent.get(a, &Enum.reverse(&1.calls))
 
   # --- plug ---------------------------------------------------------------------------------------------------------
@@ -139,14 +149,22 @@ defmodule Ket.Test.FakeRailway do
 
   defp answer(conn, _op, _doc, nil, _state), do: not_authorized(conn)
 
-  defp answer(conn, op, _doc, spec, _state) do
+  defp answer(conn, op, doc, spec, state) do
     cond do
       op in Map.get(spec, :deny, []) -> not_authorized(conn)
       op == "KetMe" and spec.kind != :account -> not_authorized(conn)
       op == "KetProjectToken" and spec.kind != :project -> not_authorized(conn)
+      handler = state.handlers[op] -> handled(conn, handler.(doc["variables"] || %{}, spec))
       true -> fixture(conn, op, spec)
     end
   end
+
+  defp handled(conn, :not_authorized), do: not_authorized(conn)
+
+  defp handled(conn, {:error, message}),
+    do: json(conn, 200, %{data: nil, errors: [%{message: message}]})
+
+  defp handled(conn, data), do: json(conn, 200, %{data: data})
 
   defp fixture(conn, op, spec) do
     path = Path.join(@fixtures, "#{op}.json")

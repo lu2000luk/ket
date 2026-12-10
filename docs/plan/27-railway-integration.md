@@ -223,6 +223,12 @@ One Oban cron job per minute, one global job per install (a unique job, as `Ket.
 
 On connect and on `track`, `railway_metrics.backfill {service, days}` (default 7, at most 30 = Railway's retention) reads history in 6-hour chunks at `sampleRateSeconds` 300 and writes it through the late-data path of 26 §12.2, so the 1 m, 1 h and 1 d rollups are filled even where raw retention (72 h) has passed. Backfill runs at the lowest priority and is resumable from its cursor; it never pushes live streams past their interval.
 
+**As built (#564, Milestone I).** `krm_monitors` gained `platform`, `platform_ref` and `group_key` and the state `retired` (migration `20270101090100_krm_monitors_platform`); `krm_monitors.list` filters by `platform` and `group_key`, and retired monitors do not count toward the monitor cap. `Ket.Railway.Mapping` (pure, §7.2), `Ket.Railway.Monitors` (states, churn, retirement after 10 min absent, self-monitor adoption) and `Ket.Railway.Poller` (Oban, queue `integrations`, cron every minute, one job per enabled install) carry the streams; Ops `railway_services.list|track|update|untrack` and `railway_metrics.streams|backfill`. Deviations and seams:
+- Per-service settings (`measurements`, `http_metrics`) live in a new config key `service_settings`; `services` and `service_envs` keep their #563 meaning.
+- Railway gauges of network and request counts are turned into counters by accumulation in the cursor (`acc`, pruned after 2 days); backfill accumulates separately and never writes at or after the live series' first point. Backfill chunk ends are exclusive (`endDate = next chunk start - 1 ms`); 4 chunks per run.
+- Ket's replicas are matched by `RAILWAY_REPLICA_ID`, else by region and deployment id with the nearest start time, against `Monitors.local_nodes/0` (this node only): the `:pg` node info of #572 plugs in through the `nodes` option of `Poller.poll/3`. The self-monitor of #553 is not in this base: adoption renames the replica monitor to `ket@<host>` with `self` set, or merges into an existing `ket@` monitor.
+- Not built here: the catalog entries and hooks (#565), edge-log sync (#567) and the usage stream (#573); their streams are named in `Ket.Railway.Poller`'s moduledoc.
+
 ## 8. Storage, alerts and queries (reused from 26)
 
 ### 8.1 Storage and retention

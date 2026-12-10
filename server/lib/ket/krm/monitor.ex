@@ -7,12 +7,16 @@ defmodule Ket.Krm.Monitor do
   `hostname`, `machine_id_hash`, `boot_id`, `local_overrides`, `available` collectors), the acked config
   (`applied_version`, `config_error`, `overrides_report`) and the status (`collectors`, `buffer`, `inventory`,
   `clock_skew_ms`). `labels` is the effective `labels` of the current config version (for filters).
+
+  Platform monitors (27 §6.2, #564) have no agent: `platform` (`railway`; null for agents), `platform_ref` (the
+  platform's ids, names, status and when it was last present) and `group_key` (`railway:<service id>`) are written
+  by the platform's poller (`Ket.Railway.Monitors`), and their state follows the platform, `retired` included.
   """
   use Ket.ID.Schema, prefix: "krm"
 
   @type t :: %__MODULE__{}
 
-  @states ~w(pending online degraded offline disabled)
+  @states ~w(pending online degraded offline disabled retired)
   # 26 §5.1: unique per env; `ket@<host>` for self-monitors (26 §10.1)
   @name ~r/\A(ket@)?[a-z0-9][a-z0-9._-]{0,62}\z/
 
@@ -56,6 +60,9 @@ defmodule Ket.Krm.Monitor do
     field :inventory, Ket.Types.JSON, default: %{}
     field :last_seq, :integer, default: 0
     field :self, :boolean, default: false
+    field :platform, :string
+    field :platform_ref, Ket.Types.JSON, default: %{}
+    field :group_key, :string
     field :created_by, :string
     timestamps()
   end

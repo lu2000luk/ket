@@ -96,6 +96,9 @@ defmodule Ket.Ops.Krm.Schemas do
       lock: Map.get(m.overrides || %{}, "lock", "none"),
       enabled: m.enabled,
       self: m.self,
+      platform: m.platform,
+      platform_ref: m.platform_ref || %{},
+      group_key: m.group_key,
       transport_hint: m.transport_hint,
       state: m.state,
       state_reason: m.state_reason,
@@ -132,6 +135,9 @@ defmodule Ket.Ops.Krm.Schemas do
         lock: "none",
         enabled: true,
         self: false,
+        platform: nil,
+        platform_ref: %{},
+        group_key: nil,
         transport_hint: nil,
         state: "online",
         state_reason: "contact",
@@ -393,8 +399,26 @@ defmodule Ket.Ops.Krm.MonitorView do
       lock: S.lock(),
       enabled: %Schema{type: :boolean},
       self: %Schema{type: :boolean, description: "a self-monitor of a Ket node"},
+      platform: %Schema{
+        type: :string,
+        nullable: true,
+        description: "railway: fed by the platform, no agent (27 §6.2); null for agents"
+      },
+      platform_ref:
+        S.json(
+          "the platform's view: kind (service or replica), project, environment, service, deployment and " <>
+            "replica ids, region, names, status, first_seen_ms, last_present_ms"
+        ),
+      group_key: %Schema{
+        type: :string,
+        nullable: true,
+        description: "railway:<service id> for a Railway service and its replicas"
+      },
       transport_hint: S.nstr(),
-      state: %Schema{type: :string, enum: ~w(pending online degraded offline disabled)},
+      state: %Schema{
+        type: :string,
+        enum: ~w(pending online degraded offline disabled retired)
+      },
       state_reason: S.nstr(),
       state_changed_at: S.ts(),
       last_seen_at: S.ts(),
