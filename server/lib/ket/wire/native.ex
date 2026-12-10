@@ -17,4 +17,7 @@ defmodule Ket.Wire.Native do
   def crc32c(_data), do: :erlang.nif_error(:nif_not_loaded)
   def crc32c_dirty(_data), do: :erlang.nif_error(:nif_not_loaded)
   def fsync_dir(_path), do: :erlang.nif_error(:nif_not_loaded)
+  # KRM native batches (26 §8.2, #552): see Ket.Wire.krm_decode/1
+  def krm_decode(_body), do: :erlang.nif_error(:nif_not_loaded)
+  def krm_series_hashes(_series), do: :erlang.nif_error(:nif_not_loaded)
 end

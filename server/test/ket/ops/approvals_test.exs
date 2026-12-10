@@ -107,7 +107,10 @@ defmodule Ket.Ops.ApprovalsTest do
     assert Enum.sort(ops) ==
              ~w(approval_requests.approve approval_requests.decide approval_requests.request)
 
-    assert Enum.sort(webhooks()) == ["approval.decided", "approval.requested"]
+    # applying it changes the flag, which also sends flag.changed (22 §19)
+    assert webhooks() |> Enum.reject(&(&1 == "flag.changed")) |> Enum.sort() ==
+             ["approval.decided", "approval.requested"]
+
     assert {:error, %Error{code: :conflict}} = decide(c, c.b, :approve, id)
   end
 

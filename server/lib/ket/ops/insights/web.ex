@@ -2,6 +2,7 @@ defmodule Ket.Ops.Insights.Web do
   @moduledoc "Op `insights.web` (02 §1, §10.4): the web analytics dashboard tiles of one environment."
 
   alias Ket.{Insights, Op, Tenancy}
+  alias Ket.Integrations.Imports
   alias Ket.Ops.Insights.Query
   alias OpenApiSpex.Schema
 
@@ -119,6 +120,7 @@ defmodule Ket.Ops.Insights.Web do
         config_version: target.env.config_version,
         env_id: target.env_id,
         timezone: Tenancy.get_project(target.project_id).timezone,
+        primary_source: Imports.primary_source(target),
         database: Query.database(),
         request_id: actor.request_id
       )

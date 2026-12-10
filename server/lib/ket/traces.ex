@@ -9,7 +9,8 @@ defmodule Ket.Traces do
   trace gets its `trace.decide` span, is written by the trace store (`Ket.Traces.Store`, #258: WAL record kind
   `request_trace`; a WAL at half its budget turns a keep into a `budget` drop first) and is announced as the
   telemetry event `[:ket, :trace, :kept]` (measurements `count`, `spans`; metadata `trace`, `reason`, `env_id`,
-  `ttl_days`, `capture`). Reads: `Ket.Traces.Read` (the `request_traces.*` Ops), links: `Ket.Traces.Links`.
+  `ttl_days`, `capture`). Reads: `Ket.Traces.Read` (the `request_traces.*` Ops), links: `Ket.Traces.Links`, on-demand export:
+  `Ket.Traces.Export` (`request_traces.export`, 21 §5.1).
 
   Node switches (13 §22): `KET_TRACES` (`on`; `off` records nothing on this node) and `KET_TRACES_MAX_PER_S` (200
   kept traces per second per node).
@@ -26,12 +27,13 @@ defmodule Ket.Traces do
       Ket.Flags,
       Ket.ID,
       Ket.Ingest,
+      Ket.Integrations,
       Ket.Otel,
       Ket.Repo,
       Ket.Tenancy,
       Ket.Trace
     ],
-    exports: [Decide, Links, Read, Settings, Store, Vars]
+    exports: [Decide, Export, Links, Read, Settings, Store, Vars]
 
   use GenServer
 

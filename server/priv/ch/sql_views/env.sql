@@ -75,7 +75,7 @@ SELECT e.uuid AS uuid, CAST(e.event, 'String') AS event, e.ts AS timestamp,
   CAST(e.utm_term, 'String') AS utm_term, CAST(e.screen_name, 'String') AS screen_name,
   e.group_0 AS group_0, e.group_1 AS group_1, e.group_2 AS group_2, e.group_3 AS group_3, e.group_4 AS group_4,
   e.properties AS properties, e.identity_verified AS identity_verified, e.consent AS consent, e.is_bot AS is_bot,
-  e.received_at AS received_at
+  e.received_at AS received_at, CAST(e.source, 'String') AS source
 FROM {database}.{events} AS e
 LEFT JOIN ket_sql_{env_hex}.user_id_overrides AS o ON o.from_user_id = e.user_id
 WHERE e.env_id = toUUID('{env_id}');

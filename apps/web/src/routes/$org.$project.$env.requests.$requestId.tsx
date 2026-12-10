@@ -22,6 +22,12 @@ function Request() {
       base={base}
       listHref={`${base}/requests`}
       userHref={(id) => `${base}/users/${id}`}
+      exportScope={{
+        org_id: org.id,
+        project_id: project.id,
+        env_id: env.id,
+        canSend: can(project, "integrations:read"),
+      }}
     />
   );
 }

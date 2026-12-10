@@ -3,6 +3,9 @@ defmodule Ket.Railway.Queries do
   Every GraphQL operation Ket sends to Railway (27 §25), as `Ket.Railway.GQL` data, by name. The schema guard test
   validates each one against the snapshot and the health check fingerprints them, so a later row adds its
   operations here (#564 metrics and instances, #567 HTTP logs, #571 scale, …) and they are covered at once.
+  The metrics streams of #564 use `instances`, `metrics`, `volumes`, `volume_metrics` and `http_metrics`; #573 adds
+  `deployments`, `deployment_events`, `notification_rule_create`, `usage`, `deployment_logs`, `build_logs`,
+  `service_settings`, `service_instance_update` (shared with #571) and `limits_update`.
 
   The probes of the token check (27 §5.2 step 3) are cheap reads: one per `can` entry, a "Not Authorized" answer
   means `false`.
@@ -174,6 +177,321 @@ defmodule Ket.Railway.Queries do
            ]}
         ]
       },
+      # 27 §7.1 instances stream: every service instance of an environment with its latest deployment's replicas
+      instances: %{
+        op: :query,
+        name: "KetInstances",
+        vars: [{"environmentId", "String!"}],
+        select: [
+          {"environment", [id: {:var, "environmentId"}],
+           [
+             "id",
+             "name",
+             {"serviceInstances", [first: 100],
+              [
+                {"edges", [],
+                 [
+                   {"node", [],
+                    [
+                      "serviceId",
+                      "serviceName",
+                      "region",
+                      "numReplicas",
+                      {"domains", [],
+                       [{"serviceDomains", [], ["domain"]}, {"customDomains", [], ["domain"]}]},
+                      {"latestDeployment", [],
+                       [
+                         "id",
+                         "status",
+                         "createdAt",
+                         "meta",
+                         {"instances", [], ["id", "region", "status"]}
+                       ]}
+                    ]}
+                 ]}
+              ]}
+           ]}
+        ]
+      },
+      # 27 §7.1 metrics streams and backfill: one service (`serviceId`) or a whole environment (null), grouped by
+      # replica (`DEPLOYMENT_INSTANCE_ID`) or, as the fallback, by deployment
+      metrics: %{
+        op: :query,
+        name: "KetMetrics",
+        vars: [
+          {"projectId", "String"},
+          {"environmentId", "String"},
+          {"serviceId", "String"},
+          {"startDate", "DateTime!"},
+          {"endDate", "DateTime"},
+          {"sampleRateSeconds", "Int"},
+          {"groupBy", "[MetricTag!]"}
+        ],
+        select: [
+          {"metrics",
+           [
+             projectId: {:var, "projectId"},
+             environmentId: {:var, "environmentId"},
+             serviceId: {:var, "serviceId"},
+             startDate: {:var, "startDate"},
+             endDate: {:var, "endDate"},
+             sampleRateSeconds: {:var, "sampleRateSeconds"},
+             groupBy: {:var, "groupBy"},
+             measurements: [
+               :CPU_USAGE,
+               :CPU_LIMIT,
+               :MEMORY_USAGE_GB,
+               :MEMORY_LIMIT_GB,
+               :NETWORK_RX_GB,
+               :NETWORK_TX_GB,
+               :EPHEMERAL_DISK_USAGE_GB
+             ]
+           ],
+           [
+             "measurement",
+             {"tags", [], ["serviceId", "deploymentId", "deploymentInstanceId", "region"]},
+             {"values", [], ["ts", "value"]}
+           ]}
+        ]
+      },
+      # 27 §7.1 volumes stream: the volume instances of an environment, then their usage and backups
+      volumes: %{
+        op: :query,
+        name: "KetVolumes",
+        vars: [{"environmentId", "String!"}],
+        select: [
+          {"environment", [id: {:var, "environmentId"}],
+           [
+             {"volumeInstances", [first: 100],
+              [
+                {"edges", [],
+                 [
+                   {"node", [],
+                    [
+                      "id",
+                      "volumeId",
+                      "serviceId",
+                      "mountPath",
+                      "currentSizeMB",
+                      "sizeMB",
+                      "region",
+                      "state",
+                      {"volume", [], ["id", "name"]}
+                    ]}
+                 ]}
+              ]}
+           ]}
+        ]
+      },
+      volume_metrics: %{
+        op: :query,
+        name: "KetVolumeMetrics",
+        vars: [
+          {"projectId", "String"},
+          {"environmentId", "String"},
+          {"volumeId", "String"},
+          {"startDate", "DateTime!"},
+          {"endDate", "DateTime"},
+          {"sampleRateSeconds", "Int"}
+        ],
+        select: [
+          {"metrics",
+           [
+             projectId: {:var, "projectId"},
+             environmentId: {:var, "environmentId"},
+             volumeId: {:var, "volumeId"},
+             startDate: {:var, "startDate"},
+             endDate: {:var, "endDate"},
+             sampleRateSeconds: {:var, "sampleRateSeconds"},
+             measurements: [:DISK_USAGE_GB, :BACKUP_USAGE_GB],
+             groupBy: [:VOLUME_ID]
+           ],
+           [
+             "measurement",
+             {"tags", [], ["volumeId", "serviceId"]},
+             {"values", [], ["ts", "value"]}
+           ]}
+        ]
+      },
+      # 27 §7.1 HTTP metrics stream (preview API): requests by status and the duration quantiles of one service
+      http_metrics: %{
+        op: :query,
+        name: "KetHttpMetrics",
+        vars: [
+          {"serviceId", "String!"},
+          {"environmentId", "String!"},
+          {"startDate", "DateTime!"},
+          {"endDate", "DateTime!"},
+          {"stepSeconds", "Int"}
+        ],
+        select: [
+          {"httpMetricsGroupedByStatus",
+           [
+             serviceId: {:var, "serviceId"},
+             environmentId: {:var, "environmentId"},
+             startDate: {:var, "startDate"},
+             endDate: {:var, "endDate"},
+             stepSeconds: {:var, "stepSeconds"}
+           ], ["statusCode", {"samples", [], ["ts", "value"]}]},
+          {"httpDurationMetrics",
+           [
+             serviceId: {:var, "serviceId"},
+             environmentId: {:var, "environmentId"},
+             startDate: {:var, "startDate"},
+             endDate: {:var, "endDate"},
+             stepSeconds: {:var, "stepSeconds"}
+           ], [{"samples", [], ["ts", "p50", "p90", "p95", "p99"]}]}
+        ]
+      },
+      # 27 §16 idea 1 (#573): deployments of a service or environment, newest first, paged by Railway's cursor
+      deployments: %{
+        op: :query,
+        name: "KetDeployments",
+        vars: [{"input", "DeploymentListInput!"}, {"first", "Int"}, {"after", "String"}],
+        select: [
+          {"deployments",
+           [input: {:var, "input"}, first: {:var, "first"}, after: {:var, "after"}],
+           [
+             {"edges", [],
+              [
+                {"node", [],
+                 [
+                   "id",
+                   "status",
+                   "createdAt",
+                   "statusUpdatedAt",
+                   "serviceId",
+                   "environmentId",
+                   "staticUrl",
+                   "canRollback",
+                   "meta",
+                   {"instances", [], ["id", "region", "status"]}
+                 ]}
+              ]},
+             {"pageInfo", [], ["hasNextPage", "endCursor"]}
+           ]}
+        ]
+      },
+      deployment_events: %{
+        op: :query,
+        name: "KetDeploymentEvents",
+        vars: [{"id", "String!"}],
+        select: [
+          {"deploymentEvents", [id: {:var, "id"}, first: 50],
+           [{"edges", [], [{"node", [], ["id", "step", "createdAt", "completedAt"]}]}]}
+        ]
+      },
+      # 27 §16 idea 1: the project's webhook for deploy events, pointed at the install's inbound endpoint
+      notification_rule_create: %{
+        op: :mutation,
+        name: "KetNotificationRuleCreate",
+        vars: [{"input", "CreateNotificationRuleInput!"}],
+        select: [{"notificationRuleCreate", [input: {:var, "input"}], ["id", "eventTypes"]}]
+      },
+      # 27 §16 idea 2: month-to-date usage per service and the project's month-end estimate
+      usage: %{
+        op: :query,
+        name: "KetUsage",
+        vars: [{"projectId", "String"}, {"startDate", "DateTime"}, {"endDate", "DateTime"}],
+        select: [
+          {"usage",
+           [
+             projectId: {:var, "projectId"},
+             startDate: {:var, "startDate"},
+             endDate: {:var, "endDate"},
+             measurements: [
+               :CPU_USAGE,
+               :MEMORY_USAGE_GB,
+               :NETWORK_TX_GB,
+               :DISK_USAGE_GB,
+               :BACKUP_USAGE_GB
+             ],
+             groupBy: [:SERVICE_ID]
+           ], ["measurement", "value", {"tags", [], ["serviceId"]}]},
+          {"estimatedUsage",
+           [
+             projectId: {:var, "projectId"},
+             measurements: [
+               :CPU_USAGE,
+               :MEMORY_USAGE_GB,
+               :NETWORK_TX_GB,
+               :DISK_USAGE_GB,
+               :BACKUP_USAGE_GB
+             ]
+           ], ["measurement", "estimatedValue", "projectId"]}
+        ]
+      },
+      # 27 §16 idea 3: deploy and build logs of one deployment, oldest first from startDate
+      deployment_logs: %{
+        op: :query,
+        name: "KetDeploymentLogs",
+        vars: [
+          {"deploymentId", "String!"},
+          {"startDate", "DateTime"},
+          {"endDate", "DateTime"},
+          {"limit", "Int"}
+        ],
+        select: [
+          {"deploymentLogs",
+           [
+             deploymentId: {:var, "deploymentId"},
+             startDate: {:var, "startDate"},
+             endDate: {:var, "endDate"},
+             limit: {:var, "limit"}
+           ],
+           [
+             "timestamp",
+             "message",
+             "severity",
+             {"attributes", [], ["key", "value"]},
+             {"tags", [], ["deploymentInstanceId"]}
+           ]}
+        ]
+      },
+      build_logs: %{
+        op: :query,
+        name: "KetBuildLogs",
+        vars: [
+          {"deploymentId", "String!"},
+          {"startDate", "DateTime"},
+          {"endDate", "DateTime"},
+          {"limit", "Int"}
+        ],
+        select: [
+          {"buildLogs",
+           [
+             deploymentId: {:var, "deploymentId"},
+             startDate: {:var, "startDate"},
+             endDate: {:var, "endDate"},
+             limit: {:var, "limit"}
+           ], ["timestamp", "message", "severity", {"attributes", [], ["key", "value"]}]}
+        ]
+      },
+      # 27 §16 ideas 5 and 6: a service instance's deploy settings, their update and the vertical limits
+      service_settings: %{
+        op: :query,
+        name: "KetServiceSettings",
+        vars: [{"environmentId", "String!"}, {"serviceId", "String!"}],
+        select: [
+          {"serviceInstance",
+           [environmentId: {:var, "environmentId"}, serviceId: {:var, "serviceId"}],
+           [
+             "id",
+             "serviceId",
+             "serviceName",
+             "healthcheckPath",
+             "healthcheckTimeout",
+             "drainingSeconds",
+             "overlapSeconds",
+             "restartPolicyType",
+             "sleepApplication",
+             "tracingEnabled",
+             "numReplicas",
+             "region",
+             "usesConfigAsCode"
+           ]}
+        ]
+      },
       service_instance_update: %{
         op: :mutation,
         name: "KetServiceInstanceUpdate",
@@ -228,6 +546,11 @@ defmodule Ket.Railway.Queries do
              measurements: [:CPU_USAGE, :MEMORY_USAGE_GB, :NETWORK_TX_GB]
            ], ["measurement", "estimatedValue"]}
         ]
+      limits_update: %{
+        op: :mutation,
+        name: "KetServiceInstanceLimitsUpdate",
+        vars: [{"input", "ServiceInstanceLimitsUpdateInput!"}],
+        select: [{"serviceInstanceLimitsUpdate", [input: {:var, "input"}], []}]
       },
       probe_usage: %{
         op: :query,

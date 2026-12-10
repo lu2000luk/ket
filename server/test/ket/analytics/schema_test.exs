@@ -64,7 +64,7 @@ defmodule Ket.Analytics.SchemaTest do
 
   test "the 13 materialized views with their source and target" do
     mvs = Schema.rollups()
-    assert length(mvs) == 14
+    assert length(mvs) == 15
     assert %{source: "events", target: "users"} = Enum.find(mvs, &(&1.name == "users_mv"))
     for mv <- mvs, do: assert(Schema.table(mv.target), mv.name)
   end

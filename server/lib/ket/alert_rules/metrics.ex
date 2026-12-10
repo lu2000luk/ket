@@ -19,6 +19,12 @@ defmodule Ket.AlertRules.Metrics do
     * event metrics (`kind: event`): types of the internal event bus (`Ket.Webhooks` events), handled by
       `Ket.AlertRules.on_event/3`, never evaluated here.
 
+  Added (#241, 12 §7.2): `connector_query`, a PromQL instant query (filter `query`, up to 4000 bytes) on a
+  `prometheus` connector (filter `connector`) in each environment the rule covers, evaluated at `now`: one value per
+  returned series, labelled with the series' labels (`env` too when the rule covers several environments); NaN
+  samples are no data. An environment where the connector is missing or failing is skipped while another answers;
+  when none answers, the evaluation fails like an analytics error.
+
   As built (#232): `connector_query` (needs a Prometheus data source, #238), `otel.rejected` (#235),
   `import.lag` (#243), `analytics.size` and `ingest.rejected` (no node counter yet) are not in the catalog; each
   arrives with the row that adds its source. `backup.age` (threshold, per plan) and the `backup.failed` /
@@ -29,6 +35,10 @@ defmodule Ket.AlertRules.Metrics do
   and `property` names the numeric property of `sum | avg | min | max | p95`; `count`, `unique_users` (distinct
   `user_id`) and `absence` (the count, compared `< 1` by default: fires when no matching event arrived in the
   window) need none. Counts, sums, unique users and absence read a window without events as 0.
+
+  Added (#573, 27 §8.3, §16): `railway.cost`, Railway's month-end cost estimate per connected project (the usage
+  stream's last read, kept in the install's cursor; labels `connection`, `project`), and the event
+  `railway.deploy_failed` (a tracked service's deploy FAILED or CRASHED), resolved by `railway.deploy_succeeded`.
   """
   import Ecto.Query, only: [from: 2]
 
@@ -283,6 +293,31 @@ defmodule Ket.AlertRules.Metrics do
       description: "Hours since the newest successful backup of each enabled scheduled plan"
     },
     %{
+      key: "connector_query",
+      title: "Prometheus query",
+      unit: "",
+      source: "connector",
+      scope: "env",
+      filters: ["connector", "query"],
+      group_by: [],
+      aggregations: ["last"],
+      default: "last",
+      description: "A PromQL instant query on a prometheus connector: one value per series"
+    },
+    %{
+      key: "railway.cost",
+      title: "Railway estimated cost",
+      unit: "USD",
+      source: "railway",
+      scope: "any",
+      filters: ["connection", "project"],
+      group_by: ["connection", "project"],
+      aggregations: ["max"],
+      default: "max",
+      description:
+        "Railway's month-end cost estimate of each connected project (hourly usage read)"
+    },
+    %{
       key: "ad_spend.freshness_hours",
       title: "Ad spend freshness",
       unit: "h",
@@ -313,7 +348,8 @@ defmodule Ket.AlertRules.Metrics do
     {"ad_spend.sync_failed", nil, "Ad spend sync failed"},
     {"backup.failed", "backup.succeeded", "Backup failed"},
     {"backup.verify_failed", "backup.succeeded", "Backup verification failed"},
-    {"crm_sync.failing", "crm_sync.recovered", "CRM sync failing"}
+    {"crm_sync.failing", "crm_sync.recovered", "CRM sync failing"},
+    {"railway.deploy_failed", "railway.deploy_succeeded", "Railway deploy failed"}
   ]
 
   @doc "Every metric of the catalog (threshold metrics first, then event metrics)."
@@ -401,7 +437,7 @@ defmodule Ket.AlertRules.Metrics do
          {:ok, agg} <- aggregation(m, rule.aggregation),
          :ok <- comparison(m, absence_default(rule, agg)),
          :ok <- keys(plain_filters(m, rule.filters || %{}), m.filters, "filters"),
-         :ok <- filter_values(rule.filters || %{}),
+         :ok <- filter_values(m.key, rule.filters || %{}),
          :ok <- event_filters(m, agg, rule.filters || %{}),
          :ok <- keys(rule.group_by || [], m.group_by, "group_by"),
          do: {:ok, agg}
@@ -440,6 +476,14 @@ defmodule Ket.AlertRules.Metrics do
       true ->
         :ok
     end
+  end
+
+  defp event_filters(%{key: "connector_query"}, _agg, filters) do
+    if is_binary(filters["connector"]) and is_binary(filters["query"]),
+      do: :ok,
+      else:
+        {:error,
+         "connector_query needs filters connector (a prometheus connector) and query (PromQL)"}
   end
 
   defp event_filters(_m, _agg, _filters), do: :ok
@@ -499,7 +543,13 @@ defmodule Ket.AlertRules.Metrics do
 
   defp keys(_other, _allowed, field), do: {:error, "#{field} has the wrong shape"}
 
-  defp filter_values(filters) do
+  defp filter_values("connector_query", %{"query" => q} = filters) do
+    if is_binary(q) and byte_size(q) in 1..4000,
+      do: filter_values(nil, Map.delete(filters, "query")),
+      else: {:error, "filter query is PromQL of 1..4000 bytes"}
+  end
+
+  defp filter_values(_key, filters) do
     if Enum.all?(filters, fn {_k, v} -> is_binary(v) and byte_size(v) in 1..200 end),
       do: :ok,
       else: {:error, "filter values are strings (1..200; * matches any run of characters)"}
@@ -521,6 +571,7 @@ defmodule Ket.AlertRules.Metrics do
       "analytics" -> analytics(rule, raw(rule.metric), agg, envs, now, opts)
       "node" -> {:ok, node(rule, m, agg, now, opts)}
       "appdb" -> appdb()
+      "connector" -> connector_query(rule, envs, now)
       source -> {:ok, local(source, rule, now)}
     end
   end
@@ -530,6 +581,7 @@ defmodule Ket.AlertRules.Metrics do
   defp local("integrations", rule, _now), do: integrations(rule)
   defp local("backups", rule, now), do: backups(rule, now)
   defp local("ad_spend", rule, now), do: ad_spend(rule, now)
+  defp local("railway", rule, _now), do: railway_cost(rule)
   defp local(_source, _rule, _now), do: []
 
   defp raw(key), do: Enum.find(@analytics, &(&1.key == key))
@@ -546,6 +598,45 @@ defmodule Ket.AlertRules.Metrics do
   def zero?(key, agg \\ nil)
   def zero?("event.custom", agg), do: (agg || "count") in @event_zero
   def zero?(key, _agg), do: Enum.any?(@analytics ++ @app, &(&1.key == key and &1[:zero]))
+
+  # -- connector_query
+
+  defp connector_query(_rule, [], _now), do: {:ok, []}
+
+  defp connector_query(rule, envs, now) do
+    f = rule.filters || %{}
+    payload = %{"query" => f["query"], "time" => DateTime.to_unix(now, :millisecond) / 1000}
+    multi? = by_env?(rule)
+
+    results =
+      for env <- envs do
+        target = %{project_id: env.project_id, env_id: env.id}
+
+        with {:ok, %{series: series}} <-
+               Ket.Connectors.query(target, f["connector"], "query", payload, timeout_ms: 10_000) do
+          {:ok, for(s <- series, v = last_value(s), do: {series_labels(s, env, multi?), v})}
+        end
+      end
+
+    case Enum.split_with(results, &match?({:ok, _}, &1)) do
+      {[], [err | _]} -> err
+      {ok, _failed} -> {:ok, Enum.flat_map(ok, &elem(&1, 1))}
+    end
+  end
+
+  defp last_value(%{points: [_ | _] = points}) do
+    case List.last(points) do
+      [_t, v] when is_number(v) -> v * 1.0
+      _ -> nil
+    end
+  end
+
+  defp last_value(_series), do: nil
+
+  defp series_labels(s, env, multi?) do
+    labels = Map.new(s.labels, fn {k, v} -> {to_string(k), to_string(v)} end)
+    if multi?, do: Map.put(labels, "env", env.id), else: labels
+  end
 
   # -- analytics
 
@@ -941,6 +1032,40 @@ defmodule Ket.AlertRules.Metrics do
         |> Enum.group_by(fn {l, _} -> Map.take(l, group) end, &elem(&1, 1))
         |> Enum.map(fn {l, vs} -> {l, Enum.max(vs)} end)
     end
+  end
+
+  # railway.cost (27 §16 idea 2): the month-end estimate the poller's usage stream keeps in each install's cursor
+  defp railway_cost(rule) do
+    rows = railway_costs(rule)
+
+    case {rows, rule.group_by || []} do
+      {[], _} -> []
+      {_, []} -> [{%{}, rows |> Enum.map(&elem(&1, 1)) |> Enum.max()}]
+      {_, group} -> regroup(rows, group, "max")
+    end
+  end
+
+  defp railway_costs(rule) do
+    filters = rule.filters || %{}
+
+    base =
+      from i in Ket.Integrations.Integration,
+        where:
+          i.org_id == ^rule.org_id and i.kind == "railway" and is_nil(i.deleted_at) and i.enabled,
+        select: %{name: i.name, cursor: i.cursor, project_id: i.project_id, env_id: i.env_id}
+
+    for i <- Repo.all(base),
+        in_scope?(i, rule),
+        {labels, usd} <- estimates(i),
+        matches?(labels, filters),
+        do: {labels, usd}
+  end
+
+  # the usage stream's last month-end estimate per Railway project of an install (cursor `usage`)
+  defp estimates(i) do
+    for {pid, %{"estimated_usd" => usd} = u} <- (i.cursor || %{})["usage"] || %{},
+        is_number(usd),
+        do: {%{"connection" => i.name, "project" => u["project_name"] || pid}, usd * 1.0}
   end
 
   defp regroup_sum(rows, group) do

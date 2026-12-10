@@ -1,0 +1,1 @@
+{"status":"success","data":{"resultType":"matrix","result":[{"metric":{"job":"api","code":"200"},"values":[[1765188000,"12.5"],[1765188060,"13"],[1765188120,"NaN"]]},{"metric":{"job":"api","code":"500"},"values":[[1765188000,"0.25"],[1765188060,"0.5"],[1765188120,"0.75"]]}]},"warnings":["PromQL info: metric might not be a counter"]}

@@ -252,7 +252,11 @@ defmodule Ket.Scripts.HookCatalog do
          "slot" => "in_app",
          "context" => %{"user" => %{"appId" => "user-42"}, "locale" => "en"}
        }
-     }}
+     }},
+    {45, "railway.deployChanged", "railway.deployChanged", :railway,
+     "a tracked Railway service's deployment changed status: Railway's notification webhook or the poller " <>
+       "(27 §16 idea 1)", "the next deploy event of the install", {5_000, 30_000}, :log,
+     "RailwayDeployContext", nil, [], []}
   ]
 
   # ai.provider.*: keyed by slug, request path, sync only, one handler (the provider's attached script); no model
