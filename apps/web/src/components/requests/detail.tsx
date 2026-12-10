@@ -4,7 +4,7 @@
 // edge gets the Edge section and edge bars in the waterfall; an edge id Ket never saw opens its HTTP log (27 §11).
 import { Link } from "@tanstack/react-router";
 import { ClipboardCopy } from "lucide-react";
-import { useMemo, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import { Ago } from "@/components/ai-obs/parts";
 import { useUrlFilter } from "@/components/filter-bar";
 import { SourceChip } from "@/components/otel/sources";
@@ -26,9 +26,9 @@ import {
   categoryOf,
   criticalPath,
   fmtUs,
-  type ReqSpan,
   idKind,
   ketSpans,
+  type ReqSpan,
   type RequestTraceDetail,
   remoteNode,
   responseEnd,
