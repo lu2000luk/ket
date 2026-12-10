@@ -39,22 +39,8 @@
         "signal": "krm",
         "name": "v8js.memory.heap.used",
         "aggregation": "avg",
-        "by": [
-          "monitor",
-          "target"
-        ],
-        "matchers": [
-          [
-            "monitor",
-            "=~",
-            "${monitor}"
-          ],
-          [
-            "target",
-            "=~",
-            "${target}"
-          ]
-        ]
+        "by": ["monitor", "target"],
+        "matchers": [["monitor", "=~", "${monitor}"], ["target", "=~", "${target}"]]
       },
       "w": 6,
       "h": 3
@@ -66,22 +52,8 @@
         "signal": "krm",
         "name": "nodejs.eventloop.delay.p99",
         "aggregation": "max",
-        "by": [
-          "monitor",
-          "target"
-        ],
-        "matchers": [
-          [
-            "monitor",
-            "=~",
-            "${monitor}"
-          ],
-          [
-            "target",
-            "=~",
-            "${target}"
-          ]
-        ]
+        "by": ["monitor", "target"],
+        "matchers": [["monitor", "=~", "${monitor}"], ["target", "=~", "${target}"]]
       },
       "w": 6,
       "h": 3
@@ -93,22 +65,8 @@
         "signal": "krm",
         "name": "nodejs.eventloop.utilization",
         "aggregation": "avg",
-        "by": [
-          "monitor",
-          "target"
-        ],
-        "matchers": [
-          [
-            "monitor",
-            "=~",
-            "${monitor}"
-          ],
-          [
-            "target",
-            "=~",
-            "${target}"
-          ]
-        ]
+        "by": ["monitor", "target"],
+        "matchers": [["monitor", "=~", "${monitor}"], ["target", "=~", "${target}"]]
       },
       "w": 6,
       "h": 3
@@ -120,22 +78,8 @@
         "signal": "krm",
         "name": "v8js.gc.duration",
         "aggregation": "rate",
-        "by": [
-          "monitor",
-          "target"
-        ],
-        "matchers": [
-          [
-            "monitor",
-            "=~",
-            "${monitor}"
-          ],
-          [
-            "target",
-            "=~",
-            "${target}"
-          ]
-        ]
+        "by": ["monitor", "target"],
+        "matchers": [["monitor", "=~", "${monitor}"], ["target", "=~", "${target}"]]
       },
       "w": 6,
       "h": 3

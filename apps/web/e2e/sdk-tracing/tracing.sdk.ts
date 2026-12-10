@@ -5,7 +5,10 @@
 import { expect, type Page, test } from "@playwright/test";
 
 type Span = { name: string; traceId: string; spanId: string; parentSpanId?: string; kind: number };
-type Received = { spans: Span[]; resources: { attributes: { key: string; value: Record<string, unknown> }[] }[] };
+type Received = {
+  spans: Span[];
+  resources: { attributes: { key: string; value: Record<string, unknown> }[] }[];
+};
 
 const ket = (page: Page) => {
   const base = new URL(page.url() || "http://localhost");
@@ -29,7 +32,9 @@ test("page load, fetch, XHR, routes and vitals reach the receiver; traceparent o
   await page.request.get(`${k}/__reset`);
   await page.reload();
   // the chunk starts after the bootstrap; wait until it records
-  await page.waitForFunction(() => (window as unknown as { tracing: { recording(): boolean } }).tracing.recording());
+  await page.waitForFunction(() =>
+    (window as unknown as { tracing: { recording(): boolean } }).tracing.recording(),
+  );
   await page.waitForTimeout(300);
 
   await click(page, "fetch", /ok \/api\/data/);
@@ -55,7 +60,9 @@ test("page load, fetch, XHR, routes and vitals reach the receiver; traceparent o
   const nav = spans.find((s) => s.name === "navigation") as Span;
   expect(spans.some((s) => s.name === "HTTP GET" && s.parentSpanId === nav.spanId)).toBe(true);
 
-  const attrs = Object.fromEntries(resources[0].attributes.map((a) => [a.key, Object.values(a.value)[0]]));
+  const attrs = Object.fromEntries(
+    resources[0].attributes.map((a) => [a.key, Object.values(a.value)[0]]),
+  );
   expect(attrs["service.name"]).toBe("shop");
   expect(attrs["ket.source"]).toBe("sdk:web");
   expect(attrs["telemetry.sdk.name"]).toBe("@ket/js");
@@ -69,10 +76,13 @@ test("page load, fetch, XHR, routes and vitals reach the receiver; traceparent o
   // Ket's own flag call joins the span it was made in; the ingest flush and the bootstrap carry nothing
   const checkout = spans.find((x) => x.name === "checkout") as Span;
   expect(s["/f/v1/evaluate"]).toMatch(new RegExp(`^00-${checkout.traceId}-`));
-  for (const [p, v] of Object.entries(s)) if (p.startsWith("/i/v1/") || p === "/f/v1/bootstrap") expect(v, p).toBeNull();
+  for (const [p, v] of Object.entries(s))
+    if (p.startsWith("/i/v1/") || p === "/f/v1/bootstrap") expect(v, p).toBeNull();
   // every exported request span is the one its header named
   const sent = String(s["/api/data"]).split("-");
-  expect(spans.some((x) => x.traceId === sent[1] && x.spanId === sent[2] && x.kind === 3)).toBe(true);
+  expect(spans.some((x) => x.traceId === sent[1] && x.spanId === sent[2] && x.kind === 3)).toBe(
+    true,
+  );
 });
 
 test("nothing is recorded without consent", async ({ page }) => {

@@ -37,16 +37,8 @@
         "signal": "krm",
         "name": "system.cpu.load_average.1m",
         "aggregation": "avg",
-        "by": [
-          "monitor"
-        ],
-        "matchers": [
-          [
-            "monitor",
-            "=~",
-            "${monitor}"
-          ]
-        ]
+        "by": ["monitor"],
+        "matchers": [["monitor", "=~", "${monitor}"]]
       },
       "w": 6,
       "h": 3
@@ -58,16 +50,8 @@
         "signal": "krm",
         "name": "system.memory.utilization",
         "aggregation": "avg",
-        "by": [
-          "monitor"
-        ],
-        "matchers": [
-          [
-            "monitor",
-            "=~",
-            "${monitor}"
-          ]
-        ]
+        "by": ["monitor"],
+        "matchers": [["monitor", "=~", "${monitor}"]]
       },
       "w": 6,
       "h": 3
@@ -79,16 +63,8 @@
         "signal": "krm",
         "name": "system.filesystem.utilization",
         "aggregation": "max",
-        "by": [
-          "monitor"
-        ],
-        "matchers": [
-          [
-            "monitor",
-            "=~",
-            "${monitor}"
-          ]
-        ]
+        "by": ["monitor"],
+        "matchers": [["monitor", "=~", "${monitor}"]]
       },
       "w": 6,
       "h": 3
@@ -100,16 +76,8 @@
         "signal": "krm",
         "name": "system.network.io",
         "aggregation": "rate",
-        "by": [
-          "monitor"
-        ],
-        "matchers": [
-          [
-            "monitor",
-            "=~",
-            "${monitor}"
-          ]
-        ]
+        "by": ["monitor"],
+        "matchers": [["monitor", "=~", "${monitor}"]]
       },
       "w": 6,
       "h": 3

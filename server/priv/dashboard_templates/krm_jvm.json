@@ -39,26 +39,11 @@
         "signal": "krm",
         "name": "jvm.memory.used",
         "aggregation": "avg",
-        "by": [
-          "monitor",
-          "target"
-        ],
+        "by": ["monitor", "target"],
         "matchers": [
-          [
-            "monitor",
-            "=~",
-            "${monitor}"
-          ],
-          [
-            "target",
-            "=~",
-            "${target}"
-          ],
-          [
-            "jvm.memory.type",
-            "=",
-            "heap"
-          ]
+          ["monitor", "=~", "${monitor}"],
+          ["target", "=~", "${target}"],
+          ["jvm.memory.type", "=", "heap"]
         ]
       },
       "w": 6,
@@ -71,26 +56,11 @@
         "signal": "krm",
         "name": "jvm.memory.used",
         "aggregation": "avg",
-        "by": [
-          "monitor",
-          "target"
-        ],
+        "by": ["monitor", "target"],
         "matchers": [
-          [
-            "monitor",
-            "=~",
-            "${monitor}"
-          ],
-          [
-            "target",
-            "=~",
-            "${target}"
-          ],
-          [
-            "jvm.memory.type",
-            "=",
-            "non_heap"
-          ]
+          ["monitor", "=~", "${monitor}"],
+          ["target", "=~", "${target}"],
+          ["jvm.memory.type", "=", "non_heap"]
         ]
       },
       "w": 6,
@@ -103,22 +73,8 @@
         "signal": "krm",
         "name": "jvm.gc.duration",
         "aggregation": "rate",
-        "by": [
-          "monitor",
-          "target"
-        ],
-        "matchers": [
-          [
-            "monitor",
-            "=~",
-            "${monitor}"
-          ],
-          [
-            "target",
-            "=~",
-            "${target}"
-          ]
-        ]
+        "by": ["monitor", "target"],
+        "matchers": [["monitor", "=~", "${monitor}"], ["target", "=~", "${target}"]]
       },
       "w": 6,
       "h": 3
@@ -130,22 +86,8 @@
         "signal": "krm",
         "name": "jvm.thread.count",
         "aggregation": "avg",
-        "by": [
-          "monitor",
-          "target"
-        ],
-        "matchers": [
-          [
-            "monitor",
-            "=~",
-            "${monitor}"
-          ],
-          [
-            "target",
-            "=~",
-            "${target}"
-          ]
-        ]
+        "by": ["monitor", "target"],
+        "matchers": [["monitor", "=~", "${monitor}"], ["target", "=~", "${target}"]]
       },
       "w": 6,
       "h": 3
@@ -157,22 +99,8 @@
         "signal": "krm",
         "name": "jvm.class.count",
         "aggregation": "last",
-        "by": [
-          "monitor",
-          "target"
-        ],
-        "matchers": [
-          [
-            "monitor",
-            "=~",
-            "${monitor}"
-          ],
-          [
-            "target",
-            "=~",
-            "${target}"
-          ]
-        ]
+        "by": ["monitor", "target"],
+        "matchers": [["monitor", "=~", "${monitor}"], ["target", "=~", "${target}"]]
       },
       "w": 6,
       "h": 3
@@ -184,22 +112,8 @@
         "signal": "krm",
         "name": "jvm.cpu.recent_utilization",
         "aggregation": "avg",
-        "by": [
-          "monitor",
-          "target"
-        ],
-        "matchers": [
-          [
-            "monitor",
-            "=~",
-            "${monitor}"
-          ],
-          [
-            "target",
-            "=~",
-            "${target}"
-          ]
-        ]
+        "by": ["monitor", "target"],
+        "matchers": [["monitor", "=~", "${monitor}"], ["target", "=~", "${target}"]]
       },
       "w": 6,
       "h": 3

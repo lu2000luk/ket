@@ -955,7 +955,8 @@ type Layout = Readonly<Record<string, number>>;
  *  scale.apply needs railway: "admin"). */
 const railwayUtils = {
   status: () => cur().call("railway.status", {}),
-  replicas: (q: { service?: string } = {}) => cur().call("railway.replicas", { service: q.service }),
+  replicas: (q: { service?: string } = {}) =>
+    cur().call("railway.replicas", { service: q.service }),
   edgeLog: async (requestId: string) => {
     try {
       return await cur().call("railway_edge.http_log", { request_id: requestId });

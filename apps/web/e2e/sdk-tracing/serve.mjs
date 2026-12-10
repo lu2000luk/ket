@@ -38,9 +38,13 @@ const sdk = await esbuild.build({
   },
   logLevel: "error",
 });
-const sdkFiles = new Map(sdk.outputFiles.map((f) => [`/sdk/${f.path.split(/[\\/]/).pop()}`, f.contents]));
+const sdkFiles = new Map(
+  sdk.outputFiles.map((f) => [`/sdk/${f.path.split(/[\\/]/).pop()}`, f.contents]),
+);
 
-const page = (consent) => `<!doctype html><html><head><meta charset="utf-8"><title>Shop</title></head><body>
+const page = (
+  consent,
+) => `<!doctype html><html><head><meta charset="utf-8"><title>Shop</title></head><body>
 <main><h1>Shop</h1><img src="/pixel.svg" alt="" width="10" height="10"><p id="out"></p>
 <button id="fetch">Fetch</button><button id="xhr">XHR</button><button id="other">Other</button>
 <button id="flag">Flag</button><button id="route">Route</button></main>
@@ -95,10 +99,16 @@ const handler = async (req, res) => {
     return send(res, 200, "text/html; charset=utf-8", page(u.searchParams.get("consent")));
   if (sdkFiles.has(p)) return send(res, 200, "text/javascript; charset=utf-8", sdkFiles.get(p));
   if (p === "/pixel.svg")
-    return send(res, 200, "image/svg+xml", '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>');
+    return send(
+      res,
+      200,
+      "image/svg+xml",
+      '<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>',
+    );
   if (p.startsWith("/api/")) return send(res, 200, "text/plain", `ok ${p}`);
   if (p === "/third") return send(res, 200, "text/plain", "third", cors);
-  if (p === "/__spans") return send(res, 200, "application/json", JSON.stringify({ spans, resources }), cors);
+  if (p === "/__spans")
+    return send(res, 200, "application/json", JSON.stringify({ spans, resources }), cors);
   if (p === "/__seen") return send(res, 200, "application/json", JSON.stringify(seen), cors);
   if (p === "/__reset") {
     spans = [];
@@ -119,7 +129,14 @@ const handler = async (req, res) => {
           enabled: true,
           sample: 1,
           propagate_origins: ["self"],
-          browser: { page_load: true, fetch: true, xhr: true, routes: true, vitals: true, resources: true },
+          browser: {
+            page_load: true,
+            fetch: true,
+            xhr: true,
+            routes: true,
+            vitals: true,
+            resources: true,
+          },
           event_trace_ids: true,
           service: "shop",
           otlp: "/otlp/v1/traces",
@@ -140,7 +157,13 @@ const handler = async (req, res) => {
     return send(res, 200, "application/json", JSON.stringify({ version: 1, flags: {} }), cors);
   }
   if (p === "/i/v1/capabilities")
-    return send(res, 200, "application/json", JSON.stringify({ kpk_versions: [1], codecs: ["none"], json: true }), cors);
+    return send(
+      res,
+      200,
+      "application/json",
+      JSON.stringify({ kpk_versions: [1], codecs: ["none"], json: true }),
+      cors,
+    );
   await body(req);
   return send(res, 200, "application/json", '{"accepted":1}', cors);
 };

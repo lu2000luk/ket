@@ -28,17 +28,8 @@
         "signal": "krm",
         "name": "container.cpu.usage",
         "aggregation": "avg",
-        "by": [
-          "monitor",
-          "container.name"
-        ],
-        "matchers": [
-          [
-            "monitor",
-            "=~",
-            "${monitor}"
-          ]
-        ]
+        "by": ["monitor", "container.name"],
+        "matchers": [["monitor", "=~", "${monitor}"]]
       },
       "w": 6,
       "h": 3
@@ -50,17 +41,8 @@
         "signal": "krm",
         "name": "container.memory.usage",
         "aggregation": "avg",
-        "by": [
-          "monitor",
-          "container.name"
-        ],
-        "matchers": [
-          [
-            "monitor",
-            "=~",
-            "${monitor}"
-          ]
-        ]
+        "by": ["monitor", "container.name"],
+        "matchers": [["monitor", "=~", "${monitor}"]]
       },
       "w": 6,
       "h": 3
@@ -72,17 +54,8 @@
         "signal": "krm",
         "name": "container.network.io",
         "aggregation": "rate",
-        "by": [
-          "container.name",
-          "direction"
-        ],
-        "matchers": [
-          [
-            "monitor",
-            "=~",
-            "${monitor}"
-          ]
-        ]
+        "by": ["container.name", "direction"],
+        "matchers": [["monitor", "=~", "${monitor}"]]
       },
       "w": 6,
       "h": 3
@@ -94,17 +67,8 @@
         "signal": "krm",
         "name": "container.disk.io",
         "aggregation": "rate",
-        "by": [
-          "container.name",
-          "direction"
-        ],
-        "matchers": [
-          [
-            "monitor",
-            "=~",
-            "${monitor}"
-          ]
-        ]
+        "by": ["container.name", "direction"],
+        "matchers": [["monitor", "=~", "${monitor}"]]
       },
       "w": 6,
       "h": 3
@@ -116,17 +80,8 @@
         "signal": "krm",
         "name": "krm.container.restarts",
         "aggregation": "increase",
-        "by": [
-          "monitor",
-          "container.name"
-        ],
-        "matchers": [
-          [
-            "monitor",
-            "=~",
-            "${monitor}"
-          ]
-        ]
+        "by": ["monitor", "container.name"],
+        "matchers": [["monitor", "=~", "${monitor}"]]
       },
       "w": 12,
       "h": 2

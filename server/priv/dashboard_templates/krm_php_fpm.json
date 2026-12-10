@@ -39,22 +39,8 @@
         "signal": "krm",
         "name": "php.fpm.processes",
         "aggregation": "avg",
-        "by": [
-          "target",
-          "state"
-        ],
-        "matchers": [
-          [
-            "monitor",
-            "=~",
-            "${monitor}"
-          ],
-          [
-            "target",
-            "=~",
-            "${target}"
-          ]
-        ]
+        "by": ["target", "state"],
+        "matchers": [["monitor", "=~", "${monitor}"], ["target", "=~", "${target}"]]
       },
       "w": 6,
       "h": 3
@@ -66,22 +52,8 @@
         "signal": "krm",
         "name": "php.fpm.listen_queue",
         "aggregation": "max",
-        "by": [
-          "monitor",
-          "target"
-        ],
-        "matchers": [
-          [
-            "monitor",
-            "=~",
-            "${monitor}"
-          ],
-          [
-            "target",
-            "=~",
-            "${target}"
-          ]
-        ]
+        "by": ["monitor", "target"],
+        "matchers": [["monitor", "=~", "${monitor}"], ["target", "=~", "${target}"]]
       },
       "w": 6,
       "h": 3
@@ -93,22 +65,8 @@
         "signal": "krm",
         "name": "php.fpm.accepted_connections",
         "aggregation": "rate",
-        "by": [
-          "monitor",
-          "target"
-        ],
-        "matchers": [
-          [
-            "monitor",
-            "=~",
-            "${monitor}"
-          ],
-          [
-            "target",
-            "=~",
-            "${target}"
-          ]
-        ]
+        "by": ["monitor", "target"],
+        "matchers": [["monitor", "=~", "${monitor}"], ["target", "=~", "${target}"]]
       },
       "w": 6,
       "h": 3
@@ -120,22 +78,8 @@
         "signal": "krm",
         "name": "php.fpm.max_children_reached",
         "aggregation": "increase",
-        "by": [
-          "monitor",
-          "target"
-        ],
-        "matchers": [
-          [
-            "monitor",
-            "=~",
-            "${monitor}"
-          ],
-          [
-            "target",
-            "=~",
-            "${target}"
-          ]
-        ]
+        "by": ["monitor", "target"],
+        "matchers": [["monitor", "=~", "${monitor}"], ["target", "=~", "${target}"]]
       },
       "w": 6,
       "h": 3
@@ -147,22 +91,8 @@
         "signal": "krm",
         "name": "php.fpm.slow_requests",
         "aggregation": "increase",
-        "by": [
-          "monitor",
-          "target"
-        ],
-        "matchers": [
-          [
-            "monitor",
-            "=~",
-            "${monitor}"
-          ],
-          [
-            "target",
-            "=~",
-            "${target}"
-          ]
-        ]
+        "by": ["monitor", "target"],
+        "matchers": [["monitor", "=~", "${monitor}"], ["target", "=~", "${target}"]]
       },
       "w": 6,
       "h": 3

@@ -19,7 +19,9 @@ const report = (name, bytes, budget) => {
   if (bytes == null) return console.log(`skip ${name}: not built here`);
   const ok = budget == null || bytes <= budget;
   if (!ok) failed = true;
-  console.log(`${ok ? "ok  " : "FAIL"} ${name}: ${bytes} B${budget ? `, budget ${budget} B` : ""} (21 §6.3)`);
+  console.log(
+    `${ok ? "ok  " : "FAIL"} ${name}: ${bytes} B${budget ? `, budget ${budget} B` : ""} (21 §6.3)`,
+  );
 };
 
 /** The entries of a zip (name → compressed size and the uncompressed bytes), from its central directory. */
@@ -54,7 +56,10 @@ function android() {
   const sum = (m, re) => [...m].filter(([k]) => re.test(k)).reduce((s, [, f]) => s + f.csize, 0);
   return (
     sum(core, /^dev\/ket\/(KetTracing|KetSpan|SpanData|TracingKt)[^/]*\.class$/) +
-    sum(sdk, /^dev\/ket\/android\/(Tracing|FrameCounter|FramesListener|FragmentLoads|KetOkHttp|KetInterceptor)[^/]*\.class$/)
+    sum(
+      sdk,
+      /^dev\/ket\/android\/(Tracing|FrameCounter|FramesListener|FragmentLoads|KetOkHttp|KetInterceptor)[^/]*\.class$/,
+    )
   );
 }
 
@@ -83,6 +88,13 @@ const bytes = (dir, ext) => files(dir, ext).reduce((s, f) => s + statSync(f).siz
 
 report("Android tracing classes (core tracer + sdk integrations)", android(), 60 * KB);
 report("@ket/react-native-tracing (minified JS)", rn(), 50 * KB);
-report("ket_tracing (Flutter, Dart sources)", bytes(join(ROOT, "packages/sdk-flutter/ket_tracing/lib"), ".dart"), 50 * KB);
-report("KetTracing (iOS, Swift sources; the 400 KB arm64 budget is measured by an Xcode build)", bytes(join(ROOT, "packages/sdk-swift/Sources"), ".swift"));
+report(
+  "ket_tracing (Flutter, Dart sources)",
+  bytes(join(ROOT, "packages/sdk-flutter/ket_tracing/lib"), ".dart"),
+  50 * KB,
+);
+report(
+  "KetTracing (iOS, Swift sources; the 400 KB arm64 budget is measured by an Xcode build)",
+  bytes(join(ROOT, "packages/sdk-swift/Sources"), ".swift"),
+);
 if (failed) process.exit(1);

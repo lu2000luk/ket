@@ -3,15 +3,45 @@
   "description": "AI proxy spend, latency and errors with the GenAI spans of your services",
   "category": "ai",
   "params": [],
-  "variables": {"range": "7d"},
+  "variables": { "range": "7d" },
   "tiles": [
-    {"type": "widget", "widget": "kpi", "config": {"metric": "ai_requests"}, "w": 3, "h": 2},
-    {"type": "widget", "widget": "kpi", "config": {"metric": "ai_spend"}, "w": 3, "h": 2},
-    {"type": "widget", "widget": "kpi", "config": {"metric": "ai_latency_p95"}, "w": 3, "h": 2},
-    {"type": "widget", "widget": "kpi", "config": {"metric": "ai_error_rate"}, "w": 3, "h": 2},
-    {"type": "trace_stats", "title": "GenAI latency by model", "config": {"traceql": "{ span.gen_ai.request.model != nil } | quantile_over_time(duration, 0.5, 0.95) by (span.gen_ai.request.model)"}, "w": 12, "h": 3},
-    {"type": "trace_stats", "title": "GenAI calls by model", "config": {"traceql": "{ span.gen_ai.request.model != nil } | rate() by (span.gen_ai.request.model)"}, "w": 6, "h": 3},
-    {"type": "trace_stats", "title": "Output tokens", "config": {"traceql": "{ span.gen_ai.usage.output_tokens != nil } | sum_over_time(span.gen_ai.usage.output_tokens) by (span.gen_ai.request.model)"}, "w": 6, "h": 3},
-    {"type": "trace_list", "title": "Slowest GenAI traces", "config": {"traceql": "{ span.gen_ai.request.model != nil }", "limit": 20}, "w": 12, "h": 4}
+    { "type": "widget", "widget": "kpi", "config": { "metric": "ai_requests" }, "w": 3, "h": 2 },
+    { "type": "widget", "widget": "kpi", "config": { "metric": "ai_spend" }, "w": 3, "h": 2 },
+    { "type": "widget", "widget": "kpi", "config": { "metric": "ai_latency_p95" }, "w": 3, "h": 2 },
+    { "type": "widget", "widget": "kpi", "config": { "metric": "ai_error_rate" }, "w": 3, "h": 2 },
+    {
+      "type": "trace_stats",
+      "title": "GenAI latency by model",
+      "config": {
+        "traceql": "{ span.gen_ai.request.model != nil } | quantile_over_time(duration, 0.5, 0.95) by (span.gen_ai.request.model)"
+      },
+      "w": 12,
+      "h": 3
+    },
+    {
+      "type": "trace_stats",
+      "title": "GenAI calls by model",
+      "config": {
+        "traceql": "{ span.gen_ai.request.model != nil } | rate() by (span.gen_ai.request.model)"
+      },
+      "w": 6,
+      "h": 3
+    },
+    {
+      "type": "trace_stats",
+      "title": "Output tokens",
+      "config": {
+        "traceql": "{ span.gen_ai.usage.output_tokens != nil } | sum_over_time(span.gen_ai.usage.output_tokens) by (span.gen_ai.request.model)"
+      },
+      "w": 6,
+      "h": 3
+    },
+    {
+      "type": "trace_list",
+      "title": "Slowest GenAI traces",
+      "config": { "traceql": "{ span.gen_ai.request.model != nil }", "limit": 20 },
+      "w": 12,
+      "h": 4
+    }
   ]
 }

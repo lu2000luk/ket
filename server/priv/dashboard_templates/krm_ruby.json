@@ -39,22 +39,8 @@
         "signal": "krm",
         "name": "ruby.gc.count",
         "aggregation": "rate",
-        "by": [
-          "monitor",
-          "target"
-        ],
-        "matchers": [
-          [
-            "monitor",
-            "=~",
-            "${monitor}"
-          ],
-          [
-            "target",
-            "=~",
-            "${target}"
-          ]
-        ]
+        "by": ["monitor", "target"],
+        "matchers": [["monitor", "=~", "${monitor}"], ["target", "=~", "${target}"]]
       },
       "w": 6,
       "h": 3
@@ -66,22 +52,8 @@
         "signal": "krm",
         "name": "ruby.heap.live_slots",
         "aggregation": "avg",
-        "by": [
-          "monitor",
-          "target"
-        ],
-        "matchers": [
-          [
-            "monitor",
-            "=~",
-            "${monitor}"
-          ],
-          [
-            "target",
-            "=~",
-            "${target}"
-          ]
-        ]
+        "by": ["monitor", "target"],
+        "matchers": [["monitor", "=~", "${monitor}"], ["target", "=~", "${target}"]]
       },
       "w": 6,
       "h": 3
@@ -93,22 +65,8 @@
         "signal": "krm",
         "name": "ruby.objects.allocated",
         "aggregation": "rate",
-        "by": [
-          "monitor",
-          "target"
-        ],
-        "matchers": [
-          [
-            "monitor",
-            "=~",
-            "${monitor}"
-          ],
-          [
-            "target",
-            "=~",
-            "${target}"
-          ]
-        ]
+        "by": ["monitor", "target"],
+        "matchers": [["monitor", "=~", "${monitor}"], ["target", "=~", "${target}"]]
       },
       "w": 6,
       "h": 3
@@ -120,22 +78,8 @@
         "signal": "krm",
         "name": "ruby.thread.count",
         "aggregation": "avg",
-        "by": [
-          "monitor",
-          "target"
-        ],
-        "matchers": [
-          [
-            "monitor",
-            "=~",
-            "${monitor}"
-          ],
-          [
-            "target",
-            "=~",
-            "${target}"
-          ]
-        ]
+        "by": ["monitor", "target"],
+        "matchers": [["monitor", "=~", "${monitor}"], ["target", "=~", "${target}"]]
       },
       "w": 6,
       "h": 3

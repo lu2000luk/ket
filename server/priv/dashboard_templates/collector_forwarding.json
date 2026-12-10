@@ -3,11 +3,56 @@
   "description": "Items Ket receives and forwards, drops and lag per destination",
   "category": "ket",
   "params": [],
-  "variables": {"range": "24h"},
+  "variables": { "range": "24h" },
   "tiles": [
-    {"type": "metric", "title": "Forwarded items", "config": {"source": "local", "name": "ket.forward.items", "aggregation": "sum", "by": ["destination", "outcome"]}, "w": 12, "h": 3},
-    {"type": "metric", "title": "Lag", "config": {"source": "local", "name": "ket.forward.lag", "aggregation": "max", "by": ["destination"]}, "w": 6, "h": 3},
-    {"type": "metric", "title": "Dropped", "config": {"source": "local", "name": "ket.forward.dropped", "aggregation": "sum", "by": ["destination", "reason"]}, "w": 6, "h": 3},
-    {"type": "log_stream", "title": "Forwarding errors", "config": {"source": "local", "service": "ket", "contains": "forward", "min_severity": 13, "limit": 50}, "w": 12, "h": 3}
+    {
+      "type": "metric",
+      "title": "Forwarded items",
+      "config": {
+        "source": "local",
+        "name": "ket.forward.items",
+        "aggregation": "sum",
+        "by": ["destination", "outcome"]
+      },
+      "w": 12,
+      "h": 3
+    },
+    {
+      "type": "metric",
+      "title": "Lag",
+      "config": {
+        "source": "local",
+        "name": "ket.forward.lag",
+        "aggregation": "max",
+        "by": ["destination"]
+      },
+      "w": 6,
+      "h": 3
+    },
+    {
+      "type": "metric",
+      "title": "Dropped",
+      "config": {
+        "source": "local",
+        "name": "ket.forward.dropped",
+        "aggregation": "sum",
+        "by": ["destination", "reason"]
+      },
+      "w": 6,
+      "h": 3
+    },
+    {
+      "type": "log_stream",
+      "title": "Forwarding errors",
+      "config": {
+        "source": "local",
+        "service": "ket",
+        "contains": "forward",
+        "min_severity": 13,
+        "limit": 50
+      },
+      "w": 12,
+      "h": 3
+    }
   ]
 }

@@ -28,16 +28,8 @@
         "signal": "krm",
         "name": "krm.check.up",
         "aggregation": "min",
-        "by": [
-          "check"
-        ],
-        "matchers": [
-          [
-            "monitor",
-            "=~",
-            "${monitor}"
-          ]
-        ]
+        "by": ["check"],
+        "matchers": [["monitor", "=~", "${monitor}"]]
       },
       "w": 12,
       "h": 3
@@ -49,16 +41,8 @@
         "signal": "krm",
         "name": "krm.check.duration",
         "aggregation": "p95",
-        "by": [
-          "check"
-        ],
-        "matchers": [
-          [
-            "monitor",
-            "=~",
-            "${monitor}"
-          ]
-        ]
+        "by": ["check"],
+        "matchers": [["monitor", "=~", "${monitor}"]]
       },
       "w": 6,
       "h": 3
@@ -70,16 +54,8 @@
         "signal": "krm",
         "name": "krm.check.tls.days_left",
         "aggregation": "min",
-        "by": [
-          "check"
-        ],
-        "matchers": [
-          [
-            "monitor",
-            "=~",
-            "${monitor}"
-          ]
-        ]
+        "by": ["check"],
+        "matchers": [["monitor", "=~", "${monitor}"]]
       },
       "w": 6,
       "h": 3
@@ -91,16 +67,8 @@
         "signal": "krm",
         "name": "krm.check.status_code",
         "aggregation": "last",
-        "by": [
-          "check"
-        ],
-        "matchers": [
-          [
-            "monitor",
-            "=~",
-            "${monitor}"
-          ]
-        ]
+        "by": ["check"],
+        "matchers": [["monitor", "=~", "${monitor}"]]
       },
       "w": 12,
       "h": 2

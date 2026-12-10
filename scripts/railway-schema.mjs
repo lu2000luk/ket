@@ -81,14 +81,18 @@ const compact = (t) => {
         { type: ref(f.type), args: Object.fromEntries(f.args.map((a) => [a.name, ref(a.type)])) },
       ]),
     );
-  if (t.inputFields) out.inputFields = Object.fromEntries(t.inputFields.map((f) => [f.name, ref(f.type)]));
+  if (t.inputFields)
+    out.inputFields = Object.fromEntries(t.inputFields.map((f) => [f.name, ref(f.type)]));
   if (t.enumValues) out.enumValues = t.enumValues.map((e) => e.name);
   if (t.possibleTypes) out.possibleTypes = t.possibleTypes.map((m) => m.name).sort();
   return out;
 };
 
 const names = [...keep.keys()].sort();
-const lines = names.map((n, i) => `    ${JSON.stringify(n)}: ${JSON.stringify(compact(keep.get(n)))}${i < names.length - 1 ? "," : ""}`);
+const lines = names.map(
+  (n, i) =>
+    `    ${JSON.stringify(n)}: ${JSON.stringify(compact(keep.get(n)))}${i < names.length - 1 ? "," : ""}`,
+);
 const text = `{\n  "source": ${JSON.stringify(URL)},\n  "introspected_on": ${JSON.stringify(new Date().toISOString().slice(0, 10))},\n  "depth": ${DEPTH},\n  "types": {\n${lines.join("\n")}\n  }\n}\n`;
 const out = join(dirname(fileURLToPath(import.meta.url)), "../server/priv/railway/schema.json");
 writeFileSync(out, text);

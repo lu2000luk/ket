@@ -30,22 +30,8 @@
         "signal": "krm",
         "name": "container.cpu.usage",
         "aggregation": "avg",
-        "by": [
-          "railway.replica_id",
-          "railway.region"
-        ],
-        "matchers": [
-          [
-            "railway.service",
-            "=~",
-            "${service}"
-          ],
-          [
-            "railway.replica_id",
-            "!=",
-            ""
-          ]
-        ]
+        "by": ["railway.replica_id", "railway.region"],
+        "matchers": [["railway.service", "=~", "${service}"], ["railway.replica_id", "!=", ""]]
       },
       "w": 6,
       "h": 3
@@ -57,22 +43,8 @@
         "signal": "krm",
         "name": "container.memory.usage",
         "aggregation": "avg",
-        "by": [
-          "railway.replica_id",
-          "railway.region"
-        ],
-        "matchers": [
-          [
-            "railway.service",
-            "=~",
-            "${service}"
-          ],
-          [
-            "railway.replica_id",
-            "!=",
-            ""
-          ]
-        ]
+        "by": ["railway.replica_id", "railway.region"],
+        "matchers": [["railway.service", "=~", "${service}"], ["railway.replica_id", "!=", ""]]
       },
       "w": 6,
       "h": 3
@@ -84,21 +56,8 @@
         "signal": "krm",
         "name": "railway.memory.utilization",
         "aggregation": "max",
-        "by": [
-          "railway.replica_id"
-        ],
-        "matchers": [
-          [
-            "railway.service",
-            "=~",
-            "${service}"
-          ],
-          [
-            "railway.replica_id",
-            "!=",
-            ""
-          ]
-        ]
+        "by": ["railway.replica_id"],
+        "matchers": [["railway.service", "=~", "${service}"], ["railway.replica_id", "!=", ""]]
       },
       "w": 6,
       "h": 3
@@ -110,22 +69,8 @@
         "signal": "krm",
         "name": "container.network.io",
         "aggregation": "rate",
-        "by": [
-          "railway.replica_id",
-          "network.io.direction"
-        ],
-        "matchers": [
-          [
-            "railway.service",
-            "=~",
-            "${service}"
-          ],
-          [
-            "railway.replica_id",
-            "!=",
-            ""
-          ]
-        ]
+        "by": ["railway.replica_id", "network.io.direction"],
+        "matchers": [["railway.service", "=~", "${service}"], ["railway.replica_id", "!=", ""]]
       },
       "w": 6,
       "h": 3
@@ -137,21 +82,8 @@
         "signal": "krm",
         "name": "container.filesystem.usage",
         "aggregation": "max",
-        "by": [
-          "railway.replica_id"
-        ],
-        "matchers": [
-          [
-            "railway.service",
-            "=~",
-            "${service}"
-          ],
-          [
-            "railway.replica_id",
-            "!=",
-            ""
-          ]
-        ]
+        "by": ["railway.replica_id"],
+        "matchers": [["railway.service", "=~", "${service}"], ["railway.replica_id", "!=", ""]]
       },
       "w": 6,
       "h": 3
@@ -163,16 +95,8 @@
         "signal": "krm",
         "name": "railway.http.requests",
         "aggregation": "rate",
-        "by": [
-          "http.response.status_code"
-        ],
-        "matchers": [
-          [
-            "railway.service",
-            "=~",
-            "${service}"
-          ]
-        ]
+        "by": ["http.response.status_code"],
+        "matchers": [["railway.service", "=~", "${service}"]]
       },
       "w": 6,
       "h": 3
@@ -184,16 +108,8 @@
         "signal": "krm",
         "name": "railway.http.duration",
         "aggregation": "max",
-        "by": [
-          "quantile"
-        ],
-        "matchers": [
-          [
-            "railway.service",
-            "=~",
-            "${service}"
-          ]
-        ]
+        "by": ["quantile"],
+        "matchers": [["railway.service", "=~", "${service}"]]
       },
       "w": 6,
       "h": 3
@@ -205,16 +121,8 @@
         "signal": "krm",
         "name": "railway.volume.utilization",
         "aggregation": "max",
-        "by": [
-          "railway.volume"
-        ],
-        "matchers": [
-          [
-            "railway.service",
-            "=~",
-            "${service}"
-          ]
-        ]
+        "by": ["railway.volume"],
+        "matchers": [["railway.service", "=~", "${service}"]]
       },
       "w": 6,
       "h": 3

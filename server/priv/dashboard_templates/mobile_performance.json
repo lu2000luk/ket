@@ -2,13 +2,47 @@
   "name": "Mobile performance",
   "description": "App start, screen loads and HTTP calls from mobile tracing",
   "category": "mobile",
-  "params": [{"name": "service", "label": "App service", "default": ""}],
-  "variables": {"range": "7d"},
+  "params": [{ "name": "service", "label": "App service", "default": "" }],
+  "variables": { "range": "7d" },
   "tiles": [
-    {"type": "trace_stats", "title": "App start", "config": {"traceql": "{ name =~ \"app_start.*\" } | quantile_over_time(duration, 0.5, 0.95) by (name)"}, "w": 12, "h": 3},
-    {"type": "trace_stats", "title": "Screen loads", "config": {"traceql": "{ name =~ \"screen.*\" } | quantile_over_time(duration, 0.5, 0.95)"}, "w": 6, "h": 3},
-    {"type": "trace_stats", "title": "HTTP calls", "config": {"traceql": "{ span.http.request.method != nil } | rate() by (span.http.response.status_code)"}, "w": 6, "h": 3},
-    {"type": "trace_list", "title": "Slowest sessions", "config": {"service": "${service}", "order": "slowest", "limit": 20}, "w": 6, "h": 4},
-    {"type": "log_stream", "title": "App errors", "config": {"service": "${service}", "min_severity": 17, "limit": 50}, "w": 6, "h": 4}
+    {
+      "type": "trace_stats",
+      "title": "App start",
+      "config": {
+        "traceql": "{ name =~ \"app_start.*\" } | quantile_over_time(duration, 0.5, 0.95) by (name)"
+      },
+      "w": 12,
+      "h": 3
+    },
+    {
+      "type": "trace_stats",
+      "title": "Screen loads",
+      "config": { "traceql": "{ name =~ \"screen.*\" } | quantile_over_time(duration, 0.5, 0.95)" },
+      "w": 6,
+      "h": 3
+    },
+    {
+      "type": "trace_stats",
+      "title": "HTTP calls",
+      "config": {
+        "traceql": "{ span.http.request.method != nil } | rate() by (span.http.response.status_code)"
+      },
+      "w": 6,
+      "h": 3
+    },
+    {
+      "type": "trace_list",
+      "title": "Slowest sessions",
+      "config": { "service": "${service}", "order": "slowest", "limit": 20 },
+      "w": 6,
+      "h": 4
+    },
+    {
+      "type": "log_stream",
+      "title": "App errors",
+      "config": { "service": "${service}", "min_severity": 17, "limit": 50 },
+      "w": 6,
+      "h": 4
+    }
   ]
 }

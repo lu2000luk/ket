@@ -37,22 +37,8 @@
         "signal": "krm",
         "name": "system.cpu.utilization",
         "aggregation": "avg",
-        "by": [
-          "monitor",
-          "state"
-        ],
-        "matchers": [
-          [
-            "monitor",
-            "=~",
-            "${monitor}"
-          ],
-          [
-            "state",
-            "!=",
-            "idle"
-          ]
-        ]
+        "by": ["monitor", "state"],
+        "matchers": [["monitor", "=~", "${monitor}"], ["state", "!=", "idle"]]
       },
       "w": 6,
       "h": 3
@@ -64,21 +50,8 @@
         "signal": "krm",
         "name": "krm.cpu.core.utilization",
         "aggregation": "avg",
-        "by": [
-          "cpu"
-        ],
-        "matchers": [
-          [
-            "monitor",
-            "=~",
-            "${monitor}"
-          ],
-          [
-            "state",
-            "!=",
-            "idle"
-          ]
-        ]
+        "by": ["cpu"],
+        "matchers": [["monitor", "=~", "${monitor}"], ["state", "!=", "idle"]]
       },
       "w": 6,
       "h": 3
@@ -90,16 +63,8 @@
         "signal": "krm",
         "name": "system.cpu.load_average.1m",
         "aggregation": "avg",
-        "by": [
-          "monitor"
-        ],
-        "matchers": [
-          [
-            "monitor",
-            "=~",
-            "${monitor}"
-          ]
-        ]
+        "by": ["monitor"],
+        "matchers": [["monitor", "=~", "${monitor}"]]
       },
       "w": 6,
       "h": 3
@@ -111,17 +76,8 @@
         "signal": "krm",
         "name": "system.memory.usage",
         "aggregation": "avg",
-        "by": [
-          "monitor",
-          "state"
-        ],
-        "matchers": [
-          [
-            "monitor",
-            "=~",
-            "${monitor}"
-          ]
-        ]
+        "by": ["monitor", "state"],
+        "matchers": [["monitor", "=~", "${monitor}"]]
       },
       "w": 6,
       "h": 3
@@ -133,17 +89,8 @@
         "signal": "krm",
         "name": "system.paging.usage",
         "aggregation": "avg",
-        "by": [
-          "monitor",
-          "state"
-        ],
-        "matchers": [
-          [
-            "monitor",
-            "=~",
-            "${monitor}"
-          ]
-        ]
+        "by": ["monitor", "state"],
+        "matchers": [["monitor", "=~", "${monitor}"]]
       },
       "w": 6,
       "h": 3
@@ -155,17 +102,8 @@
         "signal": "krm",
         "name": "system.filesystem.utilization",
         "aggregation": "max",
-        "by": [
-          "monitor",
-          "mountpoint"
-        ],
-        "matchers": [
-          [
-            "monitor",
-            "=~",
-            "${monitor}"
-          ]
-        ]
+        "by": ["monitor", "mountpoint"],
+        "matchers": [["monitor", "=~", "${monitor}"]]
       },
       "w": 6,
       "h": 3
@@ -177,17 +115,8 @@
         "signal": "krm",
         "name": "system.disk.io",
         "aggregation": "rate",
-        "by": [
-          "monitor",
-          "direction"
-        ],
-        "matchers": [
-          [
-            "monitor",
-            "=~",
-            "${monitor}"
-          ]
-        ]
+        "by": ["monitor", "direction"],
+        "matchers": [["monitor", "=~", "${monitor}"]]
       },
       "w": 6,
       "h": 3
@@ -199,17 +128,8 @@
         "signal": "krm",
         "name": "system.network.io",
         "aggregation": "rate",
-        "by": [
-          "monitor",
-          "direction"
-        ],
-        "matchers": [
-          [
-            "monitor",
-            "=~",
-            "${monitor}"
-          ]
-        ]
+        "by": ["monitor", "direction"],
+        "matchers": [["monitor", "=~", "${monitor}"]]
       },
       "w": 6,
       "h": 3
@@ -221,17 +141,8 @@
         "signal": "krm",
         "name": "hw.temperature",
         "aggregation": "max",
-        "by": [
-          "monitor",
-          "sensor"
-        ],
-        "matchers": [
-          [
-            "monitor",
-            "=~",
-            "${monitor}"
-          ]
-        ]
+        "by": ["monitor", "sensor"],
+        "matchers": [["monitor", "=~", "${monitor}"]]
       },
       "w": 6,
       "h": 3

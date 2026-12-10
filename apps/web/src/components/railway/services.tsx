@@ -110,7 +110,9 @@ function Services({ org, install }: { org: MeOrg; install: string }) {
       id: "env",
       header: t("rw.env"),
       className: "max-w-48",
-      cell: (sv) => <Truncate>{sv.tracked && sv.env_id ? (envName.get(sv.env_id) ?? sv.env_id) : "—"}</Truncate>,
+      cell: (sv) => (
+        <Truncate>{sv.tracked && sv.env_id ? (envName.get(sv.env_id) ?? sv.env_id) : "—"}</Truncate>
+      ),
     },
     {
       id: "status",

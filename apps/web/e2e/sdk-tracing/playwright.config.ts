@@ -5,7 +5,8 @@ import { defineConfig } from "@playwright/test";
 // bundles @ket/js from source, so no build is needed. One port pair per checkout; never reuse a running server.
 const port = Number(
   process.env.E2E_PORT ??
-    19800 + 2 * (createHash("sha1").update(`${process.cwd()}tracing`).digest().readUInt16BE(0) % 45),
+    19800 +
+      2 * (createHash("sha1").update(`${process.cwd()}tracing`).digest().readUInt16BE(0) % 45),
 );
 
 export default defineConfig({

@@ -1,9 +1,7 @@
 {
   "uid": "ket-product",
   "title": "Ket: product analytics",
-  "tags": [
-    "ket"
-  ],
+  "tags": ["ket"],
   "timezone": "browser",
   "schemaVersion": 39,
   "editable": true,
@@ -70,9 +68,7 @@
         "name": "Ket",
         "target": {
           "type": "tags",
-          "tags": [
-            "ket"
-          ],
+          "tags": ["ket"],
           "limit": 100,
           "matchAny": false
         }

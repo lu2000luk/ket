@@ -58,7 +58,7 @@ function TableTab({
   op: string;
   id: string;
   monitorId: string;
-  keys: { key: string; label: string; mono?: boolean }[];
+  keys: { key: string; label: string; mono?: boolean; wide?: boolean }[];
   metrics: MetricColumn[];
   empty: string;
   extra?: Column<TableRow>[];
@@ -97,7 +97,12 @@ export function NodeProcesses({ monitorId }: { monitorId: string }) {
         { metric: "process.cpu.utilization", label: t("nodes.cpu"), unit: "1" },
         { metric: "process.memory.usage", label: t("nodes.memory"), unit: "By" },
         { metric: "process.thread.count", label: t("nodes.threads"), unit: "{thread}", wide: true },
-        { metric: "process.open_file_descriptor.count", label: t("nodes.fds"), unit: "{fd}", wide: true },
+        {
+          metric: "process.open_file_descriptor.count",
+          label: t("nodes.fds"),
+          unit: "{fd}",
+          wide: true,
+        },
         { metric: "process.uptime", label: t("nodes.uptime"), unit: "s" },
       ]}
       empty={t("nodes.no_processes")}
@@ -119,7 +124,12 @@ export function NodeContainers({ monitorId }: { monitorId: string }) {
       metrics={[
         { metric: "container.cpu.utilization", label: t("nodes.cpu"), unit: "1" },
         { metric: "container.memory.usage", label: t("nodes.memory"), unit: "By" },
-        { metric: "container.memory.limit", label: t("nodes.memory_limit"), unit: "By", wide: true },
+        {
+          metric: "container.memory.limit",
+          label: t("nodes.memory_limit"),
+          unit: "By",
+          wide: true,
+        },
         { metric: "container.restarts", label: t("nodes.restarts"), unit: "{restart}" },
       ]}
       empty={t("nodes.no_containers")}

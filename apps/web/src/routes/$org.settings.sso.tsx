@@ -180,9 +180,7 @@ function Connections({
         // one lifecycle badge per row: an enforced connection is enabled too
         <StatusBadge
           status={c.enabled ? "enabled" : "disabled"}
-          label={
-            c.enabled ? t(c.enforced ? "sso.enforced" : "sso.enabled") : t("sso.disabled")
-          }
+          label={c.enabled ? t(c.enforced ? "sso.enforced" : "sso.enabled") : t("sso.disabled")}
         />
       ),
     },

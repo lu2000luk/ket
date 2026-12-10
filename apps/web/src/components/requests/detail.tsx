@@ -40,7 +40,6 @@ import {
   waterfallSpans,
 } from "@/lib/requests";
 import { toast } from "@/lib/toast";
-import { cn } from "@/lib/utils";
 import { EdgeOnlyPage, EdgeSection } from "./edge";
 import { RequestExportMenu } from "./export-menu";
 import { cachedStyle, categoryFill, ERROR_FILL, Flamegraph } from "./flamegraph";

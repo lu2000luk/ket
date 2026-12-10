@@ -28,17 +28,8 @@
         "signal": "krm",
         "name": "hw.gpu.utilization",
         "aggregation": "avg",
-        "by": [
-          "monitor",
-          "gpu"
-        ],
-        "matchers": [
-          [
-            "monitor",
-            "=~",
-            "${monitor}"
-          ]
-        ]
+        "by": ["monitor", "gpu"],
+        "matchers": [["monitor", "=~", "${monitor}"]]
       },
       "w": 6,
       "h": 3
@@ -50,17 +41,8 @@
         "signal": "krm",
         "name": "hw.gpu.memory.usage",
         "aggregation": "avg",
-        "by": [
-          "monitor",
-          "gpu"
-        ],
-        "matchers": [
-          [
-            "monitor",
-            "=~",
-            "${monitor}"
-          ]
-        ]
+        "by": ["monitor", "gpu"],
+        "matchers": [["monitor", "=~", "${monitor}"]]
       },
       "w": 6,
       "h": 3
@@ -72,17 +54,8 @@
         "signal": "krm",
         "name": "hw.gpu.temperature",
         "aggregation": "max",
-        "by": [
-          "monitor",
-          "gpu"
-        ],
-        "matchers": [
-          [
-            "monitor",
-            "=~",
-            "${monitor}"
-          ]
-        ]
+        "by": ["monitor", "gpu"],
+        "matchers": [["monitor", "=~", "${monitor}"]]
       },
       "w": 6,
       "h": 3
@@ -94,17 +67,8 @@
         "signal": "krm",
         "name": "hw.gpu.power",
         "aggregation": "avg",
-        "by": [
-          "monitor",
-          "gpu"
-        ],
-        "matchers": [
-          [
-            "monitor",
-            "=~",
-            "${monitor}"
-          ]
-        ]
+        "by": ["monitor", "gpu"],
+        "matchers": [["monitor", "=~", "${monitor}"]]
       },
       "w": 6,
       "h": 3
