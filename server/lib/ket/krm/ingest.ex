@@ -29,6 +29,9 @@ defmodule Ket.Krm.Ingest do
   @retry_wal 5
   @retry_pressure 30
   @max_u32 4_294_967_295
+  @max_float_int trunc(1.0e308)
+  # labels per series def (the NIF caps the same, `ket_wire` krm.rs)
+  @max_labels 256
   @gap "krm.buffer.gap"
   @kinds %{0 => "gauge", 1 => "gauge", 2 => "counter", 3 => "histogram"}
   @json_kinds %{
@@ -109,9 +112,14 @@ defmodule Ket.Krm.Ingest do
 
   defp decode_body(:proto, data) do
     case Ket.Wire.krm_decode(data) do
-      {:ok, b} -> {:ok, Map.put(b, :logs_format, :proto)}
-      {:error, :batch_too_large} -> too_large("a batch holds at most 50 000 points")
-      {:error, _} -> invalid("the body is not a krm.v1 Batch")
+      {:ok, b} ->
+        {:ok, Map.put(b, :logs_format, :proto)}
+
+      {:error, :batch_too_large} ->
+        too_large("a batch holds at most 50 000 points, 50 000 defs and 256 labels per def")
+
+      {:error, _} ->
+        invalid("the body is not a krm.v1 Batch")
     end
   end
 
@@ -125,6 +133,7 @@ defmodule Ket.Krm.Ingest do
   # the proto JSON mapping (lowerCamelCase; snake_case is accepted too)
   defp json_batch(m) do
     with {:ok, id} <- batch_id(f(m, "batchId", "batch_id")),
+         {:ok, config_version} <- str(f(m, "configVersion", "config_version")),
          {:ok, defs} <- json_list(f(m, "defs"), &json_def/1),
          {:ok, points} <- json_list(f(m, "points"), &json_point/1),
          true <- length(points) <= 50_000 || :too_many,
@@ -134,7 +143,7 @@ defmodule Ket.Krm.Ingest do
          batch_id: id,
          seq: int(f(m, "seq")) || 0,
          sent_at_ms: int(f(m, "sentAtMs", "sent_at_ms")) || 0,
-         config_version: to_string(f(m, "configVersion", "config_version") || ""),
+         config_version: config_version,
          defs: defs,
          points: points,
          logs: logs,
@@ -188,21 +197,41 @@ defmodule Ket.Krm.Ingest do
 
   defp json_list(_, _fun), do: invalid("defs and points are lists")
 
-  defp json_def(%{"name" => name} = d) when is_binary(name) and name != "",
-    do:
+  defp json_def(%{"name" => name} = d) when is_binary(name) and name != "" do
+    with {:ok, unit} <- str(f(d, "unit")),
+         {:ok, labels} <- json_labels(f(d, "labels")) do
       {:ok,
-       {int(f(d, "ref")) || 0, name, json_kind(f(d, "kind")), to_string(f(d, "unit") || ""),
-        json_labels(f(d, "labels")), int(f(d, "hash")) || 0}}
+       {int(f(d, "ref")) || 0, name, json_kind(f(d, "kind")), unit, labels,
+        int(f(d, "hash")) || 0}}
+    end
+  end
 
   defp json_def(%{}), do: invalid("every def has a name")
 
   defp json_def(_), do: invalid("every def is an object")
 
-  defp json_labels(l) when is_list(l),
-    do: for(%{} = kv <- l, do: {to_string(kv["key"]), to_string(kv["value"])})
+  defp json_labels(l) when is_list(l) and length(l) > @max_labels, do: too_many_labels()
 
-  defp json_labels(%{} = l), do: Enum.map(l, fn {k, v} -> {to_string(k), to_string(v)} end)
-  defp json_labels(_), do: []
+  defp json_labels(l) when is_list(l),
+    do: l |> Enum.filter(&is_map/1) |> json_kvs(& &1["key"], & &1["value"])
+
+  defp json_labels(%{} = l) when map_size(l) > @max_labels, do: too_many_labels()
+  defp json_labels(%{} = l), do: json_kvs(l, &elem(&1, 0), &elem(&1, 1))
+  defp json_labels(_), do: {:ok, []}
+
+  defp json_kvs(kvs, key, value) do
+    json_list(Enum.to_list(kvs), fn kv ->
+      with {:ok, k} <- str(key.(kv)), {:ok, v} <- str(value.(kv)), do: {:ok, {k, v}}
+    end)
+  end
+
+  defp too_many_labels, do: too_large("a def holds at most #{@max_labels} labels")
+
+  # labels, units and configVersion are JSON scalars
+  defp str(nil), do: {:ok, ""}
+  defp str(v) when is_binary(v), do: {:ok, v}
+  defp str(v) when is_number(v) or is_boolean(v), do: {:ok, to_string(v)}
+  defp str(_), do: invalid("labels, unit and configVersion are strings")
 
   defp json_kind(k) when is_integer(k), do: k
   defp json_kind(k), do: Map.get(@json_kinds, k, 0)
@@ -241,8 +270,11 @@ defmodule Ket.Krm.Ingest do
 
   defp int(_), do: nil
 
-  defp num(n) when is_number(n), do: n
-  defp num(s) when is_binary(s), do: int(s)
+  defp num(n) when is_float(n), do: n
+
+  # an integer past the float range (a JSON 1e400 written out) is not a finite value: the point is dropped
+  defp num(n) when is_integer(n) and n > -@max_float_int and n < @max_float_int, do: n
+  defp num(s) when is_binary(s), do: s |> int() |> num()
   defp num(_), do: nil
 
   defp invalid(msg), do: {:error, Error.new(:invalid_frame, msg)}
@@ -257,7 +289,8 @@ defmodule Ket.Krm.Ingest do
   @spec ingest(map(), map()) :: {:ok, map()} | {:error, Error.t()}
   def ingest(auth, batch) do
     with {:ok, m} <- Ket.Krm.agent_monitor(auth),
-         :ok <- rate(m) do
+         # `KetWeb.Krm` counts the rate before reading the body (`rated: true`)
+         :ok <- if(batch[:rated], do: :ok, else: rate(m)) do
       if IngestState.seen?(m.id, batch.batch_id, batch.part) do
         _ = Ket.Krm.contact(m)
         {:ok, answer(m, 0, true, 0, 0)}
@@ -296,8 +329,9 @@ defmodule Ket.Krm.Ingest do
     items = gap(m, batch.stats, items) ++ items
     {entries, stats} = samples(m, items, now)
 
-    with :ok <- append(m.env_id, entries),
-         {:ok, logs} <- logs(auth, m, batch) do
+    # logs first: a logs failure leaves nothing written, so the agent's resend does not append the samples twice
+    with {:ok, logs} <- logs(auth, m, batch),
+         :ok <- append(m.env_id, entries) do
       IngestState.accepted(m.id, batch.batch_id, batch.part, batch.seq)
       late(m, stats, now)
       _ = Ket.Krm.contact(m)

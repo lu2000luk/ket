@@ -11,6 +11,12 @@ use std::hash::Hasher;
 pub const MAX_POINTS: usize = 50_000;
 /// Series definitions per batch: every point may name its own series.
 pub const MAX_DEFS: usize = 50_000;
+/// Labels per series definition (static labels are ≤ 32, 26 §5; the rest come from collectors and scrapes).
+pub const MAX_LABELS: usize = 256;
+/// Labels in a whole batch.
+pub const MAX_BATCH_LABELS: usize = 1_000_000;
+/// Encoded `ResourceLogs` per batch.
+pub const MAX_LOGS: usize = 50_000;
 
 #[derive(Clone, PartialEq, Message)]
 pub struct Batch {
@@ -110,13 +116,90 @@ pub enum KrmError {
     TooLarge,
 }
 
-/// Decodes a `krm.v1` `Batch` (already decompressed; the caller caps its size).
+/// Decodes a `krm.v1` `Batch` (already decompressed; the caller caps its size). The repeated fields are counted on
+/// the wire first, so an oversized batch (millions of 2-byte empty points or labels) fails before any allocation.
 pub fn decode(body: &[u8]) -> Result<Batch, KrmError> {
-    let b = Batch::decode(body).map_err(|_| KrmError::Invalid)?;
-    if b.points.len() > MAX_POINTS || b.defs.len() > MAX_DEFS {
-        return Err(KrmError::TooLarge);
+    precount(body)?;
+    Batch::decode(body).map_err(|_| KrmError::Invalid)
+}
+
+/// Counts `defs` (5), `points` (6), `logs` (7) and the labels (5) of each def against the caps.
+fn precount(body: &[u8]) -> Result<(), KrmError> {
+    let (mut defs, mut points, mut logs, mut labels) = (0usize, 0usize, 0usize, 0usize);
+    for_each_field(body, |tag, wire, value| {
+        match (tag, wire) {
+            (5, 2) => {
+                defs += 1;
+                let mut own = 0usize;
+                for_each_field(value, |t, w, _| {
+                    if (t, w) == (5, 2) {
+                        own += 1;
+                    }
+                    Ok(())
+                })?;
+                labels += own;
+                if own > MAX_LABELS {
+                    return Err(KrmError::TooLarge);
+                }
+            }
+            (6, 2) => points += 1,
+            (7, 2) => logs += 1,
+            _ => {}
+        }
+        if defs > MAX_DEFS || points > MAX_POINTS || logs > MAX_LOGS || labels > MAX_BATCH_LABELS {
+            return Err(KrmError::TooLarge);
+        }
+        Ok(())
+    })
+}
+
+/// Walks the fields of one message: `f(tag, wire_type, length-delimited payload or empty)`.
+fn for_each_field(
+    mut buf: &[u8],
+    mut f: impl FnMut(u64, u64, &[u8]) -> Result<(), KrmError>,
+) -> Result<(), KrmError> {
+    while !buf.is_empty() {
+        let key = varint(&mut buf)?;
+        let (tag, wire) = (key >> 3, key & 7);
+        let value: &[u8] = match wire {
+            0 => {
+                varint(&mut buf)?;
+                &[]
+            }
+            1 => skip(&mut buf, 8)?,
+            2 => {
+                let n = usize::try_from(varint(&mut buf)?).map_err(|_| KrmError::Invalid)?;
+                skip(&mut buf, n)?
+            }
+            5 => skip(&mut buf, 4)?,
+            // groups are not in krm.proto
+            _ => return Err(KrmError::Invalid),
+        };
+        f(tag, wire, value)?;
     }
-    Ok(b)
+    Ok(())
+}
+
+fn skip<'a>(buf: &mut &'a [u8], n: usize) -> Result<&'a [u8], KrmError> {
+    if buf.len() < n {
+        return Err(KrmError::Invalid);
+    }
+    let (head, rest) = buf.split_at(n);
+    *buf = rest;
+    Ok(head)
+}
+
+fn varint(buf: &mut &[u8]) -> Result<u64, KrmError> {
+    let mut v = 0u64;
+    for i in 0..10 {
+        let (&b, rest) = buf.split_first().ok_or(KrmError::Invalid)?;
+        *buf = rest;
+        v |= u64::from(b & 0x7F) << (7 * i);
+        if b < 0x80 {
+            return Ok(v);
+        }
+    }
+    Err(KrmError::Invalid)
 }
 
 /// `series_hash` = SipHash-1-3 (keys 0, 0) over the name and the labels sorted by key (then value), each field
@@ -183,6 +266,33 @@ mod tests {
                 .collect();
             assert_eq!(series_hash(&d.name, &labels), d.hash, "{}", d.name);
         }
+    }
+
+    #[test]
+    fn oversized_repeats_fail_before_decoding() {
+        // one def holding 1 M empty labels (field 5 of the def, 2 bytes each)
+        let labels = [0x2A, 0x00].repeat(1_000_000);
+        let mut def = vec![0x12, 0x01, b'x'];
+        def.extend_from_slice(&labels);
+        let mut body = vec![0x2A];
+        let mut n = def.len();
+        while n >= 0x80 {
+            body.push((n as u8 & 0x7F) | 0x80);
+            n >>= 7;
+        }
+        body.push(n as u8);
+        body.extend_from_slice(&def);
+        assert_eq!(decode(&body), Err(KrmError::TooLarge));
+
+        // 50 001 empty points
+        assert_eq!(
+            decode(&[0x32, 0x00].repeat(MAX_POINTS + 1)),
+            Err(KrmError::TooLarge)
+        );
+        assert!(decode(&[0x32, 0x00].repeat(MAX_POINTS)).is_ok());
+
+        // a truncated length is invalid, not a panic
+        assert_eq!(decode(&[0x32, 0x05, 0x00]), Err(KrmError::Invalid));
     }
 
     #[test]

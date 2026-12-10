@@ -168,6 +168,59 @@ defmodule Ket.Krm.IngestTest do
 
     assert {:error, %{code: :payload_too_large}} =
              Ingest.decode(:binary.copy("a", 9_000_000), @proto, nil)
+
+    # wrong-typed JSON fields are a 400, not a crash; a value past the float range drops the point
+    bad = fn defs, extra ->
+      Ingest.decode(
+        Jason.encode!(json_batch([], Map.put(extra, "defs", defs))),
+        "application/json",
+        nil
+      )
+    end
+
+    def1 = &Map.merge(%{"ref" => 1, "name" => "m"}, &1)
+    assert {:error, %{code: :invalid_frame}} = bad.([def1.(%{"unit" => %{"a" => 1}})], %{})
+    assert {:error, %{code: :invalid_frame}} = bad.([def1.(%{"labels" => %{"k" => [1]}})], %{})
+
+    assert {:error, %{code: :invalid_frame}} =
+             bad.([def1.(%{"labels" => [%{"key" => "k", "value" => %{}}]})], %{})
+
+    assert {:error, %{code: :invalid_frame}} = bad.([], %{"configVersion" => [1]})
+
+    assert {:error, %{code: :payload_too_large}} =
+             bad.([def1.(%{"labels" => Map.new(1..257, &{"k#{&1}", "v"})})], %{})
+
+    huge = String.duplicate("9", 400)
+
+    {:ok, j} =
+      Ingest.decode(
+        Jason.encode!(json_batch([%{"ref" => 1, "tsMs" => "#{@t0}", "value" => huge}])),
+        "application/json",
+        nil
+      )
+
+    assert [{1, @t0, nil, nil, nil, nil, nil}] = j.points
+  end
+
+  test "series caps: series unseen for 2 hours give their slots back; idle delta sums reset" do
+    h = div(@t0, 3_600_000)
+    s = div(@t0, 1000)
+
+    assert {:ok, true, _} = IngestState.admit("e1", "m1", 1, 1, 10, h, @t0)
+    assert :refused = IngestState.admit("e1", "m1", 2, 1, 10, h, @t0)
+
+    # still within 2 hours: kept
+    IngestState.sweep(s + 2 * 3600)
+    assert :refused = IngestState.admit("e1", "m1", 2, 1, 10, h + 2, @t0)
+
+    IngestState.sweep(s + 3 * 3600)
+    assert {:ok, true, _} = IngestState.admit("e1", "m1", 2, 1, 10, h + 3, @t0 + 3 * 3_600_000)
+    assert :refused = IngestState.admit("e1", "m1", 1, 1, 10, h + 3, @t0 + 3 * 3_600_000)
+
+    assert IngestState.cumulate("m1", 9, 5) == 5.0
+    assert IngestState.cumulate("m1", 9, 5) == 10.0
+    IngestState.sweep(System.os_time(:second) + 4 * 3600)
+    assert IngestState.cumulate("m1", 9, 5) == 5.0
   end
 
   test "krm.ingest: the golden batch into the krm WAL kind, dedupe by batch_id, late re-roll",

@@ -9,6 +9,7 @@ defmodule Ket.Krm.IngestState do
     * the newest accepted `seq` per monitor, flushed to `krm_monitors.last_seq` every minute;
     * the agent's last `dropped_batches` per monitor (a rise writes a `krm.buffer.gap` point);
     * running sums of OTLP delta counters (OTLP mode with `temporality = delta`);
+    * series and delta sums unseen for 2 hours are swept, so churned series (containers, PIDs) free their cap slots;
     * compiled monitor configs per `krv_` version and env caps (60 s).
 
   shortcut: every node counts its own series, so the caps hold per ingest node and restart from zero after a restart;
@@ -22,6 +23,8 @@ defmodule Ket.Krm.IngestState do
   @tick_ms 60_000
   @batch_ttl_s 900
   @env_ttl_s 60
+  # a series (and an OTLP delta sum) unseen for 2 full hours stops counting against the caps
+  @series_ttl_h 2
 
   @doc false
   def start_link(opts), do: GenServer.start_link(__MODULE__, opts, name: __MODULE__)
@@ -47,13 +50,21 @@ defmodule Ket.Krm.IngestState do
     {:noreply, state}
   end
 
-  @doc "Drops expired batch ids and rate counters and flushes the newest seqs (the tick's work, for tests)."
+  @doc """
+  Drops expired batch ids, rate counters, series unseen for 2 hours (giving their cap slots back) and idle OTLP delta
+  sums, and flushes the newest seqs (the tick's work, for tests).
+  """
   @spec sweep(integer()) :: :ok
   def sweep(now_s) do
+    old_h = div(now_s, 3600) - @series_ttl_h
+
     :ets.select_delete(@table, [
       {{{:batch, :_, :_, :_}, :"$1"}, [{:<, :"$1", now_s - @batch_ttl_s}], [true]},
-      {{{:rate, :_, :"$1"}, :_}, [{:<, :"$1", now_s - 1}], [true]}
+      {{{:rate, :_, :"$1"}, :_}, [{:<, :"$1", now_s - 1}], [true]},
+      {{{:cum, :_, :_}, :_, :"$1"}, [{:<, :"$1", old_h}], [true]}
     ])
+
+    expire_series(old_h)
 
     seqs = :ets.match_object(@table, {{:seq, :_}, :_})
 
@@ -69,6 +80,18 @@ defmodule Ket.Krm.IngestState do
     :ok
   rescue
     ArgumentError -> :ok
+  end
+
+  defp expire_series(old_h) do
+    rows =
+      :ets.select(@table, [{{{:series, :_, :_}, :_, :"$1", :_}, [{:<, :"$1", old_h}], [:"$_"]}])
+
+    # delete_object fails on a row `admit/7` just refreshed, so a live series keeps its slot
+    for {{:series, env_id, _}, monitor_id, _, _} = row <- rows,
+        :ets.select_delete(@table, [{row, [], [true]}]) == 1 do
+      :ets.update_counter(@table, {:mcount, monitor_id}, -1, {{:mcount, monitor_id}, 1})
+      :ets.update_counter(@table, {:ecount, env_id}, -1, {{:ecount, env_id}, 1})
+    end
   end
 
   @doc "Whether `(batch_id, part)` of `monitor_id` was accepted in the last 15 minutes."
@@ -171,11 +194,11 @@ defmodule Ket.Krm.IngestState do
 
     sum =
       case :ets.lookup(@table, key) do
-        [{_, s}] -> s + delta
+        [{_, s, _}] -> s + delta
         [] -> delta * 1.0
       end
 
-    :ets.insert(@table, {key, sum})
+    :ets.insert(@table, {key, sum, div(System.os_time(:second), 3600)})
     sum
   end
 
