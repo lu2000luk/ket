@@ -804,7 +804,10 @@ export function NodeConfigEditor({
       getPath(patch, p) !== undefined
         ? t("nodes.source_unsaved")
         : // a map's own keys carry the sources (labels.role): "This node" when any of them is set here
-          sourceText(sourceOf(sources, p) ?? (monitorSets(sources, p) ? "monitor" : null), profiles),
+          sourceText(
+            sourceOf(sources, p) ?? (monitorSets(sources, p) ? "monitor" : null),
+            profiles,
+          ),
     locked: (p) => isLocked(lock, p.join(".")),
     toggleLock: (p) => setLockDraft(toggleLock(lock, p.join("."))),
     errors,

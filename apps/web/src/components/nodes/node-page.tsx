@@ -432,7 +432,7 @@ export function NodeOverview({ monitorId }: { monitorId: string }) {
         title: "Network",
         metric: "system.network.io",
         agg: "rate",
-        unit: "bytes",
+        unit: "bytes_s",
       }),
       net,
     ],
@@ -443,7 +443,7 @@ export function NodeOverview({ monitorId }: { monitorId: string }) {
       {!readable ? (
         <NoAccess />
       ) : (
-        <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,22rem),1fr))] gap-4">
+        <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,18rem),1fr))] gap-4">
           {charts
             // temperatures only where the node has sensors
             .filter(([c, s]) => c.id !== "temp" || s === undefined || s.length > 0)
@@ -607,7 +607,7 @@ export function NodeKet({ monitorId }: { monitorId: string }) {
   const ready = live.state !== "connecting" || Object.keys(live.series).length > 0;
   if (!readable) return <NoAccess />;
   return (
-    <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,22rem),1fr))] gap-4">
+    <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,18rem),1fr))] gap-4">
       {KET.map((raw) => {
         const c = { ...raw, title: t(`nodes.ket_${raw.id}` as MessageKey) };
         return (

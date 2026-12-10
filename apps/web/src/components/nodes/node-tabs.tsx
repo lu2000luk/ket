@@ -453,7 +453,7 @@ export function NodeToken({ monitorId }: { monitorId: string }) {
     {
       id: "prefix",
       header: t("nodes.token"),
-      className: "w-40",
+      className: "w-48",
       cell: (k) => <span className="font-mono text-mono">{k.display_prefix}…</span>,
     },
     {

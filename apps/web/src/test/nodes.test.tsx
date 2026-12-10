@@ -8,18 +8,31 @@ import { env, me, mockApi, org, project, signedIn } from "@/test/api";
 import { renderRoute } from "@/test/render";
 
 const BASE = "/acme/app/production";
-const PERMS = ["monitors:read", "monitors:write", "monitors:admin", "analytics:read", "alerts:write"];
+const PERMS = [
+  "monitors:read",
+  "monitors:write",
+  "monitors:admin",
+  "analytics:read",
+  "alerts:write",
+];
 
 const SCHEMA = {
   type: "object",
   $defs: {
     Duration: {
-      anyOf: [{ type: "integer", minimum: 0 }, { type: "string", pattern: "^[0-9]+(ms|s|m|h|d)$" }],
+      anyOf: [
+        { type: "integer", minimum: 0 },
+        { type: "string", pattern: "^[0-9]+(ms|s|m|h|d)$" },
+      ],
     },
     Lock: { anyOf: [{ enum: ["none", "all"] }, { type: "array", items: { type: "string" } }] },
   },
   properties: {
-    flush_interval: { $ref: "#/$defs/Duration", default: "10s", description: "how often batches are sent" },
+    flush_interval: {
+      $ref: "#/$defs/Duration",
+      default: "10s",
+      description: "how often batches are sent",
+    },
     max_series: { type: "integer", minimum: 1, default: 10000 },
     labels: { type: "object", additionalProperties: { type: "string" } },
     lock: { $ref: "#/$defs/Lock" },
@@ -64,7 +77,11 @@ const CONFIG = {
   version: { id: "krv_3", version: 3, acked_at: "2026-12-09T10:00:00Z", ack_ok: true },
   applied_version: 3,
   lock: "none",
-  config: { flush_interval: "10s", collectors: { cpu: { interval: "15s" } }, labels: { role: "web" } },
+  config: {
+    flush_interval: "10s",
+    collectors: { cpu: { interval: "15s" } },
+    labels: { role: "web" },
+  },
   effective: {},
   sources: {
     flush_interval: "default",
@@ -87,7 +104,9 @@ function api(extra: Record<string, (input: unknown) => unknown> = {}) {
       "krm_config.schema": () => ({ schema: SCHEMA, defaults: {}, version: 1 }),
       "krm_config.update": () => CONFIG,
       "krm_profiles.list": () => ({
-        profiles: [{ id: "krp_1", name: "linux-web", config: {}, position: 0, monitor_ids: ["krm_1"] }],
+        profiles: [
+          { id: "krp_1", name: "linux-web", config: {}, position: 0, monitor_ids: ["krm_1"] },
+        ],
       }),
       "krm_metrics.catalog": () => ({ collectors: [], metrics: [], common_labels: [] }),
       "krm_enrollment.list": () => ({ keys: [] }),
@@ -114,9 +133,12 @@ describe("node config editor", () => {
 
   it("saves a changed interval as a patch and a lock on the monitor", async () => {
     const a = api();
-    const { findByLabelText, getByRole, getByLabelText, user } = renderRoute(`${BASE}/nodes/krm_1/config`, {
-      api: a,
-    });
+    const { findByLabelText, getByRole, getByLabelText, user } = renderRoute(
+      `${BASE}/nodes/krm_1/config`,
+      {
+        api: a,
+      },
+    );
     const flush = await findByLabelText("Flush interval");
     await user.clear(flush);
     await user.type(flush, "30s");
@@ -146,10 +168,8 @@ describe("node config editor", () => {
         });
       },
     });
-    const { findAllByText, findByLabelText, findByText, getByLabelText, getByRole, user } = renderRoute(
-      `${BASE}/nodes/krm_1/config`,
-      { api: a },
-    );
+    const { findAllByText, findByLabelText, findByText, getByLabelText, getByRole, user } =
+      renderRoute(`${BASE}/nodes/krm_1/config`, { api: a });
     const flush = await findByLabelText("Flush interval");
     await user.clear(flush);
     await user.type(flush, "soon");
@@ -169,22 +189,34 @@ describe("node config editor", () => {
 describe("add node wizard", () => {
   it("creates the node, shows the install commands with the token and turns connected", async () => {
     const a = api({
-      "krm_monitors.create": (input) => ({ ...MONITOR, state: "pending", name: (input as { name: string }).name }),
+      "krm_monitors.create": (input) => ({
+        ...MONITOR,
+        state: "pending",
+        name: (input as { name: string }).name,
+      }),
       "krm_monitors.install_commands": () => ({
         commands: [
           {
             method: "service",
             os: "linux",
             arch: "amd64",
-            command: "curl -fsSL https://ket.example/krm/install.sh | sh -s -- --token ket_krm_secret",
+            command:
+              "curl -fsSL https://ket.example/krm/install.sh | sh -s -- --token ket_krm_secret",
           },
-          { method: "docker", os: "linux", arch: null, command: "docker run -e KRM_TOKEN=ket_krm_secret ket/krm" },
+          {
+            method: "docker",
+            os: "linux",
+            arch: null,
+            command: "docker run -e KRM_TOKEN=ket_krm_secret ket/krm",
+          },
         ],
         token: "ket_krm_secret",
       }),
       "krm_monitors.get": () => ({ ...MONITOR, state: "online" }),
     });
-    const { findAllByRole, findByRole, findByText, user } = renderRoute(`${BASE}/nodes`, { api: a });
+    const { findAllByRole, findByRole, findByText, user } = renderRoute(`${BASE}/nodes`, {
+      api: a,
+    });
     await findByText("No nodes yet");
     await user.click((await findAllByRole("button", { name: "Add node" }))[0]);
     const dialog = await findByRole("dialog");
@@ -205,7 +237,9 @@ describe("add node wizard", () => {
 
   it("refuses a name the agent cannot use", async () => {
     const a = api();
-    const { findAllByRole, findByRole, findByText, user } = renderRoute(`${BASE}/nodes`, { api: a });
+    const { findAllByRole, findByRole, findByText, user } = renderRoute(`${BASE}/nodes`, {
+      api: a,
+    });
     await findByText("No nodes yet");
     await user.click((await findAllByRole("button", { name: "Add node" }))[0]);
     const dialog = await findByRole("dialog");
@@ -218,9 +252,15 @@ describe("add node wizard", () => {
 
   it("creates an enrollment key and shows it once", async () => {
     const a = api({
-      "krm_enrollment.create": () => ({ id: "key_1", name: "fleet", token: "ket_krm_enroll_secret" }),
+      "krm_enrollment.create": () => ({
+        id: "key_1",
+        name: "fleet",
+        token: "ket_krm_enroll_secret",
+      }),
     });
-    const { findAllByRole, findByRole, findByText, user } = renderRoute(`${BASE}/nodes`, { api: a });
+    const { findAllByRole, findByRole, findByText, user } = renderRoute(`${BASE}/nodes`, {
+      api: a,
+    });
     await findByText("No nodes yet");
     await user.click((await findAllByRole("button", { name: "Add node" }))[0]);
     const dialog = await findByRole("dialog");

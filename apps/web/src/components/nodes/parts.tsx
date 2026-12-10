@@ -34,6 +34,8 @@ export function formatUnit(unit: ChartSpec["unit"]): (n: number) => string {
       return (n) => fmtRatio(n);
     case "bytes":
       return (n) => fmtBytes(n);
+    case "bytes_s":
+      return (n) => `${fmtBytes(n)}/s`;
     case "celsius":
       return (n) => `${fmtNumber(Math.round(n * 10) / 10)} °C`;
     case "seconds":

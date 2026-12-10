@@ -125,15 +125,15 @@ export function NodesList() {
   const sparkCol = (id: "cpu" | "mem" | "disk", header: string): Column<Monitor> => ({
     id,
     header,
-    className: "w-36",
+    className: "w-28",
     cell: (m) => {
       const vs = spark[id].get(m.id ?? "");
       const last = lastValue(vs);
       if (last == null) return <span className="text-muted-foreground">—</span>;
       return (
         <span className="flex items-center justify-end gap-2">
-          <Sparkline values={vs ?? []} label={`${header} ${m.name}`} width={64} height={20} />
-          <span className="w-10 text-end tabular-nums">{fmtRatio(last)}</span>
+          <Sparkline values={vs ?? []} label={`${header} ${m.name}`} width={44} height={20} />
+          <span className="w-9 text-end tabular-nums">{fmtRatio(last)}</span>
         </span>
       );
     },
@@ -164,6 +164,10 @@ export function NodesList() {
           },
         ]
       : []),
+    // the live columns right after the state: the rest scrolls on narrow screens
+    sparkCol("cpu", t("nodes.cpu")),
+    sparkCol("mem", t("nodes.memory")),
+    sparkCol("disk", t("nodes.disk")),
     {
       id: "labels",
       header: t("nodes.labels"),
@@ -176,13 +180,15 @@ export function NodesList() {
     {
       id: "os",
       header: t("nodes.os"),
-      className: "w-36",
-      cell: (m) => <Truncate>{osText(m) || "—"}</Truncate>,
+      className: "w-24",
+      // the arch on hover: the column stays narrow beside the live columns
+      title: (m) => osText(m) || undefined,
+      cell: (m) => <Truncate>{m.os ? (OS_LABEL[m.os] ?? m.os) : "—"}</Truncate>,
     },
     {
       id: "version",
       header: t("nodes.version"),
-      className: "w-28",
+      className: "w-20",
       cell: (m) =>
         m.agent_version ? (
           <span
@@ -207,9 +213,6 @@ export function NodesList() {
       className: "w-28",
       cell: (m) => <Ago at={m.last_seen_at} />,
     },
-    sparkCol("cpu", t("nodes.cpu")),
-    sparkCol("mem", t("nodes.memory")),
-    sparkCol("disk", t("nodes.disk")),
   ];
   const label = str(search.label);
   const filtered = ["state", "os", "label", "profile_id", "q"].some((k) => str(search[k]));
@@ -345,7 +348,7 @@ export function NodesList() {
   );
 }
 
-const MAX_CHIPS = 3;
+const MAX_CHIPS = 2;
 
 /** A node's labels as borderless muted chips, the rest as "+n" (the full list on hover). */
 export function Labels({ labels }: { labels: Record<string, string> }) {
@@ -356,7 +359,7 @@ export function Labels({ labels }: { labels: Record<string, string> }) {
       {entries.slice(0, MAX_CHIPS).map(([k, v]) => (
         <span
           key={k}
-          className="min-w-0 max-w-40 shrink truncate rounded-sm bg-muted px-1.5 font-mono text-mono text-muted-foreground leading-5"
+          className="min-w-0 max-w-32 shrink truncate rounded-sm bg-muted px-1.5 font-mono text-mono text-muted-foreground leading-5"
         >
           {k}={v}
         </span>

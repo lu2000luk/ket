@@ -83,7 +83,7 @@ export interface ChartSpec {
   matchers?: [string, string, string][];
   /** 1 − value (idle → busy) */
   invert?: boolean;
-  unit: "ratio" | "bytes" | "number" | "celsius" | "seconds";
+  unit: "ratio" | "bytes" | "bytes_s" | "number" | "celsius" | "seconds";
   mode?: "line" | "area" | "stacked";
   /** the label that names a series in the legend */
   label?: string;
