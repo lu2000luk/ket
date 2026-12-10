@@ -169,28 +169,42 @@ defmodule Ket.Railway.Mapping do
       |> put("railway.volume", get_in(vi, ["volume", "name"]))
       |> put("railway.volume_id", vi["volumeId"])
 
-    usage =
-      for r <- results || [], r["measurement"] == "DISK_USAGE_GB", do: points(r["values"], @gb)
-
-    backup =
-      for r <- results || [], r["measurement"] == "BACKUP_USAGE_GB", do: points(r["values"], @gb)
-
-    usage = combine(usage, :max)
+    usage = measurement(results, "DISK_USAGE_GB")
 
     [
       series(svc.id, "railway.volume.usage", "By", labels, usage),
-      series(svc.id, "railway.backup.usage", "By", labels, combine(backup, :max)),
-      size && series(svc.id, "railway.volume.size", "By", labels, [{now, size}]),
-      size &&
-        series(
-          svc.id,
-          "railway.volume.utilization",
-          "1",
-          labels,
-          for({ts, v} <- usage, do: {ts, v / size})
-        )
+      series(
+        svc.id,
+        "railway.backup.usage",
+        "By",
+        labels,
+        measurement(results, "BACKUP_USAGE_GB")
+      )
+      | size_series(svc.id, labels, usage, size, now)
     ]
-    |> Enum.reject(&(is_nil(&1) or &1.points == []))
+    |> Enum.reject(&(&1.points == []))
+  end
+
+  defp measurement(results, name),
+    do:
+      combine(
+        for(r <- results || [], r["measurement"] == name, do: points(r["values"], @gb)),
+        :max
+      )
+
+  defp size_series(_id, _labels, _usage, nil, _now), do: []
+
+  defp size_series(id, labels, usage, size, now) do
+    [
+      series(id, "railway.volume.size", "By", labels, [{now, size}]),
+      series(
+        id,
+        "railway.volume.utilization",
+        "1",
+        labels,
+        for({ts, v} <- usage, do: {ts, v / size})
+      )
+    ]
   end
 
   @doc "Series of an `http_metrics` answer (`httpMetricsGroupedByStatus`, `httpDurationMetrics`) of one service."

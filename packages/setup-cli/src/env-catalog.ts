@@ -75,6 +75,11 @@ export const ENV_GROUPS: { group: string; vars: EnvVar[] }[] = [
         "help": "admin listener: /_health/live, /_health/ready, /metrics, POST /_admin/roles/<role>/restart (loopback only) fixed: the healthcheck probes container port 9090; change KET_ADMIN_HOST_PORT instead"
       },
       {
+        "name": "KET_OTLP_GRPC_PORT",
+        "def": "",
+        "help": ""
+      },
+      {
         "name": "KET_AUTO_MIGRATE",
         "def": "true",
         "help": ""

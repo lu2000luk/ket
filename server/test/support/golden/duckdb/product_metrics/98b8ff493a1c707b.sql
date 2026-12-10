@@ -1,5 +1,5 @@
 SELECT reporting_currency AS g0, -sumIf(reporting_amount_micros, kind = 'refund') / 1000000.0 AS v
-FROM ket.revenue_events FINAL
+FROM ket.revenue_events
 WHERE env_id = {env:UUID}
   AND ts >= fromUnixTimestamp64Milli({from:Int64}, 'UTC') AND ts < fromUnixTimestamp64Milli({to:Int64}, 'UTC')
 GROUP BY g0

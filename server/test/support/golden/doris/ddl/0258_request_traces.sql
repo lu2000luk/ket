@@ -45,15 +45,15 @@ CREATE TABLE IF NOT EXISTS ket.request_traces
   `ket_version`       STRING,
   `retention_days`    INT,
   `source`            STRING,
+  `client_traced`     SMALLINT,
+  `client_sampled`    SMALLINT,
   `edge_kind`         STRING,
   `edge_request_id`   STRING,
   `edge_region`       STRING,
   `edge_queue_us`     BIGINT,
   `replica_id`        STRING,
   `replica_region`    STRING,
-  `deployment_id`     STRING,
-  `client_traced`     SMALLINT,
-  `client_sampled`    SMALLINT
+  `deployment_id`     STRING
 )
 DUPLICATE KEY (`env_id`, `ts`)
 AUTO PARTITION BY RANGE (date_trunc(`ts`, 'month')) ()

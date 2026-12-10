@@ -708,9 +708,11 @@ defmodule Ket.Krm.Metrics do
         {:label, k} -> {"indexOf(mapKeys(labels), {lk:String}) > 0", Map.put(params, "lk", k)}
       end
 
+    d = Analytics.dialect()
+
     sql = """
-    SELECT metric, toString(monitor_id), toString(series_hash), argMax(toJSONString(labels), ts),
-           toUnixTimestamp64Milli(max(ts)), argMax(value, ts)
+    SELECT metric, toString(monitor_id), toString(series_hash), #{d.arg_max("toJSONString(labels)", "ts", nil)},
+           toUnixTimestamp64Milli(max(ts)), #{d.arg_max("value", "ts", nil)}
     FROM #{Analytics.dialect().final("#{db}.krm_samples")}
     WHERE #{where(["ts >= fromUnixTimestamp64Milli({since:Int64}, 'UTC')", match | conds])}
     GROUP BY metric, monitor_id, series_hash

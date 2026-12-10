@@ -55,7 +55,7 @@ defmodule Ket.Railway.EdgeList do
       )
 
     """
-    SELECT #{Edge.select_columns()} FROM edge_http_logs FINAL
+    SELECT #{Edge.select_columns()} FROM #{Ket.Analytics.dialect().final("edge_http_logs")}
     WHERE #{where}
     ORDER BY ts DESC, edge_request_id DESC LIMIT {limit:UInt32}
     """

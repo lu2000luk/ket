@@ -617,12 +617,13 @@ defmodule Ket.AlertRules.Metrics do
       for env <- envs do
         target = %{project_id: env.project_id, env_id: env.id}
 
-        with {:ok, %{series: series}} <-
-               Ket.Connectors.query(target, f["connector"], "query", payload, timeout_ms: 10_000) do
-          {:ok, for(s <- series, v = last_value(s), do: {series_labels(s, env, multi?), v})}
-        else
+        case Ket.Connectors.query(target, f["connector"], "query", payload, timeout_ms: 10_000) do
+          {:ok, %{series: series}} ->
+            {:ok, for(s <- series, v = last_value(s), do: {series_labels(s, env, multi?), v})}
+
           {:ok, _not_series} ->
-            {:error, Error.new(:invalid_input, "connector_query needs a query that returns series")}
+            {:error,
+             Error.new(:invalid_input, "connector_query needs a query that returns series")}
 
           err ->
             err

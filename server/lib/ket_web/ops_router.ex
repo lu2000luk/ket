@@ -641,7 +641,7 @@ defmodule KetWeb.OpsRouter do
       with {:ok, placed} <- Session.place(conn, actor, input) do
         op.name
         |> Ops.run(placed, input, audit_opts(conn))
-        |> tap(&if(match?({:ok, _}, &1), do: note_deprecated(op, actor)))
+        |> tap(&note_deprecated(&1, op, actor))
       end
     end
   end
@@ -715,8 +715,11 @@ defmodule KetWeb.OpsRouter do
     do: :telemetry.execute([:ket, :api, :deprecated_call], %{count: 1}, %{op: op.name})
 
   # 08 §3.2: the calling key's `last_deprecated_call_at` / `last_deprecated_op`
-  defp note_deprecated(%{deprecated: nil}, _actor), do: :ok
-  defp note_deprecated(op, actor), do: Keys.note_deprecated(actor, op.name)
+  # a successful call of a deprecated Op is noted on its key
+  defp note_deprecated({:ok, _}, %{deprecated: d} = op, actor) when d != nil,
+    do: Keys.note_deprecated(actor, op.name)
+
+  defp note_deprecated(_result, _op, _actor), do: :ok
 
   @doc false
   def http_date(%Date{} = d),
@@ -802,7 +805,7 @@ defmodule KetWeb.OpsRouter do
          :ok <- sudo(conn, op, input),
          {:ok, placed} <- Session.place(conn, actor, input),
          {:ok, _} = ok <- Ops.run(name, placed, input, audit_opts(conn)) do
-      note_deprecated(op, actor)
+      note_deprecated(ok, op, actor)
       ok
     else
       # an unknown name: `Ops.run/4` answers the not-found error

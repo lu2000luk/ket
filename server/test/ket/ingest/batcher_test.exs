@@ -183,7 +183,9 @@ defmodule Ket.Ingest.BatcherTest do
                  "anonymous_id" => "anon-1",
                  "user_id" => user(ctx.env, :anonymous, "anon-1"),
                  "properties" => "{}",
-                 "retention_days" => "365"
+                 "retention_days" => "365",
+                 # 12 §9.3 (#243): an event without an import source was collected by an SDK
+                 "source" => "sdk"
                })
     end
 

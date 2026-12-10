@@ -239,14 +239,22 @@ defmodule Ket.AlertRules do
   defp event_shape(_r), do: :ok
 
   # connector_query reads Prometheus-shaped series: only prometheus, or loki (metric queries), connectors
-  defp connector_kind(%Rule{metric: "connector_query", project_id: p, filters: %{"connector" => ref}})
+  defp connector_kind(%Rule{
+         metric: "connector_query",
+         project_id: p,
+         filters: %{"connector" => ref}
+       })
        when is_binary(p) do
     case Ket.Connectors.get(%{project_id: p}, ref) do
       {:ok, %{kind: k}} when k in [:prometheus, :loki] ->
         :ok
 
       {:ok, %{kind: k}} ->
-        {:error, Error.new(:invalid_input, "connector_query needs a prometheus or loki connector, not #{k}")}
+        {:error,
+         Error.new(
+           :invalid_input,
+           "connector_query needs a prometheus or loki connector, not #{k}"
+         )}
 
       {:error, _} = err ->
         err

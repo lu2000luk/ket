@@ -170,7 +170,6 @@ defmodule Ket.Keys.Key do
     krm? = get_field(cs, :kind) == :krm
     monitor = get_field(cs, :monitor_id)
     enroll = get_field(cs, :krm_enroll)
-    scopes = get_field(cs, :scopes)
 
     cond do
       not krm? and (monitor != nil or enroll != nil) ->
@@ -179,6 +178,13 @@ defmodule Ket.Keys.Key do
       not krm? ->
         cs
 
+      true ->
+        validate_krm(cs, monitor, enroll, get_field(cs, :scopes))
+    end
+  end
+
+  defp validate_krm(cs, monitor, enroll, scopes) do
+    cond do
       enroll != nil ->
         if monitor == nil and scopes == ["enroll"],
           do: cs,

@@ -1,5 +1,5 @@
-SELECT metric, toString(monitor_id), toString(series_hash), argMax(toJSONString(labels), ts),
-       toUnixTimestamp64Milli(max(ts)), argMax(value, ts)
+SELECT metric, toString(monitor_id), toString(series_hash), arg_max(toJSONString(labels), ts),
+       toUnixTimestamp64Milli(max(ts)), arg_max(value, ts)
 FROM ket.krm_samples
 WHERE env_id = {env:UUID} AND ts >= fromUnixTimestamp64Milli({since:Int64}, 'UTC') AND indexOf(mapKeys(labels), {lk:String}) > 0
 GROUP BY metric, monitor_id, series_hash

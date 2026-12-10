@@ -29,8 +29,8 @@ defmodule Ket.Railway.Monitors do
   alias Ket.Cluster.NodeInfo
   alias Ket.Krm
   alias Ket.Krm.Monitor
-  alias Ket.Railway.Hooks
   alias Ket.Railway.Env
+  alias Ket.Railway.Hooks
   alias Ket.Repo
 
   @absent_ms 10 * 60_000

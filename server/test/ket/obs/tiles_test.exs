@@ -290,7 +290,8 @@ defmodule Ket.Obs.TilesTest do
   end
 
   test "templates: every one passes the dashboard checks and its queries parse", c do
-    assert length(Templates.list()) == 21
+    # 21 + the Railway service board (#565)
+    assert length(Templates.list()) == 22
 
     for t <- Templates.list() do
       assert {:ok, d} = Templates.create(c.prj.id, t["key"], %{}, nil)

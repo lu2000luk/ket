@@ -406,12 +406,13 @@ defmodule Ket.Obs.ProductMetrics.Sources do
         do: "",
         else: "\nGROUP BY " <> Enum.map_join(0..(length(groups) - 1), ", ", &"g#{&1}")
 
-    final = if m.table == "revenue_events", do: " FINAL", else: ""
+    table = "#{db}.#{m.table}"
+    table = if m.table == "revenue_events", do: Ket.Analytics.dialect().final(table), else: table
     where = Enum.map_join(Enum.reject([m.where | filters], &is_nil/1), "", &"\n  AND #{&1}")
 
     sql = """
     SELECT #{Enum.join(select, ", ")}
-    FROM #{db}.#{m.table}#{final}
+    FROM #{table}
     WHERE env_id = {env:UUID}
       AND #{time_sql(m)}#{where}#{group}
     HAVING count() > 0

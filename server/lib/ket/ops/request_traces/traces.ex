@@ -283,6 +283,7 @@ defmodule Ket.Ops.RequestTraces.Shared do
   alias Ket.Obs.{Federation, Query}
   alias Ket.Ops.Obs.Common, as: ObsCommon
   alias Ket.Ops.RequestTraces.Trace
+  alias Ket.Railway.Edge
   alias Ket.Traces.{Links, Read}
 
   # the customer parent span is a nicety on the request detail: a slow vendor must not hold the page
@@ -315,7 +316,7 @@ defmodule Ket.Ops.RequestTraces.Shared do
       allowed = Trace.allow(actor, target)
       # 27 §11.1: the edge's HTTP log, fetched once on demand when not stored
       edge =
-        Ket.Railway.Edge.for_trace(env_id, row, spans, o ++ Keyword.take(opts, [:sink, :install]))
+        Edge.for_trace(env_id, row, spans, o ++ Keyword.take(opts, [:sink, :install]))
 
       resolved =
         Links.resolve(
@@ -454,6 +455,7 @@ defmodule Ket.Ops.RequestTraces.Schemas do
   @moduledoc false
   # input properties and outputs shared by the env and instance Ops
   alias Ket.Ops.Page
+  alias Ket.Ops.RailwayEdge.Schemas, as: EdgeSchemas
   alias Ket.Ops.RequestTraces.{Span, Trace}
   alias Ket.Trace.Links
   alias OpenApiSpex.Schema
@@ -566,7 +568,7 @@ defmodule Ket.Ops.RequestTraces.Schemas do
           }
         }
       },
-      edge: Ket.Ops.RailwayEdge.Schemas.edge(),
+      edge: EdgeSchemas.edge(),
       tree: %Schema{type: :string, nullable: true},
       customer_parent: %Schema{
         type: :object,
@@ -608,7 +610,7 @@ defmodule Ket.Ops.RequestTraces.Schemas do
           ],
           spans: [Span.example()],
           invocations: [],
-          edge: Ket.Ops.RailwayEdge.Schemas.edge_example(),
+          edge: EdgeSchemas.edge_example(),
           tree: nil,
           customer_parent: nil
         },

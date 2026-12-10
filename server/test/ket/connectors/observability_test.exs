@@ -244,7 +244,8 @@ defmodule Ket.Connectors.ObservabilityTest do
     assert {[_], false} = Prometheus.cut([hd(dense)])
 
     # malformed series and points from a misbehaving upstream are dropped, not raised
-    assert {:ok, %{series: [%{labels: %{}, points: []}, %{labels: %{"a" => "b"}, points: [[1, 2.0]]}]}} =
+    assert {:ok,
+            %{series: [%{labels: %{}, points: []}, %{labels: %{"a" => "b"}, points: [[1, 2.0]]}]}} =
              Prometheus.result(%{
                "data" => %{
                  "resultType" => "matrix",

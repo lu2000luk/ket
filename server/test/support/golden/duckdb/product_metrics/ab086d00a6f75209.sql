@@ -1,5 +1,5 @@
 SELECT provider AS g0, plan AS g1, sumIf(reporting_amount_micros, reporting_amount_micros > 0 AND kind NOT IN ('refund_reversal', 'chargeback_reversal')) / 1000000.0 AS v
-FROM ket.revenue_events FINAL
+FROM ket.revenue_events
 WHERE env_id = {env:UUID}
   AND ts >= fromUnixTimestamp64Milli({from:Int64}, 'UTC') AND ts < fromUnixTimestamp64Milli({to:Int64}, 'UTC')
 GROUP BY g0, g1

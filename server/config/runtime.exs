@@ -56,6 +56,7 @@ case result do
     {otel, otel_exporter} = Ket.Telemetry.Otel.config(boot)
     config :opentelemetry, otel
     if otel_exporter != [], do: config(:opentelemetry_exporter, otel_exporter)
+
     config :ket, Ket.Railway,
       env: railway,
       adaptations: railway_adapted ++ Ket.Railway.Env.boot_adaptations(railway, env, boot),

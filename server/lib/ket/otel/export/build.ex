@@ -389,7 +389,10 @@ defmodule Ket.Otel.Export.Build do
         %{
           "resource" => %{
             "attributes" =>
-              attrs([{"service.name", service}, {"ket.env_id", env_id} | Edge.resource() ++ Enum.sort(resource)])
+              attrs([
+                {"service.name", service},
+                {"ket.env_id", env_id} | Edge.resource() ++ Enum.sort(resource)
+              ])
           },
           scope_key => [
             %{

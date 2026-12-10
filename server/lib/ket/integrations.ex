@@ -77,7 +77,7 @@ defmodule Ket.Integrations do
   require Logger
 
   alias Ket.{Actor, Error, Keys, Repo, Vault, Webhooks}
-  alias Ket.Integrations.{Annotations, EnvOverride, Integration, Kinds, Run, Schema}
+  alias Ket.Integrations.{Annotations, EnvOverride, Integration, Kinds, Obs, Run, Schema}
   alias Ket.Integrations.Jobs.Health
   alias Ket.Integrations.Jobs.Pull
   alias Ket.Integrations.Jobs.Receive
@@ -106,7 +106,7 @@ defmodule Ket.Integrations do
 
   @doc "Children of every node: the annotations listener on the internal event bus (12 §7.4)."
   def child_specs,
-    do: [%{id: Annotations, start: {Annotations, :attach, []}, restart: :transient}]
+    do: [%{id: Annotations, start: {Annotations, :attach, []}, restart: :temporary}]
 
   @doc """
   Queues an annotation of `kind` (`deploys`, `flags`, `releases`, `experiments`, `incidents`) for the
@@ -699,7 +699,7 @@ defmodule Ket.Integrations do
 
   defp fresh(i) do
     with {:ok, mod} <- Kinds.fetch(i.kind),
-         {:degraded, msg} <- Ket.Integrations.Obs.freshness(mod, i) do
+         {:degraded, msg} <- Obs.freshness(mod, i) do
       {:degraded, msg}
     else
       _ -> {:ok, nil}
@@ -776,7 +776,7 @@ defmodule Ket.Integrations do
     pulled = (i.cursor || %{})["pulled_at"]
 
     "otel_pull" in (i.provides || []) and (i.config["pull_signals"] || []) != [] and
-      (not is_integer(pulled) or now - pulled >= Ket.Integrations.Obs.interval_ms(i) - 5_000)
+      (not is_integer(pulled) or now - pulled >= Obs.interval_ms(i) - 5_000)
   end
 
   # --- runs ---------------------------------------------------------------------------------------------------------

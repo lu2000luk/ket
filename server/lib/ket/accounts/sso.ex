@@ -167,8 +167,8 @@ defmodule Ket.Accounts.SSO do
 
   defp config(current, attrs) do
     # nil = not given (an Op input struct carries every key); [] or %{} clears a list or map
+    # a `v = Map.get(...)` filter would also drop `false` (require_email_verified: false)
     given =
-      # a `v = Map.get(...)` filter would also drop `false` (require_email_verified: false)
       for k <- @config_keys,
           Map.get(attrs, k) != nil,
           into: %{},
@@ -692,8 +692,8 @@ defmodule Ket.Accounts.SSO do
   defp safe_next("/" <> rest = path) do
     if String.starts_with?(rest, "/") or path =~ ~r/[\x00-\x20\x7f\\]/ or
          URI.parse(path).host != nil,
-      do: "/",
-      else: String.slice(path, 0, 2_000)
+       do: "/",
+       else: String.slice(path, 0, 2_000)
   end
 
   defp safe_next(_), do: "/"
