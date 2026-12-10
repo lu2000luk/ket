@@ -3,8 +3,10 @@
 import { describe, expect, it } from "vitest";
 import {
   criticalPath,
+  type EdgeHttpLog,
   flame,
   idKind,
+  ketSpans,
   linkHref,
   normalizeId,
   type ReqSpan,
@@ -13,6 +15,7 @@ import {
   spanCategory,
   spanLabel,
   splitPhase,
+  waterfallSpans,
 } from "./requests";
 
 const span = (
@@ -201,5 +204,46 @@ describe("links and ids", () => {
       "0193a1b2c3d4e5f60718293a4b5c6d7e",
     );
     expect(normalizeId("Checkout-7F")).toBe("Checkout-7F");
+  });
+});
+
+describe("edge spans (27 §11.2, #568)", () => {
+  const log = { status: 200, total_ms: 12, upstream_ms: 9, edge_region: "us-west2" } as EdgeHttpLog;
+  const own = [span("root", null, 0, 8_000), span("child", "root", 1_000, 3_000)];
+  const trace = { edge_queue_us: 2_000, edge_region: "us-west2" } as never;
+
+  it("draws edge, queue and upstream around Ket's root, shifted to start at 0", () => {
+    const { spans, offsetUs } = waterfallSpans({
+      spans: own,
+      trace,
+      edge: { http_log: log } as never,
+    });
+    const by = Object.fromEntries(spans.map((s) => [s.name, s]));
+    expect(offsetUs).toBe(2_000);
+    expect(by["railway.edge us-west2"]).toMatchObject({ start_us: 0, duration_us: 12_000 });
+    expect(by["edge.queue"]).toMatchObject({ start_us: 0, duration_us: 2_000 });
+    expect(by["edge.upstream"]).toMatchObject({ start_us: 2_000, duration_us: 9_000 });
+    expect(by.root).toMatchObject({ start_us: 2_000, parent_span_id: "edge.synthetic.upstream" });
+    expect(by.child.start_us).toBe(3_000);
+  });
+
+  it("keeps the edge long enough for the queue and upstream when the log's total is short", () => {
+    const short = { ...log, total_ms: 1 };
+    const { spans } = waterfallSpans({ spans: own, trace, edge: { http_log: short } as never });
+    expect(spans[0].duration_us).toBe(11_000);
+  });
+
+  it("leaves Railway's real spans as they are, and the flamegraph without them", () => {
+    const real = [
+      span("edge", null, 0, 20_000, { attributes: { "ket.source": "railway" } }),
+      span("root", "edge", 5_000, 13_000),
+    ];
+    const out = waterfallSpans({ spans: real, trace, edge: { http_log: log } as never });
+    expect(out).toEqual({ spans: real, offsetUs: 5_000 });
+    expect(ketSpans(real)).toMatchObject([{ span_id: "root", start_us: 0 }]);
+  });
+
+  it("is Ket's spans alone without an edge log", () => {
+    expect(waterfallSpans({ spans: own, trace, edge: null })).toEqual({ spans: own, offsetUs: 0 });
   });
 });

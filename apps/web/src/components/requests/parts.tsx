@@ -46,6 +46,7 @@ import {
   type RequestTrace,
   type RequestTraceDetail,
   selfTime,
+  shortRailwayId,
   spanLabel,
   spanLink,
   statusTone,
@@ -136,6 +137,16 @@ export function LinkChips({
       {links.map((l) => (
         <LinkChip key={`${l.kind}:${l.id}`} link={l} base={base} requestId={requestId} />
       ))}
+    </div>
+  );
+}
+
+/** One fact of a request's facts grid (`<dl>`): label over value, both truncated. */
+export function Fact({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="flex min-w-0 flex-col gap-0.5" data-copy-row>
+      <dt className="truncate text-meta text-muted-foreground">{label}</dt>
+      <dd className="min-w-0 truncate text-body">{children ?? "—"}</dd>
     </div>
   );
 }
@@ -271,6 +282,38 @@ export function RequestsGrid({
       header: t("reqtrace.keep_reason"),
       className: "hidden w-28 2xl:table-cell",
       cell: (r) => <span className="text-muted-foreground">{keepLabel(r.keep_reason)}</span>,
+    },
+    {
+      id: "replica",
+      header: t("reqtrace.edge.replica"),
+      className: "w-36",
+      defaultHidden: true,
+      title: (r) =>
+        r.replica_id ? [r.replica_id, r.replica_region].filter(Boolean).join(" · ") : undefined,
+      cell: (r) =>
+        r.replica_id ? (
+          <span className="flex min-w-0 items-center gap-1.5">
+            <span className="font-mono text-mono">{shortRailwayId(r.replica_id)}</span>
+            {r.replica_region && (
+              <span className="truncate text-muted-foreground">{r.replica_region}</span>
+            )}
+          </span>
+        ) : (
+          <span className="text-muted-foreground">—</span>
+        ),
+    },
+    {
+      id: "edge_region",
+      header: t("reqtrace.edge.region"),
+      className: "w-32",
+      defaultHidden: true,
+      title: (r) => r.edge_region ?? undefined,
+      cell: (r) =>
+        r.edge_region ? (
+          <span className="truncate">{r.edge_region}</span>
+        ) : (
+          <span className="text-muted-foreground">—</span>
+        ),
     },
     {
       id: "spans",

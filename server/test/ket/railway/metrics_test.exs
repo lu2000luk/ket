@@ -66,7 +66,8 @@ defmodule Ket.Railway.MetricsTest do
     {:ok, i, _} =
       Railway.connect(
         %{org_id: org.id},
-        %{token: token, env_id: env.id, services: ["svc-pg"]},
+        # the edge stream (#567) has its own tests (Ket.Railway.EdgeTest)
+        %{token: token, env_id: env.id, services: ["svc-pg"], edge_sync: "off"},
         check,
         "test"
       )

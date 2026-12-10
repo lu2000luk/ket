@@ -32,25 +32,32 @@ defmodule Ket.Railway do
   (`Ket.Railway.RailQL`), Sign in with Railway (`Ket.Railway.OAuth`) and the cluster troubleshooter
   (`Ket.Railway.Diagnose`, with the `ket doctor` checks of `Ket.Cluster.Doctor`).
 
+  **Edge** (#567, 27 §10): `Ket.Railway.Edge` stores Railway's HTTP logs in `edge_http_logs` (the poller's `edge`
+  stream and the on-demand fetch of `request_traces.get`) and imports Railway's edge spans.
+
   Auto clustering (#569) reads `Env.strategy/2`, region roles (#570) are `Ket.Railway.Roles`, scaling (#571) is
   `Ket.Railway.Scale` (its preflight reuses `preflight/1`); `own_service/0` is the API target of both.
   """
   use Boundary,
     deps: [
       Ket.Actor,
+      Ket.Analytics,
       Ket.Annotations,
       Ket.Audit,
       Ket.Cluster,
+      Ket.Compliance,
       Ket.Config,
       Ket.Error,
       Ket.Egress,
       Ket.ID,
+      Ket.Ingest,
       Ket.Integrations,
       Ket.Krm,
       Ket.Otel,
       Ket.Repo,
       Ket.Scripts,
       Ket.Tenancy,
+      Ket.Traces,
       Ket.Types.JSON,
       Ket.Vault,
       Ket.Webhooks,
@@ -63,6 +70,8 @@ defmodule Ket.Railway do
       Client,
       Diagnose,
       Deploys,
+      Edge,
+      EdgeList,
       Env,
       GQL,
       Hooks,
@@ -293,7 +302,15 @@ defmodule Ket.Railway do
        )}
     else
       # tracked services and settings the admin chose stay; the token, its kind and scope are replaced
-      keep = Map.take(i.config, ["services", "service_envs", "edge_sync", "budget_share"])
+      keep =
+        Map.take(i.config, [
+          "services",
+          "service_envs",
+          "edge_sync",
+          "edge_spans",
+          "edge_all_max_per_s",
+          "budget_share"
+        ])
 
       config =
         Map.merge(config, keep, fn

@@ -8,7 +8,8 @@ defmodule Ket.Railway.Kind do
   `config`: `token_kind` (`project`, `workspace`, `account`), the Railway `project_id`, `environment_id` and
   `workspace_id` the token was checked against, `services` (tracked Railway service ids; Ket's own is always one),
   `service_envs` (service id → Ket env id receiving its metrics), `service_settings` (service id → the tracked
-  service's settings, `Ket.Railway.Services`), `edge_sync` (27 §10.2), `budget_share` (the
+  service's settings, `Ket.Railway.Services`), `edge_sync`, `edge_spans` and `edge_all_max_per_s` (27 §10.2,
+  `Ket.Railway.Edge`), `budget_share` (the
   share of the token's hourly limit background streams may use, 27 §7.3) and `events_rule_id` (the Railway
   notification rule `railway_events.register` created, #573), `railql` (#574) and, for a connection made with Sign in
   with Railway (`Ket.Railway.OAuth`, #574), `oauth: true` with `token_expires_at` (ms) and the `refresh_token`
@@ -77,6 +78,19 @@ defmodule Ket.Railway.Kind do
           "enum" => ["off", "kept", "errors", "all"],
           "default" => "errors",
           "description" => "errors: kept requests plus edge-only 5xx"
+        },
+        "edge_spans" => %{
+          "type" => "boolean",
+          "title" => "Import edge spans",
+          "default" => true,
+          "description" => "Railway's edge and service spans of kept traces when tracing is on"
+        },
+        "edge_all_max_per_s" => %{
+          "type" => "integer",
+          "title" => "Edge logs per second (all)",
+          "minimum" => 1,
+          "maximum" => 500,
+          "default" => 500
         },
         "service_settings" => %{
           "type" => "object",

@@ -13,7 +13,7 @@ reads forwarding headers.
 
 | Variable | Default | |
 |---|---|---|
-| `KET_TRUSTED_PROXIES` | — | IPs, CIDRs and presets: `cloudflare`, `fastly`, `cloudfront`, `vercel`, `akamai`, `private` |
+| `KET_TRUSTED_PROXIES` | — | IPs, CIDRs and presets: `cloudflare`, `fastly`, `cloudfront`, `vercel`, `akamai`, `railway`, `private` |
 | `KET_CLIENT_IP_HEADERS` | `auto` | header order: the presets' own headers, then `forwarded`, then `x-forwarded-for`; or a list |
 | `KET_GEO_HEADERS` | `auto` | CDN geo headers: `auto`, `off`, `cloudflare`, `vercel`, `cloudfront`, `fastly`, `custom` |
 | `KET_GEO_SOURCE` | `headers_then_geoip` | `geoip` ignores geo headers, `headers` never reads the GeoIP file |
@@ -109,6 +109,19 @@ external origin (a rewrite) is not documented: check with `whoami`.
 
 `KET_TRUSTED_PROXIES=akamai,<your Akamai CIDRs>`. Turn on "Send True Client IP Header" and keep "Allow Clients To
 Set True Client IP Header" off.
+
+## Railway
+
+On Railway the `railway` preset is on by default (`KET_RAILWAY=off` turns it off). Railway's edge publishes no
+address ranges, so the preset trusts every peer outside the private ranges (a container is reached from outside only
+through the edge) and never a peer on the project's private network, which could forge the headers. From the edge
+Ket reads the client address from `X-Real-IP` and records on each request trace the edge's request id
+(`X-Railway-Request-Id`), its region (`X-Railway-Edge`) and the time the request waited between the edge and Ket
+(`X-Request-Start`, clamped to 0–15 minutes; a negative value from clock skew stores 0 and marks the root span
+`ket.edge.skew`), plus the replica, region and deployment that served it. `request_traces.list` filters on them
+(`edge_region`, `min_edge_queue_ms`, `replica_id`, ...), `request_traces.get` opens a request by its Railway request
+id, and the trace expression reads `edge.queue_ms`, `edge.region` and `replica.region`
+([request analysis](request-analysis.md)).
 
 ## nginx, Caddy, Traefik and Kubernetes ingress
 

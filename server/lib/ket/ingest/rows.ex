@@ -39,6 +39,9 @@ defmodule Ket.Ingest.Rows do
 
   The `krm` WAL record kind (26 §12.4, `Ket.Krm.Ingest`): `{:krm_sample, columns}` and `{:krm_series, columns}`
   entries go to `krm_samples` and `krm_series` the same way (`ts`, `first_seen`, `last_seen` in unix ms).
+
+  The `edge_http_log` WAL record kind (27 §10.1, `Ket.Railway.Edge`): `{:edge_http_log, columns}` entries go to
+  `edge_http_logs` the same way (`ts` in unix ms).
   """
 
   alias Ket.Analytics.Schema
@@ -59,6 +62,7 @@ defmodule Ket.Ingest.Rows do
           | :request_traces
           | :krm_samples
           | :krm_series
+          | :edge_http_logs
 
   @tables [
     :events,
@@ -75,7 +79,8 @@ defmodule Ket.Ingest.Rows do
     :otel_metrics,
     :request_traces,
     :krm_samples,
-    :krm_series
+    :krm_series,
+    :edge_http_logs
   ]
   @otel %{
     otel_span: :otel_spans,
@@ -83,10 +88,21 @@ defmodule Ket.Ingest.Rows do
     otel_metric: :otel_metrics,
     request_trace: :request_traces,
     krm_sample: :krm_samples,
-    krm_series: :krm_series
+    krm_series: :krm_series,
+    edge_http_log: :edge_http_logs
   }
   @otel_times ~w(ts end_ts observed_ts start_ts first_seen last_seen)a
   @otel_defaults %{source: "otlp", integration_id: <<0::128>>}
+  @trace_defaults %{
+    source: "",
+    edge_kind: "",
+    edge_request_id: "",
+    edge_region: "",
+    edge_queue_us: 0,
+    replica_id: "",
+    replica_region: "",
+    deployment_id: ""
+  }
   @retention_days 365
   # 06 §5.5.1 `consent_records`: the 5-year proof period
   @consent_retention_days 1825
@@ -324,12 +340,13 @@ defmodule Ket.Ingest.Rows do
     do: [values(:release_sessions, Map.put(columns, :env_id, env), %{})]
 
   defp rows(table, _env_id, env, {kind, %{} = columns}) when is_map_key(@otel, kind) do
-    # 0262's / 0552's source: absent from request_trace WAL records written before it; 0397's source and
-    # integration_id: absent from receiver entries (`otlp`, zero install), set by pulls (`Ket.Otel.Import`) and KRM
+    # 0262's / 0552's source and 0566's edge columns: absent from request_trace WAL records written before them;
+    # 0397's source and integration_id: absent from receiver entries (`otlp`, zero install), set by pulls
+    # (`Ket.Otel.Import`) and KRM
     columns =
       cond do
-        kind == :request_trace -> Map.put_new(columns, :source, "")
-        kind in [:krm_sample, :krm_series] -> columns
+        kind == :request_trace -> Map.merge(@trace_defaults, columns)
+        kind in [:krm_sample, :krm_series, :edge_http_log] -> columns
         true -> Map.merge(@otel_defaults, columns)
       end
 

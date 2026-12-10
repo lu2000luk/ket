@@ -85,8 +85,12 @@ defmodule Ket.Compliance.DSR.CH do
   }
   @page 50_000
 
-  # tables without subject columns whose rows belong to a subject table's rows: {link column, parent table}
-  @linked %{"script_logs" => {"inv_id", "script_invocations"}}
+  # tables whose rows (also) belong to a subject table's rows: {link column, parent table}; `edge_http_logs` has its
+  # own `user_id` too, and its rows matched to an erased subject's request traces go by `request_id` (27 §10.1)
+  @linked %{
+    "script_logs" => {"inv_id", "script_invocations"},
+    "edge_http_logs" => {"request_id", "request_traces"}
+  }
 
   @doc "Every ClickHouse table of the migrations with its `-- ket:dsr` header: `{:subject, cols} | {:exempt, why}`."
   @spec headers() :: %{String.t() => {:subject, [String.t()]} | {:exempt, String.t()} | :missing}
@@ -200,8 +204,8 @@ defmodule Ket.Compliance.DSR.CH do
   def linked_tables, do: Map.keys(@linked)
 
   @doc """
-  `{condition, params}` for the rows of linked table `table` (`script_logs`) whose link column is in the subject's
-  parent rows (`script_invocations`), nil when the set matches no parent column.
+  `{condition, params}` for the rows of linked table `table` (`script_logs`, `edge_http_logs`) whose link column is in
+  the subject's parent rows (`script_invocations`, `request_traces`), nil when the set matches no parent column.
   """
   @spec linked(String.t(), Subject.t(), keyword()) :: {String.t(), map()} | nil
   def linked(table, subject, opts) do

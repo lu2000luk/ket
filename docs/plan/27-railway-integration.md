@@ -278,6 +278,8 @@ On the root span (13 §14) and in new `request_traces` columns on all three back
 - The tail decision variables (13 §16.2) gain `edge_queue_ms`, `edge_region` and `replica_region`, so "keep requests that waited more than 200 ms at the edge" is one expression.
 - When Railway tracing is on, the edge's `traceparent` is adopted as 13 §12.2 already says; Ket's trace id is then Railway's, and Ket's root span's parent is the edge span.
 
+**As built (Milestone I, #566).** `Ket.Trace.Edge` reads the headers in `KetWeb.RequestId.finish/1` only when the proxy resolution put the peer in the `railway` preset's ranges (#563's preset; it owns `X-Real-IP` only, `X-Forwarded-For` keeps the generic walk). `edge_kind = 'railway'` is set only when `X-Railway-Request-Id` or `X-Railway-Edge` is valid; `X-Railway-Edge` is kept when it is 1–64 bytes of `A-Za-z0-9._/-`, and `railway/<region>` is stored as `<region>`. `X-Request-Start` is read by magnitude (seconds, ms as Railway sends, µs or ns; an optional `t=` prefix), so other proxies' forms work too. The decision variables follow 13 §16.2's namespaces: `edge.kind`, `edge.region`, `edge.queue_ms` (only when a start time was sent), `replica.id`, `replica.region`. OpenTelemetry has no `cloud.provider` value for Railway, so spans carry the resource attributes `ket.platform = "railway"` and `cloud.region` (stored spans and exported ones). Added: `request_traces.list` filters `edge_kind`, `edge_request_id`, `edge_region`, `min_edge_queue_ms`, `replica_id`, `replica_region`, `deployment_id`; `request_traces.get` also finds a request by its edge request id; a bloom filter on `edge_request_id` (ClickHouse index, Doris `bloom_filter_columns`). DuckDB and Doris carry the columns in 0258's CREATE (0566 is a no-op there, like 0262). Cloudflare's `cf-ray` (28 §13, #583, not built in this run) adds its own clause to `Ket.Trace.Edge.read/3` with `edge_kind = 'cloudflare'`.
+
 ## 10. Enrichment from Railway
 
 ### 10.1 The `edge_http_logs` table
@@ -318,6 +320,14 @@ CH `ReplacingMergeTree`, sort key `(env_id, edge_request_id)`, partition `toDate
 - Returned spans that are not Ket's own (component `edge`, and spans of other services auto-instrumented by Railway) are written to `otel_spans` with their `service_name` (`railway-edge` for the edge), the same trace id and `retention_days` of the kept trace, through the OTLP storage path of #235. The waterfall of #259 then shows them with no special case: the edge span is the parent of Ket's root, and a customer's app that called Ket over the public domain shows above it.
 - Ket's own spans already exported to Railway (§16 idea 4) are skipped by span id.
 
+**As built (#567):**
+
+- `edge_http_logs.user_id` is a `UUID` (zero when unmatched) like `request_traces.user_id`, so DSR's `user_id` parameters match on every backend. Doris has the Unique Key `(env_id, edge_request_id)` with merge-on-write and no partitioning. DuckDB upserts it like the other versionless replacing tables. The table is `sql_exposed: true` but has no SQL-editor view yet, like `krm_samples`.
+- The Ops are `railway_edge.http_log` (`GET /api/v1/environments/:env_id/railway/edge/:id`, by edge request id or `req_` id) and `railway_edge_settings.get` / `railway_edge_settings.update` (`/api/v1/orgs/:org_id/integrations/:id/railway/edge`), because Op names have two parts. The install config holds `edge_sync` (default `errors`), `edge_spans` (default on) and `edge_all_max_per_s` (default and max 500).
+- The edge stream is the poller's `edge` stream (priority 7, every 60 s, one call per public tracked service). Its window starts at the last watermark minus 2 min (first run: the last 5 min, at most 1 h back). A log matched to a kept trace lands in that trace's env with its `request_id`, `user_id` and `retention_days`. An edge-only log of Ket's own service lands in the instance env, like env-less requests. One of another tracked service lands in that service's env. Both take the env's request trace TTL.
+- `all` reads the window with the same paged `httpLogs` query, up to `edge_all_max_per_s` × the window (≤ 30 000 logs). A full page is cut there and the run is marked `sampled`. The subscription replaces this once its WebSocket transport is verified (§25).
+- Imported spans get `scope_name = 'railway'` and the attribute `ket.source = railway`. `Ket.Traces.Read` reads `service_name = 'ket' OR scope_name = 'railway'`, starts the span window one edge queue time plus 60 s before the root, and adds the Railway ancestors of Ket's root to its subtree. `tracingStatus` is read at most every 10 min and cached in the install cursor. At most 20 traces get spans per run.
+
 ## 11. Request detail and waterfall
 
 ### 11.1 Detail (`/requests/$requestId`, extends #259)
@@ -330,6 +340,13 @@ CH `ReplacingMergeTree`, sort key `(env_id, edge_request_id)`, partition `toDate
 - Without Railway spans, the waterfall draws a synthetic **edge** bar from the HTTP log (`ket.synthetic = true`, never stored): from `ts − total_ms` (or `ts` when the log timestamp is the start **[verify]**) for `total_ms`, with a nested **upstream** segment of `upstream_ms` aligned to Ket's root, and the **queue** segment of `edge_queue_us` before it. With Railway spans (§10.3) the real spans replace the synthetic bar.
 - `/requests` gains filters replica, replica region, edge region, edge status, "edge only", and columns replica and edge region (hidden by default). Edge-only rows open a detail with the HTTP log only.
 - Flamegraph (#259) is unchanged: edge time is not CPU time and stays out of it.
+
+**As built (#568).**
+
+- The Edge section sits under the facts panel of `/requests/$requestId` (and `/admin/requests/$requestId`) when the trace has `edge_kind`: edge status next to Ket's status (a mismatch gets a warning: the client got the edge's status), at the edge / upstream / Ket / queue times as one stacked bar, edge region, replica (a chip; it links to the Nodes page once #572 adds replica nodes, until then plain), deployment, protocols, bytes, upstream address and errors, response details, and "Open in Railway". A trace with an edge id and no log shows "Edge log not available".
+- "Open in Railway" opens the log's service in Railway's dashboard (`https://railway.com/project/<RAILWAY_PROJECT_ID>/service/<service_id>?environmentId=<RAILWAY_ENVIRONMENT_ID>`): `request_traces.get`'s `edge` gained `console_url`. A deep link to the filtered HTTP log view is not used: its URL pattern is still **[verify]**.
+- The waterfall draws the synthetic edge bar (`railway.edge`, the log's region in its name), with `edge.queue` (`edge_queue_us`) and `edge.upstream` (`upstream_ms`) nested in it and Ket's root under upstream; bars are laid out from Ket's root start, not the log's timestamp, so clock skew between Railway and the node cannot move them. With imported Railway spans (`ket.source = railway`) the real spans are drawn instead. Synthetic and Railway spans get their own color ("Edge") and open in the span drawer like Ket's; the flamegraph shows Ket's spans only.
+- `/requests` filters: replica region, edge region and replica (from the rows' values, or the URL), and two that read `edge_http_logs` through the new `railway_edge.list` (`railway_edge.list_instance` on `/admin/requests`): edge status (2xx–5xx) and "Edge only". With either set the list shows edge logs (edge status, total, upstream, region, replica, an "Edge only" badge); a matched row opens its request, an edge-only row opens a detail with the HTTP log only (`railway_edge.http_log`, `railway_edge.http_log_instance`). Columns replica and edge region are hidden by default. The edge filters show when a row came through an edge, an edge log exists in the range, or an edge filter is in the URL.
 
 # Part D — Cluster, regions and scale
 
@@ -489,6 +506,7 @@ All are in the Op registry (REST, MCP, the agent's tools, scripts through the Op
 | `railway_metrics.backfill`, `railway_metrics.streams` | `monitors:write` / `monitors:read` | §7.4; stream intervals, watermarks, throttling |
 | `railway_replicas.list` | `monitors:read` | replicas with status, region, node, roles and cluster state (§12.2, §15) |
 | `railway_edge.http_log` | `analytics:read` | one HTTP log by edge or Ket request id (§10.2); masked without `pii:read` |
+| `railway_edge.list`, `railway_edge.list_instance`, `railway_edge.http_log_instance` | `analytics:read` / `instance:admin` | **Added (#568).** stored edge HTTP logs of an env (or Ket's env-less ones), filters `edge_only`, `status`, `status_class`, `edge_region`, `replica_id`, `deployment_id`, `service_id` (§11.2); one env-less log |
 | `railway_edge.settings.get`, `railway_edge.settings.update` | `analytics:read` / `analytics:write` | edge sync mode per install (§10.2) |
 | `railway_scale.get`, `railway_scale.preview`, `railway_scale.apply`, `railway_scale.rollback`, `railway_scale.changes` | `instance:admin` (`integrations:admin` for other services, §16 idea 8) | §14 |
 | `railway_roles.get`, `railway_roles.update` | `instance:admin` | §13 region roles and the primary region |

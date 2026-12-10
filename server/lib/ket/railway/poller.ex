@@ -12,9 +12,11 @@ defmodule Ket.Railway.Poller do
   | `volumes` | `KetVolumes`, then `KetVolumeMetrics` per volume | 300 s | 4 |
   | `http` | `KetHttpMetrics` per tracked service with a public domain | 300 s | 5 |
   | `usage` | `KetUsage` per Railway project: usage and cost (`Ket.Railway.Usage`, #573) | 3600 s | 6 |
+  | `edge` | `KetHttpLogs` (and `KetTrace` for edge spans) per the install's `edge_sync` mode (`Ket.Railway.Edge`) | 60 s | 7 |
   | `logs` | `KetDeploymentLogs` / `KetBuildLogs` per service with the import on (`Ket.Railway.Logs`, #573) | 60 s | 8 |
 
-  Edge sync (§10.2, #567) joins this table as stream 7.
+  The `edge` stream also writes the edge-only 5xx it stored per service as `railway.http.errors_edge_only` (a
+  counter on the service monitor).
 
   - **Deploy events** (#573): the `instances` stream compares each service's latest deployment and status with
     the cursor and hands a change to `Ket.Railway.Deploys.observed/4`, the fallback of the project webhook.
@@ -49,7 +51,7 @@ defmodule Ket.Railway.Poller do
   alias Ket.Integrations.Integration
   alias Ket.Krm.{Ingest, Monitor}
   alias Ket.Otel.Import
-  alias Ket.Railway.{Budget, Client, Deploys, Env, Kind, Logs, Mapping, Monitors, Usage}
+  alias Ket.Railway.{Budget, Client, Deploys, Edge, Env, Kind, Logs, Mapping, Monitors, Usage}
   alias Ket.Repo
 
   @streams [
@@ -59,6 +61,7 @@ defmodule Ket.Railway.Poller do
     %{name: "volumes", priority: 4, every_s: 300},
     %{name: "http", priority: 5, every_s: 300},
     %{name: "usage", priority: 6, every_s: 3600},
+    %{name: "edge", priority: 7, every_s: 60},
     %{name: "logs", priority: 8, every_s: 60}
   ]
   @overlap_ms 5 * 60_000
@@ -132,7 +135,7 @@ defmodule Ket.Railway.Poller do
   entries -> :ok | {:error, e}`), `nodes` (Ket's replicas for self-monitor adoption, default
   `Monitors.cluster_nodes/0`: every node of the cluster), `log_sink` (`fn install, env_id, request, token ->
   {:ok, stats} | {:error, m}`, default `Ket.Otel.Import.write/6` with `source: "railway"`), `force` (run every
-  stream). `{:ok, %{ran: [stream], errors: %{stream => message}, stopped}}`.
+  stream), `conn` (the analytics connection the edge stream reads with). `{:ok, %{ran: [stream], errors: %{stream => message}, stopped}}`.
   """
   @spec poll(String.t(), integer(), keyword()) :: {:ok, map()} | {:error, Error.t()}
   def poll(id, now, opts \\ []) do
@@ -174,6 +177,7 @@ defmodule Ket.Railway.Poller do
       nodes: Keyword.get_lazy(opts, :nodes, &Monitors.cluster_nodes/0),
       log_sink: Keyword.get(opts, :log_sink, &import_logs/4),
       force: Keyword.get(opts, :force, false),
+      read: Keyword.take(opts, [:conn]),
       targets: %{}
     }
   end
@@ -270,6 +274,7 @@ defmodule Ket.Railway.Poller do
 
   defp calls("usage", ctx, _cursor), do: Usage.calls(ctx)
   defp calls("logs", ctx, _cursor), do: Logs.calls(ctx)
+  defp calls("edge", ctx, cursor), do: Edge.calls(ctx, cursor)
 
   # a service's public domain is known after the first instances run; until then it is counted
   defp public?(cursor, sid), do: get_in(cursor, ["services", sid, "public"]) != false
@@ -408,6 +413,17 @@ defmodule Ket.Railway.Poller do
     end
   end
 
+  defp stream("edge", ctx, cursor) do
+    with {:ok, cursor, counts} <- Edge.sync(ctx, cursor) do
+      series =
+        for {svc, n} <- counts,
+            s <- Mapping.edge_only(service_info(cursor, svc, nil), ctx.now, n),
+            do: s
+
+      write(ctx, cursor, series, :live)
+    end
+  end
+
   defp step({:ok, cur}), do: {:cont, {:ok, cur}}
   defp step({:error, _} = e), do: {:halt, e}
 
@@ -461,7 +477,6 @@ defmodule Ket.Railway.Poller do
       "present" => node != nil
     }
 
-    deploy_changed(svc, info, dep, get_in(cursor, ["services", svc.id]))
     put_in(cursor, [Access.key("services", %{}), svc.id], entry)
   end
 

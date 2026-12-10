@@ -24,7 +24,7 @@ defmodule Ket.Trace do
   `start` and `end` (ns since the root's start), `status` (`:ok | :error`), `message`, `attrs` (string keys),
   `events` (`%{name, at, attrs}`, oldest first).
   """
-  use Boundary, deps: [Ket.Cluster], exports: [Links]
+  use Boundary, deps: [Ket.Cluster], exports: [Edge, Links]
 
   alias Ket.Cluster.NodeInfo
   alias Ket.Trace.Links
