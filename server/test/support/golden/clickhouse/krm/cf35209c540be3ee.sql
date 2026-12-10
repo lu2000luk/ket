@@ -1,0 +1,11 @@
+SELECT toString(env_id), toString(monitor_id), metric, toString(series_hash), toUnixTimestamp64Milli(ts),
+       toJSONString(labels), kind, value, v_min, v_max, v_p95, v_count
+FROM ket.krm_samples FINAL
+WHERE ts >= fromUnixTimestamp64Milli({from:Int64}, 'UTC') AND ts < fromUnixTimestamp64Milli({to:Int64}, 'UTC')
+ORDER BY env_id, monitor_id, metric, series_hash, ts
+LIMIT 50000
+
+-- from = 1796464800000
+-- src = 0
+-- to = 1796468400000
+

@@ -306,7 +306,7 @@ defmodule Ket.KrmTest do
     {:ok, _} = run("krm_monitors.disable", ctx.owner, ctx.env, %{"monitor" => "web-1"})
     assert agent(:post, "/krm/v1/hello", token, hello).status == 403
     assert agent(:post, "/krm/v1/hello", "ket_krm_nope", hello).status == 401
-    assert agent(:post, "/krm/v1/ingest", token, %{}).status == 404
+    assert agent(:post, "/krm/v1/ingest", token, %{}).status == 403
   end
 
   test "enrollment: name pattern, max uses, adopting a pending monitor, its own token once",

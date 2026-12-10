@@ -500,6 +500,7 @@ defmodule Ket.Ops do
     Ket.Ops.Obs.ImportTrace,
     Ket.Ops.Obs.Query,
     Ket.Ops.Obs.Sources,
+    Ket.Ops.Krm.Ingest,
     Ket.Ops.OtelSettings.Get,
     Ket.Ops.OtelSettings.Update,
     Ket.Ops.Otel.LogsSearch,

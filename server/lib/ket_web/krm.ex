@@ -9,17 +9,21 @@ defmodule KetWeb.Krm do
   | `GET /krm/v1/config?have=<krv>&wait=55` | `krm.config_poll` (`304` when unchanged) | scope `config` |
   | `POST /krm/v1/config/ack` | `krm.config_ack` | scope `config` |
   | `POST /krm/v1/status` | `krm.status_report` | a monitor token |
+  | `POST /krm/v1/ingest` | `krm.ingest` | scope `ingest` |
 
-  Bodies are JSON (≤ 512 KiB); fields an Op does not know are dropped, so a newer agent keeps working. Ingest
-  (`/krm/v1/ingest`, #552) and downloads (`/krm/v1/download`, #550) are not served yet.
+  Bodies are JSON (≤ 512 KiB); fields an Op does not know are dropped, so a newer agent keeps working. An ingest
+  body is a `krm.v1` Batch (protobuf or JSON, zstd or gzip, ≤ 8 MiB), decoded here by `Ket.Krm.Ingest.decode/3`.
+  Downloads (`/krm/v1/download`, #550) are not served yet.
   """
   import Plug.Conn
 
   alias Ket.Error
+  alias Ket.Krm.Ingest
   alias KetWeb.{EventsTail, Problem, RequestId}
   alias KetWeb.Plugs.ClientIP
 
   @max_body 524_288
+  @max_batch 8 * 1024 * 1024
 
   @spec call(Plug.Conn.t(), [String.t()]) :: Plug.Conn.t()
   def call(conn, path) do
@@ -33,6 +37,7 @@ defmodule KetWeb.Krm do
   defp route("GET", ["config"]), do: {"krm.config_poll", "config"}
   defp route("POST", ["config", "ack"]), do: {"krm.config_ack", "config"}
   defp route("POST", ["status"]), do: {"krm.status_report", nil}
+  defp route("POST", ["ingest"]), do: {"krm.ingest", "ingest"}
   defp route(_method, _path), do: nil
 
   defp serve(conn, name, scope) do
@@ -41,7 +46,7 @@ defmodule KetWeb.Krm do
 
     with {:ok, auth} <- Ket.Krm.authenticate(EventsTail.bearer(conn), ip),
          :ok <- scope_ok(auth, name, scope),
-         {:ok, params, conn} <- params(conn),
+         {:ok, params, conn, extra} <- body(conn, name),
          {:ok, op} <- found(Ket.Ops.fetch(name)),
          params = known(op, params),
          {:ok, out} <-
@@ -49,9 +54,7 @@ defmodule KetWeb.Krm do
              name,
              %{auth.actor | request_id: rid},
              Map.put(params, "env_id", auth.env_id),
-             krm: auth,
-             ip: ip,
-             user_agent: agent(conn)
+             [krm: auth, ip: ip, user_agent: agent(conn)] ++ extra
            ) do
       answer(conn, out)
     else
@@ -86,6 +89,35 @@ defmodule KetWeb.Krm do
   end
 
   defp forbidden(msg), do: {:error, Error.new(:forbidden, msg)}
+
+  # an ingest body is a batch, decoded before the Op (which takes it in `opts[:batch]`)
+  defp body(conn, "krm.ingest") do
+    case read_body(conn, length: @max_batch, read_length: 1_048_576, read_timeout: 15_000) do
+      {:ok, raw, conn} ->
+        with {:ok, batch} <-
+               Ingest.decode(raw, header(conn, "content-type"), encoding(conn)),
+             do: {:ok, %{}, conn, [batch: batch]}
+
+      {:more, _, _conn} ->
+        {:error, Error.new(:payload_too_large, "the body is over 8 MiB")}
+
+      {:error, _} ->
+        {:error, Error.new(:invalid_input, "the body could not be read")}
+    end
+  end
+
+  defp body(conn, _name) do
+    with {:ok, params, conn} <- params(conn), do: {:ok, params, conn, []}
+  end
+
+  defp header(conn, name), do: conn |> get_req_header(name) |> List.first()
+
+  defp encoding(conn) do
+    case header(conn, "content-encoding") do
+      nil -> nil
+      e -> e |> String.trim() |> String.downcase()
+    end
+  end
 
   defp params(%{method: "GET"} = conn) do
     conn = fetch_query_params(conn)

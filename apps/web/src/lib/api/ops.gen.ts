@@ -714,6 +714,7 @@ export const OPS = {
   "krm.config_ack": ["POST", "/environments/{env_id}/krm/agent/config/ack", "KRM agent config ack"],
   "krm.config_poll": ["GET", "/environments/{env_id}/krm/agent/config", "KRM agent config long poll"],
   "krm.hello": ["POST", "/environments/{env_id}/krm/agent/hello", "KRM agent hello"],
+  "krm.ingest": ["POST", "/environments/{env_id}/krm/agent/ingest", "KRM agent batch ingest"],
   "krm.status_report": ["POST", "/environments/{env_id}/krm/agent/status", "KRM agent status report"],
   "landing_pages.report": ["POST", "/environments/{env_id}/landing-pages-report", "Landing pages report"],
   "layers.create": ["POST", "/environments/{env_id}/layers", "Create an experiment layer or holdout"],

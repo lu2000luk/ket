@@ -36,6 +36,9 @@ defmodule Ket.Ingest.Rows do
 
   A `{:request_trace, columns}` entry (`Ket.Traces.Store`, 13 §17.2) goes to `request_traces` the same way (its
   spans are `{:otel_span, columns}` entries of the same WAL record).
+
+  The `krm` WAL record kind (26 §12.4, `Ket.Krm.Ingest`): `{:krm_sample, columns}` and `{:krm_series, columns}`
+  entries go to `krm_samples` and `krm_series` the same way (`ts`, `first_seen`, `last_seen` in unix ms).
   """
 
   alias Ket.Analytics.Schema
@@ -54,6 +57,8 @@ defmodule Ket.Ingest.Rows do
           | :otel_logs
           | :otel_metrics
           | :request_traces
+          | :krm_samples
+          | :krm_series
 
   @tables [
     :events,
@@ -68,15 +73,19 @@ defmodule Ket.Ingest.Rows do
     :otel_spans,
     :otel_logs,
     :otel_metrics,
-    :request_traces
+    :request_traces,
+    :krm_samples,
+    :krm_series
   ]
   @otel %{
     otel_span: :otel_spans,
     otel_log: :otel_logs,
     otel_metric: :otel_metrics,
-    request_trace: :request_traces
+    request_trace: :request_traces,
+    krm_sample: :krm_samples,
+    krm_series: :krm_series
   }
-  @otel_times ~w(ts end_ts observed_ts start_ts)a
+  @otel_times ~w(ts end_ts observed_ts start_ts first_seen last_seen)a
   @otel_defaults %{source: "otlp", integration_id: <<0::128>>}
   @trace_defaults %{
     source: "",
@@ -227,8 +236,8 @@ defmodule Ket.Ingest.Rows do
         ]
   }
 
-  # 0235 / 0258: the OTel tables' and request_traces' columns as the migrations declare them (written only by
-  # `Ket.Otel` and `Ket.Traces.Store`)
+  # 0235 / 0258 / 0552: the OTel tables', request_traces' and the KRM tables' columns as the migrations declare them
+  # (written only by `Ket.Otel`, `Ket.Traces.Store` and `Ket.Krm.Ingest`)
   @columns Map.merge(
              @columns,
              Map.new(Map.values(@otel), fn t ->

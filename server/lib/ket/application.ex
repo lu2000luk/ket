@@ -252,7 +252,8 @@ defmodule Ket.Application do
       MessagingSync.jobs(),
       Ket.AdSpend.jobs(),
       Ket.Annotations.jobs(),
-      Ket.Obs.jobs()
+      Ket.Obs.jobs(),
+      Ket.Krm.jobs()
     ]
 
   # tests exercise the plug directly; the listener would collide on the fixed port
