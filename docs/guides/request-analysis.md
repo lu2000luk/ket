@@ -187,6 +187,39 @@ utils.trace.event("cache-miss", { key });
 console.log(utils.trace.requestId); // "req_…" on a request, else null
 ```
 
+## Edge on Railway
+
+When Ket runs on Railway ([Running Ket on Railway](self-hosting/railway.md)), every request that came through
+Railway's edge records the edge's request id, its region and the time it waited between the edge and Ket, plus the
+replica, region and deployment that served it. The headers are trusted only from the edge
+([reverse proxy guide](reverse-proxy.md#railway)).
+
+- **Edge section.** The request detail shows, under the facts, the status the client got at the edge next to Ket's
+  status (a warning when they differ: the client got the edge's), the time at the edge, upstream, in Ket and queued
+  as one bar, the edge region, the replica (a chip that opens its node), the deployment, protocols, bytes, upstream
+  address and errors, and **Open in Railway**. These come from Railway's HTTP log of the request, which Ket reads
+  with a Railway connection when you open the request or, with edge sync, every minute. A request whose log is not
+  indexed yet, or is past Railway's log retention, shows "Edge log not available".
+- **Waterfall.** The waterfall draws an **edge** bar above Ket's root with the queue and upstream time nested in it.
+  With Railway tracing on, Railway's real edge spans (and spans of other Railway services in the same trace)
+  replace it. Edge time is not CPU time, so the flamegraph shows Ket's spans only.
+- **Filters.** `/requests` filters by replica, replica region and edge region, and, from the HTTP logs, by edge
+  status (2xx–5xx) and **Edge only**: requests that failed at the edge and never reached Ket (502s during a deploy,
+  upstream connect errors, edge timeouts). Columns replica and edge region are hidden by default. An edge-only row
+  opens a detail with the HTTP log only.
+- **Cross-node spans.** A span that ran on another node (a shard owner call) carries a chip with that replica's
+  region and short id.
+- **Ops.** `request_traces.list` filters `edge_kind`, `edge_request_id`, `edge_region`, `min_edge_queue_ms`,
+  `replica_id`, `replica_region` and `deployment_id`; `request_traces.get` opens a request by its Railway request id
+  and returns the `edge` field (`http_log`, `spans_imported`, `console_url`). `railway_edge.list` and
+  `railway_edge.http_log` read the stored HTTP logs (`railway_edge.list_instance` and
+  `railway_edge.http_log_instance` for requests without an env).
+- **Keep expressions** read `edge.queue_ms`, `edge.region`, `replica.id` and `replica.region`, so "keep requests that
+  waited more than 200 ms at the edge" is `edge.queue_ms > 200`.
+
+HTTP logs live in `edge_http_logs` on ClickHouse, DuckDB and Doris with the env's request trace retention; the IP
+follows the env's `ip_mode`, and data subject erasure removes the logs of an erased user's requests.
+
 ## Links to other records
 
 A trace is about timing. When a span's work has its own record in Ket, the span links to it instead of copying its

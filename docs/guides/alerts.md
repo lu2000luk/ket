@@ -57,6 +57,34 @@ The rule editor lists the metric names your monitors sent and, for the chosen me
 offline for 2 minutes, node disk above 90 %, memory above 95 %, CPU steal above 20 %, TLS certificate expiring in
 under 14 days and buffer dropping.
 
+### Railway metrics
+
+On Railway ([Running Ket on Railway](self-hosting/railway.md)) the services and replicas are KRM monitors, so
+`krm.metric` and `krm.offline` watch their series ([platform monitors](krm/platform-monitors.md)). Four metrics read
+what only Railway knows:
+
+| Metric | Scope | Value | Filters and `group_by` |
+|---|---|---|---|
+| `railway.deploy` | env | tracked services whose latest deployment is `FAILED` or `CRASHED` (filter `status` for other statuses) | `service`, `status` |
+| `railway.cluster` | env | running replicas of Ket's service that are not in the cluster; use with `for_s: 120` | `replica`, `region` |
+| `railway.budget` | any | Railway connections whose API budget is stretching the poller's streams; use with `for_s: 900` | `name` |
+| `railway.cost` | env | Railway's estimated cost of the month (aggregation `last` or `max`) | `service`, or `connection` and `project` |
+
+`railway.cost` by `service` reads the newest `railway.cost.estimated` point of each tracked service; filtered or
+grouped by `connection` or `project` it reads each Railway project's month estimate from the usage stream
+(the larger one per group). Example: `{metric: "railway.cost", op: ">", threshold: 50, group_by: ["project"]}`.
+`service` matches the Railway service name (`*` globs). `railway.deploy`, `railway.cluster` and `railway.budget`
+read a group without rows as 0.
+
+The event `railway.deploy_failed` fires on each failed or crashed deployment of a tracked service and resolves on
+`railway.deploy_succeeded`, for a rule that pages per deploy instead of per service state.
+
+Five Railway rules ship disabled and without routes: Railway replica not clustered (2 minutes), Railway deploy
+failed, Railway volume almost full (above 85 %), Railway memory near the limit (above 90 % for 10 minutes) and
+Railway API budget throttled (15 minutes).
+
+### Event rules, defaults and preview
+
 Event rules (`kind: "event"`) fire on each event of their type: `export.failed`, `connector.failing`,
 `git_remote.failing`, `integration.failing`, `dsr.failed`, `script.quarantined`, `script.canary_rolled_back`,
 `flag.rollout_halted`, `flag.scheduled_change_failed`, `experiment.guardrail_breached`, `policy.halted`,
