@@ -204,18 +204,23 @@ defmodule Ket.Connectors.Prometheus do
 
   def result(_body), do: {:error, not_prometheus()}
 
+  # malformed series and points from a misbehaving upstream are dropped, never raised
   defp series(r, "matrix") when is_list(r),
-    do: for(s <- r, do: %{labels: s["metric"] || %{}, points: Enum.map(s["values"], &point/1)})
+    do: for(%{} = s <- r, do: %{labels: labels(s["metric"]), points: points(s["values"])})
 
   defp series(r, "vector") when is_list(r),
-    do: for(s <- r, do: %{labels: s["metric"] || %{}, points: [point(s["value"])]})
+    do: for(%{} = s <- r, do: %{labels: labels(s["metric"]), points: points([s["value"]])})
 
   defp series([_, _] = v, type) when type in ["scalar", "string"],
-    do: [%{labels: %{}, points: [point(v)]}]
+    do: [%{labels: %{}, points: points([v])}]
 
   defp series(_r, _type), do: []
 
-  defp point([t, v]), do: [t, O.num(v)]
+  defp labels(%{} = m), do: m
+  defp labels(_m), do: %{}
+
+  defp points(values) when is_list(values), do: for([t, v] <- values, do: [t, O.num(v)])
+  defp points(_values), do: []
 
   @doc "Series cut at 500 series and 200 000 points in all: `{series, truncated}`."
   def cut(series) do

@@ -23,7 +23,9 @@ defmodule Ket.AlertRules.Metrics do
   `prometheus` connector (filter `connector`) in each environment the rule covers, evaluated at `now`: one value per
   returned series, labelled with the series' labels (`env` too when the rule covers several environments); NaN
   samples are no data. An environment where the connector is missing or failing is skipped while another answers;
-  when none answers, the evaluation fails like an analytics error.
+  when none answers, the evaluation fails like an analytics error. Create and update check that a project rule's
+  connector exists and is `prometheus` or `loki` (a LogQL metric query); a reply without series (a Loki log query)
+  is an error, never rows.
 
   As built (#232): `connector_query` (needs a Prometheus data source, #238), `otel.rejected` (#235),
   `import.lag` (#243), `analytics.size` and `ingest.rejected` (no node counter yet) are not in the catalog; each
@@ -40,6 +42,7 @@ defmodule Ket.AlertRules.Metrics do
 
   alias Ket.AlertRules.{NodeMetrics, Rule}
   alias Ket.Backups.Lifecycle
+  alias Ket.Error
   alias Ket.Query.Prop
   alias Ket.Repo
 
@@ -465,7 +468,7 @@ defmodule Ket.AlertRules.Metrics do
       do: :ok,
       else:
         {:error,
-         "connector_query needs filters connector (a prometheus connector) and query (PromQL)"}
+         "connector_query needs filters connector (a prometheus or loki connector) and query (PromQL or a LogQL metric query)"}
   end
 
   defp event_filters(_m, _agg, _filters), do: :ok
@@ -596,6 +599,12 @@ defmodule Ket.AlertRules.Metrics do
         with {:ok, %{series: series}} <-
                Ket.Connectors.query(target, f["connector"], "query", payload, timeout_ms: 10_000) do
           {:ok, for(s <- series, v = last_value(s), do: {series_labels(s, env, multi?), v})}
+        else
+          {:ok, _not_series} ->
+            {:error, Error.new(:invalid_input, "connector_query needs a query that returns series")}
+
+          err ->
+            err
         end
       end
 

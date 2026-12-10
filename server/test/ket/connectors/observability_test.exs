@@ -59,6 +59,23 @@ defmodule Ket.Connectors.ObservabilityTest do
       })
     end
 
+    defp reply(conn, ["loki", "api", "v1", "query_range"], %{"query" => ~s({job="malformed"})}),
+      do:
+        json(conn, 200, %{
+          status: "success",
+          data: %{
+            resultType: "streams",
+            result: [
+              "junk",
+              %{stream: "x", values: [["1765188000000000000", "ok"], ["1"], "bad"]}
+            ]
+          }
+        })
+
+    # a log query as an instant query: streams, not series
+    defp reply(conn, ["loki", "api", "v1", "query"], _q),
+      do: fixture(conn, 200, "loki_streams.json")
+
     defp reply(conn, ["loki", "api", "v1", "query_range"], %{"query" => "rate" <> _}),
       do: fixture(conn, 200, "loki_matrix.json")
 
@@ -225,6 +242,22 @@ defmodule Ket.Connectors.ObservabilityTest do
     assert {[_, _, %{points: last}], true} = Prometheus.cut(dense)
     assert length(last) == 40_000
     assert {[_], false} = Prometheus.cut([hd(dense)])
+
+    # malformed series and points from a misbehaving upstream are dropped, not raised
+    assert {:ok, %{series: [%{labels: %{}, points: []}, %{labels: %{"a" => "b"}, points: [[1, 2.0]]}]}} =
+             Prometheus.result(%{
+               "data" => %{
+                 "resultType" => "matrix",
+                 "result" => [
+                   %{"metric" => "x", "values" => nil},
+                   "junk",
+                   %{"metric" => %{"a" => "b"}, "values" => [[1, "2"], [3], "bad"]}
+                 ]
+               }
+             })
+
+    assert {:ok, %{series: [%{points: []}]}} =
+             Prometheus.result(%{"data" => %{"resultType" => "vector", "result" => [%{}]}})
   end
 
   test "loki: streams, metric queries and the line limit", c do
@@ -270,6 +303,9 @@ defmodule Ket.Connectors.ObservabilityTest do
              q(c, "logs", "logs", %{"query" => "{a=\"b\"}", "direction" => "up"})
 
     assert {:ok, %{labels: [_ | _]}} = q(c, "logs", "labels", %{})
+
+    assert {:ok, %{streams: [%{labels: %{}, entries: []}, %{labels: %{}, entries: [[_, "ok"]]}]}} =
+             q(c, "logs", "logs", %{"query" => ~s({job="malformed"})})
   end
 
   test "tempo: traces in the trace view's shape, legacy ids, search and tags", c do
@@ -450,7 +486,31 @@ defmodule Ket.Connectors.ObservabilityTest do
         }
       })
 
+    rule = fn name, connector ->
+      Ops.run("alert_rules.create", c.admin, %{
+        org_id: c.org,
+        env_id: c.env,
+        name: name,
+        metric: "connector_query",
+        op: ">",
+        threshold: 0.05,
+        filters: %{"connector" => connector, "query" => ~s({app="checkout"})}
+      })
+    end
+
+    # only prometheus and loki connectors of the project read series
+    assert {:error, %{code: :invalid_input}} = rule.("Traces", "traces")
+    assert {:error, %{code: :not_found}} = rule.("Missing", "nope")
+
+    # a loki log query answers streams, not series: an error, never rows
+    {:ok, %{id: logs_id}} = rule.("Logs", "logs")
     at = ~U[2026-12-08 10:02:00Z]
+
+    assert {:error, %{message: "connector_query needs a query that returns series"}} =
+             AlertRules.evaluate_rule(Repo.get!(Rule, logs_id), at)
+
+    assert [] = Repo.all(from(i in Incident, where: i.rule_id == ^logs_id))
+
     assert :ok = AlertRules.evaluate_rule(Repo.get!(Rule, id), at)
     assert_receive {:upstream, "/api/v1/query", %{"time" => "1796724120.000"}, _}
 

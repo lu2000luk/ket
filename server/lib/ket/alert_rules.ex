@@ -185,7 +185,8 @@ defmodule Ket.AlertRules do
          {:ok, routes} <- Routing.routes(Map.get(attrs, "routes", rule.routes), "routes") |> err(),
          r = Ecto.Changeset.apply_changes(cs),
          {:ok, agg} <- Metrics.validate(r, Rule.level(r)) |> err(),
-         :ok <- event_shape(r) do
+         :ok <- event_shape(r),
+         :ok <- connector_kind(r) do
       d = Metrics.absence_default(r, agg)
 
       {:ok,
@@ -208,6 +209,23 @@ defmodule Ket.AlertRules do
     do: {:error, Error.new(:invalid_input, "event rules have no group_by")}
 
   defp event_shape(_r), do: :ok
+
+  # connector_query reads Prometheus-shaped series: only prometheus, or loki (metric queries), connectors
+  defp connector_kind(%Rule{metric: "connector_query", project_id: p, filters: %{"connector" => ref}})
+       when is_binary(p) do
+    case Ket.Connectors.get(%{project_id: p}, ref) do
+      {:ok, %{kind: k}} when k in [:prometheus, :loki] ->
+        :ok
+
+      {:ok, %{kind: k}} ->
+        {:error, Error.new(:invalid_input, "connector_query needs a prometheus or loki connector, not #{k}")}
+
+      {:error, _} = err ->
+        err
+    end
+  end
+
+  defp connector_kind(_r), do: :ok
 
   defp normalize_group(cs) do
     case Ecto.Changeset.get_change(cs, :group_by) do

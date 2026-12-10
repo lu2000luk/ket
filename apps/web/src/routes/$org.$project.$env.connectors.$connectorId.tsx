@@ -115,16 +115,20 @@ function Status({ connector }: { connector: Connector }) {
       {cfg && (
         <CardPanel className="flex flex-col gap-3">
           <dl className="grid grid-cols-4 gap-2 text-xs">
-            <div>
-              <dt className="text-muted-foreground">{t("connectors.mode")}</dt>
-              <dd>{cfg.mode}</dd>
-            </div>
-            <div>
-              <dt className="text-muted-foreground">{t("connectors.pool")}</dt>
-              <dd>
-                {cfg.pool_size} / {cfg.max_concurrency}
-              </dd>
-            </div>
+            {!OBS_KINDS.includes(connector.kind ?? "") && (
+              <>
+                <div>
+                  <dt className="text-muted-foreground">{t("connectors.mode")}</dt>
+                  <dd>{cfg.mode}</dd>
+                </div>
+                <div>
+                  <dt className="text-muted-foreground">{t("connectors.pool")}</dt>
+                  <dd>
+                    {cfg.pool_size} / {cfg.max_concurrency}
+                  </dd>
+                </div>
+              </>
+            )}
             <div>
               <dt className="text-muted-foreground">{t("connectors.last_tested")}</dt>
               <dd>
@@ -170,6 +174,10 @@ function ConfigForm({ connector }: { connector: Connector }) {
   const [password, setPassword] = useState("");
   const [token, setToken] = useState("");
   const web = WEB_KINDS.includes(connector.kind ?? "");
+  // prometheus, loki and tempo only GET: no mode, pool or statement timeout; they take a tenant instead
+  const obs = OBS_KINDS.includes(connector.kind ?? "");
+  const stored = (cfg?.settings ?? {}) as Record<string, unknown>;
+  const [tenant, setTenant] = useState(typeof stored.tenant === "string" ? stored.tenant : "");
   const [mode, setMode] = useState<string>(cfg?.mode ?? "read_only");
   const [pool, setPool] = useState(String(cfg?.pool_size ?? ""));
   const [timeout, setTimeoutMs] = useState(String(cfg?.statement_timeout_ms ?? ""));
@@ -195,11 +203,11 @@ function ConfigForm({ connector }: { connector: Connector }) {
         id: connector.id,
         ...(url ? { url } : {}),
         ...(Object.keys(credentials).length ? { credentials } : {}),
-        mode,
+        ...(obs ? tenantSettings(stored, tenant.trim(), url !== "") : { mode }),
         enabled,
         private_network: privateNet,
-        ...(num(pool) !== undefined ? { pool_size: num(pool) } : {}),
-        ...(num(timeout) !== undefined ? { statement_timeout_ms: num(timeout) } : {}),
+        ...(!obs && num(pool) !== undefined ? { pool_size: num(pool) } : {}),
+        ...(!obs && num(timeout) !== undefined ? { statement_timeout_ms: num(timeout) } : {}),
         ...(num(concurrency) !== undefined ? { max_concurrency: num(concurrency) } : {}),
       });
       setPassword("");
@@ -264,15 +272,26 @@ function ConfigForm({ connector }: { connector: Connector }) {
               />
             </Field>
           )}
-          <ChoiceField
-            label={t("connectors.mode")}
-            value={mode}
-            onChange={setMode}
-            choices={[
-              { value: "read_only", label: t("connectors.read_only") },
-              { value: "read_write", label: t("connectors.read_write") },
-            ]}
-          />
+          {obs ? (
+            <Field className="col-span-2">
+              <FieldLabel>{t("connectors.tenant")}</FieldLabel>
+              <Input
+                value={tenant}
+                onChange={(e) => setTenant(e.target.value)}
+                className="w-full font-mono"
+              />
+            </Field>
+          ) : (
+            <ChoiceField
+              label={t("connectors.mode")}
+              value={mode}
+              onChange={setMode}
+              choices={[
+                { value: "read_only", label: t("connectors.read_only") },
+                { value: "read_write", label: t("connectors.read_write") },
+              ]}
+            />
+          )}
           <div className="flex items-center gap-2 text-sm">
             <Switch
               checked={privateNet}
@@ -290,31 +309,35 @@ function ConfigForm({ connector }: { connector: Connector }) {
             {t("connectors.enabled")}
           </div>
           <OptionalFields className="col-span-2">
-            <OptionalField label={t("connectors.pool_size")} set={cfg?.pool_size != null}>
-              <Field>
-                <FieldLabel>{t("connectors.pool_size")}</FieldLabel>
-                <Input
-                  type="number"
-                  min={1}
-                  value={pool}
-                  onChange={(e) => setPool(e.target.value)}
-                />
-              </Field>
-            </OptionalField>
-            <OptionalField
-              label={t("connectors.statement_timeout")}
-              set={cfg?.statement_timeout_ms != null}
-            >
-              <Field>
-                <FieldLabel>{t("connectors.statement_timeout")}</FieldLabel>
-                <Input
-                  type="number"
-                  min={1}
-                  value={timeout}
-                  onChange={(e) => setTimeoutMs(e.target.value)}
-                />
-              </Field>
-            </OptionalField>
+            {!obs && (
+              <OptionalField label={t("connectors.pool_size")} set={cfg?.pool_size != null}>
+                <Field>
+                  <FieldLabel>{t("connectors.pool_size")}</FieldLabel>
+                  <Input
+                    type="number"
+                    min={1}
+                    value={pool}
+                    onChange={(e) => setPool(e.target.value)}
+                  />
+                </Field>
+              </OptionalField>
+            )}
+            {!obs && (
+              <OptionalField
+                label={t("connectors.statement_timeout")}
+                set={cfg?.statement_timeout_ms != null}
+              >
+                <Field>
+                  <FieldLabel>{t("connectors.statement_timeout")}</FieldLabel>
+                  <Input
+                    type="number"
+                    min={1}
+                    value={timeout}
+                    onChange={(e) => setTimeoutMs(e.target.value)}
+                  />
+                </Field>
+              </OptionalField>
+            )}
             <OptionalField
               label={t("connectors.max_concurrency")}
               set={cfg?.max_concurrency != null}
@@ -366,6 +389,21 @@ const DEFAULT_OP: Record<string, { op: string; payload: string }> = {
 
 /** Kinds configured by a base URL (and a token) rather than a database URL. */
 const WEB_KINDS = ["http", "prometheus", "loki", "tempo"];
+/** Read-only observability kinds: a tenant (X-Scope-OrgID), no mode, pool or statement timeout. */
+const OBS_KINDS = ["prometheus", "loki", "tempo"];
+
+/** The `settings` of a configure call when the tenant changed: given settings replace the stored ones unless a new
+ * URL comes with them (then they merge over the URL's), so without a URL the stored settings are sent back. */
+function tenantSettings(
+  stored: Record<string, unknown>,
+  tenant: string,
+  newUrl: boolean,
+): { settings?: Record<string, unknown> } {
+  if (!newUrl && tenant === (stored.tenant ?? "")) return {};
+  const { tenant: _old, ...rest } = stored;
+  const base = newUrl ? {} : rest;
+  return { settings: tenant ? { ...base, tenant } : base };
+}
 
 function Console({ connector }: { connector: Connector }) {
   const { project, env } = Route.useRouteContext();
