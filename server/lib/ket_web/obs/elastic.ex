@@ -11,7 +11,7 @@ defmodule KetWeb.Obs.Elastic do
   import Plug.Conn
 
   alias Ket.Error
-  alias Ket.Obs.ES
+  alias Ket.Obs.{Access, ES}
   alias KetWeb.Obs
 
   @max_body 4_000_000
@@ -154,13 +154,18 @@ defmodule KetWeb.Obs.Elastic do
     started = System.monotonic_time(:millisecond)
 
     with {:ok, body, conn} <- body(conn),
-         {:ok, pairs} <- ndjson(body) do
+         {:ok, pairs} <- ndjson(body),
+         # the request took one token; each further search takes one more
+         :ok <- extra_charge(ctx, length(pairs) - 1) do
       responses = Enum.map(pairs, &msearch_one(conn, ctx, path_index, &1))
       ok(conn, %{took: System.monotonic_time(:millisecond) - started, responses: responses})
     else
       {:error, e} -> error(conn, e)
     end
   end
+
+  defp extra_charge(_ctx, n) when n < 1, do: :ok
+  defp extra_charge(ctx, n), do: Access.charge(ctx.actor, ctx.settings, n)
 
   defp msearch_one(conn, ctx, path_index, {header, search}) do
     result =

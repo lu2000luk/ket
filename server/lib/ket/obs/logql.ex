@@ -23,7 +23,8 @@ defmodule Ket.Obs.LogQL do
   @doc """
   Runs `query`. `params`: `mode` (`:range` or `:instant`), `window` (`%{from, to}`, range), `time` (instant),
   `step_ms`, `limit` (lines, default 100), `direction` (`:backward` default, `:forward`), `max_series`,
-  `max_points`. Answers `{:ok, %{result_type: "streams", streams, warnings}}` (`streams`: `[%{labels, values:
+  `max_points`, `max_range_days` (the longest `[range]` selector). Answers `{:ok, %{result_type: "streams",
+  streams, warnings}}` (`streams`: `[%{labels, values:
   [{ns, line}]}]`) or `{:ok, %{result_type: "matrix" | "vector", series, warnings}}` (`series`: `[%{labels,
   points: [{ms, value}]}]`).
   """
@@ -130,7 +131,17 @@ defmodule Ket.Obs.LogQL do
 
   defp metric_points({:range, fun, log, range_ms, _param, _g}, m, ed, times, params, o) do
     qfrom = hd(times) - range_ms
-    points(m, fun, Compile.plan(log), ed, {qfrom, List.last(times), range_ms, params}, o)
+    max_ms = params[:max_range_days] && params[:max_range_days] * 86_400_000
+
+    # the request window is checked by the Op; the selector's [range] widens the scan by up to as much again
+    if max_ms && range_ms > max_ms,
+      do:
+        {:error,
+         Error.new(
+           :invalid_input,
+           "LogQL: the range selector is longer than #{params[:max_range_days]} days"
+         )},
+      else: points(m, fun, Compile.plan(log), ed, {qfrom, List.last(times), range_ms, params}, o)
   end
 
   defp times(%{mode: :instant} = params) do

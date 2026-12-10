@@ -4,11 +4,18 @@ defmodule KetWeb.Obs.LokiTail do
   the log query forward (Op `obs.logql`) from the last line it sent to now minus `delay_for`, and sends the new
   lines as `{"streams": [{"stream", "values"}], "dropped_entries": null}` text frames. A query error is sent as
   `{"error": message}` and closes the socket (1011); a tail lasts at most an hour.
+
+  Limits (the key's `obs_api` settings): a key holds at most `concurrency` open tails (more close with 1013), every
+  poll takes a token of `rate_per_minute` (a poll without one is skipped), and every 30 polls the key is read
+  again: a revoked or expired key closes the socket (1008).
   """
   @behaviour WebSock
 
+  alias Ket.Obs.Access
+
   @poll_ms 1_000
   @max_ms 3_600_000
+  @recheck_every 30
 
   @doc "Upgrades the request; `st` holds the actor, env, query, limit, delay, start and the Op's options."
   def upgrade(conn, st) do
@@ -20,9 +27,15 @@ defmodule KetWeb.Obs.LokiTail do
 
   @impl true
   def init(st) do
-    send(self(), :ket_tail_poll)
-    Process.send_after(self(), :ket_tail_end, @max_ms)
-    {:ok, Map.merge(st, %{cursor_ms: st.start_ms, seen: MapSet.new()})}
+    case Access.tail_slot(st.actor, st.settings) do
+      :ok ->
+        send(self(), :ket_tail_poll)
+        Process.send_after(self(), :ket_tail_end, @max_ms)
+        {:ok, Map.merge(st, %{cursor_ms: st.start_ms, seen: MapSet.new(), polls: 0})}
+
+      {:error, e} ->
+        {:stop, :normal, {1013, e.message}, st}
+    end
   end
 
   @impl true
@@ -31,21 +44,35 @@ defmodule KetWeb.Obs.LokiTail do
   @impl true
   def handle_info(:ket_tail_poll, st) do
     Process.send_after(self(), :ket_tail_poll, @poll_ms)
+    st = %{st | polls: st.polls + 1}
 
-    case poll(st) do
+    cond do
+      rem(st.polls, @recheck_every) == 0 and not Access.live?(st.actor) ->
+        {:stop, :normal, {1008, "the key was revoked or expired"}, st}
+
+      Access.charge(st.actor, st.settings, 1) != :ok ->
+        {:ok, st}
+
+      true ->
+        push(poll(st))
+    end
+  end
+
+  def handle_info(:ket_tail_end, st), do: {:stop, :normal, 1000, st}
+  def handle_info(_msg, st), do: {:ok, st}
+
+  defp push(result) do
+    case result do
       {:ok, [], st} ->
         {:ok, st}
 
       {:ok, streams, st} ->
         {:push, {:text, frame(streams)}, st}
 
-      {:error, msg} ->
+      {:error, msg, st} ->
         {:stop, :normal, {1011, "query failed"}, [{:text, Jason.encode!(%{error: msg})}], st}
     end
   end
-
-  def handle_info(:ket_tail_end, st), do: {:stop, :normal, 1000, st}
-  def handle_info(_msg, st), do: {:ok, st}
 
   @doc false
   # one poll: the new lines since the cursor, and the advanced cursor
@@ -69,10 +96,10 @@ defmodule KetWeb.Obs.LokiTail do
         with {out, st} <- fresh(streams, st), do: {:ok, out, st}
 
       {:ok, _metric} ->
-        {:error, "tail takes a log query"}
+        {:error, "tail takes a log query", st}
 
       {:error, e} ->
-        {:error, e.message}
+        {:error, e.message, st}
     end
   end
 

@@ -222,7 +222,8 @@ defmodule Ket.Ops.Obs.LogQL do
       limit: min(input.limit || 100, ctx.settings["max_lines"]),
       direction: if(input.direction == "forward", do: :forward, else: :backward),
       max_series: ctx.settings["max_series"],
-      max_points: ctx.settings["max_points"]
+      max_points: ctx.settings["max_points"],
+      max_range_days: ctx.settings["max_range_days"]
     }
 
     with {:ok, query} <- need(input.query, "query"),
