@@ -624,6 +624,11 @@ defmodule Ket.Ops.Railway.MetricsSchemas do
         type: :boolean,
         description: "import its build logs too (default false)"
       },
+      allow_writes: %Schema{
+        type: :boolean,
+        description:
+          "let Ket scale the service and change its settings and limits (default false; needs integrations:admin)"
+      },
       measurements: %Schema{
         type: :array,
         items: %Schema{type: :string, enum: Ket.Railway.Mapping.measurements()},
@@ -653,6 +658,7 @@ defmodule Ket.Ops.Railway.MetricsSchemas do
           :measurements,
           :logs,
           :build_logs,
+          :allow_writes,
           :project_id,
           :environment_id,
           :backfill_days
@@ -675,6 +681,10 @@ defmodule Ket.Ops.Railway.MetricsSchemas do
         measurements: %Schema{type: :array, items: %Schema{type: :string}},
         logs: %Schema{type: :boolean, description: "deploy logs imported into otel_logs"},
         build_logs: %Schema{type: :boolean, description: "build logs imported too"},
+        allow_writes: %Schema{
+          type: :boolean,
+          description: "Ket may scale it and change its settings and limits"
+        },
         project_id: @nstr,
         environment_id: @nstr,
         monitor_id: %Schema{
@@ -715,6 +725,7 @@ defmodule Ket.Ops.Railway.MetricsSchemas do
           measurements: Ket.Railway.Mapping.measurements(),
           logs: false,
           build_logs: false,
+          allow_writes: false,
           project_id: "8b2f6c1e-4d0a-4b7e-9a51-3f1c2d9e7a10",
           environment_id: "c3e1a9f0-7b2d-4c5e-8f16-2a9d0b4e6c71",
           monitor_id: "krm_01h455vb4pex5vsknk084sn02q",
@@ -727,6 +738,19 @@ defmodule Ket.Ops.Railway.MetricsSchemas do
         },
         over
       )
+
+  @doc false
+  # allow_writes lets Ket write to a service Ket was only reading (27 §16 idea 8): integrations:admin only
+  def writes_allowed(actor, input, opts) do
+    if is_nil(Map.get(input, :allow_writes)) or
+         Ket.Authz.can?(actor, "integrations:admin", opts[:target]),
+       do: :ok,
+       else:
+         {:error,
+          Ket.Error.new(:forbidden, "allow_writes needs integrations:admin", %{
+            permission: "integrations:admin"
+          })}
+  end
 
   @doc false
   # the railway install of the Op's target
@@ -875,8 +899,9 @@ defmodule Ket.Ops.Railway.ServicesTrack do
     Tracks a Railway service of a railway install (e.g. the app's Postgres or the customer's app): its CPU, memory,
     network, ephemeral disk, volume, backup and HTTP metrics are stored as KRM metrics under a service monitor
     rw.<service> and one monitor per replica, in env_id (default the install's env, else the first production env).
-    Settings: sample_s, http_metrics, volumes, measurements; project_id / environment_id for a service outside the
-    install's project (workspace or account token). Reads backfill_days (default 7, at most 30) of history in the
+    Settings: sample_s, http_metrics, volumes, measurements, allow_writes (Ket may scale it and change its settings
+    and limits; needs integrations:admin); project_id / environment_id for a service outside the install's project
+    (workspace or account token). Reads backfill_days (default 7, at most 30) of history in the
     background. Tracking a tracked service changes its settings. At most 50 per install.
     """,
     permission: "monitors:write",
@@ -912,8 +937,9 @@ defmodule Ket.Ops.Railway.ServicesTrack do
     ]
 
   @impl true
-  def run(_actor, input, opts) do
-    with {:ok, i} <- S.install(opts, input.id),
+  def run(actor, input, opts) do
+    with :ok <- S.writes_allowed(actor, input, opts),
+         {:ok, i} <- S.install(opts, input.id),
          {:ok, i, changes} <-
            Ket.Railway.Services.track(
              i,
@@ -958,7 +984,9 @@ defmodule Ket.Ops.Railway.ServicesUpdate do
     Changes how a tracked Railway service is read: env_id (the Ket env receiving its metrics; new points go there,
     stored ones stay), sample_s (Railway's sample rate, 10..300 s), http_metrics, volumes, measurements (the
     Railway measurements stored), logs / build_logs (import its deploy / build logs into otel_logs with source
-    railway, read with otel_logs.search), project_id / environment_id. Absent fields keep their value. not_found
+    railway, read with otel_logs.search), allow_writes (Ket may scale it and change its settings and limits through
+    railway_scale.*, railway_settings.apply_recommended, railway_limits.update and autoscale; needs
+    integrations:admin), project_id / environment_id. Absent fields keep their value. not_found
     when the service is not tracked (railway_services.track).
     """,
     permission: "monitors:write",
@@ -982,8 +1010,9 @@ defmodule Ket.Ops.Railway.ServicesUpdate do
     ]
 
   @impl true
-  def run(_actor, input, opts) do
-    with {:ok, i} <- S.install(opts, input.id),
+  def run(actor, input, opts) do
+    with :ok <- S.writes_allowed(actor, input, opts),
+         {:ok, i} <- S.install(opts, input.id),
          {:ok, i, changes} <- Ket.Railway.Services.update(i, input.service_id, S.attrs(input)) do
       {:ok, Ket.Railway.Services.entry(i, input.service_id, nil, true), changes}
     end

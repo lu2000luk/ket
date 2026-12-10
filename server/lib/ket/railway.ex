@@ -23,6 +23,11 @@ defmodule Ket.Railway do
   settings and vertical limits (`Ket.Railway.Settings`) and the "Railway tracing" `otlp` preset
   (`tracing_preset/3`).
 
+  **More** (#574, 27 §16 ideas 7, 8, 11–13): autoscale rules (`Ket.Railway.Autoscale`), scaling and settings of
+  other tracked services behind `allow_writes` (`service_target/2`), RailQL through `integrations.query`
+  (`Ket.Railway.RailQL`), Sign in with Railway (`Ket.Railway.OAuth`) and the cluster troubleshooter
+  (`Ket.Railway.Diagnose`, with the `ket doctor` checks of `Ket.Cluster.Doctor`).
+
   Auto clustering (#569) reads `Env.strategy/2`, region roles (#570) are `Ket.Railway.Roles`, scaling (#571) is
   `Ket.Railway.Scale` (its preflight reuses `preflight/1`); `own_service/0` is the API target of both.
   """
@@ -43,12 +48,16 @@ defmodule Ket.Railway do
       Ket.Scripts,
       Ket.Tenancy,
       Ket.Types.JSON,
+      Ket.Vault,
       Ket.Webhooks,
       Ket.Wire
     ],
     exports: [
+      Autoscale,
+      AutoscaleRule,
       Budget,
       Client,
+      Diagnose,
       Deploys,
       Env,
       GQL,
@@ -56,8 +65,10 @@ defmodule Ket.Railway do
       Logs,
       Mapping,
       Monitors,
+      OAuth,
       Poller,
       Queries,
+      RailQL,
       Roles,
       Scale,
       ScaleChange,
@@ -74,14 +85,18 @@ defmodule Ket.Railway do
   alias Ket.Error
   alias Ket.Integrations
   alias Ket.Integrations.Integration
-  alias Ket.Railway.{Budget, Env, Kind, Poller, Roles, TokenCheck}
+  alias Ket.Railway.{Budget, Env, Jobs, Kind, Poller, Roles, Services, TokenCheck}
 
   @connection_key "railway.connection_id"
   @bootstrap_retry_ms 60_000
   @first_backfill_days 7
 
-  @doc "This context's `Ket.Jobs` contribution: the metrics poller each minute (queue `integrations`)."
-  def jobs, do: [crontab: [Poller.cron()]]
+  @doc """
+  This context's `Ket.Jobs` contribution: the metrics poller and the autoscale evaluator each minute, the OAuth
+  token refresh every five minutes.
+  """
+  def jobs,
+    do: [crontab: [Poller.cron(), Jobs.Autoscale.cron(), Jobs.OAuthRefresh.cron()]]
 
   @doc "Supervised children: the budget table, then the boot step (adaptation log, `KET_RAILWAY_TOKEN` bootstrap)."
   @spec child_specs(keyword()) :: [Supervisor.child_spec() | module()]
@@ -310,8 +325,57 @@ defmodule Ket.Railway do
          project_id: i.config["project_id"] || rw.project_id,
          environment_id: i.config["environment_id"] || rw.environment_id,
          service_id: rw.service_id,
-         region: rw.region
+         region: rw.region,
+         own: true
        }}
+    end
+  end
+
+  @doc """
+  The scale target of service `sid` through the instance connection (27 §16 idea 8, #574): nil or Ket's own service
+  id is `own_service/0`; another tracked service gets the same map with `own: false` and its project and
+  environment, and with `write?` Ket must be allowed to write to it (`Ket.Railway.Services.writable/2`: `conflict`,
+  reason `writes_off`, until `allow_writes`).
+  """
+  @spec service_target(String.t() | nil, boolean()) :: {:ok, map()} | {:error, Error.t()}
+  def service_target(nil, _write?), do: own_service()
+
+  def service_target(sid, write?) when is_binary(sid) do
+    case Env.current() do
+      %{service_id: ^sid} -> own_service()
+      _ -> other_service(sid, write?)
+    end
+  end
+
+  defp other_service(sid, write?) do
+    with {:ok, i} <- connected(),
+         {:ok, loc} <- if(write?, do: Services.writable(i, sid), else: tracked(i, sid)),
+         {:ok, inst} <- Integrations.resolved(i, nil) do
+      {:ok,
+       %{
+         conn: Kind.conn(inst),
+         install: i,
+         project_id: loc.project_id,
+         environment_id: loc.environment_id,
+         service_id: sid,
+         region: nil,
+         own: false
+       }}
+    end
+  end
+
+  defp tracked(i, sid) do
+    if sid in (i.config["services"] || []),
+      do: {:ok, Services.location(i, sid)},
+      else: {:error, Error.new(:not_found, "service #{sid} is not tracked")}
+  end
+
+  @doc "Whether service `sid` of install `integration_id` is Ket's own service through the instance connection."
+  @spec own?(String.t(), String.t()) :: boolean()
+  def own?(integration_id, sid) do
+    case Env.current() do
+      %{service_id: ^sid} -> setting(@connection_key) == integration_id
+      _ -> false
     end
   end
 

@@ -16,9 +16,19 @@ defmodule Ket.Ops.Railway.ScaleSchemas do
     }
 
   @doc false
+  def service_id,
+    do: %Schema{
+      type: :string,
+      maxLength: 64,
+      description:
+        "a tracked Railway service of the instance connection with allow_writes (default Ket's own service)"
+    }
+
+  @doc false
   def options,
     do: %{
       org_id: %Schema{type: :string, description: "Org id (`org_...`) the call is audited under"},
+      service_id: service_id(),
       layout:
         layout(
           ~s(replicas per Railway region, e.g. {"europe-west4-drams3a": 2, "us-west2": 1}; a region left ) <>
@@ -265,9 +275,31 @@ end
 
 defmodule Ket.Ops.Railway.ScaleGet do
   @moduledoc "Op `railway_scale.get` (27 §14.1): the layout and replicas of Ket's Railway service."
-  alias Ket.Ops.Admin.Input
   alias Ket.Railway
   alias Ket.Railway.Scale
+
+  defmodule Input do
+    @moduledoc false
+    require OpenApiSpex
+    alias Ket.Ops.Railway.ScaleSchemas
+    alias OpenApiSpex.Schema
+
+    OpenApiSpex.schema(%{
+      title: "RailwayScaleGetInput",
+      type: :object,
+      properties: %{
+        org_id: %Schema{type: :string, description: "Org id (`org_...`)"},
+        service_id: %Schema{
+          type: :string,
+          maxLength: 64,
+          description:
+            "a tracked Railway service of the instance connection (default Ket's own service)"
+        }
+      },
+      required: [:org_id],
+      additionalProperties: false
+    })
+  end
 
   defmodule Output do
     @moduledoc false
@@ -283,6 +315,7 @@ defmodule Ket.Ops.Railway.ScaleGet do
       type: :object,
       properties: %{
         service_id: @str,
+        own: %Schema{type: :boolean, description: "Ket's own service"},
         service_name: @nstr,
         environment_id: @str,
         layout: ScaleSchemas.layout("replicas per region now (Railway's service settings)"),
@@ -300,7 +333,11 @@ defmodule Ket.Ops.Railway.ScaleGet do
                 nullable: true,
                 description: "the Ket node running it"
               },
-              clustered: %Schema{type: :boolean}
+              clustered: %Schema{
+                type: :boolean,
+                nullable: true,
+                description: "joined Ket's cluster (null for other services)"
+              }
             }
           }
         },
@@ -350,7 +387,8 @@ defmodule Ket.Ops.Railway.ScaleGet do
     deployment), every replica with its Railway status, the Ket node running it and whether it is clustered, the
     latest deployment, the regions of the project, the plan and its replica maximum, the scale change in flight
     and the settings the preflight reads (sleeping, draining and overlap seconds, config as code, volume).
-    conflict when Ket is not on Railway or not connected. Needs instance admin.
+    service_id reads another tracked service instead (own false, no cluster state). conflict when Ket is not on
+    Railway or not connected. Needs instance admin.
     """,
     permission: "instance:admin",
     scope: :org,
@@ -365,6 +403,7 @@ defmodule Ket.Ops.Railway.ScaleGet do
         input: %{org_id: "org_01h455vb4pex5vsknk084sn02q"},
         output: %{
           service_id: "5d7e9f1a-2b3c-4d5e-8f60-718293a4b5c6",
+          own: true,
           service_name: "ket",
           environment_id: "c3e1a9f0-7b2d-4c5e-8f16-2a9d0b4e6c71",
           layout: %{"europe-west4-drams3a" => 2},
@@ -414,8 +453,8 @@ defmodule Ket.Ops.Railway.ScaleGet do
     ]
 
   @impl true
-  def run(_actor, _input, _opts) do
-    with {:ok, t} <- Railway.own_service(),
+  def run(_actor, input, _opts) do
+    with {:ok, t} <- Railway.service_target(Map.get(input, :service_id), false),
          {:ok, st} <- Scale.read(t),
          do: {:ok, Scale.view(t, st)}
   end
@@ -463,7 +502,8 @@ defmodule Ket.Ops.Railway.ScalePreview do
     more than one replica, replicas set in config as code unless force, a region the project lacks) and warnings
     that apply needs accept_warnings for (serverless sleeping, draining under 30 s unless set_draining, jobs or
     query outside the primary region, the WAL on ephemeral disk), the roles each region runs and an approximate
-    monthly cost change. conflict when Ket is not on Railway or not connected. Needs instance admin.
+    monthly cost change. service_id checks another tracked service with allow_writes (Railway's own limits only).
+    conflict when Ket is not on Railway or not connected. Needs instance admin.
     """,
     permission: "instance:admin",
     scope: :org,
@@ -486,7 +526,7 @@ defmodule Ket.Ops.Railway.ScalePreview do
 
   @impl true
   def run(_actor, input, _opts) do
-    with {:ok, t} <- Railway.own_service(),
+    with {:ok, t} <- Railway.service_target(Map.get(input, :service_id), true),
          do: Scale.preview(t, input.layout, ScaleSchemas.preview_opts(input))
   end
 end
@@ -541,7 +581,8 @@ defmodule Ket.Ops.Railway.ScaleApply do
     scale change (rsc_) in state pending and returns it; a background job sends it (serviceInstanceUpdate, or one
     staged patch commit with path staged) and watches the deployment: done only when every new replica runs and
     joined Ket's cluster, failed when the deployment fails, Railway refuses or 10 minutes pass. Follow it with
-    railway_scale.changes. One change per service at a time. Needs instance admin; audited.
+    railway_scale.changes. One change per service at a time. service_id scales another tracked service whose
+    allow_writes is on (done once its replicas run). Needs instance admin; audited.
     """,
     permission: "instance:admin",
     scope: :org,
@@ -605,7 +646,7 @@ defmodule Ket.Ops.Railway.ScaleApply do
   end
 
   defp previewed(input) do
-    with {:ok, t} <- Railway.own_service(),
+    with {:ok, t} <- Railway.service_target(Map.get(input, :service_id), true),
          {:ok, p} <- Scale.preview(t, input.layout, ScaleSchemas.preview_opts(input)),
          do: {:ok, {t, p}}
   end
@@ -722,12 +763,17 @@ defmodule Ket.Ops.Railway.ScaleRollback do
   end
 
   defp previewed(input) do
-    with {:ok, t} <- Railway.own_service(),
+    with {:ok, t} <- Railway.service_target(Map.get(input, :service_id), true),
          {:ok, c} <- Scale.fetch(t, input.id),
+         {:ok, t} <- same_service(t, c),
          :ok <- Scale.rollbackable(c),
          {:ok, p} <- Scale.preview(t, c.before, ScaleSchemas.preview_opts(input)),
          do: {:ok, {t, c, p}}
   end
+
+  # A change of another service rolls back on that service (with its allow_writes check).
+  defp same_service(%{service_id: s} = t, %{service_id: s}), do: {:ok, t}
+  defp same_service(_, c), do: Railway.service_target(c.service_id, true)
 end
 
 defmodule Ket.Ops.Railway.ScaleChanges do
@@ -751,6 +797,11 @@ defmodule Ket.Ops.Railway.ScaleChanges do
           state: %Schema{
             type: :string,
             enum: ["pending", "applying", "waiting", "done", "failed", "rolled_back"]
+          },
+          service_id: %Schema{
+            type: :string,
+            maxLength: 64,
+            description: "only this Railway service"
           }
         }),
       required: [:org_id],
@@ -782,7 +833,8 @@ defmodule Ket.Ops.Railway.ScaleChanges do
     The scale changes of the instance's Railway connection, newest first: before and after layouts, state
     (pending, applying, waiting, done, failed, rolled_back), who and why, the path, the deployment watched, the
     last watch status (deployment status, running and clustered replicas per region), the error of a failed one,
-    the warnings accepted and rollback_of for rollbacks. Filter by state; paged with limit/after. Empty when Ket
+    the warnings accepted and rollback_of for rollbacks (autoscale actions have actor railway_autoscale:<rule>).
+    Filter by state or service_id; paged with limit/after. Empty when Ket
     is not connected to Railway. Needs instance admin.
     """,
     permission: "instance:admin",
@@ -808,7 +860,12 @@ defmodule Ket.Ops.Railway.ScaleChanges do
         {:ok, %{items: [], next: nil}}
 
       i ->
-        opts = [limit: input.limit, after: input.after, state: input.state]
+        opts = [
+          limit: input.limit,
+          after: input.after,
+          state: input.state,
+          service_id: Map.get(input, :service_id)
+        ]
 
         with {:ok, {rows, more?}} <- Scale.list(%{install: i}, opts) do
           {:ok,

@@ -25,6 +25,10 @@ defmodule Ket.Railway.Scale do
   - **Finish**: the row's state, an audit row (`railway_scale.finished`, actor `system`), a rollback that is done
     marks the change it undid `rolled_back`, and `[:ket, :railway, :scale, :finished]` telemetry (the hook family
     railway.scaleApplied of #565 attaches there).
+  - **Other services** (27 §16 idea 8, #574): a target with `own: false` (`Ket.Railway.service_target/2`, a tracked
+    service with `allow_writes`) skips what only concerns Ket's own nodes: the single-node backend, storage and WAL
+    checks, the 64-node cluster limit, the far-region warnings and the role placement; its change is `done` once
+    the new replicas run (no cluster join). Zero replicas stay refused for every service.
   """
   import Ecto.Query, only: [from: 2, where: 3]
 
@@ -35,7 +39,7 @@ defmodule Ket.Railway.Scale do
   alias Ket.Integrations
   alias Ket.Integrations.Integration
   alias Ket.Railway
-  alias Ket.Railway.{Client, Kind, Roles, ScaleChange}
+  alias Ket.Railway.{Client, Kind, Roles, ScaleChange, Services}
   alias Ket.Railway.Jobs.ScaleWatch
   alias Ket.Repo
 
@@ -156,19 +160,21 @@ defmodule Ket.Railway.Scale do
   """
   @spec view(map(), map(), map() | nil) :: map()
   def view(t, st, nodes \\ nil) do
-    nodes = nodes || NodeInfo.all()
+    own = own?(t)
+    nodes = if own, do: nodes || NodeInfo.all(), else: %{}
     dep_id = st.deployment && st.deployment.id
     flight = in_flight(t)
 
     %{
       service_id: t.service_id,
+      own: own,
       service_name: st.service_name,
       environment_id: t.environment_id,
       layout: st.layout,
       running: running(st.instances),
       replicas:
         for {i, node} <- match(st.instances, dep_id, nodes) do
-          Map.merge(i, %{node: node && to_string(node), clustered: node != nil})
+          Map.merge(i, %{node: node && to_string(node), clustered: if(own, do: node != nil)})
         end,
       deployment: st.deployment,
       regions: st.regions,
@@ -260,10 +266,10 @@ defmodule Ket.Railway.Scale do
     do: invalid("layout: an object of Railway region → replicas, at most 16 regions")
 
   defp check(t, st, layout, opts) do
-    nodes = opts[:nodes] || NodeInfo.all()
+    own = own?(t)
     total = total(layout)
     boot = Application.get_env(:ket, :boot, [])
-    local = if total > 1, do: Railway.preflight(boot), else: []
+    local = if own and total > 1, do: Railway.preflight(boot), else: []
 
     %{
       service_id: t.service_id,
@@ -276,8 +282,8 @@ defmodule Ket.Railway.Scale do
       path: to_string(opts[:path] || "update"),
       set_draining: opts[:set_draining] == true,
       refusals: refusals(t, st, layout, total, local, opts),
-      warnings: warnings(st, layout, local, opts),
-      placement: placement(layout, nodes),
+      warnings: warnings(st, layout, local, Keyword.put(opts, :own, own)),
+      placement: if(own, do: placement(layout, opts[:nodes] || NodeInfo.all()), else: []),
       cost: if(opts[:cost] != false, do: cost(t, st.layout, layout))
     }
     |> then(&Map.put(&1, :ok, &1.refusals == []))
@@ -297,21 +303,24 @@ defmodule Ket.Railway.Scale do
     known = Enum.map(st.regions, & &1.name)
     max = max_replicas(st.plan)
     flight = in_flight(t)
+    own = own?(t)
     volume? = st.volume or Enum.any?(local, &(&1.check == "volume"))
 
     [
       {layout == st.layout, "no_change", "The layout is already #{text(layout)}"},
       {total == 0, "zero_replicas",
-       "Ket cannot scale its own service to zero replicas: it would stop in the middle of the change"},
+       if(own,
+         do:
+           "Ket cannot scale its own service to zero replicas: it would stop in the middle of the change",
+         else: "A service keeps at least one replica: remove it in Railway instead"
+       )},
       {flight != nil, "in_flight",
        "Change #{flight && flight.id} is still #{flight && flight.state}: wait until it is done or failed"},
       {total > max, "plan_max",
        "#{total} replicas are over the #{st.plan || "Railway"} plan's maximum of #{max}: pick fewer, or upgrade the plan"},
-      {total > @cluster_max, "cluster_max",
+      {own and total > @cluster_max, "cluster_max",
        "#{total} replicas are over Ket's cluster limit of #{@cluster_max} nodes"},
-      {total > 1 and volume?, "volume",
-       "A volume is attached to Ket's service and Railway runs no replicas with a volume: move KET_WAL_DIR to " <>
-         "ephemeral disk and objects to S3, then detach the volume"},
+      {total > 1 and volume?, "volume", volume_message(own)},
       {st.config_as_code != nil and opts[:force] != true, "config_as_code",
        "The replicas are set in #{st.config_as_code}, so the next deploy may undo this change: edit the config " <>
          "file, or apply anyway (force)"}
@@ -335,6 +344,15 @@ defmodule Ket.Railway.Scale do
     )
   end
 
+  defp volume_message(true),
+    do:
+      "A volume is attached to Ket's service and Railway runs no replicas with a volume: move KET_WAL_DIR to " <>
+        "ephemeral disk and objects to S3, then detach the volume"
+
+  defp volume_message(false),
+    do:
+      "A volume is attached to this service and Railway runs no replicas with a volume: detach it first"
+
   defp warnings(st, layout, local, opts) do
     draining = st.draining_seconds || 0
     {primary, _} = Roles.primary()
@@ -351,7 +369,7 @@ defmodule Ket.Railway.Scale do
     |> Enum.filter(&elem(&1, 0))
     |> Enum.map(fn {_, check, message} -> %{check: check, region: nil, message: message} end)
     |> Kernel.++(
-      for w <- Roles.warnings(Map.keys(layout), Roles.mapping(), primary),
+      for w <- (opts[:own] && Roles.warnings(Map.keys(layout), Roles.mapping(), primary)) || [],
           do: %{check: "far_region", region: w.region, message: w.message}
     )
     |> Kernel.++(
@@ -507,7 +525,7 @@ defmodule Ket.Railway.Scale do
   end
 
   @doc """
-  `railway_scale.changes`: changes of `target`'s install, newest first. `opts`: `state`, `limit` (≤ 100,
+  `railway_scale.changes`: changes of `target`'s install, newest first. `opts`: `state`, `service_id`, `limit` (≤ 100,
   default 20), `after` (an `rsc_` cursor). `{:ok, {rows, more?}}`.
   """
   @spec list(map(), keyword()) :: {:ok, {[ScaleChange.t()], boolean()}} | {:error, Error.t()}
@@ -521,6 +539,7 @@ defmodule Ket.Railway.Scale do
         limit: ^(limit + 1)
 
     q = if s = opts[:state], do: where(q, [c], c.state == ^s), else: q
+    q = if sid = opts[:service_id], do: where(q, [c], c.service_id == ^sid), else: q
 
     with {:ok, q} <- after_cursor(q, opts[:after]) do
       rows = Repo.all(q)
@@ -666,7 +685,7 @@ defmodule Ket.Railway.Scale do
   end
 
   defp observe(c, t, data, nodes, now) do
-    o = observation(c, data, nodes, now)
+    o = c |> observation(data, nodes, now) |> Map.put(:own, own?(t))
 
     case verdict(c, o, now) do
       {:finish, state, error} -> finish(c, state, error, o.status, o.deployment_id)
@@ -707,7 +726,7 @@ defmodule Ket.Railway.Scale do
         {:finish, :failed,
          "Deployment #{o.status["deployment_id"]} ended #{o.status["deployment_status"]}"}
 
-      o.running == c.after and o.clustered == c.after ->
+      o.running == c.after and (o.clustered == c.after or not o.own) ->
         {:finish, :done, nil}
 
       elapsed >= @deadline_ms ->
@@ -778,9 +797,10 @@ defmodule Ket.Railway.Scale do
        %{
          conn: Kind.conn(inst),
          install: i,
-         project_id: i.config["project_id"],
+         project_id: Services.location(i, c.service_id).project_id,
          environment_id: c.environment_id,
-         service_id: c.service_id
+         service_id: c.service_id,
+         own: Railway.own?(i.id, c.service_id)
        }}
     else
       nil -> {:error, Error.new(:conflict, "The Railway connection of this change is gone")}
@@ -862,4 +882,7 @@ defmodule Ket.Railway.Scale do
   defp iso(%DateTime{} = d), do: DateTime.to_iso8601(d)
 
   defp invalid(msg), do: {:error, Error.new(:invalid_input, msg)}
+
+  # targets built before #574 have no `own`: Ket's own service
+  defp own?(t), do: Map.get(t, :own, true)
 end

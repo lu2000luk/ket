@@ -1,0 +1,6 @@
+{
+  "dnsQueryLogs": [
+    {"queriedAt": "2026-12-09T10:04:55Z", "qname": "ket.railway.internal.", "qtype": "AAAA", "queryZone": "internal", "rcode": "NOERROR", "answers": ["fd12:3456:789a::4", "fd12:3456:789a::7"], "deploymentInstanceId": "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d"},
+    {"queriedAt": "2026-12-09T10:04:55Z", "qname": "ket.railway.internal.", "qtype": "A", "queryZone": "internal", "rcode": "NXDOMAIN", "answers": [], "deploymentInstanceId": "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d"}
+  ]
+}

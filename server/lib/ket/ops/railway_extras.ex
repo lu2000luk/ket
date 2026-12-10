@@ -459,7 +459,8 @@ defmodule Ket.Ops.Railway.SettingsApply do
           maxItems: 6,
           items: %Schema{type: :string, enum: Settings.keys() -- ["volume"]},
           description: "the settings to apply (default every failing one)"
-        }
+        },
+        service_id: Ket.Ops.Railway.ScaleSchemas.service_id()
       })
     )
   end
@@ -493,8 +494,8 @@ defmodule Ket.Ops.Railway.SettingsApply do
     serviceInstanceUpdate: keys (default every failing one) among healthcheck_path, draining_seconds,
     overlap_seconds, restart_policy, sleep and tracing. Nothing is sent when all pass. Railway uses them from the
     next deploy; a railway.json or railway.toml (config_as_code) overrides them. Answers the keys applied, the input
-    sent and the settings before. Needs instance admin and the Railway connection (its token must reach Ket's
-    service with write access).
+    sent and the settings before. service_id applies them to another tracked service with allow_writes. Needs
+    instance admin and the Railway connection (its token must reach the service with write access).
     """,
     permission: "instance:admin",
     scope: :org,
@@ -520,7 +521,7 @@ defmodule Ket.Ops.Railway.SettingsApply do
   @impl true
   def prepare(_actor, input, opts) do
     with {:ok, i} <- X.connection(),
-         {:ok, r} <- Settings.apply_recommended(i, input.keys),
+         {:ok, r} <- Settings.apply_recommended(i, input.keys, Map.get(input, :service_id)),
          do: {:ok, Keyword.put(opts, :railway_applied, r)}
   end
 
@@ -535,7 +536,7 @@ defmodule Ket.Ops.Railway.SettingsApply do
     case opts[:railway_applied] do
       nil ->
         with {:ok, i} <- X.connection(),
-             do: Settings.apply_recommended(i, input.keys)
+             do: Settings.apply_recommended(i, input.keys, Map.get(input, :service_id))
 
       r ->
         {:ok, r}
@@ -562,7 +563,8 @@ defmodule Ket.Ops.Railway.LimitsUpdate do
           minimum: 0.1,
           maximum: 256,
           description: "memory per replica in GB"
-        }
+        },
+        service_id: Ket.Ops.Railway.ScaleSchemas.service_id()
       })
     )
   end
@@ -589,8 +591,8 @@ defmodule Ket.Ops.Railway.LimitsUpdate do
     description: """
     Sets the vertical limits of Ket's own Railway service per replica with serviceInstanceLimitsUpdate: vcpus,
     memory_gb, or both (at least one); an absent one keeps its value. Railway applies them on the next deploy and
-    bills what replicas use up to the limit; the replica count is not changed here. Needs instance admin and
-    the Railway connection with write access to Ket's service.
+    bills what replicas use up to the limit; the replica count is not changed here. service_id sets them on another
+    tracked service with allow_writes. Needs instance admin and the Railway connection with write access.
     """,
     permission: "instance:admin",
     scope: :org,
@@ -623,7 +625,12 @@ defmodule Ket.Ops.Railway.LimitsUpdate do
 
   defp limits(input) do
     with {:ok, i} <- X.connection(),
-         do: Settings.update_limits(i, %{vcpus: input.vcpus, memory_gb: input.memory_gb})
+         do:
+           Settings.update_limits(i, %{
+             vcpus: input.vcpus,
+             memory_gb: input.memory_gb,
+             service_id: Map.get(input, :service_id)
+           })
   end
 end
 

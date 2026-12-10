@@ -13,7 +13,11 @@ defmodule Ket.Test.FakeRailway do
     * `redirect/1` answers 302 to everything (the client must not follow);
     * `put_answers/3` scripts the next answers of one operation (recorded sequences such as a deployment rolling
       out): each call takes the next, the last one repeats; `{:error, message}` answers a GraphQL error;
-    * `respond/3` answers an operation from a function of its variables (metrics and instances over time).
+    * `respond/3` answers an operation from a function of its variables (metrics and instances over time);
+    * Railway's OAuth server (#574): `GET /oauth/.well-known/openid-configuration` and `POST /oauth/token`
+      (client secret basic from `oauth_client/3`; the `authorization_code` grant for a code registered with
+      `oauth_code/4` and its PKCE S256 challenge, the `refresh_token` grant rotating the refresh token); each grant
+      registers its access token as an account token of the code's spec, lasting one hour.
 
   `calls/1` lists `%{op, auth: :project | :bearer | nil, vars}` in order; `headers/1` the auth header names seen.
   """
@@ -36,7 +40,8 @@ defmodule Ket.Test.FakeRailway do
           drift: nil,
           redirect: false,
           answers: %{},
-          handlers: %{}
+          handlers: %{},
+          oauth: %{client: nil, codes: %{}, refresh: %{}}
         }
       end)
 
@@ -83,6 +88,25 @@ defmodule Ket.Test.FakeRailway do
 
   def calls(%{agent: a}), do: Agent.get(a, &Enum.reverse(&1.calls))
 
+  @doc "The OAuth app the token endpoint accepts."
+  def oauth_client(%{agent: a}, id, secret),
+    do: Agent.update(a, &put_in(&1, [:oauth, :client], {id, secret}))
+
+  @doc """
+  Registers authorization code `code` for PKCE `challenge` (the `code_challenge` of the authorization URL): its
+  exchange issues an account token with `spec` (as `put_token/3`).
+  """
+  def oauth_code(%{agent: a}, code, challenge, spec),
+    do:
+      Agent.update(
+        a,
+        &put_in(&1, [:oauth, :codes, code], %{challenge: challenge, spec: Map.new(spec)})
+      )
+
+  @doc "The token requests seen: `%{grant_type, ...form}` in order."
+  def oauth_requests(%{agent: a}),
+    do: Agent.get(a, &Enum.reverse(Map.get(&1, :oauth_requests, [])))
+
   # --- plug ---------------------------------------------------------------------------------------------------------
 
   def init(agent), do: agent
@@ -121,7 +145,80 @@ defmodule Ket.Test.FakeRailway do
     end
   end
 
+  def call(
+        %{method: "GET", path_info: ["oauth", ".well-known", "openid-configuration"]} = conn,
+        _agent
+      ) do
+    base = "http://#{conn.host}:#{conn.port}"
+
+    json(conn, 200, %{
+      issuer: base,
+      authorization_endpoint: base <> "/oauth/auth",
+      token_endpoint: base <> "/oauth/token",
+      code_challenge_methods_supported: ["S256"]
+    })
+  end
+
+  def call(%{method: "POST", path_info: ["oauth", "token"]} = conn, agent) do
+    {:ok, body, conn} = read_body(conn)
+    form = URI.decode_query(body)
+    Agent.update(agent, &Map.update(&1, :oauth_requests, [form], fn l -> [form | l] end))
+    client = Agent.get(agent, & &1.oauth.client)
+
+    with :ok <- client_ok(conn, client),
+         {:ok, spec, agent_update} <- grant(agent, form) do
+      access = "oat-" <> Base.url_encode64(:crypto.strong_rand_bytes(12), padding: false)
+      refresh = "ort-" <> Base.url_encode64(:crypto.strong_rand_bytes(12), padding: false)
+
+      Agent.update(agent, fn s ->
+        s
+        |> agent_update.()
+        |> put_in([:tokens, access], Map.put(spec, :kind, :account))
+        |> put_in([:oauth, :refresh, refresh], spec)
+      end)
+
+      json(conn, 200, %{
+        access_token: access,
+        token_type: "Bearer",
+        expires_in: 3600,
+        refresh_token: refresh,
+        id_token: "fake.id.token"
+      })
+    else
+      {:error, status, error} -> json(conn, status, %{error: error})
+    end
+  end
+
   def call(conn, _agent), do: send_resp(conn, 404, "")
+
+  defp client_ok(conn, {id, secret}) do
+    if get_req_header(conn, "authorization") == ["Basic " <> Base.encode64("#{id}:#{secret}")],
+      do: :ok,
+      else: {:error, 401, "invalid_client"}
+  end
+
+  defp client_ok(_conn, nil), do: {:error, 401, "invalid_client"}
+
+  defp grant(agent, %{"grant_type" => "authorization_code", "code" => code, "code_verifier" => v}) do
+    case Agent.get(agent, & &1.oauth.codes[code]) do
+      %{challenge: c, spec: spec} ->
+        if Base.url_encode64(:crypto.hash(:sha256, v), padding: false) == c,
+          do: {:ok, spec, &update_in(&1, [:oauth, :codes], fn m -> Map.delete(m, code) end)},
+          else: {:error, 400, "invalid_grant"}
+
+      nil ->
+        {:error, 400, "invalid_grant"}
+    end
+  end
+
+  defp grant(agent, %{"grant_type" => "refresh_token", "refresh_token" => rt}) do
+    case Agent.get(agent, & &1.oauth.refresh[rt]) do
+      %{} = spec -> {:ok, spec, &update_in(&1, [:oauth, :refresh], fn m -> Map.delete(m, rt) end)}
+      nil -> {:error, 400, "invalid_grant"}
+    end
+  end
+
+  defp grant(_agent, _form), do: {:error, 400, "unsupported_grant_type"}
 
   defp next_answer(agent, op) do
     Agent.get_and_update(agent, fn s ->
