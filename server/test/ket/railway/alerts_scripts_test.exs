@@ -9,12 +9,13 @@ defmodule Ket.Railway.AlertsScriptsTest do
 
   alias Ket.{AlertRules, Railway, Tenancy}
   alias Ket.AlertRules.{Incident, Metrics, Rule}
+  alias Ket.Audit.Entry
   alias Ket.Integrations.Integration
   alias Ket.Krm.{IngestState, Monitor}
   alias Ket.Krm.Metrics, as: KrmMetrics
   alias Ket.Obs.PromQL.Compile
   alias Ket.Obs.PromQL.Krm, as: PromKrm
-  alias Ket.Railway.{Budget, Env, Monitors, Poller}
+  alias Ket.Railway.{Budget, Env, Monitors, Poller, Scale}
   alias Ket.Scripts.Bridge.Dispatch, as: Bridge
   alias Ket.Scripts.Bridge.Registry, as: BridgeRegistry
   alias Ket.Scripts.{Capabilities, Dispatch, ElixirHooks}
@@ -38,7 +39,8 @@ defmodule Ket.Railway.AlertsScriptsTest do
     def hooks,
       do: [
         {"railway.deployChanged", []},
-        {"railway.replicasChanged.background", []}
+        {"railway.replicasChanged.background", []},
+        {"railway.scaleApplied", []}
       ]
 
     @impl true
@@ -367,6 +369,71 @@ defmodule Ket.Railway.AlertsScriptsTest do
       admin = call(c, Capabilities.grants(%{"railway" => "admin"}))
       assert {:error, :invalid_input, _, _} = Bridge.run(admin, "railway_scale.apply", %{})
       assert {:ok, _} = Bridge.run(admin, "railway.status", %{})
+    end
+
+    test "scale.apply stores the change audited as the script; railway.scaleApplied fires manual and autoscale",
+         c do
+      start_supervised!(
+        {Oban, Keyword.put(Ket.Jobs.options(false, Ket.Application.jobs()), :testing, :manual)}
+      )
+
+      admin = call(c, Capabilities.grants(%{"railway" => "admin"}))
+      scale_in = Path.expand("../../fixtures/railway/scale/scale_in_in_place.json", __DIR__)
+      old_dep = "9a8b7c6d-5e4f-4a3b-9c2d-1e0f9a8b7c6d"
+
+      nodes = %{
+        :"ket@10.0.0.1" => %{replica_id: @r1, region: @eu, deployment_id: old_dep, roles: ["api"]}
+      }
+
+      drive = fn id ->
+        FakeRailway.put_answers(
+          c.fake,
+          "KetScaleWatch",
+          scale_in |> File.read!() |> Jason.decode!()
+        )
+
+        t = System.system_time(:millisecond)
+        assert Scale.step(id, now: t) == {:again, 10}
+        assert Scale.step(id, now: t + 10_000, nodes: nodes) == {:again, 10}
+        assert Scale.step(id, now: t + 80_000, nodes: nodes) == :done
+      end
+
+      assert {:ok, %{"id" => id, "state" => "pending", "after" => %{@eu => 1}}} =
+               Bridge.run(admin, "railway_scale.apply", %{
+                 "layout" => %{@eu => 1},
+                 "reason" => "quiet"
+               })
+
+      assert [%Entry{actor_kind: "script", actor_id: "scv_test", resource_id: ^id}] =
+               Repo.all(from e in Entry, where: e.op == "railway_scale.apply")
+
+      drive.(id)
+      assert_receive {"railway.scaleApplied", %{"source" => "manual", "change" => manual}}, 5_000
+      assert manual["id"] == id and manual["state"] == "done" and manual["after"] == %{@eu => 1}
+
+      {:ok, t} = Railway.own_service()
+      {:ok, auto} = Scale.apply_layout(t, %{@eu => 1}, %{actor: "railway_autoscale:r1"})
+      drive.(auto.id)
+
+      assert_receive {"railway.scaleApplied",
+                      %{"source" => "autoscale", "change" => %{"id" => auto_id}}},
+                     5_000
+
+      assert auto_id == auto.id
+
+      # a layout with warnings is refused on the script path (no accept_warnings there)
+      FakeRailway.put_answers(c.fake, "KetScaleState", [
+        Path.expand("../../fixtures/railway/KetScaleState.json", __DIR__)
+        |> File.read!()
+        |> String.replace("{{service_id}}", @service)
+        |> String.replace("{{project_id}}", @project)
+        |> String.replace("{{environment_id}}", @environment)
+        |> Jason.decode!()
+        |> put_in(["serviceInstance", "sleepApplication"], true)
+      ])
+
+      assert {:error, :conflict, _, _} =
+               Bridge.run(admin, "railway_scale.apply", %{"layout" => %{@eu => 1}})
     end
 
     test "capabilities(\"all\") gives railway read, never admin" do

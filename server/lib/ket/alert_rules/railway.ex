@@ -98,10 +98,23 @@ defmodule Ket.AlertRules.Railway do
           {:ok, [{map(), float() | nil}]} | {:error, term()}
   def values(%Rule{metric: "railway.cost"} = rule, envs, now, opts) do
     keys = Map.keys(rule.filters || %{}) ++ (rule.group_by || [])
+    usage? = Enum.any?(keys, &(&1 in @usage_keys))
 
-    if Enum.any?(keys, &(&1 in @usage_keys)),
-      do: {:ok, usage_cost(rule)},
-      else: series_cost(rule, envs, now, opts)
+    cond do
+      # the usage mode (per connection/project) has no service label: mixing them would drop `service` silently
+      usage? and "service" in keys ->
+        {:error,
+         Ket.Error.new(
+           :invalid_input,
+           "railway.cost is per service, or per connection/project from Railway usage: not both"
+         )}
+
+      usage? ->
+        {:ok, usage_cost(rule)}
+
+      true ->
+        series_cost(rule, envs, now, opts)
+    end
   end
 
   def values(%Rule{metric: "railway.budget"} = rule, _envs, _now, _opts) do
