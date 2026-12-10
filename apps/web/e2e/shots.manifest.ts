@@ -22,6 +22,7 @@ import { ICON_SHOTS } from "./shots.icons";
 import { insightShots } from "./shots.insights";
 import { INTEGRATION_SHOTS } from "./shots.integrations";
 import { JOURNEY_SHOTS } from "./shots.journeys";
+import { LIVE_BOARD_SHOTS } from "./shots.live-boards";
 import { MARKETING_SHOTS } from "./shots.marketing";
 import { OBS_TILE_SHOTS } from "./shots.obs-tiles";
 import { OBSERVABILITY_SHOTS } from "./shots.observability";
@@ -753,6 +754,7 @@ export const SHOTS: Shot[] = [
   ...BROADCAST_SHOTS,
   ...OBSERVABILITY_SHOTS,
   ...OBS_TILE_SHOTS,
+  ...LIVE_BOARD_SHOTS,
   // DESIGN.md "Opinionated forms": rare fields closed as chips, then one opened
   ...[
     ["new-flag", ["New flag"]],

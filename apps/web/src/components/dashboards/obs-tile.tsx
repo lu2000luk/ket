@@ -763,7 +763,7 @@ function NodeStatusView({ rows, name }: { rows: NodeRow[]; name: string }) {
               {[r.os, r.arch].filter(Boolean).join(" · ")}
             </span>
             <time
-              className="w-20 shrink-0 text-end text-meta text-muted-foreground tabular-nums"
+              className="w-28 shrink-0 truncate whitespace-nowrap text-end text-meta text-muted-foreground tabular-nums"
               dateTime={r.last_seen_at ?? undefined}
             >
               {r.last_seen_at ? formatAgo(r.last_seen_at) : "–"}
@@ -1053,7 +1053,21 @@ function ObsForm({
                   { value: "otel", label: t("obs_tile.signal_otel") },
                   { value: "krm", label: t("obs_tile.signal_krm") },
                 ]}
-                onChange={(v) => setSignal(v as "otel" | "krm")}
+                onChange={(v) => {
+                  setSignal(v as "otel" | "krm");
+                  // each signal's own default aggregation; one the other signal lacks goes back to it
+                  setF((x) => ({
+                    ...x,
+                    aggregation:
+                      v === "krm"
+                        ? x.aggregation === "sum"
+                          ? "avg"
+                          : x.aggregation
+                        : AGGS.includes(x.aggregation)
+                          ? x.aggregation
+                          : "sum",
+                  }));
+                }}
               />
             </Field>
           )}

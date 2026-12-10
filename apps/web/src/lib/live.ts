@@ -39,11 +39,12 @@ interface MetricConfig {
   monitor?: string;
 }
 
-/** `${name}` in a matcher value read from the params; a matcher whose value fills to "" is left out. */
+/** `${name}` in a matcher value read from the params; a matcher whose param fills it to "" is left out. */
 export function fillMatchers(ms: Matcher[] | undefined, params: Record<string, string>): Matcher[] {
-  return (ms ?? [])
-    .map(([l, op, v]) => [l, op, v.replace(/\$\{(\w+)\}/g, (_, k) => params[k] ?? "")] as Matcher)
-    .filter(([, , v]) => v !== "");
+  return (ms ?? []).flatMap(([l, op, v]) => {
+    const filled = v.replace(/\$\{(\w+)\}/g, (_, k) => params[k] ?? "");
+    return filled === "" && v.includes("${") ? [] : [[l, op, filled] as Matcher];
+  });
 }
 
 const monitorMatcher = (monitor: string | undefined, params: Record<string, string>) =>
