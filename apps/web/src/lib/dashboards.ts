@@ -5,7 +5,21 @@ import { isRange, type Range, rangeBounds } from "@/components/filter-bar";
 import type { IconSpec } from "@/components/icons/entity-icon";
 import type { InsightFilter, InsightQuery, Interval } from "@/lib/insights/types";
 
-export type TileType = "insight" | "stat" | "text" | "view" | "query" | "widget" | "action";
+export type TileType =
+  | "insight"
+  | "stat"
+  | "text"
+  | "view"
+  | "query"
+  | "widget"
+  | "action"
+  | "external"
+  | "trace_stats"
+  | "trace_list"
+  | "log_volume"
+  | "log_stream"
+  | "metric"
+  | "web_vitals";
 
 export type ActionParamType = "text" | "number" | "boolean" | "select" | "date" | "user" | "json";
 export const ACTION_PARAM_TYPES: ActionParamType[] = [
@@ -49,7 +63,8 @@ export interface Tile {
   text?: string;
   /** a `query` tile's inline insight AST (15 §5.1) */
   query?: InsightQuery;
-  /** a `widget` tile's catalog key (`dashboards.widgets`) and config */
+  /** a `widget` tile's catalog key (`dashboards.widgets`) and config; an `external` tile's connector query; an
+   * observability tile's query (`obs.tile`) */
   widget?: string;
   config?: Record<string, unknown>;
   /** an `action` tile's button and form */

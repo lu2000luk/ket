@@ -76,6 +76,15 @@ defmodule Ket.Query.Web do
         description: "bot traffic (`is_bot > 0`): exclude (default), include, or only bots"
       },
       exclude_test_accounts: %Schema{type: :boolean, nullable: true},
+      source: %Schema{
+        type: :string,
+        maxLength: 64,
+        pattern: "^(sdk|all|import:[a-z][a-z0-9_]{0,31}|int_[0-9a-z]{26})$",
+        nullable: true,
+        description:
+          "which collector's events count: sdk, all, import:<kind> or an import integration `int_...`; " <>
+            "default the environment's primary analytics source"
+      },
       compare: %Schema{type: :string, enum: ["previous_period"], nullable: true},
       goals: %Schema{
         type: :array,
@@ -227,6 +236,9 @@ defmodule Ket.Query.Web do
     with :ok <- Ctx.timezone(tz),
          {:ok, range, from, to} <- Validate.range(q.date_range, interval, ctx, limits),
          {:ok, filters} <- Validate.filters(q.filters || [], limits),
+         {:ok, source} <-
+           Validate.filters(Validate.source_filters(q.source, ctx.primary_source), limits),
+         filters = filters ++ source,
          :ok <- group_types(filters, ctx),
          {:ok, tests} <- Validate.filters(ctx.test_account_filters, limits),
          {:ok, goals} <- goals(q.goals || []),

@@ -421,6 +421,95 @@ const searchLogs = (input: Record<string, unknown>) => ({
   next: null,
 });
 
+// federated sources (21 §4.5): Ket's own tables, a Tempo and a Loki integration and a peer Ket
+const status = (name: string, type: string, kind: string, items: number, over = {}) => ({
+  name,
+  type,
+  kind,
+  status: "ok",
+  error: null,
+  partial: false,
+  took_ms: 40 + items * 3,
+  items,
+  ...over,
+});
+const obsSources = {
+  sources: [
+    ["local", "local", "ket", ["traces", "logs", "metrics"]],
+    ["tempo", "integration", "tempo", ["traces"]],
+    ["loki", "integration", "loki", ["logs"]],
+    ["edge-eu", "peer", "ket", ["traces", "logs", "metrics"]],
+  ].map(([name, type, kind, signals], i) => ({
+    name,
+    type,
+    kind,
+    signals,
+    status: "ok",
+    error: null,
+    integration_id: type === "integration" ? `int_01jc7${i}k2m4q8w` : null,
+    importable: type === "integration",
+  })),
+  max_sources: 8,
+};
+// payments runs on its own Tempo; the cart service is a peer install's
+const fedSource = (service: string) =>
+  service === "payments" ? "tempo" : service === "cart" ? "edge-eu" : "local";
+const fedTrace = {
+  ...trace,
+  spans: spans.map((s) => ({ ...s, source: fedSource(s.service) })),
+  sources: [
+    status("local", "local", "ket", spans.filter((s) => fedSource(s.service) === "local").length),
+    status("tempo", "integration", "tempo", 3),
+    status("edge-eu", "peer", "ket", 1),
+  ],
+};
+const TRACE_SOURCES = ["local", "local", "tempo", "local", "edge-eu", "tempo"];
+const LOG_SOURCES = ["local", "loki", "local", "edge-eu"];
+const obsQuery = (partial: boolean) => (input: Record<string, unknown>) => {
+  const sources = [
+    status("local", "local", "ket", 9),
+    status("tempo", "integration", "tempo", 4),
+    status("loki", "integration", "loki", 3),
+    partial
+      ? status("edge-eu", "peer", "ket", 0, {
+          status: "timeout",
+          error: "no answer within 10000 ms",
+        })
+      : status("edge-eu", "peer", "ket", 2),
+  ];
+  const source = (list: string[], i: number) => {
+    const s = list[i % list.length];
+    return partial && s === "edge-eu" ? "local" : s;
+  };
+  const result =
+    input.shape === "trace_search"
+      ? {
+          traces: traces.map((t, i) => ({
+            trace_id: t.trace_id,
+            root_service: t.root_service,
+            root_name: t.root_name,
+            start_ms: Date.parse(t.start),
+            duration_ms: t.duration_ms,
+            span_count: t.span_count,
+            error_count: t.error_count,
+            source: source(TRACE_SOURCES, i),
+          })),
+        }
+      : {
+          logs: logs.map((l, i) => ({
+            ...l,
+            time_ns: Date.parse(l.ts) * 1_000_000,
+            source: source(LOG_SOURCES, i),
+          })),
+        };
+  return { shape: input.shape, result, sources, partial, cached: false };
+};
+const fedOps: Record<string, Fixture> = {
+  "obs.sources": obsSources,
+  "obs.query": obsQuery(false),
+  "otel_traces.get": fedTrace,
+};
+
 export const otelOps: Record<string, Fixture> = {
   "otel_traces.list": listTraces,
   "otel_traces.get": trace,
@@ -428,6 +517,77 @@ export const otelOps: Record<string, Fixture> = {
   "otel_metrics.names": names,
   "otel_metrics.query": metricResult,
   "insights.get": metricInsight,
+};
+
+// the query APIs page (21 §5.3, #403): settings, a client's snippets, a minted read key
+const OBS_BASE = "https://ket.acme.dev/obs/v1/e/env_production";
+const obsSnippets = (input: Record<string, unknown>) => {
+  const client = String(input.client);
+  const tempo = {
+    title: "Tempo data source",
+    filename: "ket-tempo.yaml",
+    language: "yaml",
+    content: `apiVersion: 1
+datasources:
+  - name: Ket traces (production)
+    type: tempo
+    access: proxy
+    url: ${OBS_BASE}/tempo
+    jsonData:
+      httpHeaderName1: Authorization
+    secureJsonData:
+      httpHeaderValue1: Bearer $KET_OBS_KEY
+`,
+  };
+  const jaeger = {
+    title: "Jaeger data source",
+    filename: "ket-jaeger.yaml",
+    language: "yaml",
+    content: `apiVersion: 1
+datasources:
+  - name: Ket Jaeger (production)
+    type: jaeger
+    access: proxy
+    url: ${OBS_BASE}/jaeger
+    jsonData:
+      httpHeaderName1: Authorization
+    secureJsonData:
+      httpHeaderValue1: Bearer $KET_OBS_KEY
+`,
+  };
+  const curl = {
+    title: "TraceQL search",
+    filename: "search.sh",
+    language: "shell",
+    content: `curl -G -H "Authorization: Bearer $KET_OBS_KEY" "${OBS_BASE}/tempo/api/search" \\
+  --data-urlencode 'q={ status = error } | count() > 1'
+`,
+  };
+  const snippets = client === "grafana" ? [tempo, jaeger] : [curl];
+  return { client, snippets };
+};
+export const obsOps: Record<string, Fixture> = {
+  "obs_api.settings_get": {
+    env_id: "env_production",
+    base_path: "/obs/v1/e/env_production",
+    tempo: true,
+    jaeger: true,
+    max_range_days: 30,
+    max_traces: 5000,
+    max_series: 500,
+    max_points: 11000,
+    timeout_s: 30,
+    concurrency: 4,
+    rate_per_minute: 60,
+  },
+  "obs_api.connect_snippet": obsSnippets,
+  "keys.create": {
+    id: "key_01jobsread",
+    kind: "sat",
+    name: "obs read production",
+    token: "ket_sat_7Hq2Xv9LmP4rT8wK1nB6cY3dF5gJ0sQe",
+    surfaces: ["obs"],
+  },
 };
 
 const p = "/acme/app/production";
@@ -456,7 +616,39 @@ export const OTEL_SHOTS: Shot[] = [
       await page.getByRole("dialog").first().waitFor();
     },
   },
+  { area, name: "traces-federated", route: `${p}/traces`, ops: { ...otelOps, ...fedOps } },
+  {
+    area,
+    name: "traces-federated-partial",
+    route: `${p}/traces`,
+    ops: { ...otelOps, ...fedOps, "obs.query": obsQuery(true) },
+  },
+  {
+    area,
+    name: "traces-sources-picker",
+    route: `${p}/traces`,
+    ops: { ...otelOps, ...fedOps },
+    play: async (page) => {
+      await page
+        .getByLabel(/^Sources/)
+        .first()
+        .click();
+      await page.getByRole("option", { name: /edge-eu/ }).waitFor();
+    },
+  },
+  { area, name: "trace-federated", route: `${p}/traces/${TRACE}`, ops: { ...otelOps, ...fedOps } },
+  {
+    area,
+    name: "trace-federated-span",
+    route: `${p}/traces/${TRACE}`,
+    ops: { ...otelOps, ...fedOps },
+    play: async (page) => {
+      await page.getByRole("treeitem").nth(7).click();
+      await page.getByRole("dialog").first().waitFor();
+    },
+  },
   { area, name: "logs", route: `${p}/logs`, ops: otelOps },
+  { area, name: "logs-federated", route: `${p}/logs`, ops: { ...otelOps, ...fedOps } },
   { area, name: "logs-trace", route: `${p}/logs?trace_id=${TRACE}&severity=warn`, ops: otelOps },
   {
     area,
@@ -492,5 +684,22 @@ export const OTEL_SHOTS: Shot[] = [
     name: "metric-insight-new",
     route: `${p}/insights/new?kind=otel_metric`,
     ops: otelOps,
+  },
+  {
+    area,
+    name: "obs-settings",
+    route: `${p}/settings/observability`,
+    ops: obsOps,
+    waitFor: "Tempo API",
+  },
+  {
+    area,
+    name: "obs-settings-key",
+    route: `${p}/settings/observability`,
+    ops: obsOps,
+    play: async (page) => {
+      await page.getByRole("button", { name: "Create read key" }).click();
+      await page.getByText("Read key, shown once").waitFor();
+    },
   },
 ];

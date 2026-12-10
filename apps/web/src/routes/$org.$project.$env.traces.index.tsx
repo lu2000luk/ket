@@ -1,6 +1,7 @@
 // `/traces` (12 §6.4): the environment's OpenTelemetry traces through otel_traces.list, newest first, with URL filters
 // (service, errors, duration bucket, user), root-span search, the time range, the duration histogram (a bar sets
-// the duration filter) and a live mode; a row opens the trace's waterfall.
+// the duration filter) and a live mode; a row opens the trace's waterfall. The Sources picker (21 §4.5) adds the peers
+// and federated integrations: rows then come from obs.query with a Source column (the histogram stays Ket's own).
 import { createFileRoute } from "@tanstack/react-router";
 import { Search } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -16,12 +17,25 @@ import {
   useUrlSearch,
 } from "@/components/filter-bar";
 import { NoMatch, OtlpSnippet, TracesGrid } from "@/components/otel/parts";
+import {
+  PartialNotice,
+  SourcesPicker,
+  useFederatedQuery,
+  useObsSources,
+} from "@/components/otel/sources";
 import { Page, PageHeader, Panel } from "@/components/page";
 import { EmptyState, NoAccess, QueryError } from "@/components/states";
 import { Input } from "@/components/ui/input";
 import { useOpPages } from "@/lib/data";
 import { formatNumber, t } from "@/lib/i18n";
-import { fillBuckets, fmtDuration, type TracesPage } from "@/lib/otel";
+import {
+  type FedTrace,
+  fedTraceRow,
+  fillBuckets,
+  fmtDuration,
+  type TracesPage,
+  toTraceSearch,
+} from "@/lib/otel";
 import { can } from "@/lib/session";
 import { useDebounced } from "@/lib/use-debounced";
 
@@ -59,10 +73,20 @@ function TracesIndex() {
     staleTime: live ? 0 : 15_000,
     refetchInterval: live ? 5000 : false,
   });
+  const src = useObsSources(env.id, "traces", can(project, "analytics:read"));
+  const fed = useFederatedQuery<{ traces: FedTrace[] }>(
+    env.id,
+    "trace_search",
+    toTraceSearch(input),
+    src.picked,
+    { enabled: src.federated, live },
+  );
   if (!can(project, "analytics:read")) return <NoAccess />;
 
   const first = pages.data?.pages[0];
-  const rows = pages.data?.pages.flatMap((p) => p.traces);
+  const rows = src.federated
+    ? fed.data?.result.traces.map(fedTraceRow)
+    : pages.data?.pages.flatMap((p) => p.traces);
   const services = first?.services ?? [];
   const hist = fillBuckets(first?.histogram ?? []);
 
@@ -98,7 +122,9 @@ function TracesIndex() {
         title={t("otel.traces_title")}
         actions={<LiveButton live={live} onChange={setLive} />}
       />
-      {pages.isError && !rows ? (
+      {src.federated && fed.isError && !rows ? (
+        <QueryError error={fed.error} retry={() => fed.refetch()} className="" />
+      ) : pages.isError && !rows ? (
         <QueryError error={pages.error} retry={() => pages.refetch()} className="" />
       ) : (
         <>
@@ -121,13 +147,16 @@ function TracesIndex() {
               />
             </Panel>
           )}
+          {src.federated && <PartialNotice result={fed.data} />}
           <TracesGrid
             id="otel-traces"
             rows={rows}
-            loading={pages.isPending}
-            paging={pages}
+            loading={src.federated ? fed.isPending : pages.isPending}
+            paging={src.federated ? undefined : pages}
+            sources={src.federated ? src.available : undefined}
             toolbar={
               <FilterBar filters={filters} end={<TimeRangePicker fallback="24h" />}>
+                <SourcesPicker available={src.available} picked={src.picked} />
                 <div className="relative">
                   <Search
                     aria-hidden

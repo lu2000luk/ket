@@ -7,7 +7,7 @@ defmodule Ket.Otel.ReadGoldenTest do
   alias Ket.Analytics
   alias Ket.Analytics.Dialect
   alias Ket.Analytics.Doris.Compat
-  alias Ket.Otel.{Metrics, Read}
+  alias Ket.Otel.{Metrics, Read, Stats}
   alias Ket.Test.Golden
 
   @ed {"00000000-0000-0000-0000-000000000001", "ket"}
@@ -70,6 +70,58 @@ defmodule Ket.Otel.ReadGoldenTest do
 
     check(:logs_filtered, fn ->
       Read.statement(:logs, @ed, {full, {1_793_491_200_000, 42}, 100})
+    end)
+  end
+
+  test "dashboard tile aggregates (#410)" do
+    traces = %{
+      from: @from,
+      to: @to,
+      service: "checkout",
+      name: "POST /cart",
+      errors: true,
+      min_duration_ms: 10
+    }
+
+    check(:traces_slowest, fn ->
+      Read.statement(:traces, @ed, {Map.put(traces, :order, :slowest), nil, 20})
+    end)
+
+    check(:red, fn -> Stats.statement(:red, @ed, {%{from: @from, to: @to}, 60_000}) end)
+
+    check(:red_by_service, fn ->
+      Stats.statement(:red, @ed, {Map.put(traces, :breakdown, :service), 60_000})
+    end)
+
+    check(:red_totals, fn -> Stats.statement(:red, @ed, {traces, nil}) end)
+
+    check(:log_volume, fn ->
+      Stats.statement(
+        :log_volume,
+        @ed,
+        {%{
+           from: @from,
+           to: @to,
+           severity: 13,
+           service: "checkout",
+           q: "order",
+           breakdown: :severity
+         }, 300_000}
+      )
+    end)
+
+    check(:log_volume_by_service, fn ->
+      Stats.statement(:log_volume, @ed, {%{from: @from, to: @to, breakdown: :service}, 60_000})
+    end)
+
+    check(:web_vitals, fn ->
+      Stats.statement(:web_vitals, @ed, %{
+        from: @from,
+        to: @to,
+        page: "/pricing",
+        device: "mobile",
+        country: "DE"
+      })
     end)
   end
 

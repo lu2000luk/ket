@@ -1,0 +1,2 @@
+-- Doris twin of priv/ch/migrations/0397_otel_source.sql (11 §6.1).
+-- ket:noop source and integration_id are in the otel CREATE TABLEs of 0235

@@ -57,7 +57,8 @@ CREATE TABLE IF NOT EXISTS {database}.events
   `ip`                  IPV6,
   `ts_offset_ms`        INT,
   `received_at`         DATETIME(3),
-  `retention_days`      INT
+  `retention_days`      INT,
+  `source`              STRING
 )
 UNIQUE KEY (`env_id`, `ts`, `event`, `uuid`)
 AUTO PARTITION BY RANGE (date_trunc(`ts`, 'month')) ()
@@ -128,7 +129,8 @@ CREATE TABLE IF NOT EXISTS {database}.stage_events
   `ip`                  IPV6,
   `ts_offset_ms`        INT,
   `received_at`         DATETIME(3),
-  `retention_days`      INT
+  `retention_days`      INT,
+  `source`              STRING
 )
 DUPLICATE KEY (`_batch`, `_at`)
 PARTITION BY RANGE (`_at`) ()

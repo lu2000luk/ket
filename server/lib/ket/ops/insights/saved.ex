@@ -498,6 +498,7 @@ defmodule Ket.Ops.Insights.Run do
 
   alias Ket.{Authz, Error, Insights, Tenancy}
   alias Ket.Insights.{Saved, SQL, TimeHeatmap}
+  alias Ket.Integrations.Imports
   alias Ket.Ops.Insights.Query
   alias Ket.Ops.SQL.Common
   alias Ket.Otel.Metrics
@@ -690,6 +691,7 @@ defmodule Ket.Ops.Insights.Run do
         config_version: t.env.config_version,
         env_id: t.env_id,
         timezone: Tenancy.get_project(t.project_id).timezone,
+        primary_source: Imports.primary_source(t),
         group_types: Ket.Groups.type_indexes(t.project_id),
         database: Query.database(),
         request_id: actor.request_id,

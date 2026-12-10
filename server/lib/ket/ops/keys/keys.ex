@@ -56,7 +56,7 @@ defmodule Ket.Ops.Keys.Schemas do
   def surfaces,
     do: %Schema{
       type: :array,
-      items: %Schema{type: :string, enum: ["rest", "mcp", "git", "sdk"]},
+      items: %Schema{type: :string, enum: ["rest", "mcp", "git", "sdk", "obs"]},
       minItems: 1,
       description:
         "where the key works: rest (app API), mcp, git, sdk (edge endpoints; secret keys)"
@@ -462,7 +462,7 @@ defmodule Ket.Ops.Keys.Create do
     permission or role × envs or projects × an optional name pattern (`match.flag`, `script`, `branch`,
     `insight`, `dashboard`). The caller must hold every permission it grants on every scope it names (members,
     instance and audit grants need the org owner); a caller restricted by its own key grants must pass grants.
-    `ip_allow` (CIDRs) and `surfaces` (rest, mcp, git, sdk) restrict where the key works; omit `expires_at` for a
+    `ip_allow` (CIDRs) and `surfaces` (rest, mcp, git, sdk, obs) restrict where the key works; omit `expires_at` for a
     non-expiring key. Any org member may create its own `pat` without `keys:write` (and get, update, rotate,
     revoke and read the usage of its own `pat`s).
     """,
@@ -590,7 +590,7 @@ defmodule Ket.Ops.Keys.Create do
       description: input.description,
       grants: grants,
       ip_allow: input.ip_allow || [],
-      surfaces: input.surfaces || ["rest", "mcp", "git", "sdk"],
+      surfaces: input.surfaces || ["rest", "mcp", "git", "sdk", "obs"],
       expires_at: input.expires_at,
       created_by: Schemas.creator_member(actor)
     }
@@ -629,7 +629,7 @@ defmodule Ket.Ops.Keys.Update do
     name: "keys.update",
     summary: "Update an API key",
     description: """
-    Changes a live key's name, description, IP allowlist (CIDRs, empty = any), surfaces (rest, mcp, git, sdk) or
+    Changes a live key's name, description, IP allowlist (CIDRs, empty = any), surfaces (rest, mcp, git, sdk, obs) or
     grants. Grants can only shrink: every new grant must lie within one existing grant (its permissions, scope and
     name patterns); to widen a key, issue a new one. Applies on every node within about a second.
     """,
@@ -908,7 +908,7 @@ defmodule Ket.Ops.Keys.Check do
           type: :string,
           description: "the name a grant `match` checks (flag key, script slug, branch, ...)"
         },
-        surface: %Schema{type: :string, enum: ["rest", "mcp", "git", "sdk"]},
+        surface: %Schema{type: :string, enum: ["rest", "mcp", "git", "sdk", "obs"]},
         ip: %Schema{
           type: :string,
           description: "the caller address to check against the IP allowlist"
@@ -1060,7 +1060,7 @@ defmodule Ket.Ops.Keys.Usage do
             description: "start of the window (default 7 days ago, at most 90 days ago)"
           },
           op: %Schema{type: :string, description: "only this Op (or `git` / `sdk`)"},
-          surface: %Schema{type: :string, enum: ["rest", "mcp", "git", "sdk"]},
+          surface: %Schema{type: :string, enum: ["rest", "mcp", "git", "sdk", "obs"]},
           ip: %Schema{type: :string, description: "only calls from this peer address"},
           family: %Schema{
             type: :boolean,
@@ -1303,7 +1303,7 @@ defmodule Ket.Ops.Keys.Audit do
               via: %Schema{
                 type: :string,
                 nullable: true,
-                description: "surface: rest, mcp, git, sdk"
+                description: "surface: rest, mcp, git, sdk, obs"
               },
               resource_type: %Schema{type: :string},
               resource_id: @nstr,
