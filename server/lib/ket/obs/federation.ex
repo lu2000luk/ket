@@ -20,7 +20,7 @@ defmodule Ket.Obs.Federation do
 
   Cache: complete answers (every source `ok`) are kept in memory per `(env, query, sources)` for the env's
   `federation_cache_s` (otel settings, default 30, 0..600; 0 turns it off). Nothing is written to the analytics
-  stores. Masking (`mask: policy`): span names, status messages, attribute values and log bodies are masked with
+  stores. Masking (`mask: policy`): span names, status messages, attribute values, events, links, resources and log bodies are masked with
   the env's PII policy for viewers without `pii:read`, on every source (`Ket.Compliance.PII.mask/2`).
   """
   use Boundary,
@@ -45,7 +45,7 @@ defmodule Ket.Obs.Federation do
   @max_items 10_000
   @default_timeout 10_000
   @not_found "trace not found"
-  @masked ~w(name status_message root_name body attributes)
+  @masked ~w(name status_message root_name body attributes events links resource)
 
   @type source :: %{
           required(:name) => String.t(),
@@ -138,13 +138,15 @@ defmodule Ket.Obs.Federation do
       key = {target.env_id, query, Enum.map(chosen, & &1.name), opts[:read_opts][:mask_pii]}
       ttl = cache_ms(target.env_id)
 
-      {answers, cached?} =
+      # the merged (capped) result is cached, not each source's raw answer
+      {{merged, answers}, cached?} =
         cached(key, ttl, opts[:cache] != false, fn ->
-          fan_out(chosen, target, query, timeout, opts[:read_opts] || [])
+          answers = fan_out(chosen, target, query, timeout, opts[:read_opts] || [])
+          {merge(query, answers), Enum.map(answers, &Map.drop(&1, [:result]))}
         end)
 
-      result = query |> merge(answers) |> mask(opts[:mask])
-      statuses = Enum.map(answers, &Map.drop(&1, [:result])) ++ skipped
+      result = mask(merged, opts[:mask])
+      statuses = answers ++ skipped
 
       {:ok,
        %{
@@ -161,16 +163,16 @@ defmodule Ket.Obs.Federation do
   # only complete answers (every source ok) are kept, so a flaky vendor is asked again next time
   defp cached(key, ttl, use?, fresh) do
     case ttl > 0 and use? and Cachex.get(@cache, key) do
-      {:ok, [_ | _] = hit} ->
+      {:ok, {_, [_ | _]} = hit} ->
         {hit, true}
 
       _ ->
-        answers = fresh.()
+        {_, answers} = value = fresh.()
 
         if ttl > 0 and Enum.all?(answers, &(&1.status == "ok")),
-          do: Cachex.put(@cache, key, answers, expire: ttl)
+          do: Cachex.put(@cache, key, value, expire: ttl)
 
-        {answers, false}
+        {value, false}
     end
   end
 
@@ -489,8 +491,11 @@ defmodule Ket.Obs.Federation do
   defp mask_item(item, policy) do
     Enum.reduce(@masked, item, fn k, acc ->
       case acc do
-        %{^k => v} when is_binary(v) or is_map(v) -> Map.put(acc, k, PII.mask(v, policy))
-        _ -> acc
+        %{^k => v} when is_binary(v) or is_map(v) or is_list(v) ->
+          Map.put(acc, k, PII.mask(v, policy))
+
+        _ ->
+          acc
       end
     end)
   end

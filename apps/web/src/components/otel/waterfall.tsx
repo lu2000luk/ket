@@ -187,7 +187,7 @@ export function Waterfall({ trace, decor }: { trace: Trace; decor?: WaterfallDec
                 onKeyDown={(e) => onKey(e, i)}
                 onClick={() => openSpan(s.span_id)}
                 className={cn(
-                  "grid h-7 cursor-default grid-cols-[minmax(14rem,34%)_minmax(0,1fr)] items-center outline-none hover:bg-gray-200 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
+                  "group grid h-7 cursor-default grid-cols-[minmax(14rem,34%)_minmax(0,1fr)] items-center outline-none hover:bg-gray-200 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
                   open === s.span_id && "bg-gray-200",
                 )}
               >
@@ -235,7 +235,12 @@ export function Waterfall({ trace, decor }: { trace: Trace; decor?: WaterfallDec
                   </span>
                   {decor?.badges?.(s)}
                   {s.source && s.source !== "local" && sourceKinds && (
-                    <SourceChip name={s.source} kind={sourceKinds.get(s.source)} />
+                    // on hover or selection only, so the span name keeps the room (the span sheet names it too)
+                    <SourceChip
+                      name={s.source}
+                      kind={sourceKinds.get(s.source)}
+                      className="hidden group-hover:inline-flex group-focus-visible:inline-flex group-aria-selected:inline-flex"
+                    />
                   )}
                   {air && (
                     <span

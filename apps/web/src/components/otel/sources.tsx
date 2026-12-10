@@ -1,6 +1,7 @@
 // Federated sources (21 §4.4–§4.5): the Sources picker of `/traces` and `/logs` (Ket's own tables plus every
 // federated integration and peer, all by default, `?sources=` in the URL), the source chip of a federated row or span
 // and the per-source status line of a federated trace.
+import { Database, Server } from "lucide-react";
 import { kindIcon } from "@/components/brand-icons";
 import { useUrlSearch } from "@/components/filter-bar";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -44,7 +45,8 @@ export function useFederatedQuery<R>(
     {
       enabled: opts.enabled,
       staleTime: opts.live ? 0 : 15_000,
-      refetchInterval: opts.live ? 5000 : false,
+      // remote vendors are rate limited and the moving window misses the answer cache: poll at its default TTL
+      refetchInterval: opts.live ? 30_000 : false,
     },
   );
 }
@@ -54,8 +56,8 @@ export function PartialNotice({ result }: { result: ObsQueryResult<unknown> | un
   if (!result?.partial) return null;
   const failed = result.sources.filter((s) => s.status !== "ok");
   return (
-    <Alert variant="warning">
-      <AlertDescription className="flex flex-wrap items-center gap-x-3 gap-y-1">
+    <Alert variant="warning" className="py-2">
+      <AlertDescription className="flex-row flex-wrap items-center gap-x-3 gap-y-1">
         <span>{t("obs.partial")}</span>
         {failed.length > 0 && <SourceStatuses sources={failed} />}
       </AlertDescription>
@@ -88,7 +90,14 @@ export function SourcesPicker({
         value: s.name,
         label: sourceLabel(s.name),
         hint: s.type === "local" || s.kind === s.name ? undefined : s.kind,
-        icon: s.type === "local" ? undefined : kindIcon(s.kind),
+        icon:
+          s.type === "local" ? (
+            <Database aria-hidden className="size-4 shrink-0" />
+          ) : s.type === "peer" ? (
+            <Server aria-hidden className="size-4 shrink-0" />
+          ) : (
+            kindIcon(s.kind)
+          ),
       }))}
       onChange={(v) =>
         set({ sources: v.length === 0 || v.length === all.length ? undefined : v.join(",") })

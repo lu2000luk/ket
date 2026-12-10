@@ -7,7 +7,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { Bot, Bug, ChevronDown, Download, ScrollText } from "lucide-react";
 import { Ago, Mono } from "@/components/ai-obs/parts";
 import { LogsGrid } from "@/components/otel/parts";
-import { SourceStatuses, sourceLabel } from "@/components/otel/sources";
+import { SourceChip, sourceLabel } from "@/components/otel/sources";
 import { Waterfall } from "@/components/otel/waterfall";
 import { ListRow, Page, PageHeader, Section } from "@/components/page";
 import { EmptyState, PageSkeleton, QueryError } from "@/components/states";
@@ -101,7 +101,19 @@ function TracePage() {
             <span title={formatDateTime(tr.start)}>
               <Ago iso={tr.start} />
             </span>
-            {sources.length > 1 && <SourceStatuses sources={sources} />}
+            {sources.length > 1 &&
+              sources.map((s) => (
+                <span
+                  key={s.name}
+                  className="inline-flex items-center gap-1"
+                  title={s.error ?? undefined}
+                >
+                  <SourceChip name={s.name} kind={s.type === "local" ? undefined : s.kind} />
+                  {s.status !== "ok" && (
+                    <span className="text-warning-foreground">{t(`obs.status.${s.status}`)}</span>
+                  )}
+                </span>
+              ))}
           </>
         }
         actions={

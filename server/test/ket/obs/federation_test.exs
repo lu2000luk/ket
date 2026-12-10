@@ -276,6 +276,28 @@ defmodule Ket.Obs.FederationTest do
     refute email.(viewer) =~ "ada@example.com"
   end
 
+  test "remote span events, links and resources are masked for viewers without pii:read", c do
+    leaky =
+      span(@peer_span, @root, "worker", "charge card", c.t0 + 100, 100)
+      |> Map.merge(%{
+        "resource" => %{"user.email" => "jane@example.com"},
+        "events" => [
+          %{"name" => "exception", "attributes" => %{"exception.message" => "jane@example.com"}}
+        ],
+        "links" => [%{"span_id" => @root, "attributes" => %{"to" => "jane@example.com"}}]
+      })
+
+    Application.put_env(:ket, FakePeer, spans: [leaky])
+
+    q = trace_query(c, %{"sources" => ["edge-ket"]})
+    assert {:ok, owner} = run(c, "obs.query", c.owner, q)
+    assert {:ok, viewer} = run(c, "obs.query", c.viewer, q)
+
+    peer = fn out -> Enum.find(out.result["spans"], &(&1["span_id"] == @peer_span)) end
+    assert inspect(peer.(owner)) =~ "jane@example.com"
+    refute inspect(peer.(viewer)) =~ "jane@example.com"
+  end
+
   test "obs.sources, a source list, unknown sources and the cache", c do
     assert {:ok, %{sources: sources, max_sources: 8}} = run(c, "obs.sources", c.owner, %{})
 
