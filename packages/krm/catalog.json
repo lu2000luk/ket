@@ -941,6 +941,125 @@
       "prometheus": "krm_points_collected_total",
       "stability": "ket",
       "unit": "{point}"
+    },
+    {
+      "collector": "self",
+      "default_interval_ms": 30000,
+      "description": "Batches (and halves) Ket or the collector accepted",
+      "kind": "counter",
+      "labels": [],
+      "name": "krm.batches.sent",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "krm_batches_sent_total",
+      "stability": "ket",
+      "unit": "{batch}"
+    },
+    {
+      "collector": "self",
+      "default_interval_ms": 30000,
+      "description": "Buffered batches resent and settled",
+      "kind": "counter",
+      "labels": [],
+      "name": "krm.batches.resent",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "krm_batches_resent_total",
+      "stability": "ket",
+      "unit": "{batch}"
+    },
+    {
+      "collector": "self",
+      "default_interval_ms": 30000,
+      "description": "Failed or refused sends",
+      "kind": "counter",
+      "labels": [],
+      "name": "krm.send.errors",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "krm_send_errors_total",
+      "stability": "ket",
+      "unit": "{error}"
+    },
+    {
+      "collector": "self",
+      "default_interval_ms": 30000,
+      "description": "Offline buffer size on disk",
+      "kind": "gauge",
+      "labels": [],
+      "name": "krm.buffer.bytes",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "krm_buffer_bytes",
+      "stability": "ket",
+      "unit": "By"
+    },
+    {
+      "collector": "self",
+      "default_interval_ms": 30000,
+      "description": "Batches waiting in the offline buffer",
+      "kind": "gauge",
+      "labels": [],
+      "name": "krm.buffer.batches",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "krm_buffer_batches",
+      "stability": "ket",
+      "unit": "{batch}"
+    },
+    {
+      "collector": "self",
+      "default_interval_ms": 30000,
+      "description": "Batches the buffer dropped at its cap",
+      "kind": "counter",
+      "labels": [],
+      "name": "krm.buffer.dropped_batches",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "krm_buffer_dropped_batches_total",
+      "stability": "ket",
+      "unit": "{batch}"
+    },
+    {
+      "collector": "self",
+      "default_interval_ms": 30000,
+      "description": "Points in the dropped batches",
+      "kind": "counter",
+      "labels": [],
+      "name": "krm.buffer.dropped_points",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "krm_buffer_dropped_points_total",
+      "stability": "ket",
+      "unit": "{point}"
     }
   ],
   "version": 1

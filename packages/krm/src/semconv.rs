@@ -463,6 +463,33 @@ pub static METRICS: &[MetricDef] = &[
     m!("krm.series.active", "self", Gauge, "{series}", [], S30, ALL, Ket, "Series counted against max_series"),
     m!("krm.series.dropped", "self", Counter, "{series}", [], S30, ALL, Ket, "New series dropped at the cap"),
     m!("krm.points.collected", "self", Counter, "{point}", [], S30, ALL, Ket, "Points produced by collectors"),
+    m!(
+        "krm.batches.sent",
+        "self",
+        Counter,
+        "{batch}",
+        [],
+        S30,
+        ALL,
+        Ket,
+        "Batches (and halves) Ket or the collector accepted"
+    ),
+    m!("krm.batches.resent", "self", Counter, "{batch}", [], S30, ALL, Ket, "Buffered batches resent and settled"),
+    m!("krm.send.errors", "self", Counter, "{error}", [], S30, ALL, Ket, "Failed or refused sends"),
+    m!("krm.buffer.bytes", "self", Gauge, "By", [], S30, ALL, Ket, "Offline buffer size on disk"),
+    m!("krm.buffer.batches", "self", Gauge, "{batch}", [], S30, ALL, Ket, "Batches waiting in the offline buffer"),
+    m!(
+        "krm.buffer.dropped_batches",
+        "self",
+        Counter,
+        "{batch}",
+        [],
+        S30,
+        ALL,
+        Ket,
+        "Batches the buffer dropped at its cap"
+    ),
+    m!("krm.buffer.dropped_points", "self", Counter, "{point}", [], S30, ALL, Ket, "Points in the dropped batches"),
 ];
 
 pub fn collector(name: &str) -> Option<&'static CollectorDef> {
