@@ -184,9 +184,65 @@ Change an environment's ingest settings. Permission `events:write`, risk write (
 | `event_allowlist` | string[] |  |  |
 | `key_settings` | object |  | key id (`key_...`) => its settings; replaces the whole map |
 | `pii_props` | object |  | property key => hash \| drop; replaces the env's map (project PII tags still apply) |
+| `primary_source` | string |  | what insights and web analytics count by default when imports run: sdk, all, import:<kind> or one import integration `int_...` |
 | `property_allowlist` | string[] |  |  |
 | `store_ip` | "none" \| "full" \| "truncated" |  |  |
 | `strict_schema` | boolean |  |  |
+
+### `obs_traceql`
+
+Query traces with TraceQL. Permission `analytics:read`, risk read (read-only, idempotent) · REST: [`obs.traceql`](../api/events/obs.traceql.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `end` | string (date-time) |  | default now |
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `full` | boolean |  | search: also every span of each trace |
+| `kind` | "search" \| "metrics" \| "trace" \| "tags" \| "tag_values" |  | default search |
+| `limit` | integer |  | traces, default 20 |
+| `query` | string |  | TraceQL (search, metrics; a filter narrowing tag_values) |
+| `scope` | "span" \| "resource" \| "intrinsic" |  | tags: one scope (default all) |
+| `spss` | integer |  | spans per spanset, default 3 |
+| `start` | string (date-time) |  | default end - 1 h |
+| `step_s` | number |  | metrics: bucket size, default ~ 1/100 of the range |
+| `tag` | string |  | tag_values: resource.service.name, span.http.method, .x, name, status, … |
+| `trace_id` | string |  | trace: 32 hex characters |
+
+### `obs_api_connect_snippet`
+
+Get setup snippets for Grafana, Jaeger UI or curl. Permission `analytics:read`, risk read (read-only, idempotent) · REST: [`obs_api.connect_snippet`](../api/events/obs_api.connect_snippet.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `base_url` | string |  | Ket's public URL as the client reaches it (default KET_PUBLIC_URL) |
+| `client` | "grafana" \| "jaeger_ui" \| "curl" | yes |  |
+| `env_id` | string | yes | Environment id (`env_...`) |
+
+### `obs_api_settings_get`
+
+Read an environment's observability query API settings. Permission `analytics:read`, risk read (read-only, idempotent) · REST: [`obs_api.settings_get`](../api/events/obs_api.settings_get.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `env_id` | string | yes | Environment id (`env_...`) |
+
+### `obs_api_settings_update`
+
+Change an environment's observability query API settings. Permission `analytics:write`, risk write (idempotent) · REST: [`obs_api.settings_update`](../api/events/obs_api.settings_update.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `concurrency` | integer |  | default 4 |
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `jaeger` | boolean |  | the jaeger API is on |
+| `max_points` | integer |  | default 11000 |
+| `max_range_days` | integer |  | default 30 |
+| `max_series` | integer |  | default 500 |
+| `max_traces` | integer |  | default 5000 |
+| `rate_per_minute` | integer |  | default 60 |
+| `tempo` | boolean |  | the tempo API is on |
+| `timeout_s` | integer |  | default 30 |
 
 ### `otel_logs_search`
 

@@ -6,6 +6,15 @@
 | Operation | Route | Summary |
 |---|---|---|
 | [`ad_spend.diagnose`](ad_spend.diagnose.md) | `POST /api/v1/environments/{env_id}/ad-spend/diagnose` | Diagnose ad spend and ROAS |
+| [`annotations.create`](annotations.create.md) | `POST /api/v1/projects/{project_id}/annotations` | Add a chart annotation |
+| [`annotations.delete`](annotations.delete.md) | `DELETE /api/v1/projects/{project_id}/annotations/{id}` | Delete a chart annotation |
+| [`annotations.get`](annotations.get.md) | `GET /api/v1/projects/{project_id}/annotations/{id}` | Get a chart annotation |
+| [`annotations.hide`](annotations.hide.md) | `POST /api/v1/projects/{project_id}/annotations/{id}/hide` | Hide a chart annotation |
+| [`annotations.list`](annotations.list.md) | `GET /api/v1/projects/{project_id}/annotations` | List chart annotations |
+| [`annotations.settings_get`](annotations.settings_get.md) | `GET /api/v1/projects/{project_id}/annotation-settings` | Get annotation settings |
+| [`annotations.settings_update`](annotations.settings_update.md) | `PATCH /api/v1/projects/{project_id}/annotation-settings` | Change annotation settings |
+| [`annotations.unhide`](annotations.unhide.md) | `POST /api/v1/projects/{project_id}/annotations/{id}/unhide` | Show a hidden chart annotation |
+| [`annotations.update`](annotations.update.md) | `PATCH /api/v1/projects/{project_id}/annotations/{id}` | Change a chart annotation |
 | [`attribution.compare`](attribution.compare.md) | `POST /api/v1/environments/{env_id}/attribution/compare` | Compare attribution models |
 | [`attribution.paths`](attribution.paths.md) | `POST /api/v1/environments/{env_id}/attribution/paths` | Conversion paths |
 | [`attribution.report`](attribution.report.md) | `POST /api/v1/environments/{env_id}/attribution` | Attribution by model |

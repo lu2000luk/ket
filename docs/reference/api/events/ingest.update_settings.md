@@ -26,6 +26,8 @@ or drop, in properties, set, set_once and promoted columns ($current_url also cl
 ids). strict_schema: names neither verified (events.update_definition) nor
 built-in are stored marked $unverified. key_settings: per key id, allowed_origins (publishable keys: other
 browser origins get 403) and rate/burst (events/s), for keys of this environment; changing it needs keys:write.
+primary_source: what insights and web analytics count by default while analytics imports run (sdk
+default, all, import:<kind> or an import integration int_...; each insight can override it with source).
 Applies within seconds on every node; stored events are not rewritten.
 
 ## Parameters
@@ -38,6 +40,7 @@ Applies within seconds on every node; stored events are not rewritten.
 | `event_allowlist` | body | string[] |  |  |
 | `key_settings` | body | object |  | key id (`key_...`) => its settings; replaces the whole map |
 | `pii_props` | body | object |  | property key => hash \| drop; replaces the env's map (project PII tags still apply) |
+| `primary_source` | body | string |  | what insights and web analytics count by default when imports run: sdk, all, import:<kind> or one import integration `int_...` |
 | `property_allowlist` | body | string[] |  |  |
 | `store_ip` | body | "none" \| "full" \| "truncated" |  |  |
 | `strict_schema` | body | boolean |  |  |
@@ -66,6 +69,7 @@ Response `200`:
   "pii_props": {
     "email": "hash"
   },
+  "primary_source": "sdk",
   "property_allowlist": null,
   "store_ip": "none",
   "strict_schema": false

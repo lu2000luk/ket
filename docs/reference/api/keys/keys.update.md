@@ -18,7 +18,7 @@ PATCH /api/v1/orgs/{org_id}/keys/{key_id}
 | Confirmation | never |
 | MCP tool | [`keys_update`](../../mcp/keys.md#keys_update) |
 
-Changes a live key's name, description, IP allowlist (CIDRs, empty = any), surfaces (rest, mcp, git, sdk) or
+Changes a live key's name, description, IP allowlist (CIDRs, empty = any), surfaces (rest, mcp, git, sdk, obs) or
 grants. Grants can only shrink: every new grant must lie within one existing grant (its permissions, scope and
 name patterns); to widen a key, issue a new one. Applies on every node within about a second.
 
@@ -32,7 +32,7 @@ name patterns); to widen a key, issue a new one. Applies on every node within ab
 | `grants` | body | object[] |  |  |
 | `ip_allow` | body | string[] |  | CIDRs (`10.0.0.0/8`, `2001:db8::/32`, a bare address); empty = any address |
 | `name` | body | string |  |  |
-| `surfaces` | body | "rest" \| "mcp" \| "git" \| "sdk"[] |  | where the key works: rest (app API), mcp, git, sdk (edge endpoints; secret keys) |
+| `surfaces` | body | "rest" \| "mcp" \| "git" \| "sdk" \| "obs"[] |  | where the key works: rest (app API), mcp, git, sdk (edge endpoints; secret keys) |
 
 ## Example
 

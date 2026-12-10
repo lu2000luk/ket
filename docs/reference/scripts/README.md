@@ -62,4 +62,5 @@
 | [utils.trace](utils-trace.md) | `TraceAttrs`, `TraceUtils` |
 | [utils](utils.md) | `Utils` |
 | [ad spend](ad-spend.md) | `AdSpendRow`, `AdSpendGoal`, `AdSpendReportQuery`, `AdSpendReport`, `AdSpendFix`, `AdSpendDiagnosis`, `AdSpendUtils` |
+| [annotations](annotations.md) | `Annotation`, `AnnotationsUtils` |
 | [scratchpad](scratchpad.md) | `ScratchKind`, `ScratchContext`, `ScratchpadUtils`, `KetError` |

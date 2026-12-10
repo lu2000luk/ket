@@ -13,6 +13,121 @@ Diagnose ad spend and ROAS. Permission `ad_spend:read`, risk read (read-only, id
 | `env_id` | string | yes | Environment id (`env_...`) |
 | `refresh` | boolean |  | skip the result cache |
 
+### `annotations_create`
+
+Add a chart annotation. Permission `insights:write`, risk write · REST: [`annotations.create`](../api/insights/annotations.create.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `color` | "chart-1" \| "chart-2" \| "chart-3" \| "chart-4" \| "chart-5" \| "chart-6" \| "chart-7" \| "chart-8" |  | default: the kind's color |
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `ends_at` | string (date-time) \| null (date-time) |  | the end of a range; null or omitted: a moment |
+| `env_id` | string \| null |  | an environment of the project (`env_...` or its slug); null: every env |
+| `project_id` | string | yes | Project id (`prj_...`) |
+| `scope` | "project" \| "dashboard" \| "insight" |  | project (every time chart), dashboard (its tiles) or insight (wherever it shows) |
+| `scope_id` | string |  | `dsh_` (scope dashboard) or `ins_` (scope insight) |
+| `source` | "api" \| "sdk" \| "cli" |  | what wrote it, for API keys (default sdk for server keys, else api) |
+| `starts_at` | string (date-time) |  | the moment, or the start of a range |
+| `tags` | string[] |  |  |
+| `text` | string | yes | ≤ 1000 characters of inline Markdown (bold, italics, links, code) |
+| `url` | string |  | an http(s) link to what it marks |
+
+### `annotations_delete`
+
+Delete a chart annotation. Permission `insights:write`, risk destructive (destructive) · REST: [`annotations.delete`](../api/insights/annotations.delete.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `id` | string | yes | `ann_` id |
+| `project_id` | string | yes | Project id (`prj_...`) |
+
+### `annotations_get`
+
+Get a chart annotation. Permission `insights:read`, risk read (read-only, idempotent) · REST: [`annotations.get`](../api/insights/annotations.get.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `id` | string | yes | `ann_` id |
+| `project_id` | string | yes | Project id (`prj_...`) |
+
+### `annotations_hide`
+
+Hide a chart annotation. Permission `insights:write`, risk write (idempotent) · REST: [`annotations.hide`](../api/insights/annotations.hide.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `id` | string | yes | `ann_` id |
+| `project_id` | string | yes | Project id (`prj_...`) |
+
+### `annotations_list`
+
+List chart annotations. Permission `insights:read`, risk read (read-only, idempotent) · REST: [`annotations.list`](../api/insights/annotations.list.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `after` | string |  | `next` of the previous page |
+| `env_id` | string |  | only this env's annotations and the project-wide ones (`env_...` or slug) |
+| `from` | string (date-time) |  | overlapping this range: its start |
+| `include_hidden` | boolean |  | also hidden ones and kinds turned off (default false) |
+| `kinds` | string[] |  |  |
+| `limit` | integer |  | page size (default 50) |
+| `project_id` | string | yes | Project id (`prj_...`) |
+| `q` | string |  | search: case-insensitive substring of the text |
+| `scope` | "project" \| "dashboard" \| "insight" |  |  |
+| `scope_id` | string |  | `dsh_` or `ins_` id (with scope) |
+| `tags` | string[] |  | any of |
+| `to` | string (date-time) |  | overlapping this range: its end |
+
+### `annotations_settings_get`
+
+Get annotation settings. Permission `insights:read`, risk read (read-only, idempotent) · REST: [`annotations.settings_get`](../api/insights/annotations.settings_get.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `project_id` | string | yes | Project id (`prj_...`) |
+
+### `annotations_settings_update`
+
+Change annotation settings. Permission `insights:admin`, risk write (idempotent) · REST: [`annotations.settings_update`](../api/insights/annotations.settings_update.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `kinds` | object |  | merged per kind: {kind: {enabled?: boolean, envs?: [env id] \| null}}; a kind set to null drops its override (back to the defaults) |
+| `project_id` | string | yes | Project id (`prj_...`) |
+| `retention_days` | integer |  |  |
+
+### `annotations_unhide`
+
+Show a hidden chart annotation. Permission `insights:write`, risk write (idempotent) · REST: [`annotations.unhide`](../api/insights/annotations.unhide.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `id` | string | yes | `ann_` id |
+| `project_id` | string | yes | Project id (`prj_...`) |
+
+### `annotations_update`
+
+Change a chart annotation. Permission `insights:write`, risk write (idempotent) · REST: [`annotations.update`](../api/insights/annotations.update.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `color` | "chart-1" \| "chart-2" \| "chart-3" \| "chart-4" \| "chart-5" \| "chart-6" \| "chart-7" \| "chart-8" |  | default: the kind's color |
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `ends_at` | string (date-time) \| null (date-time) |  | the end of a range; null or omitted: a moment |
+| `env_id` | string \| null |  | an environment of the project (`env_...` or its slug); null: every env |
+| `id` | string | yes | `ann_` id |
+| `project_id` | string | yes | Project id (`prj_...`) |
+| `scope` | "project" \| "dashboard" \| "insight" |  | project (every time chart), dashboard (its tiles) or insight (wherever it shows) |
+| `scope_id` | string |  | `dsh_` (scope dashboard) or `ins_` (scope insight) |
+| `starts_at` | string (date-time) |  | the moment, or the start of a range |
+| `tags` | string[] |  |  |
+| `text` | string |  | ≤ 1000 characters of inline Markdown (bold, italics, links, code) |
+| `url` | string |  | an http(s) link to what it marks |
+
 ### `attribution_compare`
 
 Compare attribution models. Permission `insights:read`, risk read (read-only, idempotent) · REST: [`attribution.compare`](../api/insights/attribution.compare.md).
@@ -155,8 +270,12 @@ Get a dashboard. Permission `insights:read`, risk read (read-only, idempotent) �
 
 | Argument | Type | Required | Description |
 |---|---|---|---|
+| `env_id` | string |  | with include annotations: that env's and the project-wide ones (`env_...` or slug) |
+| `from` | string |  | with include annotations: the range start (-30d, a date or datetime; default the dashboard's range) |
 | `id` | string | yes | `dsh_` id |
+| `include` | "annotations"[] |  | extra data in the result: annotations = the chart annotations overlapping its date range (22 §20) |
 | `project_id` | string | yes | Project id (`prj_...`) |
+| `to` | string |  | with include annotations: the range end (default now) |
 
 ### `dashboards_layout_update`
 
@@ -556,6 +675,7 @@ Run an insight query. Permission `insights:read`, risk read (read-only, idempote
 | `filters` | object[] \| null |  |  |
 | `formula` | string \| null |  | arithmetic over series letters, `A / B`; A is the first series |
 | `funnel` | object \| null |  | kind funnel: the steps are `series` (math total). `order`: ordered (other events may happen in between), strict (the next step must be the user's next event) or unordered. `window` is a rolling duration from the first step (01 §4.9: n × unit, month = 30 d, year = 365 d), inclusive. |
+| `include` | "annotations"[] |  | extra data in the result: annotations = the chart annotations overlapping its date range (22 §20) |
 | `interval` | "minute" \| "hour" \| "day" \| "week" \| "month" \| "year" \| null |  |  |
 | `kind` | "trends" \| "funnel" \| "retention" \| "funnel_correlation" \| "stickiness" \| "lifecycle" \| "paths" \| "time_heatmap" | yes |  |
 | `paths` | object \| null |  | kind paths (takes no series): per session, the time-ordered nodes with consecutive repeats collapsed. `types` (default all): event = every event but `$pageview`/`$screen`, page = `$pageview` by pathname, screen = `$screen` by screen_name. `start`: paths begin at the session's first `start`; `end`: paths stop at the first `end` (sessions without it are dropped); with only `end`, the last `steps` nodes up to it. `steps` (2..20, default 5), `edge_limit` (1..50, default 50) top edges and nodes per level, the rest fold into `$other`. |
@@ -563,6 +683,7 @@ Run an insight query. Permission `insights:read`, risk read (read-only, idempote
 | `retention` | object \| null |  | kind retention: `type` first_time (default) or recurring, `periods` (default 8), `cumulative` (a return in period k or later counts for k), `brackets` (sizes of the columns after period 0, in periods: [1, 2, 4] = periods 1, 2-3, 4-7; replaces `periods`) |
 | `sampling` | number \| null |  | explicit sample fraction; only for math total and sum (scaled back up) |
 | `series` | object[] |  |  |
+| `source` | string \| null |  | which collector's events count (12 §9.4): sdk (Ket's SDKs), all, import:<kind> (posthog, umami, matomo) or one import integration `int_...`; default the environment's primary analytics source |
 | `time_heatmap` | object \| null |  | kind time_heatmap (one series; `$any` = every event): `axes` weekday_hour (default, 7 x 24), monthday_hour (31 x 24), date_hour (dates x 24, <= 92 days) or calendar (ISO weeks x 7 weekdays, <= 3 years); `aggregate` sum (default) or average (per occurrence of the cell); `timezone` project (default), viewer (the zone in date_range.timezone) or an IANA name; `segments` (<= 6, one scan): named extra filters plus `bots` exclude (default), include or only. `week_start`, `scale` and `weekend` (ISO days, default [6, 7]) are display options; `weekend` also steers the summary. |
 | `trends` | object \| null |  | kind trends display: `display` linear (default) or cumulative (running total; for unique_users and dau the distinct actors so far), `smoothing` (1..30: trailing moving average over that many buckets, default 1 = none) |
 | `wait_ms` | integer |  |  |
@@ -611,6 +732,7 @@ Run a saved insight. Permission `insights:read`, risk read (read-only, idempoten
 |---|---|---|---|
 | `env_id` | string | yes | Environment id (`env_...`) |
 | `id` | string | yes | `ins_` id |
+| `include` | "annotations"[] |  | extra data in the result: annotations = the chart annotations overlapping its date range (22 §20) |
 | `params` | object |  | SQL insights: values of the declared params (defaults otherwise) |
 | `refresh` | boolean |  |  |
 | `variables` | object |  | SQL insights: {date_from}, {date_to}, {interval}, {filters} |
@@ -661,6 +783,7 @@ Web analytics dashboard. Permission `insights:read`, risk read (read-only, idemp
 | `path_prefix` | string \| null |  | only pathnames starting with this |
 | `refresh` | boolean \| null |  | Skip the result cache read and store the new result (default false) |
 | `sections` | string[] \| null |  | only these parts (default all): a dashboard tile asks for what it draws |
+| `source` | string \| null |  | which collector's events count: sdk, all, import:<kind> or an import integration `int_...`; default the environment's primary analytics source |
 
 ### `insights_web_live`
 

@@ -50,5 +50,7 @@ interface Utils {
   trace: TraceUtils;
   /** Ad spend rows of spend sources (22 §9.4); needs capabilities({ adSpend: "read" | "write" }). */
   adSpend: AdSpendUtils;
+  /** Chart annotations of the script's project (22 §20); needs capabilities({ annotations: "read" | "write" }). */
+  annotations: AnnotationsUtils;
 }
 ```

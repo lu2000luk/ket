@@ -20,8 +20,9 @@ GET /api/v1/environments/{env_id}/ingest/settings
 
 The ingest settings of an environment with their defaults: store_ip (none, full, truncated), bot_policy (tag,
 drop), the governance lists blocked_events, event_allowlist and property_allowlist (null: no allowlist),
-pii_props (key => hash or drop, on top of the project's PII-tagged properties), strict_schema, and key_settings
-(per key: allowed_origins, rate, burst).
+pii_props (key => hash or drop, on top of the project's PII-tagged properties), strict_schema, key_settings
+(per key: allowed_origins, rate, burst) and primary_source (what insights count by default when analytics
+imports run: sdk, all, import:<kind> or an import integration).
 
 ## Parameters
 
@@ -48,6 +49,7 @@ Response `200`:
   "event_allowlist": null,
   "key_settings": {},
   "pii_props": {},
+  "primary_source": "sdk",
   "property_allowlist": null,
   "store_ip": "none",
   "strict_schema": false

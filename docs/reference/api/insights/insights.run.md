@@ -31,6 +31,7 @@ days). Cached like the direct calls.
 |---|---|---|---|---|
 | `env_id` | path | string | yes | Environment id (`env_...`) |
 | `id` | path | string | yes | `ins_` id |
+| `include` | body | "annotations"[] |  | extra data in the result: annotations = the chart annotations overlapping its date range (22 §20) |
 | `params` | body | object |  | SQL insights: values of the declared params (defaults otherwise) |
 | `refresh` | body | boolean |  |  |
 | `variables` | body | object |  | SQL insights: {date_from}, {date_to}, {interval}, {filters} |

@@ -108,6 +108,7 @@ interface Capabilities {
   insights?: "read";                                  // insights.run / insights.export of saved insights and dashboards (R-33, 15 §10)
   notify?: ReadonlyArray<string> | "*";               // integrations utils.notify may send through (12 §2.5)
   adSpend?: "read" | "write";                         // utils.adSpend: read = query, write = upsert and the source's state (22 §9.4)
+  annotations?: "read" | "write";                     // utils.annotations: read = list, write = create/update/delete (22 §20)
   // No net or secrets entries: any host and any project secret are allowed (R-1, §5.5, §11).
 }
 ```
