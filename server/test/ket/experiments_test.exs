@@ -510,12 +510,15 @@ defmodule Ket.ExperimentsTest do
       assert {:ok, %{status: :stopped, stop_reason: "guardrail", analyzed_at: %DateTime{}}} =
                Experiments.get(c.env, "exp")
 
-      types =
+      # starting and stopping also change the flag: flag.changed (22 §19)
+      types = fn ->
         Repo.all(from j in Oban.Job, where: j.worker == "Ket.Webhooks.Dispatch", select: j.args)
         |> Enum.map(& &1["type"])
+        |> Enum.reject(&(&1 == "flag.changed"))
         |> Enum.sort()
+      end
 
-      assert types == [
+      assert types.() == [
                "experiment.guardrail_breached",
                "experiment.srm_mismatch",
                "experiment.started",
@@ -531,11 +534,7 @@ defmodule Ket.ExperimentsTest do
                  Experiments.save(%{experiment: e, result: res, window_end: later, now: later})
                end)
 
-      assert Repo.aggregate(
-               from(j in Oban.Job, where: j.worker == "Ket.Webhooks.Dispatch"),
-               :count
-             ) ==
-               4
+      assert length(types.()) == 4
     end
 
     test "a stale analysis is discarded; the stop banner leads; the readout ignores pre-restart results",

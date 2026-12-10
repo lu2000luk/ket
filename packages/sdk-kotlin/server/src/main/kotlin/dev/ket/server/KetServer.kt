@@ -693,6 +693,9 @@ public class KetServer(private val key: String, options: KetServerOptions) : Clo
     /** Computed values and user KV (`/c/v1`, 02 §11.2): blocking reads and writes on the calling thread. */
     public val computed: KetComputed by lazy { KetComputed(this) }
 
+    /** Chart annotations of the key's project (22 §20): blocking create and list on the calling thread. */
+    public val annotations: KetAnnotations by lazy { KetAnnotations(this) }
+
     /** Exposures from [KetFlags] go on the event queue. */
     internal fun emit(c: Capture) {
         capture(c)

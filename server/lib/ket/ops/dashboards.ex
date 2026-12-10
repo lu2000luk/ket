@@ -3,6 +3,7 @@ defmodule Ket.Ops.Dashboards.Dashboard do
   # the saved dashboard (`dsh_`) and the shared schemas of `dashboards.*` (02 §10.9, §15)
   require OpenApiSpex
   alias Ket.Insights.{Dashboards, Views}
+  alias Ket.Ops.Annotations.Include
   alias Ket.Ops.Dashboards.ViewShape
   alias Ket.Ops.Icon
   alias OpenApiSpex.Schema
@@ -146,7 +147,8 @@ defmodule Ket.Ops.Dashboards.Dashboard do
       },
       created_by: %Schema{type: :string, nullable: true},
       created_at: %Schema{type: :string, format: :"date-time"},
-      updated_at: %Schema{type: :string, format: :"date-time"}
+      updated_at: %Schema{type: :string, format: :"date-time"},
+      annotations: Include.output()
     }
   })
 
@@ -465,7 +467,42 @@ end
 defmodule Ket.Ops.Dashboards.Get do
   @moduledoc "Op `dashboards.get` (02 §15)."
 
-  alias Ket.Ops.Dashboards.{Dashboard, IdInput}
+  alias Ket.Ops.Annotations.{Common, Include}
+  alias Ket.Ops.Dashboards.Dashboard
+
+  defmodule Input do
+    @moduledoc false
+    require OpenApiSpex
+    alias Ket.Ops.Annotations.Include
+    alias Ket.Ops.Dashboards.Dashboard
+    alias OpenApiSpex.Schema
+
+    OpenApiSpex.schema(%{
+      title: "DashboardsGetInput",
+      type: :object,
+      properties: %{
+        project_id: Dashboard.project_schema(),
+        id: Dashboard.id_schema(),
+        include: Include.schema(),
+        env_id: %Schema{
+          type: :string,
+          description:
+            "with include annotations: that env's and the project-wide ones (`env_...` or slug)"
+        },
+        from: %Schema{
+          type: :string,
+          description:
+            "with include annotations: the range start (-30d, a date or datetime; default the dashboard's range)"
+        },
+        to: %Schema{
+          type: :string,
+          description: "with include annotations: the range end (default now)"
+        }
+      },
+      required: [:project_id, :id],
+      additionalProperties: false
+    })
+  end
 
   use Ket.Op,
     name: "dashboards.get",
@@ -477,7 +514,7 @@ defmodule Ket.Ops.Dashboards.Get do
     permission: "insights:read",
     resource_key: {:dashboard, {Ket.Ops.Dashboards.Dashboard, :name_of}},
     scope: :project,
-    input: IdInput,
+    input: Input,
     output: Dashboard,
     http: {:get, "/api/v1/projects/:project_id/dashboards/:id"},
     risk: :read,
@@ -495,8 +532,26 @@ defmodule Ket.Ops.Dashboards.Get do
 
   @impl true
   def run(actor, input, opts) do
-    with {:ok, d} <- Dashboard.fetch(actor, opts[:target].project_id, input.id),
-         do: {:ok, Dashboard.render(d, actor, opts[:target])}
+    pid = opts[:target].project_id
+
+    with {:ok, d} <- Dashboard.fetch(actor, pid, input.id),
+         {:ok, env} <- Common.env_ref(pid, input.env_id) do
+      view = Dashboard.render(d, actor, opts[:target])
+
+      # 22 §20: the project's, the dashboard's and its tiles' insights' annotations over its range
+      {from, to} =
+        if input.from || input.to,
+          do: Include.range(input.from, input.to),
+          else: Include.range_of(d.variables, nil)
+
+      Include.attach({:ok, view}, input.include, pid, %{
+        env_id: env,
+        dashboard_id: d.id,
+        insight_ids: for(%{"insight_id" => i} <- view.tiles, is_binary(i), do: i),
+        from: from,
+        to: to
+      })
+    end
   end
 end
 

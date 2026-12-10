@@ -9,6 +9,18 @@ defmodule Ket.Ops.AI.RuleSchemas do
 
   def ids, do: %{env_id: @env, id: @rtr}
 
+  @doc false
+  # the env event `ai.routing_changed` (automatic `ai_routing` annotations, 22 §19)
+  def changed(actor, env_id, change, id, name, summary),
+    do:
+      :ok =
+        Ket.Webhooks.enqueue("ai.routing_changed", env_id, actor, %{
+          change: change,
+          id: id,
+          name: name,
+          summary: summary
+        })
+
   def env, do: %Schema{type: :string, description: "Environment id (`env_...`)"}
   def rule_ref, do: %Schema{type: :string, description: "Routing rule id (`rtr_...`)"}
 
@@ -259,11 +271,12 @@ defmodule Ket.Ops.AI.RoutingRules.Create do
     ]
 
   @impl true
-  def run(_actor, input, opts) do
+  def run(actor, input, opts) do
     attrs = Ket.Op.params(input) |> Map.drop([:env_id])
 
     with {:ok, r} <- RoutingRules.create(opts[:target].env_id, attrs) do
       view = S.view(r)
+      S.changed(actor, r.env_id, "rule_created", r.id, r.name, "rule #{r.name} created")
       {:ok, view, %{name: [nil, r.name], when: [nil, r.when_expr], then: [nil, r.action]}}
     end
   end
@@ -321,12 +334,15 @@ defmodule Ket.Ops.AI.RoutingRules.Update do
     ]
 
   @impl true
-  def run(_actor, input, opts) do
+  def run(actor, input, opts) do
     attrs = Ket.Op.params(input) |> Map.drop([:env_id, :rule])
 
-    with {:ok, r, changes} <-
-           RoutingRules.update(opts[:target].env_id, input.rule, attrs),
-         do: {:ok, S.view(r), changes}
+    with {:ok, r, changes} <- RoutingRules.update(opts[:target].env_id, input.rule, attrs) do
+      if changes != %{},
+        do: S.changed(actor, r.env_id, "rule_updated", r.id, r.name, "rule #{r.name} updated")
+
+      {:ok, S.view(r), changes}
+    end
   end
 end
 
@@ -367,9 +383,11 @@ defmodule Ket.Ops.AI.RoutingRules.Delete do
     ]
 
   @impl true
-  def run(_actor, input, opts) do
-    with {:ok, r} <- RoutingRules.delete(opts[:target].env_id, input.rule),
-         do: {:ok, S.view(r), %{name: [r.name, nil]}}
+  def run(actor, input, opts) do
+    with {:ok, r} <- RoutingRules.delete(opts[:target].env_id, input.rule) do
+      S.changed(actor, r.env_id, "rule_deleted", r.id, r.name, "rule #{r.name} deleted")
+      {:ok, S.view(r), %{name: [r.name, nil]}}
+    end
   end
 end
 
@@ -437,8 +455,12 @@ defmodule Ket.Ops.AI.RoutingRules.Reorder do
     ]
 
   @impl true
-  def run(_actor, input, opts) do
-    with {:ok, rules} <- RoutingRules.reorder(opts[:target].env_id, input.ids),
-         do: {:ok, %{rules: Enum.map(rules, &S.view/1)}, %{order: [nil, input.ids]}}
+  def run(actor, input, opts) do
+    env = opts[:target].env_id
+
+    with {:ok, rules} <- RoutingRules.reorder(env, input.ids) do
+      S.changed(actor, env, "rules_reordered", nil, nil, "routing rules reordered")
+      {:ok, %{rules: Enum.map(rules, &S.view/1)}, %{order: [nil, input.ids]}}
+    end
   end
 end

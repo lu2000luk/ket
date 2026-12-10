@@ -40,7 +40,7 @@ defmodule Ket.Backups.Tables do
     secret_values shard_state share_links sql_query_history subject_suppressions survey_states tracked_links
     ui_bindings ui_env_versions ui_preview_links user_kv_entries webhook_endpoints webhook_incoming
     webhook_incoming_deliveries sync_destinations audience_syncs audience_sync_members)
-  @project ~w(ai_catalog_overrides ai_eval_datasets ai_evaluators ai_model_aliases ai_presets ai_prompts
+  @project ~w(annotation_settings annotations ai_catalog_overrides ai_eval_datasets ai_evaluators ai_model_aliases ai_presets ai_prompts
     ai_satisfaction_models ai_search_providers behavior_spaces clients cohorts computed_definitions config_vars
     connectors dashboards debug_artifact_uploads debug_artifacts digests elixir_hook_versions event_definitions
     flag_code_refs flag_lifecycle_states flags git_objects git_repos group_types insights message_templates metrics offers

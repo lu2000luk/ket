@@ -1051,6 +1051,7 @@ defmodule Ket.Flags.Store do
            revision(flag.id, env_id, row.version, state_json(row), actor, opts[:comment]),
          :ok <- routed(flag, env_id, actor, not new? and (changes != %{} or row.enabled)) do
       if not new?, do: Rollouts.state_written(flag, env_id, base, row, actor, opts[:plan])
+      if not new?, do: flag_changed(flag, env_id, base, row, actor)
 
       hint = if Map.keys(changes) == [:enabled], do: {flag.key, row.enabled, row.version}
       changed(env_id, hint)
@@ -1067,6 +1068,29 @@ defmodule Ket.Flags.Store do
   end
 
   defp routed(_flag, _env_id, _actor, _authorize?), do: :ok
+
+  # the env event `flag.changed` (automatic `flag` annotations, 22 §19), in the caller's transaction
+  defp flag_changed(flag, env_id, base, row, actor) do
+    fields = for f <- Check.state_fields(), Map.get(base, f) != Map.get(row, f), do: f
+
+    change =
+      case fields do
+        [:enabled] -> if row.enabled, do: "enabled", else: "disabled"
+        _ -> Enum.join(fields, ", ")
+      end
+
+    if fields != [],
+      do:
+        :ok =
+          Ket.Webhooks.enqueue("flag.changed", env_id, actor, %{
+            flag_id: flag.id,
+            flag_key: flag.key,
+            version: row.version,
+            enabled: row.enabled,
+            change: change,
+            changes: fields
+          })
+  end
 
   # R-15: branch priorities break routing ties, so no two branch flags of a project share one
   defp priority_ok(%{value_type: :branch, branch_priority: p}, project_id, flag_id) do

@@ -9,6 +9,7 @@ defmodule Ket.Application do
   use Boundary,
     deps: [
       Ket.AdSpend,
+      Ket.Annotations,
       Ket.AI,
       Ket.Accounts,
       Ket.AlertRules,
@@ -190,6 +191,7 @@ defmodule Ket.Application do
       if(OtlpExport.enabled?(), do: [OtlpExport], else: []) ++
       Ket.Agent.child_specs() ++
       Ket.AlertRules.child_specs() ++
+      Ket.Annotations.child_specs() ++
       MessagingLog.child_specs() ++
       MessagingTemplates.child_specs() ++
       JourneyTriggers.child_specs() ++
@@ -231,7 +233,8 @@ defmodule Ket.Application do
       MessagingSync.jobs(),
       Ket.AdSpend.jobs(),
       Ket.Krm.jobs(),
-      Ket.Railway.jobs()
+      Ket.Railway.jobs(),
+      Ket.Annotations.jobs()
     ]
 
   # tests exercise the plug directly; the listener would collide on the fixed port

@@ -41,7 +41,13 @@ defmodule Ket.Webhooks.Dispatch do
     :telemetry.execute(
       [:ket, :webhooks, :event],
       %{count: 1},
-      Map.merge(ids, %{type: type, object: data.object})
+      Map.merge(ids, %{
+        type: type,
+        object: data.object,
+        # the same on every retry of this job: automatic annotations key on it (`Ket.Annotations.Auto`)
+        event_id: args["event_id"],
+        created_at: args["created_at"]
+      })
     )
   end
 

@@ -111,6 +111,9 @@ export const HELP = `ket ${VERSION} — Ket scripts from your terminal (docs/pla
   ket mcp [--url <server>] [--toolsets core|all|a,b] [--read-only] [--profile docs]
                                                     a stdio MCP server for stdio-only clients, bridged to
                                                     <server>/mcp with your token (07 §4)
+  ket annotate "<text>" [--at <time>] [--end <time>] [--env <slug|env_…|all>] [--tag <t>]… [--link <url>]
+                                                    a chart annotation, e.g. a deploy marker from CI (22 §20)
+  ket annotations list [--from <time>] [--to <time>] [--env <slug>] [--tag <t>]… [--json]
   ket debug-files upload <file> [--type dsym|macho|elf|pe|pdb|breakpad|wasm|proguard] [--release <r>] [--wait]
                                                     upload a native debug file or a ProGuard/R8 mapping
 
@@ -174,6 +177,12 @@ export async function main(argv: string[], io: Io): Promise<number> {
         if (sub === "inject" || sub === "upload") return await sourcemaps(p, a, io, sub);
         io.err(`unknown command: ket sourcemaps ${sub ?? ""}\n${HELP}`);
         return 2;
+      case "annotate":
+        return await annotate(p, a, argv, io);
+      case "annotations":
+        if (sub === "list") return await listAnnotations(p, a, argv, io);
+        io.err(`unknown command: ket annotations ${sub ?? ""}\n${HELP}`);
+        return 2;
       case "debug-files":
         if (sub === "upload") return await debugFiles(p, a, io);
         io.err(`unknown command: ket debug-files ${sub ?? ""}\n${HELP}`);
@@ -219,6 +228,66 @@ async function mcp(p: Project, a: Args, io: Io): Promise<number> {
     err: io.err,
     userAgent: `ket-cli/${VERSION} mcp`,
   });
+  return 0;
+}
+
+// ───────── annotations (22 §20) ─────────
+// every value of a repeatable flag (`--tag a --tag b`); parseArgs keeps only the last
+const repeated = (argv: string[], k: string) =>
+  argv.flatMap((t, i) =>
+    t === `--${k}` && argv[i + 1] !== undefined
+      ? [argv[i + 1]]
+      : t.startsWith(`--${k}=`)
+        ? [t.slice(k.length + 3)]
+        : [],
+  );
+// a time flag: ISO-8601, epoch seconds or milliseconds, or "now"
+const timeFlag = (a: Args, k: string) => {
+  const v = str(a, k);
+  if (v === undefined) return undefined;
+  const n = Number(v);
+  const t =
+    v === "now" ? Date.now() : Number.isFinite(n) ? (n < 1e11 ? n * 1000 : n) : Date.parse(v);
+  if (Number.isNaN(t)) throw new Error(`--${k}: not a time: ${v}`);
+  return new Date(t).toISOString();
+};
+
+async function annotate(p: Project, a: Args, argv: string[], io: Io): Promise<number> {
+  const text = a._[1];
+  if (!text)
+    throw new Error('usage: ket annotate "<text>" [--at <time>] [--env <slug>] [--tag <t>]');
+  const env = str(a, "env");
+  const tags = repeated(argv, "tag");
+  const r = await api(p, a, io).call<Obj>("annotations.create", {
+    project_id: project(p, a),
+    text,
+    starts_at: timeFlag(a, "at"),
+    ends_at: timeFlag(a, "end"),
+    // "all": every env of the project; omitted: the project-wide default of the Op
+    ...(env === undefined ? {} : { env_id: env === "all" ? null : env }),
+    ...(tags.length ? { tags } : {}),
+    url: str(a, "link"),
+  });
+  io.out(a.flags.json ? `${JSON.stringify(r)}\n` : `${r.id}\t${r.starts_at}\t${r.text}\n`);
+  return 0;
+}
+
+async function listAnnotations(p: Project, a: Args, argv: string[], io: Io): Promise<number> {
+  const tags = repeated(argv, "tag");
+  const r = await api(p, a, io).call<{ annotations: Obj[] }>("annotations.list", {
+    project_id: project(p, a),
+    from: timeFlag(a, "from"),
+    to: timeFlag(a, "to"),
+    env_id: str(a, "env"),
+    // arrays go as JSON text in a query string (a tag may hold a comma)
+    tags: tags.length ? JSON.stringify(tags) : undefined,
+    limit: 100,
+  });
+  if (a.flags.json) io.out(`${JSON.stringify(r.annotations)}\n`);
+  else if (!r.annotations.length) io.out("no annotations\n");
+  else
+    for (const n of r.annotations)
+      io.out(`${n.id}\t${n.starts_at}\t${n.kind}\t${(n.tags as string[]).join(",")}\t${n.text}\n`);
   return 0;
 }
 
