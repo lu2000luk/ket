@@ -18,19 +18,23 @@ defmodule Ket.Railway do
   (`Ket.Railway.Monitors`) fed by `Ket.Railway.Poller` with the §7.2 mapping (`Ket.Railway.Mapping`); a new
   connection starts the poller and a 7-day backfill of Ket's own service at once.
 
-  Later rows plug in here: auto clustering (#569) reads `Env.strategy/2`, scaling (#571) extends `preflight/1`,
-  region roles (#570) are `Ket.Railway.Roles`.
+  Later rows plug in here: auto clustering (#569) reads `Env.strategy/2`, region roles (#570) are
+  `Ket.Railway.Roles`, scaling (#571) is `Ket.Railway.Scale` (its preflight reuses `preflight/1`); `own_service/0`
+  is the API target of both.
   """
   use Boundary,
     deps: [
+      Ket.Audit,
       Ket.Cluster,
       Ket.Config,
       Ket.Error,
       Ket.Egress,
+      Ket.ID,
       Ket.Integrations,
       Ket.Krm,
       Ket.Repo,
       Ket.Tenancy,
+      Ket.Types.JSON,
       Ket.Wire
     ],
     exports: [
@@ -44,6 +48,8 @@ defmodule Ket.Railway do
       Poller,
       Queries,
       Roles,
+      Scale,
+      ScaleChange,
       Services,
       TokenCheck
     ]
@@ -55,7 +61,7 @@ defmodule Ket.Railway do
   alias Ket.Error
   alias Ket.Integrations
   alias Ket.Integrations.Integration
-  alias Ket.Railway.{Budget, Env, Poller, Roles, TokenCheck}
+  alias Ket.Railway.{Budget, Env, Kind, Poller, Roles, TokenCheck}
 
   @connection_key "railway.connection_id"
   @bootstrap_retry_ms 60_000
@@ -311,6 +317,51 @@ defmodule Ket.Railway do
            token_kind: [i.config["token_kind"], config["token_kind"]]
          }}
       end
+    end
+  end
+
+  @doc """
+  Ket's own service through the instance connection: `%{conn, install, project_id, environment_id, service_id,
+  region}` (the ids the token was checked against, else the `RAILWAY_*` ones). `{:error, conflict}` with reason
+  `not_on_railway` or `not_connected`.
+  """
+  @spec own_service() :: {:ok, map()} | {:error, Error.t()}
+  def own_service do
+    with {:ok, rw} <- on_railway(),
+         {:ok, i} <- connected(),
+         {:ok, inst} <- Integrations.resolved(i, nil) do
+      {:ok,
+       %{
+         conn: Kind.conn(inst),
+         install: i,
+         project_id: i.config["project_id"] || rw.project_id,
+         environment_id: i.config["environment_id"] || rw.environment_id,
+         service_id: rw.service_id,
+         region: rw.region
+       }}
+    end
+  end
+
+  defp on_railway do
+    case Env.current() do
+      %{service_id: s} = rw when is_binary(s) ->
+        {:ok, rw}
+
+      _ ->
+        {:error, Error.new(:conflict, "Ket does not run on Railway", %{reason: "not_on_railway"})}
+    end
+  end
+
+  defp connected do
+    case connection() do
+      nil ->
+        {:error,
+         Error.new(:conflict, "Connect Ket to Railway first (railway.connect)", %{
+           reason: "not_connected"
+         })}
+
+      i ->
+        {:ok, i}
     end
   end
 

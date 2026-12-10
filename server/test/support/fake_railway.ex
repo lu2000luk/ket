@@ -12,6 +12,8 @@ defmodule Ket.Test.FakeRailway do
     * `KetSchemaFingerprint` introspection from the snapshot `priv/railway/schema.json`; `drift/2` removes a field;
     * `redirect/1` answers 302 to everything (the client must not follow);
     * `respond/3` answers an operation from a function of its variables (metrics and instances over time).
+    * `put_answers/3` scripts the next answers of one operation (recorded sequences such as a deployment rolling
+      out): each call takes the next, the last one repeats; `{:error, message}` answers a GraphQL error.
 
   `calls/1` lists `%{op, auth: :project | :bearer | nil, vars}` in order; `headers/1` the auth header names seen.
   """
@@ -33,7 +35,8 @@ defmodule Ket.Test.FakeRailway do
           retry_after: 30,
           drift: nil,
           redirect: false,
-          handlers: %{}
+          handlers: %{},
+          answers: %{}
         }
       end)
 
@@ -74,6 +77,10 @@ defmodule Ket.Test.FakeRailway do
   def respond(%{agent: a}, op, fun) when is_function(fun, 2),
     do: Agent.update(a, &put_in(&1, [:handlers, op], fun))
 
+  @doc "Answers the next calls of `op` with `answers` (data maps or `{:error, message}`) in order; the last repeats."
+  def put_answers(%{agent: a}, op, [_ | _] = answers),
+    do: Agent.update(a, &put_in(&1, [:answers, op], answers))
+
   def calls(%{agent: a}), do: Agent.get(a, &Enum.reverse(&1.calls))
 
   # --- plug ---------------------------------------------------------------------------------------------------------
@@ -98,6 +105,7 @@ defmodule Ket.Test.FakeRailway do
       end)
 
     conn = rate_headers(conn, state)
+    state = Map.put(state, :scripted, next_answer(agent, op))
 
     cond do
       state.redirect ->
@@ -114,6 +122,16 @@ defmodule Ket.Test.FakeRailway do
   end
 
   def call(conn, _agent), do: send_resp(conn, 404, "")
+
+  defp next_answer(agent, op) do
+    Agent.get_and_update(agent, fn s ->
+      case s.answers[op] do
+        [one] -> {one, s}
+        [h | t] -> {h, put_in(s, [:answers, op], t)}
+        _ -> {nil, s}
+      end
+    end)
+  end
 
   defp auth(conn) do
     case {get_req_header(conn, "project-access-token"), get_req_header(conn, "authorization")} do
@@ -151,11 +169,26 @@ defmodule Ket.Test.FakeRailway do
 
   defp answer(conn, op, doc, spec, state) do
     cond do
-      op in Map.get(spec, :deny, []) -> not_authorized(conn)
-      op == "KetMe" and spec.kind != :account -> not_authorized(conn)
-      op == "KetProjectToken" and spec.kind != :project -> not_authorized(conn)
-      handler = state.handlers[op] -> handled(conn, handler.(doc["variables"] || %{}, spec))
-      true -> fixture(conn, op, spec)
+      op in Map.get(spec, :deny, []) ->
+        not_authorized(conn)
+
+      op == "KetMe" and spec.kind != :account ->
+        not_authorized(conn)
+
+      op == "KetProjectToken" and spec.kind != :project ->
+        not_authorized(conn)
+
+      match?({:error, _}, state.scripted) ->
+        json(conn, 200, %{data: nil, errors: [%{message: elem(state.scripted, 1)}]})
+
+      state.scripted != nil ->
+        json(conn, 200, %{data: state.scripted})
+
+      handler = state.handlers[op] ->
+        handled(conn, handler.(doc["variables"] || %{}, spec))
+
+      true ->
+        fixture(conn, op, spec)
     end
   end
 

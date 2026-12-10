@@ -19,9 +19,8 @@ defmodule Ket.Railway.Roles do
   alias Ket.Cluster.NodeInfo
   alias Ket.Config
   alias Ket.Error
-  alias Ket.Integrations
   alias Ket.Railway
-  alias Ket.Railway.{Client, Env, Kind}
+  alias Ket.Railway.{Client, Env}
 
   @map_key "railway.region_roles"
   @primary_key "railway.primary_region"
@@ -393,18 +392,15 @@ defmodule Ket.Railway.Roles do
   @spec restart_target() ::
           {:ok, %{conn: Client.conn(), deployment_id: String.t()}} | {:error, Error.t()}
   def restart_target do
-    with {:ok, rw} <- on_railway(),
-         {:ok, i} <- connected(),
-         {:ok, inst} <- Integrations.resolved(i, nil),
-         conn = Kind.conn(inst),
+    with {:ok, t} <- Railway.own_service(),
          {:ok, data, _} <-
-           Client.run(conn, :latest_deployment, %{
-             "environmentId" => i.config["environment_id"] || rw.environment_id,
-             "serviceId" => rw.service_id
+           Client.run(t.conn, :latest_deployment, %{
+             "environmentId" => t.environment_id,
+             "serviceId" => t.service_id
            }) do
       case get_in(data, ["serviceInstance", "latestDeployment", "id"]) do
         id when is_binary(id) ->
-          {:ok, %{conn: conn, deployment_id: id}}
+          {:ok, %{conn: t.conn, deployment_id: id}}
 
         _ ->
           {:error,
@@ -427,29 +423,6 @@ defmodule Ket.Railway.Roles do
 
       {:error, _} = e ->
         e
-    end
-  end
-
-  defp on_railway do
-    case Env.current() do
-      %{service_id: s} = rw when is_binary(s) ->
-        {:ok, rw}
-
-      _ ->
-        {:error, Error.new(:conflict, "Ket does not run on Railway", %{reason: "not_on_railway"})}
-    end
-  end
-
-  defp connected do
-    case Railway.connection() do
-      nil ->
-        {:error,
-         Error.new(:conflict, "Connect Ket to Railway first (railway.connect)", %{
-           reason: "not_connected"
-         })}
-
-      i ->
-        {:ok, i}
     end
   end
 
