@@ -120,7 +120,8 @@ defmodule Ket.Webhooks do
                       environment.created environment.deleted sso.connection_changed integration.failing
                       integration.recovered backup.succeeded backup.failed backup.verify_failed
                       restore.started restore.finished restore.failed ad_spend.token_refresh_failed
-                      release.created annotation.created annotation.updated annotation.deleted)
+                      release.created annotation.created annotation.updated annotation.deleted
+                      release.imported)
 
   @member_example %{
     member_id: "mem_01h455vb4pex5vsknk084sn02q",
@@ -213,6 +214,21 @@ defmodule Ket.Webhooks do
   }
 
   @org_catalog %{
+    "release.imported" => %{
+      description:
+        "A project's release source (14 §5) created a Ket release from a forge release or tag: the version after " <>
+          "the version template, its commit, forge URL and date. Enriching an existing release sends nothing.",
+      example: %{
+        project_id: "prj_01h455vb4pex5vsknk084sn02q",
+        release_id: "rel_01h455vb4pex5vsknk084sn02q",
+        version: "web@1.4.3",
+        commit_sha: "4f2c1d0e9b8a7f6e5d4c3b2a1908f7e6d5c4b3a2",
+        external_url: "https://github.com/acme/shop/releases/tag/v1.4.3",
+        released_at: "2026-12-01T10:00:00Z",
+        integration_id: "int_01h455vb4pex5vsknk084sn02q",
+        repository: "acme/shop"
+      }
+    },
     "ad_spend.token_refresh_failed" => %{
       description:
         "The daily token job could not renew an ad spend install's token (Meta's long-lived token in its last 7 " <>
@@ -1906,7 +1922,8 @@ defmodule Ket.Webhooks do
   Verifies one request to `e` over the raw `body` (`req_headers` as Plug gives them) and returns the args of its
   `webhooks.receive` job: `%{whk, env, name, verified, received_at, headers, body_b64, dedupe, handlers}`, with the
   seconds during which deliveries with the same `dedupe` key collapse into one job (`nil`: no dedupe). Nothing but
-  the log row is kept on failure. `opts`: `:url` (the URL the sender signed, Twilio), `:ip` (logged).
+  the log row is kept on failure. `opts`: `:url` (the URL the sender signed, Twilio), `:ip` (logged), `:oversize`
+  (`:trigger`: a body over 48 KiB is accepted with an empty body, for kinds whose payload only triggers a sync).
   """
   @spec receive_incoming(Incoming.t(), [{String.t(), String.t()}], binary(), keyword()) ::
           {:ok, map(), pos_integer() | nil} | {:error, Error.t()}
@@ -1945,6 +1962,10 @@ defmodule Ket.Webhooks do
     log = Keyword.put(opts, :bytes, byte_size(body))
 
     cond do
+      # a payload that only triggers work (a forge push or release) is kept as headers alone
+      byte_size(body) > @inline_body and opts[:oversize] == :trigger ->
+        accept(e, headers, "", replay, Keyword.delete(opts, :oversize))
+
       byte_size(body) > @inline_body ->
         log_incoming(e, :rejected, Keyword.put(log, :reason, "payload_too_large"))
 

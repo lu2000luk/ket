@@ -13,6 +13,7 @@ Hand-written markdown guides (quickstart, identity verification, self-hosting, .
 - [Connecting app databases](connectors.md)
 - [Integrations](integrations/README.md): chat apps, incident tools, env overrides, health, inbound endpoints
 - [Ket as a non-collector](ket-as-non-collector.md): PostHog imports, `events.source`, overlap, the primary analytics source
+- [Git forges](forges.md): GitHub, GitLab, Bitbucket, Gitea and Forgejo as release and debug file sources
 - [Ad spend](ad-spend-and-roas.md): Google, Meta and LinkedIn Ads, uploads, sheets, script sources, API versions
 - [Alerts](alerts.md): ops alert rules, incidents, routes, quiet hours, `utils.notify`
 - [AI satisfaction estimation](ai-satisfaction.md)

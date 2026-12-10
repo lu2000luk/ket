@@ -1,0 +1,3 @@
+[
+  {"path_with_namespace": "acme/mobile", "default_branch": "main", "visibility": "private", "web_url": "https://gitlab.example.com/acme/mobile"}
+]

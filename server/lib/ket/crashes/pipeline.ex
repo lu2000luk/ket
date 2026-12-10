@@ -97,6 +97,7 @@ defmodule Ket.Crashes.Pipeline do
       priority: priority,
       ts: cols.ts,
       release: cols.release,
+      paths: frame_paths(g.event),
       assignee: Rules.owner(rules, g.event),
       event: crash_event(issue_id, g.event, cols, flags),
       report:
@@ -110,6 +111,23 @@ defmodule Ket.Crashes.Pipeline do
       | columns: %{cols | issue_id: issue_bin, fingerprint: fp, priority: priority},
         payload: IO.iodata_to_binary(:zstd.compress(Jason.encode!(payload)))
     }
+  end
+
+  @max_paths 30
+
+  @doc false
+  # suspect commits (14 §5.3): the distinct file paths of the in-app frames, innermost first
+  def frame_paths(event) do
+    for(
+      x <- Enum.reverse(List.wrap(event["exception"])),
+      f <- Enum.reverse(get_in(x, ["stacktrace", "frames"]) || []),
+      f["in_app"] == true,
+      p = f["abs_path"] || f["filename"],
+      is_binary(p) and p != "",
+      do: String.slice(p, 0, 500)
+    )
+    |> Enum.uniq()
+    |> Enum.take(@max_paths)
   end
 
   # 12 §6.3: the occurrence as an OTLP log record, for exports that turned on `crash_logs`

@@ -30,6 +30,7 @@ defmodule Ket.Application do
       Ket.Experiments,
       Ket.Feedback,
       Ket.Flags,
+      Ket.Forges,
       Ket.Git,
       Ket.Grafana,
       Ket.Growth,
@@ -314,7 +315,8 @@ defmodule Ket.Application do
       Ket.Krm.jobs(),
       Ket.Railway.jobs(),
       Ket.Grafana.jobs(),
-      Ket.Feedback.jobs()
+      Ket.Feedback.jobs(),
+      Ket.Forges.jobs()
     ]
 
   # tests exercise the plug directly; the listener would collide on the fixed port

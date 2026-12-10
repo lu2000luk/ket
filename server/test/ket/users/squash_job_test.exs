@@ -41,7 +41,8 @@ defmodule Ket.Users.Jobs.SquashJobTest do
              backups: 1,
              messaging: 20,
              audience_sync: 2,
-             ad_spend: 3
+             ad_spend: 3,
+             forges: 2
            ]
 
     assert [
@@ -123,7 +124,8 @@ defmodule Ket.Users.Jobs.SquashJobTest do
              {"* * * * *", Ket.Railway.Jobs.Autoscale},
              {"*/5 * * * *", Ket.Railway.Jobs.OAuthRefresh},
              {"11 * * * *", Ket.Grafana.Sync},
-             {"*/5 * * * *", Ket.Feedback.Jobs.FormPoll}
+             {"*/5 * * * *", Ket.Feedback.Jobs.FormPoll},
+             {"* * * * *", Ket.Forges.Jobs.Poll}
            ] =
              Keyword.fetch!(opts[:plugins], Oban.Cron)[:crontab]
 

@@ -2,6 +2,7 @@ defmodule Ket.Ops.Issues.Get do
   @moduledoc "Op `issues.get` (06 §2.13): one crash issue with exact counts."
 
   alias Ket.Crashes.Issues
+  alias Ket.Forges.Suspects
   alias Ket.Ops.Insights.Query
   alias Ket.Ops.Issues.{IssueDetail, IssueView}
   alias OpenApiSpex.Schema
@@ -30,7 +31,8 @@ defmodule Ket.Ops.Issues.Get do
     automatic priority, assignee, first/last seen and release, links, and stats: exact occurrence and user counts
     in total and over the last 24 h, hourly occurrences of the last 24 h and the newest occurrence id (pass it to
     crashes.get for the full event). Counts include the issues merged into it (merged_ids). stats is null while
-    ClickHouse is unavailable.
+    ClickHouse is unavailable. suspect_commits ranks the commits of the issue's first (or regression) release
+    that touched its in-app stack files, when a release source recorded them.
     """,
     permission: "issues:read",
     scope: :environment,
@@ -46,6 +48,7 @@ defmodule Ket.Ops.Issues.Get do
         output:
           Map.merge(IssueView.example(), %{
             merged_ids: [],
+            suspect_commits: nil,
             stats: %{
               occurrences: 42,
               users: 17,
@@ -65,7 +68,8 @@ defmodule Ket.Ops.Issues.Get do
     ch = [database: Query.database()] ++ Keyword.take(opts, [:conn])
 
     with {:ok, {issue, extra}} <- Issues.get(target.env_id, input.id, ch) do
-      {:ok, Map.merge(IssueView.render(issue, target), extra)}
+      view = Map.put(IssueView.render(issue, target), :suspect_commits, Suspects.for_issue(issue))
+      {:ok, Map.merge(view, extra)}
     end
   end
 end

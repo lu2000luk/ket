@@ -95,6 +95,8 @@ defmodule KetWeb.Edge.Hooks do
     cond do
       # an integration's inbound endpoint (12 §2.1): the kind's receive/3 handles it, not scripts
       install = Integrations.for_webhook(e.id) ->
+        opts = opts ++ Integrations.inbound_opts(install)
+
         with {:ok, args, period} <- Webhooks.receive_incoming(e, conn.req_headers, body, opts),
              do: Integrations.enqueue_receive(install, args, period)
 

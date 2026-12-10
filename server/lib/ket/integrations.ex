@@ -657,8 +657,8 @@ defmodule Ket.Integrations do
   end
 
   defp record_health(i, result, started) do
-    ok? = result == :ok
-    error = if ok?, do: nil, else: elem(result, 1)
+    ok? = result == :ok or match?({:degraded, _}, result)
+    error = if result == :ok, do: nil, else: elem(result, 1)
     failures = if ok?, do: 0, else: i.failures + 1
 
     # a pulling observability install whose data is stale is `degraded` (21 §4.2)
@@ -1046,6 +1046,17 @@ defmodule Ket.Integrations do
   def for_webhook(whk_id),
     do: Repo.one(from i in Integration, where: i.whk_id == ^whk_id and is_nil(i.deleted_at))
 
+  @doc "Options of `Ket.Webhooks.receive_incoming/4` for `i`'s kind: `oversize: :trigger` when its meta asks."
+  @spec inbound_opts(Integration.t()) :: keyword()
+  def inbound_opts(%Integration{kind: kind}) do
+    with {:ok, mod} <- Kinds.fetch(kind),
+         :trigger <- mod.meta()[:inbound][:oversize] do
+      [oversize: :trigger]
+    else
+      _ -> []
+    end
+  end
+
   @doc "Queues a verified inbound request for `i` (`Ket.Webhooks.receive_incoming/4` args; dedupe `period`)."
   @spec enqueue_receive(Integration.t(), map(), pos_integer() | nil) ::
           {:ok, Oban.Job.t()} | {:error, term()}
@@ -1289,10 +1300,19 @@ defmodule Ket.Integrations do
   defp validate(mod, config, creds, opts \\ []) do
     case Schema.validate(mod.config_schema(), config, creds, opts) do
       :ok ->
-        :ok
+        kind_validate(mod, config, creds)
 
       {:error, errors} ->
         {:error, Error.new(:invalid_input, "invalid integration settings", %{errors: errors})}
+    end
+  end
+
+  defp kind_validate(mod, config, creds) do
+    with true <- function_exported?(mod, :validate, 2),
+         {:error, msg} <- mod.validate(config, creds) do
+      {:error, Error.new(:invalid_input, msg, %{reason: "invalid_settings"})}
+    else
+      _ -> :ok
     end
   end
 

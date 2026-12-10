@@ -1,0 +1,4 @@
+[
+  {"name": "main", "commit": {"sha": "cccccccccccccccccccccccccccccccccccccccc"}, "protected": true},
+  {"name": "feature/cart", "commit": {"sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}, "protected": false}
+]

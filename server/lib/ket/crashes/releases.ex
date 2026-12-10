@@ -152,6 +152,61 @@ defmodule Ket.Crashes.Releases do
     end
   end
 
+  @forge_fields [:integration_id, :external_url, :commit_sha, :notes, :released_at, :prerelease]
+  @max_notes 65_536
+
+  @doc """
+  Imports a forge release (14 §5.1): creates `version` (first seen = `released_at`, else now) or enriches the
+  existing one in place (an SDK-created release keeps its first seen), with `source: "forge"` and `attrs`
+  `integration_id`, `external_url`, `commit_sha`, `notes` (cut at 64 KiB), `released_at`, `prerelease`.
+  `{:ok, release, :created | :updated | :unchanged}`.
+  """
+  @spec import_forge(String.t(), String.t(), map()) ::
+          {:ok, Release.t(), :created | :updated | :unchanged} | {:error, Error.t()}
+  def import_forge(project_id, version, attrs) do
+    existed? =
+      Repo.exists?(
+        from r in Release, where: r.project_id == ^project_id and r.version == ^version
+      )
+
+    with {:ok, rel} <- create(project_id, version, attrs[:released_at]) do
+      fields =
+        attrs
+        |> Map.take(@forge_fields)
+        |> Map.update(:notes, nil, &notes/1)
+        |> Map.update(:released_at, nil, &(&1 && usec(&1)))
+        |> Map.put(:source, "forge")
+
+      apply_forge(rel, Map.reject(fields, fn {k, v} -> Map.get(rel, k) == v end), existed?)
+    end
+  end
+
+  defp apply_forge(rel, changes, _existed?) when changes == %{}, do: {:ok, rel, :unchanged}
+
+  defp apply_forge(rel, changes, existed?) do
+    rel = rel |> Ecto.Changeset.change(changes) |> Repo.update!()
+    {:ok, rel, if(existed?, do: :updated, else: :created)}
+  end
+
+  defp notes(nil), do: nil
+  defp notes(n) when byte_size(n) <= @max_notes, do: n
+
+  defp notes(n), do: valid_prefix(binary_part(n, 0, @max_notes))
+
+  # never end inside a UTF-8 sequence
+  defp valid_prefix(bin) do
+    if String.valid?(bin), do: bin, else: valid_prefix(binary_part(bin, 0, byte_size(bin) - 1))
+  end
+
+  @doc "A deleted forge release: the Ket release stays (crash history points at it), its `external_url` is cleared."
+  @spec forget_url(String.t(), String.t()) :: :ok
+  def forget_url(project_id, version) do
+    from(r in Release, where: r.project_id == ^project_id and r.version == ^version)
+    |> Repo.update_all(set: [external_url: nil, updated_at: DateTime.utc_now()])
+
+    :ok
+  end
+
   @doc "Records a deploy of `version` (created if new) to the environment."
   @spec deploy(String.t(), String.t(), String.t(), map()) ::
           {:ok, {ReleaseDeploy.t(), Release.t()}} | {:error, Error.t()}

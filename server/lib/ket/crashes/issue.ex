@@ -40,6 +40,7 @@ defmodule Ket.Crashes.Issue do
     field :reprocessed, :boolean, default: false
     field :merged_into_id, Ket.ID.Type, prefix: "iss"
     field :links, Ket.Types.JSON, default: []
+    field :suspect_commits, Ket.Types.JSON
     timestamps()
   end
 end

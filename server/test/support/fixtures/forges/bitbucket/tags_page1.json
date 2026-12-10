@@ -1,0 +1,7 @@
+{
+  "pagelen": 1,
+  "values": [
+    {"name": "v3.0.1", "message": "3.0.1", "date": "2026-11-22T10:00:00+00:00", "target": {"hash": "2222222222222222222222222222222222222222", "date": "2026-11-22T09:00:00+00:00"}}
+  ],
+  "next": "$BASE/2.0/repositories/acme/api/refs/tags?page=2"
+}

@@ -1,0 +1,15 @@
+{
+  "status": "ahead",
+  "total_commits": 2,
+  "commits": [
+    {
+      "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "html_url": "https://github.com/acme/web/commit/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "commit": {
+        "author": {"name": "Ada", "email": "ada@example.com", "date": "2026-11-15T10:00:00Z"},
+        "message": "Refactor cart\n\nLonger body"
+      },
+      "parents": [{"sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}]
+    }
+  ]
+}

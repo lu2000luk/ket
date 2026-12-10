@@ -588,6 +588,7 @@ Registered prefixes (all plan files MUST use these; add new ones here):
 | `wsc` | web script (24 §11.1) | `wsv` | web script version (24 §11.1) |
 | `wsp` | web script preview link token (24 §12.4) | `eaf` | early access feature (24 §15) |
 | `ald` | alert delivery: one notification of an incident through one route, sent, failed, suppressed or deferred (12 §4.4, added #232) | `als` | alert settings: default routes and quiet hours of an org, project or env (12 §4.4, added #232) |
+| `fsr` | forge source: a project's release or debug artifact source on a forge repository (14 §5–§6, R-32, added #266) | | |
 
 CI lint `plan-registry` (§3.4) greps `docs/plan/*.md` for `` `[a-z]{2,4}_` `` id prefixes in code spans and `KET_[A-Z_]+` env vars and fails when one is not registered in this file.
 

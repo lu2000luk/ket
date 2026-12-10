@@ -177,7 +177,8 @@ defmodule Ket.Crashes.IssueWriter do
       first_release: t.release,
       last_ts: t.ts,
       last_release: t.release,
-      releases: if(t.release == "", do: %{}, else: %{t.release => t.ts})
+      releases: if(t.release == "", do: %{}, else: %{t.release => t.ts}),
+      paths: Map.get(t, :paths, [])
     }
 
   defp merge(a, t) do
@@ -186,7 +187,8 @@ defmodule Ket.Crashes.IssueWriter do
       | count: a.count + 1,
         level: IssueState.worst(a.level, t.level),
         priority: max(a.priority, t.priority),
-        releases: add_seen_release(a.releases, t.release, t.ts)
+        releases: add_seen_release(a.releases, t.release, t.ts),
+        paths: if(a.paths == [], do: Map.get(t, :paths, []), else: a.paths)
     }
 
     a =
@@ -450,6 +452,7 @@ defmodule Ket.Crashes.IssueWriter do
       last_release: blank(a.last_release),
       reprocessed: false,
       links: [],
+      suspect_commits: suspects(blank(a.first_release), a),
       inserted_at: now,
       updated_at: now
     }
@@ -459,6 +462,12 @@ defmodule Ket.Crashes.IssueWriter do
   defp assignee(member_id) do
     if Ket.Tenancy.enabled_member(member_id), do: member_id
   end
+
+  # 14 §5.3: the in-app frame paths of the issue in `release`; the commits are ranked once the release has them
+  defp suspects(release, %{paths: [_ | _] = paths}) when is_binary(release) and release != "",
+    do: %{"release" => release, "paths" => paths}
+
+  defp suspects(_release, _a), do: nil
 
   defp blank(""), do: nil
   defp blank(r), do: r
@@ -496,7 +505,15 @@ defmodule Ket.Crashes.IssueWriter do
             IssueActivity.row(issue.id, "regression", {"system", nil}, data, now)
           ])
 
-          {Map.merge(changes, fields), {issue.env_id, issue.id, data["release"]}}
+          changes = Map.merge(changes, fields)
+
+          changes =
+            case suspects(data["release"], a) do
+              nil -> changes
+              sc -> Map.put(changes, :suspect_commits, sc)
+            end
+
+          {changes, {issue.env_id, issue.id, data["release"]}}
       end
 
     Repo.update_all(from(i in Issue, where: i.id == ^issue.id), set: Map.to_list(changes))

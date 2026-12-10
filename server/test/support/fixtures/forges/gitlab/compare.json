@@ -1,0 +1,6 @@
+{
+  "compare_timeout": true,
+  "commits": [
+    {"id": "1111111111111111111111111111111111111111", "parent_ids": ["ffffffffffffffffffffffffffffffffffffffff"], "title": "Bump iOS", "author_name": "Lin", "author_email": "lin@example.com", "authored_date": "2026-11-21T08:00:00.000Z", "web_url": "https://gitlab.example.com/acme/mobile/-/commit/1111111111111111111111111111111111111111"}
+  ]
+}
