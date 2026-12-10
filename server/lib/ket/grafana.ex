@@ -47,7 +47,7 @@ defmodule Ket.Grafana do
   alias Ket.Grafana.{Dashboard, Generate, Sync}
   alias Ket.Integrations.Integration
   alias Ket.Integrations.Kinds.Grafana, as: Kind
-  alias Ket.Obs.{ProductMetric, ProductMetrics, Settings}
+  alias Ket.Obs.{ProductMetric, ProductMetrics, PromQL, Settings}
 
   @throttle_ms 60_000
   @max_dashboards 50
@@ -306,29 +306,32 @@ defmodule Ket.Grafana do
         push(inst, row, json, hash, folder, %{})
 
       {:ok, 200, %{"dashboard" => theirs}} ->
-        theirs_v = theirs["version"]
-
-        cond do
-          row.last_pushed_version != nil and theirs_v != row.last_pushed_version ->
-            drift(inst, row, json, hash, folder, theirs, now)
-
-          hash != row.last_pushed_hash and (force? or due?(row, now)) ->
-            push(inst, row, json, hash, folder, %{})
-
-          hash != row.last_pushed_hash ->
-            row |> checked(theirs_v, now) |> result("throttled", nil)
-
-          true ->
-            row
-            |> checked(theirs_v, now, state: settled(row))
-            |> result("unchanged", nil)
-        end
+        compare(inst, row, json, hash, folder, theirs, now, force?)
 
       {:ok, s, body} ->
         failed(row, message(s, body), now)
 
       {:error, msg} ->
         failed(row, msg, now)
+    end
+  end
+
+  # Grafana has the dashboard: drift when its version moved since Ket's push, else push a changed generation
+  defp compare(inst, row, json, hash, folder, theirs, now, force?) do
+    theirs_v = theirs["version"]
+
+    cond do
+      row.last_pushed_version != nil and theirs_v != row.last_pushed_version ->
+        drift(inst, row, json, hash, folder, theirs, now)
+
+      hash != row.last_pushed_hash and (force? or due?(row, now)) ->
+        push(inst, row, json, hash, folder, %{})
+
+      hash != row.last_pushed_hash ->
+        row |> checked(theirs_v, now) |> result("throttled", nil)
+
+      true ->
+        row |> checked(theirs_v, now, state: settled(row)) |> result("unchanged", nil)
     end
   end
 
@@ -553,7 +556,7 @@ defmodule Ket.Grafana do
     now = System.os_time(:millisecond)
     window = %{from: now - 86_400_000, to: now}
 
-    case Ket.Obs.PromQL.label_values(
+    case PromQL.label_values(
            env_id,
            "runtime",
            [~s({job="krm", runtime=~".+"})],
@@ -610,20 +613,20 @@ defmodule Ket.Grafana do
          %{} = project <-
            Tenancy.get_project(env.project_id) || {:error, Error.new(:not_found, "project")},
          {:ok, token, key} <- mint(inst, env, project, author) do
-      bodies = datasources(base, env, project, token)
-
-      case put_all(inst, bodies) do
-        {:ok, done} ->
-          previous = get_in(inst.cursor || %{}, ["grafana_keys", env.id])
-          if previous && previous != key.id, do: Keys.revoke(previous)
-          remember_key(inst.id, env.id, key.id)
-          {:ok, %{datasources: done, key_id: key.id, url: "#{base}/obs/v1/e/#{env.id}"}}
-
-        {:error, e} ->
-          Keys.revoke(key.id)
-          {:error, e}
-      end
+      inst |> put_all(datasources(base, env, project, token)) |> provisioned(inst, env, key, base)
     end
+  end
+
+  defp provisioned({:ok, done}, inst, env, key, base) do
+    previous = get_in(inst.cursor || %{}, ["grafana_keys", env.id])
+    if previous && previous != key.id, do: Keys.revoke(previous)
+    remember_key(inst.id, env.id, key.id)
+    {:ok, %{datasources: done, key_id: key.id, url: "#{base}/obs/v1/e/#{env.id}"}}
+  end
+
+  defp provisioned({:error, e}, _inst, _env, key, _base) do
+    Keys.revoke(key.id)
+    {:error, e}
   end
 
   defp ket_url(inst) do

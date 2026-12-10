@@ -1505,6 +1505,62 @@
         "x-struct": "Elixir.Ket.Ops.Audit.Export.Output",
         "x-validate": null
       },
+      "GrafanaDashboardsProvisionOutput": {
+        "properties": {
+          "datasources": {
+            "items": {
+              "properties": {
+                "action": {
+                  "enum": [
+                    "created",
+                    "updated"
+                  ],
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "name": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "type": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "uid": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "key_id": {
+            "description": "the read key minted for them (never shown)",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "url": {
+            "description": "Ket's query API base the data sources use",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "GrafanaDashboardsProvisionOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.GrafanaDashboards.ProvisionDatasources.Output",
+        "x-validate": null
+      },
       "EnvironmentIdentity": {
         "properties": {
           "id": {
@@ -2236,6 +2292,29 @@
         "title": "KrmIngestOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Krm.Ingest.Output",
+        "x-validate": null
+      },
+      "ProductMetricsListOutput": {
+        "properties": {
+          "metrics": {
+            "items": {
+              "$ref": "#/components/schemas/ProductMetric"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ProductMetricsListOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.ProductMetrics.List.Output",
         "x-validate": null
       },
       "AiRequestsGetBodyOutput": {
@@ -3238,6 +3317,67 @@
         "x-struct": "Elixir.Ket.Ops.Members.Remove.Output",
         "x-validate": null
       },
+      "GrafanaDashboardsSyncOutput": {
+        "properties": {
+          "results": {
+            "items": {
+              "properties": {
+                "action": {
+                  "description": "what the sync did",
+                  "enum": [
+                    "pushed",
+                    "copied",
+                    "unchanged",
+                    "throttled",
+                    "detached",
+                    "skipped",
+                    "error"
+                  ],
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "error": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "id": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "key": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "state": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "uid": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "GrafanaDashboardsSyncOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.GrafanaDashboards.Sync.Output",
+        "x-validate": null
+      },
       "AiEvaluator": {
         "description": "an evaluator (04 §15.3)",
         "properties": {
@@ -3491,6 +3631,90 @@
         "title": "Backup",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Backups.Create.Output",
+        "x-validate": null
+      },
+      "ProductMetricsPreviewOutput": {
+        "properties": {
+          "dropped": {
+            "description": "label sets the guard would fold now",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "env_cap": {
+            "description": "obs_api product_series",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "env_series": {
+            "description": "the estimate of the other enabled metrics",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "estimate": {
+            "description": "label sets the metric may export at most",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "series": {
+            "description": "label sets now, after the guard",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "values": {
+            "items": {
+              "properties": {
+                "buckets": {
+                  "description": "cumulative counts per bound",
+                  "items": {
+                    "type": "number",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "type": "array",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "count": {
+                  "description": "histograms",
+                  "type": "number",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "labels": {
+                  "additionalProperties": true,
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "sum": {
+                  "type": "number",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "value": {
+                  "description": "counters (cumulative) and gauges",
+                  "type": "number",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ProductMetricsPreviewOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.ProductMetrics.Preview.Output",
         "x-validate": null
       },
       "ExperimentsResultsOutput": {
@@ -7533,6 +7757,97 @@
         "title": "AiEvalScore",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.AI.Eval.Score",
+        "x-validate": null
+      },
+      "InsightsFrameOutput": {
+        "properties": {
+          "fields": {
+            "items": {
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "type": {
+                  "enum": [
+                    "time",
+                    "number",
+                    "string"
+                  ],
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "required": [
+                "name",
+                "type"
+              ],
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "meta": {
+            "properties": {
+              "rows": {
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "timezone": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "truncated": {
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "records": {
+            "items": {
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "rows": {
+            "items": {
+              "items": {
+                "x-struct": null,
+                "x-validate": null
+              },
+              "type": "array",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "required": [
+          "fields",
+          "rows",
+          "meta"
+        ],
+        "title": "InsightsFrameOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Insights.Frame.Output",
         "x-validate": null
       },
       "AuditSinksListOutput": {
@@ -20647,6 +20962,29 @@
         "x-struct": "Elixir.Ket.Ops.Exports.List.Output",
         "x-validate": null
       },
+      "GrafanaDashboardsListOutput": {
+        "properties": {
+          "dashboards": {
+            "items": {
+              "$ref": "#/components/schemas/GrafanaDashboard"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "GrafanaDashboardsListOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.GrafanaDashboards.List.Output",
+        "x-validate": null
+      },
       "AdSpendQueryOutput": {
         "properties": {
           "rows": {
@@ -20785,6 +21123,83 @@
         "title": "BehaviorVector",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.BehaviorSpaces.Vector",
+        "x-validate": null
+      },
+      "GrafanaDashboardsGenerateOutput": {
+        "properties": {
+          "created": {
+            "description": "dashboards added",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "metrics_created": {
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "results": {
+            "items": {
+              "properties": {
+                "action": {
+                  "description": "what the sync did",
+                  "enum": [
+                    "pushed",
+                    "copied",
+                    "unchanged",
+                    "throttled",
+                    "detached",
+                    "skipped",
+                    "error"
+                  ],
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "error": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "id": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "key": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "state": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "uid": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "GrafanaDashboardsGenerateOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.GrafanaDashboards.Generate.Output",
         "x-validate": null
       },
       "AiCatalogListOutput": {
@@ -21872,6 +22287,111 @@
         "title": "Dashboard",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Dashboards.Dashboard",
+        "x-validate": null
+      },
+      "ProductMetricsSourcesOutput": {
+        "properties": {
+          "sources": {
+            "items": {
+              "properties": {
+                "key": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "labels": {
+                  "items": {
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "type": "array",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "measures": {
+                  "items": {
+                    "properties": {
+                      "default_window_s": {
+                        "nullable": true,
+                        "type": "integer",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "key": {
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "kind": {
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "requires": {
+                        "items": {
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "type": "array",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "title": {
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "unit": {
+                        "nullable": true,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "type": "array",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "params": {
+                  "items": {
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "type": "array",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "property_labels": {
+                  "description": "prop.<key> labels and filters apply",
+                  "type": "boolean",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "title": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ProductMetricsSourcesOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.ProductMetrics.Sources.Output",
         "x-validate": null
       },
       "AudienceListsPreviewOutput": {
@@ -33316,6 +33836,188 @@
         "x-struct": "Elixir.Ket.Ops.AdSpend.Audit.Output",
         "x-validate": null
       },
+      "ProductMetric": {
+        "properties": {
+          "computed_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "created_by": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "description": {
+            "maxLength": 1000,
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "dropped_total": {
+            "description": "label sets the guard folded",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "enabled": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "env_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "estimate": {
+            "description": "label sets it may export at most",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "family": {
+            "description": "the exported metric family",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "description": "`pdm_` id",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "inserted_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "interval_s": {
+            "description": "default 60",
+            "maximum": 3600,
+            "minimum": 15,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "kind": {
+            "description": "fixed by the measure; optional",
+            "enum": [
+              "counter",
+              "gauge",
+              "histogram"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "labels": {
+            "description": "label keys to export (events and users also prop.<key>); others never leave",
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "maxItems": 10,
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "last_error": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "max_series": {
+            "description": "label sets kept; the rest fold into __other__ (default 1000)",
+            "maximum": 50000,
+            "minimum": 1,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "measure": {
+            "description": "a measure of the source (product_metrics.sources)",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "name": {
+            "description": "exported as ket_<name> plus the unit suffix; not ending in _total, _created, _bucket, _count, _sum",
+            "maxLength": 100,
+            "pattern": "^[a-z][a-z0-9_]*$",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "params": {
+            "additionalProperties": true,
+            "description": "filters {label: value or * glob}, event (events), property (events sum/histogram), window_s (gauges, 60..2592000), buckets (histograms, increasing bounds), insight_id (insight)",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "reset_at": {
+            "description": "_created",
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "series_count": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "source": {
+            "description": "see product_metrics.sources",
+            "enum": [
+              "events",
+              "insight",
+              "ai",
+              "flags",
+              "crashes",
+              "feedback",
+              "revenue",
+              "scripts",
+              "requests",
+              "users"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "store": {
+            "description": "also write points to otel_metrics (service ket.product); default true",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "unit": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ProductMetric",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.ProductMetrics.View",
+        "x-validate": null
+      },
       "CampaignsReportOutput": {
         "properties": {
           "half_life_days": {
@@ -35372,7 +36074,7 @@
       "ObsApiSettings": {
         "properties": {
           "base_path": {
-            "description": "the APIs' base path: /obs/v1/e/<env_id>/{tempo,jaeger,loki,es,prometheus}",
+            "description": "the APIs' base path: /obs/v1/e/<env_id>/{tempo,jaeger,loki,es,prometheus,metrics}",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -35428,6 +36130,16 @@
             "x-validate": null
           },
           "max_traces": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "metrics": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "product_series": {
             "type": "integer",
             "x-struct": null,
             "x-validate": null
@@ -40393,6 +41105,137 @@
         "x-struct": "Elixir.Ket.Ops.Reports.Runs.List.Output",
         "x-validate": null
       },
+      "GrafanaDashboardsPreviewOutput": {
+        "properties": {
+          "dashboards": {
+            "items": {
+              "properties": {
+                "exists": {
+                  "type": "boolean",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "key": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "state": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "title": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "uid": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "env_cap": {
+            "description": "the env cap (obs_api product_series)",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "env_series": {
+            "description": "series the enabled product metrics may export now",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "product_metrics": {
+            "items": {
+              "properties": {
+                "description": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "estimate": {
+                  "description": "series it may export at most",
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "exists": {
+                  "type": "boolean",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "family": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "interval_s": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "labels": {
+                  "items": {
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "type": "array",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "max_series": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "measure": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "name": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "source": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "store": {
+                  "type": "boolean",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "GrafanaDashboardsPreviewOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.GrafanaDashboards.Preview.Output",
+        "x-validate": null
+      },
       "DigestSettings": {
         "properties": {
           "channels": {
@@ -41217,6 +42060,148 @@
         "title": "KrmMonitorsRevokeTokenOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Krm.MonitorsRevokeToken.Output",
+        "x-validate": null
+      },
+      "ProductMetricsValuesOutput": {
+        "properties": {
+          "metrics": {
+            "items": {
+              "properties": {
+                "bounds": {
+                  "items": {
+                    "type": "number",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "nullable": true,
+                  "type": "array",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "computed_at": {
+                  "format": "date-time",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "created_at": {
+                  "format": "date-time",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "description": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "dropped_total": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "family": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "id": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "kind": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "labels": {
+                  "items": {
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "type": "array",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "name": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "series": {
+                  "items": {
+                    "properties": {
+                      "buckets": {
+                        "description": "cumulative counts per bound",
+                        "items": {
+                          "type": "number",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "type": "array",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "count": {
+                        "description": "histograms",
+                        "type": "number",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "labels": {
+                        "additionalProperties": true,
+                        "type": "object",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "sum": {
+                        "type": "number",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "value": {
+                        "description": "counters (cumulative) and gauges",
+                        "type": "number",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "type": "array",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "title": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "unit": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ProductMetricsValuesOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.ProductMetrics.Values.Output",
         "x-validate": null
       },
       "GroupPropertyDefinitions": {
@@ -49037,6 +50022,140 @@
         "x-struct": "Elixir.Ket.Ops.Issues.IssueDetail",
         "x-validate": null
       },
+      "GrafanaDashboard": {
+        "properties": {
+          "checked_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "created_by": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "drift": {
+            "additionalProperties": true,
+            "description": "the last drift: detected_at, pushed_version, grafana_version, resolution (overwritten, kept, copied), original_uid, changes [{path, ket, grafana}]",
+            "nullable": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "env_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "folder_uid": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "grafana_version": {
+            "nullable": true,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "description": "`gfd_` id",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "inserted_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "integration_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "key": {
+            "description": "fleet, node, containers, gpus, runtime-<name>, requests, logs, ai, scripts, ket-self",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "last_error": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "last_pushed_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "last_pushed_version": {
+            "nullable": true,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "policy": {
+            "enum": [
+              "overwrite",
+              "keep_theirs",
+              "copy"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "state": {
+            "enum": [
+              "pending",
+              "synced",
+              "drifted",
+              "detached",
+              "error"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "title": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "uid": {
+            "description": "where Ket pushes it (<uid>-ket after a copy)",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "url": {
+            "description": "the path in Grafana",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "GrafanaDashboard",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.GrafanaDashboards.View",
+        "x-validate": null
+      },
       "WebhooksEventTypesOutput": {
         "description": "{event_types: [{type, scope, subscribable, description, example}]}",
         "properties": {},
@@ -51103,6 +52222,119 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/environments/{env_id}/grafana_dashboards/datasources": {
+      "post": {
+        "callbacks": {},
+        "description": "Creates or updates, through the Grafana API of a grafana install, the environment's Ket Prometheus, Ket Loki\nand Ket Tempo data sources (uids ket-prom-<env>, ket-loki-<env>, ket-tempo-<env>) pointing at Ket's query\nAPIs, linked trace to logs and trace to metrics, with a newly minted read key (a service account token with\nanalytics:read on the env and the obs surface only) that only Grafana sees; the install's previous key for the\nenv is revoked. The Grafana token needs Admin.\n",
+        "operationId": "grafana_dashboards.provision_datasources",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "integration": {
+                    "description": "the grafana install (name or `int_` id) with the dashboard_sink capability",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "integration"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.GrafanaDashboards.ProvisionDatasources.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "first provisioning",
+                    "value": {
+                      "datasources": [
+                        {
+                          "action": "created",
+                          "name": "Ket Prometheus app/prod",
+                          "type": "prometheus",
+                          "uid": "ket-prom-env_01h455vb4pex5vsknk084sn02q"
+                        }
+                      ],
+                      "key_id": "key_01h455vb4pex5vsknk084sn02q",
+                      "url": "https://ket.example.com/obs/v1/e/env_01h455vb4pex5vsknk084sn02q"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/GrafanaDashboardsProvisionOutput"
+                }
+              }
+            },
+            "description": "Create Ket's data sources in Grafana"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Create Ket's data sources in Grafana",
+        "tags": [
+          "integrations"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "integration": "grafana"
+            },
+            "note": "first provisioning"
+          }
+        ],
+        "x-ket-idempotent": true,
+        "x-ket-permission": "integrations:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/environments/{env_id}/scripts/breakers": {
       "get": {
         "callbacks": {},
@@ -52282,6 +53514,226 @@
           }
         ],
         "x-ket-permission": "scripts:write",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/environments/{env_id}/product_metrics/preview": {
+      "post": {
+        "callbacks": {},
+        "description": "Computes a product metric definition once without saving it: the current guarded values (over the last\ninterval_s; gauges over their window), how many label sets it has now and would fold into __other__, its\nworst-case estimate (1 without labels, else max_series + 1) and the environment's product_series cap with the\nother enabled metrics' estimates. Use it before product_metrics.create or update.\n",
+        "operationId": "product_metrics.preview",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "description": {
+                    "maxLength": 1000,
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "enabled": {
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "id": {
+                    "description": "the `pdm_` id being edited (left out of env_series)",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "interval_s": {
+                    "description": "default 60",
+                    "maximum": 3600,
+                    "minimum": 15,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "kind": {
+                    "description": "fixed by the measure; optional",
+                    "enum": [
+                      "counter",
+                      "gauge",
+                      "histogram"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "labels": {
+                    "description": "label keys to export (events and users also prop.<key>); others never leave",
+                    "items": {
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 10,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "max_series": {
+                    "description": "label sets kept; the rest fold into __other__ (default 1000)",
+                    "maximum": 50000,
+                    "minimum": 1,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "measure": {
+                    "description": "a measure of the source (product_metrics.sources)",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "name": {
+                    "description": "exported as ket_<name> plus the unit suffix; not ending in _total, _created, _bucket, _count, _sum",
+                    "maxLength": 100,
+                    "pattern": "^[a-z][a-z0-9_]*$",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "params": {
+                    "additionalProperties": true,
+                    "description": "filters {label: value or * glob}, event (events), property (events sum/histogram), window_s (gauges, 60..2592000), buckets (histograms, increasing bounds), insight_id (insight)",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "source": {
+                    "description": "see product_metrics.sources",
+                    "enum": [
+                      "events",
+                      "insight",
+                      "ai",
+                      "flags",
+                      "crashes",
+                      "feedback",
+                      "revenue",
+                      "scripts",
+                      "requests",
+                      "users"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "store": {
+                    "description": "also write points to otel_metrics (service ket.product); default true",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "source",
+                  "measure"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.ProductMetrics.Preview.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "AI cost per model",
+                    "value": {
+                      "dropped": 0,
+                      "env_cap": 20000,
+                      "env_series": 101,
+                      "estimate": 1001,
+                      "series": 2,
+                      "values": [
+                        {
+                          "labels": {
+                            "model": "gpt-4.1"
+                          },
+                          "value": 1.84
+                        },
+                        {
+                          "labels": {
+                            "model": "claude-sonnet-4"
+                          },
+                          "value": 0.62
+                        }
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ProductMetricsPreviewOutput"
+                }
+              }
+            },
+            "description": "Preview a product metric"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Preview a product metric",
+        "tags": [
+          "events"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "labels": [
+                "model"
+              ],
+              "measure": "cost",
+              "source": "ai"
+            },
+            "note": "AI cost per model"
+          }
+        ],
+        "x-ket-permission": "analytics:read",
         "x-ket-risk": "read",
         "x-ket-scope": "environment"
       }
@@ -59339,6 +60791,163 @@
         "x-ket-permission": "insights:write",
         "x-ket-risk": "write",
         "x-ket-scope": "project"
+      }
+    },
+    "/api/v1/environments/{env_id}/grafana_dashboards": {
+      "get": {
+        "callbacks": {},
+        "description": "Lists the Grafana dashboards Ket generated for this environment and keeps in sync, by key, paged with\nlimit/after, optionally of one grafana install or in one state: synced, drifted (edited in Grafana; with the\ncopy policy Ket now pushes to <uid>-ket), detached (no more pushes), pending or error (last_error). drift holds\nthe changed paths of the last edit found in Grafana.\n",
+        "operationId": "grafana_dashboards.list",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "only this install's (name or `int_` id)",
+            "in": "query",
+            "name": "integration",
+            "required": false,
+            "schema": {
+              "description": "only this install's (name or `int_` id)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "state",
+            "required": false,
+            "schema": {
+              "enum": [
+                "pending",
+                "synced",
+                "drifted",
+                "detached",
+                "error"
+              ],
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "one dashboard",
+                    "value": {
+                      "dashboards": [
+                        {
+                          "checked_at": "2026-12-10T11:11:00Z",
+                          "created_by": "member:mem_01h455vb4pex5vsknk084sn02q",
+                          "drift": null,
+                          "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                          "folder_uid": "ket",
+                          "grafana_version": 3,
+                          "id": "gfd_01h455vb4pex5vsknk084sn02q",
+                          "inserted_at": "2026-12-09T10:00:00Z",
+                          "integration_id": "int_01h455vb4pex5vsknk084sn02q",
+                          "key": "fleet",
+                          "last_error": null,
+                          "last_pushed_at": "2026-12-10T10:00:00Z",
+                          "last_pushed_version": 3,
+                          "policy": "overwrite",
+                          "state": "synced",
+                          "title": "Ket · Nodes: fleet",
+                          "uid": "ket-3f2a9c1d0e-fleet",
+                          "updated_at": "2026-12-10T11:11:00Z",
+                          "url": "/d/ket-3f2a9c1d0e-fleet/ket-nodes-fleet"
+                        }
+                      ],
+                      "next": null
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/GrafanaDashboardsListOutput"
+                }
+              }
+            },
+            "description": "List the generated Grafana dashboards"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List the generated Grafana dashboards",
+        "tags": [
+          "integrations"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "one dashboard"
+          }
+        ],
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "dashboards"
+        },
+        "x-ket-permission": "integrations:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
       }
     },
     "/api/v1/environments/{env_id}/dsr/{id}/download": {
@@ -70157,6 +71766,124 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/environments/{env_id}/product_metrics/values": {
+      "get": {
+        "callbacks": {},
+        "description": "Returns the enabled product metrics of the environment (at most 200; name narrows to one) with their current\nguarded series as the last computation left them: counters cumulative since created_at, gauges over their\nwindow, histograms as cumulative bucket counts per bound. The same values GET /obs/v1/metrics serves; reading\nthem never queries the analytics backend. Without pii:read, values of PII-tagged prop.<key> labels are masked.\n",
+        "operationId": "product_metrics.values",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "only this metric",
+            "in": "query",
+            "name": "name",
+            "required": false,
+            "schema": {
+              "description": "only this metric",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "one counter",
+                    "value": {
+                      "metrics": [
+                        {
+                          "bounds": null,
+                          "computed_at": "2026-12-09T10:00:00Z",
+                          "created_at": "2026-12-01T10:00:00Z",
+                          "description": "Sign-ups",
+                          "dropped_total": 0,
+                          "family": "ket_signups",
+                          "id": "pdm_01h455vb4pex5vsknk084sn02q",
+                          "kind": "counter",
+                          "labels": [
+                            "platform"
+                          ],
+                          "name": "signups",
+                          "series": [
+                            {
+                              "labels": {
+                                "platform": "ios"
+                              },
+                              "value": 412
+                            },
+                            {
+                              "labels": {
+                                "platform": "android"
+                              },
+                              "value": 377
+                            }
+                          ],
+                          "title": "Events",
+                          "unit": null
+                        }
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ProductMetricsValuesOutput"
+                }
+              }
+            },
+            "description": "Read the current product metric values"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Read the current product metric values",
+        "tags": [
+          "events"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "one counter"
+          }
+        ],
+        "x-ket-permission": "analytics:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/projects/{project_id}/ui-kit/preview-files": {
       "post": {
         "callbacks": {},
@@ -79508,6 +81235,124 @@
           }
         ],
         "x-ket-permission": "messaging:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/environments/{env_id}/grafana_dashboards/preview": {
+      "get": {
+        "callbacks": {},
+        "description": "Lists the Grafana dashboards grafana_dashboards.generate creates for this environment on a grafana install\n(fleet, node, containers, gpus, one per language runtime in use, requests, logs, ai, scripts, ket-self) with\ntheir uids and whether they exist, and the product metrics the ai and scripts dashboards read: each with its\nexported family, whether it exists and its series estimate, against the env's product series cap.\n",
+        "operationId": "grafana_dashboards.preview",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "the grafana install (name or `int_` id) with the dashboard_sink capability",
+            "in": "query",
+            "name": "integration",
+            "required": true,
+            "schema": {
+              "description": "the grafana install (name or `int_` id) with the dashboard_sink capability",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "before the first generate",
+                    "value": {
+                      "dashboards": [
+                        {
+                          "exists": false,
+                          "key": "fleet",
+                          "state": null,
+                          "title": "Ket · Nodes: fleet",
+                          "uid": "ket-3f2a9c1d0e-fleet"
+                        }
+                      ],
+                      "env_cap": 20000,
+                      "env_series": 0,
+                      "product_metrics": [
+                        {
+                          "description": "For the Ket Grafana dashboards",
+                          "estimate": 201,
+                          "exists": false,
+                          "family": "ket_ai_requests",
+                          "interval_s": 60,
+                          "labels": [
+                            "model",
+                            "provider",
+                            "alias",
+                            "status_class"
+                          ],
+                          "max_series": 200,
+                          "measure": "requests",
+                          "name": "ai_requests",
+                          "source": "ai",
+                          "store": true
+                        }
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/GrafanaDashboardsPreviewOutput"
+                }
+              }
+            },
+            "description": "Preview the Grafana dashboards Ket would generate"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Preview the Grafana dashboards Ket would generate",
+        "tags": [
+          "integrations"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "integration": "grafana"
+            },
+            "note": "before the first generate"
+          }
+        ],
+        "x-ket-permission": "integrations:read",
         "x-ket-risk": "read",
         "x-ket-scope": "environment"
       }
@@ -108676,6 +110521,380 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/environments/{env_id}/grafana_dashboards/{id}": {
+      "delete": {
+        "callbacks": {},
+        "description": "Removes a generated Grafana dashboard: from Grafana (already gone is fine) and from Ket, or with\nkeep_in_grafana only from Ket. A later grafana_dashboards.generate adds it again.\n",
+        "operationId": "grafana_dashboards.delete",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`gfd_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`gfd_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "true: only forget it in Ket and leave the dashboard in Grafana",
+            "in": "query",
+            "name": "keep_in_grafana",
+            "required": false,
+            "schema": {
+              "description": "true: only forget it in Ket and leave the dashboard in Grafana",
+              "type": "boolean",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "removed from Grafana and Ket",
+                    "value": {
+                      "checked_at": "2026-12-10T11:11:00Z",
+                      "created_by": "member:mem_01h455vb4pex5vsknk084sn02q",
+                      "drift": null,
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "folder_uid": "ket",
+                      "grafana_version": 3,
+                      "id": "gfd_01h455vb4pex5vsknk084sn02q",
+                      "inserted_at": "2026-12-09T10:00:00Z",
+                      "integration_id": "int_01h455vb4pex5vsknk084sn02q",
+                      "key": "fleet",
+                      "last_error": null,
+                      "last_pushed_at": "2026-12-10T10:00:00Z",
+                      "last_pushed_version": 3,
+                      "policy": "overwrite",
+                      "state": "synced",
+                      "title": "Ket · Nodes: fleet",
+                      "uid": "ket-3f2a9c1d0e-fleet",
+                      "updated_at": "2026-12-10T11:11:00Z",
+                      "url": "/d/ket-3f2a9c1d0e-fleet/ket-nodes-fleet"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/GrafanaDashboard"
+                }
+              }
+            },
+            "description": "Delete a generated Grafana dashboard"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Delete a generated Grafana dashboard",
+        "tags": [
+          "integrations"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "gfd_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "removed from Grafana and Ket"
+          }
+        ],
+        "x-ket-permission": "integrations:write",
+        "x-ket-risk": "destructive",
+        "x-ket-scope": "environment"
+      },
+      "get": {
+        "callbacks": {},
+        "description": "One generated Grafana dashboard of this environment: key, uid, folder, state, drift policy, the versions Ket\npushed and Grafana last had, and the last drift with its changed paths (path, ket, grafana).\n",
+        "operationId": "grafana_dashboards.get",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`gfd_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`gfd_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "edited in Grafana; Ket pushes to a copy",
+                    "value": {
+                      "checked_at": "2026-12-10T11:11:00Z",
+                      "created_by": "member:mem_01h455vb4pex5vsknk084sn02q",
+                      "drift": {
+                        "changes": [
+                          {
+                            "grafana": "1m",
+                            "ket": "10s",
+                            "path": "refresh"
+                          }
+                        ],
+                        "detected_at": "2026-12-10T11:11:00Z",
+                        "grafana_version": 4,
+                        "original_uid": "ket-3f2a9c1d0e-fleet",
+                        "pushed_version": 3,
+                        "resolution": "copied"
+                      },
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "folder_uid": "ket",
+                      "grafana_version": 3,
+                      "id": "gfd_01h455vb4pex5vsknk084sn02q",
+                      "inserted_at": "2026-12-09T10:00:00Z",
+                      "integration_id": "int_01h455vb4pex5vsknk084sn02q",
+                      "key": "fleet",
+                      "last_error": null,
+                      "last_pushed_at": "2026-12-10T10:00:00Z",
+                      "last_pushed_version": 3,
+                      "policy": "copy",
+                      "state": "drifted",
+                      "title": "Ket · Nodes: fleet",
+                      "uid": "ket-3f2a9c1d0e-fleet-ket",
+                      "updated_at": "2026-12-10T11:11:00Z",
+                      "url": "/d/ket-3f2a9c1d0e-fleet/ket-nodes-fleet"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/GrafanaDashboard"
+                }
+              }
+            },
+            "description": "Get a generated Grafana dashboard"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Get a generated Grafana dashboard",
+        "tags": [
+          "integrations"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "gfd_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "edited in Grafana; Ket pushes to a copy"
+          }
+        ],
+        "x-ket-permission": "integrations:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      },
+      "patch": {
+        "callbacks": {},
+        "description": "Sets what happens when a generated Grafana dashboard was edited in Grafana: overwrite (push Ket's version;\nGrafana's history keeps the edit), keep_theirs (detach it) or copy (push Ket's version to <uid>-ket and leave\ntheirs). Setting overwrite or copy on a detached dashboard attaches it again for the next sync.\n",
+        "operationId": "grafana_dashboards.update",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`gfd_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`gfd_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "policy": {
+                    "enum": [
+                      "overwrite",
+                      "keep_theirs",
+                      "copy"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "policy"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.GrafanaDashboards.Update.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "keep edits made in Grafana",
+                    "value": {
+                      "checked_at": "2026-12-10T11:11:00Z",
+                      "created_by": "member:mem_01h455vb4pex5vsknk084sn02q",
+                      "drift": null,
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "folder_uid": "ket",
+                      "grafana_version": 3,
+                      "id": "gfd_01h455vb4pex5vsknk084sn02q",
+                      "inserted_at": "2026-12-09T10:00:00Z",
+                      "integration_id": "int_01h455vb4pex5vsknk084sn02q",
+                      "key": "fleet",
+                      "last_error": null,
+                      "last_pushed_at": "2026-12-10T10:00:00Z",
+                      "last_pushed_version": 3,
+                      "policy": "copy",
+                      "state": "synced",
+                      "title": "Ket · Nodes: fleet",
+                      "uid": "ket-3f2a9c1d0e-fleet",
+                      "updated_at": "2026-12-10T11:11:00Z",
+                      "url": "/d/ket-3f2a9c1d0e-fleet/ket-nodes-fleet"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/GrafanaDashboard"
+                }
+              }
+            },
+            "description": "Set a generated Grafana dashboard's drift policy"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Set a generated Grafana dashboard's drift policy",
+        "tags": [
+          "integrations"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "gfd_01h455vb4pex5vsknk084sn02q",
+              "policy": "copy"
+            },
+            "note": "keep edits made in Grafana"
+          }
+        ],
+        "x-ket-idempotent": true,
+        "x-ket-permission": "integrations:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      }
+    },
     "/otlp/v1/metrics": {
       "post": {
         "callbacks": {},
@@ -119310,6 +121529,142 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/environments/{env_id}/grafana_dashboards/generate": {
+      "post": {
+        "callbacks": {},
+        "description": "Adds the generated Grafana dashboards of this environment to a grafana install (all, or keys) and pushes them\ninto the install's folder (created when missing): fleet, node, containers, gpus, runtimes in use, requests,\nlogs, ai, scripts, ket-self, over the Ket data sources (run grafana_dashboards.provision_datasources first).\nWith create_metrics the missing product metrics of the ai and scripts dashboards are created, within the\nenv's series cap. Existing dashboards are synced. At most 50 per install.\n",
+        "operationId": "grafana_dashboards.generate",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "create_metrics": {
+                    "description": "also create the missing product metrics the ai and scripts dashboards read",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "integration": {
+                    "description": "the grafana install (name or `int_` id) with the dashboard_sink capability",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "keys": {
+                    "description": "only these dashboards (keys from grafana_dashboards.preview); default all",
+                    "items": {
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 50,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "integration"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.GrafanaDashboards.Generate.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "the first generate",
+                    "value": {
+                      "created": 10,
+                      "metrics_created": [
+                        "ai_requests",
+                        "script_invocations"
+                      ],
+                      "results": [
+                        {
+                          "action": "pushed",
+                          "error": null,
+                          "id": "gfd_01h455vb4pex5vsknk084sn02q",
+                          "key": "fleet",
+                          "state": "synced",
+                          "uid": "ket-3f2a9c1d0e-fleet"
+                        }
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/GrafanaDashboardsGenerateOutput"
+                }
+              }
+            },
+            "description": "Generate Grafana dashboards and push them"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Generate Grafana dashboards and push them",
+        "tags": [
+          "integrations"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "create_metrics": true,
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "integration": "grafana"
+            },
+            "note": "the first generate"
+          }
+        ],
+        "x-ket-permission": "integrations:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/environments/{env_id}/krm-monitors/{monitor}/config/diff": {
       "get": {
         "callbacks": {},
@@ -126160,6 +128515,116 @@
           }
         ],
         "x-ket-permission": "ai:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/environments/{env_id}/grafana_dashboards/{id}/detach": {
+      "post": {
+        "callbacks": {},
+        "description": "Detaches a generated Grafana dashboard: Ket stops pushing it and the copy in Grafana stays as it is. Attach it\nagain with grafana_dashboards.sync (id) or by setting its policy to overwrite or copy.\n",
+        "operationId": "grafana_dashboards.detach",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`gfd_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`gfd_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "hand it over to Grafana",
+                    "value": {
+                      "checked_at": "2026-12-10T11:11:00Z",
+                      "created_by": "member:mem_01h455vb4pex5vsknk084sn02q",
+                      "drift": null,
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "folder_uid": "ket",
+                      "grafana_version": 3,
+                      "id": "gfd_01h455vb4pex5vsknk084sn02q",
+                      "inserted_at": "2026-12-09T10:00:00Z",
+                      "integration_id": "int_01h455vb4pex5vsknk084sn02q",
+                      "key": "fleet",
+                      "last_error": null,
+                      "last_pushed_at": "2026-12-10T10:00:00Z",
+                      "last_pushed_version": 3,
+                      "policy": "overwrite",
+                      "state": "detached",
+                      "title": "Ket · Nodes: fleet",
+                      "uid": "ket-3f2a9c1d0e-fleet",
+                      "updated_at": "2026-12-10T11:11:00Z",
+                      "url": "/d/ket-3f2a9c1d0e-fleet/ket-nodes-fleet"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/GrafanaDashboard"
+                }
+              }
+            },
+            "description": "Stop syncing a generated Grafana dashboard"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Stop syncing a generated Grafana dashboard",
+        "tags": [
+          "integrations"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "gfd_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "hand it over to Grafana"
+          }
+        ],
+        "x-ket-idempotent": true,
+        "x-ket-permission": "integrations:write",
         "x-ket-risk": "write",
         "x-ket-scope": "environment"
       }
@@ -139408,6 +141873,122 @@
         "x-ket-scope": "project"
       }
     },
+    "/api/v1/environments/{env_id}/grafana_dashboards/sync": {
+      "post": {
+        "callbacks": {},
+        "description": "Regenerates the environment's Grafana dashboards of a grafana install (integration) or one dashboard (id)\nand pushes those that changed, as the hourly sync does. A dashboard edited in Grafana since Ket's last push is\nhandled by its policy: overwrite pushes, keep_theirs detaches, copy pushes to <uid>-ket. Syncing one detached\ndashboard by id attaches it again. Each result says what happened (pushed, copied, unchanged, detached,\nskipped, error).\n",
+        "operationId": "grafana_dashboards.sync",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "id": {
+                    "description": "only this dashboard (`gfd_`); also re-attaches a detached one",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "integration": {
+                    "description": "the grafana install (name or `int_` id) with the dashboard_sink capability",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.GrafanaDashboards.Sync.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "nothing changed",
+                    "value": {
+                      "results": [
+                        {
+                          "action": "unchanged",
+                          "error": null,
+                          "id": "gfd_01h455vb4pex5vsknk084sn02q",
+                          "key": "fleet",
+                          "state": "synced",
+                          "uid": "ket-3f2a9c1d0e-fleet"
+                        }
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/GrafanaDashboardsSyncOutput"
+                }
+              }
+            },
+            "description": "Sync the generated Grafana dashboards now"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Sync the generated Grafana dashboards now",
+        "tags": [
+          "integrations"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "integration": "grafana"
+            },
+            "note": "nothing changed"
+          }
+        ],
+        "x-ket-idempotent": true,
+        "x-ket-permission": "integrations:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      }
+    },
     "/p/v1/u/{token}": {
       "get": {
         "callbacks": {},
@@ -145038,7 +147619,7 @@
     "/api/v1/environments/{env_id}/obs/connect_snippet": {
       "get": {
         "callbacks": {},
-        "description": "Returns copy-paste setup for a client of this environment's read-only query APIs: grafana (data source\nprovisioning YAML for Tempo, Jaeger, Loki, Elasticsearch and Prometheus), prometheus (remote_read config for a\nPrometheus server), jaeger_ui (an nginx site serving the Jaeger UI with its API proxied to Ket) or curl (a\nTraceQL search, a Jaeger call, a LogQL query, an Elasticsearch search and a PromQL query). Snippets use the path form /obs/v1/e/<env_id>/… and the\nplaceholder $KET_OBS_KEY for a key with analytics:read and the obs surface (a service account key or this\nenvironment's secret key). base_url defaults to KET_PUBLIC_URL.\n",
+        "description": "Returns copy-paste setup for a client of this environment's read-only query APIs: grafana (data source\nprovisioning YAML for Tempo, Jaeger, Loki, Elasticsearch and Prometheus), prometheus (a scrape config for the\nproduct metrics at /obs/v1/metrics and remote_read for a Prometheus server), jaeger_ui (an nginx site serving\nthe Jaeger UI with its API proxied to Ket) or curl (a TraceQL search, a Jaeger call, a metrics scrape, a LogQL\nquery, an Elasticsearch search and a PromQL query). Snippets use the path form /obs/v1/e/<env_id>/… and the\nplaceholder $KET_OBS_KEY for a key with analytics:read and the obs surface (a service account key or this\nenvironment's secret key). base_url defaults to KET_PUBLIC_URL.\n",
         "operationId": "obs_api.connect_snippet",
         "parameters": [
           {
@@ -145100,6 +147681,12 @@
                           "title": "TraceQL search"
                         },
                         {
+                          "content": "curl -H \"Authorization: Bearer $KET_OBS_KEY\" -H \"Accept: application/openmetrics-text\" \"https://ket.example.com/obs/v1/e/env_01h455vb4pex5vsknk084sn02q/metrics\"\n",
+                          "filename": "metrics.sh",
+                          "language": "shell",
+                          "title": "Product metrics scrape"
+                        },
+                        {
                           "content": "curl -H \"Authorization: Bearer $KET_OBS_KEY\" \"https://ket.example.com/obs/v1/e/env_01h455vb4pex5vsknk084sn02q/jaeger/api/services\"\n",
                           "filename": "services.sh",
                           "language": "shell",
@@ -145132,7 +147719,7 @@
                 }
               }
             },
-            "description": "Get setup snippets for Grafana, Jaeger UI or curl"
+            "description": "Get setup snippets for Grafana, Jaeger UI, Prometheus or curl"
           },
           "default": {
             "content": {
@@ -145145,7 +147732,7 @@
             "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
           }
         },
-        "summary": "Get setup snippets for Grafana, Jaeger UI or curl",
+        "summary": "Get setup snippets for Grafana, Jaeger UI, Prometheus or curl",
         "tags": [
           "events"
         ],
@@ -158924,7 +161511,7 @@
     "/api/v1/environments/{env_id}/obs/api_settings": {
       "get": {
         "callbacks": {},
-        "description": "Reads the switches and limits of the read-only query APIs that Grafana, Jaeger UI, Prometheus and other tools\nuse to read this environment's traces, logs, events and metrics: tempo, jaeger, loki, elasticsearch and\nprometheus (on by default), max_range_days of a trace or log query (30), max_metrics_range_days of a metrics\nquery (400), max_traces per search (5000), max_lines per log query (5000), max_series (500)\nand max_points per series (11000) of a metrics query, timeout_s per statement (30), concurrency (4 queries in\nflight per key) and rate_per_minute per key (60). base_path is where the APIs answer for this environment.\n",
+        "description": "Reads the switches and limits of the read-only query APIs that Grafana, Jaeger UI, Prometheus and other tools\nuse to read this environment's traces, logs, events and metrics: tempo, jaeger, loki, elasticsearch,\nprometheus and metrics (the product metrics scrape; on by default), max_range_days of a trace or log query\n(30), max_metrics_range_days of a metrics query (400), max_traces per search (5000), max_lines per log query\n(5000), max_series (500) and max_points per series (11000) of a metrics query, timeout_s per statement (30),\nconcurrency (4 queries in flight per key), rate_per_minute per key (60) and product_series, the cap on the\nseries of the enabled product metrics (20000). base_path is where the APIs answer for this environment.\n",
         "operationId": "obs_api.settings_get",
         "parameters": [
           {
@@ -158960,6 +161547,8 @@
                       "max_range_days": 30,
                       "max_series": 500,
                       "max_traces": 5000,
+                      "metrics": true,
+                      "product_series": 20000,
                       "prometheus": true,
                       "rate_per_minute": 60,
                       "tempo": true,
@@ -159012,7 +161601,7 @@
       },
       "patch": {
         "callbacks": {},
-        "description": "Changes the read-only query APIs of this environment; omitted fields are kept. tempo / jaeger / loki /\nelasticsearch / prometheus: false answers 403 on that API. Limits: max_range_days (1..400), max_metrics_range_days\nof metrics queries and remote read (1..3650), max_traces per search\n(1..5000), max_lines per log query (1..5000), max_series (1..10000) and\nmax_points per series (100..11000) of a metrics query, timeout_s per statement (1..300), concurrency per key\n(1..64) and rate_per_minute per key (1..6000; past it the API answers 429 with Retry-After). Applies to the\nnext request.\n",
+        "description": "Changes the read-only query APIs of this environment; omitted fields are kept. tempo / jaeger / loki /\nelasticsearch / prometheus / metrics: false answers 403 on that API. product_series (1..200000) caps the series\nof enabled product metrics. Limits: max_range_days of trace and log queries (1..400), max_metrics_range_days of\nmetrics queries and remote read (1..3650), max_traces per search (1..5000), max_lines per log query (1..5000),\nmax_series (1..10000) and max_points per series (100..11000) of a metrics query, timeout_s per statement\n(1..300), concurrency per key (1..64) and rate_per_minute per key (1..6000; past it the API answers 429 with\nRetry-After). Applies to the next request.\n",
         "operationId": "obs_api.settings_update",
         "parameters": [
           {
@@ -159108,6 +161697,20 @@
                     "x-struct": null,
                     "x-validate": null
                   },
+                  "metrics": {
+                    "description": "the metrics API is on",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "product_series": {
+                    "description": "default 20000",
+                    "maximum": 200000,
+                    "minimum": 1,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
                   "prometheus": {
                     "description": "the prometheus API is on",
                     "type": "boolean",
@@ -159165,6 +161768,8 @@
                       "max_range_days": 30,
                       "max_series": 500,
                       "max_traces": 5000,
+                      "metrics": true,
+                      "product_series": 20000,
                       "prometheus": true,
                       "rate_per_minute": 120,
                       "tempo": true,
@@ -168472,6 +171077,141 @@
         ]
       }
     },
+    "/api/v1/environments/{env_id}/product_metrics/sources": {
+      "get": {
+        "callbacks": {},
+        "description": "Lists what a product metric can measure: each source (events, insight, ai, flags, crashes, feedback,\nrevenue, scripts, requests, users) with its measures (kind counter/gauge/histogram, unit, required params),\nthe labels it can export and filter on (events and users also prop.<key>) and the params it takes.\n",
+        "operationId": "product_metrics.sources",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "the first source (the real list has ten)",
+                    "value": {
+                      "sources": [
+                        {
+                          "key": "events",
+                          "labels": [
+                            "app_version",
+                            "browser",
+                            "country",
+                            "device_type",
+                            "event",
+                            "platform",
+                            "sdk"
+                          ],
+                          "measures": [
+                            {
+                              "default_window_s": null,
+                              "key": "count",
+                              "kind": "counter",
+                              "requires": [],
+                              "title": "Events",
+                              "unit": null
+                            },
+                            {
+                              "default_window_s": null,
+                              "key": "unique_users",
+                              "kind": "gauge",
+                              "requires": [],
+                              "title": "Unique users",
+                              "unit": null
+                            },
+                            {
+                              "default_window_s": null,
+                              "key": "sum",
+                              "kind": "counter",
+                              "requires": [
+                                "property"
+                              ],
+                              "title": "Property sum",
+                              "unit": null
+                            },
+                            {
+                              "default_window_s": null,
+                              "key": "histogram",
+                              "kind": "histogram",
+                              "requires": [
+                                "property"
+                              ],
+                              "title": "Property distribution",
+                              "unit": null
+                            }
+                          ],
+                          "params": [
+                            "event",
+                            "property",
+                            "filters",
+                            "window_s",
+                            "buckets"
+                          ],
+                          "property_labels": true,
+                          "title": "Events"
+                        }
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ProductMetricsSourcesOutput"
+                }
+              }
+            },
+            "description": "List the product metric sources"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List the product metric sources",
+        "tags": [
+          "events"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "the first source (the real list has ten)"
+          }
+        ],
+        "x-ket-permission": "analytics:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/projects/{project_id}/metrics/{id}": {
       "delete": {
         "callbacks": {},
@@ -177094,6 +179834,373 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/environments/{env_id}/product_metrics": {
+      "get": {
+        "callbacks": {},
+        "description": "Lists the environment's product metrics by name, paged with limit/after: product data (events, a saved\ninsight, AI gateway, flags, crashes, feedback, revenue, scripts, kept requests, active users) exported as\nPrometheus/OTLP metrics, with source, measure, kind, chosen labels, interval, the series cap (max_series), the\nguard's folded series (dropped_total), the last computation and its error.\n",
+        "operationId": "product_metrics.list",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "one metric",
+                    "value": {
+                      "metrics": [
+                        {
+                          "computed_at": "2026-12-09T10:00:00Z",
+                          "created_by": "member:mem_01h455vb4pex5vsknk084sn02q",
+                          "description": "Sign-ups",
+                          "dropped_total": 0,
+                          "enabled": true,
+                          "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                          "estimate": 101,
+                          "family": "ket_signups",
+                          "id": "pdm_01h455vb4pex5vsknk084sn02q",
+                          "inserted_at": "2026-12-01T10:00:00Z",
+                          "interval_s": 60,
+                          "kind": "counter",
+                          "labels": [
+                            "platform"
+                          ],
+                          "last_error": null,
+                          "max_series": 100,
+                          "measure": "count",
+                          "name": "signups",
+                          "params": {
+                            "event": "signup"
+                          },
+                          "reset_at": "2026-12-01T10:00:00Z",
+                          "series_count": 3,
+                          "source": "events",
+                          "store": true,
+                          "unit": null,
+                          "updated_at": "2026-12-01T10:00:00Z"
+                        }
+                      ],
+                      "next": null
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ProductMetricsListOutput"
+                }
+              }
+            },
+            "description": "List product metrics"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List product metrics",
+        "tags": [
+          "events"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "one metric"
+          }
+        ],
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "metrics"
+        },
+        "x-ket-permission": "analytics:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      },
+      "post": {
+        "callbacks": {},
+        "description": "Defines a product metric (at most 200 per environment) that Ket computes every interval_s on the analytics data\nand exports at GET /obs/v1/metrics (Prometheus or OpenMetrics), by OTLP push to installs with the\nket_product_metrics signal and, with store, as otel_metrics points. source + measure fix the kind (see\nproduct_metrics.sources); labels are the only label keys exported; past max_series label sets the rest fold\ninto __other__ and are counted. Refused when its estimate would cross the environment's product_series cap\n(obs_api settings, 20000): check product_metrics.preview first.\n",
+        "operationId": "product_metrics.create",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "description": {
+                    "maxLength": 1000,
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "enabled": {
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "interval_s": {
+                    "description": "default 60",
+                    "maximum": 3600,
+                    "minimum": 15,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "kind": {
+                    "description": "fixed by the measure; optional",
+                    "enum": [
+                      "counter",
+                      "gauge",
+                      "histogram"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "labels": {
+                    "description": "label keys to export (events and users also prop.<key>); others never leave",
+                    "items": {
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 10,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "max_series": {
+                    "description": "label sets kept; the rest fold into __other__ (default 1000)",
+                    "maximum": 50000,
+                    "minimum": 1,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "measure": {
+                    "description": "a measure of the source (product_metrics.sources)",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "name": {
+                    "description": "exported as ket_<name> plus the unit suffix; not ending in _total, _created, _bucket, _count, _sum",
+                    "maxLength": 100,
+                    "pattern": "^[a-z][a-z0-9_]*$",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "params": {
+                    "additionalProperties": true,
+                    "description": "filters {label: value or * glob}, event (events), property (events sum/histogram), window_s (gauges, 60..2592000), buckets (histograms, increasing bounds), insight_id (insight)",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "source": {
+                    "description": "see product_metrics.sources",
+                    "enum": [
+                      "events",
+                      "insight",
+                      "ai",
+                      "flags",
+                      "crashes",
+                      "feedback",
+                      "revenue",
+                      "scripts",
+                      "requests",
+                      "users"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "store": {
+                    "description": "also write points to otel_metrics (service ket.product); default true",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "name",
+                  "source",
+                  "measure"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.ProductMetrics.Create.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "sign-ups per platform as a counter",
+                    "value": {
+                      "computed_at": "2026-12-09T10:00:00Z",
+                      "created_by": "member:mem_01h455vb4pex5vsknk084sn02q",
+                      "description": "Sign-ups",
+                      "dropped_total": 0,
+                      "enabled": true,
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "estimate": 101,
+                      "family": "ket_signups",
+                      "id": "pdm_01h455vb4pex5vsknk084sn02q",
+                      "inserted_at": "2026-12-01T10:00:00Z",
+                      "interval_s": 60,
+                      "kind": "counter",
+                      "labels": [
+                        "platform"
+                      ],
+                      "last_error": null,
+                      "max_series": 100,
+                      "measure": "count",
+                      "name": "signups",
+                      "params": {
+                        "event": "signup"
+                      },
+                      "reset_at": "2026-12-01T10:00:00Z",
+                      "series_count": 3,
+                      "source": "events",
+                      "store": true,
+                      "unit": null,
+                      "updated_at": "2026-12-01T10:00:00Z"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ProductMetric"
+                }
+              }
+            },
+            "description": "Create a product metric"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Create a product metric",
+        "tags": [
+          "events"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "description": "Sign-ups",
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "labels": [
+                "platform"
+              ],
+              "max_series": 100,
+              "measure": "count",
+              "name": "signups",
+              "params": {
+                "event": "signup"
+              },
+              "source": "events"
+            },
+            "note": "sign-ups per platform as a counter"
+          }
+        ],
+        "x-ket-permission": "analytics:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/environments/{env_id}/ai/resolve": {
       "get": {
         "callbacks": {},
@@ -185004,6 +188111,465 @@
         ],
         "x-ket-permission": "insights:write",
         "x-ket-risk": "egress",
+        "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/environments/{env_id}/product_metrics/{id}": {
+      "delete": {
+        "callbacks": {},
+        "description": "Deletes a product metric: it leaves the scrape and the OTLP push at once; points already stored in\notel_metrics stay until their retention. Returns the deleted metric. There is no undo, so agents need a human\nconfirmation.\n",
+        "operationId": "product_metrics.delete",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`pdm_` id or the metric's name",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`pdm_` id or the metric's name",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "delete a metric",
+                    "value": {
+                      "computed_at": "2026-12-09T10:00:00Z",
+                      "created_by": "member:mem_01h455vb4pex5vsknk084sn02q",
+                      "description": "Sign-ups",
+                      "dropped_total": 0,
+                      "enabled": true,
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "estimate": 101,
+                      "family": "ket_signups",
+                      "id": "pdm_01h455vb4pex5vsknk084sn02q",
+                      "inserted_at": "2026-12-01T10:00:00Z",
+                      "interval_s": 60,
+                      "kind": "counter",
+                      "labels": [
+                        "platform"
+                      ],
+                      "last_error": null,
+                      "max_series": 100,
+                      "measure": "count",
+                      "name": "signups",
+                      "params": {
+                        "event": "signup"
+                      },
+                      "reset_at": "2026-12-01T10:00:00Z",
+                      "series_count": 3,
+                      "source": "events",
+                      "store": true,
+                      "unit": null,
+                      "updated_at": "2026-12-01T10:00:00Z"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ProductMetric"
+                }
+              }
+            },
+            "description": "Delete a product metric"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Delete a product metric",
+        "tags": [
+          "events"
+        ],
+        "x-ket-confirm": "destructive",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "signups"
+            },
+            "note": "delete a metric"
+          }
+        ],
+        "x-ket-permission": "analytics:write",
+        "x-ket-risk": "destructive",
+        "x-ket-scope": "environment"
+      },
+      "get": {
+        "callbacks": {},
+        "description": "Reads one product metric of the environment by id or name: its definition, exported family, guard numbers and last computation.",
+        "operationId": "product_metrics.get",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`pdm_` id or the metric's name",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`pdm_` id or the metric's name",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "by name",
+                    "value": {
+                      "computed_at": "2026-12-09T10:00:00Z",
+                      "created_by": "member:mem_01h455vb4pex5vsknk084sn02q",
+                      "description": "Sign-ups",
+                      "dropped_total": 0,
+                      "enabled": true,
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "estimate": 101,
+                      "family": "ket_signups",
+                      "id": "pdm_01h455vb4pex5vsknk084sn02q",
+                      "inserted_at": "2026-12-01T10:00:00Z",
+                      "interval_s": 60,
+                      "kind": "counter",
+                      "labels": [
+                        "platform"
+                      ],
+                      "last_error": null,
+                      "max_series": 100,
+                      "measure": "count",
+                      "name": "signups",
+                      "params": {
+                        "event": "signup"
+                      },
+                      "reset_at": "2026-12-01T10:00:00Z",
+                      "series_count": 3,
+                      "source": "events",
+                      "store": true,
+                      "unit": null,
+                      "updated_at": "2026-12-01T10:00:00Z"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ProductMetric"
+                }
+              }
+            },
+            "description": "Read a product metric"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Read a product metric",
+        "tags": [
+          "events"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "signups"
+            },
+            "note": "by name"
+          }
+        ],
+        "x-ket-permission": "analytics:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      },
+      "patch": {
+        "callbacks": {},
+        "description": "Changes the given fields of a product metric; the result is validated like a new one (and against the\nproduct_series cap when enabled). Changing source, measure, kind, params or labels resets it: cumulative\ncounters start again from now (_created). enabled: false stops computing and exporting it.\n",
+        "operationId": "product_metrics.update",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`pdm_` id or the metric's name",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`pdm_` id or the metric's name",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "description": {
+                    "maxLength": 1000,
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "enabled": {
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "interval_s": {
+                    "description": "default 60",
+                    "maximum": 3600,
+                    "minimum": 15,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "kind": {
+                    "description": "fixed by the measure; optional",
+                    "enum": [
+                      "counter",
+                      "gauge",
+                      "histogram"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "labels": {
+                    "description": "label keys to export (events and users also prop.<key>); others never leave",
+                    "items": {
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 10,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "max_series": {
+                    "description": "label sets kept; the rest fold into __other__ (default 1000)",
+                    "maximum": 50000,
+                    "minimum": 1,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "measure": {
+                    "description": "a measure of the source (product_metrics.sources)",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "name": {
+                    "description": "exported as ket_<name> plus the unit suffix; not ending in _total, _created, _bucket, _count, _sum",
+                    "maxLength": 100,
+                    "pattern": "^[a-z][a-z0-9_]*$",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "params": {
+                    "additionalProperties": true,
+                    "description": "filters {label: value or * glob}, event (events), property (events sum/histogram), window_s (gauges, 60..2592000), buckets (histograms, increasing bounds), insight_id (insight)",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "source": {
+                    "description": "see product_metrics.sources",
+                    "enum": [
+                      "events",
+                      "insight",
+                      "ai",
+                      "flags",
+                      "crashes",
+                      "feedback",
+                      "revenue",
+                      "scripts",
+                      "requests",
+                      "users"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "store": {
+                    "description": "also write points to otel_metrics (service ket.product); default true",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.ProductMetrics.Update.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "pause a metric",
+                    "value": {
+                      "computed_at": "2026-12-09T10:00:00Z",
+                      "created_by": "member:mem_01h455vb4pex5vsknk084sn02q",
+                      "description": "Sign-ups",
+                      "dropped_total": 0,
+                      "enabled": false,
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "estimate": 101,
+                      "family": "ket_signups",
+                      "id": "pdm_01h455vb4pex5vsknk084sn02q",
+                      "inserted_at": "2026-12-01T10:00:00Z",
+                      "interval_s": 60,
+                      "kind": "counter",
+                      "labels": [
+                        "platform"
+                      ],
+                      "last_error": null,
+                      "max_series": 100,
+                      "measure": "count",
+                      "name": "signups",
+                      "params": {
+                        "event": "signup"
+                      },
+                      "reset_at": "2026-12-01T10:00:00Z",
+                      "series_count": 3,
+                      "source": "events",
+                      "store": true,
+                      "unit": null,
+                      "updated_at": "2026-12-01T10:00:00Z"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ProductMetric"
+                }
+              }
+            },
+            "description": "Change a product metric"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Change a product metric",
+        "tags": [
+          "events"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "enabled": false,
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "signups"
+            },
+            "note": "pause a metric"
+          }
+        ],
+        "x-ket-idempotent": true,
+        "x-ket-permission": "analytics:write",
+        "x-ket-risk": "write",
         "x-ket-scope": "environment"
       }
     },
@@ -208555,6 +212121,303 @@
         ],
         "x-ket-permission": "pipelines:write",
         "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/environments/{env_id}/insights/frame": {
+      "post": {
+        "callbacks": {},
+        "description": "Runs a saved insight (`insight_id`), an insight AST (`ast`), a KetQL query (`ketql`) or a SQL query (`sql`;\nalso needs sql:read and pii:read) and returns one flat table: `fields` [{name, type: time|number|string}] and\n`rows` (arrays; times in epoch ms), the table \"View as table\" shows (`shape` wide or long). Made for Grafana's\nInfinity data source (backend parser, so Grafana alerting works): `from`/`to` take ${__from}/${__to} (epoch\nms or ISO), `interval_ms` takes ${__interval_ms}; `variables` override date_from, date_to, interval and\nothers. `records: true` also returns the rows as objects. At most 100000 rows (`meta.truncated`); values of\nPII-tagged properties are masked without pii:read.\n",
+        "operationId": "insights.frame",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "ast": {
+                    "additionalProperties": true,
+                    "description": "an insights.query input without env_id",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "from": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      {
+                        "maxLength": 40,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    ],
+                    "description": "epoch milliseconds (Grafana's ${__from} / ${__to}) or ISO 8601",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "insight_id": {
+                    "description": "a saved insight (`ins_`)",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "interval_ms": {
+                    "description": "Grafana's ${__interval_ms}: the bucket is the largest of minute..month that fits",
+                    "minimum": 1,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "ketql": {
+                    "description": "a KetQL query",
+                    "maxLength": 65536,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "params": {
+                    "additionalProperties": true,
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "records": {
+                    "description": "also return the rows as objects",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "shape": {
+                    "enum": [
+                      "wide",
+                      "long"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "sql": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "dialect": {
+                        "enum": [
+                          "ketql",
+                          "clickhouse",
+                          "duckdb",
+                          "doris"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "params": {
+                        "additionalProperties": true,
+                        "type": "object",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "query": {
+                        "maxLength": 65536,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "variables": {
+                        "additionalProperties": true,
+                        "type": "object",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "required": [
+                      "query"
+                    ],
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "timezone": {
+                    "description": "IANA zone",
+                    "maxLength": 64,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "to": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      {
+                        "maxLength": 40,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    ],
+                    "description": "epoch milliseconds (Grafana's ${__from} / ${__to}) or ISO 8601",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "variables": {
+                    "additionalProperties": true,
+                    "description": "date_from, date_to, interval, filters, tz (and a SQL insight's other variables)",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Insights.Frame.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "a saved trend for a Grafana time series panel",
+                    "value": {
+                      "fields": [
+                        {
+                          "name": "Date",
+                          "type": "time"
+                        },
+                        {
+                          "name": "view",
+                          "type": "number"
+                        }
+                      ],
+                      "meta": {
+                        "rows": 2,
+                        "timezone": "UTC",
+                        "truncated": false
+                      },
+                      "rows": [
+                        [
+                          1772323200000,
+                          120
+                        ],
+                        [
+                          1772409600000,
+                          132
+                        ]
+                      ]
+                    }
+                  },
+                  "example2": {
+                    "summary": "a KetQL table, also as records",
+                    "value": {
+                      "fields": [
+                        {
+                          "name": "event",
+                          "type": "string"
+                        },
+                        {
+                          "name": "n",
+                          "type": "number"
+                        }
+                      ],
+                      "meta": {
+                        "rows": 1,
+                        "timezone": null,
+                        "truncated": false
+                      },
+                      "records": [
+                        {
+                          "event": "signup",
+                          "n": 42
+                        }
+                      ],
+                      "rows": [
+                        [
+                          "signup",
+                          42
+                        ]
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/InsightsFrameOutput"
+                }
+              }
+            },
+            "description": "An insight or query as a Grafana data frame"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "An insight or query as a Grafana data frame",
+        "tags": [
+          "insights"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "from": 1772323200000,
+              "insight_id": "ins_01h455vb4pex5vsknk084sn02q",
+              "interval_ms": 86400000,
+              "to": 1772496000000
+            },
+            "note": "a saved trend for a Grafana time series panel"
+          },
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "ketql": "SELECT event, count() AS n FROM events GROUP BY event",
+              "records": true
+            },
+            "note": "a KetQL table, also as records"
+          }
+        ],
+        "x-ket-permission": "insights:read",
+        "x-ket-risk": "read",
         "x-ket-scope": "environment"
       }
     },

@@ -16,6 +16,7 @@ defmodule Ket.Grafana.LivePush do
 
   require Logger
 
+  alias Ket.Grafana.Generate
   alias Ket.Integrations.Kinds.Grafana, as: Kind
   alias Ket.Obs.PromQL.Compile
 
@@ -134,13 +135,8 @@ defmodule Ket.Grafana.LivePush do
   defp pushes(targets) do
     for {env, insts} <- targets, lines = take(env), lines != [] do
       body = Enum.join(lines, "\n")
-      stream = Ket.Grafana.Generate.stream(env)
-
-      fn ->
-        for inst <- insts do
-          {env, inst.name, post(inst, stream, body)}
-        end
-      end
+      stream = Generate.stream(env)
+      fn -> Enum.map(insts, &{env, &1.name, post(&1, stream, body)}) end
     end
   end
 

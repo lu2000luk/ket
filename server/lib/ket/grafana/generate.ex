@@ -25,6 +25,7 @@ defmodule Ket.Grafana.Generate do
   hash are stable.
   """
 
+  alias Ket.Obs.ProductMetrics
   alias Ket.Obs.PromQL.Compile
 
   @schema_version 39
@@ -784,8 +785,8 @@ defmodule Ket.Grafana.Generate do
 
   defp pm(name, kind) do
     {_, source, measure, _} = Enum.find(@product_metrics, &(elem(&1, 0) == name))
-    unit = Ket.Obs.ProductMetrics.Sources.measure(source, measure).unit
-    prom(Ket.Obs.ProductMetrics.family(name, unit), unit || "", kind)
+    unit = ProductMetrics.Sources.measure(source, measure).unit
+    prom(ProductMetrics.family(name, unit), unit || "", kind)
   end
 
   defp rate(name, ""), do: "rate(#{name}[$__rate_interval])"
