@@ -129,7 +129,12 @@ defmodule Ket.Railway.Logs do
          lines = data |> Map.values() |> List.first() |> List.wrap() |> sort(),
          :ok <- write(ctx, cursor, svc, dep, lines, kind) do
       newest = lines |> List.last() |> then(&(&1 && ts(&1["timestamp"])))
-      {:ok, newest, length(lines) >= @limit}
+      full? = length(lines) >= @limit
+      oldest = lines |> List.first() |> then(&(&1 && ts(&1["timestamp"])))
+
+      # shortcut: a full page inside one millisecond would be re-read forever (startDate is inclusive), so skip
+      # past it and lose that millisecond's remaining lines; use Railway's cursor if that ever matters
+      {:ok, if(full? and newest == oldest, do: newest + 1, else: newest), full?}
     end
   end
 

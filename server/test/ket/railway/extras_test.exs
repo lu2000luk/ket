@@ -421,6 +421,20 @@ defmodule Ket.Railway.ExtrasTest do
 
       assert auth == "Bearer " <> e.secret
       assert install(c).config["events_rule_id"] == "rule-1"
+      assert calls(c, "KetNotificationRuleDelete") == []
+
+      # registering again (e.g. after a secret rotation) deletes the replaced rule at Railway
+      FakeRailway.respond(c.fake, "KetNotificationRuleCreate", fn _vars, _ ->
+        %{"notificationRuleCreate" => %{"id" => "rule-2", "eventTypes" => []}}
+      end)
+
+      FakeRailway.respond(c.fake, "KetNotificationRuleDelete", fn _vars, _ ->
+        %{"notificationRuleDelete" => true}
+      end)
+
+      assert {:ok, %{rule_id: "rule-2"}} = op(c, "railway_events.register", %{"id" => "railway"})
+      assert [%{"id" => "rule-1"}] = calls(c, "KetNotificationRuleDelete")
+      assert install(c).config["events_rule_id"] == "rule-2"
 
       # no workspace known: refused before any call
       {:ok, _, _} =
@@ -632,6 +646,40 @@ defmodule Ket.Railway.ExtrasTest do
       assert DateTime.to_unix(from, :millisecond) == wm
       assert length(calls(c, "KetBuildLogs")) == 1
       assert Logs.calls(%{services: [%{logs: true, build_logs: false}]}) == 1
+    end
+  end
+
+  describe "log import: one crowded millisecond" do
+    test "a full page whose lines share one timestamp moves the next read past it", c do
+      stamp = c.now - 120_000
+      at = stamp |> DateTime.from_unix!(:millisecond) |> DateTime.to_iso8601()
+
+      FakeRailway.respond(c.fake, "KetDeploymentLogs", fn vars, _ ->
+        from =
+          if vars["startDate"],
+            do:
+              vars["startDate"]
+              |> DateTime.from_iso8601()
+              |> elem(1)
+              |> DateTime.to_unix(:millisecond)
+
+        crowd =
+          for n <- 1..600, do: %{"timestamp" => at, "message" => "line #{n}", "attributes" => []}
+
+        %{"deploymentLogs" => if(from && from > stamp, do: [], else: Enum.take(crowd, 500))}
+      end)
+
+      {:ok, _} =
+        op(c, "railway_services.update", %{
+          "id" => "railway",
+          "service_id" => @service,
+          "logs" => true
+        })
+
+      {:ok, _} = poll(c, c.now)
+      [_first, second] = calls(c, "KetDeploymentLogs")
+      {:ok, from, _} = DateTime.from_iso8601(second["startDate"])
+      assert DateTime.to_unix(from, :millisecond) == stamp + 1
     end
   end
 

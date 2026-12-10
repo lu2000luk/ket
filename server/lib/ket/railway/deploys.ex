@@ -306,11 +306,14 @@ defmodule Ket.Railway.Deploys do
     opts = [trigger_id: "railway:#{ev.deployment_id}:#{ev.status}"]
     Dispatch.run(env_id, @hook <> ".background", ctx, opts)
 
-    # the sync variant's result is ignored (logged on failure); wait for it within its 30 s maximum
-    case Dispatch.run(env_id, @hook, ctx, opts) do
-      %Task{} = t -> Task.yield(t, 30_000) || Task.shutdown(t)
-      _ -> nil
-    end
+    # the sync variant's result is ignored (logged on failure); it runs off the caller's process so a slow handler
+    # never holds Railway's webhook delivery open or stalls the poll loop, waiting within its 30 s maximum
+    Task.start(fn ->
+      case Dispatch.run(env_id, @hook, ctx, opts) do
+        %Task{} = t -> Task.yield(t, 30_000) || Task.shutdown(t)
+        _ -> nil
+      end
+    end)
 
     :ok
   rescue
@@ -323,16 +326,38 @@ defmodule Ket.Railway.Deploys do
   Creates the Railway notification rule that sends the project's deployment events to install `i`'s inbound
   endpoint (`Authorization: Bearer <the endpoint's secret>` as a custom header) and keeps its id in the install's
   config (`events_rule_id`). Needs a workspace id (from the token check) and the project. `{:ok, rule}` (`id`,
-  `event_types`, `url`) or `{:error, e}`; nothing is stored on failure.
+  `event_types`, `url`) or `{:error, e}`; nothing is stored on failure. The rule it replaces (after an inbound
+  secret rotation it still sends the old secret, a 401 each time) is deleted at Railway, best effort. Deleting the
+  install leaves the rule at Railway: its deliveries get 401s until it is removed in Railway's project settings.
   """
   @spec register(Integration.t(), map()) :: {:ok, map()} | {:error, Error.t()}
   def register(%Integration{} = i, endpoint) do
     with {:ok, rule} <- create_rule(i, endpoint),
          {:ok, _, _} <-
            Integrations.update(scope(i), i.id, %{config: %{"events_rule_id" => rule.id}}) do
+      delete_rule(i, i.config["events_rule_id"], rule.id)
       {:ok, rule}
     end
   end
+
+  @doc """
+  Deletes the earlier notification rule `old` once `new` replaces it (`notificationRuleDelete`), best effort: a
+  failure is logged and `:ok` is returned either way.
+  """
+  @spec delete_rule(Integration.t(), String.t() | nil, String.t()) :: :ok
+  def delete_rule(%Integration{} = i, old, new)
+      when is_binary(old) and old != "" and old != new do
+    with {:ok, inst} <- Integrations.resolved(i, nil),
+         {:ok, _, _} <- Client.run(Kind.conn(inst), :notification_rule_delete, %{"id" => old}) do
+      :ok
+    else
+      _ -> Logger.warning("railway: the replaced notification rule was not deleted")
+    end
+
+    :ok
+  end
+
+  def delete_rule(_i, _old, _new), do: :ok
 
   @doc "The `notificationRuleCreate` call of `register/2`, without storing anything (an Op's `prepare/3`)."
   @spec create_rule(Integration.t(), map()) :: {:ok, map()} | {:error, Error.t()}
