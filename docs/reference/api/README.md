@@ -20,7 +20,7 @@ Ops are MCP tools: see the [MCP reference](../mcp/README.md). The machine-readab
 | [crashes](crashes/README.md) | 42 |  |
 | [docs](docs/README.md) | 3 |  |
 | [edge](edge/README.md) | 43 | SDK and app endpoints (01 §2.3) |
-| [events](events/README.md) | 29 |  |
+| [events](events/README.md) | 37 |  |
 | [experiments](experiments/README.md) | 52 |  |
 | [exports](exports/README.md) | 18 |  |
 | [feedback](feedback/README.md) | 22 |  |
@@ -32,7 +32,7 @@ Ops are MCP tools: see the [MCP reference](../mcp/README.md). The machine-readab
 | [meta](meta/README.md) | 7 |  |
 | [monitors](monitors/README.md) | 35 |  |
 | [offers](offers/README.md) | 10 |  |
-| [projects](projects/README.md) | 77 |  |
+| [projects](projects/README.md) | 78 |  |
 | [revenue](revenue/README.md) | 11 |  |
 | [scripts](scripts/README.md) | 102 |  |
 | [ui_kit](ui_kit/README.md) | 23 |  |

@@ -20,7 +20,7 @@ keeps read tools only and `?profile=docs` serves the docs tools only. Usage: [MC
 | [connectors](connectors.md) | 10 |
 | [crashes](crashes.md) | 42 |
 | [docs](docs.md) | 3 |
-| [events](events.md) | 28 |
+| [events](events.md) | 36 |
 | [experiments](experiments.md) | 52 |
 | [exports](exports.md) | 18 |
 | [feedback](feedback.md) | 22 |
@@ -32,7 +32,7 @@ keeps read tools only and `?profile=docs` serves the docs tools only. Usage: [MC
 | [meta](meta.md) | 5 |
 | [monitors](monitors.md) | 29 |
 | [offers](offers.md) | 10 |
-| [projects](projects.md) | 67 |
+| [projects](projects.md) | 68 |
 | [revenue](revenue.md) | 11 |
 | [scripts](scripts.md) | 98 |
 | [ui_kit](ui_kit.md) | 23 |

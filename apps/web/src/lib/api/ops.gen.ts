@@ -827,6 +827,7 @@ export const OPS = {
   "proxy_settings.get": ["GET", "/orgs/{org_id}/admin/network", "Trusted proxies, CDN presets and how this request reached Ket"],
   "proxy_settings.refresh_ranges": ["POST", "/orgs/{org_id}/admin/network/refresh", "Fetch the CDN preset IP ranges now"],
   "proxy_settings.update": ["PATCH", "/orgs/{org_id}/admin/network", "Change trusted proxies and CDN headers"],
+  "railway_replicas.list": ["GET", "/orgs/{org_id}/admin/railway/replicas", "Ket's replicas and their cluster state"],
   "railway.connect": ["POST", "/orgs/{org_id}/admin/railway/connect", "Connect Ket to Railway with an API token"],
   "railway.status": ["GET", "/orgs/{org_id}/admin/railway", "Railway detection, adaptations, cluster and connection"],
   "railway.token_check": ["POST", "/orgs/{org_id}/admin/railway/token-check", "Check a Railway API token: kind, reach, permissions"],

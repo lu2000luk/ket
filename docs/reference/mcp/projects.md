@@ -536,6 +536,16 @@ Check a Railway API token: kind, reach, permissions. Permission `instance:admin`
 | `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
 | `project_id` | string |  | the Railway project the token must reach (default: the one Ket runs in) |
 
+### `railway_replicas_list`
+
+Ket's replicas and their cluster state. Permission `monitors:read`, risk read (read-only, idempotent) · REST: [`railway_replicas.list`](../api/projects/railway_replicas.list.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `after` | string |  | `next` of the previous page |
+| `limit` | integer |  | page size (default 50) |
+| `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
+
 ### `registries_archive`
 
 Archive a custom registry entry. Permission `projects:write`, risk write (idempotent) · REST: [`registries.archive`](../api/projects/registries.archive.md).
@@ -607,7 +617,7 @@ Get an env-less request trace. Permission `instance:admin`, risk read (read-only
 |---|---|---|---|
 | `format` | "full" \| "tree" |  | tree: a compact indented span tree in `tree` (spans left empty) |
 | `from` | string (date-time) |  | for a trace or client id: default 24 hours ago |
-| `id` | string | yes | `req_...`, `air_...`, a 32-hex trace id or the client's x-request-id |
+| `id` | string | yes | `req_...`, `air_...`, a 32-hex trace id, the client's x-request-id or the edge's request id |
 | `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
 | `to` | string (date-time) |  |  |
 
@@ -618,6 +628,10 @@ List kept env-less request traces. Permission `instance:admin`, risk read (read-
 | Argument | Type | Required | Description |
 |---|---|---|---|
 | `after` | string |  | `next` of the previous page |
+| `deployment_id` | string |  | a Railway deployment id |
+| `edge_kind` | string |  | railway: came through Railway's edge |
+| `edge_region` | string |  | the edge's region, e.g. us-west2 |
+| `edge_request_id` | string |  | the edge's request id |
 | `error_code` | string |  |  |
 | `from` | string (date-time) |  | default 24 hours ago |
 | `has_error` | boolean |  | 5xx, a failed span or an error code |
@@ -627,10 +641,13 @@ List kept env-less request traces. Permission `instance:admin`, risk read (read-
 | `link_kind` | string |  | has a linked record of this kind |
 | `method` | string |  |  |
 | `min_duration_ms` | number |  |  |
+| `min_edge_queue_ms` | number |  | waited at least this long between the edge and Ket |
 | `model` | string |  |  |
 | `op` | string |  |  |
 | `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
 | `provider` | string |  |  |
+| `replica_id` | string |  | the Railway replica that served it |
+| `replica_region` | string |  |  |
 | `route` | string |  | route template, e.g. /ai/v1/chat/completions |
 | `script_id` | string |  | `scr_...` that ran on the request path |
 | `source` | "dashboard" \| "scripts" \| "custom_route" \| "ai_proxy" \| "other" |  | who sent it (requests stored before sources were recorded count as other) |

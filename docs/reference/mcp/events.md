@@ -260,7 +260,7 @@ Query traces with TraceQL. Permission `analytics:read`, risk read (read-only, id
 
 ### `obs_api_connect_snippet`
 
-Get setup snippets for Grafana, Jaeger UI or curl. Permission `analytics:read`, risk read (read-only, idempotent) · REST: [`obs_api.connect_snippet`](../api/events/obs_api.connect_snippet.md).
+Get setup snippets for Grafana, Jaeger UI, Prometheus or curl. Permission `analytics:read`, risk read (read-only, idempotent) · REST: [`obs_api.connect_snippet`](../api/events/obs_api.connect_snippet.md).
 
 | Argument | Type | Required | Description |
 |---|---|---|---|
@@ -294,6 +294,8 @@ Change an environment's observability query API settings. Permission `analytics:
 | `max_range_days` | integer |  | default 30 |
 | `max_series` | integer |  | default 500 |
 | `max_traces` | integer |  | default 5000 |
+| `metrics` | boolean |  | the metrics API is on |
+| `product_series` | integer |  | default 20000 |
 | `prometheus` | boolean |  | the prometheus API is on |
 | `rate_per_minute` | integer |  | default 60 |
 | `tempo` | boolean |  | the tempo API is on |
@@ -398,3 +400,110 @@ List OpenTelemetry traces. Permission `analytics:read`, risk read (read-only, id
 | `to` | string (date-time) |  | trace start < to (default now) |
 | `trace_id` | string |  |  |
 | `user_id` | string |  | `usr_` id: traces with a span of this user |
+
+### `product_metrics_create`
+
+Create a product metric. Permission `analytics:write`, risk write · REST: [`product_metrics.create`](../api/events/product_metrics.create.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `description` | string \| null |  |  |
+| `enabled` | boolean |  |  |
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `interval_s` | integer |  | default 60 |
+| `kind` | "counter" \| "gauge" \| "histogram" |  | fixed by the measure; optional |
+| `labels` | string[] |  | label keys to export (events and users also prop.<key>); others never leave |
+| `max_series` | integer |  | label sets kept; the rest fold into __other__ (default 1000) |
+| `measure` | string | yes | a measure of the source (product_metrics.sources) |
+| `name` | string | yes | exported as ket_<name> plus the unit suffix; not ending in _total, _created, _bucket, _count, _sum |
+| `params` | object |  | filters {label: value or * glob}, event (events), property (events sum/histogram), window_s (gauges, 60..2592000), buckets (histograms, increasing bounds), insight_id (insight) |
+| `source` | string | yes | see product_metrics.sources |
+| `store` | boolean |  | also write points to otel_metrics (service ket.product); default true |
+
+### `product_metrics_delete`
+
+Delete a product metric. Permission `analytics:write`, risk destructive (destructive) · REST: [`product_metrics.delete`](../api/events/product_metrics.delete.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `id` | string | yes | `pdm_` id or the metric's name |
+
+### `product_metrics_get`
+
+Read a product metric. Permission `analytics:read`, risk read (read-only, idempotent) · REST: [`product_metrics.get`](../api/events/product_metrics.get.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `id` | string | yes | `pdm_` id or the metric's name |
+
+### `product_metrics_list`
+
+List product metrics. Permission `analytics:read`, risk read (read-only, idempotent) · REST: [`product_metrics.list`](../api/events/product_metrics.list.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `after` | string |  | `next` of the previous page |
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `limit` | integer |  | page size (default 50) |
+
+### `product_metrics_preview`
+
+Preview a product metric. Permission `analytics:read`, risk read (read-only, idempotent) · REST: [`product_metrics.preview`](../api/events/product_metrics.preview.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `description` | string \| null |  |  |
+| `enabled` | boolean |  |  |
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `id` | string |  | the `pdm_` id being edited (left out of env_series) |
+| `interval_s` | integer |  | default 60 |
+| `kind` | "counter" \| "gauge" \| "histogram" |  | fixed by the measure; optional |
+| `labels` | string[] |  | label keys to export (events and users also prop.<key>); others never leave |
+| `max_series` | integer |  | label sets kept; the rest fold into __other__ (default 1000) |
+| `measure` | string | yes | a measure of the source (product_metrics.sources) |
+| `name` | string |  | exported as ket_<name> plus the unit suffix; not ending in _total, _created, _bucket, _count, _sum |
+| `params` | object |  | filters {label: value or * glob}, event (events), property (events sum/histogram), window_s (gauges, 60..2592000), buckets (histograms, increasing bounds), insight_id (insight) |
+| `source` | string | yes | see product_metrics.sources |
+| `store` | boolean |  | also write points to otel_metrics (service ket.product); default true |
+
+### `product_metrics_sources`
+
+List the product metric sources. Permission `analytics:read`, risk read (read-only, idempotent) · REST: [`product_metrics.sources`](../api/events/product_metrics.sources.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `env_id` | string | yes | Environment id (`env_...`) |
+
+### `product_metrics_update`
+
+Change a product metric. Permission `analytics:write`, risk write (idempotent) · REST: [`product_metrics.update`](../api/events/product_metrics.update.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `description` | string \| null |  |  |
+| `enabled` | boolean |  |  |
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `id` | string | yes | `pdm_` id or the metric's name |
+| `interval_s` | integer |  | default 60 |
+| `kind` | "counter" \| "gauge" \| "histogram" |  | fixed by the measure; optional |
+| `labels` | string[] |  | label keys to export (events and users also prop.<key>); others never leave |
+| `max_series` | integer |  | label sets kept; the rest fold into __other__ (default 1000) |
+| `measure` | string |  | a measure of the source (product_metrics.sources) |
+| `name` | string |  | exported as ket_<name> plus the unit suffix; not ending in _total, _created, _bucket, _count, _sum |
+| `params` | object |  | filters {label: value or * glob}, event (events), property (events sum/histogram), window_s (gauges, 60..2592000), buckets (histograms, increasing bounds), insight_id (insight) |
+| `source` | string |  | see product_metrics.sources |
+| `store` | boolean |  | also write points to otel_metrics (service ket.product); default true |
+
+### `product_metrics_values`
+
+Read the current product metric values. Permission `analytics:read`, risk read (read-only, idempotent) · REST: [`product_metrics.values`](../api/events/product_metrics.values.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `name` | string |  | only this metric |

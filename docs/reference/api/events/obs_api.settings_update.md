@@ -20,12 +20,12 @@ PATCH /api/v1/environments/{env_id}/obs/api_settings
 | MCP tool | [`obs_api_settings_update`](../../mcp/events.md#obs_api_settings_update) |
 
 Changes the read-only query APIs of this environment; omitted fields are kept. tempo / jaeger / loki /
-elasticsearch / prometheus: false answers 403 on that API. Limits: max_range_days of trace and log queries
-(1..400), max_metrics_range_days of metrics queries and remote read (1..3650), max_traces per search
-(1..5000), max_lines per log query (1..5000), max_series (1..10000) and
-max_points per series (100..11000) of a metrics query, timeout_s per statement (1..300), concurrency per key
-(1..64) and rate_per_minute per key (1..6000; past it the API answers 429 with Retry-After). Applies to the
-next request.
+elasticsearch / prometheus / metrics: false answers 403 on that API. product_series (1..200000) caps the series
+of enabled product metrics. Limits: max_range_days of trace and log queries (1..400), max_metrics_range_days of
+metrics queries and remote read (1..3650), max_traces per search (1..5000), max_lines per log query (1..5000),
+max_series (1..10000) and max_points per series (100..11000) of a metrics query, timeout_s per statement
+(1..300), concurrency per key (1..64) and rate_per_minute per key (1..6000; past it the API answers 429 with
+Retry-After). Applies to the next request.
 
 ## Parameters
 
@@ -42,6 +42,8 @@ next request.
 | `max_range_days` | body | integer |  | default 30 |
 | `max_series` | body | integer |  | default 500 |
 | `max_traces` | body | integer |  | default 5000 |
+| `metrics` | body | boolean |  | the metrics API is on |
+| `product_series` | body | integer |  | default 20000 |
 | `prometheus` | body | boolean |  | the prometheus API is on |
 | `rate_per_minute` | body | integer |  | default 60 |
 | `tempo` | body | boolean |  | the tempo API is on |
@@ -75,6 +77,8 @@ Response `200`:
   "max_range_days": 30,
   "max_series": 500,
   "max_traces": 5000,
+  "metrics": true,
+  "product_series": 20000,
   "prometheus": true,
   "rate_per_minute": 120,
   "tempo": true,

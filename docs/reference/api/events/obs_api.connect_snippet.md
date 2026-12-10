@@ -4,7 +4,7 @@
 
 [events](README.md) · [All tags](../README.md)
 
-Get setup snippets for Grafana, Jaeger UI or curl.
+Get setup snippets for Grafana, Jaeger UI, Prometheus or curl.
 
 ```http
 GET /api/v1/environments/{env_id}/obs/connect_snippet
@@ -20,9 +20,9 @@ GET /api/v1/environments/{env_id}/obs/connect_snippet
 
 Returns copy-paste setup for a client of this environment's read-only query APIs: grafana (data source
 provisioning YAML for Tempo, Jaeger, Loki, Elasticsearch and Prometheus), prometheus (remote_read config for a
-Prometheus server), jaeger_ui (an nginx site serving the Jaeger UI with its API proxied to Ket) or curl (a
-TraceQL search, a Jaeger call, a LogQL query, an Elasticsearch search and a PromQL query). Snippets use the path
-form /obs/v1/e/<env_id>/… and the
+Prometheus server and a scrape config for the product metrics at /obs/v1/metrics), jaeger_ui (an nginx site
+serving the Jaeger UI with its API proxied to Ket) or curl (a TraceQL search, a Jaeger call, a metrics scrape, a
+LogQL query, an Elasticsearch search and a PromQL query). Snippets use the path form /obs/v1/e/<env_id>/… and the
 placeholder $KET_OBS_KEY for a key with analytics:read and the obs surface (a service account key or this
 environment's secret key). base_url defaults to KET_PUBLIC_URL.
 
@@ -57,6 +57,12 @@ Response `200`:
       "filename": "search.sh",
       "language": "shell",
       "title": "TraceQL search"
+    },
+    {
+      "content": "curl -H \"Authorization: Bearer $KET_OBS_KEY\" -H \"Accept: application/openmetrics-text\" \"https://ket.example.com/obs/v1/e/env_01h455vb4pex5vsknk084sn02q/metrics\"\n",
+      "filename": "metrics.sh",
+      "language": "shell",
+      "title": "Product metrics scrape"
     },
     {
       "content": "curl -H \"Authorization: Bearer $KET_OBS_KEY\" \"https://ket.example.com/obs/v1/e/env_01h455vb4pex5vsknk084sn02q/jaeger/api/services\"\n",

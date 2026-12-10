@@ -18,8 +18,9 @@ GET /api/v1/environments/{env_id}/request-traces/{id}
 | Confirmation | never |
 | MCP tool | [`request_traces_get`](../../mcp/insights.md#request_traces_get) |
 
-Opens one kept request by id: a req_ or air_ id (from the ket-request-id header), a 32-hex trace id or the
-client's x-request-id (those two in from/to, default the last 24 hours). Returns the summary, the span tree
+Opens one kept request by id: a req_ or air_ id (from the ket-request-id header), a 32-hex trace id, the
+client's x-request-id or the edge's request id (X-Railway-Request-Id) (those in from/to, default the last 24
+hours). Returns the summary, the span tree
 (name, kind, start_us offset, duration_us, status, cached, phase: work after the response, aggregate for hot
 loops, attributes, events), the linked records you may open (AI request, script invocations, crash, agent run,
 webhook delivery, ...) with their dashboard path, and the script invocations that name the request (follow_up:
@@ -31,7 +32,7 @@ time went. not_found when the request was not kept or expired.
 | Name | In | Type | Required | Description |
 |---|---|---|---|---|
 | `env_id` | path | string | yes | Environment id (`env_...`) |
-| `id` | path | string | yes | `req_...`, `air_...`, a 32-hex trace id or the client's x-request-id |
+| `id` | path | string | yes | `req_...`, `air_...`, a 32-hex trace id, the client's x-request-id or the edge's request id |
 | `format` | query | "full" \| "tree" |  | tree: a compact indented span tree in `tree` (spans left empty) |
 | `from` | query | string (date-time) |  | for a trace or client id: default 24 hours ago |
 | `to` | query | string (date-time) |  |  |
@@ -100,8 +101,13 @@ Response `200`:
     "city": null,
     "client_request_id": null,
     "country": "IT",
+    "deployment_id": "9b8c7d6e-5f40-4a1b-9c2d-3e4f5a6b7c8d",
     "distinct_id": null,
     "duration_us": 4212000,
+    "edge_kind": "railway",
+    "edge_queue_us": 1850,
+    "edge_region": "us-west2",
+    "edge_request_id": "Rk3xvBq2SmyQ0aZ1L5cJtw",
     "env_id": "env_01h455vb4pex5vsknk084sn02q",
     "error_code": null,
     "error_count": 0,
@@ -126,6 +132,8 @@ Response `200`:
     "post_us": 3100,
     "provider": "anthropic",
     "region": null,
+    "replica_id": "4f6a0b1c-2d3e-4f50-8a1b-2c3d4e5f6a7b",
+    "replica_region": "us-west2",
     "request_id": "req_01jf8x2m4kq7w3v9b5n6t0r1yz",
     "retention_days": 7,
     "root_span_id": "9f8e7d6c5b4a3921",

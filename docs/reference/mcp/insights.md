@@ -988,7 +988,7 @@ Get a request trace. Permission `analytics:read`, risk read (read-only, idempote
 | `env_id` | string | yes | Environment id (`env_...`) |
 | `format` | "full" \| "tree" |  | tree: a compact indented span tree in `tree` (spans left empty) |
 | `from` | string (date-time) |  | for a trace or client id: default 24 hours ago |
-| `id` | string | yes | `req_...`, `air_...`, a 32-hex trace id or the client's x-request-id |
+| `id` | string | yes | `req_...`, `air_...`, a 32-hex trace id, the client's x-request-id or the edge's request id |
 | `to` | string (date-time) |  |  |
 
 ### `request_traces_list`
@@ -998,6 +998,10 @@ List kept request traces. Permission `analytics:read`, risk read (read-only, ide
 | Argument | Type | Required | Description |
 |---|---|---|---|
 | `after` | string |  | `next` of the previous page |
+| `deployment_id` | string |  | a Railway deployment id |
+| `edge_kind` | string |  | railway: came through Railway's edge |
+| `edge_region` | string |  | the edge's region, e.g. us-west2 |
+| `edge_request_id` | string |  | the edge's request id |
 | `env_id` | string | yes | Environment id (`env_...`) |
 | `error_code` | string |  |  |
 | `from` | string (date-time) |  | default 24 hours ago |
@@ -1008,9 +1012,12 @@ List kept request traces. Permission `analytics:read`, risk read (read-only, ide
 | `link_kind` | string |  | has a linked record of this kind |
 | `method` | string |  |  |
 | `min_duration_ms` | number |  |  |
+| `min_edge_queue_ms` | number |  | waited at least this long between the edge and Ket |
 | `model` | string |  |  |
 | `op` | string |  |  |
 | `provider` | string |  |  |
+| `replica_id` | string |  | the Railway replica that served it |
+| `replica_region` | string |  |  |
 | `route` | string |  | route template, e.g. /ai/v1/chat/completions |
 | `script_id` | string |  | `scr_...` that ran on the request path |
 | `source` | "dashboard" \| "scripts" \| "custom_route" \| "ai_proxy" \| "other" |  | who sent it (requests stored before sources were recorded count as other) |
