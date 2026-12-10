@@ -151,6 +151,26 @@
         "x-struct": "Elixir.Ket.Ops.BehaviorSpaces.List.Output",
         "x-validate": null
       },
+      "ObsEsSearchOutput": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "result": {
+            "additionalProperties": true,
+            "description": "the Elasticsearch response: hits and aggregations, the mappings or the field caps",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ObsEsSearchOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Obs.EsSearch.Output",
+        "x-validate": null
+      },
       "SqlUnbuildOutput": {
         "properties": {
           "fits": {
@@ -31983,6 +32003,167 @@
         "x-struct": "Elixir.Ket.Ops.Users.Unmerge.Output",
         "x-validate": null
       },
+      "ObsLogqlOutput": {
+        "properties": {
+          "kind": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "label_sets": {
+            "items": {
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "nullable": true,
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "labels": {
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "nullable": true,
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "result_type": {
+            "description": "streams, matrix or vector",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "series": {
+            "description": "metric queries",
+            "items": {
+              "properties": {
+                "labels": {
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "points": {
+                  "description": "[unix ms, value]",
+                  "items": {
+                    "items": {
+                      "type": "number",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "type": "array",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "nullable": true,
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "stats": {
+            "nullable": true,
+            "properties": {
+              "bytes": {
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "chunks": {
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "entries": {
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "streams": {
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "streams": {
+            "items": {
+              "properties": {
+                "labels": {
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "values": {
+                  "description": "[unix ns as a string, line]",
+                  "items": {
+                    "items": {
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "type": "array",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "nullable": true,
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "values": {
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "nullable": true,
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "warnings": {
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "nullable": true,
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ObsLogqlOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Obs.LogQL.Output",
+        "x-validate": null
+      },
       "Org": {
         "properties": {
           "id": {
@@ -34120,13 +34301,18 @@
       "ObsApiSettings": {
         "properties": {
           "base_path": {
-            "description": "the APIs' base path: /obs/v1/e/<env_id>/{tempo,jaeger}",
+            "description": "the APIs' base path: /obs/v1/e/<env_id>/{tempo,jaeger,loki,es}",
             "type": "string",
             "x-struct": null,
             "x-validate": null
           },
           "concurrency": {
             "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "elasticsearch": {
+            "type": "boolean",
             "x-struct": null,
             "x-validate": null
           },
@@ -34137,6 +34323,16 @@
           },
           "jaeger": {
             "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "loki": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "max_lines": {
+            "type": "integer",
             "x-struct": null,
             "x-validate": null
           },
@@ -94317,6 +94513,172 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/environments/{env_id}/obs/es_search": {
+      "post": {
+        "callbacks": {},
+        "description": "Runs an Elasticsearch search on one index: ket-logs (OpenTelemetry logs: @timestamp, message, log.level,\nservice.name, trace.id, attributes.*), ket-spans (name, kind, status.code, duration_ms, attributes.*),\nket-metrics (metric.name, value, attributes.*), ket-events (product events: event, properties.*) or\nket-requests (request traces: route, status, duration_ms). Queries: bool, term, terms, match, match_phrase,\nrange (date math), exists, prefix, wildcard, ids, query_string (Lucene subset). Aggregations two bucket levels\ndeep: date_histogram, histogram, terms, filters, range, avg, sum, min, max, value_count, cardinality,\npercentiles, stats, top_hits. size ≤ 10000, from, sort, search_after, _source, track_total_hits. kind mapping\nand field_caps list the fields. result is the Elasticsearch response.\n",
+        "operationId": "obs.es_search",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "body": {
+                    "additionalProperties": true,
+                    "description": "search: the request body (query, aggs, size, from, sort, search_after, _source, …)",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "fields": {
+                    "description": "field_caps: field patterns, comma separated",
+                    "maxLength": 2048,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "index": {
+                    "description": "ket-logs, ket-spans, ket-metrics, ket-events, ket-requests; patterns and comma lists",
+                    "maxLength": 512,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "kind": {
+                    "description": "default search",
+                    "enum": [
+                      "search",
+                      "mapping",
+                      "field_caps"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "index"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Obs.EsSearch.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "error logs per service",
+                    "value": {
+                      "kind": "search",
+                      "result": {
+                        "aggregations": {
+                          "by_service": {
+                            "buckets": [
+                              {
+                                "doc_count": 12,
+                                "key": "checkout"
+                              }
+                            ],
+                            "doc_count_error_upper_bound": 0,
+                            "sum_other_doc_count": 0
+                          }
+                        },
+                        "hits": {
+                          "hits": [],
+                          "max_score": null,
+                          "total": {
+                            "relation": "eq",
+                            "value": 12
+                          }
+                        },
+                        "timed_out": false,
+                        "took": 4
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ObsEsSearchOutput"
+                }
+              }
+            },
+            "description": "Search Ket's data with the Elasticsearch query DSL"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Search Ket's data with the Elasticsearch query DSL",
+        "tags": [
+          "events"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "body": {
+                "aggs": {
+                  "by_service": {
+                    "terms": {
+                      "field": "service.name"
+                    }
+                  }
+                },
+                "query": {
+                  "query_string": {
+                    "query": "log.level:error"
+                  }
+                },
+                "size": 0
+              },
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "index": "ket-logs"
+            },
+            "note": "error logs per service"
+          }
+        ],
+        "x-ket-permission": "analytics:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/environments/{env_id}/data_keys": {
       "get": {
         "callbacks": {},
@@ -140056,7 +140418,7 @@
     "/api/v1/environments/{env_id}/obs/connect_snippet": {
       "get": {
         "callbacks": {},
-        "description": "Returns copy-paste setup for a client of this environment's read-only query APIs: grafana (data source\nprovisioning YAML for Tempo and Jaeger), jaeger_ui (an nginx site serving the Jaeger UI with its API proxied to\nKet) or curl (a TraceQL search and a Jaeger call). Snippets use the path form /obs/v1/e/<env_id>/… and the\nplaceholder $KET_OBS_KEY for a key with analytics:read and the obs surface (a service account key or this\nenvironment's secret key). base_url defaults to KET_PUBLIC_URL.\n",
+        "description": "Returns copy-paste setup for a client of this environment's read-only query APIs: grafana (data source\nprovisioning YAML for Tempo, Jaeger, Loki and Elasticsearch), jaeger_ui (an nginx site serving the Jaeger UI with its API proxied to\nKet) or curl (a TraceQL search, a Jaeger call, a LogQL query and an Elasticsearch search). Snippets use the path form /obs/v1/e/<env_id>/… and the\nplaceholder $KET_OBS_KEY for a key with analytics:read and the obs surface (a service account key or this\nenvironment's secret key). base_url defaults to KET_PUBLIC_URL.\n",
         "operationId": "obs_api.connect_snippet",
         "parameters": [
           {
@@ -140121,6 +140483,18 @@
                           "filename": "services.sh",
                           "language": "shell",
                           "title": "Jaeger services"
+                        },
+                        {
+                          "content": "curl -G -H \"Authorization: Bearer $KET_OBS_KEY\" \"https://ket.example.com/obs/v1/e/env_01h455vb4pex5vsknk084sn02q/loki/loki/api/v1/query_range\" \\\n  --data-urlencode 'query={level=\"error\"} |= \"timeout\"' --data-urlencode 'since=1h' --data-urlencode 'limit=100'\n",
+                          "filename": "logql.sh",
+                          "language": "shell",
+                          "title": "LogQL query"
+                        },
+                        {
+                          "content": "curl -H \"Authorization: Bearer $KET_OBS_KEY\" -H \"Content-Type: application/json\" \"https://ket.example.com/obs/v1/e/env_01h455vb4pex5vsknk084sn02q/es/ket-events/_search\" \\\n  -d '{\"size\": 0, \"aggs\": {\"events\": {\"terms\": {\"field\": \"event\"}}}}'\n",
+                          "filename": "es-search.sh",
+                          "language": "shell",
+                          "title": "Elasticsearch search"
                         }
                       ]
                     }
@@ -153166,7 +153540,7 @@
     "/api/v1/environments/{env_id}/obs/api_settings": {
       "get": {
         "callbacks": {},
-        "description": "Reads the switches and limits of the read-only query APIs that Grafana, Jaeger UI and other tools use to read\nthis environment's traces: tempo and jaeger (on by default), max_range_days of a query (30), max_traces per\nsearch (5000), max_series (500) and max_points per series (11000) of a metrics query, timeout_s per statement\n(30), concurrency (4 queries in flight per key) and rate_per_minute per key (60). base_path is where the APIs\nanswer for this environment.\n",
+        "description": "Reads the switches and limits of the read-only query APIs that Grafana, Jaeger UI and other tools use to read\nthis environment's traces, logs and events: tempo, jaeger, loki and elasticsearch (on by default),\nmax_range_days of a query (30), max_traces per search (5000), max_lines per log query (5000), max_series (500)\nand max_points per series (11000) of a metrics query, timeout_s per statement (30), concurrency (4 queries in\nflight per key) and rate_per_minute per key (60). base_path is where the APIs answer for this environment.\n",
         "operationId": "obs_api.settings_get",
         "parameters": [
           {
@@ -153192,8 +153566,11 @@
                     "value": {
                       "base_path": "/obs/v1/e/env_01h455vb4pex5vsknk084sn02q",
                       "concurrency": 4,
+                      "elasticsearch": true,
                       "env_id": "env_01h455vb4pex5vsknk084sn02q",
                       "jaeger": true,
+                      "loki": true,
+                      "max_lines": 5000,
                       "max_points": 11000,
                       "max_range_days": 30,
                       "max_series": 500,
@@ -153249,7 +153626,7 @@
       },
       "patch": {
         "callbacks": {},
-        "description": "Changes the read-only query APIs of this environment; omitted fields are kept. tempo / jaeger: false answers\n403 on that API. Limits: max_range_days (1..400), max_traces per search (1..5000), max_series (1..10000) and\nmax_points per series (100..11000) of a metrics query, timeout_s per statement (1..300), concurrency per key\n(1..64) and rate_per_minute per key (1..6000; past it the API answers 429 with Retry-After). Applies to the\nnext request.\n",
+        "description": "Changes the read-only query APIs of this environment; omitted fields are kept. tempo / jaeger / loki /\nelasticsearch: false answers 403 on that API. Limits: max_range_days (1..400), max_traces per search\n(1..5000), max_lines per log query (1..5000), max_series (1..10000) and\nmax_points per series (100..11000) of a metrics query, timeout_s per statement (1..300), concurrency per key\n(1..64) and rate_per_minute per key (1..6000; past it the API answers 429 with Retry-After). Applies to the\nnext request.\n",
         "operationId": "obs_api.settings_update",
         "parameters": [
           {
@@ -153279,9 +153656,29 @@
                     "x-struct": null,
                     "x-validate": null
                   },
+                  "elasticsearch": {
+                    "description": "the elasticsearch API is on",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
                   "jaeger": {
                     "description": "the jaeger API is on",
                     "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "loki": {
+                    "description": "the loki API is on",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "max_lines": {
+                    "description": "default 5000",
+                    "maximum": 5000,
+                    "minimum": 1,
+                    "type": "integer",
                     "x-struct": null,
                     "x-validate": null
                   },
@@ -153358,8 +153755,11 @@
                     "value": {
                       "base_path": "/obs/v1/e/env_01h455vb4pex5vsknk084sn02q",
                       "concurrency": 4,
+                      "elasticsearch": true,
                       "env_id": "env_01h455vb4pex5vsknk084sn02q",
                       "jaeger": false,
+                      "loki": true,
+                      "max_lines": 5000,
                       "max_points": 11000,
                       "max_range_days": 30,
                       "max_series": 500,
@@ -172794,6 +173194,234 @@
         "x-ket-permission": "insights:write",
         "x-ket-risk": "write",
         "x-ket-scope": "project"
+      }
+    },
+    "/api/v1/environments/{env_id}/obs/logql": {
+      "post": {
+        "callbacks": {},
+        "description": "Runs LogQL over the environment's OpenTelemetry logs; {__ket__=\"events\"} reads product events and\n{__ket__=\"requests\"} kept request traces as log lines. kind query_range (default): log lines (newest first,\nlimit) or metric series (step_s); query: a metric at one instant. Labels: service_name, severity_text, level,\ntrace_id, event_name and every attribute with . as _. Supported: selectors = != =~ !~; line filters |= != |~ !~\nwith or; | json, | logfmt (with parameters), label filters (strings, numbers, durations, bytes, and/or), |\nline_format {{.label}}, | label_format, | drop, | keep, | unwrap; count_over_time, rate, bytes_over_time,\nbytes_rate, sum/avg/min/max/first/last/stddev/stdvar/quantile_over_time; sum avg min max count stddev stdvar\ntopk bottomk by/without; arithmetic and comparisons with numbers and vector(n). kind labels, label_values (label), series\n(match), stats. Anything else is invalid_input naming it.\n",
+        "operationId": "obs.logql",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "direction": {
+                    "description": "default backward",
+                    "enum": [
+                      "backward",
+                      "forward"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "end": {
+                    "description": "default now",
+                    "format": "date-time",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "kind": {
+                    "description": "default query_range",
+                    "enum": [
+                      "query_range",
+                      "query",
+                      "labels",
+                      "label_values",
+                      "series",
+                      "stats"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "label": {
+                    "description": "label_values: the label",
+                    "maxLength": 256,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "limit": {
+                    "description": "log lines, default 100",
+                    "maximum": 5000,
+                    "minimum": 1,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "match": {
+                    "description": "series: stream selectors",
+                    "items": {
+                      "maxLength": 8192,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 20,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "query": {
+                    "description": "LogQL (query_range, query); a selector narrowing labels, label_values and stats",
+                    "maxLength": 8192,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "start": {
+                    "description": "default end - 1 h",
+                    "format": "date-time",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "step_s": {
+                    "description": "metric query_range: default range / 250",
+                    "minimum": 0.001,
+                    "type": "number",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "time": {
+                    "description": "query: the instant, default now",
+                    "format": "date-time",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Obs.LogQL.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "checkout's declined payments, parsed",
+                    "value": {
+                      "kind": "query_range",
+                      "result_type": "streams",
+                      "streams": [
+                        {
+                          "labels": {
+                            "level": "error",
+                            "reason": "declined",
+                            "service_name": "checkout"
+                          },
+                          "values": [
+                            [
+                              "1793491200300000000",
+                              "{\"reason\":\"declined\",\"attempt\":3}"
+                            ]
+                          ]
+                        }
+                      ],
+                      "warnings": []
+                    }
+                  },
+                  "example2": {
+                    "summary": "log lines per level every 5 minutes",
+                    "value": {
+                      "kind": "query_range",
+                      "result_type": "matrix",
+                      "series": [
+                        {
+                          "labels": {
+                            "level": "error"
+                          },
+                          "points": [
+                            [
+                              1795168800000,
+                              4
+                            ]
+                          ]
+                        }
+                      ],
+                      "warnings": []
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ObsLogqlOutput"
+                }
+              }
+            },
+            "description": "Query logs with LogQL"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Query logs with LogQL",
+        "tags": [
+          "events"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "limit": 100,
+              "query": "{service_name=\"checkout\"} |= \"declined\" | json"
+            },
+            "note": "checkout's declined payments, parsed"
+          },
+          {
+            "input": {
+              "end": "2026-11-20T11:00:00Z",
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "query": "sum by (level) (count_over_time({service_name=\"checkout\"}[5m]))",
+              "start": "2026-11-20T10:00:00Z",
+              "step_s": 300
+            },
+            "note": "log lines per level every 5 minutes"
+          }
+        ],
+        "x-ket-permission": "analytics:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
       }
     },
     "/api/v1/environments/{env_id}/ownership-rules": {
