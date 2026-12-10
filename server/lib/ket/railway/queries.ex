@@ -4,7 +4,7 @@ defmodule Ket.Railway.Queries do
   validates each one against the snapshot and the health check fingerprints them, so a later row adds its
   operations here (#564 metrics and instances, #567 HTTP logs, #571 scale, …) and they are covered at once.
   The metrics streams of #564 use `instances`, `metrics`, `volumes`, `volume_metrics` and `http_metrics`; #573 adds
-  `deployments`, `deployment_events`, `notification_rule_create`, `usage`, `deployment_logs`, `build_logs`,
+  `deployments`, `deployment_events`, `notification_rule_create`, `notification_rule_delete`, `usage`, `deployment_logs`, `build_logs`,
   `service_settings`, `service_update` and `limits_update`.
 
   The probes of the token check (27 §5.2 step 3) are cheap reads: one per `can` entry, a "Not Authorized" answer
@@ -315,6 +315,13 @@ defmodule Ket.Railway.Queries do
         name: "KetNotificationRuleCreate",
         vars: [{"input", "CreateNotificationRuleInput!"}],
         select: [{"notificationRuleCreate", [input: {:var, "input"}], ["id", "eventTypes"]}]
+      },
+      # the rule a re-registration replaces (it still sends the old Bearer secret) **[verify]** (27 §3.7)
+      notification_rule_delete: %{
+        op: :mutation,
+        name: "KetNotificationRuleDelete",
+        vars: [{"id", "String!"}],
+        select: [{"notificationRuleDelete", [id: {:var, "id"}], []}]
       },
       # 27 §16 idea 2: month-to-date usage per service and the project's month-end estimate
       usage: %{

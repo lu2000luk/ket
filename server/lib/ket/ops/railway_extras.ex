@@ -697,8 +697,11 @@ defmodule Ket.Ops.Railway.EventsRegister do
            Deploys.create_rule(i, %{
              url: Ket.Webhooks.incoming_url(e),
              secret: e.secret
-           }),
-         do: {:ok, Keyword.put(opts, :railway_rule, rule)}
+           }) do
+      # the replaced rule still sends the old secret; the new one delivers even if run/3 fails
+      Deploys.delete_rule(i, i.config["events_rule_id"], rule.id)
+      {:ok, Keyword.put(opts, :railway_rule, rule)}
+    end
   end
 
   @impl true
