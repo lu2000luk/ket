@@ -21,7 +21,7 @@ const ROOTS = {
 };
 const QUERY = `query { __schema { types { name kind
   fields(includeDeprecated: true) { name args { name type { ...T } } type { ...T } }
-  inputFields { name type { ...T } } enumValues(includeDeprecated: true) { name } } } }
+  inputFields { name type { ...T } } enumValues(includeDeprecated: true) { name } possibleTypes { name } } } }
 fragment T on __Type { kind name ofType { kind name ofType { kind name ofType { kind name ofType { kind name } } } } }`;
 
 const ref = (t) =>
@@ -64,6 +64,8 @@ while (queue.length) {
   if (t.kind === "OBJECT" && depth >= DEPTH) continue;
   keep.set(name, t);
   for (const f of t.inputFields ?? []) queue.push([base(f.type), -1]);
+  // a union's members (RailQL results) sit at the union's own depth
+  for (const m of t.possibleTypes ?? []) queue.push([m.name, depth]);
   for (const f of t.fields ?? []) {
     queue.push([base(f.type), depth < 0 ? 0 : depth + 1]);
     for (const a of f.args) queue.push([base(a.type), -1]);
@@ -81,6 +83,7 @@ const compact = (t) => {
     );
   if (t.inputFields) out.inputFields = Object.fromEntries(t.inputFields.map((f) => [f.name, ref(f.type)]));
   if (t.enumValues) out.enumValues = t.enumValues.map((e) => e.name);
+  if (t.possibleTypes) out.possibleTypes = t.possibleTypes.map((m) => m.name).sort();
   return out;
 };
 

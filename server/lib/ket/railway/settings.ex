@@ -16,15 +16,16 @@ defmodule Ket.Railway.Settings do
   | `tracing` | `tracingEnabled` | on (edge spans, 27 §10.3) |
   | `volume` | the service's volume | none while replicas > 1 (shown only: Ket does not detach volumes) |
 
-  `apply_recommended/2` applies the chosen keys (default every failing one Ket can change) to Ket's own service in
-  one `serviceInstanceUpdate`; other services stay read-only until their writes are allowed (§16 idea 8, #571).
-  `update_limits/2` sets vCPUs and memory with `serviceInstanceLimitsUpdate`. Railway applies both on the next
+  `apply_recommended/3` applies the chosen keys (default every failing one Ket can change) to Ket's own service, or
+  to another tracked service whose writes are allowed (`allow_writes`, §16 idea 8, #574), in one
+  `serviceInstanceUpdate`. `update_limits/2` sets vCPUs and memory with `serviceInstanceLimitsUpdate`, on the same
+  services. Railway applies both on the next
   deploy **[verify]**.
   """
   alias Ket.Error
   alias Ket.Integrations
   alias Ket.Integrations.Integration
-  alias Ket.Railway.{Client, Env, Kind}
+  alias Ket.Railway.{Client, Env, Kind, Services}
 
   @health "/_health/ready"
   @keys ~w(healthcheck_path draining_seconds overlap_seconds restart_policy sleep tracing volume)
@@ -41,7 +42,7 @@ defmodule Ket.Railway.Settings do
   def check(%Integration{} = i, sid) do
     with {:ok, sid} <- service(i, sid),
          {:ok, conn} <- conn(i),
-         env = i.config["environment_id"],
+         env = env_of(i, sid),
          {:ok, %{"serviceInstance" => si}, _} <-
            Client.run(conn, :service_settings, %{"environmentId" => env, "serviceId" => sid}),
          {:ok, volume} <- volume(conn, env, sid) do
@@ -118,13 +119,14 @@ defmodule Ket.Railway.Settings do
   defp at_least?(v, min), do: is_integer(v) and v >= min
 
   @doc """
-  Applies `keys` (nil: every failing applicable check) to Ket's own service in one `serviceInstanceUpdate`:
-  `{:ok, %{applied: [key], input: railway_input, before: view, changes}}`; nothing is sent when all pass.
+  Applies `keys` (nil: every failing applicable check) to service `sid` (nil: Ket's own; another needs
+  `allow_writes`) in one `serviceInstanceUpdate`: `{:ok, %{applied: [key], input: railway_input, before: view,
+  changes}}`; nothing is sent when all pass.
   """
-  @spec apply_recommended(Integration.t(), [String.t()] | nil) ::
+  @spec apply_recommended(Integration.t(), [String.t()] | nil, String.t() | nil) ::
           {:ok, map()} | {:error, Error.t()}
-  def apply_recommended(%Integration{} = i, keys) do
-    with {:ok, sid} <- own(i),
+  def apply_recommended(%Integration{} = i, keys, sid \\ nil) do
+    with {:ok, sid} <- writable(i, sid),
          {:ok, before} <- check(i, sid),
          {:ok, chosen} <- chosen(before.checks, keys),
          input = Map.new(chosen, &{&1.field, &1.recommended}),
@@ -161,29 +163,28 @@ defmodule Ket.Railway.Settings do
          {:ok, _, _} <-
            Client.run(conn, :service_instance_update, %{
              "serviceId" => sid,
-             "environmentId" => i.config["environment_id"],
+             "environmentId" => env_of(i, sid),
              "input" => input
            }),
          do: :ok
   end
 
   @doc """
-  Sets the vertical limits of Ket's own service: `attrs` `vcpus`, `memory_gb` (at least one). `{:ok, %{service_id,
-  vcpus, memory_gb}}`.
+  Sets the vertical limits of Ket's own service, or of `attrs.service_id` when its writes are allowed: `attrs`
+  `vcpus`, `memory_gb` (at least one). `{:ok, %{service_id, vcpus, memory_gb}}`.
   """
   @spec update_limits(Integration.t(), map()) :: {:ok, map()} | {:error, Error.t()}
   def update_limits(%Integration{} = i, attrs) do
     vcpus = attrs[:vcpus]
     memory = attrs[:memory_gb]
 
-    input =
-      %{"environmentId" => i.config["environment_id"]}
-      |> put("vCPUs", vcpus)
-      |> put("memoryGB", memory)
-
     with :ok <- some(vcpus, memory),
-         {:ok, sid} <- own(i),
+         {:ok, sid} <- writable(i, attrs[:service_id]),
          {:ok, conn} <- conn(i),
+         input =
+           %{"environmentId" => env_of(i, sid)}
+           |> put("vCPUs", vcpus)
+           |> put("memoryGB", memory),
          {:ok, _, _} <-
            Client.run(conn, :limits_update, %{"input" => Map.put(input, "serviceId", sid)}) do
       {:ok, %{service_id: sid, vcpus: vcpus, memory_gb: memory}}
@@ -217,6 +218,18 @@ defmodule Ket.Railway.Settings do
        Error.new(:conflict, "only the instance connection changes Ket's own service", %{
          reason: "not_instance_connection"
        })}
+
+  defp writable(i, nil), do: own(i)
+
+  defp writable(i, sid) do
+    if Ket.Railway.own?(i.id, sid) do
+      {:ok, sid}
+    else
+      with {:ok, _} <- Services.writable(i, sid), do: {:ok, sid}
+    end
+  end
+
+  defp env_of(i, sid), do: Services.location(i, sid).environment_id
 
   defp service(i, nil), do: own(i)
 

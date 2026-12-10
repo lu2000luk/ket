@@ -6,7 +6,7 @@ defmodule Ket.Railway.Queries do
   The metrics streams of #564 use `instances`, `metrics`, `volumes`, `volume_metrics` and `http_metrics`; #573 adds
   `deployments`, `deployment_events`, `notification_rule_create`, `notification_rule_delete`, `usage`,
   `deployment_logs`, `build_logs`, `service_settings` and `limits_update` (its settings apply reuses #571's
-  `service_instance_update`).
+  `service_instance_update`); #574 `railql`, `dns_query_logs` and `network_flow_logs`.
 
   The probes of the token check (27 §5.2 step 3) are cheap reads: one per `can` entry, a "Not Authorized" answer
   means `false`.
@@ -658,6 +658,115 @@ defmodule Ket.Railway.Queries do
         name: "KetServiceInstanceLimitsUpdate",
         vars: [{"input", "ServiceInstanceLimitsUpdateInput!"}],
         select: [{"serviceInstanceLimitsUpdate", [input: {:var, "input"}], []}]
+      },
+      # 27 §16 idea 11 (#574): RailQL through integrations.query; the result is a union of series and rows
+      railql: %{
+        op: :query,
+        name: "KetRailql",
+        vars: [
+          {"environmentId", "String"},
+          {"workspaceId", "String"},
+          {"query", "String!"},
+          {"startDate", "DateTime!"},
+          {"endDate", "DateTime"},
+          {"stepSeconds", "Int"},
+          {"rows", "RailqlRowsInput"}
+        ],
+        select: [
+          {"railqlQuery",
+           [
+             environmentId: {:var, "environmentId"},
+             workspaceId: {:var, "workspaceId"},
+             query: {:var, "query"},
+             startDate: {:var, "startDate"},
+             endDate: {:var, "endDate"},
+             stepSeconds: {:var, "stepSeconds"},
+             rows: {:var, "rows"}
+           ],
+           [
+             "__typename",
+             {:on, "RailqlSeriesResult",
+              [
+                "unit",
+                "stepSeconds",
+                "timestamps",
+                {"series", [], [{"labels", [], ["key", "value", "display"]}, "values"]},
+                {"warnings", [], ["code", "message"]}
+              ]},
+             {:on, "RailqlRowsResult",
+              [
+                {"columns", [], ["name", "type"]},
+                {"rows", [], ["values", "display"]},
+                {"cursors", [], ["oldest"]},
+                {"hasMore", [], ["older"]}
+              ]}
+           ]}
+        ]
+      },
+      # 27 §16 idea 13 (#574): the cluster troubleshooter's view of one replica's private DNS and network flows
+      dns_query_logs: %{
+        op: :query,
+        name: "KetDnsQueryLogs",
+        vars: [
+          {"environmentId", "String!"},
+          {"serviceId", "String"},
+          {"deploymentInstanceId", "String"},
+          {"beforeLimit", "Int"}
+        ],
+        select: [
+          {"dnsQueryLogs",
+           [
+             environmentId: {:var, "environmentId"},
+             serviceId: {:var, "serviceId"},
+             deploymentInstanceId: {:var, "deploymentInstanceId"},
+             beforeLimit: {:var, "beforeLimit"}
+           ],
+           [
+             "queriedAt",
+             "qname",
+             "qtype",
+             "queryZone",
+             "rcode",
+             "answers",
+             "deploymentInstanceId"
+           ]}
+        ]
+      },
+      network_flow_logs: %{
+        op: :query,
+        name: "KetNetworkFlowLogs",
+        vars: [
+          {"environmentId", "String!"},
+          {"serviceId", "String"},
+          {"deploymentInstanceId", "String"},
+          {"beforeLimit", "Int"}
+        ],
+        select: [
+          {"networkFlowLogs",
+           [
+             environmentId: {:var, "environmentId"},
+             serviceId: {:var, "serviceId"},
+             deploymentInstanceId: {:var, "deploymentInstanceId"},
+             beforeLimit: {:var, "beforeLimit"}
+           ],
+           [
+             "captureStart",
+             "direction",
+             "srcAddr",
+             "srcPort",
+             "dstAddr",
+             "dstPort",
+             "l4Protocol",
+             "flowState",
+             "dropCause",
+             "peerKind",
+             "peerServiceId",
+             "packetCount",
+             "byteCount",
+             "l4LatencyMs",
+             "deploymentInstanceId"
+           ]}
+        ]
       },
       probe_usage: %{
         op: :query,

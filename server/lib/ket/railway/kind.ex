@@ -2,14 +2,17 @@ defmodule Ket.Railway.Kind do
   @moduledoc """
   Kind `railway` (27 §5.1): a Railway API token (vault, write-only) and what it tracks. Capabilities, named for any
   later platform: `platform_metrics` (service and replica metrics, #564), `platform_edge` (edge data on request
-  traces, #566–#568), `platform_scale` (replicas and regions, #569–#574), `platform_events` (deploy events, #573).
+  traces, #566–#568), `platform_scale` (replicas and regions, #569–#574), `platform_events` (deploy events, #573),
+  `data_source` (RailQL through `integrations.query`, #574: off until `config.railql` is true, a preview API).
 
   `config`: `token_kind` (`project`, `workspace`, `account`), the Railway `project_id`, `environment_id` and
   `workspace_id` the token was checked against, `services` (tracked Railway service ids; Ket's own is always one),
   `service_envs` (service id → Ket env id receiving its metrics), `service_settings` (service id → the tracked
   service's settings, `Ket.Railway.Services`), `edge_sync`, `edge_spans` and `edge_all_max_per_s` (27 §10.2, `Ket.Railway.Edge`), `budget_share` (the
   share of the token's hourly limit background streams may use, 27 §7.3) and `events_rule_id` (the Railway
-  notification rule `railway_events.register` created, #573).
+  notification rule `railway_events.register` created, #573), `railql` (#574) and, for a connection made with Sign in
+  with Railway (`Ket.Railway.OAuth`, #574), `oauth: true` with `token_expires_at` (ms) and the `refresh_token`
+  credential.
 
   **Inbound** (#573): an install has an inbound endpoint (scheme `bearer`) for Railway's project webhook;
   `receive/3` hands deliveries to `Ket.Railway.Deploys.receive/2`. The instance's own install is the one
@@ -22,7 +25,7 @@ defmodule Ket.Railway.Kind do
   """
   @behaviour Ket.Integrations.Kind
 
-  alias Ket.Railway.{Budget, Client, Deploys, GQL, Queries, TokenCheck}
+  alias Ket.Railway.{Budget, Client, Deploys, GQL, Queries, RailQL, TokenCheck}
 
   @fingerprint_every_s 3600
 
@@ -92,7 +95,7 @@ defmodule Ket.Railway.Kind do
           "type" => "object",
           "title" => "Settings per service",
           "description" =>
-            "service id → sample_s, http_metrics, volumes, measurements, project_id, environment_id (railway_services.update)",
+            "service id → sample_s, http_metrics, volumes, measurements, logs, build_logs, allow_writes, project_id, environment_id (railway_services.update)",
           "additionalProperties" => %{"type" => "object"}
         },
         "events_rule_id" => %{
@@ -100,6 +103,22 @@ defmodule Ket.Railway.Kind do
           "title" => "Deploy events rule",
           "maxLength" => 64,
           "description" => "the Railway notification rule sending deploy events here"
+        },
+        "refresh_token" => %{
+          "type" => "string",
+          "title" => "OAuth refresh token",
+          "writeOnly" => true,
+          "maxLength" => 4096,
+          "description" => "Set by Sign in with Railway"
+        },
+        "oauth" => %{"type" => "boolean", "title" => "Signed in with Railway", "default" => false},
+        "token_expires_at" => %{"type" => "integer", "title" => "Token expires (ms)"},
+        "railql" => %{
+          "type" => "boolean",
+          "title" => "RailQL queries",
+          "default" => false,
+          "description" =>
+            "integrations.query runs RailQL in the install's environment (a Railway preview API)"
         },
         "budget_share" => %{
           "type" => "number",
@@ -113,7 +132,8 @@ defmodule Ket.Railway.Kind do
     }
 
   @impl true
-  def capabilities, do: ~w(platform_metrics platform_edge platform_scale platform_events)
+  def capabilities,
+    do: ~w(platform_metrics platform_edge platform_scale platform_events data_source)
 
   @doc "The client connection of an install: its token and token kind."
   @spec conn(map()) :: Client.conn()
@@ -145,6 +165,9 @@ defmodule Ket.Railway.Kind do
 
   @impl true
   def receive(install, %{body: body}, _opts), do: Deploys.receive(install, body)
+
+  @impl true
+  def query(install, query, _opts), do: RailQL.run(install, query)
 
   defp cheap("project"), do: :project_token
   defp cheap("workspace"), do: :projects

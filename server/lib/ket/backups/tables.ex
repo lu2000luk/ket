@@ -67,6 +67,7 @@ defmodule Ket.Backups.Tables do
     "integration_runs" => {:via, "integration_id", "integrations", "id"},
     # Railway scale changes (27 §14.1) travel with their railway install
     "railway_scale_changes" => {:via, "integration_id", "integrations", "id"},
+    "railway_autoscale_rules" => {:via, "integration_id", "integrations", "id"},
     "issue_activities" => {:via, "issue_id", "issues", "id"},
     "journey_node_counts" => {:via, "journey_id", "journeys", "id"},
     "journey_versions" => {:via, "journey_id", "journeys", "id"},

@@ -10,7 +10,7 @@ defmodule Ket.Cluster do
   disconnected (`Ket.Cluster.Skew`, 08 §6). Owner routing lives in `Ket.Shard` (01 §7.2 names it
   `Ket.Cluster.call/4`; the ring is the shard's, so the helper is too). `Ket.Cluster.Drain` is the SIGTERM drain.
   """
-  use Boundary, deps: [Ket.Repo], exports: [Drain, NodeInfo, Railway, Skew]
+  use Boundary, deps: [Ket.Repo], exports: [Doctor, Drain, NodeInfo, Railway, Skew]
 
   require Logger
 
