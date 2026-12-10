@@ -234,7 +234,12 @@ defmodule Ket.Otel.Export do
       st
   end
 
-  defp targets(env_id) do
+  @doc """
+  The enabled `otlp` installs (`telemetry_sink`) that resolve in `env_id`, with credentials and `:dashboard` (the
+  env's dashboard URL); also read by `Ket.Obs.ProductMetrics` for the `ket_product_metrics` push.
+  """
+  @spec targets(String.t()) :: [map()]
+  def targets(env_id) do
     with %{project_id: project_id} <- Ket.Tenancy.get_environment(env_id),
          %{org_id: org_id} <- Ket.Tenancy.get_project(project_id) do
       target = %{org_id: org_id, project_id: project_id, env_id: env_id}

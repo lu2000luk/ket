@@ -1,23 +1,25 @@
 defmodule KetWeb.Obs do
   @moduledoc """
   `/obs/v1/` (21 §5.3): the read-only Tempo (`/obs/v1/tempo/…`), Jaeger (`/obs/v1/jaeger/…`), Loki
-  (`/obs/v1/loki/…`), Elasticsearch (`/obs/v1/es/…`) and Prometheus (`/obs/v1/prometheus/…`) query APIs on the
-  `api` role, without session or CSRF. `/obs/v1/e/<env_id>/<api>/…` names the environment in the path.
+  (`/obs/v1/loki/…`), Elasticsearch (`/obs/v1/es/…`) and Prometheus (`/obs/v1/prometheus/…`) query APIs and the
+  product metrics scrape (`/obs/v1/metrics`, 21 §5.4) on the `api` role, without session or CSRF.
+  `/obs/v1/e/<env_id>/<api>/…` names the environment in the path.
 
   Every request: the key and tenant (`Ket.Obs.Access.authenticate/1`: Bearer or Basic, `X-Scope-OrgID`, the
   Basic user, the path), the env's switch for the API, then the key's rate and concurrency limits around the
   handler (`KetWeb.Obs.Tempo`, `KetWeb.Obs.Jaeger`, `KetWeb.Obs.Loki`, `KetWeb.Obs.Elastic`,
-  `KetWeb.Obs.Prometheus`), which makes one Op call (`obs.traceql`, `obs.logql`, `obs.es_search`, `obs.promql`)
-  per query. Errors use the emulated API's shape (Tempo and Loki plain text; Jaeger `{"data": null, "errors":
-  [{code, msg}]}`; Elasticsearch `{"error": {type, reason}, "status"}`; Prometheus `{"status": "error",
-  "errorType", "error"}`) with the `ket-request-id` header `KetWeb.RequestId` set.
+  `KetWeb.Obs.Prometheus`, `KetWeb.Obs.Metrics`), which makes one Op call (`obs.traceql`, `obs.logql`,
+  `obs.es_search`, `obs.promql`, `product_metrics.values`) per query. Errors use the emulated API's shape (Tempo,
+  Loki and the scrape plain text; Jaeger `{"data": null, "errors": [{code, msg}]}`; Elasticsearch `{"error":
+  {type, reason}, "status"}`; Prometheus `{"status": "error", "errorType", "error"}`) with the `ket-request-id`
+  header `KetWeb.RequestId` set.
   """
 
   import Plug.Conn
 
   alias Ket.Error
   alias Ket.Obs.{Access, Settings}
-  alias KetWeb.Obs.{Elastic, Jaeger, Loki, Prometheus, Tempo}
+  alias KetWeb.Obs.{Elastic, Jaeger, Loki, Metrics, Prometheus, Tempo}
   alias KetWeb.Plugs.ClientIP
 
   @apis %{
@@ -25,7 +27,8 @@ defmodule KetWeb.Obs do
     "jaeger" => {"jaeger", Jaeger},
     "loki" => {"loki", Loki},
     "es" => {"elasticsearch", Elastic},
-    "prometheus" => {"prometheus", Prometheus}
+    "prometheus" => {"prometheus", Prometheus},
+    "metrics" => {"metrics", Metrics}
   }
 
   @spec call(Plug.Conn.t()) :: Plug.Conn.t()

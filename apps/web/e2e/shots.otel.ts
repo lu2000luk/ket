@@ -474,7 +474,22 @@ datasources:
   --data-urlencode 'q={ status = error } | count() > 1'
 `,
   };
-  const snippets = client === "grafana" ? [tempo, jaeger] : [curl];
+  const prometheus = {
+    title: "Prometheus scrape config",
+    filename: "prometheus.yml",
+    language: "yaml",
+    content: `scrape_configs:
+  - job_name: ket-product-production
+    scheme: https
+    metrics_path: /obs/v1/e/env_production/metrics
+    authorization:
+      credentials: $KET_OBS_KEY
+    static_configs:
+      - targets: ["ket.acme.dev"]
+`,
+  };
+  const snippets =
+    client === "grafana" ? [tempo, jaeger] : client === "prometheus" ? [prometheus] : [curl];
   return { client, snippets };
 };
 export const obsOps: Record<string, Fixture> = {
@@ -483,6 +498,8 @@ export const obsOps: Record<string, Fixture> = {
     base_path: "/obs/v1/e/env_01jh8k2m4n6p8q0r2s4t6v8w0x",
     tempo: true,
     jaeger: true,
+    metrics: true,
+    product_series: 20000,
     max_range_days: 30,
     max_traces: 5000,
     max_series: 500,
@@ -499,6 +516,333 @@ export const obsOps: Record<string, Fixture> = {
     token: "ket_sat_7Hq2Xv9LmP4rT8wK1nB6cY3dF5gJ0sQe",
     surfaces: ["obs"],
   },
+};
+
+// product metrics (#406)
+const PM_SOURCES = [
+  {
+    key: "events",
+    title: "Events",
+    labels: ["event", "platform", "os", "browser", "country", "app_version", "lib"],
+    property_labels: true,
+    params: ["event", "property", "filters", "window_s", "buckets"],
+    measures: [
+      {
+        key: "count",
+        title: "Events",
+        kind: "counter",
+        unit: null,
+        requires: [],
+        default_window_s: null,
+      },
+      {
+        key: "unique_users",
+        title: "Unique users",
+        kind: "gauge",
+        unit: null,
+        requires: [],
+        default_window_s: null,
+      },
+      {
+        key: "sum",
+        title: "Property sum",
+        kind: "counter",
+        unit: null,
+        requires: ["property"],
+        default_window_s: null,
+      },
+      {
+        key: "histogram",
+        title: "Property distribution",
+        kind: "histogram",
+        unit: null,
+        requires: ["property"],
+        default_window_s: null,
+      },
+    ],
+  },
+  {
+    key: "insight",
+    title: "Saved insight",
+    labels: ["series", "breakdown"],
+    property_labels: false,
+    params: ["insight_id"],
+    measures: [
+      {
+        key: "value",
+        title: "Latest value",
+        kind: "gauge",
+        unit: null,
+        requires: ["insight_id"],
+        default_window_s: null,
+      },
+    ],
+  },
+  {
+    key: "ai",
+    title: "AI gateway",
+    labels: ["model", "model_alias", "provider", "status", "route", "app", "key"],
+    property_labels: false,
+    params: ["filters", "window_s", "buckets"],
+    measures: [
+      {
+        key: "requests",
+        title: "Requests",
+        kind: "counter",
+        unit: null,
+        requires: [],
+        default_window_s: null,
+      },
+      {
+        key: "errors",
+        title: "Errors",
+        kind: "counter",
+        unit: null,
+        requires: [],
+        default_window_s: null,
+      },
+      {
+        key: "tokens",
+        title: "Tokens",
+        kind: "counter",
+        unit: "tokens",
+        requires: [],
+        default_window_s: null,
+      },
+      {
+        key: "cost",
+        title: "Cost",
+        kind: "counter",
+        unit: "usd",
+        requires: [],
+        default_window_s: null,
+      },
+      {
+        key: "latency",
+        title: "Latency",
+        kind: "histogram",
+        unit: "ms",
+        requires: [],
+        default_window_s: null,
+      },
+    ],
+  },
+  {
+    key: "flags",
+    title: "Feature flags",
+    labels: ["flag", "variant", "reason"],
+    property_labels: false,
+    params: ["filters", "window_s", "buckets"],
+    measures: [
+      {
+        key: "evaluations",
+        title: "Evaluations",
+        kind: "counter",
+        unit: null,
+        requires: [],
+        default_window_s: null,
+      },
+      {
+        key: "exposed_users",
+        title: "Exposed users",
+        kind: "gauge",
+        unit: null,
+        requires: [],
+        default_window_s: 86400,
+      },
+    ],
+  },
+  {
+    key: "revenue",
+    title: "Revenue",
+    labels: ["provider", "currency", "product", "plan", "country"],
+    property_labels: false,
+    params: ["filters", "window_s", "buckets"],
+    measures: [
+      {
+        key: "revenue",
+        title: "Revenue",
+        kind: "counter",
+        unit: "usd",
+        requires: [],
+        default_window_s: null,
+      },
+      {
+        key: "refunds",
+        title: "Refunds",
+        kind: "counter",
+        unit: "usd",
+        requires: [],
+        default_window_s: null,
+      },
+    ],
+  },
+  {
+    key: "requests",
+    title: "Requests",
+    labels: ["route", "method", "status", "key"],
+    property_labels: false,
+    params: ["filters", "window_s", "buckets"],
+    measures: [
+      {
+        key: "requests",
+        title: "Requests",
+        kind: "counter",
+        unit: null,
+        requires: [],
+        default_window_s: null,
+      },
+      {
+        key: "duration",
+        title: "Duration",
+        kind: "histogram",
+        unit: "ms",
+        requires: [],
+        default_window_s: null,
+      },
+    ],
+  },
+];
+const pm = (o: Record<string, unknown>) => ({
+  env_id: "env_production",
+  params: {},
+  labels: [],
+  interval_s: 60,
+  max_series: 1000,
+  store: true,
+  enabled: true,
+  description: null,
+  series_count: 1,
+  dropped_total: 0,
+  computed_at: "2026-12-09T09:59:12Z",
+  reset_at: "2026-11-20T08:00:00Z",
+  last_error: null,
+  created_by: "mem_01jowner",
+  inserted_at: "2026-11-20T08:00:00Z",
+  updated_at: "2026-11-20T08:00:00Z",
+  unit: null,
+  ...o,
+});
+const PM_METRICS = [
+  pm({
+    id: "pdm_01jsignups",
+    name: "signups",
+    family: "ket_signups",
+    source: "events",
+    measure: "count",
+    kind: "counter",
+    params: { event: "signup" },
+    labels: ["platform", "country"],
+    max_series: 200,
+    series_count: 200,
+    dropped_total: 1843,
+    estimate: 201,
+    description: "Completed sign-ups",
+  }),
+  pm({
+    id: "pdm_01jaicost",
+    name: "ai_cost",
+    family: "ket_ai_cost_usd",
+    source: "ai",
+    measure: "cost",
+    kind: "counter",
+    unit: "usd",
+    labels: ["model"],
+    series_count: 7,
+    estimate: 1001,
+  }),
+  pm({
+    id: "pdm_01jailat",
+    name: "ai_latency",
+    family: "ket_ai_latency_milliseconds",
+    source: "ai",
+    measure: "latency",
+    kind: "histogram",
+    unit: "ms",
+    labels: ["provider"],
+    interval_s: 30,
+    series_count: 3,
+    estimate: 1001,
+  }),
+  pm({
+    id: "pdm_01jexposed",
+    name: "checkout_v2_exposed",
+    family: "ket_checkout_v2_exposed",
+    source: "flags",
+    measure: "exposed_users",
+    kind: "gauge",
+    labels: ["variant"],
+    params: { filters: { flag: "checkout-v2" } },
+    interval_s: 300,
+    series_count: 2,
+    estimate: 1001,
+    store: false,
+  }),
+  pm({
+    id: "pdm_01jmrr",
+    name: "mrr",
+    family: "ket_mrr",
+    source: "insight",
+    measure: "value",
+    kind: "gauge",
+    params: { insight_id: "ins_01jmrr" },
+    interval_s: 3600,
+    computed_at: "2026-12-09T09:00:03Z",
+    estimate: 1,
+    last_error: "insight not found",
+  }),
+  pm({
+    id: "pdm_01jroutes",
+    name: "api_duration",
+    family: "ket_api_duration_milliseconds",
+    source: "requests",
+    measure: "duration",
+    kind: "histogram",
+    unit: "ms",
+    labels: ["route", "status"],
+    max_series: 500,
+    series_count: 64,
+    estimate: 501,
+    enabled: false,
+    computed_at: null,
+  }),
+];
+export const pmOps: Record<string, Fixture> = {
+  "product_metrics.list": { metrics: PM_METRICS, next: null },
+  "product_metrics.sources": { sources: PM_SOURCES },
+  "product_metrics.preview": {
+    estimate: 1001,
+    env_series: 2905,
+    env_cap: 20000,
+    series: 7,
+    dropped: 0,
+    values: [
+      { labels: { model: "gpt-5" }, value: 184.32 },
+      { labels: { model: "claude-sonnet-4-5" }, value: 121.07 },
+      { labels: { model: "gemini-2.5-pro" }, value: 48.9 },
+      { labels: { model: "gpt-5-mini" }, value: 12.44 },
+      { labels: { model: "claude-haiku-4-5" }, value: 6.18 },
+      { labels: { model: "text-embedding-3-large" }, value: 1.02 },
+      { labels: { model: "llama-3.3-70b" }, value: 0.37 },
+    ],
+  },
+  "product_metrics.values": {
+    metrics: [
+      {
+        name: "signups",
+        series: [
+          ["ios", "US", 4120],
+          ["android", "US", 3771],
+          ["web", "US", 2950],
+          ["ios", "DE", 1288],
+          ["web", "GB", 1104],
+          ["android", "BR", 986],
+          ["__other__", "__other__", 1843],
+        ].map(([platform, country, value]) => ({ labels: { platform, country }, value })),
+      },
+    ],
+  },
+  "insights.list": { insights: [], next: null },
 };
 
 const p = "/acme/app/production";
@@ -579,6 +923,60 @@ export const OTEL_SHOTS: Shot[] = [
     play: async (page) => {
       await page.getByRole("button", { name: "Create read key" }).click();
       await page.getByText("Read key, shown once").waitFor();
+    },
+  },
+  {
+    area,
+    name: "obs-settings-prometheus",
+    route: `${p}/settings/observability`,
+    ops: obsOps,
+    play: async (page) => {
+      await page.getByRole("tab", { name: "Prometheus" }).click();
+      await page.getByText("prometheus.yml").waitFor();
+    },
+  },
+  {
+    area,
+    name: "product-metrics",
+    route: `${p}/settings/product-metrics`,
+    ops: pmOps,
+    waitFor: "ket_signups",
+  },
+  {
+    area,
+    name: "product-metrics-empty",
+    route: `${p}/settings/product-metrics`,
+    ops: { ...pmOps, "product_metrics.list": { metrics: [], next: null } },
+    waitFor: "No product metrics",
+  },
+  {
+    area,
+    name: "product-metrics-new",
+    route: `${p}/settings/product-metrics`,
+    ops: pmOps,
+    play: async (page) => {
+      await page.getByRole("button", { name: "New metric" }).first().click();
+      const sheet = page.getByRole("dialog");
+      await sheet.getByRole("textbox", { name: "Name" }).fill("ai_cost_by_model");
+      await sheet.getByRole("combobox", { name: "Source" }).click();
+      await page.getByRole("option", { name: "AI gateway" }).click();
+      await sheet.getByRole("combobox", { name: "Measure" }).click();
+      await page.getByRole("option", { name: /^Cost/ }).click();
+      await sheet.getByRole("combobox", { name: "Labels" }).click();
+      await page.getByRole("option", { name: "model", exact: true }).click();
+      await page.keyboard.press("Escape");
+      await sheet.getByRole("button", { name: "Preview" }).click();
+      await sheet.getByText(/Up to 1,001 series/).waitFor();
+    },
+  },
+  {
+    area,
+    name: "product-metrics-values",
+    route: `${p}/settings/product-metrics`,
+    ops: pmOps,
+    play: async (page) => {
+      await page.getByRole("button", { name: "Current values of signups" }).click();
+      await page.getByText("platform=ios, country=US").waitFor();
     },
   },
 ];

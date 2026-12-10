@@ -2,10 +2,10 @@ defmodule Ket.Obs.Snippets do
   @moduledoc """
   Setup snippets for the clients that read Ket through the query APIs (21 §5.3, `obs_api.connect_snippet`):
   `grafana` (data source provisioning YAML for Tempo, Jaeger, Loki, Elasticsearch and Prometheus), `prometheus` (a
-  `remote_read` block for a Prometheus server), `jaeger_ui` (an nginx site serving the Jaeger UI build with its
-  `/api/` proxied to Ket) and `curl`. Every snippet uses the path form `/obs/v1/e/<env_id>/…`, so any key kind
-  works, and the placeholder `$KET_OBS_KEY` for the key (Grafana expands it from its environment; the dashboard
-  fills in a key it just created).
+  `remote_read` block for a Prometheus server and a scrape job for the product metrics, 21 §5.4), `jaeger_ui` (an
+  nginx site serving the Jaeger UI build with its `/api/` proxied to Ket) and `curl`. Every snippet uses the path
+  form `/obs/v1/e/<env_id>/…`, so any key kind works, and the placeholder `$KET_OBS_KEY` for the key (Grafana
+  expands it from its environment; the dashboard fills in a key it just created).
   """
 
   @clients ~w(grafana prometheus jaeger_ui curl)
@@ -105,7 +105,9 @@ defmodule Ket.Obs.Snippets do
     ]
   end
 
-  defp build("prometheus", base, _env_id) do
+  defp build("prometheus", base, env_id) do
+    uri = URI.parse(base)
+
     [
       %{
         title: "Prometheus remote read",
@@ -121,6 +123,22 @@ defmodule Ket.Obs.Snippets do
             authorization:
               type: Bearer
               credentials: $KET_OBS_KEY
+        """
+      },
+      %{
+        title: "Prometheus scrape job",
+        filename: "prometheus.yml",
+        language: "yaml",
+        content: """
+        scrape_configs:
+          - job_name: ket-product-#{env_id}
+            scrape_interval: 60s
+            scheme: #{uri.scheme}
+            metrics_path: #{uri.path}/metrics
+            authorization:
+              credentials: $KET_OBS_KEY
+            static_configs:
+              - targets: ["#{authority(uri)}"]
         """
       }
     ]
@@ -167,6 +185,14 @@ defmodule Ket.Obs.Snippets do
         """
       },
       %{
+        title: "Product metrics scrape",
+        filename: "metrics.sh",
+        language: "shell",
+        content: """
+        curl -H "Authorization: Bearer $KET_OBS_KEY" -H "Accept: application/openmetrics-text" "#{base}/metrics"
+        """
+      },
+      %{
         title: "Jaeger services",
         filename: "services.sh",
         language: "shell",
@@ -202,5 +228,9 @@ defmodule Ket.Obs.Snippets do
         """
       }
     ]
+  end
+
+  defp authority(%URI{host: host, port: port, scheme: scheme}) do
+    if port && port != URI.default_port(scheme), do: "#{host}:#{port}", else: host
   end
 end

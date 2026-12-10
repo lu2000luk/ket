@@ -53,13 +53,13 @@ defmodule Ket.Ops.Obs.ConnectSnippet do
 
   use Ket.Op,
     name: "obs_api.connect_snippet",
-    summary: "Get setup snippets for Grafana, Jaeger UI or curl",
+    summary: "Get setup snippets for Grafana, Jaeger UI, Prometheus or curl",
     description: """
     Returns copy-paste setup for a client of this environment's read-only query APIs: grafana (data source
     provisioning YAML for Tempo, Jaeger, Loki, Elasticsearch and Prometheus), prometheus (remote_read config for a
-    Prometheus server), jaeger_ui (an nginx site serving the Jaeger UI with its API proxied to Ket) or curl (a
-    TraceQL search, a Jaeger call, a LogQL query, an Elasticsearch search and a PromQL query). Snippets use the path
-    form /obs/v1/e/<env_id>/… and the
+    Prometheus server and a scrape config for the product metrics at /obs/v1/metrics), jaeger_ui (an nginx site
+    serving the Jaeger UI with its API proxied to Ket) or curl (a TraceQL search, a Jaeger call, a metrics scrape, a
+    LogQL query, an Elasticsearch search and a PromQL query). Snippets use the path form /obs/v1/e/<env_id>/… and the
     placeholder $KET_OBS_KEY for a key with analytics:read and the obs surface (a service account key or this
     environment's secret key). base_url defaults to KET_PUBLIC_URL.
     """,
