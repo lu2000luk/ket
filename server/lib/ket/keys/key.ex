@@ -30,7 +30,7 @@ defmodule Ket.Keys.Key do
     field :ip_allow, Ket.Types.JSON, default: []
 
     # R-19 surfaces the key may be used on (01 §4.3; `sdk` = the edge endpoints, Milestone B); `pk`/`vk` ignore it
-    field :surfaces, Ket.Types.JSON, default: ["rest", "mcp", "git", "sdk"]
+    field :surfaces, Ket.Types.JSON, default: ["rest", "mcp", "git", "sdk", "obs"]
     field :family_id, Ket.ID.Type, prefix: "key"
     field :rotated_from, Ket.ID.Type, prefix: "key"
     # an OAuth access token's grant family (07 §4.10, `Ket.OAuth`)
@@ -136,14 +136,14 @@ defmodule Ket.Keys.Key do
     end
   end
 
-  @surfaces ["rest", "mcp", "git", "sdk"]
+  @surfaces ["rest", "mcp", "git", "sdk", "obs"]
 
   defp validate_surfaces(cs) do
     case get_field(cs, :surfaces) do
       list when is_list(list) and list != [] ->
         if Enum.all?(list, &(&1 in @surfaces)),
           do: cs,
-          else: add_error(cs, :surfaces, "must be a subset of rest, mcp, git, sdk")
+          else: add_error(cs, :surfaces, "must be a subset of rest, mcp, git, sdk, obs")
 
       _ ->
         add_error(cs, :surfaces, "must be a non-empty list")

@@ -199,6 +199,13 @@ defmodule Ket.Analytics.Dialect.CH do
   def json_text(col, path), do: "JSONExtractString(#{col}, #{Enum.map_join(path, ", ", &lit/1)})"
 
   @impl true
+  def json_scalar(col, key) do
+    k = lit(key)
+
+    "if(JSONType(#{col}, #{k}) = 'String', JSONExtractString(#{col}, #{k}), JSONExtractRaw(#{col}, #{k}))"
+  end
+
+  @impl true
   def json_keys(col), do: "JSONExtractKeys(#{col})"
 
   @impl true
