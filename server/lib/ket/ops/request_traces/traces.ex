@@ -306,6 +306,9 @@ defmodule Ket.Ops.RequestTraces.Shared do
 
     with {:ok, %{trace: row, spans: spans, invocations: invs}} <- Read.get(env_id, input.id, o) do
       allowed = Trace.allow(actor, target)
+      # 27 §11.1: the edge's HTTP log, fetched once on demand when not stored
+      edge =
+        Ket.Railway.Edge.for_trace(env_id, row, spans, o ++ Keyword.take(opts, [:sink, :install]))
 
       resolved =
         Links.resolve(
@@ -327,7 +330,8 @@ defmodule Ket.Ops.RequestTraces.Shared do
         links: resolved.links,
         spans: spans,
         invocations: if(allowed.("script_invocation"), do: invs, else: []),
-        tree: if(input.format == "tree", do: tree(spans)),
+        edge: edge,
+        tree: if(input.format == "tree", do: tree(spans, edge)),
         customer_parent: customer_parent(actor, target, row, spans, opts)
       }
 
@@ -378,8 +382,8 @@ defmodule Ket.Ops.RequestTraces.Shared do
     end
   end
 
-  # 13 §18 `format: "tree"`: one line per span, indented by depth, for agents
-  defp tree(spans) do
+  # 13 §18 `format: "tree"`: one line per span, indented by depth, for agents; the edge's line first (27 §11.1)
+  defp tree(spans, edge) do
     children = Enum.group_by(spans, & &1.parent_span_id)
     ids = MapSet.new(spans, & &1.span_id)
 
@@ -389,8 +393,19 @@ defmodule Ket.Ops.RequestTraces.Shared do
         &(&1.parent_span_id == nil or not MapSet.member?(ids, &1.parent_span_id))
       )
 
-    roots |> Enum.flat_map(&lines(&1, children, 0)) |> Enum.join("\n")
+    (edge_line(edge) ++ Enum.flat_map(roots, &lines(&1, children, 0))) |> Enum.join("\n")
   end
+
+  defp edge_line(%{http_log: %{} = l}) do
+    up = if l.upstream_errors, do: " [" <> l.upstream_errors <> "]", else: ""
+
+    [
+      "edge #{l.edge_region || "?"} #{l.status} #{ms(round(l.total_ms * 1000))} " <>
+        "(upstream #{ms(round(l.upstream_ms * 1000))})" <> up
+    ]
+  end
+
+  defp edge_line(_edge), do: []
 
   defp lines(s, children, depth) do
     marks =
@@ -544,6 +559,7 @@ defmodule Ket.Ops.RequestTraces.Schemas do
           }
         }
       },
+      edge: Ket.Ops.RailwayEdge.Schemas.edge(),
       tree: %Schema{type: :string, nullable: true},
       customer_parent: %Schema{
         type: :object,
@@ -585,6 +601,7 @@ defmodule Ket.Ops.RequestTraces.Schemas do
           ],
           spans: [Span.example()],
           invocations: [],
+          edge: Ket.Ops.RailwayEdge.Schemas.edge_example(),
           tree: nil,
           customer_parent: nil
         },
@@ -706,8 +723,9 @@ defmodule Ket.Ops.RequestTraces.Get do
     (name, kind, start_us offset, duration_us, status, cached, phase: work after the response, aggregate for hot
     loops, attributes, events), the linked records you may open (AI request, script invocations, crash, agent run,
     webhook delivery, ...) with their dashboard path, and the script invocations that name the request (follow_up:
-    ran after it). format "tree" returns a compact indented tree in tree instead of spans, to explain where the
-    time went. not_found when the request was not kept or expired.
+    ran after it), and edge: Railway's HTTP log when it came through Railway's edge (edge status, region, replica,
+    time at the edge vs upstream; fetched once when not stored). format "tree" returns a compact indented tree in
+    tree instead of spans, to explain where the time went. not_found when the request was not kept or expired.
     """,
     permission: "analytics:read",
     scope: :environment,
@@ -733,7 +751,7 @@ defmodule Ket.Ops.RequestTraces.Get do
           Schemas.get_example(%{
             spans: [],
             tree:
-              "POST /ai/v1/chat/completions 4215.10ms @0.00ms\n  ai.route 1.20ms @0.40ms [cached]\n  ai.upstream 4190.00ms @2.10ms [-> ai_request air_01jf8x2m4kq7w3v9b5n6t0r1yz]"
+              "edge us-west2 200 4221.00ms (upstream 4214.00ms)\nPOST /ai/v1/chat/completions 4215.10ms @0.00ms\n  ai.route 1.20ms @0.40ms [cached]\n  ai.upstream 4190.00ms @2.10ms [-> ai_request air_01jf8x2m4kq7w3v9b5n6t0r1yz]"
           }),
         note: "the same request as a tree"
       }
@@ -867,7 +885,7 @@ defmodule Ket.Ops.RequestTraces.GetInstance do
     description: """
     Opens one kept request that named no environment, by req_ id, 32-hex trace id, the client's x-request-id or
     the edge's request id,
-    with the output of request_traces.get (summary, span tree, links, format "tree"). Needs instance admin.
+    with the output of request_traces.get (summary, span tree, links, edge, format "tree"). Needs instance admin.
     """,
     permission: "instance:admin",
     scope: :org,

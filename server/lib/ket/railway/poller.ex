@@ -11,8 +11,10 @@ defmodule Ket.Railway.Poller do
   | `service_metrics` | `KetMetrics` per environment without `serviceId`, else per service | 60 s | 3 |
   | `volumes` | `KetVolumes`, then `KetVolumeMetrics` per volume | 300 s | 4 |
   | `http` | `KetHttpMetrics` per tracked service with a public domain | 300 s | 5 |
+  | `edge` | `KetHttpLogs` (and `KetTrace` for edge spans) per the install's `edge_sync` mode (`Ket.Railway.Edge`) | 60 s | 7 |
 
-  Usage (§16 idea 2, #573) and edge sync (§10.2, #567) join this table as streams 6 and 7.
+  Usage (§16 idea 2, #573) joins this table as stream 6. The `edge` stream also writes the edge-only 5xx it stored per
+  service as `railway.http.errors_edge_only` (a counter on the service monitor).
 
   - **Windows**: a metrics query reads from its watermark minus 5 minutes (at most 6 hours back; the backfill
     covers more) to now at the service's `sample_s` (default 30); revised points replace through `krm_samples`'
@@ -43,7 +45,7 @@ defmodule Ket.Railway.Poller do
   alias Ket.Integrations
   alias Ket.Integrations.Integration
   alias Ket.Krm.{Ingest, Monitor}
-  alias Ket.Railway.{Budget, Client, Env, Kind, Mapping, Monitors}
+  alias Ket.Railway.{Budget, Client, Edge, Env, Kind, Mapping, Monitors}
   alias Ket.Repo
 
   @streams [
@@ -51,7 +53,8 @@ defmodule Ket.Railway.Poller do
     %{name: "ket_metrics", priority: 2, every_s: 60},
     %{name: "service_metrics", priority: 3, every_s: 60},
     %{name: "volumes", priority: 4, every_s: 300},
-    %{name: "http", priority: 5, every_s: 300}
+    %{name: "http", priority: 5, every_s: 300},
+    %{name: "edge", priority: 7, every_s: 60}
   ]
   @overlap_ms 5 * 60_000
   @first_ms 10 * 60_000
@@ -123,7 +126,8 @@ defmodule Ket.Railway.Poller do
   @doc """
   Runs install `id`'s due streams and backfill at `now` (ms) and saves its cursor. `opts`: `sink` (`fn env_id,
   entries -> :ok | {:error, e}`), `nodes` (Ket's replicas for self-monitor adoption, default `Monitors.local_nodes/0`),
-  `force` (run every stream). `{:ok, %{ran: [stream], errors: %{stream => message}, stopped}}`.
+  `force` (run every stream), `conn` (the analytics connection the edge stream reads with).
+  `{:ok, %{ran: [stream], errors: %{stream => message}, stopped}}`.
   """
   @spec poll(String.t(), integer(), keyword()) :: {:ok, map()} | {:error, Error.t()}
   def poll(id, now, opts \\ []) do
@@ -178,6 +182,7 @@ defmodule Ket.Railway.Poller do
       sink: Keyword.get(opts, :sink, &Ingest.append/2),
       nodes: Keyword.get_lazy(opts, :nodes, &Monitors.local_nodes/0),
       force: Keyword.get(opts, :force, false),
+      read: Keyword.take(opts, [:conn]),
       targets: %{}
     }
   end
@@ -250,6 +255,8 @@ defmodule Ket.Railway.Poller do
 
   defp calls("http", ctx, cursor),
     do: Enum.count(ctx.services, &(&1.http_metrics and public?(cursor, &1.id)))
+
+  defp calls("edge", ctx, cursor), do: Edge.calls(ctx, cursor)
 
   # a service's public domain is known after the first instances run; until then it is counted
   defp public?(cursor, sid), do: get_in(cursor, ["services", sid, "public"]) != false
@@ -404,6 +411,17 @@ defmodule Ket.Railway.Poller do
        do: c
 
   defp next_page(_info, _pages), do: nil
+
+  defp stream("edge", ctx, cursor) do
+    with {:ok, cursor, counts} <- Edge.sync(ctx, cursor) do
+      series =
+        for {svc, n} <- counts,
+            s <- Mapping.edge_only(service_info(cursor, svc, nil), ctx.now, n),
+            do: s
+
+      write(ctx, cursor, series, :live)
+    end
+  end
 
   defp step({:ok, cur}), do: {:cont, {:ok, cur}}
   defp step({:error, _} = e), do: {:halt, e}
@@ -684,8 +702,10 @@ defmodule Ket.Railway.Poller do
           do: svc
 
     # Stream.cycle/1 raises on an empty list
-    if(pending == [], do: [], else: pending |> Stream.cycle() |> Enum.take(@chunks_per_run))
-    |> Enum.reduce_while(cursor, fn svc, cur ->
+    chunks =
+      if pending == [], do: [], else: pending |> Stream.cycle() |> Enum.take(@chunks_per_run)
+
+    Enum.reduce_while(chunks, cursor, fn svc, cur ->
       case backfill_chunk(ctx, cur, svc) do
         {:ok, cur} -> {:cont, cur}
         {:error, _} -> {:halt, cur}

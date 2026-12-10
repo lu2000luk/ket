@@ -8,7 +8,8 @@ defmodule Ket.Traces.Read do
     * `get/3`: one request by `req_` or `air_` id (a UUIDv7: its own ±5 minutes, then the bloom filter), by
       32-hex trace id, by the client's `x-request-id` or by the edge's request id (in a time range, default the
       last 24 hours); then its spans from `otel_spans` (`service_name = 'ket'`, its trace id, the request's time
-      span, the subtree of its root) and the script invocations that name the request
+      span, the subtree of its root, plus the spans Railway recorded above the root: `scope_name = 'railway'`
+      rows of 27 §10.3, the root's parent chain) and the script invocations that name the request
       (`script_invocations.request_id`: on the request path and follow-up work);
     * `vars/1`: the 13 §16.2 variables a stored summary row still knows (for `request_trace_settings.test`).
 
@@ -274,7 +275,7 @@ defmodule Ket.Traces.Read do
     SELECT span_id, parent_span_id, name, kind, status_code, status_message, start_ns, duration_ns, attrs, events,
       links
     FROM otel_spans
-    WHERE env_id = {env:UUID} AND service_name = 'ket' AND trace_id = {tid:String}
+    WHERE env_id = {env:UUID} AND (service_name = 'ket' OR scope_name = 'railway') AND trace_id = {tid:String}
       AND ts >= fromUnixTimestamp64Milli({s_from:Int64}, 'UTC') AND ts <= fromUnixTimestamp64Milli({s_to:Int64}, 'UTC')
     ORDER BY start_ns LIMIT {max:UInt32}
     """
@@ -284,10 +285,13 @@ defmodule Ket.Traces.Read do
     start = DateTime.to_unix(trace.ts, :millisecond)
     span_ms = div(trace.duration_us + trace.post_us, 1000)
 
+    # Railway's edge span starts before Ket's root: by the edge queue time, and its own time at the edge
+    lead_ms = if trace.edge_kind, do: div(trace.edge_queue_us || 0, 1000) + 60_000, else: 0
+
     params = %{
       "env" => env,
       "tid" => trace.trace_id,
-      "s_from" => start - 1,
+      "s_from" => start - 1 - lead_ms,
       "s_to" => start + span_ms + 1_000,
       "max" => @max_spans
     }
@@ -339,13 +343,27 @@ defmodule Ket.Traces.Read do
     }
   end
 
-  # a trace id can hold more than one request (a distributed trace through Ket twice): only this root's subtree
+  # a trace id can hold more than one request (a distributed trace through Ket twice): only this root's subtree, and
+  # the imported spans above it (27 §10.3: the edge span is the root's parent)
   defp subtree(spans, root) do
     children = Enum.group_by(spans, & &1.parent_span_id)
+    by_id = Map.new(spans, &{&1.span_id, &1})
 
-    case Enum.find(spans, &(&1.span_id == root)) do
-      nil -> spans
-      r -> collect([r], children, []) |> Enum.sort_by(& &1.start_ns)
+    case by_id[root] do
+      nil ->
+        spans
+
+      r ->
+        (ancestors(r, by_id, [], 64) ++ collect([r], children, [])) |> Enum.sort_by(& &1.start_ns)
+    end
+  end
+
+  defp ancestors(_s, _by_id, acc, 0), do: acc
+
+  defp ancestors(s, by_id, acc, depth) do
+    case by_id[s.parent_span_id] do
+      %{attributes: %{"ket.source" => "railway"}} = p -> ancestors(p, by_id, [p | acc], depth - 1)
+      _ -> acc
     end
   end
 

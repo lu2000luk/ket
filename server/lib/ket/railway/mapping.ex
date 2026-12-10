@@ -17,6 +17,7 @@ defmodule Ket.Railway.Mapping do
   | volume `sizeMB` | `railway.volume.size` (`By`, × 10⁶) |
   | `httpMetricsGroupedByStatus` | `railway.http.requests` (`{request}`, counter by accumulation; `http.response.status_code`) |
   | `httpDurationMetrics` | `railway.http.duration` (`ms`, gauge; `quantile` 0.5, 0.9, 0.95, 0.99) |
+  | edge sync (#567) | `railway.http.errors_edge_only` (`{request}`, counter by accumulation: edge-only 5xx stored) |
 
   Every series carries `railway.project`, `railway.environment`, `railway.service` (names), `railway.service_id` and
   `railway.region`; replica series also `railway.replica_id` and `railway.deployment_id`. The service monitor gets
@@ -190,6 +191,22 @@ defmodule Ket.Railway.Mapping do
 
     Enum.reject(requests ++ durations, &(&1.points == []))
   end
+
+  @doc """
+  `railway.http.errors_edge_only` (27 §10.2): the `n` edge-only 5xx logs the edge sync stored for service `svc` at
+  `ts` (ms), an increment the poller accumulates into a counter on the service monitor.
+  """
+  @spec edge_only(service(), integer(), non_neg_integer()) :: [map()]
+  def edge_only(svc, ts, n),
+    do: [
+      %{
+        series(svc.id, "railway.http.errors_edge_only", "{request}", base(svc, nil), [
+          {ts, n * 1.0}
+        ])
+        | kind: "counter",
+          acc: true
+      }
+    ]
 
   @doc "A Railway `ts` as Unix milliseconds (seconds are taken as seconds, a millisecond value is kept)."
   @spec ms(integer()) :: integer()

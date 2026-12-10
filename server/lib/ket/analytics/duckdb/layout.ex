@@ -24,7 +24,7 @@ defmodule Ket.Analytics.DuckDB.Layout do
   @zero_uuid "00000000-0000-0000-0000-000000000000"
   # versionless ReplacingMergeTree tables Ket rewrites by key (regroup, SDK session retries, feedback triage, KRM
   # batches resent after an outage)
-  @replace ~w(release_sessions crash_occurrences feedback krm_samples)
+  @replace ~w(release_sessions crash_occurrences feedback krm_samples edge_http_logs)
   # ClickHouse String columns that hold compressed bytes: BLOB here (a VARCHAR rejects non-UTF-8), staged as hex
   @binary %{"ai_bodies" => ~w(request response), "crash_occurrences" => ~w(payload)}
 
