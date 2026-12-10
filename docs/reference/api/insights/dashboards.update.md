@@ -37,7 +37,7 @@ variables; fields not passed are kept. dashboards.add_tile, dashboards.remove_ti
 | `private` | body | boolean |  | true: only the caller (a member) lists and opens it; false: the whole project (15 §5.1) |
 | `sidebar` | body | object \| null |  | pins the dashboard in everyone's sidebar (needs insights:admin; not on a private one); null unpins |
 | `tiles` | body | object[] |  |  |
-| `variables` | body | object |  | dashboard-level variables every tile gets: "range" (e.g. "7d"), "date_from"/"date_to" (dates), "interval" (minute..year), "filters" (list), "params" (SQL insight params by name)  |
+| `variables` | body | object |  | dashboard-level variables every tile gets: "range" (e.g. "7d"), "date_from"/"date_to" (dates), "interval" (minute..year), "filters" (list), "params" (SQL insight params by name), "param_sources" (per param: {"kind": "krm_monitor" \| "krm_label", "metric"?, "label"?, "multi"?}, where its values come from)  |
 
 ## Example
 
@@ -60,6 +60,9 @@ Response `200`:
   "description": "Weekly growth review",
   "hidden_tiles": 0,
   "id": "dsh_01h455vb4pex5vsknk084sn02q",
+  "live": false,
+  "live_step": 5,
+  "live_window_s": 900,
   "name": "Growth",
   "private": false,
   "project_id": "prj_01h455vb4pex5vsknk084sn02q",

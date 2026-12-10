@@ -56,6 +56,7 @@ Response `200`:
   "dropped_total": 0,
   "enabled": false,
   "env_id": "env_01h455vb4pex5vsknk084sn02q",
+  "group_key": null,
   "hostname": "web-1.internal",
   "id": "krm_01h455vb4pex5vsknk084sn02q",
   "labels": {
@@ -68,6 +69,8 @@ Response `200`:
   "name": "web-1",
   "offline_after_s": null,
   "os": "linux",
+  "platform": null,
+  "platform_ref": {},
   "profile_ids": [
     "krp_01h455vb4pex5vsknk084sn02q"
   ],

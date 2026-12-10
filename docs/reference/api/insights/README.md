@@ -30,8 +30,10 @@
 | [`dashboards.remove_tile`](dashboards.remove_tile.md) | `DELETE /api/v1/projects/{project_id}/dashboards/{id}/tiles/{tile_id}` | Remove a tile from a dashboard |
 | [`dashboards.run`](dashboards.run.md) | `POST /api/v1/environments/{env_id}/dashboards/{id}/run` | Run a dashboard's tiles |
 | [`dashboards.run_action`](dashboards.run_action.md) | `POST /api/v1/environments/{env_id}/dashboards/{id}/tiles/{tile_id}/run` | Run a dashboard action |
+| [`dashboards.set_live`](dashboards.set_live.md) | `PUT /api/v1/projects/{project_id}/dashboards/{id}/live` | Turn a dashboard's live mode on or off |
 | [`dashboards.templates`](dashboards.templates.md) | `GET /api/v1/projects/{project_id}/dashboards/templates` | List the dashboard templates |
 | [`dashboards.update`](dashboards.update.md) | `PATCH /api/v1/projects/{project_id}/dashboards/{id}` | Update a dashboard |
+| [`dashboards.variable_values`](dashboards.variable_values.md) | `GET /api/v1/environments/{env_id}/dashboards/variable-values` | List the values of a dashboard variable |
 | [`dashboards.variables_update`](dashboards.variables_update.md) | `PUT /api/v1/projects/{project_id}/dashboards/{id}/variables` | Set a dashboard's variables |
 | [`dashboards.view`](dashboards.view.md) | `GET /api/v1/projects/{project_id}/views/{view_key}` | Get a view's layout |
 | [`dashboards.view_reset`](dashboards.view_reset.md) | `DELETE /api/v1/projects/{project_id}/views/{view_key}` | Reset a view's layout |

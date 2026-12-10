@@ -78,13 +78,13 @@ Create an alert rule. Permission `alerts:write`, risk write · REST: [`alert_rul
 | `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
 | `enabled` | boolean |  |  |
 | `env_id` | string |  | an environment (`env_...`) of the project |
-| `filters` | object |  | the metric's filters: value or list of values; * globs (script: "checkout-*"); event.custom: event (required), property (numeric, for sum/avg/min/max/p95), prop.<key> (a property value); event rules: subject |
+| `filters` | object |  | the metric's filters: value or list of values; * globs (script: "checkout-*"); event.custom: event (required), property (numeric, for sum/avg/min/max/p95), prop.<key> (a property value); krm.*: monitor, profile, any label; krm.metric: metric (required); krm.buffer: measure; event rules: subject |
 | `for_s` | integer |  | pending this long before firing (default 0: fire at once) |
 | `group_by` | string[] |  | the metric's group-by keys: one incident per group |
 | `kind` | "threshold" \| "event" |  | threshold (default): a metric over a window; event: an event metric fires on each event |
 | `metric` | string | yes | a key of alert_rules.metrics |
 | `name` | string | yes |  |
-| `no_data` | "keep" \| "ok" \| "alert" |  | what a window without data counts as (default keep) |
+| `no_data` | "keep" \| "ok" \| "alert" |  | what a window without data counts as (default keep; krm.metric: alert, kept while the monitor is offline) |
 | `op` | ">" \| ">=" \| "<" \| "<=" \| "==" \| "!=" |  |  |
 | `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
 | `project_id` | string |  | Project id (`prj_...`): project scope; absent = org scope (instance rules) |
@@ -137,8 +137,12 @@ List alert metrics. Permission `alerts:read`, risk read (read-only, idempotent) 
 
 | Argument | Type | Required | Description |
 |---|---|---|---|
+| `env_id` | string |  | an environment (`env_...`) of the project |
 | `kind` | "threshold" \| "event" |  |  |
+| `krm` | boolean |  | also list the KRM metric names the scope's monitors sent (krm.metric pickers) |
+| `krm_metric` | string |  | also list this KRM metric's label keys and values (implies krm) |
 | `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
+| `project_id` | string |  | Project id (`prj_...`): project scope; absent = org scope (instance rules) |
 
 ### `alert_rules_mute`
 
@@ -162,14 +166,14 @@ Preview an alert rule. Permission `alerts:read`, risk read (read-only, idempoten
 | `aggregation` | string |  | one of the metric's aggregations (default its default) |
 | `enabled` | boolean |  |  |
 | `env_id` | string |  | an environment (`env_...`) of the project |
-| `filters` | object |  | the metric's filters: value or list of values; * globs (script: "checkout-*"); event.custom: event (required), property (numeric, for sum/avg/min/max/p95), prop.<key> (a property value); event rules: subject |
+| `filters` | object |  | the metric's filters: value or list of values; * globs (script: "checkout-*"); event.custom: event (required), property (numeric, for sum/avg/min/max/p95), prop.<key> (a property value); krm.*: monitor, profile, any label; krm.metric: metric (required); krm.buffer: measure; event rules: subject |
 | `for_s` | integer |  | pending this long before firing (default 0: fire at once) |
 | `group_by` | string[] |  | the metric's group-by keys: one incident per group |
 | `id` | string |  | a saved rule (`alr_...`); other fields override it |
 | `kind` | "threshold" \| "event" |  | threshold (default): a metric over a window; event: an event metric fires on each event |
 | `metric` | string |  | a key of alert_rules.metrics |
 | `name` | string |  | default: preview |
-| `no_data` | "keep" \| "ok" \| "alert" |  | what a window without data counts as (default keep) |
+| `no_data` | "keep" \| "ok" \| "alert" |  | what a window without data counts as (default keep; krm.metric: alert, kept while the monitor is offline) |
 | `op` | ">" \| ">=" \| "<" \| "<=" \| "==" \| "!=" |  |  |
 | `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
 | `points` | integer |  | earlier windows for a preview chart (default 0) |
@@ -191,14 +195,14 @@ Update an alert rule. Permission `alerts:write`, risk write · REST: [`alert_rul
 | `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
 | `enabled` | boolean |  |  |
 | `env_id` | string |  | an environment (`env_...`) of the project |
-| `filters` | object |  | the metric's filters: value or list of values; * globs (script: "checkout-*"); event.custom: event (required), property (numeric, for sum/avg/min/max/p95), prop.<key> (a property value); event rules: subject |
+| `filters` | object |  | the metric's filters: value or list of values; * globs (script: "checkout-*"); event.custom: event (required), property (numeric, for sum/avg/min/max/p95), prop.<key> (a property value); krm.*: monitor, profile, any label; krm.metric: metric (required); krm.buffer: measure; event rules: subject |
 | `for_s` | integer |  | pending this long before firing (default 0: fire at once) |
 | `group_by` | string[] |  | the metric's group-by keys: one incident per group |
 | `id` | string | yes | `alr_...` |
 | `kind` | "threshold" \| "event" |  | threshold (default): a metric over a window; event: an event metric fires on each event |
 | `metric` | string |  | a key of alert_rules.metrics |
 | `name` | string |  |  |
-| `no_data` | "keep" \| "ok" \| "alert" |  | what a window without data counts as (default keep) |
+| `no_data` | "keep" \| "ok" \| "alert" |  | what a window without data counts as (default keep; krm.metric: alert, kept while the monitor is offline) |
 | `op` | ">" \| ">=" \| "<" \| "<=" \| "==" \| "!=" |  |  |
 | `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
 | `project_id` | string |  | Project id (`prj_...`): project scope; absent = org scope (instance rules) |

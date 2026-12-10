@@ -22,8 +22,9 @@ GET /api/v1/orgs/{org_id}/krm-monitors
 Lists KetResourceMonitor monitors (one per host, container or VM running the KRM agent) by name, paged with
 limit/after. With env_id: that environment's; without: every environment of the org the caller may read.
 Filters: state (pending = never connected, online, degraded = collector errors, buffer drops, a rejected config
-or clock skew > 30 s, offline = silent past offline_after, disabled), os, label (`key` or `key=value`),
-profile_id, q (name, description, hostname). Each row has its agent version, update_available, config_version
+or clock skew > 30 s, offline = silent past offline_after, disabled, retired = a platform replica that is gone),
+os, label (`key` or `key=value`), profile_id, platform (railway: monitors fed by Railway, no agent), group_key,
+q (name, description, hostname). Each row has its agent version, update_available, config_version
 and applied_version. Live collector states and the inventory: krm_monitors.status.
 
 ## Parameters
@@ -33,12 +34,14 @@ and applied_version. Live collector states and the inventory: krm_monitors.statu
 | `org_id` | path | string | yes | Org id (`org_...`) |
 | `after` | query | string |  | `next` of the previous page |
 | `env_id` | query | string |  | only this environment; omitted: every one the caller reads |
+| `group_key` | query | string |  | one platform group, e.g. `railway:<service id>` (a service and its replicas) |
 | `label` | query | string |  | `key` (has the label) or `key=value` |
 | `limit` | query | integer |  | page size (default 50) |
 | `os` | query | string |  | linux, macos, windows or freebsd |
+| `platform` | query | "railway" |  | only monitors a platform feeds (no agent) |
 | `profile_id` | query | string |  | monitors using this `krp_` profile |
 | `q` | query | string |  | search: case-insensitive substring of the name, description or hostname |
-| `state` | query | "pending" \| "online" \| "degraded" \| "offline" \| "disabled" |  |  |
+| `state` | query | "pending" \| "online" \| "degraded" \| "offline" \| "disabled" \| "retired" |  |  |
 
 ## Example
 
@@ -70,6 +73,7 @@ Response `200`:
       "dropped_total": 0,
       "enabled": true,
       "env_id": "env_01h455vb4pex5vsknk084sn02q",
+      "group_key": null,
       "hostname": "web-1.internal",
       "id": "krm_01h455vb4pex5vsknk084sn02q",
       "labels": {
@@ -82,6 +86,8 @@ Response `200`:
       "name": "web-1",
       "offline_after_s": null,
       "os": "linux",
+      "platform": null,
+      "platform_ref": {},
       "profile_ids": [
         "krp_01h455vb4pex5vsknk084sn02q"
       ],

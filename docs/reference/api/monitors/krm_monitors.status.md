@@ -82,6 +82,7 @@ Response `200`:
   "dropped_total": 0,
   "enabled": true,
   "env_id": "env_01h455vb4pex5vsknk084sn02q",
+  "group_key": null,
   "hostname": "web-1.internal",
   "id": "krm_01h455vb4pex5vsknk084sn02q",
   "inventory": {
@@ -107,6 +108,8 @@ Response `200`:
     "applied": [],
     "ignored": []
   },
+  "platform": null,
+  "platform_ref": {},
   "profile_ids": [
     "krp_01h455vb4pex5vsknk084sn02q"
   ],

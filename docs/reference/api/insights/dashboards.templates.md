@@ -19,9 +19,11 @@ GET /api/v1/projects/{project_id}/dashboards/templates
 | MCP tool | [`dashboards_templates`](../../mcp/insights.md#dashboards_templates) |
 
 Lists the dashboard templates Ket ships (Service overview, Web performance, Mobile performance, Logs
-overview, Ket request traces, AI latency and cost, Collector forwarding health): key, name, description,
-category, params (with defaults), the dashboard variables and the tiles, mostly trace, log, metric and web
-vitals tiles. dashboards.create_from_template makes a dashboard of one.
+overview, Ket request traces, AI latency and cost, Collector forwarding health, and the node boards: Fleet,
+Node overview, Containers, GPUs, one per language runtime, Health checks, Ket self): key, name,
+description, category, params (with defaults and, for node boards, where their values come from: monitors
+or label values), the dashboard variables, live (node boards stream) and the tiles.
+dashboards.create_from_template makes a dashboard of one.
 
 ## Parameters
 

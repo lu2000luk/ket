@@ -128,6 +128,47 @@
         "x-struct": "Elixir.Ket.Ops.Reports.Export.Output",
         "x-validate": null
       },
+      "LiveMetricsFrame": {
+        "description": "SSE events: `backfill` once per subscription on join ({id, step_s, series [{labels, points [[t_ms, v]]}]}),\nthen `points` every step with the buckets that changed ({tiles [{id, series}]}, a client replaces a point\nof the same t_ms), `status` for monitor state changes ({monitor_id, name, from, to, reason}), `error`\nbefore the stream ends.\n",
+        "properties": {
+          "id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "series": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "step_s": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "tiles": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "LiveMetricsFrame",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.LiveMetrics.Stream.Output",
+        "x-validate": null
+      },
       "BehaviorSpacesListOutput": {
         "properties": {
           "behavior_spaces": {
@@ -2537,6 +2578,150 @@
         "title": "FindingsScanResult",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Findings.Scan.Output",
+        "x-validate": null
+      },
+      "RailwayServicesListOutput": {
+        "properties": {
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "reachable": {
+            "description": "false: Railway did not answer; tracked services only",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "services": {
+            "items": {
+              "properties": {
+                "deployment_status": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "env_id": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "environment_id": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "http_metrics": {
+                  "type": "boolean",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "measurements": {
+                  "items": {
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "type": "array",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "monitor": {
+                  "description": "its name, rw.<service>",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "monitor_id": {
+                  "description": "the service's KRM monitor (`krm_`)",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "name": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "own": {
+                  "description": "Ket's own service (always tracked)",
+                  "type": "boolean",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "per_replica": {
+                  "description": "false: Railway answered per deployment only, so only the service sums are stored",
+                  "nullable": true,
+                  "type": "boolean",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "project_id": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "region": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "replicas": {
+                  "description": "replicas of the latest deployment",
+                  "nullable": true,
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "sample_s": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "service_id": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "state": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "tracked": {
+                  "type": "boolean",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "volumes": {
+                  "type": "boolean",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "RailwayServicesListOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Railway.ServicesList.Output",
         "x-validate": null
       },
       "JourneysEnrollOutput": {
@@ -9254,6 +9439,24 @@
         "x-struct": "Elixir.Ket.Ops.Links.Item",
         "x-validate": null
       },
+      "RailwayServicesUntrackOutput": {
+        "properties": {
+          "service_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "tracked": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "RailwayServicesUntrackOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Railway.ServicesUntrack.Output",
+        "x-validate": null
+      },
       "AiEvaluatorsListOutput": {
         "properties": {
           "evaluators": {
@@ -14644,63 +14847,9 @@
       "KrmMonitor": {
         "description": "a KRM monitor (26 §9.1)",
         "properties": {
-          "agent_version": {
-            "nullable": true,
-            "type": "string",
-            "x-struct": null,
-            "x-validate": null
-          },
-          "applied_version": {
-            "description": "the version the agent acked",
-            "nullable": true,
-            "type": "integer",
-            "x-struct": null,
-            "x-validate": null
-          },
           "arch": {
             "nullable": true,
             "type": "string",
-            "x-struct": null,
-            "x-validate": null
-          },
-          "buffer_bytes": {
-            "type": "integer",
-            "x-struct": null,
-            "x-validate": null
-          },
-          "clock_skew_ms": {
-            "nullable": true,
-            "type": "integer",
-            "x-struct": null,
-            "x-validate": null
-          },
-          "config_error": {
-            "description": "why the agent rejected the newest push",
-            "nullable": true,
-            "type": "string",
-            "x-struct": null,
-            "x-validate": null
-          },
-          "config_version": {
-            "description": "the current config version number",
-            "type": "integer",
-            "x-struct": null,
-            "x-validate": null
-          },
-          "created_at": {
-            "format": "date-time",
-            "type": "string",
-            "x-struct": null,
-            "x-validate": null
-          },
-          "description": {
-            "nullable": true,
-            "type": "string",
-            "x-struct": null,
-            "x-validate": null
-          },
-          "dropped_total": {
-            "type": "integer",
             "x-struct": null,
             "x-validate": null
           },
@@ -14709,31 +14858,9 @@
             "x-struct": null,
             "x-validate": null
           },
-          "env_id": {
-            "type": "string",
-            "x-struct": null,
-            "x-validate": null
-          },
-          "hostname": {
+          "transport_hint": {
             "nullable": true,
             "type": "string",
-            "x-struct": null,
-            "x-validate": null
-          },
-          "id": {
-            "description": "`krm_` id",
-            "type": "string",
-            "x-struct": null,
-            "x-validate": null
-          },
-          "labels": {
-            "additionalProperties": {
-              "type": "string",
-              "x-struct": null,
-              "x-validate": null
-            },
-            "description": "static labels on every series (≤ 32, values ≤ 256 bytes)",
-            "type": "object",
             "x-struct": null,
             "x-validate": null
           },
@@ -14744,8 +14871,34 @@
             "x-struct": null,
             "x-validate": null
           },
-          "lock": {
-            "description": "which keys ignore the agent's krm.toml [overrides]: \"none\", \"all\" or a list of dotted key paths (a path locks every key under it)",
+          "config_error": {
+            "description": "why the agent rejected the newest push",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "update_available": {
+            "description": "the agent is older than the KRM this Ket ships",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "self": {
+            "description": "a self-monitor of a Ket node",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "description": {
+            "nullable": true,
+            "type": "string",
             "x-struct": null,
             "x-validate": null
           },
@@ -14757,21 +14910,56 @@
             "x-struct": null,
             "x-validate": null
           },
+          "created_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
           "name": {
             "type": "string",
             "x-struct": null,
             "x-validate": null
           },
-          "offline_after_s": {
-            "description": "null = the env default",
+          "platform_ref": {
+            "description": "the platform's view: kind (service or replica), project, environment, service, deployment and replica ids, region, names, status, first_seen_ms, last_present_ms",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "dropped_total": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "applied_version": {
+            "description": "the version the agent acked",
             "nullable": true,
             "type": "integer",
             "x-struct": null,
             "x-validate": null
           },
-          "os": {
+          "platform": {
+            "description": "railway: fed by the platform, no agent (27 §6.2); null for agents",
             "nullable": true,
             "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "clock_skew_ms": {
+            "nullable": true,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "env_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "protocol": {
+            "nullable": true,
+            "type": "integer",
             "x-struct": null,
             "x-validate": null
           },
@@ -14786,15 +14974,20 @@
             "x-struct": null,
             "x-validate": null
           },
-          "protocol": {
-            "nullable": true,
-            "type": "integer",
+          "labels": {
+            "additionalProperties": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "description": "static labels on every series (≤ 32, values ≤ 256 bytes)",
+            "type": "object",
             "x-struct": null,
             "x-validate": null
           },
-          "self": {
-            "description": "a self-monitor of a Ket node",
-            "type": "boolean",
+          "agent_version": {
+            "nullable": true,
+            "type": "string",
             "x-struct": null,
             "x-validate": null
           },
@@ -14804,8 +14997,15 @@
               "online",
               "degraded",
               "offline",
-              "disabled"
+              "disabled",
+              "retired"
             ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "description": "`krm_` id",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -14817,26 +15017,50 @@
             "x-struct": null,
             "x-validate": null
           },
+          "group_key": {
+            "description": "railway:<service id> for a Railway service and its replicas",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "buffer_bytes": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "os": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "offline_after_s": {
+            "description": "null = the env default",
+            "nullable": true,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "config_version": {
+            "description": "the current config version number",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
           "state_reason": {
             "nullable": true,
             "type": "string",
             "x-struct": null,
             "x-validate": null
           },
-          "transport_hint": {
+          "lock": {
+            "description": "which keys ignore the agent's krm.toml [overrides]: \"none\", \"all\" or a list of dotted key paths (a path locks every key under it)",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "hostname": {
             "nullable": true,
-            "type": "string",
-            "x-struct": null,
-            "x-validate": null
-          },
-          "update_available": {
-            "description": "the agent is older than the KRM this Ket ships",
-            "type": "boolean",
-            "x-struct": null,
-            "x-validate": null
-          },
-          "updated_at": {
-            "format": "date-time",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -15822,6 +16046,42 @@
         "title": "AuditListOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Audit.List.Output",
+        "x-validate": null
+      },
+      "DashboardsVariableValuesOutput": {
+        "properties": {
+          "values": {
+            "items": {
+              "properties": {
+                "label": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "state": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "value": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "DashboardsVariableValuesOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.LiveMetrics.VariableValues.Output",
         "x-validate": null
       },
       "ScriptsHooksCatalogOutput": {
@@ -22896,6 +23156,24 @@
           "id": {
             "description": "`dsh_` id",
             "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "live": {
+            "description": "streams its metric and node tiles (26 §16.2)",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "live_step": {
+            "description": "live tick in seconds (1..60)",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "live_window_s": {
+            "description": "seconds a live board shows (300..21600)",
+            "type": "integer",
             "x-struct": null,
             "x-validate": null
           },
@@ -32409,6 +32687,125 @@
         "x-struct": "Elixir.Ket.Ops.Offers.List.Output",
         "x-validate": null
       },
+      "RailwayServicesUpdateOutput": {
+        "properties": {
+          "deployment_status": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "env_id": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "environment_id": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "http_metrics": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "measurements": {
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "monitor": {
+            "description": "its name, rw.<service>",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "monitor_id": {
+            "description": "the service's KRM monitor (`krm_`)",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "name": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "own": {
+            "description": "Ket's own service (always tracked)",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "per_replica": {
+            "description": "false: Railway answered per deployment only, so only the service sums are stored",
+            "nullable": true,
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "project_id": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "region": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "replicas": {
+            "description": "replicas of the latest deployment",
+            "nullable": true,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "sample_s": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "service_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "state": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "tracked": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "volumes": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "RailwayServicesUpdateOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Railway.ServicesUpdate.Output",
+        "x-validate": null
+      },
       "AlertDelivery": {
         "properties": {
           "attempts": {
@@ -37103,6 +37500,125 @@
         "title": "ProductMetric",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.ProductMetrics.View",
+        "x-validate": null
+      },
+      "RailwayServicesTrackOutput": {
+        "properties": {
+          "deployment_status": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "env_id": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "environment_id": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "http_metrics": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "measurements": {
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "monitor": {
+            "description": "its name, rw.<service>",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "monitor_id": {
+            "description": "the service's KRM monitor (`krm_`)",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "name": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "own": {
+            "description": "Ket's own service (always tracked)",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "per_replica": {
+            "description": "false: Railway answered per deployment only, so only the service sums are stored",
+            "nullable": true,
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "project_id": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "region": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "replicas": {
+            "description": "replicas of the latest deployment",
+            "nullable": true,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "sample_s": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "service_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "state": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "tracked": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "volumes": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "RailwayServicesTrackOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Railway.ServicesTrack.Output",
         "x-validate": null
       },
       "CampaignsReportOutput": {
@@ -41812,6 +42328,197 @@
         "title": "InsightsWebOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Insights.Web.Output",
+        "x-validate": null
+      },
+      "RailwayMetricsStreamsOutput": {
+        "properties": {
+          "budget": {
+            "properties": {
+              "limit": {
+                "description": "the token's hourly request limit",
+                "nullable": true,
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "remaining": {
+                "nullable": true,
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "share": {
+                "description": "the part of the limit background streams may use",
+                "type": "number",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "services": {
+            "items": {
+              "properties": {
+                "backfill": {
+                  "nullable": true,
+                  "properties": {
+                    "days": {
+                      "type": "integer",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "done_until": {
+                      "format": "date-time",
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "from": {
+                      "format": "date-time",
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "progress": {
+                      "description": "0..1",
+                      "type": "number",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "to": {
+                      "format": "date-time",
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    }
+                  },
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "env_id": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "name": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "per_replica": {
+                  "nullable": true,
+                  "type": "boolean",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "replicas": {
+                  "nullable": true,
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "service_id": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "watermark": {
+                  "description": "metrics are stored up to here",
+                  "format": "date-time",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "streams": {
+            "items": {
+              "properties": {
+                "calls": {
+                  "description": "Railway requests per run",
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "effective_s": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "error": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "every_s": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "last_run_at": {
+                  "format": "date-time",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "name": {
+                  "enum": [
+                    "instances",
+                    "ket_metrics",
+                    "service_metrics",
+                    "volumes",
+                    "http"
+                  ],
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "priority": {
+                  "description": "1 runs first; the lowest stretches first",
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "stretch": {
+                  "description": "×1..×16 from the budget",
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "throttled": {
+            "description": "the token's API budget stretches some streams beyond their interval",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "RailwayMetricsStreamsOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Railway.MetricsStreams.Output",
         "x-validate": null
       },
       "ExportDestinationsListOutput": {
@@ -50254,6 +50961,26 @@
                   "x-struct": null,
                   "x-validate": null
                 },
+                "live": {
+                  "additionalProperties": false,
+                  "description": "a live board: its dashboards are created live with this step and window",
+                  "nullable": true,
+                  "properties": {
+                    "step": {
+                      "type": "integer",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "window_s": {
+                      "type": "integer",
+                      "x-struct": null,
+                      "x-validate": null
+                    }
+                  },
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
                 "name": {
                   "type": "string",
                   "x-struct": null,
@@ -50275,6 +51002,13 @@
                       },
                       "name": {
                         "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "source": {
+                        "additionalProperties": true,
+                        "description": "where the param's values come from: {kind: krm_monitor | krm_label, metric?, label?, multi?}",
+                        "type": "object",
                         "x-struct": null,
                         "x-validate": null
                       }
@@ -50301,7 +51035,7 @@
                 },
                 "variables": {
                   "additionalProperties": true,
-                  "description": "dashboard-level variables every tile gets: \"range\" (e.g. \"7d\"), \"date_from\"/\"date_to\" (dates), \"interval\"\n(minute..year), \"filters\" (list), \"params\" (SQL insight params by name)\n",
+                  "description": "dashboard-level variables every tile gets: \"range\" (e.g. \"7d\"), \"date_from\"/\"date_to\" (dates), \"interval\"\n(minute..year), \"filters\" (list), \"params\" (SQL insight params by name), \"param_sources\" (per param:\n{\"kind\": \"krm_monitor\" | \"krm_label\", \"metric\"?, \"label\"?, \"multi\"?}, where its values come from)\n",
                   "type": "object",
                   "x-struct": null,
                   "x-validate": null
@@ -50549,7 +51283,7 @@
           },
           "result": {
             "additionalProperties": true,
-            "description": "trace_stats: groups [{key, source, sampled, points [[t_ms, count, errors, p50, p95, p99]]}] and totals, or series (TraceQL); trace_list: traces; log_volume: groups [{key, source, sampled, points [[t_ms, count]]}]; log_stream: logs; metric: series [{labels, points [[t_ms, value]]}]; web_vitals: vitals [{name, p75, count, good, poor, rating}]",
+            "description": "trace_stats: groups [{key, source, sampled, points [[t_ms, count, errors, p50, p95, p99]]}] and totals, or series (TraceQL); trace_list: traces; log_volume: groups [{key, source, sampled, points [[t_ms, count]]}]; log_stream: logs; metric: series [{labels, points [[t_ms, value]]}]; web_vitals: vitals [{name, p75, count, good, poor, rating}]; node_status: monitors [{id, name, state, last_seen_at, ...}]; top_processes: processes [{monitor, pid, name, cpu, memory}]",
             "type": "object",
             "x-struct": null,
             "x-validate": null
@@ -50618,6 +51352,42 @@
         "title": "GitCommitsGetOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Git.CommitsGet.Output",
+        "x-validate": null
+      },
+      "RailwayMetricsBackfillOutput": {
+        "properties": {
+          "days": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "from": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "services": {
+            "description": "service ids queued",
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "to": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "RailwayMetricsBackfillOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Railway.MetricsBackfill.Output",
         "x-validate": null
       },
       "UiKitListOutput": {
@@ -52013,6 +52783,12 @@
             "x-struct": null,
             "x-validate": null
           },
+          "platform_ref": {
+            "description": "the platform's view: kind (service or replica), project, environment, service, deployment and replica ids, region, names, status, first_seen_ms, last_present_ms",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
           "dropped_total": {
             "type": "integer",
             "x-struct": null,
@@ -52022,6 +52798,13 @@
             "description": "the version the agent acked",
             "nullable": true,
             "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "platform": {
+            "description": "railway: fed by the platform, no agent (27 §6.2); null for agents",
+            "nullable": true,
+            "type": "string",
             "x-struct": null,
             "x-validate": null
           },
@@ -52081,7 +52864,8 @@
               "online",
               "degraded",
               "offline",
-              "disabled"
+              "disabled",
+              "retired"
             ],
             "type": "string",
             "x-struct": null,
@@ -52095,6 +52879,13 @@
           },
           "state_changed_at": {
             "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "group_key": {
+            "description": "railway:<service id> for a Railway service and its replicas",
             "nullable": true,
             "type": "string",
             "x-struct": null,
@@ -61254,6 +62045,9 @@
                       "description": "Weekly growth review",
                       "hidden_tiles": 0,
                       "id": "dsh_01h455vb4pex5vsknk084sn02q",
+                      "live": false,
+                      "live_step": 5,
+                      "live_window_s": 900,
                       "name": "Growth",
                       "private": false,
                       "project_id": "prj_01h455vb4pex5vsknk084sn02q",
@@ -64470,6 +65264,9 @@
                       "description": "Weekly growth review",
                       "hidden_tiles": 0,
                       "id": "dsh_01h455vb4pex5vsknk084sn02q",
+                      "live": false,
+                      "live_step": 5,
+                      "live_window_s": 900,
                       "name": "Growth",
                       "private": false,
                       "project_id": "prj_01h455vb4pex5vsknk084sn02q",
@@ -65606,7 +66403,7 @@
                 "properties": {
                   "variables": {
                     "additionalProperties": true,
-                    "description": "dashboard-level variables every tile gets: \"range\" (e.g. \"7d\"), \"date_from\"/\"date_to\" (dates), \"interval\"\n(minute..year), \"filters\" (list), \"params\" (SQL insight params by name)\n",
+                    "description": "dashboard-level variables every tile gets: \"range\" (e.g. \"7d\"), \"date_from\"/\"date_to\" (dates), \"interval\"\n(minute..year), \"filters\" (list), \"params\" (SQL insight params by name), \"param_sources\" (per param:\n{\"kind\": \"krm_monitor\" | \"krm_label\", \"metric\"?, \"label\"?, \"multi\"?}, where its values come from)\n",
                     "type": "object",
                     "x-struct": null,
                     "x-validate": null
@@ -65636,6 +66433,9 @@
                       "description": "Weekly growth review",
                       "hidden_tiles": 0,
                       "id": "dsh_01h455vb4pex5vsknk084sn02q",
+                      "live": false,
+                      "live_step": 5,
+                      "live_window_s": 900,
                       "name": "Growth",
                       "private": false,
                       "project_id": "prj_01h455vb4pex5vsknk084sn02q",
@@ -76261,6 +77061,128 @@
         "x-ket-scope": "project"
       }
     },
+    "/api/v1/environments/{env_id}/dashboards/variable-values": {
+      "get": {
+        "callbacks": {},
+        "description": "The values a dashboard param with a source can take: krm_monitor lists the environment's KRM monitors (value\nthe krm_ id, label the name, with their state), krm_label the values of one label of a KRM metric from the\nseries catalog (at most 1000, sorted). Node boards use them for their $monitor and $target variables.\n",
+        "operationId": "dashboards.variable_values",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "kind",
+            "required": true,
+            "schema": {
+              "enum": [
+                "krm_monitor",
+                "krm_label"
+              ],
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "krm_label: the label",
+            "in": "query",
+            "name": "label",
+            "required": false,
+            "schema": {
+              "description": "krm_label: the label",
+              "maxLength": 256,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "krm_label: the metric",
+            "in": "query",
+            "name": "metric",
+            "required": false,
+            "schema": {
+              "description": "krm_label: the metric",
+              "maxLength": 256,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "the monitors of an environment",
+                    "value": {
+                      "values": [
+                        {
+                          "label": "web-1",
+                          "state": "online",
+                          "value": "krm_01h455vb4pex5vsknk084sn02q"
+                        }
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/DashboardsVariableValuesOutput"
+                }
+              }
+            },
+            "description": "List the values of a dashboard variable"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List the values of a dashboard variable",
+        "tags": [
+          "insights"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "kind": "krm_monitor"
+            },
+            "note": "the monitors of an environment"
+          }
+        ],
+        "x-ket-permission": "analytics:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/environments/{env_id}/policies/{id}/results": {
       "get": {
         "callbacks": {},
@@ -77545,7 +78467,7 @@
     "/api/v1/projects/{project_id}/dashboards/templates": {
       "get": {
         "callbacks": {},
-        "description": "Lists the dashboard templates Ket ships (Service overview, Web performance, Mobile performance, Logs\noverview, Ket request traces, AI latency and cost, Collector forwarding health): key, name, description,\ncategory, params (with defaults), the dashboard variables and the tiles, mostly trace, log, metric and web\nvitals tiles. dashboards.create_from_template makes a dashboard of one.\n",
+        "description": "Lists the dashboard templates Ket ships (Service overview, Web performance, Mobile performance, Logs\noverview, Ket request traces, AI latency and cost, Collector forwarding health, and the node boards: Fleet,\nNode overview, Containers, GPUs, one per language runtime, Health checks, Ket self): key, name,\ndescription, category, params (with defaults and, for node boards, where their values come from: monitors\nor label values), the dashboard variables, live (node boards stream) and the tiles.\ndashboards.create_from_template makes a dashboard of one.\n",
         "operationId": "dashboards.templates",
         "parameters": [
           {
@@ -77783,6 +78705,9 @@
                       "description": "Log volume by severity and service, and the latest errors",
                       "hidden_tiles": 0,
                       "id": "dsh_01h455vb4pex5vsknk084sn02q",
+                      "live": false,
+                      "live_step": 5,
+                      "live_window_s": 900,
                       "name": "Logs overview",
                       "private": false,
                       "project_id": "prj_01h455vb4pex5vsknk084sn02q",
@@ -81714,6 +82639,339 @@
         "tags": [
           "edge"
         ]
+      }
+    },
+    "/api/v1/orgs/{org_id}/integrations/{id}/railway/services/{service_id}": {
+      "delete": {
+        "callbacks": {},
+        "description": "Stops reading a Railway service's metrics: its service and replica monitors become retired (hidden on the nodes\npage, deleted after railway.retired_keep days, 30 by default) and a running backfill stops. Stored metrics stay\nuntil their retention. Ket's own service cannot be untracked while Railway is connected (conflict).\n",
+        "operationId": "railway_services.untrack",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "the railway install (`int_...` or name); railway.status names the instance connection",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "the railway install (`int_...` or name); railway.status names the instance connection",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "a Railway service id",
+            "in": "path",
+            "name": "service_id",
+            "required": true,
+            "schema": {
+              "description": "a Railway service id",
+              "maxLength": 64,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "an environment (`env_...`) of the project (implies project scope): its own installs, and the env's override when updating a project install",
+            "in": "query",
+            "name": "env_id",
+            "required": false,
+            "schema": {
+              "description": "an environment (`env_...`) of the project (implies project scope): its own installs, and the env's override when updating a project install",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "Project id (`prj_...`): project scope (the project's installs plus the org's); absent = org scope",
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "description": "Project id (`prj_...`): project scope (the project's installs plus the org's); absent = org scope",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "stop reading Postgres",
+                    "value": {
+                      "service_id": "svc-pg",
+                      "tracked": false
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/RailwayServicesUntrackOutput"
+                }
+              }
+            },
+            "description": "Stop tracking a Railway service"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Stop tracking a Railway service",
+        "tags": [
+          "monitors"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "id": "railway",
+              "org_id": "org_01h455vb4pex5vsknk084sn02q",
+              "service_id": "svc-pg"
+            },
+            "note": "stop reading Postgres"
+          }
+        ],
+        "x-ket-permission": "monitors:write",
+        "x-ket-risk": "destructive",
+        "x-ket-scope": "org"
+      },
+      "patch": {
+        "callbacks": {},
+        "description": "Changes how a tracked Railway service is read: env_id (the Ket env receiving its metrics; new points go there,\nstored ones stay), sample_s (Railway's sample rate, 10..300 s), http_metrics, volumes, measurements (the\nRailway measurements stored), project_id / environment_id. Absent fields keep their value. not_found when the\nservice is not tracked (railway_services.track).\n",
+        "operationId": "railway_services.update",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "the railway install (`int_...` or name); railway.status names the instance connection",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "the railway install (`int_...` or name); railway.status names the instance connection",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "a Railway service id",
+            "in": "path",
+            "name": "service_id",
+            "required": true,
+            "schema": {
+              "description": "a Railway service id",
+              "maxLength": 64,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "env_id": {
+                    "description": "the Ket env (`env_...`) that receives the service's metrics",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "environment_id": {
+                    "description": "Railway environment of the service when not the install's",
+                    "maxLength": 64,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "http_metrics": {
+                    "description": "read HTTP request counts and duration quantiles when it has a public domain (default true)",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "measurements": {
+                    "description": "the Railway measurements to store (default all)",
+                    "items": {
+                      "enum": [
+                        "CPU_LIMIT",
+                        "CPU_USAGE",
+                        "EPHEMERAL_DISK_USAGE_GB",
+                        "MEMORY_LIMIT_GB",
+                        "MEMORY_USAGE_GB",
+                        "NETWORK_RX_GB",
+                        "NETWORK_TX_GB"
+                      ],
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "project_id": {
+                    "description": "Railway project of the service when not the install's (workspace or account token)",
+                    "maxLength": 64,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "sample_s": {
+                    "description": "Railway's sampleRateSeconds for live metrics (default 30)",
+                    "maximum": 300,
+                    "minimum": 10,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "volumes": {
+                    "description": "read its volume and backup usage (default true)",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Railway.ServicesUpdate.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "sample Ket's own service every minute",
+                    "value": {
+                      "deployment_status": "SUCCESS",
+                      "env_id": "env_01h455vb4pex5vsknk084sn02r",
+                      "environment_id": "c3e1a9f0-7b2d-4c5e-8f16-2a9d0b4e6c71",
+                      "http_metrics": true,
+                      "measurements": [
+                        "CPU_LIMIT",
+                        "CPU_USAGE",
+                        "EPHEMERAL_DISK_USAGE_GB",
+                        "MEMORY_LIMIT_GB",
+                        "MEMORY_USAGE_GB",
+                        "NETWORK_RX_GB",
+                        "NETWORK_TX_GB"
+                      ],
+                      "monitor": "rw.ket",
+                      "monitor_id": "krm_01h455vb4pex5vsknk084sn02q",
+                      "name": "ket",
+                      "own": true,
+                      "per_replica": true,
+                      "project_id": "8b2f6c1e-4d0a-4b7e-9a51-3f1c2d9e7a10",
+                      "region": "europe-west4-drams3a",
+                      "replicas": 2,
+                      "sample_s": 60,
+                      "service_id": "5d7e9f1a-2b3c-4d5e-8f60-718293a4b5c6",
+                      "state": "online",
+                      "tracked": true,
+                      "volumes": true
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/RailwayServicesUpdateOutput"
+                }
+              }
+            },
+            "description": "Change a tracked Railway service's settings"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Change a tracked Railway service's settings",
+        "tags": [
+          "monitors"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "id": "railway",
+              "org_id": "org_01h455vb4pex5vsknk084sn02q",
+              "sample_s": 60,
+              "service_id": "5d7e9f1a-2b3c-4d5e-8f60-718293a4b5c6"
+            },
+            "note": "sample Ket's own service every minute"
+          }
+        ],
+        "x-ket-permission": "monitors:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "org"
       }
     },
     "/api/v1/environments/{env_id}/ai/spend/current": {
@@ -90978,6 +92236,9 @@
                       "description": "Weekly growth review",
                       "hidden_tiles": 0,
                       "id": "dsh_01h455vb4pex5vsknk084sn02q",
+                      "live": false,
+                      "live_step": 5,
+                      "live_window_s": 900,
                       "name": "Growth",
                       "private": false,
                       "project_id": "prj_01h455vb4pex5vsknk084sn02q",
@@ -111142,8 +112403,10 @@
                         "ignored": []
                       },
                       "name": "web-1",
+                      "platform_ref": {},
                       "dropped_total": 0,
                       "applied_version": 3,
+                      "platform": null,
                       "clock_skew_ms": 12,
                       "env_id": "env_01h455vb4pex5vsknk084sn02q",
                       "protocol": 1,
@@ -111159,6 +112422,7 @@
                       "state": "online",
                       "id": "krm_01h455vb4pex5vsknk084sn02q",
                       "state_changed_at": "2026-12-09T10:00:00Z",
+                      "group_key": null,
                       "buffer_bytes": 0,
                       "os": "linux",
                       "offline_after_s": null,
@@ -116046,7 +117310,7 @@
     "/api/v1/environments/{env_id}/obs/tile": {
       "post": {
         "callbacks": {},
-        "description": "Answers one trace, log, metric or web vitals tile of a dashboard over a time range: trace_stats (rate,\nerrors and p50/p95/p99 latency per bucket, by a breakdown, or a TraceQL metrics query), trace_list (latest\nor slowest traces, or a TraceQL search), log_volume (log counts per bucket by severity, service or source),\nlog_stream (latest log lines), metric (an OTel metric by name with matchers, or PromQL) and web_vitals (p75\nof LCP, INP, CLS, FCP and TTFB with ratings). source picks Ket's own data (local), one federated source or\nall; aggregates are exact on local data and sampled from federated searches (sampled: true). ${name} in the\nconfig is filled from params. Without pii:read names, bodies and attributes are masked.\n",
+        "description": "Answers one trace, log, metric or web vitals tile of a dashboard over a time range: trace_stats (rate,\nerrors and p50/p95/p99 latency per bucket, by a breakdown, or a TraceQL metrics query), trace_list (latest\nor slowest traces, or a TraceQL search), log_volume (log counts per bucket by severity, service or source),\nlog_stream (latest log lines), metric (an OTel metric by name with matchers, or PromQL; signal krm: a node\nmetric of KRM monitors), web_vitals (p75 of LCP, INP, CLS, FCP and TTFB with ratings), node_status (KRM\nmonitors with state and last seen) and top_processes (the busiest processes of the nodes). source picks\nKet's own data (local), one federated source or all; aggregates are exact on local data and sampled from\nfederated searches (sampled: true). ${name} in the config is filled from params. Without pii:read names, bodies and attributes are masked.\n",
         "operationId": "obs.tile",
         "parameters": [
           {
@@ -116070,7 +117334,7 @@
                 "properties": {
                   "config": {
                     "additionalProperties": true,
-                    "description": "the tile's config: source (all, local or a source name); trace_stats/trace_list: service, span_name, status, min_duration_ms, max_duration_ms, breakdown (none, service, span_name, source), order (latest, slowest), limit, or traceql; log_volume/log_stream: service, min_severity, contains, breakdown (severity, service, source, none), limit; metric: name, matchers, aggregation, by, or promql; web_vitals: page, device, country",
+                    "description": "the tile's config: source (all, local or a source name); trace_stats/trace_list: service, span_name, status, min_duration_ms, max_duration_ms, breakdown (none, service, span_name, source), order (latest, slowest), limit, or traceql; log_volume/log_stream: service, min_severity, contains, breakdown (severity, service, source, none), limit; metric: name, matchers, aggregation, by, or promql, signal (otel, or krm for node metrics); web_vitals: page, device, country; node_status: monitor, state, label; top_processes: monitor, by (cpu, memory), limit",
                     "type": "object",
                     "x-struct": null,
                     "x-validate": null
@@ -116120,7 +117384,9 @@
                       "log_volume",
                       "log_stream",
                       "metric",
-                      "web_vitals"
+                      "web_vitals",
+                      "node_status",
+                      "top_processes"
                     ],
                     "type": "string",
                     "x-struct": null,
@@ -125334,6 +126600,416 @@
         "x-ket-scope": "org"
       }
     },
+    "/api/v1/orgs/{org_id}/integrations/{id}/railway/services": {
+      "get": {
+        "callbacks": {},
+        "description": "Lists the services of the Railway project a railway install's token sees, tracked or not, by name, paged with\nlimit/after. Each has its tracking settings (Ket env, sample_s, http_metrics, volumes, measurements), whether it\nis Ket's own service (always tracked), its KRM service monitor (rw.<service>) and state, region, replica count,\nlatest deployment status, and per_replica (false: Railway answers per deployment only). Railway metrics are\nKRM metrics: read them with krm_metrics.query or the nodes page. reachable is false when Railway did not\nanswer; tracked services are still listed.\n",
+        "operationId": "railway_services.list",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "the railway install (`int_...` or name); railway.status names the instance connection",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "the railway install (`int_...` or name); railway.status names the instance connection",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "an environment (`env_...`) of the project (implies project scope): its own installs, and the env's override when updating a project install",
+            "in": "query",
+            "name": "env_id",
+            "required": false,
+            "schema": {
+              "description": "an environment (`env_...`) of the project (implies project scope): its own installs, and the env's override when updating a project install",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "Project id (`prj_...`): project scope (the project's installs plus the org's); absent = org scope",
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "description": "Project id (`prj_...`): project scope (the project's installs plus the org's); absent = org scope",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "Ket tracked, Postgres one tick away",
+                    "value": {
+                      "next": null,
+                      "reachable": true,
+                      "services": [
+                        {
+                          "deployment_status": "SUCCESS",
+                          "env_id": "env_01h455vb4pex5vsknk084sn02r",
+                          "environment_id": "c3e1a9f0-7b2d-4c5e-8f16-2a9d0b4e6c71",
+                          "http_metrics": true,
+                          "measurements": [
+                            "CPU_LIMIT",
+                            "CPU_USAGE",
+                            "EPHEMERAL_DISK_USAGE_GB",
+                            "MEMORY_LIMIT_GB",
+                            "MEMORY_USAGE_GB",
+                            "NETWORK_RX_GB",
+                            "NETWORK_TX_GB"
+                          ],
+                          "monitor": "rw.ket",
+                          "monitor_id": "krm_01h455vb4pex5vsknk084sn02q",
+                          "name": "ket",
+                          "own": true,
+                          "per_replica": true,
+                          "project_id": "8b2f6c1e-4d0a-4b7e-9a51-3f1c2d9e7a10",
+                          "region": "europe-west4-drams3a",
+                          "replicas": 2,
+                          "sample_s": 30,
+                          "service_id": "5d7e9f1a-2b3c-4d5e-8f60-718293a4b5c6",
+                          "state": "online",
+                          "tracked": true,
+                          "volumes": true
+                        },
+                        {
+                          "deployment_status": null,
+                          "env_id": null,
+                          "environment_id": "c3e1a9f0-7b2d-4c5e-8f16-2a9d0b4e6c71",
+                          "http_metrics": true,
+                          "measurements": [
+                            "CPU_LIMIT",
+                            "CPU_USAGE",
+                            "EPHEMERAL_DISK_USAGE_GB",
+                            "MEMORY_LIMIT_GB",
+                            "MEMORY_USAGE_GB",
+                            "NETWORK_RX_GB",
+                            "NETWORK_TX_GB"
+                          ],
+                          "monitor": null,
+                          "monitor_id": null,
+                          "name": "Postgres",
+                          "own": false,
+                          "per_replica": null,
+                          "project_id": "8b2f6c1e-4d0a-4b7e-9a51-3f1c2d9e7a10",
+                          "region": null,
+                          "replicas": null,
+                          "sample_s": 30,
+                          "service_id": "svc-pg",
+                          "state": null,
+                          "tracked": false,
+                          "volumes": true
+                        }
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/RailwayServicesListOutput"
+                }
+              }
+            },
+            "description": "List the Railway services an install sees and tracks"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List the Railway services an install sees and tracks",
+        "tags": [
+          "monitors"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "id": "railway",
+              "org_id": "org_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "Ket tracked, Postgres one tick away"
+          }
+        ],
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "services"
+        },
+        "x-ket-permission": "monitors:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
+      },
+      "post": {
+        "callbacks": {},
+        "description": "Tracks a Railway service of a railway install (e.g. the app's Postgres or the customer's app): its CPU, memory,\nnetwork, ephemeral disk, volume, backup and HTTP metrics are stored as KRM metrics under a service monitor\nrw.<service> and one monitor per replica, in env_id (default the install's env, else the first production env).\nSettings: sample_s, http_metrics, volumes, measurements; project_id / environment_id for a service outside the\ninstall's project (workspace or account token). Reads backfill_days (default 7, at most 30) of history in the\nbackground. Tracking a tracked service changes its settings. At most 50 per install.\n",
+        "operationId": "railway_services.track",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "the railway install (`int_...` or name); railway.status names the instance connection",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "the railway install (`int_...` or name); railway.status names the instance connection",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "backfill_days": {
+                    "description": "days of Railway's metric history to read back (default 7; 0 = none)",
+                    "maximum": 30,
+                    "minimum": 0,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "env_id": {
+                    "description": "the Ket env (`env_...`) that receives the service's metrics",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "environment_id": {
+                    "description": "Railway environment of the service when not the install's",
+                    "maxLength": 64,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "http_metrics": {
+                    "description": "read HTTP request counts and duration quantiles when it has a public domain (default true)",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "measurements": {
+                    "description": "the Railway measurements to store (default all)",
+                    "items": {
+                      "enum": [
+                        "CPU_LIMIT",
+                        "CPU_USAGE",
+                        "EPHEMERAL_DISK_USAGE_GB",
+                        "MEMORY_LIMIT_GB",
+                        "MEMORY_USAGE_GB",
+                        "NETWORK_RX_GB",
+                        "NETWORK_TX_GB"
+                      ],
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "project_id": {
+                    "description": "Railway project of the service when not the install's (workspace or account token)",
+                    "maxLength": 64,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "sample_s": {
+                    "description": "Railway's sampleRateSeconds for live metrics (default 30)",
+                    "maximum": 300,
+                    "minimum": 10,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "service_id": {
+                    "description": "a Railway service id",
+                    "maxLength": 64,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "volumes": {
+                    "description": "read its volume and backup usage (default true)",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "service_id"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Railway.ServicesTrack.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "track the project's Postgres",
+                    "value": {
+                      "deployment_status": null,
+                      "env_id": "env_01h455vb4pex5vsknk084sn02r",
+                      "environment_id": "c3e1a9f0-7b2d-4c5e-8f16-2a9d0b4e6c71",
+                      "http_metrics": true,
+                      "measurements": [
+                        "CPU_LIMIT",
+                        "CPU_USAGE",
+                        "EPHEMERAL_DISK_USAGE_GB",
+                        "MEMORY_LIMIT_GB",
+                        "MEMORY_USAGE_GB",
+                        "NETWORK_RX_GB",
+                        "NETWORK_TX_GB"
+                      ],
+                      "monitor": null,
+                      "monitor_id": null,
+                      "name": "Postgres",
+                      "own": false,
+                      "per_replica": null,
+                      "project_id": "8b2f6c1e-4d0a-4b7e-9a51-3f1c2d9e7a10",
+                      "region": null,
+                      "replicas": null,
+                      "sample_s": 30,
+                      "service_id": "svc-pg",
+                      "state": null,
+                      "tracked": true,
+                      "volumes": true
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/RailwayServicesTrackOutput"
+                }
+              }
+            },
+            "description": "Track a Railway service's metrics"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Track a Railway service's metrics",
+        "tags": [
+          "monitors"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02r",
+              "id": "railway",
+              "org_id": "org_01h455vb4pex5vsknk084sn02q",
+              "service_id": "svc-pg"
+            },
+            "note": "track the project's Postgres"
+          }
+        ],
+        "x-ket-permission": "monitors:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "org"
+      }
+    },
     "/api/v1/environments/{env_id}/ui-kit/stats": {
       "get": {
         "callbacks": {},
@@ -131770,6 +133446,245 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/environments/{env_id}/live/metrics": {
+      "get": {
+        "callbacks": {},
+        "description": "Opens a live metric stream (Server-Sent Events), what live boards draw: for each subscription (an id, source\nkrm for node metrics or otel for OTLP metrics, a metric name, matchers [label, op, value], by labels and an\naggregation avg, min, max, sum, count, last or p95) a backfill of the last window_s seconds, then one frame\nevery step_s seconds (1..60) with the buckets that changed, merged across Ket's nodes. status adds KRM\nmonitor state changes. Grouping OTel metrics by attributes other than service.name needs pii:read. At most\n50 subscriptions per stream and 200 per environment. A stream, so it is not available to models.\n",
+        "operationId": "live_metrics.stream",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "also stream KRM monitor state changes (node status tiles)",
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "description": "also stream KRM monitor state changes (node status tiles)",
+              "type": "boolean",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "step_s",
+            "required": false,
+            "schema": {
+              "default": 5,
+              "maximum": 60,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "the series to stream, one per tile (as JSON text in the query string)",
+            "in": "query",
+            "name": "subs",
+            "required": false,
+            "schema": {
+              "description": "the series to stream, one per tile (as JSON text in the query string)",
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "agg": {
+                    "enum": [
+                      "avg",
+                      "min",
+                      "max",
+                      "sum",
+                      "count",
+                      "last",
+                      "p95"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "by": {
+                    "items": {
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "id": {
+                    "description": "the tile id frames carry",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "matchers": {
+                    "description": "[label, op, value], op = != =~ !~ (=~ takes a|b alternatives)",
+                    "items": {
+                      "items": {
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "type": "array",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "metric": {
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "source": {
+                    "enum": [
+                      "krm",
+                      "otel"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "id",
+                  "source",
+                  "metric"
+                ],
+                "type": "object",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "maxItems": 50,
+              "type": "array",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "the backfill on join (and after a reconnect), and how long buckets are kept",
+            "in": "query",
+            "name": "window_s",
+            "required": false,
+            "schema": {
+              "default": 900,
+              "description": "the backfill on join (and after a reconnect), and how long buckets are kept",
+              "maximum": 21600,
+              "minimum": 60,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "the backfill frame of one node's load",
+                    "value": {
+                      "id": "cpu",
+                      "series": [
+                        {
+                          "labels": {
+                            "monitor": "krm_01h455vb4pex5vsknk084sn02q"
+                          },
+                          "points": [
+                            [
+                              1795000000000,
+                              0.42
+                            ],
+                            [
+                              1795000005000,
+                              0.47
+                            ]
+                          ]
+                        }
+                      ],
+                      "step_s": 5
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/LiveMetricsFrame"
+                }
+              }
+            },
+            "description": "Stream live metrics of an environment"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Stream live metrics of an environment",
+        "tags": [
+          "events"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "step_s": 5,
+              "subs": [
+                {
+                  "agg": "avg",
+                  "by": [
+                    "monitor"
+                  ],
+                  "id": "cpu",
+                  "matchers": [
+                    [
+                      "monitor",
+                      "=~",
+                      "krm_01h455vb4pex5vsknk084sn02q"
+                    ]
+                  ],
+                  "metric": "system.cpu.load_average.1m",
+                  "source": "krm"
+                }
+              ],
+              "window_s": 900
+            },
+            "note": "the backfill frame of one node's load"
+          }
+        ],
+        "x-ket-permission": "analytics:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/projects/{project_id}/elixir_hooks/{id}/load": {
       "post": {
         "callbacks": {},
@@ -135794,7 +137709,7 @@
                   },
                   "variables": {
                     "additionalProperties": true,
-                    "description": "dashboard-level variables every tile gets: \"range\" (e.g. \"7d\"), \"date_from\"/\"date_to\" (dates), \"interval\"\n(minute..year), \"filters\" (list), \"params\" (SQL insight params by name)\n",
+                    "description": "dashboard-level variables every tile gets: \"range\" (e.g. \"7d\"), \"date_from\"/\"date_to\" (dates), \"interval\"\n(minute..year), \"filters\" (list), \"params\" (SQL insight params by name), \"param_sources\" (per param:\n{\"kind\": \"krm_monitor\" | \"krm_label\", \"metric\"?, \"label\"?, \"multi\"?}, where its values come from)\n",
                     "type": "object",
                     "x-struct": null,
                     "x-validate": null
@@ -138536,7 +140451,7 @@
     "/api/v1/orgs/{org_id}/krm-monitors": {
       "get": {
         "callbacks": {},
-        "description": "Lists KetResourceMonitor monitors (one per host, container or VM running the KRM agent) by name, paged with\nlimit/after. With env_id: that environment's; without: every environment of the org the caller may read.\nFilters: state (pending = never connected, online, degraded = collector errors, buffer drops, a rejected config\nor clock skew > 30 s, offline = silent past offline_after, disabled), os, label (`key` or `key=value`),\nprofile_id, q (name, description, hostname). Each row has its agent version, update_available, config_version\nand applied_version. Live collector states and the inventory: krm_monitors.status.\n",
+        "description": "Lists KetResourceMonitor monitors (one per host, container or VM running the KRM agent) by name, paged with\nlimit/after. With env_id: that environment's; without: every environment of the org the caller may read.\nFilters: state (pending = never connected, online, degraded = collector errors, buffer drops, a rejected config\nor clock skew > 30 s, offline = silent past offline_after, disabled, retired = a platform replica that is gone),\nos, label (`key` or `key=value`), profile_id, platform (railway: monitors fed by Railway, no agent), group_key,\nq (name, description, hostname). Each row has its agent version, update_available, config_version\nand applied_version. Live collector states and the inventory: krm_monitors.status.\n",
         "operationId": "krm_monitors.list",
         "parameters": [
           {
@@ -138570,6 +140485,18 @@
             "required": false,
             "schema": {
               "description": "only this environment; omitted: every one the caller reads",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "one platform group, e.g. `railway:<service id>` (a service and its replicas)",
+            "in": "query",
+            "name": "group_key",
+            "required": false,
+            "schema": {
+              "description": "one platform group, e.g. `railway:<service id>` (a service and its replicas)",
               "type": "string",
               "x-struct": null,
               "x-validate": null
@@ -138614,6 +140541,21 @@
             }
           },
           {
+            "description": "only monitors a platform feeds (no agent)",
+            "in": "query",
+            "name": "platform",
+            "required": false,
+            "schema": {
+              "description": "only monitors a platform feeds (no agent)",
+              "enum": [
+                "railway"
+              ],
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
             "description": "monitors using this `krp_` profile",
             "in": "query",
             "name": "profile_id",
@@ -138648,7 +140590,8 @@
                 "online",
                 "degraded",
                 "offline",
-                "disabled"
+                "disabled",
+                "retired"
               ],
               "type": "string",
               "x-struct": null,
@@ -138666,41 +140609,44 @@
                     "value": {
                       "monitors": [
                         {
-                          "agent_version": "1.4.0",
-                          "applied_version": 3,
                           "arch": "x86_64",
-                          "buffer_bytes": 0,
-                          "clock_skew_ms": 12,
-                          "config_error": null,
-                          "config_version": 3,
-                          "created_at": "2026-12-01T09:00:00Z",
-                          "description": null,
-                          "dropped_total": 0,
                           "enabled": true,
+                          "transport_hint": null,
+                          "last_seen_at": "2026-12-09T10:04:51Z",
+                          "config_error": null,
+                          "update_available": false,
+                          "updated_at": "2026-12-09T10:04:51Z",
+                          "self": false,
+                          "description": null,
+                          "machine_changed_at": null,
+                          "created_at": "2026-12-01T09:00:00Z",
+                          "name": "web-1",
+                          "platform_ref": {},
+                          "dropped_total": 0,
+                          "applied_version": 3,
+                          "platform": null,
+                          "clock_skew_ms": 12,
                           "env_id": "env_01h455vb4pex5vsknk084sn02q",
-                          "hostname": "web-1.internal",
-                          "id": "krm_01h455vb4pex5vsknk084sn02q",
+                          "protocol": 1,
+                          "profile_ids": [
+                            "krp_01h455vb4pex5vsknk084sn02q"
+                          ],
                           "labels": {
                             "dc": "fra1",
                             "role": "web"
                           },
-                          "last_seen_at": "2026-12-09T10:04:51Z",
-                          "lock": "none",
-                          "machine_changed_at": null,
-                          "name": "web-1",
-                          "offline_after_s": null,
-                          "os": "linux",
-                          "profile_ids": [
-                            "krp_01h455vb4pex5vsknk084sn02q"
-                          ],
-                          "protocol": 1,
-                          "self": false,
+                          "agent_version": "1.4.0",
                           "state": "online",
+                          "id": "krm_01h455vb4pex5vsknk084sn02q",
                           "state_changed_at": "2026-12-09T10:00:00Z",
+                          "group_key": null,
+                          "buffer_bytes": 0,
+                          "os": "linux",
+                          "offline_after_s": null,
+                          "config_version": 3,
                           "state_reason": "contact",
-                          "transport_hint": null,
-                          "update_available": false,
-                          "updated_at": "2026-12-09T10:04:51Z"
+                          "lock": "none",
+                          "hostname": "web-1.internal"
                         }
                       ],
                       "next": null
@@ -140204,41 +142150,44 @@
                   "example1": {
                     "summary": "a decommissioned host",
                     "value": {
-                      "agent_version": "1.4.0",
-                      "applied_version": 3,
                       "arch": "x86_64",
-                      "buffer_bytes": 0,
-                      "clock_skew_ms": 12,
-                      "config_error": null,
-                      "config_version": 3,
-                      "created_at": "2026-12-01T09:00:00Z",
-                      "description": null,
-                      "dropped_total": 0,
                       "enabled": true,
+                      "transport_hint": null,
+                      "last_seen_at": "2026-12-09T10:04:51Z",
+                      "config_error": null,
+                      "update_available": false,
+                      "updated_at": "2026-12-09T10:04:51Z",
+                      "self": false,
+                      "description": null,
+                      "machine_changed_at": null,
+                      "created_at": "2026-12-01T09:00:00Z",
+                      "name": "web-1",
+                      "platform_ref": {},
+                      "dropped_total": 0,
+                      "applied_version": 3,
+                      "platform": null,
+                      "clock_skew_ms": 12,
                       "env_id": "env_01h455vb4pex5vsknk084sn02q",
-                      "hostname": "web-1.internal",
-                      "id": "krm_01h455vb4pex5vsknk084sn02q",
+                      "protocol": 1,
+                      "profile_ids": [
+                        "krp_01h455vb4pex5vsknk084sn02q"
+                      ],
                       "labels": {
                         "dc": "fra1",
                         "role": "web"
                       },
-                      "last_seen_at": "2026-12-09T10:04:51Z",
-                      "lock": "none",
-                      "machine_changed_at": null,
-                      "name": "web-1",
-                      "offline_after_s": null,
-                      "os": "linux",
-                      "profile_ids": [
-                        "krp_01h455vb4pex5vsknk084sn02q"
-                      ],
-                      "protocol": 1,
-                      "self": false,
+                      "agent_version": "1.4.0",
                       "state": "online",
+                      "id": "krm_01h455vb4pex5vsknk084sn02q",
                       "state_changed_at": "2026-12-09T10:00:00Z",
+                      "group_key": null,
+                      "buffer_bytes": 0,
+                      "os": "linux",
+                      "offline_after_s": null,
+                      "config_version": 3,
                       "state_reason": "contact",
-                      "transport_hint": null,
-                      "update_available": false,
-                      "updated_at": "2026-12-09T10:04:51Z"
+                      "lock": "none",
+                      "hostname": "web-1.internal"
                     }
                   }
                 },
@@ -140326,41 +142275,44 @@
                   "example1": {
                     "summary": "by name",
                     "value": {
-                      "agent_version": "1.4.0",
-                      "applied_version": 3,
                       "arch": "x86_64",
-                      "buffer_bytes": 0,
-                      "clock_skew_ms": 12,
-                      "config_error": null,
-                      "config_version": 3,
-                      "created_at": "2026-12-01T09:00:00Z",
-                      "description": null,
-                      "dropped_total": 0,
                       "enabled": true,
+                      "transport_hint": null,
+                      "last_seen_at": "2026-12-09T10:04:51Z",
+                      "config_error": null,
+                      "update_available": false,
+                      "updated_at": "2026-12-09T10:04:51Z",
+                      "self": false,
+                      "description": null,
+                      "machine_changed_at": null,
+                      "created_at": "2026-12-01T09:00:00Z",
+                      "name": "web-1",
+                      "platform_ref": {},
+                      "dropped_total": 0,
+                      "applied_version": 3,
+                      "platform": null,
+                      "clock_skew_ms": 12,
                       "env_id": "env_01h455vb4pex5vsknk084sn02q",
-                      "hostname": "web-1.internal",
-                      "id": "krm_01h455vb4pex5vsknk084sn02q",
+                      "protocol": 1,
+                      "profile_ids": [
+                        "krp_01h455vb4pex5vsknk084sn02q"
+                      ],
                       "labels": {
                         "dc": "fra1",
                         "role": "web"
                       },
-                      "last_seen_at": "2026-12-09T10:04:51Z",
-                      "lock": "none",
-                      "machine_changed_at": null,
-                      "name": "web-1",
-                      "offline_after_s": null,
-                      "os": "linux",
-                      "profile_ids": [
-                        "krp_01h455vb4pex5vsknk084sn02q"
-                      ],
-                      "protocol": 1,
-                      "self": false,
+                      "agent_version": "1.4.0",
                       "state": "online",
+                      "id": "krm_01h455vb4pex5vsknk084sn02q",
                       "state_changed_at": "2026-12-09T10:00:00Z",
+                      "group_key": null,
+                      "buffer_bytes": 0,
+                      "os": "linux",
+                      "offline_after_s": null,
+                      "config_version": 3,
                       "state_reason": "contact",
-                      "transport_hint": null,
-                      "update_available": false,
-                      "updated_at": "2026-12-09T10:04:51Z"
+                      "lock": "none",
+                      "hostname": "web-1.internal"
                     }
                   }
                 },
@@ -140518,44 +142470,47 @@
                   "example1": {
                     "summary": "lock retention and transport against local overrides",
                     "value": {
-                      "agent_version": "1.4.0",
-                      "applied_version": 3,
                       "arch": "x86_64",
-                      "buffer_bytes": 0,
-                      "clock_skew_ms": 12,
-                      "config_error": null,
-                      "config_version": 4,
-                      "created_at": "2026-12-01T09:00:00Z",
-                      "description": null,
-                      "dropped_total": 0,
                       "enabled": true,
+                      "transport_hint": null,
+                      "last_seen_at": "2026-12-09T10:04:51Z",
+                      "config_error": null,
+                      "update_available": false,
+                      "updated_at": "2026-12-09T10:04:51Z",
+                      "self": false,
+                      "description": null,
+                      "machine_changed_at": null,
+                      "created_at": "2026-12-01T09:00:00Z",
+                      "name": "web-1",
+                      "platform_ref": {},
+                      "dropped_total": 0,
+                      "applied_version": 3,
+                      "platform": null,
+                      "clock_skew_ms": 12,
                       "env_id": "env_01h455vb4pex5vsknk084sn02q",
-                      "hostname": "web-1.internal",
-                      "id": "krm_01h455vb4pex5vsknk084sn02q",
+                      "protocol": 1,
+                      "profile_ids": [
+                        "krp_01h455vb4pex5vsknk084sn02q"
+                      ],
                       "labels": {
                         "dc": "fra1",
                         "role": "web"
                       },
-                      "last_seen_at": "2026-12-09T10:04:51Z",
+                      "agent_version": "1.4.0",
+                      "state": "online",
+                      "id": "krm_01h455vb4pex5vsknk084sn02q",
+                      "state_changed_at": "2026-12-09T10:00:00Z",
+                      "group_key": null,
+                      "buffer_bytes": 0,
+                      "os": "linux",
+                      "offline_after_s": null,
+                      "config_version": 4,
+                      "state_reason": "contact",
                       "lock": [
                         "retention",
                         "transport"
                       ],
-                      "machine_changed_at": null,
-                      "name": "web-1",
-                      "offline_after_s": null,
-                      "os": "linux",
-                      "profile_ids": [
-                        "krp_01h455vb4pex5vsknk084sn02q"
-                      ],
-                      "protocol": 1,
-                      "self": false,
-                      "state": "online",
-                      "state_changed_at": "2026-12-09T10:00:00Z",
-                      "state_reason": "contact",
-                      "transport_hint": null,
-                      "update_available": false,
-                      "updated_at": "2026-12-09T10:04:51Z"
+                      "hostname": "web-1.internal"
                     }
                   }
                 },
@@ -153357,41 +155312,44 @@
                   "example1": {
                     "summary": "back after maintenance",
                     "value": {
-                      "agent_version": "1.4.0",
-                      "applied_version": 3,
                       "arch": "x86_64",
-                      "buffer_bytes": 0,
-                      "clock_skew_ms": 12,
-                      "config_error": null,
-                      "config_version": 3,
-                      "created_at": "2026-12-01T09:00:00Z",
-                      "description": null,
-                      "dropped_total": 0,
                       "enabled": true,
+                      "transport_hint": null,
+                      "last_seen_at": "2026-12-09T10:04:51Z",
+                      "config_error": null,
+                      "update_available": false,
+                      "updated_at": "2026-12-09T10:04:51Z",
+                      "self": false,
+                      "description": null,
+                      "machine_changed_at": null,
+                      "created_at": "2026-12-01T09:00:00Z",
+                      "name": "web-1",
+                      "platform_ref": {},
+                      "dropped_total": 0,
+                      "applied_version": 3,
+                      "platform": null,
+                      "clock_skew_ms": 12,
                       "env_id": "env_01h455vb4pex5vsknk084sn02q",
-                      "hostname": "web-1.internal",
-                      "id": "krm_01h455vb4pex5vsknk084sn02q",
+                      "protocol": 1,
+                      "profile_ids": [
+                        "krp_01h455vb4pex5vsknk084sn02q"
+                      ],
                       "labels": {
                         "dc": "fra1",
                         "role": "web"
                       },
-                      "last_seen_at": "2026-12-09T10:04:51Z",
-                      "lock": "none",
-                      "machine_changed_at": null,
-                      "name": "web-1",
-                      "offline_after_s": null,
-                      "os": "linux",
-                      "profile_ids": [
-                        "krp_01h455vb4pex5vsknk084sn02q"
-                      ],
-                      "protocol": 1,
-                      "self": false,
+                      "agent_version": "1.4.0",
                       "state": "offline",
+                      "id": "krm_01h455vb4pex5vsknk084sn02q",
                       "state_changed_at": "2026-12-09T10:00:00Z",
+                      "group_key": null,
+                      "buffer_bytes": 0,
+                      "os": "linux",
+                      "offline_after_s": null,
+                      "config_version": 3,
                       "state_reason": "enabled",
-                      "transport_hint": null,
-                      "update_available": false,
-                      "updated_at": "2026-12-09T10:04:51Z"
+                      "lock": "none",
+                      "hostname": "web-1.internal"
                     }
                   }
                 },
@@ -153893,6 +155851,9 @@
                       "description": "Weekly growth review",
                       "hidden_tiles": 0,
                       "id": "dsh_01h455vb4pex5vsknk084sn02q",
+                      "live": false,
+                      "live_step": 5,
+                      "live_window_s": 900,
                       "name": "Growth",
                       "private": false,
                       "project_id": "prj_01h455vb4pex5vsknk084sn02q",
@@ -154067,6 +156028,9 @@
                       "description": "Weekly growth review",
                       "hidden_tiles": 0,
                       "id": "dsh_01h455vb4pex5vsknk084sn02q",
+                      "live": false,
+                      "live_step": 5,
+                      "live_window_s": 900,
                       "name": "Growth",
                       "private": false,
                       "project_id": "prj_01h455vb4pex5vsknk084sn02q",
@@ -154296,7 +156260,7 @@
                   },
                   "variables": {
                     "additionalProperties": true,
-                    "description": "dashboard-level variables every tile gets: \"range\" (e.g. \"7d\"), \"date_from\"/\"date_to\" (dates), \"interval\"\n(minute..year), \"filters\" (list), \"params\" (SQL insight params by name)\n",
+                    "description": "dashboard-level variables every tile gets: \"range\" (e.g. \"7d\"), \"date_from\"/\"date_to\" (dates), \"interval\"\n(minute..year), \"filters\" (list), \"params\" (SQL insight params by name), \"param_sources\" (per param:\n{\"kind\": \"krm_monitor\" | \"krm_label\", \"metric\"?, \"label\"?, \"multi\"?}, where its values come from)\n",
                     "type": "object",
                     "x-struct": null,
                     "x-validate": null
@@ -154323,6 +156287,9 @@
                       "description": "Weekly growth review",
                       "hidden_tiles": 0,
                       "id": "dsh_01h455vb4pex5vsknk084sn02q",
+                      "live": false,
+                      "live_step": 5,
+                      "live_window_s": 900,
                       "name": "Growth",
                       "private": false,
                       "project_id": "prj_01h455vb4pex5vsknk084sn02q",
@@ -163042,41 +165009,44 @@
                   "example1": {
                     "summary": "a web node using one profile",
                     "value": {
-                      "agent_version": null,
-                      "applied_version": null,
                       "arch": null,
-                      "buffer_bytes": 0,
-                      "clock_skew_ms": null,
-                      "config_error": null,
-                      "config_version": 1,
-                      "created_at": "2026-12-01T09:00:00Z",
-                      "description": null,
-                      "dropped_total": 0,
                       "enabled": true,
+                      "transport_hint": null,
+                      "last_seen_at": null,
+                      "config_error": null,
+                      "update_available": false,
+                      "updated_at": "2026-12-09T10:04:51Z",
+                      "self": false,
+                      "description": null,
+                      "machine_changed_at": null,
+                      "created_at": "2026-12-01T09:00:00Z",
+                      "name": "web-1",
+                      "platform_ref": {},
+                      "dropped_total": 0,
+                      "applied_version": null,
+                      "platform": null,
+                      "clock_skew_ms": null,
                       "env_id": "env_01h455vb4pex5vsknk084sn02q",
-                      "hostname": null,
-                      "id": "krm_01h455vb4pex5vsknk084sn02q",
+                      "protocol": null,
+                      "profile_ids": [
+                        "krp_01h455vb4pex5vsknk084sn02q"
+                      ],
                       "labels": {
                         "dc": "fra1",
                         "role": "web"
                       },
-                      "last_seen_at": null,
-                      "lock": "none",
-                      "machine_changed_at": null,
-                      "name": "web-1",
-                      "offline_after_s": null,
-                      "os": null,
-                      "profile_ids": [
-                        "krp_01h455vb4pex5vsknk084sn02q"
-                      ],
-                      "protocol": null,
-                      "self": false,
+                      "agent_version": null,
                       "state": "pending",
+                      "id": "krm_01h455vb4pex5vsknk084sn02q",
                       "state_changed_at": null,
+                      "group_key": null,
+                      "buffer_bytes": 0,
+                      "os": null,
+                      "offline_after_s": null,
+                      "config_version": 1,
                       "state_reason": null,
-                      "transport_hint": null,
-                      "update_available": false,
-                      "updated_at": "2026-12-09T10:04:51Z"
+                      "lock": "none",
+                      "hostname": null
                     }
                   }
                 },
@@ -183390,6 +185360,172 @@
         "x-ket-scope": "project"
       }
     },
+    "/api/v1/projects/{project_id}/dashboards/{id}/live": {
+      "put": {
+        "callbacks": {},
+        "description": "Makes a dashboard a live board or a normal one again. A live board streams its metric tiles (by metric name,\nOTel or node metrics), node status and top processes tiles every live_step seconds (1..60) over the last\nlive_window_s seconds (300..21600) through live_metrics.stream; its other tiles refresh on their own every 10\nseconds or more. Steps and windows left out keep their values.\n",
+        "operationId": "dashboards.set_live",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`dsh_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`dsh_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "live": {
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "live_step": {
+                    "description": "seconds between live frames (default: kept, 5 at first)",
+                    "maximum": 60,
+                    "minimum": 1,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "live_window_s": {
+                    "description": "seconds of history a live board shows (default: kept, 900 at first)",
+                    "maximum": 21600,
+                    "minimum": 300,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "live"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Dashboards.SetLive.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "a 15-minute live board ticking every 5 seconds",
+                    "value": {
+                      "created_at": "2026-03-01T10:00:00.000Z",
+                      "created_by": "mem_01h455vb4pex5vsknk084sn02q",
+                      "description": "Weekly growth review",
+                      "hidden_tiles": 0,
+                      "id": "dsh_01h455vb4pex5vsknk084sn02q",
+                      "live": true,
+                      "live_step": 5,
+                      "live_window_s": 900,
+                      "name": "Growth",
+                      "private": false,
+                      "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                      "sidebar": null,
+                      "tiles": [
+                        {
+                          "h": 3,
+                          "id": "t1a2b3c4d",
+                          "insight_id": "ins_01h455vb4pex5vsknk084sn02q",
+                          "type": "insight",
+                          "w": 6
+                        },
+                        {
+                          "h": 2,
+                          "id": "t5e6f7a8b",
+                          "text": "## Notes",
+                          "type": "text",
+                          "w": 6
+                        }
+                      ],
+                      "updated_at": "2026-03-01T10:00:00.000Z",
+                      "variables": {
+                        "interval": "day",
+                        "range": "30d"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Dashboard"
+                }
+              }
+            },
+            "description": "Turn a dashboard's live mode on or off"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Turn a dashboard's live mode on or off",
+        "tags": [
+          "insights"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "id": "dsh_01h455vb4pex5vsknk084sn02q",
+              "live": true,
+              "live_step": 5,
+              "live_window_s": 900,
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "a 15-minute live board ticking every 5 seconds"
+          }
+        ],
+        "x-ket-idempotent": true,
+        "x-ket-permission": "insights:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "project"
+      }
+    },
     "/api/v1/environments/{env_id}/groups/{group_type}/{group_key}": {
       "get": {
         "callbacks": {},
@@ -194001,6 +196137,9 @@
                           "description": "Weekly growth review",
                           "hidden_tiles": 0,
                           "id": "dsh_01h455vb4pex5vsknk084sn02q",
+                          "live": false,
+                          "live_step": 5,
+                          "live_window_s": 900,
                           "name": "Growth",
                           "private": false,
                           "project_id": "prj_01h455vb4pex5vsknk084sn02q",
@@ -194218,7 +196357,7 @@
                   },
                   "variables": {
                     "additionalProperties": true,
-                    "description": "dashboard-level variables every tile gets: \"range\" (e.g. \"7d\"), \"date_from\"/\"date_to\" (dates), \"interval\"\n(minute..year), \"filters\" (list), \"params\" (SQL insight params by name)\n",
+                    "description": "dashboard-level variables every tile gets: \"range\" (e.g. \"7d\"), \"date_from\"/\"date_to\" (dates), \"interval\"\n(minute..year), \"filters\" (list), \"params\" (SQL insight params by name), \"param_sources\" (per param:\n{\"kind\": \"krm_monitor\" | \"krm_label\", \"metric\"?, \"label\"?, \"multi\"?}, where its values come from)\n",
                     "type": "object",
                     "x-struct": null,
                     "x-validate": null
@@ -194248,6 +196387,9 @@
                       "description": "Weekly growth review",
                       "hidden_tiles": 0,
                       "id": "dsh_01h455vb4pex5vsknk084sn02q",
+                      "live": false,
+                      "live_step": 5,
+                      "live_window_s": 900,
                       "name": "Growth",
                       "private": false,
                       "project_id": "prj_01h455vb4pex5vsknk084sn02q",
@@ -207558,6 +209700,145 @@
         "x-ket-scope": "project"
       }
     },
+    "/api/v1/orgs/{org_id}/integrations/{id}/railway/backfill": {
+      "post": {
+        "callbacks": {},
+        "description": "Reads up to 30 days (default 7) of a tracked Railway service's metric history (or every tracked service's) in\nthe background: 6-hour chunks at 5-minute samples after the live streams, within the API budget, resumable,\nwritten through the late-data path so the 1 m, 1 h and 1 d rollups fill even where raw retention passed.\nStarting again replaces a running backfill of that service. Progress: railway_metrics.streams.\n",
+        "operationId": "railway_metrics.backfill",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "the railway install (`int_...` or name); railway.status names the instance connection",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "the railway install (`int_...` or name); railway.status names the instance connection",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "days": {
+                    "description": "days back from now (default 7; Railway keeps 30)",
+                    "maximum": 30,
+                    "minimum": 1,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "env_id": {
+                    "description": "an environment (`env_...`) of the project (implies project scope): its own installs, and the env's override when updating a project install",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "project_id": {
+                    "description": "Project id (`prj_...`): project scope (the project's installs plus the org's); absent = org scope",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "service_id": {
+                    "description": "one tracked service (default: every tracked service)",
+                    "maxLength": 64,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Railway.MetricsBackfill.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "everything Railway still keeps",
+                    "value": {
+                      "days": 30,
+                      "from": "2026-11-10T10:00:00Z",
+                      "services": [
+                        "5d7e9f1a-2b3c-4d5e-8f60-718293a4b5c6"
+                      ],
+                      "to": "2026-12-10T10:00:00Z"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/RailwayMetricsBackfillOutput"
+                }
+              }
+            },
+            "description": "Read Railway's metric history into KRM"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Read Railway's metric history into KRM",
+        "tags": [
+          "monitors"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "days": 30,
+              "id": "railway",
+              "org_id": "org_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "everything Railway still keeps"
+          }
+        ],
+        "x-ket-permission": "monitors:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "org"
+      }
+    },
     "/api/v1/environments/{env_id}/issues/trends": {
       "post": {
         "callbacks": {},
@@ -220486,6 +222767,162 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/orgs/{org_id}/integrations/{id}/railway/streams": {
+      "get": {
+        "callbacks": {},
+        "description": "How a railway install reads Railway: each stream (instances, ket_metrics, service_metrics, volumes, http) with\nits priority, interval, the stretch the API budget gives it (throttled when any stream is stretched: the\nbackground share of the token's hourly limit would be passed), effective interval, requests per run, last run\nand last error; the token's budget; and per tracked service its Ket env, per_replica grouping, replica count,\nthe watermark up to which metrics are stored and a running backfill with its progress.\n",
+        "operationId": "railway_metrics.streams",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "the railway install (`int_...` or name); railway.status names the instance connection",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "the railway install (`int_...` or name); railway.status names the instance connection",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "an environment (`env_...`) of the project (implies project scope): its own installs, and the env's override when updating a project install",
+            "in": "query",
+            "name": "env_id",
+            "required": false,
+            "schema": {
+              "description": "an environment (`env_...`) of the project (implies project scope): its own installs, and the env's override when updating a project install",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "Project id (`prj_...`): project scope (the project's installs plus the org's); absent = org scope",
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "description": "Project id (`prj_...`): project scope (the project's installs plus the org's); absent = org scope",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "a fresh connection filling its first week",
+                    "value": {
+                      "budget": {
+                        "limit": 1000,
+                        "remaining": 812,
+                        "share": 0.5
+                      },
+                      "services": [
+                        {
+                          "backfill": {
+                            "days": 7,
+                            "done_until": "2026-12-05T04:00:00Z",
+                            "from": "2026-12-03T10:00:00Z",
+                            "progress": 0.25,
+                            "to": "2026-12-10T10:00:00Z"
+                          },
+                          "env_id": "env_01h455vb4pex5vsknk084sn02r",
+                          "name": "ket",
+                          "per_replica": true,
+                          "replicas": 2,
+                          "service_id": "5d7e9f1a-2b3c-4d5e-8f60-718293a4b5c6",
+                          "watermark": "2026-12-10T10:04:00Z"
+                        }
+                      ],
+                      "streams": [
+                        {
+                          "calls": 1,
+                          "effective_s": 60,
+                          "error": null,
+                          "every_s": 60,
+                          "last_run_at": "2026-12-10T10:04:00Z",
+                          "name": "instances",
+                          "priority": 1,
+                          "stretch": 1
+                        },
+                        {
+                          "calls": 1,
+                          "effective_s": 60,
+                          "error": null,
+                          "every_s": 60,
+                          "last_run_at": "2026-12-10T10:04:00Z",
+                          "name": "ket_metrics",
+                          "priority": 2,
+                          "stretch": 1
+                        }
+                      ],
+                      "throttled": false
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/RailwayMetricsStreamsOutput"
+                }
+              }
+            },
+            "description": "Railway metrics polling: streams, budget, backfills"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Railway metrics polling: streams, budget, backfills",
+        "tags": [
+          "monitors"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "id": "railway",
+              "org_id": "org_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "a fresh connection filling its first week"
+          }
+        ],
+        "x-ket-permission": "monitors:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
+      }
+    },
     "/api/v1/projects/{project_id}/metrics": {
       "get": {
         "callbacks": {},
@@ -225290,41 +227727,44 @@
                   "example1": {
                     "summary": "pause a host",
                     "value": {
-                      "agent_version": "1.4.0",
-                      "applied_version": 3,
                       "arch": "x86_64",
-                      "buffer_bytes": 0,
-                      "clock_skew_ms": 12,
-                      "config_error": null,
-                      "config_version": 3,
-                      "created_at": "2026-12-01T09:00:00Z",
-                      "description": null,
-                      "dropped_total": 0,
                       "enabled": false,
+                      "transport_hint": null,
+                      "last_seen_at": "2026-12-09T10:04:51Z",
+                      "config_error": null,
+                      "update_available": false,
+                      "updated_at": "2026-12-09T10:04:51Z",
+                      "self": false,
+                      "description": null,
+                      "machine_changed_at": null,
+                      "created_at": "2026-12-01T09:00:00Z",
+                      "name": "web-1",
+                      "platform_ref": {},
+                      "dropped_total": 0,
+                      "applied_version": 3,
+                      "platform": null,
+                      "clock_skew_ms": 12,
                       "env_id": "env_01h455vb4pex5vsknk084sn02q",
-                      "hostname": "web-1.internal",
-                      "id": "krm_01h455vb4pex5vsknk084sn02q",
+                      "protocol": 1,
+                      "profile_ids": [
+                        "krp_01h455vb4pex5vsknk084sn02q"
+                      ],
                       "labels": {
                         "dc": "fra1",
                         "role": "web"
                       },
-                      "last_seen_at": "2026-12-09T10:04:51Z",
-                      "lock": "none",
-                      "machine_changed_at": null,
-                      "name": "web-1",
-                      "offline_after_s": null,
-                      "os": "linux",
-                      "profile_ids": [
-                        "krp_01h455vb4pex5vsknk084sn02q"
-                      ],
-                      "protocol": 1,
-                      "self": false,
+                      "agent_version": "1.4.0",
                       "state": "disabled",
+                      "id": "krm_01h455vb4pex5vsknk084sn02q",
                       "state_changed_at": "2026-12-09T10:00:00Z",
+                      "group_key": null,
+                      "buffer_bytes": 0,
+                      "os": "linux",
+                      "offline_after_s": null,
+                      "config_version": 3,
                       "state_reason": "disabled by an admin",
-                      "transport_hint": null,
-                      "update_available": false,
-                      "updated_at": "2026-12-09T10:04:51Z"
+                      "lock": "none",
+                      "hostname": "web-1.internal"
                     }
                   }
                 },

@@ -21,23 +21,24 @@ POST /api/v1/environments/{env_id}/obs/tile
 Answers one trace, log, metric or web vitals tile of a dashboard over a time range: trace_stats (rate,
 errors and p50/p95/p99 latency per bucket, by a breakdown, or a TraceQL metrics query), trace_list (latest
 or slowest traces, or a TraceQL search), log_volume (log counts per bucket by severity, service or source),
-log_stream (latest log lines), metric (an OTel metric by name with matchers, or PromQL) and web_vitals (p75
-of LCP, INP, CLS, FCP and TTFB with ratings). source picks Ket's own data (local), one federated source or
-all; aggregates are exact on local data and sampled from federated searches (sampled: true). ${name} in the
-config is filled from params. Without pii:read names, bodies and attributes are masked.
+log_stream (latest log lines), metric (an OTel metric by name with matchers, or PromQL; signal krm: a node
+metric of KRM monitors), web_vitals (p75 of LCP, INP, CLS, FCP and TTFB with ratings), node_status (KRM
+monitors with state and last seen) and top_processes (the busiest processes of the nodes). source picks
+Ket's own data (local), one federated source or all; aggregates are exact on local data and sampled from
+federated searches (sampled: true). ${name} in the config is filled from params. Without pii:read names, bodies and attributes are masked.
 
 ## Parameters
 
 | Name | In | Type | Required | Description |
 |---|---|---|---|---|
 | `env_id` | path | string | yes | Environment id (`env_...`) |
-| `config` | body | object |  | the tile's config: source (all, local or a source name); trace_stats/trace_list: service, span_name, status, min_duration_ms, max_duration_ms, breakdown (none, service, span_name, source), order (latest, slowest), limit, or traceql; log_volume/log_stream: service, min_severity, contains, breakdown (severity, service, source, none), limit; metric: name, matchers, aggregation, by, or promql; web_vitals: page, device, country |
+| `config` | body | object |  | the tile's config: source (all, local or a source name); trace_stats/trace_list: service, span_name, status, min_duration_ms, max_duration_ms, breakdown (none, service, span_name, source), order (latest, slowest), limit, or traceql; log_volume/log_stream: service, min_severity, contains, breakdown (severity, service, source, none), limit; metric: name, matchers, aggregation, by, or promql, signal (otel, or krm for node metrics); web_vitals: page, device, country; node_status: monitor, state, label; top_processes: monitor, by (cpu, memory), limit |
 | `from_ms` | body | integer |  | unix ms (default: an hour before to_ms) |
 | `params` | body | object |  | dashboard params filling ${name} in the config |
 | `step_s` | body | integer |  | bucket size (default ~ 120 buckets) |
 | `timeout_ms` | body | integer |  |  |
 | `to_ms` | body | integer |  | unix ms (default: now) |
-| `type` | body | "trace_stats" \| "trace_list" \| "log_volume" \| "log_stream" \| "metric" \| "web_vitals" | yes |  |
+| `type` | body | "trace_stats" \| "trace_list" \| "log_volume" \| "log_stream" \| "metric" \| "web_vitals" \| "node_status" \| "top_processes" | yes |  |
 
 ## Example
 

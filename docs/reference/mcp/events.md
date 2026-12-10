@@ -265,14 +265,14 @@ Run an observability dashboard tile. Permission `analytics:read`, risk read (rea
 
 | Argument | Type | Required | Description |
 |---|---|---|---|
-| `config` | object |  | the tile's config: source (all, local or a source name); trace_stats/trace_list: service, span_name, status, min_duration_ms, max_duration_ms, breakdown (none, service, span_name, source), order (latest, slowest), limit, or traceql; log_volume/log_stream: service, min_severity, contains, breakdown (severity, service, source, none), limit; metric: name, matchers, aggregation, by, or promql; web_vitals: page, device, country |
+| `config` | object |  | the tile's config: source (all, local or a source name); trace_stats/trace_list: service, span_name, status, min_duration_ms, max_duration_ms, breakdown (none, service, span_name, source), order (latest, slowest), limit, or traceql; log_volume/log_stream: service, min_severity, contains, breakdown (severity, service, source, none), limit; metric: name, matchers, aggregation, by, or promql, signal (otel, or krm for node metrics); web_vitals: page, device, country; node_status: monitor, state, label; top_processes: monitor, by (cpu, memory), limit |
 | `env_id` | string | yes | Environment id (`env_...`) |
 | `from_ms` | integer |  | unix ms (default: an hour before to_ms) |
 | `params` | object |  | dashboard params filling ${name} in the config |
 | `step_s` | integer |  | bucket size (default ~ 120 buckets) |
 | `timeout_ms` | integer |  |  |
 | `to_ms` | integer |  | unix ms (default: now) |
-| `type` | "trace_stats" \| "trace_list" \| "log_volume" \| "log_stream" \| "metric" \| "web_vitals" | yes |  |
+| `type` | "trace_stats" \| "trace_list" \| "log_volume" \| "log_stream" \| "metric" \| "web_vitals" \| "node_status" \| "top_processes" | yes |  |
 
 ### `obs_traceql`
 

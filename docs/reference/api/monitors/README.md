@@ -57,3 +57,9 @@
 | [`krm_self.get`](krm_self.get.md) | `GET /api/v1/orgs/{org_id}/admin/krm/self` | The KRM self-monitor of each Ket node |
 | [`krm_settings.get`](krm_settings.get.md) | `GET /api/v1/environments/{env_id}/krm-settings` | Get an environment's KRM settings |
 | [`krm_settings.update`](krm_settings.update.md) | `PATCH /api/v1/environments/{env_id}/krm-settings` | Change an environment's KRM settings |
+| [`railway_metrics.backfill`](railway_metrics.backfill.md) | `POST /api/v1/orgs/{org_id}/integrations/{id}/railway/backfill` | Read Railway's metric history into KRM |
+| [`railway_metrics.streams`](railway_metrics.streams.md) | `GET /api/v1/orgs/{org_id}/integrations/{id}/railway/streams` | Railway metrics polling: streams, budget, backfills |
+| [`railway_services.list`](railway_services.list.md) | `GET /api/v1/orgs/{org_id}/integrations/{id}/railway/services` | List the Railway services an install sees and tracks |
+| [`railway_services.track`](railway_services.track.md) | `POST /api/v1/orgs/{org_id}/integrations/{id}/railway/services` | Track a Railway service's metrics |
+| [`railway_services.untrack`](railway_services.untrack.md) | `DELETE /api/v1/orgs/{org_id}/integrations/{id}/railway/services/{service_id}` | Stop tracking a Railway service |
+| [`railway_services.update`](railway_services.update.md) | `PATCH /api/v1/orgs/{org_id}/integrations/{id}/railway/services/{service_id}` | Change a tracked Railway service's settings |

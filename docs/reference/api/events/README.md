@@ -20,6 +20,7 @@
 | [`ingest.get_settings`](ingest.get_settings.md) | `GET /api/v1/environments/{env_id}/ingest/settings` | Show an environment's ingest settings |
 | [`ingest.list_warnings`](ingest.list_warnings.md) | `GET /api/v1/environments/{env_id}/ingest/warnings` | List an environment's ingestion warnings |
 | [`ingest.update_settings`](ingest.update_settings.md) | `PATCH /api/v1/environments/{env_id}/ingest/settings` | Change an environment's ingest settings |
+| [`live_metrics.stream`](live_metrics.stream.md) | `GET /api/v1/environments/{env_id}/live/metrics` | Stream live metrics of an environment |
 | [`obs.es_search`](obs.es_search.md) | `POST /api/v1/environments/{env_id}/obs/es_search` | Search Ket's data with the Elasticsearch query DSL |
 | [`obs.logql`](obs.logql.md) | `POST /api/v1/environments/{env_id}/obs/logql` | Query logs with LogQL |
 | [`obs.promql`](obs.promql.md) | `POST /api/v1/environments/{env_id}/obs/promql` | Query metrics with PromQL |

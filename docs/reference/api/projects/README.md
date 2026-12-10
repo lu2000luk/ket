@@ -64,6 +64,11 @@
 | [`railway_replicas.list`](railway_replicas.list.md) | `GET /api/v1/orgs/{org_id}/admin/railway/replicas` | Ket's replicas and their cluster state |
 | [`railway_roles.get`](railway_roles.get.md) | `GET /api/v1/orgs/{org_id}/admin/railway/roles` | Railway region roles and the primary region |
 | [`railway_roles.update`](railway_roles.update.md) | `PATCH /api/v1/orgs/{org_id}/admin/railway/roles` | Set Railway region roles and the primary region |
+| [`railway_scale.apply`](railway_scale.apply.md) | `POST /api/v1/orgs/{org_id}/admin/railway/scale` | Change the replicas and regions of Ket's Railway service |
+| [`railway_scale.changes`](railway_scale.changes.md) | `GET /api/v1/orgs/{org_id}/admin/railway/scale/changes` | History of Railway scale changes |
+| [`railway_scale.get`](railway_scale.get.md) | `GET /api/v1/orgs/{org_id}/admin/railway/scale` | Replicas and regions of Ket's Railway service |
+| [`railway_scale.preview`](railway_scale.preview.md) | `POST /api/v1/orgs/{org_id}/admin/railway/scale/preview` | Preview a replica layout for Ket's Railway service |
+| [`railway_scale.rollback`](railway_scale.rollback.md) | `POST /api/v1/orgs/{org_id}/admin/railway/scale/changes/{id}/rollback` | Roll back a Railway scale change |
 | [`registries.archive`](registries.archive.md) | `DELETE /api/v1/projects/{project_id}/registries` | Archive a custom registry entry |
 | [`registries.list`](registries.list.md) | `GET /api/v1/projects/{project_id}/registries` | List a project's registry entries |
 | [`registries.upsert`](registries.upsert.md) | `PUT /api/v1/projects/{project_id}/registries` | Add or update a registry entry |

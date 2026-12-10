@@ -327,13 +327,15 @@ List KRM monitors (hosts reporting metrics). Permission `monitors:read`, risk re
 |---|---|---|---|
 | `after` | string |  | `next` of the previous page |
 | `env_id` | string |  | only this environment; omitted: every one the caller reads |
+| `group_key` | string |  | one platform group, e.g. `railway:<service id>` (a service and its replicas) |
 | `label` | string |  | `key` (has the label) or `key=value` |
 | `limit` | integer |  | page size (default 50) |
 | `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
 | `os` | string |  | linux, macos, windows or freebsd |
+| `platform` | "railway" |  | only monitors a platform feeds (no agent) |
 | `profile_id` | string |  | monitors using this `krp_` profile |
 | `q` | string |  | search: case-insensitive substring of the name, description or hostname |
-| `state` | "pending" \| "online" \| "degraded" \| "offline" \| "disabled" |  |  |
+| `state` | "pending" \| "online" \| "degraded" \| "offline" \| "disabled" \| "retired" |  |  |
 
 ### `krm_monitors_revoke_token`
 
@@ -506,3 +508,91 @@ Change an environment's KRM settings. Permission `monitors:admin`, risk write (i
 | `max_profiles` | integer |  |  |
 | `max_series_per_env` | integer |  |  |
 | `offline_after_s` | integer \| null |  |  |
+
+### `railway_metrics_backfill`
+
+Read Railway's metric history into KRM. Permission `monitors:write`, risk write · REST: [`railway_metrics.backfill`](../api/monitors/railway_metrics.backfill.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `days` | integer |  | days back from now (default 7; Railway keeps 30) |
+| `env_id` | string |  | an environment (`env_...`) of the project (implies project scope): its own installs, and the env's override when updating a project install |
+| `id` | string | yes | the railway install (`int_...` or name); railway.status names the instance connection |
+| `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
+| `project_id` | string |  | Project id (`prj_...`): project scope (the project's installs plus the org's); absent = org scope |
+| `service_id` | string |  | one tracked service (default: every tracked service) |
+
+### `railway_metrics_streams`
+
+Railway metrics polling: streams, budget, backfills. Permission `monitors:read`, risk read (read-only, idempotent) · REST: [`railway_metrics.streams`](../api/monitors/railway_metrics.streams.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `env_id` | string |  | an environment (`env_...`) of the project (implies project scope): its own installs, and the env's override when updating a project install |
+| `id` | string | yes | the railway install (`int_...` or name); railway.status names the instance connection |
+| `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
+| `project_id` | string |  | Project id (`prj_...`): project scope (the project's installs plus the org's); absent = org scope |
+
+### `railway_services_list`
+
+List the Railway services an install sees and tracks. Permission `monitors:read`, risk read (read-only, idempotent) · REST: [`railway_services.list`](../api/monitors/railway_services.list.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `after` | string |  | `next` of the previous page |
+| `env_id` | string |  | an environment (`env_...`) of the project (implies project scope): its own installs, and the env's override when updating a project install |
+| `id` | string | yes | the railway install (`int_...` or name); railway.status names the instance connection |
+| `limit` | integer |  | page size (default 50) |
+| `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
+| `project_id` | string |  | Project id (`prj_...`): project scope (the project's installs plus the org's); absent = org scope |
+
+### `railway_services_track`
+
+Track a Railway service's metrics. Permission `monitors:write`, risk write · REST: [`railway_services.track`](../api/monitors/railway_services.track.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `backfill_days` | integer |  | days of Railway's metric history to read back (default 7; 0 = none) |
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `env_id` | string |  | the Ket env (`env_...`) that receives the service's metrics |
+| `environment_id` | string |  | Railway environment of the service when not the install's |
+| `http_metrics` | boolean |  | read HTTP request counts and duration quantiles when it has a public domain (default true) |
+| `id` | string | yes | the railway install (`int_...` or name); railway.status names the instance connection |
+| `measurements` | "CPU_LIMIT" \| "CPU_USAGE" \| "EPHEMERAL_DISK_USAGE_GB" \| "MEMORY_LIMIT_GB" \| "MEMORY_USAGE_GB" \| "NETWORK_RX_GB" \| "NETWORK_TX_GB"[] |  | the Railway measurements to store (default all) |
+| `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
+| `project_id` | string |  | Railway project of the service when not the install's (workspace or account token) |
+| `sample_s` | integer |  | Railway's sampleRateSeconds for live metrics (default 30) |
+| `service_id` | string | yes | a Railway service id |
+| `volumes` | boolean |  | read its volume and backup usage (default true) |
+
+### `railway_services_untrack`
+
+Stop tracking a Railway service. Permission `monitors:write`, risk destructive (destructive) · REST: [`railway_services.untrack`](../api/monitors/railway_services.untrack.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `env_id` | string |  | an environment (`env_...`) of the project (implies project scope): its own installs, and the env's override when updating a project install |
+| `id` | string | yes | the railway install (`int_...` or name); railway.status names the instance connection |
+| `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
+| `project_id` | string |  | Project id (`prj_...`): project scope (the project's installs plus the org's); absent = org scope |
+| `service_id` | string | yes | a Railway service id |
+
+### `railway_services_update`
+
+Change a tracked Railway service's settings. Permission `monitors:write`, risk write · REST: [`railway_services.update`](../api/monitors/railway_services.update.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `env_id` | string |  | the Ket env (`env_...`) that receives the service's metrics |
+| `environment_id` | string |  | Railway environment of the service when not the install's |
+| `http_metrics` | boolean |  | read HTTP request counts and duration quantiles when it has a public domain (default true) |
+| `id` | string | yes | the railway install (`int_...` or name); railway.status names the instance connection |
+| `measurements` | "CPU_LIMIT" \| "CPU_USAGE" \| "EPHEMERAL_DISK_USAGE_GB" \| "MEMORY_LIMIT_GB" \| "MEMORY_USAGE_GB" \| "NETWORK_RX_GB" \| "NETWORK_TX_GB"[] |  | the Railway measurements to store (default all) |
+| `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
+| `project_id` | string |  | Railway project of the service when not the install's (workspace or account token) |
+| `sample_s` | integer |  | Railway's sampleRateSeconds for live metrics (default 30) |
+| `service_id` | string | yes | a Railway service id |
+| `volumes` | boolean |  | read its volume and backup usage (default true) |

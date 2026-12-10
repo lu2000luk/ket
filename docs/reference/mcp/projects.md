@@ -568,6 +568,67 @@ Set Railway region roles and the primary region. Permission `instance:admin`, ri
 | `region_roles` | object |  | merged into the mapping: Railway region → KET_ROLES value (all, or a comma list of edge, api, query, ai, scripts, jobs, state); null or an empty string removes the region (it runs all) |
 | `restart` | boolean |  | restart replicas now: restarts the latest deployment of Ket's service through the Railway connection so every replica starts with its new roles (default false: they apply on the next start) |
 
+### `railway_scale_apply`
+
+Change the replicas and regions of Ket's Railway service. Permission `instance:admin`, risk write · REST: [`railway_scale.apply`](../api/projects/railway_scale.apply.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `accept_warnings` | boolean |  | apply although the preview has warnings |
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `force` | boolean |  | apply anyway when the replicas are set in config as code (the next deploy may undo it) |
+| `layout` | object | yes | replicas per Railway region, e.g. {"europe-west4-drams3a": 2, "us-west2": 1}; a region left out or 0 runs no replicas |
+| `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
+| `path` | "update" \| "staged" |  | update (default): serviceInstanceUpdate; staged: one environment patch commit, which deploys |
+| `reason` | string |  | why, for the history |
+| `set_draining` | boolean |  | also raise the service's draining time to 30 s in the same change |
+
+### `railway_scale_changes`
+
+History of Railway scale changes. Permission `instance:admin`, risk read (read-only, idempotent) · REST: [`railway_scale.changes`](../api/projects/railway_scale.changes.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `after` | string |  | `next` of the previous page |
+| `limit` | integer |  | page size (default 50) |
+| `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
+| `state` | "pending" \| "applying" \| "waiting" \| "done" \| "failed" \| "rolled_back" |  |  |
+
+### `railway_scale_get`
+
+Replicas and regions of Ket's Railway service. Permission `instance:admin`, risk read (read-only, idempotent) · REST: [`railway_scale.get`](../api/projects/railway_scale.get.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
+
+### `railway_scale_preview`
+
+Preview a replica layout for Ket's Railway service. Permission `instance:admin`, risk read (read-only, idempotent) · REST: [`railway_scale.preview`](../api/projects/railway_scale.preview.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `force` | boolean |  | apply anyway when the replicas are set in config as code (the next deploy may undo it) |
+| `layout` | object | yes | replicas per Railway region, e.g. {"europe-west4-drams3a": 2, "us-west2": 1}; a region left out or 0 runs no replicas |
+| `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
+| `path` | "update" \| "staged" |  | update (default): serviceInstanceUpdate; staged: one environment patch commit, which deploys |
+| `set_draining` | boolean |  | also raise the service's draining time to 30 s in the same change |
+
+### `railway_scale_rollback`
+
+Roll back a Railway scale change. Permission `instance:admin`, risk write · REST: [`railway_scale.rollback`](../api/projects/railway_scale.rollback.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `accept_warnings` | boolean |  | apply although the preview has warnings |
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `force` | boolean |  | apply anyway when the replicas are set in config as code (the next deploy may undo it) |
+| `id` | string | yes | the scale change (`rsc_...`) to roll back |
+| `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
+| `path` | "update" \| "staged" |  | update (default): serviceInstanceUpdate; staged: one environment patch commit, which deploys |
+| `reason` | string |  |  |
+| `set_draining` | boolean |  | also raise the service's draining time to 30 s in the same change |
+
 ### `registries_archive`
 
 Archive a custom registry entry. Permission `projects:write`, risk write (idempotent) · REST: [`registries.archive`](../api/projects/registries.archive.md).

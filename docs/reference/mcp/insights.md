@@ -232,7 +232,7 @@ Create a dashboard. Permission `insights:write`, risk write · REST: [`dashboard
 | `project_id` | string | yes | Project id (`prj_...`) |
 | `sidebar` | object \| null |  | pins the dashboard in everyone's sidebar (needs insights:admin; not on a private one); null unpins |
 | `tiles` | object[] |  |  |
-| `variables` | object |  | dashboard-level variables every tile gets: "range" (e.g. "7d"), "date_from"/"date_to" (dates), "interval" (minute..year), "filters" (list), "params" (SQL insight params by name)  |
+| `variables` | object |  | dashboard-level variables every tile gets: "range" (e.g. "7d"), "date_from"/"date_to" (dates), "interval" (minute..year), "filters" (list), "params" (SQL insight params by name), "param_sources" (per param: {"kind": "krm_monitor" \| "krm_label", "metric"?, "label"?, "multi"?}, where its values come from)  |
 
 ### `dashboards_create_from_template`
 
@@ -351,6 +351,19 @@ Run a dashboard action. Permission `jobs:write`, risk write · REST: [`dashboard
 | `params` | object |  | the tile's params by name; a missing one takes its default |
 | `tile_id` | string | yes | the action tile's `id` |
 
+### `dashboards_set_live`
+
+Turn a dashboard's live mode on or off. Permission `insights:write`, risk write (idempotent) · REST: [`dashboards.set_live`](../api/insights/dashboards.set_live.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `id` | string | yes | `dsh_` id |
+| `live` | boolean | yes |  |
+| `live_step` | integer |  | seconds between live frames (default: kept, 5 at first) |
+| `live_window_s` | integer |  | seconds of history a live board shows (default: kept, 900 at first) |
+| `project_id` | string | yes | Project id (`prj_...`) |
+
 ### `dashboards_templates`
 
 List the dashboard templates. Permission `insights:read`, risk read (read-only, idempotent) · REST: [`dashboards.templates`](../api/insights/dashboards.templates.md).
@@ -375,7 +388,18 @@ Update a dashboard. Permission `insights:write`, risk write (idempotent) · REST
 | `project_id` | string | yes | Project id (`prj_...`) |
 | `sidebar` | object \| null |  | pins the dashboard in everyone's sidebar (needs insights:admin; not on a private one); null unpins |
 | `tiles` | object[] |  |  |
-| `variables` | object |  | dashboard-level variables every tile gets: "range" (e.g. "7d"), "date_from"/"date_to" (dates), "interval" (minute..year), "filters" (list), "params" (SQL insight params by name)  |
+| `variables` | object |  | dashboard-level variables every tile gets: "range" (e.g. "7d"), "date_from"/"date_to" (dates), "interval" (minute..year), "filters" (list), "params" (SQL insight params by name), "param_sources" (per param: {"kind": "krm_monitor" \| "krm_label", "metric"?, "label"?, "multi"?}, where its values come from)  |
+
+### `dashboards_variable_values`
+
+List the values of a dashboard variable. Permission `analytics:read`, risk read (read-only, idempotent) · REST: [`dashboards.variable_values`](../api/insights/dashboards.variable_values.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `kind` | "krm_monitor" \| "krm_label" | yes |  |
+| `label` | string |  | krm_label: the label |
+| `metric` | string |  | krm_label: the metric |
 
 ### `dashboards_variables_update`
 
@@ -386,7 +410,7 @@ Set a dashboard's variables. Permission `insights:write`, risk write (idempotent
 | `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
 | `id` | string | yes | `dsh_` id |
 | `project_id` | string | yes | Project id (`prj_...`) |
-| `variables` | object | yes | dashboard-level variables every tile gets: "range" (e.g. "7d"), "date_from"/"date_to" (dates), "interval" (minute..year), "filters" (list), "params" (SQL insight params by name)  |
+| `variables` | object | yes | dashboard-level variables every tile gets: "range" (e.g. "7d"), "date_from"/"date_to" (dates), "interval" (minute..year), "filters" (list), "params" (SQL insight params by name), "param_sources" (per param: {"kind": "krm_monitor" \| "krm_label", "metric"?, "label"?, "multi"?}, where its values come from)  |
 
 ### `dashboards_view`
 
@@ -423,7 +447,7 @@ Save a view's layout. Permission `insights:read`, risk write (idempotent) · RES
 | `restore_id` | string |  | the `id` of a layout of this scope that dashboards.view_reset removed: puts it back whole (undo) |
 | `scope` | "personal" \| "project" | yes | personal: the caller's own layout; project: the shared layout everyone sees (insights:admin) |
 | `tiles` | object[] |  |  |
-| `variables` | object |  | dashboard-level variables every tile gets: "range" (e.g. "7d"), "date_from"/"date_to" (dates), "interval" (minute..year), "filters" (list), "params" (SQL insight params by name)  |
+| `variables` | object |  | dashboard-level variables every tile gets: "range" (e.g. "7d"), "date_from"/"date_to" (dates), "interval" (minute..year), "filters" (list), "params" (SQL insight params by name), "param_sources" (per param: {"kind": "krm_monitor" \| "krm_label", "metric"?, "label"?, "multi"?}, where its values come from)  |
 | `view_key` | string | yes | the view: overview, web, ai, ai_spend, revenue (pages); reliability, releases, feedback, experiments, flags (bands) |
 
 ### `dashboards_views`
