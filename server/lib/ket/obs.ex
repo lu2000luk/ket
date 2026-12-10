@@ -11,8 +11,8 @@ defmodule Ket.Obs do
   `Ket.Obs.PromQL` runs it and `Ket.Obs.RemoteRead` is the remote read wire format. Each request is one Op call
   (`obs.traceql`, `obs.promql`), so the dashboard, MCP and scripts run the same languages.
 
-  It also holds the normalized queries (`Ket.Obs.Query`, 21 §3.2, #397): the contract between the federation layer,
-  the query APIs and the observability kinds (`Ket.Integrations.Obs`).
+  The normalized queries (`Ket.Obs.Query`, 21 §3.2, #397, its own boundary) are the contract between the
+  federation layer, the query APIs and the observability kinds (`Ket.Integrations.Obs`).
 
   The Loki API (#404) runs LogQL (the 21 §5.3.3 subset) in `Ket.Obs.LogQL` (`Parser`, `Compile` and `Streams` for
   the store, `Pipeline` and `Metrics` on Ket's side) over `otel_logs` and the product event and request streams;
@@ -53,12 +53,6 @@ defmodule Ket.Obs do
       Snippets,
       TraceQL,
       TraceQL.Compile,
-      TraceQL.Parser,
-      Query,
-      Query.TraceGet,
-      Query.TraceSearch,
-      Query.LogSearch,
-      Query.MetricRange,
-      Query.Labels
+      TraceQL.Parser
     ]
 end

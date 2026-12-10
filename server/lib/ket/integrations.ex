@@ -38,7 +38,7 @@ defmodule Ket.Integrations do
       Ket.ID,
       Ket.Ingest,
       Ket.ObjectStore,
-      Ket.Obs,
+      Ket.Obs.Query,
       Ket.Repo,
       Ket.Secrets,
       Ket.Tenancy,

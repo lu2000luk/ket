@@ -15,7 +15,15 @@ defmodule Ket.Obs.Query do
   (ids lowercase hex, `kind` and `status` the names `Ket.Otel.Read` uses). Every result may carry
   `"partial" => true`: the kind applied a filter it cannot express natively after fetching and its page budget ran
   out (21 §3.2).
+
+  Its own boundary (only `Ket.Error`), so `Ket.Integrations` can use it without depending on `Ket.Obs`, which
+  reads `Ket.Otel` (that depends on `Ket.Integrations`).
   """
+  use Boundary,
+    top_level?: true,
+    deps: [Ket.Error],
+    exports: [TraceGet, TraceSearch, LogSearch, MetricRange, Labels]
+
   alias Ket.Error
 
   @shapes ~w(trace_get trace_search log_search metric_range labels)
