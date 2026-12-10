@@ -18,6 +18,7 @@ defmodule KetWeb.Krm do
   import Plug.Conn
 
   alias Ket.Error
+  alias Ket.Ingest.Inflight
   alias Ket.Krm.Ingest
   alias KetWeb.{EventsTail, Problem, RequestId}
   alias KetWeb.Plugs.ClientIP
@@ -46,7 +47,7 @@ defmodule KetWeb.Krm do
 
     with {:ok, auth} <- Ket.Krm.authenticate(EventsTail.bearer(conn), ip),
          :ok <- scope_ok(auth, name, scope),
-         {:ok, params, conn, extra} <- body(conn, name),
+         {:ok, params, conn, extra} <- body(conn, name, auth),
          {:ok, op} <- found(Ket.Ops.fetch(name)),
          params = known(op, params),
          {:ok, out} <-
@@ -90,8 +91,24 @@ defmodule KetWeb.Krm do
 
   defp forbidden(msg), do: {:error, Error.new(:forbidden, msg)}
 
-  # an ingest body is a batch, decoded before the Op (which takes it in `opts[:batch]`)
-  defp body(conn, "krm.ingest") do
+  # an ingest body is a batch, decoded before the Op (which takes it in `opts[:batch]`); the monitor and its rate are
+  # checked first and the read + decode hold an edge in-flight slot, so a flood is refused before any decode work
+  defp body(conn, "krm.ingest", auth) do
+    with {:ok, m} <- Ket.Krm.agent_monitor(auth),
+         :ok <- Ingest.rate(m),
+         {:ok, params, conn, [batch: batch]} <- Inflight.run(fn -> read_batch(conn) end) do
+      {:ok, params, conn, [batch: Map.put(batch, :rated, true)]}
+    else
+      :full -> {:error, Error.new(:unavailable, "too many requests in flight", %{retry_after: 1})}
+      e -> e
+    end
+  end
+
+  defp body(conn, _name, _auth) do
+    with {:ok, params, conn} <- params(conn), do: {:ok, params, conn, []}
+  end
+
+  defp read_batch(conn) do
     case read_body(conn, length: @max_batch, read_length: 1_048_576, read_timeout: 15_000) do
       {:ok, raw, conn} ->
         with {:ok, batch} <-
@@ -104,10 +121,6 @@ defmodule KetWeb.Krm do
       {:error, _} ->
         {:error, Error.new(:invalid_input, "the body could not be read")}
     end
-  end
-
-  defp body(conn, _name) do
-    with {:ok, params, conn} <- params(conn), do: {:ok, params, conn, []}
   end
 
   defp header(conn, name), do: conn |> get_req_header(name) |> List.first()
