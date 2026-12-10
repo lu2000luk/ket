@@ -1040,6 +1040,26 @@ declare global {
       };
     }
 
+    // ───────── Railway (27 §16 idea 1, §18.2) ─────────
+    /** ctx of railway.deployChanged: a tracked Railway service's deployment changed status (webhook or poll). */
+    interface RailwayDeployContext extends BaseContext {
+      readonly deployment: {
+        readonly id: string; readonly serviceId: string; readonly service: string | null;
+        /** BUILDING, DEPLOYING, SUCCESS, FAILED, CRASHED, REMOVED, SLEEPING … */
+        readonly status: string; readonly previousStatus: string | null;
+        readonly commitSha: string | null; readonly commitMessage: string | null; readonly author: string | null; readonly branch: string | null;
+        readonly url: string | null; readonly at: EpochMs;
+        /** webhook: Railway's notification rule; poll: the poller saw the change. */
+        readonly source: "webhook" | "poll";
+      };
+      /** The railway install (`int_…`) that saw it. */
+      readonly integrationId: string;
+    }
+    interface RailwayHooksApi {
+      /** Hook railway.deployChanged (logged on failure; the annotation and webhook events are written first). */
+      get deployChanged(): HookPoint<RailwayDeployContext>; set deployChanged(h: HookSlot<RailwayDeployContext>);
+    }
+
     // ───────── Experiments (05 §8) ─────────
     /** Objects are the experiments.* Op outputs (snake_case). Reads need experiments: "read"; analyze/start/stop/conclude "write". */
     type ExperimentStatus = "draft" | "running" | "stopped" | "concluded" | "archived";
@@ -1681,4 +1701,5 @@ declare global {
   const policies: Ket.PoliciesApi;
   const insights: Ket.InsightsApi;
   const ui: Ket.UiApi;
+  const railway: Ket.RailwayHooksApi;
 }

@@ -597,6 +597,7 @@ Timeouts are default / max and apply to the sync variant.
 | `insights.transform:<name>` | `insights.transform(name).run` | an SQL insight or view tile using that transform renders, or `insights.transforms.test` (02 §10.9); runs on the **sandbox pool** | the tile result | 2 s / 10 s | tile shows the untransformed table plus the error | returns `InsightTransformResult` (a table, or tables + blocks); no effects, no bridge ops, no `net.fetch`; transform scripts declare no capabilities. No `.background` | v1 |
 | `policies.target:<policy>` | `policies.policy(k).target` | each fit of the policy, for its targets of kind `script` (05 §8.6) | the fit uses the target (**always durable**) | 30 s / 15 min | retried; then the last target is kept | returns `{dims}` or `{cohort}` | v1 |
 | `policies.decide:<policy>` | `policies.policy(k).decide` | each assignment batch of ≤ 1000 users (05 §8.6) | the batch is written (**always durable**) | 30 s / 15 min | retried; then the model's choice stands | returns overrides `{userId: assignment \| null}`, validated against the candidates and caps | v1 |
+| `railway.deployChanged` | `railway.deployChanged` | a tracked Railway service's deployment changed status: Railway's notification webhook or the poller (railway, 27 §16 idea 1; added #573) | — (after the annotation and webhook events are written) | 5 s / 30 s | logged | — | v1 |
 
 Added (R-37, 18 §11–§12): a job may run on cron schedules declared in code with `jobs.job(name).cron(expr, opts)` or added per env in the dashboard; a fire enqueues `jobs.run:<name>` with the schedule's args (`script_schedules` rows of kind `job`, one run per occurrence across nodes).
 
@@ -1743,6 +1744,26 @@ declare global {
       };
     }
 
+    // ───────── Railway (27 §16 idea 1, §18.2) ─────────
+    /** ctx of railway.deployChanged: a tracked Railway service's deployment changed status (webhook or poll). */
+    interface RailwayDeployContext extends BaseContext {
+      readonly deployment: {
+        readonly id: string; readonly serviceId: string; readonly service: string | null;
+        /** BUILDING, DEPLOYING, SUCCESS, FAILED, CRASHED, REMOVED, SLEEPING … */
+        readonly status: string; readonly previousStatus: string | null;
+        readonly commitSha: string | null; readonly commitMessage: string | null; readonly author: string | null; readonly branch: string | null;
+        readonly url: string | null; readonly at: EpochMs;
+        /** webhook: Railway's notification rule; poll: the poller saw the change. */
+        readonly source: "webhook" | "poll";
+      };
+      /** The railway install (`int_…`) that saw it. */
+      readonly integrationId: string;
+    }
+    interface RailwayHooksApi {
+      /** Hook railway.deployChanged (logged on failure; the annotation and webhook events are written first). */
+      get deployChanged(): HookPoint<RailwayDeployContext>; set deployChanged(h: HookSlot<RailwayDeployContext>);
+    }
+
     // ───────── Experiments (05 §8) ─────────
     /** Objects are the experiments.* Op outputs (snake_case). Reads need experiments: "read"; analyze/start/stop/conclude "write". */
     type ExperimentStatus = "draft" | "running" | "stopped" | "concluded" | "archived";
@@ -2384,6 +2405,7 @@ declare global {
   const policies: Ket.PoliciesApi;
   const insights: Ket.InsightsApi;
   const ui: Ket.UiApi;
+  const railway: Ket.RailwayHooksApi;
 }
 ```
 

@@ -25,6 +25,7 @@ __export(api_exports, {
   makeUser: () => makeUser,
   messaging: () => messaging,
   policies: () => policies,
+  railway: () => railway,
   resolveConfig: () => resolveConfig,
   schedules: () => schedules2,
   scratchpad: () => scratchpad,
@@ -1471,6 +1472,7 @@ var computed = {
 };
 var http = { route: (spec) => defs({}, { handle: `http.route:${spec}` }) };
 var ui = { item: (path) => defs({}, { props: `ui.props:${path}` }) };
+var railway = defs({}, { deployChanged: "railway.deployChanged" });
 var webhooks = {
   incoming: (name) => defs({}, { receive: `webhooks.receive:${name}` })
 };
@@ -1577,7 +1579,8 @@ Object.assign(globalThis, {
       "policies",
       "http",
       "webhooks",
-      "ui"
+      "ui",
+      "railway"
     ].map((k) => [k, rest[k]])
   ),
   utils: utils2,
