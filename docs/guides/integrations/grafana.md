@@ -8,6 +8,9 @@ Ket works with Grafana three ways:
   incident (with Ket's own, on `/alerts`).
 - **Ket changes in Grafana**: the same integration posts annotations for deploys, flag changes, release deploys,
   experiments and incidents.
+- **Ket dashboards in Grafana**: the integration creates the Ket Prometheus, Loki and Tempo data sources and
+  generated dashboards for nodes, runtimes, requests, logs, the AI gateway, scripts and Ket itself, and keeps
+  them in sync.
 
 Alerts from Ket to Grafana IRM use the [`grafana_irm` kind](README.md#kinds) (or the `irm_url` setting of the
 `grafana` kind). A Ket plugin for Grafana with its own query editor is planned separately; Infinity works today.
@@ -88,3 +91,71 @@ annotations are organization-wide), the annotated events and extra tags.
 Every annotation is tagged `ket`, the environment slug and the event kind, plus details such as
 `script:<slug>` or `release:<version>`; filter on them in a dashboard's annotation query ("Filter by: Tags").
 Failed posts retry with backoff for about 20 minutes and never hold up the change itself.
+
+## Dashboards in Grafana
+
+The `dashboard_sink` capability (on by default) turns a `grafana` integration into a dashboard target for each
+environment of the project. Open the integration from a project environment's settings: the **Grafana
+dashboards** section works on that environment. Every action is also an Op (`grafana_dashboards.*`), so scripts
+and agents can do the same.
+
+Settings of the integration:
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `folder` | `Ket` | the Grafana folder the dashboards go to (created when missing) |
+| `ket_url` | `KET_PUBLIC_URL` | the address Grafana reaches Ket at, for the data sources |
+| `drift_policy` | `overwrite` | the policy new dashboards get (below) |
+| `live_push` | off | stream KRM series to Grafana Live (below) |
+| `live_metrics` | CPU, memory, network | the KRM metric names Live push sends |
+
+The token needs the Editor role on the folder; data source provisioning needs Admin.
+
+### Data sources
+
+**Provision data sources** (`grafana_dashboards.provision_datasources`) creates or updates three data sources
+for the environment: Ket Prometheus (`/obs/v1/e/<env>/prometheus`), Ket Loki and Ket Tempo, with uids
+`ket-prom-<env>`, `ket-loki-<env>`, `ket-tempo-<env>`, linked trace to logs and trace to metrics. Each run mints a
+new read key (`analytics:read` on the environment, `obs` surface only) that only Grafana sees, and revokes the
+previous one. Provision first: the dashboards read these uids.
+
+### Generated dashboards
+
+**Generate dashboards** (`grafana_dashboards.generate`) shows what it creates, then pushes:
+
+| Key | Dashboard |
+|---|---|
+| `fleet` | every node: up, CPU, memory, fullest disk, network; links to `node` |
+| `node` | one node (`$monitor`): CPU, load, memory, swap, disks, network, temperatures, top processes, logs |
+| `containers`, `gpus` | per container and per GPU |
+| `runtime-<name>` | one per language runtime in use (JVM, Node.js, Python, Go, .NET, BEAM, Ruby, PHP-FPM) |
+| `requests` | trace rate, errors and p95 by service, slowest traces |
+| `logs` | volume by level and service, live logs |
+| `ai` | AI gateway requests, tokens, cost, p95 latency and errors by model and provider |
+| `scripts` | invocations, errors and p95 duration by script and hook |
+| `ket-self` | the BEAM and Ket internals of the self-monitors |
+
+The `ai` and `scripts` dashboards read product metrics (`ket_ai_*`, `ket_script_*`); tick "Create product
+metrics" to create the missing ones (their series count against the environment's product series cap). Titles
+start with "Ket · ", tags are `ket` and `generated`, and each dashboard links back to its Ket page.
+
+### Sync and drift
+
+Ket regenerates the dashboards hourly and with **Sync now**, and pushes those whose JSON changed. Before a push it
+reads Grafana's copy; when its version moved since Ket's last push (someone edited it in Grafana), the
+dashboard's policy decides:
+
+| Policy | What happens |
+|---|---|
+| Overwrite | Ket's version is pushed; Grafana's version history keeps the edit |
+| Keep theirs | the dashboard is detached: Ket stops pushing it |
+| Push a copy | Ket pushes to `<uid>-ket` and leaves the edited dashboard alone (state "Edited in Grafana") |
+
+**Changes** shows the paths that differed. **Detach** stops pushes by hand; **Sync** on a detached dashboard
+attaches it again. **Delete** removes the dashboard from Grafana and Ket (`keep_in_grafana` keeps Grafana's).
+
+### Grafana Live
+
+With `live_push` on, Ket sends the newest point of each `live_metrics` series every second to
+`POST /api/live/push/ket_<env>` (Influx line protocol), and the `node` dashboard gets streaming panels on
+`stream/ket_<env>/<metric>` that update without querying Ket.
