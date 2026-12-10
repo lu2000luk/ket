@@ -11,9 +11,14 @@ defmodule Ket.Obs do
   It also holds the normalized queries (`Ket.Obs.Query`, 21 §3.2, #397): the contract between the federation layer,
   the query APIs and the observability kinds (`Ket.Integrations.Obs`).
 
-  Seams for the rest of R-40: the Loki (#404), Prometheus (#405) and Elasticsearch (#404) APIs add a module next to
-  `Ket.Obs.TraceQL`, their switches and limits to `Ket.Obs.Settings` and their clients to `Ket.Obs.Snippets`;
-  federated sources (#400, `federated=1`) merge into `Ket.Obs.TraceQL.search/4`.
+  The Loki API (#404) runs LogQL (the 21 §5.3.3 subset) in `Ket.Obs.LogQL` (`Parser`, `Compile` and `Streams` for
+  the store, `Pipeline` and `Metrics` on Ket's side) over `otel_logs` and the product event and request streams;
+  the Elasticsearch API (#404) runs the 21 §5.3.5 subset in `Ket.Obs.ES` (`Indices`, `Query`, `Lucene`, `Aggs`).
+  Ops `obs.logql` and `obs.es_search`.
+
+  Seams for the rest of R-40: the Prometheus API (#405) adds a module next to `Ket.Obs.LogQL`, its switch to
+  `Ket.Obs.Settings` and its clients to `Ket.Obs.Snippets`; federated sources (#400, `federated=1`) merge into
+  `Ket.Obs.TraceQL.search/4` and `Ket.Obs.LogQL.query/4`.
   """
   use Boundary,
     deps: [
@@ -28,6 +33,15 @@ defmodule Ket.Obs do
     ],
     exports: [
       Access,
+      ES,
+      ES.Indices,
+      ES.Lucene,
+      ES.Query,
+      LogQL,
+      LogQL.Compile,
+      LogQL.Parser,
+      LogQL.Pipeline,
+      LogQL.Streams,
       Settings,
       Snippets,
       TraceQL,

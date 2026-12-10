@@ -1,5 +1,5 @@
-// `/settings/observability` (21 §5.3, #403): the env's read-only query APIs under /obs/v1/ — the Tempo and Jaeger
-// switches and limits (`obs_api.settings_get` / `.update`, analytics:write to edit), setup snippets per client
+// `/settings/observability` (21 §5.3, #403, #404): the env's read-only query APIs under /obs/v1/ — the Tempo,
+// Jaeger, Loki and Elasticsearch switches and limits (`obs_api.settings_get` / `.update`, analytics:write to edit), setup snippets per client
 // (`obs_api.connect_snippet`) and a "Create read key" action: a `sat` with analytics:read on this env and only the
 // `obs` surface (`keys.create`), shown once and filled into the snippets.
 import { createFileRoute } from "@tanstack/react-router";
@@ -32,8 +32,11 @@ export type ObsApiSettings = {
   base_path: string;
   tempo: boolean;
   jaeger: boolean;
+  loki: boolean;
+  elasticsearch: boolean;
   max_range_days: number;
   max_traces: number;
+  max_lines: number;
   max_series: number;
   max_points: number;
   timeout_s: number;
@@ -90,8 +93,16 @@ function ObservabilitySettingsPage() {
                   kind: "bool",
                   help: t("obs.jaeger_help"),
                 },
+                { name: "loki", label: t("obs.loki"), kind: "bool", help: t("obs.loki_help") },
+                {
+                  name: "elasticsearch",
+                  label: t("obs.elasticsearch"),
+                  kind: "bool",
+                  help: t("obs.elasticsearch_help"),
+                },
                 limit("max_range_days", 1, 400),
                 limit("max_traces", 1, 5000),
+                limit("max_lines", 1, 5000),
                 limit("max_series", 1, 10_000),
                 limit("max_points", 100, 11_000),
                 limit("timeout_s", 1, 300),

@@ -340,7 +340,9 @@ defmodule Ket.Obs.TraceQL do
 
   # ---- masking ----
 
-  defp masked(opts) do
+  @doc false
+  # the attribute keys masked for the caller (identity keys and the project's PII-tagged keys without pii:read)
+  def masked(opts) do
     if opts[:mask_pii],
       do: MapSet.union(MapSet.new(@identity_keys), Keyword.get(opts, :masked_keys, MapSet.new())),
       else: MapSet.new()
@@ -368,7 +370,9 @@ defmodule Ket.Obs.TraceQL do
 
   defp read_opts(opts), do: Keyword.take(opts, [:conn, :database, :mask_pii])
 
-  defp ed(env_id, opts) do
+  @doc false
+  # `{env_uuid, database}` of an env id and the query opts (the LogQL and Elasticsearch APIs share it)
+  def ed(env_id, opts) do
     with {:ok, bin} <- id(env_id), {:ok, db} <- Read.database(opts), do: {:ok, {bin, db}}
   end
 
@@ -380,7 +384,9 @@ defmodule Ket.Obs.TraceQL do
     end
   end
 
-  defp run(opts, %{sql: sql, params: params}) do
+  @doc false
+  # runs one statement with the opts' `conn` and `timeout`: `{:ok, rows}` or `ch_unavailable`
+  def run(opts, %{sql: sql, params: params}) do
     query_opts =
       [conn: Keyword.get(opts, :conn, :read)] ++
         if(opts[:timeout], do: [timeout: opts[:timeout]], else: [])

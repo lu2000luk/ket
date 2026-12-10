@@ -484,6 +484,8 @@ defmodule Ket.Ops do
     Ket.Ops.Krm.ConfigAck,
     Ket.Ops.Krm.StatusReport,
     Ket.Ops.Obs.PushGuide,
+    Ket.Ops.Obs.LogQL,
+    Ket.Ops.Obs.EsSearch,
     Ket.Ops.OtelSettings.Get,
     Ket.Ops.OtelSettings.Update,
     Ket.Ops.Otel.LogsSearch,
