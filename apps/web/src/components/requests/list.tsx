@@ -4,7 +4,7 @@
 // region and edge region, and an edge status or "Edge only" filter lists Railway's HTTP logs instead (`railway_edge.*`).
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Settings2 } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useBounds } from "@/components/ai-obs/parts";
 import {
   FilterBar,
@@ -53,6 +53,7 @@ const EDGE_KEYS = [
 ] as const;
 const LINKED = ["route", "model", "provider", "user_id", "key_id", "script_id", "op"] as const;
 const ALL_KEYS = [...KEYS, ...EDGE_KEYS, ...LINKED];
+const TRACE_ONLY_KEYS = [...KEYS, ...LINKED, "replica_region"];
 
 type EdgePage = { logs: EdgeHttpLog[]; next: string | null };
 
@@ -98,6 +99,13 @@ export function RequestsListPage({
   if (str("errors") === "1") input.has_error = true;
   for (const k of [...LINKED, "edge_region", "replica_region", "replica_id"])
     if (str(k)) input[k] = str(k);
+
+  // Railway's HTTP logs know none of the trace filters: drop them on entering edge mode rather than hide them
+  const staleTrace = edgeMode ? TRACE_ONLY_KEYS.filter((k) => str(k)) : [];
+  // biome-ignore lint/correctness/useExhaustiveDependencies: per set of stale keys
+  useEffect(() => {
+    if (staleTrace.length) set(Object.fromEntries(staleTrace.map((k) => [k, undefined])));
+  }, [staleTrace.join()]);
 
   const edgeInput: Record<string, unknown> = { ...range };
   if (str("edge_status")) edgeInput.status_class = Number(str("edge_status"));
@@ -230,6 +238,7 @@ export function RequestsListPage({
           loading={edgePages.isPending}
           paging={edgePages}
           detailBase={detailBase}
+          edgeOnly={str("edge_only") === "1"}
           toolbar={toolbar}
           empty={<NoMatch title={t("reqtrace.edge.none_match")} onClear={clear} />}
         />
