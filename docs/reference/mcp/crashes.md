@@ -3,6 +3,36 @@
 
 [All toolsets](README.md)
 
+### `artifact_sources_get`
+
+Read the project's artifact source. Permission `artifacts:read`, risk read (read-only, idempotent) · REST: [`artifact_sources.get`](../api/crashes/artifact_sources.get.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `project_id` | string | yes | Project id (`prj_...`) |
+
+### `artifact_sources_sync_now`
+
+Sync the project's artifact source now. Permission `artifacts:write`, risk write · REST: [`artifact_sources.sync_now`](../api/crashes/artifact_sources.sync_now.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `project_id` | string | yes | Project id (`prj_...`) |
+
+### `artifact_sources_update`
+
+Set the project's artifact source. Permission `artifacts:write`, risk write (idempotent) · REST: [`artifact_sources.update`](../api/crashes/artifact_sources.update.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `config` | object |  | Settings: rules (≤ 20, first match wins: source release_asset \| ci_artifact \| download, match {name_glob, workflow, job, branch, path}, type bundle \| sourcemap \| dsym \| proguard \| breakpad \| elf \| pdb \| macho \| pe \| wasm \| auto, release and dist templates ({release}, {tag}, {branch}, {sha}), unzip), per_run_bytes (5 GiB), per_day_bytes (20 GiB), allow_external (GitLab release links off the GitLab host). Merged into the stored config; a null value removes a key. |
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `enabled` | boolean |  | false pauses polling and webhook imports |
+| `integration` | string |  | the forge install (`int_` id or name; kinds github, gitlab, bitbucket, bitbucket_dc, gitea, forgejo) visible from the project; required on first set |
+| `project_id` | string | yes | Project id (`prj_...`) |
+| `repository` | string |  | owner/name (GitLab group/subgroup/project, Data Center PROJECT/slug); required on first set |
+
 ### `artifacts_create_upload`
 
 Start a debug artifact upload. Permission `artifacts:write`, risk write · REST: [`artifacts.create_upload`](../api/crashes/artifacts.create_upload.md).
@@ -258,6 +288,18 @@ Symbolizer sidecar status per jobs node. Permission `instance:read`, risk read (
 |---|---|---|---|
 | `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
 
+### `forges_preview_rules`
+
+Dry-run artifact source rules. Permission `integrations:read`, risk read (read-only, idempotent) · REST: [`forges.preview_rules`](../api/crashes/forges.preview_rules.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `config` | object |  | Artifact source settings to try (rules, caps, allow_external) over the stored ones. Merged into the stored config; a null value removes a key. |
+| `enabled` | boolean |  | false pauses polling and webhook imports |
+| `integration` | string |  | the forge install (`int_` id or name; kinds github, gitlab, bitbucket, bitbucket_dc, gitea, forgejo) visible from the project; required on first set |
+| `project_id` | string | yes | Project id (`prj_...`) |
+| `repository` | string |  | owner/name (GitLab group/subgroup/project, Data Center PROJECT/slug); required on first set |
+
 ### `grouping_rules_get`
 
 Read crash grouping rules. Permission `issues:read`, risk read (read-only, idempotent) · REST: [`grouping_rules.get`](../api/crashes/grouping_rules.get.md).
@@ -435,6 +477,47 @@ Release health: crash-free sessions and users. Permission `releases:read`, risk 
 | `limit` | integer |  | releases, default 50 |
 | `release` | string |  |  |
 | `to` | string (date) |  | last day (UTC), default today |
+
+### `release_sources_get`
+
+Read the project's release source. Permission `releases:read`, risk read (read-only, idempotent) · REST: [`release_sources.get`](../api/crashes/release_sources.get.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `project_id` | string | yes | Project id (`prj_...`) |
+
+### `release_sources_sync_now`
+
+Sync the project's release source now. Permission `releases:write`, risk write · REST: [`release_sources.sync_now`](../api/crashes/release_sources.sync_now.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `project_id` | string | yes | Project id (`prj_...`) |
+
+### `release_sources_update`
+
+Set the project's release source. Permission `releases:write`, risk write (idempotent) · REST: [`release_sources.update`](../api/crashes/release_sources.update.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `config` | object |  | Settings: from (releases \| tags; Bitbucket tags only), tag_filter (glob, default *), version_template (default {tag}; {tag}, {tag_without_v}, {version}), templates ([{match, template}], first matching glob wins), include_prereleases (true), drafts (false), environment_map (forge environment or branch → Ket env slug), path_map (stack path prefix → repository path prefix). Merged into the stored config; a null value removes a key. |
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `enabled` | boolean |  | false pauses polling and webhook imports |
+| `integration` | string |  | the forge install (`int_` id or name; kinds github, gitlab, bitbucket, bitbucket_dc, gitea, forgejo) visible from the project; required on first set |
+| `project_id` | string | yes | Project id (`prj_...`) |
+| `repository` | string |  | owner/name (GitLab group/subgroup/project, Data Center PROJECT/slug); required on first set |
+
+### `releases_commits`
+
+List the commits of a release. Permission `releases:read`, risk read (read-only, idempotent) · REST: [`releases.commits`](../api/crashes/releases.commits.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `after` | string |  | `next` of the previous page |
+| `limit` | integer |  | page size (default 50) |
+| `project_id` | string | yes | Project id (`prj_...`) |
+| `version` | string | yes | the release version |
 
 ### `releases_create`
 

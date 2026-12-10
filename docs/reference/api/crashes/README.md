@@ -5,6 +5,9 @@
 
 | Operation | Route | Summary |
 |---|---|---|
+| [`artifact_sources.get`](artifact_sources.get.md) | `GET /api/v1/projects/{project_id}/artifact-source` | Read the project's artifact source |
+| [`artifact_sources.sync_now`](artifact_sources.sync_now.md) | `POST /api/v1/projects/{project_id}/artifact-source/sync` | Sync the project's artifact source now |
+| [`artifact_sources.update`](artifact_sources.update.md) | `PUT /api/v1/projects/{project_id}/artifact-source` | Set the project's artifact source |
 | [`artifacts.create_upload`](artifacts.create_upload.md) | `POST /api/v1/projects/{project_id}/artifacts/uploads` | Start a debug artifact upload |
 | [`artifacts.delete`](artifacts.delete.md) | `DELETE /api/v1/projects/{project_id}/artifacts/{artifact_id}` | Delete a debug artifact |
 | [`artifacts.finalize`](artifacts.finalize.md) | `POST /api/v1/projects/{project_id}/artifacts/uploads/{upload_id}/finalize` | Queue an uploaded debug artifact for processing |
@@ -28,6 +31,7 @@
 | [`crashes.spool_status`](crashes.spool_status.md) | `GET /api/v1/orgs/{org_id}/crash-spool` | Crash attachment spool usage per edge node |
 | [`crashes.symbolicate`](crashes.symbolicate.md) | `POST /api/v1/projects/{project_id}/crashes/symbolicate` | Symbolicate a crash event |
 | [`crashes.symbolizer_status`](crashes.symbolizer_status.md) | `GET /api/v1/orgs/{org_id}/symbolizer` | Symbolizer sidecar status per jobs node |
+| [`forges.preview_rules`](forges.preview_rules.md) | `POST /api/v1/projects/{project_id}/artifact-source/preview` | Dry-run artifact source rules |
 | [`grouping_rules.get`](grouping_rules.get.md) | `GET /api/v1/environments/{env_id}/grouping-rules` | Read crash grouping rules |
 | [`grouping_rules.update`](grouping_rules.update.md) | `PUT /api/v1/environments/{env_id}/grouping-rules` | Change crash grouping rules |
 | [`issues.activities`](issues.activities.md) | `GET /api/v1/environments/{env_id}/issues/{id}/activities` | List a crash issue's activity |
@@ -43,6 +47,10 @@
 | [`ownership_rules.get`](ownership_rules.get.md) | `GET /api/v1/environments/{env_id}/ownership-rules` | Read crash ownership rules |
 | [`ownership_rules.update`](ownership_rules.update.md) | `PUT /api/v1/environments/{env_id}/ownership-rules` | Change crash ownership rules |
 | [`release_health.get`](release_health.get.md) | `GET /api/v1/environments/{env_id}/release-health` | Release health: crash-free sessions and users |
+| [`release_sources.get`](release_sources.get.md) | `GET /api/v1/projects/{project_id}/release-source` | Read the project's release source |
+| [`release_sources.sync_now`](release_sources.sync_now.md) | `POST /api/v1/projects/{project_id}/release-source/sync` | Sync the project's release source now |
+| [`release_sources.update`](release_sources.update.md) | `PUT /api/v1/projects/{project_id}/release-source` | Set the project's release source |
+| [`releases.commits`](releases.commits.md) | `GET /api/v1/projects/{project_id}/release-commits` | List the commits of a release |
 | [`releases.create`](releases.create.md) | `POST /api/v1/projects/{project_id}/releases` | Create a release |
 | [`releases.deploy`](releases.deploy.md) | `POST /api/v1/environments/{env_id}/deploys` | Record a deploy of a release |
 | [`releases.deploys`](releases.deploys.md) | `GET /api/v1/environments/{env_id}/deploys` | List deploy markers |

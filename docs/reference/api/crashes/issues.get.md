@@ -22,7 +22,8 @@ Reads one crash issue: title, culprit, status and substatus, resolution or ignor
 automatic priority, assignee, first/last seen and release, links, and stats: exact occurrence and user counts
 in total and over the last 24 h, hourly occurrences of the last 24 h and the newest occurrence id (pass it to
 crashes.get for the full event). Counts include the issues merged into it (merged_ids). stats is null while
-ClickHouse is unavailable.
+ClickHouse is unavailable. suspect_commits ranks the commits of the issue's first (or regression) release
+that touched its in-app stack files, when a release source recorded them.
 
 ## Parameters
 
@@ -85,6 +86,7 @@ Response `200`:
   },
   "status": "unresolved",
   "substatus": "new",
+  "suspect_commits": null,
   "times_seen": 42,
   "title": "TypeError: x is undefined"
 }

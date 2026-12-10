@@ -20,6 +20,8 @@
 | [`alert_rules.update`](alert_rules.update.md) | `PATCH /api/v1/orgs/{org_id}/alert-rules/{id}` | Update an alert rule |
 | [`alert_settings.get`](alert_settings.get.md) | `GET /api/v1/orgs/{org_id}/alert-settings` | Get alert settings |
 | [`alert_settings.update`](alert_settings.update.md) | `PATCH /api/v1/orgs/{org_id}/alert-settings` | Update alert settings |
+| [`forges.branches`](forges.branches.md) | `GET /api/v1/orgs/{org_id}/integrations/{id}/branches` | List the branches of a forge repository |
+| [`forges.repos`](forges.repos.md) | `GET /api/v1/orgs/{org_id}/integrations/{id}/repos` | List the repositories a forge install reaches |
 | [`grafana_dashboards.delete`](grafana_dashboards.delete.md) | `DELETE /api/v1/environments/{env_id}/grafana_dashboards/{id}` | Delete a generated Grafana dashboard |
 | [`grafana_dashboards.detach`](grafana_dashboards.detach.md) | `POST /api/v1/environments/{env_id}/grafana_dashboards/{id}/detach` | Stop syncing a generated Grafana dashboard |
 | [`grafana_dashboards.generate`](grafana_dashboards.generate.md) | `POST /api/v1/environments/{env_id}/grafana_dashboards/generate` | Generate Grafana dashboards and push them |
@@ -36,6 +38,8 @@
 | [`integrations.create`](integrations.create.md) | `POST /api/v1/orgs/{org_id}/integrations` | Create an integration |
 | [`integrations.delete`](integrations.delete.md) | `DELETE /api/v1/orgs/{org_id}/integrations/{id}` | Delete an integration |
 | [`integrations.get`](integrations.get.md) | `GET /api/v1/orgs/{org_id}/integrations/{id}` | Get an integration |
+| [`integrations.github_app_complete`](integrations.github_app_complete.md) | `POST /api/v1/orgs/{org_id}/integrations/github-app/complete` | Finish creating a GitHub App for a github install |
+| [`integrations.github_app_manifest`](integrations.github_app_manifest.md) | `POST /api/v1/orgs/{org_id}/integrations/{id}/github-app/manifest` | Start creating a GitHub App for a github install |
 | [`integrations.health`](integrations.health.md) | `GET /api/v1/orgs/{org_id}/integrations/health` | Integration health |
 | [`integrations.kinds`](integrations.kinds.md) | `GET /api/v1/orgs/{org_id}/integrations/kinds` | List integration kinds |
 | [`integrations.list`](integrations.list.md) | `GET /api/v1/orgs/{org_id}/integrations` | List integrations |

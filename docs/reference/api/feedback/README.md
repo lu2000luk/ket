@@ -18,12 +18,20 @@
 | [`feedback_clusters.update`](feedback_clusters.update.md) | `PATCH /api/v1/environments/{env_id}/feedback-clusters/{id}` | Edit a feedback cluster |
 | [`feedback_settings.get`](feedback_settings.get.md) | `GET /api/v1/projects/{project_id}/feedback-settings` | Read feedback settings |
 | [`feedback_settings.update`](feedback_settings.update.md) | `PATCH /api/v1/projects/{project_id}/feedback-settings` | Change feedback settings |
+| [`forms.list`](forms.list.md) | `GET /api/v1/projects/{project_id}/forms/{integration}` | List the forms of a form platform integration |
+| [`forms.preview_mapping`](forms.preview_mapping.md) | `GET /api/v1/projects/{project_id}/forms/{integration}/{form_id}/mapping` | Preview the mapping of a form |
 | [`surveys.create`](surveys.create.md) | `POST /api/v1/projects/{project_id}/surveys` | Create a survey |
 | [`surveys.delete`](surveys.delete.md) | `DELETE /api/v1/projects/{project_id}/surveys/{id}` | Delete a survey |
 | [`surveys.evaluate`](surveys.evaluate.md) | `POST /api/v1/environments/{env_id}/surveys/evaluate` | Preview which survey a user gets |
 | [`surveys.get`](surveys.get.md) | `GET /api/v1/projects/{project_id}/surveys/{id}` | Read one survey |
+| [`surveys.import_now`](surveys.import_now.md) | `POST /api/v1/environments/{env_id}/surveys/{survey_id}/import` | Import a linked survey's responses now |
+| [`surveys.import_runs`](surveys.import_runs.md) | `GET /api/v1/projects/{project_id}/surveys/{id}/import_runs` | List a linked survey's import runs |
+| [`surveys.link`](surveys.link.md) | `POST /api/v1/environments/{env_id}/surveys/{survey_id}/link` | A user's link to a linked survey's form |
+| [`surveys.link_form`](surveys.link_form.md) | `PUT /api/v1/projects/{project_id}/surveys/{id}/form` | Link a survey to a platform form |
 | [`surveys.list`](surveys.list.md) | `GET /api/v1/projects/{project_id}/surveys` | List surveys |
 | [`surveys.results`](surveys.results.md) | `GET /api/v1/environments/{env_id}/surveys/{survey_id}/results` | Survey results and NPS |
 | [`surveys.set_state`](surveys.set_state.md) | `PUT /api/v1/environments/{env_id}/surveys/{survey_id}/state` | Run or target a survey in an environment |
 | [`surveys.submit_test`](surveys.submit_test.md) | `POST /api/v1/environments/{env_id}/surveys/{survey_id}/test_responses` | Send a test response to a survey |
+| [`surveys.unlink_form`](surveys.unlink_form.md) | `DELETE /api/v1/projects/{project_id}/surveys/{id}/form` | Unlink a survey from its platform form |
 | [`surveys.update`](surveys.update.md) | `PATCH /api/v1/projects/{project_id}/surveys/{id}` | Change a survey |
+| [`surveys.update_mapping`](surveys.update_mapping.md) | `PATCH /api/v1/projects/{project_id}/surveys/{id}/form` | Change a linked survey's mapping |

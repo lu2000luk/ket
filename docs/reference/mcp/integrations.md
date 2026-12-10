@@ -237,6 +237,34 @@ Update alert settings. Permission `alerts:write`, risk write · REST: [`alert_se
 | `project_id` | string |  | Project id (`prj_...`): project scope; absent = org scope (instance rules) |
 | `quiet_hours` | object \| null |  | a recurring window: from/to HH:MM in tz (from > to spans midnight), days mon..sun; suppress drops notifications, defer sends one summary when it ends; except_severity (default [critical]) goes through |
 
+### `forges_branches`
+
+List the branches of a forge repository. Permission `integrations:read`, risk read (read-only, idempotent) · REST: [`forges.branches`](../api/integrations/forges.branches.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `after` | string |  | `next` of the previous page |
+| `env_id` | string |  | an environment (`env_...`) of the project (implies project scope): its own installs, and the env's override when updating a project install |
+| `id` | string | yes | integration id (`int_...`) or name |
+| `limit` | integer |  | page size (default 50) |
+| `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
+| `project_id` | string |  | Project id (`prj_...`): project scope (the project's installs plus the org's); absent = org scope |
+| `repository` | string | yes | owner/name from forges.repos |
+
+### `forges_repos`
+
+List the repositories a forge install reaches. Permission `integrations:read`, risk read (read-only, idempotent) · REST: [`forges.repos`](../api/integrations/forges.repos.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `after` | string |  | `next` of the previous page |
+| `env_id` | string |  | an environment (`env_...`) of the project (implies project scope): its own installs, and the env's override when updating a project install |
+| `id` | string | yes | integration id (`int_...`) or name |
+| `limit` | integer |  | page size (default 50) |
+| `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
+| `project_id` | string |  | Project id (`prj_...`): project scope (the project's installs plus the org's); absent = org scope |
+| `q` | string |  | search: case-insensitive substring of the full name |
+
 ### `grafana_dashboards_delete`
 
 Delete a generated Grafana dashboard. Permission `integrations:write`, risk destructive (destructive) · REST: [`grafana_dashboards.delete`](../api/integrations/grafana_dashboards.delete.md).
@@ -422,6 +450,31 @@ Get an integration. Permission `integrations:read`, risk read (read-only, idempo
 | `id` | string | yes | integration id (`int_...`) or name |
 | `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
 | `project_id` | string |  | Project id (`prj_...`): project scope (the project's installs plus the org's); absent = org scope |
+
+### `integrations_github_app_complete`
+
+Finish creating a GitHub App for a github install. Permission `integrations:admin`, risk egress (open world) · REST: [`integrations.github_app_complete`](../api/integrations/integrations.github_app_complete.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `env_id` | string |  | an environment (`env_...`) of the project (implies project scope): its own installs, and the env's override when updating a project install |
+| `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
+| `project_id` | string |  | Project id (`prj_...`): project scope (the project's installs plus the org's); absent = org scope |
+
+### `integrations_github_app_manifest`
+
+Start creating a GitHub App for a github install. Permission `integrations:admin`, risk read (read-only, idempotent) · REST: [`integrations.github_app_manifest`](../api/integrations/integrations.github_app_manifest.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `env_id` | string |  | an environment (`env_...`) of the project (implies project scope): its own installs, and the env's override when updating a project install |
+| `id` | string | yes | integration id (`int_...`) or name |
+| `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
+| `owner` | string |  | create the App in this GitHub org |
+| `project_id` | string |  | Project id (`prj_...`): project scope (the project's installs plus the org's); absent = org scope |
+| `public` | boolean |  | whether other accounts may install the App (false) |
+| `redirect_url` | string | yes | where GitHub sends the owner back with ?code= and ?state= |
 
 ### `integrations_health`
 

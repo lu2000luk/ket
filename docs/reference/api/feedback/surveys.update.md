@@ -54,6 +54,7 @@ Response `200`:
 {
   "archived": false,
   "description": null,
+  "external": null,
   "id": "srv_01h455vb4pex5vsknk084sn02q",
   "inserted_at": "2026-11-21T10:00:00.000000Z",
   "key": "nps-q4",

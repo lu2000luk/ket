@@ -521,15 +521,10 @@ declare global {
       get configApplied(): HookPoint<KrmConfigContext>; set configApplied(h: HookSlot<KrmConfigContext>);
     }
 
-    // ───────── Railway (27 §18.2): triggers fired after the change is saved ─────────
+    // ───────── Railway (27 §18): utils.railway and the railway.* hook families ─────────
     interface RailwayServiceView {
       readonly id: string; readonly name: string | null; readonly project: string | null; readonly environment: string | null;
       readonly own: boolean;               // Ket's own service
-    }
-    interface RailwayDeployContext extends BaseContext {
-      readonly service: RailwayServiceView; readonly deploymentId: string; readonly status: string;
-      readonly previous: string | null; readonly previousDeploymentId: string | null;
-      readonly commit: string | null; readonly author: string | null; readonly message: string | null; readonly branch: string | null;
     }
     interface RailwayReplicaContext extends BaseContext {
       readonly service: RailwayServiceView;
@@ -542,6 +537,7 @@ declare global {
       readonly change: Readonly<RailwayScaleChange>;
     }
     interface RailwayHooksApi {
+      /** Hook railway.deployChanged (logged on failure; the annotation and webhook events are written first). */
       get deployChanged(): HookPoint<RailwayDeployContext>; set deployChanged(h: HookSlot<RailwayDeployContext>);
       get replicasChanged(): HookPoint<RailwayReplicaContext>; set replicasChanged(h: HookSlot<RailwayReplicaContext>);
       get scaleApplied(): HookPoint<RailwayScaleContext>; set scaleApplied(h: HookSlot<RailwayScaleContext>);
@@ -1090,6 +1086,26 @@ declare global {
       };
     }
 
+    // ───────── Railway (27 §16 idea 1, §18.2) ─────────
+    /** ctx of railway.deployChanged: a tracked Railway service's deployment changed status (webhook or poll). */
+    interface RailwayDeployContext extends BaseContext {
+      readonly deployment: {
+        readonly id: string; readonly serviceId: string; readonly service: string | null;
+        /** BUILDING, DEPLOYING, SUCCESS, FAILED, CRASHED, REMOVED, SLEEPING … */
+        readonly status: string; readonly previousStatus: string | null;
+        readonly commitSha: string | null; readonly commitMessage: string | null; readonly author: string | null; readonly branch: string | null;
+        readonly url: string | null; readonly at: EpochMs;
+        /** webhook: Railway's notification rule; poll: the poller saw the change. */
+        readonly source: "webhook" | "poll";
+      };
+      /** The railway install (`int_…`) that saw it. */
+      readonly integrationId: string;
+      /** The same event flat (#565): `previous` is the service's status before (any deployment). */
+      readonly service: RailwayServiceView; readonly deploymentId: string; readonly status: string;
+      readonly previous: string | null; readonly previousDeploymentId: string | null;
+      readonly commit: string | null; readonly author: string | null; readonly message: string | null; readonly branch: string | null;
+    }
+
     // ───────── Experiments (05 §8) ─────────
     /** Objects are the experiments.* Op outputs (snake_case). Reads need experiments: "read"; analyze/start/stop/conclude "write". */
     type ExperimentStatus = "draft" | "running" | "stopped" | "concluded" | "archived";
@@ -1597,6 +1613,15 @@ declare global {
       metrics: MetricsApi;
       /** Ket on Railway (27 §18.1); needs capabilities({ railway: "read" }), scale.apply needs railway: "admin". */
       railway: RailwayApi;
+      /** Surveys linked to form platforms (14 §10.4); no capability. */
+      surveys: SurveysUtils;
+    }
+
+    interface SurveysUtils {
+      /** A user's own link to a linked survey's platform form (surveys.link): the respondent hidden field carries a
+       *  signed token, so the response comes back linked to that user and fires feedback.surveyResponse. Give userId
+       *  (the appId) or anonymousId; params are more URL parameters. */
+      link(survey: string, opts: { userId?: string; anonymousId?: string; params?: Record<string, string> }): Promise<string>;
     }
 
     // ───────── Railway (27 §18.1); metrics are read through utils.metrics with the railway.* names ─────────

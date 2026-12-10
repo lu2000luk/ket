@@ -17,16 +17,16 @@ Ops are MCP tools: see the [MCP reference](../mcp/README.md). The machine-readab
 | [compliance](compliance/README.md) | 33 |  |
 | [computed](computed/README.md) | 5 |  |
 | [connectors](connectors/README.md) | 11 |  |
-| [crashes](crashes/README.md) | 42 |  |
+| [crashes](crashes/README.md) | 50 |  |
 | [docs](docs/README.md) | 3 |  |
 | [edge](edge/README.md) | 43 | SDK and app endpoints (01 §2.3) |
-| [events](events/README.md) | 41 |  |
+| [events](events/README.md) | 43 |  |
 | [experiments](experiments/README.md) | 52 |  |
 | [exports](exports/README.md) | 18 |  |
-| [feedback](feedback/README.md) | 22 |  |
+| [feedback](feedback/README.md) | 30 |  |
 | [flags](flags/README.md) | 42 |  |
 | [insights](insights/README.md) | 103 |  |
-| [integrations](integrations/README.md) | 46 |  |
+| [integrations](integrations/README.md) | 50 |  |
 | [keys](keys/README.md) | 14 |  |
 | [messaging](messaging/README.md) | 112 |  |
 | [meta](meta/README.md) | 7 |  |

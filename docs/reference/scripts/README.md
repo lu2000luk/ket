@@ -50,7 +50,7 @@
 | [Crash](crash.md) | `StackFrame`, `CrashException`, `CrashContext`, `Priority`, `BeforeGroupContext`, `CrashApi` |
 | [Feedback](feedback.md) | `FeedbackContext`, `SurveyContext`, `FeedbackApi` |
 | [KRM: triggers fired after the change commits, never on ingest](krm.md) | `KrmMonitorView`, `KrmStatusContext`, `KrmCheckContext`, `KrmConfigContext`, `KrmApi` |
-| [Railway: triggers fired after the change is saved](railway.md) | `RailwayServiceView`, `RailwayDeployContext`, `RailwayReplicaContext`, `RailwayScaleContext`, `RailwayHooksApi` |
+| [Railway: utils.railway and the railway.* hook families](railway.md) | `RailwayServiceView`, `RailwayReplicaContext`, `RailwayScaleContext`, `RailwayHooksApi`, `RailwayDeployContext` |
 | [AI](ai.md) | `AiContentPart`, `AiMessage`, `ReasoningEffort`, `Usage`, `UsageWindows`, `AiLogMode`, `Conversation`, `AiRequest`, `AiRequestContext`, `BeforeSendContext`, `AiErrorContext`, `AiResponseContext`, `ConversationContext`, `ResolveAliasContext`, `SatisfactionContext`, `BudgetContext`, `ModelPick`, `FetchCacheOptions`, `AliasResolution`, `EvalScoreContext`, `EvalScore`, `DatasetEntry`, `DatasetPreprocessContext`, `AiModelKind`, `AiClientFormat` |
 | [custom apiType conversion: the provider's attached script converts both directions](custom-apitype-conversion.md) | `AiProviderOperation`, `AiPayload`, `AiUsageReport`, `AiUpstreamRequest`, `AiClientResponse`, `AiStreamEvent`, `AiStreamResult`, `AiErrorVerdict`, `AiProviderContext`, `AiUpstreamResponse`, `AiProviderResponseContext`, `AiProviderStreamContext`, `AiProviderHooks`, `AiPromptResult`, `AiApi` |
 | [Flags](flags.md) | `FlagVal`, `FlagKey`, `FlagResult`, `FlagContext`, `UserFlags`, `UserOffers`, `FlagHandle`, `FlagStatePatch`, `ScheduledChange`, `ScheduledChangeHandle`, `GuardResult`, `RolloutBp`, `RolloutStep`, `BusinessHours`, `RolloutPlanSpec`, `RolloutGuard`, `RolloutPlan`, `RolloutHandle`, `FlagsApi` |
@@ -64,7 +64,7 @@
 | [Webhook helper payloads](webhook-helper-payloads.md) | `DiscordMessage`, `SlackMessage`, `WebhookResult`, `NotifyMessage` |
 | [smartDecide](smartdecide.md) | `DecideBase` |
 | [utils.trace](utils-trace.md) | `TraceAttrs`, `TraceUtils` |
-| [utils](utils.md) | `Utils` |
+| [utils](utils.md) | `Utils`, `SurveysUtils` |
 | [Railway; metrics are read through utils.metrics with the railway.* names](railway-metrics-are-read-through-utils-metrics-with-the-railway-names.md) | `RailwayReplicaStatus`, `RailwayReplica`, `RailwayLayout`, `RailwayScaleChange`, `RailwayEdgeLog`, `RailwayApi` |
 | [metrics](metrics.md) | `MetricPoint`, `MetricSeries`, `MetricsQuery`, `Monitor`, `MetricsApi` |
 | [ad spend](ad-spend.md) | `AdSpendRow`, `AdSpendGoal`, `AdSpendReportQuery`, `AdSpendReport`, `AdSpendFix`, `AdSpendDiagnosis`, `AdSpendUtils` |

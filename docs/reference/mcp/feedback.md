@@ -185,6 +185,25 @@ Change feedback settings. Permission `feedback:write`, risk write (idempotent) �
 | `sentiment_options` | object[] \| null |  |  |
 | `survey_cooldown_days` | integer \| null |  |  |
 
+### `forms_list`
+
+List the forms of a form platform integration. Permission `surveys:read`, risk read (read-only, idempotent) · REST: [`forms.list`](../api/feedback/forms.list.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `integration` | string | yes | integration id (`int_...`) or name |
+| `project_id` | string | yes | Project id (`prj_...`) |
+
+### `forms_preview_mapping`
+
+Preview the mapping of a form. Permission `surveys:read`, risk read (read-only, idempotent) · REST: [`forms.preview_mapping`](../api/feedback/forms.preview_mapping.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `form_id` | string | yes |  |
+| `integration` | string | yes | integration id (`int_...`) or name |
+| `project_id` | string | yes | Project id (`prj_...`) |
+
 ### `surveys_create`
 
 Create a survey. Permission `surveys:write`, risk write · REST: [`surveys.create`](../api/feedback/surveys.create.md).
@@ -226,6 +245,58 @@ Read one survey. Permission `surveys:read`, risk read (read-only, idempotent) ·
 |---|---|---|---|
 | `id` | string | yes | `srv_` id or the survey key |
 | `project_id` | string | yes | Project id (`prj_...`) |
+
+### `surveys_import_now`
+
+Import a linked survey's responses now. Permission `surveys:write`, risk write · REST: [`surveys.import_now`](../api/feedback/surveys.import_now.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `backfill` | boolean |  | re-read every response from the start (no hooks fire); default false: what is new |
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `survey_id` | string | yes | `srv_` id or key |
+
+### `surveys_import_runs`
+
+List a linked survey's import runs. Permission `surveys:read`, risk read (read-only, idempotent) · REST: [`surveys.import_runs`](../api/feedback/surveys.import_runs.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `after` | string |  | `next` of the previous page |
+| `env_id` | string |  | only the runs of this environment |
+| `id` | string | yes | `srv_` id or key |
+| `limit` | integer |  | page size (default 50) |
+| `project_id` | string | yes | Project id (`prj_...`) |
+
+### `surveys_link`
+
+A user's link to a linked survey's form. Permission `surveys:read`, risk read (read-only, idempotent) · REST: [`surveys.link`](../api/feedback/surveys.link.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `anonymous_id` | string |  | else their anonymousId |
+| `app_user_id` | string |  | the user's appId |
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `params` | object |  | more URL parameters (hidden fields such as plan or source) |
+| `survey_id` | string | yes | `srv_` id or key |
+
+### `surveys_link_form`
+
+Link a survey to a platform form. Permission `surveys:write`, risk write · REST: [`surveys.link_form`](../api/feedback/surveys.link_form.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `backfill` | boolean |  | import past responses now (default true) |
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `form_id` | string | yes |  |
+| `id` | string | yes | `srv_` id or key |
+| `integration` | string | yes | integration id (`int_...`) or name |
+| `mapping` | object[] |  | one entry per platform question: ref (the platform question id), type (nps, csat, ces, rating, single_choice, multi_choice, open_text, skip, respondent), id (the Ket question id, a-z0-9_), title, choices [{label, value}]; questions left out are skipped |
+| `prefill_url` | string \| null |  | Google and Microsoft Forms: a pre-filled link with `ket-respondent` typed in the question that holds the token; empty clears it |
+| `project_id` | string | yes | Project id (`prj_...`) |
+| `respondent` | object |  | how responses link to users: param (the hidden field or URL parameter, default ket_respondent), kind (app_user_id, distinct_id or email) and signed (default true: the value is Ket's respondent token) |
+| `store_respondent_email` | boolean |  | keep the platform's respondent email |
 
 ### `surveys_list`
 
@@ -274,6 +345,16 @@ Send a test response to a survey. Permission `surveys:write`, risk write · REST
 | `env_id` | string | yes | Environment id (`env_...`) |
 | `survey_id` | string | yes | `srv_` id or key |
 
+### `surveys_unlink_form`
+
+Unlink a survey from its platform form. Permission `surveys:write`, risk write · REST: [`surveys.unlink_form`](../api/feedback/surveys.unlink_form.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `id` | string | yes | `srv_` id or the survey key |
+| `project_id` | string | yes | Project id (`prj_...`) |
+
 ### `surveys_update`
 
 Change a survey. Permission `surveys:write`, risk write (idempotent) · REST: [`surveys.update`](../api/feedback/surveys.update.md).
@@ -288,3 +369,17 @@ Change a survey. Permission `surveys:write`, risk write (idempotent) · REST: [`
 | `project_id` | string | yes | Project id (`prj_...`) |
 | `questions` | object[] |  |  |
 | `ui` | object \| null |  | the survey's UI Kit template and input kit (19 §9); null clears both |
+
+### `surveys_update_mapping`
+
+Change a linked survey's mapping. Permission `surveys:write`, risk write · REST: [`surveys.update_mapping`](../api/feedback/surveys.update_mapping.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `id` | string | yes | `srv_` id or key |
+| `mapping` | object[] |  | one entry per platform question: ref (the platform question id), type (nps, csat, ces, rating, single_choice, multi_choice, open_text, skip, respondent), id (the Ket question id, a-z0-9_), title, choices [{label, value}]; questions left out are skipped |
+| `prefill_url` | string \| null |  | Google and Microsoft Forms: a pre-filled link with `ket-respondent` typed in the question that holds the token; empty clears it |
+| `project_id` | string | yes | Project id (`prj_...`) |
+| `respondent` | object |  | how responses link to users: param (the hidden field or URL parameter, default ket_respondent), kind (app_user_id, distinct_id or email) and signed (default true: the value is Ket's respondent token) |
+| `store_respondent_email` | boolean |  |  |

@@ -88,6 +88,8 @@ Response `200`:
       ],
       "city": null,
       "client_request_id": null,
+      "client_sampled": false,
+      "client_traced": false,
       "country": "IT",
       "deployment_id": "9b8c7d6e-5f40-4a1b-9c2d-3e4f5a6b7c8d",
       "distinct_id": null,

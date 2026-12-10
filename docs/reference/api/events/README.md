@@ -46,3 +46,5 @@
 | [`product_metrics.sources`](product_metrics.sources.md) | `GET /api/v1/environments/{env_id}/product_metrics/sources` | List the product metric sources |
 | [`product_metrics.update`](product_metrics.update.md) | `PATCH /api/v1/environments/{env_id}/product_metrics/{id}` | Change a product metric |
 | [`product_metrics.values`](product_metrics.values.md) | `GET /api/v1/environments/{env_id}/product_metrics/values` | Read the current product metric values |
+| [`tracing_settings.get`](tracing_settings.get.md) | `GET /api/v1/environments/{env_id}/tracing-settings` | Read an environment's SDK tracing settings |
+| [`tracing_settings.update`](tracing_settings.update.md) | `PATCH /api/v1/environments/{env_id}/tracing-settings` | Change an environment's SDK tracing settings |

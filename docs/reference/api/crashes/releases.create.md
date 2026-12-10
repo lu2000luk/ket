@@ -46,11 +46,18 @@ Response `200`:
 
 ```json
 {
+  "commit_sha": "6dcb09b5b57875f334f61aebed695e2e4193db5e",
+  "commits_truncated": false,
   "deploys": [],
+  "external_url": "https://github.com/acme/web/releases/tag/v1.4.3",
   "first_seen_at": "2026-11-20T10:00:00.000Z",
   "id": "rel_01h455vb4pex5vsknk084sn02q",
+  "notes": "Fixes the checkout total.",
+  "prerelease": false,
   "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+  "released_at": "2026-11-20T09:55:00.000Z",
   "semver": true,
+  "source": "forge",
   "version": "web@1.4.3"
 }
 ```

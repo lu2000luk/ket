@@ -5963,6 +5963,12 @@
             "x-struct": null,
             "x-validate": null
           },
+          "client_sampled": {
+            "description": "that traceparent's sampled flag",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
           "replica_region": {
             "description": "that replica's region",
             "nullable": true,
@@ -6028,6 +6034,12 @@
           },
           "route": {
             "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "client_traced": {
+            "description": "the caller sent a valid traceparent (its trace id is trace_id)",
+            "type": "boolean",
             "x-struct": null,
             "x-validate": null
           },
@@ -9980,6 +9992,50 @@
         "x-struct": "Elixir.Ket.Ops.Railway.OAuthUpdate.Output",
         "x-validate": null
       },
+      "ForgesBranchesOutput": {
+        "properties": {
+          "branches": {
+            "items": {
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "protected": {
+                  "type": "boolean",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "sha": {
+                  "description": "the head commit",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ForgesBranchesOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Forges.Branches.Output",
+        "x-validate": null
+      },
       "AiProvidersPresetsOutput": {
         "properties": {
           "presets": {
@@ -10730,6 +10786,56 @@
         "x-struct": "Elixir.Ket.Ops.UiKit.View.EnvVersion",
         "x-validate": null
       },
+      "ForgesReposOutput": {
+        "properties": {
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "repos": {
+            "items": {
+              "properties": {
+                "default_branch": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "full_name": {
+                  "description": "pass as a source's repository",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "private": {
+                  "type": "boolean",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "url": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ForgesReposOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Forges.Repos.Output",
+        "x-validate": null
+      },
       "AiEvalDatasetsExportOutput": {
         "properties": {
           "expires_at": {
@@ -11155,6 +11261,43 @@
         "title": "ScriptSchedule",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.ScriptSchedules.Schedule",
+        "x-validate": null
+      },
+      "FormsListOutput": {
+        "properties": {
+          "forms": {
+            "items": {
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "title": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "url": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "FormsListOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Forms.List.Output",
         "x-validate": null
       },
       "FeedbackBulkUpdateOutput": {
@@ -16185,6 +16328,114 @@
         "title": "KrmMonitor",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Krm.MonitorView",
+        "x-validate": null
+      },
+      "ArtifactSourcesUpdateOutput": {
+        "properties": {
+          "source": {
+            "description": "null when the project has none",
+            "nullable": true,
+            "properties": {
+              "config": {
+                "additionalProperties": true,
+                "description": "the stored settings",
+                "type": "object",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "enabled": {
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "id": {
+                "description": "`fsr_` id",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "inserted_at": {
+                "format": "date-time",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "integration_id": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "last_error": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "last_sync_at": {
+                "format": "date-time",
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "next_sync_at": {
+                "format": "date-time",
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "project_id": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "repository": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "stats": {
+                "additionalProperties": true,
+                "description": "counts of the last sync (imported, updated, skipped, queued ...) and its warnings",
+                "type": "object",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "status": {
+                "enum": [
+                  "new",
+                  "ok",
+                  "error"
+                ],
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "type": {
+                "enum": [
+                  "release",
+                  "artifact"
+                ],
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "updated_at": {
+                "format": "date-time",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ArtifactSourcesUpdateOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.ArtifactSources.Update.Output",
         "x-validate": null
       },
       "AiGuardrail": {
@@ -23036,6 +23287,35 @@
         "x-struct": "Elixir.Ket.Ops.ScriptDeadLetters.Discard.Output",
         "x-validate": null
       },
+      "IntegrationsGithubAppCompleteOutput": {
+        "properties": {
+          "app_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "app_slug": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "install_url": {
+            "description": "install the App on repositories here",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "integration_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "IntegrationsGithubAppCompleteOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Integrations.GithubAppComplete.Output",
+        "x-validate": null
+      },
       "RailwayEdgeSettingsUpdateOutput": {
         "properties": {
           "edge_all_max_per_s": {
@@ -23198,7 +23478,11 @@
               "none",
               "bearer",
               "grafana",
-              "cap"
+              "cap",
+              "typeform",
+              "tally",
+              "surveymonkey",
+              "url_secret"
             ],
             "type": "string",
             "x-struct": null,
@@ -23756,6 +24040,148 @@
         "title": "AdSpendSourcesTemplatesOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.AdSpendSources.Templates.Output",
+        "x-validate": null
+      },
+      "TracingSettings": {
+        "properties": {
+          "browser": {
+            "additionalProperties": false,
+            "properties": {
+              "fetch": {
+                "description": "default true",
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "interactions": {
+                "description": "default false",
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "long_tasks": {
+                "description": "default false",
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "page_load": {
+                "description": "default true",
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "resources": {
+                "description": "default false",
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "routes": {
+                "description": "default true",
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "vitals": {
+                "description": "default true",
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "xhr": {
+                "description": "default true",
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "enabled": {
+            "description": "the SDKs record spans (default false); consent still applies",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "env_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "event_trace_ids": {
+            "description": "events tracked inside a span carry $trace_id and $span_id (default true)",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "mobile": {
+            "additionalProperties": false,
+            "properties": {
+              "app_start": {
+                "description": "default true",
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "frames": {
+                "description": "default true",
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "http": {
+                "description": "default true",
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "screens": {
+                "description": "default true",
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "propagate_origins": {
+            "description": "origins whose requests get traceparent: self, https://api.example.com, https://*.example.com",
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "maxItems": 50,
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "sample": {
+            "description": "share of sessions traced (default 1.0)",
+            "maximum": 1,
+            "minimum": 0,
+            "type": "number",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "required": [
+          "env_id",
+          "enabled",
+          "sample",
+          "propagate_origins",
+          "browser",
+          "mobile",
+          "event_trace_ids"
+        ],
+        "title": "TracingSettings",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.TracingSettings.Settings",
         "x-validate": null
       },
       "KrmMetricsSeriesOutput": {
@@ -28189,6 +28615,114 @@
         "x-struct": "Elixir.Ket.Ops.Dashboards.RunAction.Output",
         "x-validate": null
       },
+      "ReleaseSourcesGetOutput": {
+        "properties": {
+          "source": {
+            "description": "null when the project has none",
+            "nullable": true,
+            "properties": {
+              "config": {
+                "additionalProperties": true,
+                "description": "the stored settings",
+                "type": "object",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "enabled": {
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "id": {
+                "description": "`fsr_` id",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "inserted_at": {
+                "format": "date-time",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "integration_id": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "last_error": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "last_sync_at": {
+                "format": "date-time",
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "next_sync_at": {
+                "format": "date-time",
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "project_id": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "repository": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "stats": {
+                "additionalProperties": true,
+                "description": "counts of the last sync (imported, updated, skipped, queued ...) and its warnings",
+                "type": "object",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "status": {
+                "enum": [
+                  "new",
+                  "ok",
+                  "error"
+                ],
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "type": {
+                "enum": [
+                  "release",
+                  "artifact"
+                ],
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "updated_at": {
+                "format": "date-time",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ReleaseSourcesGetOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.ReleaseSources.Get.Output",
+        "x-validate": null
+      },
       "FindingsPage": {
         "properties": {
           "findings": {
@@ -29023,6 +29557,19 @@
         "title": "ConnectorSettings",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.ConnectorSettings.Settings",
+        "x-validate": null
+      },
+      "SurveysLinkOutput": {
+        "properties": {
+          "url": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "SurveysLinkOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Surveys.Link.Output",
         "x-validate": null
       },
       "ObsConnectSnippetOutput": {
@@ -31153,6 +31700,146 @@
         "x-struct": "Elixir.Ket.Ops.Registries.Entry",
         "x-validate": null
       },
+      "IntegrationsGithubAppManifestOutput": {
+        "properties": {
+          "integration_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "manifest": {
+            "additionalProperties": true,
+            "description": "the form field `manifest`",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "state": {
+            "description": "signed, valid 1 h; pass it to integrations.github_app_complete",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "url": {
+            "description": "GitHub's new-App page to post the manifest form to",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "IntegrationsGithubAppManifestOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Integrations.GithubAppManifest.Output",
+        "x-validate": null
+      },
+      "ReleaseSourcesSyncNowOutput": {
+        "properties": {
+          "source": {
+            "description": "null when the project has none",
+            "nullable": true,
+            "properties": {
+              "config": {
+                "additionalProperties": true,
+                "description": "the stored settings",
+                "type": "object",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "enabled": {
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "id": {
+                "description": "`fsr_` id",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "inserted_at": {
+                "format": "date-time",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "integration_id": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "last_error": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "last_sync_at": {
+                "format": "date-time",
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "next_sync_at": {
+                "format": "date-time",
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "project_id": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "repository": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "stats": {
+                "additionalProperties": true,
+                "description": "counts of the last sync (imported, updated, skipped, queued ...) and its warnings",
+                "type": "object",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "status": {
+                "enum": [
+                  "new",
+                  "ok",
+                  "error"
+                ],
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "type": {
+                "enum": [
+                  "release",
+                  "artifact"
+                ],
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "updated_at": {
+                "format": "date-time",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ReleaseSourcesSyncNowOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.ReleaseSources.SyncNow.Output",
+        "x-validate": null
+      },
       "QueryHandleOutput": {
         "properties": {
           "error": {
@@ -31669,6 +32356,91 @@
         "title": "AdSpendSourcesTestMappingOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.AdSpendSources.TestMapping.Output",
+        "x-validate": null
+      },
+      "ForgesPreviewRulesOutput": {
+        "properties": {
+          "files": {
+            "items": {
+              "properties": {
+                "dist": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "key": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "name": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "release": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "rule": {
+                  "description": "index of the matching rule",
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "size": {
+                  "nullable": true,
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "source": {
+                  "enum": [
+                    "release_asset",
+                    "ci_artifact",
+                    "download"
+                  ],
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "status": {
+                  "enum": [
+                    "fetch",
+                    "expired",
+                    "too_large"
+                  ],
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "type": {
+                  "description": "debug artifact type, or auto (decided per file)",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "unzip": {
+                  "type": "boolean",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ForgesPreviewRulesOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Forges.PreviewRules.Output",
         "x-validate": null
       },
       "AiRoutingRulesReorderOutput": {
@@ -33459,7 +34231,22 @@
             "x-struct": null,
             "x-validate": null
           },
+          "kind": {
+            "description": "set for a survey linked to a form platform: open `url` instead of rendering the questions",
+            "enum": [
+              "external"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
           "name": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "platform": {
+            "description": "external surveys: the form platform kind",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -33469,6 +34256,12 @@
               "$ref": "#/components/schemas/SurveyQuestion"
             },
             "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "url": {
+            "description": "external surveys: the caller's per-user form link",
+            "type": "string",
             "x-struct": null,
             "x-validate": null
           }
@@ -40556,6 +41349,29 @@
         "title": "CampaignsReportOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Attribution.Campaigns.Output",
+        "x-validate": null
+      },
+      "SurveysImportRunsOutput": {
+        "properties": {
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "runs": {
+            "items": {
+              "$ref": "#/components/schemas/IntegrationRun"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "SurveysImportRunsOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Surveys.ImportRuns.Output",
         "x-validate": null
       },
       "BehaviorSpacesStatusOutput": {
@@ -51943,6 +52759,114 @@
         "x-struct": "Elixir.Ket.Ops.Messaging.BroadcastsPreview.Output",
         "x-validate": null
       },
+      "ArtifactSourcesGetOutput": {
+        "properties": {
+          "source": {
+            "description": "null when the project has none",
+            "nullable": true,
+            "properties": {
+              "config": {
+                "additionalProperties": true,
+                "description": "the stored settings",
+                "type": "object",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "enabled": {
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "id": {
+                "description": "`fsr_` id",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "inserted_at": {
+                "format": "date-time",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "integration_id": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "last_error": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "last_sync_at": {
+                "format": "date-time",
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "next_sync_at": {
+                "format": "date-time",
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "project_id": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "repository": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "stats": {
+                "additionalProperties": true,
+                "description": "counts of the last sync (imported, updated, skipped, queued ...) and its warnings",
+                "type": "object",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "status": {
+                "enum": [
+                  "new",
+                  "ok",
+                  "error"
+                ],
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "type": {
+                "enum": [
+                  "release",
+                  "artifact"
+                ],
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "updated_at": {
+                "format": "date-time",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ArtifactSourcesGetOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.ArtifactSources.Get.Output",
+        "x-validate": null
+      },
       "InsightsExportOutput": {
         "properties": {
           "bytes": {
@@ -52641,6 +53565,38 @@
         "title": "BehaviorSpace",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.BehaviorSpaces.Space",
+        "x-validate": null
+      },
+      "FormsPreviewMappingOutput": {
+        "properties": {
+          "form": {
+            "additionalProperties": true,
+            "description": "id, title, url, questions [{ref, title, kind, suggest, low, high, choices}], hidden",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "mapping": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "respondent": {
+            "additionalProperties": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "FormsPreviewMappingOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Forms.Preview.Output",
         "x-validate": null
       },
       "OpsDescribeOutput": {
@@ -53398,6 +54354,14 @@
           "description": {
             "nullable": true,
             "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "external": {
+            "additionalProperties": true,
+            "description": "the linked form (surveys.link_form): integration, platform, form_id, mapping, respondent, link_url, import status; null for a native survey",
+            "nullable": true,
+            "type": "object",
             "x-struct": null,
             "x-validate": null
           },
@@ -54604,6 +55568,93 @@
         "x-struct": "Elixir.Ket.Ops.Flags.ListScheduledChanges.Output",
         "x-validate": null
       },
+      "ReleasesCommitsOutput": {
+        "properties": {
+          "commits": {
+            "items": {
+              "properties": {
+                "author_email": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "author_name": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "authored_at": {
+                  "format": "date-time",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "files": {
+                  "description": "paths touched (≤ 300)",
+                  "items": {
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "type": "array",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "message": {
+                  "description": "first 1000 characters",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "parent_sha": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "sha": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "url": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "truncated": {
+            "description": "the compare had more than 1000 commits",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ReleasesCommitsOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Releases.Commits.Output",
+        "x-validate": null
+      },
       "ObsTileOutput": {
         "properties": {
           "partial": {
@@ -54745,11 +55796,30 @@
       },
       "CrashRelease": {
         "properties": {
+          "commit_sha": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "commits_truncated": {
+            "description": "releases.commits stops at 1000 commits",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
           "deploys": {
             "items": {
               "$ref": "#/components/schemas/CrashReleaseDeploy"
             },
             "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "external_url": {
+            "description": "the forge release or tag page",
+            "nullable": true,
+            "type": "string",
             "x-struct": null,
             "x-validate": null
           },
@@ -54765,7 +55835,26 @@
             "x-struct": null,
             "x-validate": null
           },
+          "notes": {
+            "description": "the forge release notes (≤ 64 KiB)",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "prerelease": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
           "project_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "released_at": {
+            "format": "date-time",
+            "nullable": true,
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -54773,6 +55862,12 @@
           "semver": {
             "description": "the version parses as semver (ordering)",
             "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "source": {
+            "description": "how it was created: sdk (crash, session or releases.create) or forge (a release source)",
+            "type": "string",
             "x-struct": null,
             "x-validate": null
           },
@@ -55239,6 +56334,114 @@
         "title": "AiCatalogImportSourcesOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.AI.Catalog.ImportSources.Output",
+        "x-validate": null
+      },
+      "ArtifactSourcesSyncNowOutput": {
+        "properties": {
+          "source": {
+            "description": "null when the project has none",
+            "nullable": true,
+            "properties": {
+              "config": {
+                "additionalProperties": true,
+                "description": "the stored settings",
+                "type": "object",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "enabled": {
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "id": {
+                "description": "`fsr_` id",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "inserted_at": {
+                "format": "date-time",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "integration_id": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "last_error": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "last_sync_at": {
+                "format": "date-time",
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "next_sync_at": {
+                "format": "date-time",
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "project_id": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "repository": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "stats": {
+                "additionalProperties": true,
+                "description": "counts of the last sync (imported, updated, skipped, queued ...) and its warnings",
+                "type": "object",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "status": {
+                "enum": [
+                  "new",
+                  "ok",
+                  "error"
+                ],
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "type": {
+                "enum": [
+                  "release",
+                  "artifact"
+                ],
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "updated_at": {
+                "format": "date-time",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ArtifactSourcesSyncNowOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.ArtifactSources.SyncNow.Output",
         "x-validate": null
       },
       "OfferGrant": {
@@ -56385,6 +57588,114 @@
         "title": "CrashAlertRulesDeliveriesOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.CrashAlertRules.Deliveries.Output",
+        "x-validate": null
+      },
+      "ReleaseSourcesUpdateOutput": {
+        "properties": {
+          "source": {
+            "description": "null when the project has none",
+            "nullable": true,
+            "properties": {
+              "config": {
+                "additionalProperties": true,
+                "description": "the stored settings",
+                "type": "object",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "enabled": {
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "id": {
+                "description": "`fsr_` id",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "inserted_at": {
+                "format": "date-time",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "integration_id": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "last_error": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "last_sync_at": {
+                "format": "date-time",
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "next_sync_at": {
+                "format": "date-time",
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "project_id": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "repository": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "stats": {
+                "additionalProperties": true,
+                "description": "counts of the last sync (imported, updated, skipped, queued ...) and its warnings",
+                "type": "object",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "status": {
+                "enum": [
+                  "new",
+                  "ok",
+                  "error"
+                ],
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "type": {
+                "enum": [
+                  "release",
+                  "artifact"
+                ],
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "updated_at": {
+                "format": "date-time",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ReleaseSourcesUpdateOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.ReleaseSources.Update.Output",
         "x-validate": null
       },
       "KrmSelfEnableOutput": {
@@ -59508,6 +60819,14 @@
               "escalating"
             ],
             "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "suspect_commits": {
+            "additionalProperties": true,
+            "description": "commits of the release the issue appeared (or regressed) in that touched its in-app stack files (the project's release source; null without stack paths): release, paths and up to 3 commits (sha, author_name, author_email, message, url, files, score = matched frames)",
+            "nullable": true,
+            "type": "object",
             "x-struct": null,
             "x-validate": null
           },
@@ -67963,6 +69282,134 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/orgs/{org_id}/integrations/github-app/complete": {
+      "post": {
+        "callbacks": {},
+        "description": "The GitHub App manifest flow, step 2: exchanges GitHub's code (with the state of\nintegrations.github_app_manifest) for the new App's id, client id and secret, private key and webhook secret.\nThe keys go to the install's vault credentials (never returned), the webhook secret becomes its inbound\nendpoint's secret and the install switches to auth app. Then open install_url to install the App on\nrepositories; the installation webhook records the installation id.\n",
+        "operationId": "integrations.github_app_complete",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "code": {
+                    "description": "GitHub's ?code= (valid 1 h)",
+                    "maxLength": 200,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "env_id": {
+                    "description": "an environment (`env_...`) of the project (implies project scope): its own installs, and the env's override when updating a project install",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "project_id": {
+                    "description": "Project id (`prj_...`): project scope (the project's installs plus the org's); absent = org scope",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "state": {
+                    "description": "from integrations.github_app_manifest",
+                    "maxLength": 4096,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "state",
+                  "code"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Integrations.GithubAppComplete.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "after GitHub's redirect",
+                    "value": {
+                      "app_id": "123456",
+                      "app_slug": "ket-ket-example-com",
+                      "install_url": "https://github.com/apps/ket-ket-example-com/installations/new",
+                      "integration_id": "int_01h455vb4pex5vsknk084sn02q"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/IntegrationsGithubAppCompleteOutput"
+                }
+              }
+            },
+            "description": "Finish creating a GitHub App for a github install"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Finish creating a GitHub App for a github install",
+        "tags": [
+          "integrations"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "code": "a1b2c3",
+              "org_id": "org_01h455vb4pex5vsknk084sn02q",
+              "state": "SFMyNTY"
+            },
+            "note": "after GitHub's redirect"
+          }
+        ],
+        "x-ket-permission": "integrations:admin",
+        "x-ket-risk": "egress",
+        "x-ket-scope": "org"
+      }
+    },
     "/api/v1/environments/{env_id}/release_adoption": {
       "post": {
         "callbacks": {},
@@ -71605,6 +73052,153 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/orgs/{org_id}/integrations/{id}/github-app/manifest": {
+      "post": {
+        "callbacks": {},
+        "description": "The GitHub App manifest flow, step 1: the manifest (name, the install's inbound endpoint as webhook URL, the\npermissions contents, metadata, pull requests, checks, statuses, actions and deployments, and the events Ket\nuses) and the GitHub page to post it to (github.com, a GitHub org with owner, or the GHES host of base_url).\nPost a form with field manifest there; GitHub creates the App and redirects to redirect_url with code and\nstate for integrations.github_app_complete.\n",
+        "operationId": "integrations.github_app_manifest",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "integration id (`int_...`) or name",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "integration id (`int_...`) or name",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "env_id": {
+                    "description": "an environment (`env_...`) of the project (implies project scope): its own installs, and the env's override when updating a project install",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "owner": {
+                    "description": "create the App in this GitHub org",
+                    "maxLength": 100,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "project_id": {
+                    "description": "Project id (`prj_...`): project scope (the project's installs plus the org's); absent = org scope",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "public": {
+                    "description": "whether other accounts may install the App (false)",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "redirect_url": {
+                    "description": "where GitHub sends the owner back with ?code= and ?state=",
+                    "maxLength": 2048,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "redirect_url"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Integrations.GithubAppManifest.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "create the App",
+                    "value": {
+                      "integration_id": "int_01h455vb4pex5vsknk084sn02q",
+                      "manifest": {
+                        "name": "Ket (ket.example.com)",
+                        "public": false,
+                        "redirect_url": "https://ket.example.com/settings/integrations/github"
+                      },
+                      "state": "SFMyNTY",
+                      "url": "https://github.com/settings/apps/new?state=SFMyNTY"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/IntegrationsGithubAppManifestOutput"
+                }
+              }
+            },
+            "description": "Start creating a GitHub App for a github install"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Start creating a GitHub App for a github install",
+        "tags": [
+          "integrations"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "id": "github",
+              "org_id": "org_01h455vb4pex5vsknk084sn02q",
+              "redirect_url": "https://ket.example.com/settings/integrations/github"
+            },
+            "note": "create the App"
+          }
+        ],
+        "x-ket-permission": "integrations:admin",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
+      }
+    },
     "/api/v1/orgs/{org_id}/keys/{key_id}": {
       "delete": {
         "callbacks": {},
@@ -72794,6 +74388,7 @@
                         ],
                         "user_id": "usr_01h455vb4pex5vsknk084sn02q",
                         "ai_request_id": "air_01jf8x2m4kq7w3v9b5n6t0r1yz",
+                        "client_sampled": false,
                         "replica_region": "us-west2",
                         "edge_kind": "railway",
                         "invocation_ids": [
@@ -72806,6 +74401,7 @@
                         "provider": "anthropic",
                         "ts": "2026-11-30T10:12:03.512Z",
                         "route": "/ai/v1/chat/completions",
+                        "client_traced": false,
                         "bytes_out": 9412
                       },
                       "tree": null
@@ -72907,6 +74503,7 @@
                         ],
                         "user_id": "usr_01h455vb4pex5vsknk084sn02q",
                         "ai_request_id": "air_01jf8x2m4kq7w3v9b5n6t0r1yz",
+                        "client_sampled": false,
                         "replica_region": "us-west2",
                         "edge_kind": "railway",
                         "invocation_ids": [
@@ -72919,6 +74516,7 @@
                         "provider": "anthropic",
                         "ts": "2026-11-30T10:12:03.512Z",
                         "route": "/ai/v1/chat/completions",
+                        "client_traced": false,
                         "bytes_out": 9412
                       },
                       "tree": "edge us-west2 200 4221.00ms (upstream 4214.00ms)\nPOST /ai/v1/chat/completions 4215.10ms @0.00ms\n  ai.route 1.20ms @0.40ms [cached]\n  ai.upstream 4190.00ms @2.10ms [-> ai_request air_01jf8x2m4kq7w3v9b5n6t0r1yz]"
@@ -80681,6 +82279,137 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/environments/{env_id}/surveys/{survey_id}/link": {
+      "post": {
+        "callbacks": {},
+        "description": "Builds one user's link to the platform form of a linked survey (surveys.link_form): the form URL (or the\npre-filled link) with the respondent hidden field set to a respondent token, ket_rt_…, the user id encrypted\nand bound to the environment and survey (not editable into another user, the id is not readable). The\nresponse it brings back is linked to that user and fires feedback.surveyResponse. For emails, messages,\njourneys and scripts (ket.utils.surveys.link); the SDK gets the same link from evaluate. Give app_user_id or\nanonymous_id.\n",
+        "operationId": "surveys.link",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`srv_` id or key",
+            "in": "path",
+            "name": "survey_id",
+            "required": true,
+            "schema": {
+              "description": "`srv_` id or key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "anonymous_id": {
+                    "description": "else their anonymousId",
+                    "maxLength": 200,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "app_user_id": {
+                    "description": "the user's appId",
+                    "maxLength": 200,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "params": {
+                    "additionalProperties": {
+                      "maxLength": 500,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "description": "more URL parameters (hidden fields such as plan or source)",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Surveys.Link.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "a link for an email",
+                    "value": {
+                      "url": "https://acme.typeform.com/to/aBcD1234#ket_respondent=ket_rt_SFMyNTY..."
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/SurveysLinkOutput"
+                }
+              }
+            },
+            "description": "A user's link to a linked survey's form"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "A user's link to a linked survey's form",
+        "tags": [
+          "feedback"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "app_user_id": "user_42",
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "survey_id": "nps-q4"
+            },
+            "note": "a link for an email"
+          }
+        ],
+        "x-ket-permission": "surveys:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/environments/{env_id}/exports/{id}/retry": {
       "post": {
         "callbacks": {},
@@ -86770,6 +88499,169 @@
         "x-ket-permission": "ai:read",
         "x-ket-risk": "read",
         "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/orgs/{org_id}/integrations/{id}/branches": {
+      "get": {
+        "callbacks": {},
+        "description": "The branches of a repository on a forge install, with their head commit and whether the forge protects them.\nPaged with limit/after (at most 1000 branches are listed from the forge).\n",
+        "operationId": "forges.branches",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "integration id (`int_...`) or name",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "integration id (`int_...`) or name",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "an environment (`env_...`) of the project (implies project scope): its own installs, and the env's override when updating a project install",
+            "in": "query",
+            "name": "env_id",
+            "required": false,
+            "schema": {
+              "description": "an environment (`env_...`) of the project (implies project scope): its own installs, and the env's override when updating a project install",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "Project id (`prj_...`): project scope (the project's installs plus the org's); absent = org scope",
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "description": "Project id (`prj_...`): project scope (the project's installs plus the org's); absent = org scope",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "owner/name from forges.repos",
+            "in": "query",
+            "name": "repository",
+            "required": true,
+            "schema": {
+              "description": "owner/name from forges.repos",
+              "maxLength": 300,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "branches of a repository",
+                    "value": {
+                      "branches": [
+                        {
+                          "name": "main",
+                          "protected": true,
+                          "sha": "6dcb09b5b57875f334f61aebed695e2e4193db5e"
+                        }
+                      ],
+                      "next": null
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ForgesBranchesOutput"
+                }
+              }
+            },
+            "description": "List the branches of a forge repository"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List the branches of a forge repository",
+        "tags": [
+          "integrations"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "id": "github",
+              "org_id": "org_01h455vb4pex5vsknk084sn02q",
+              "repository": "acme/web"
+            },
+            "note": "branches of a repository"
+          }
+        ],
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "branches"
+        },
+        "x-ket-permission": "integrations:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
       }
     },
     "/api/v1/environments/{env_id}/scripts/cache/clear": {
@@ -105173,6 +107065,7 @@
                         ],
                         "user_id": "usr_01h455vb4pex5vsknk084sn02q",
                         "ai_request_id": "air_01jf8x2m4kq7w3v9b5n6t0r1yz",
+                        "client_sampled": false,
                         "replica_region": "us-west2",
                         "edge_kind": "railway",
                         "invocation_ids": [
@@ -105185,6 +107078,7 @@
                         "provider": "anthropic",
                         "ts": "2026-11-30T10:12:03.512Z",
                         "route": "/ai/v1/chat/completions",
+                        "client_traced": false,
                         "bytes_out": 9412
                       },
                       "tree": null
@@ -112331,6 +114225,7 @@
                           ],
                           "user_id": "usr_01h455vb4pex5vsknk084sn02q",
                           "ai_request_id": "air_01jf8x2m4kq7w3v9b5n6t0r1yz",
+                          "client_sampled": false,
                           "replica_region": "us-west2",
                           "edge_kind": "railway",
                           "invocation_ids": [
@@ -112343,6 +114238,7 @@
                           "provider": "anthropic",
                           "ts": "2026-11-30T10:12:03.512Z",
                           "route": "/ai/v1/chat/completions",
+                          "client_traced": false,
                           "bytes_out": 9412
                         }
                       ]
@@ -112804,6 +114700,256 @@
           }
         ],
         "x-ket-permission": "ai:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "project"
+      }
+    },
+    "/api/v1/projects/{project_id}/release-source": {
+      "get": {
+        "callbacks": {},
+        "description": "The project's release source (14 §5): forge releases or tags become Ket releases, deployments become deploy markers: the forge install and repository, settings, whether it is enabled, the status, error\nand counts of the last sync and when the next poll is due. source is null when none is set.\n",
+        "operationId": "release_sources.get",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "the release source",
+                    "value": {
+                      "source": {
+                        "config": {
+                          "environment_map": {
+                            "production": "prod"
+                          },
+                          "version_template": "web@{tag_without_v}"
+                        },
+                        "enabled": true,
+                        "id": "fsr_01h455vb4pex5vsknk084sn02q",
+                        "inserted_at": "2026-11-30T09:00:00.000000Z",
+                        "integration_id": "int_01h455vb4pex5vsknk084sn02q",
+                        "last_error": null,
+                        "last_sync_at": "2026-12-01T10:00:00.000000Z",
+                        "next_sync_at": "2026-12-01T10:05:00.000000Z",
+                        "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                        "repository": "acme/web",
+                        "stats": {
+                          "imported": 3,
+                          "skipped": 1,
+                          "updated": 0
+                        },
+                        "status": "ok",
+                        "type": "release",
+                        "updated_at": "2026-12-01T10:00:00.000000Z"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ReleaseSourcesGetOutput"
+                }
+              }
+            },
+            "description": "Read the project's release source"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Read the project's release source",
+        "tags": [
+          "crashes"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "the release source"
+          }
+        ],
+        "x-ket-permission": "releases:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "project"
+      },
+      "put": {
+        "callbacks": {},
+        "description": "Creates or changes the project's release source (14 §5): forge releases or tags become Ket releases, deployments become deploy markers. Settings: from (releases | tags; Bitbucket tags only), tag_filter (glob, default *), version_template (default {tag}; {tag}, {tag_without_v}, {version}), templates ([{match, template}], first matching glob wins), include_prereleases (true), drafts (false), environment_map (forge environment or branch → Ket env slug), path_map (stack path prefix → repository path prefix). A new source, or one pointed at another install or\nrepository, syncs at once (its cursor starts over); after that the poll runs every 5 minutes (Bitbucket 10)\nand forge webhooks to the install's inbound endpoint apply changes as they happen.\n",
+        "operationId": "release_sources.update",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "config": {
+                    "additionalProperties": true,
+                    "description": "Settings: from (releases | tags; Bitbucket tags only), tag_filter (glob, default *), version_template (default {tag}; {tag}, {tag_without_v}, {version}), templates ([{match, template}], first matching glob wins), include_prereleases (true), drafts (false), environment_map (forge environment or branch → Ket env slug), path_map (stack path prefix → repository path prefix). Merged into the stored config; a null value removes a key.",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "enabled": {
+                    "description": "false pauses polling and webhook imports",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "integration": {
+                    "description": "the forge install (`int_` id or name; kinds github, gitlab, bitbucket, bitbucket_dc, gitea, forgejo) visible from the project; required on first set",
+                    "maxLength": 200,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "repository": {
+                    "description": "owner/name (GitLab group/subgroup/project, Data Center PROJECT/slug); required on first set",
+                    "maxLength": 300,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.ReleaseSources.Update.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "point the project at a repository",
+                    "value": {
+                      "source": {
+                        "config": {
+                          "environment_map": {
+                            "production": "prod"
+                          },
+                          "version_template": "web@{tag_without_v}"
+                        },
+                        "enabled": true,
+                        "id": "fsr_01h455vb4pex5vsknk084sn02q",
+                        "inserted_at": "2026-11-30T09:00:00.000000Z",
+                        "integration_id": "int_01h455vb4pex5vsknk084sn02q",
+                        "last_error": null,
+                        "last_sync_at": "2026-12-01T10:00:00.000000Z",
+                        "next_sync_at": "2026-12-01T10:05:00.000000Z",
+                        "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                        "repository": "acme/web",
+                        "stats": {
+                          "imported": 3,
+                          "skipped": 1,
+                          "updated": 0
+                        },
+                        "status": "ok",
+                        "type": "release",
+                        "updated_at": "2026-12-01T10:00:00.000000Z"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ReleaseSourcesUpdateOutput"
+                }
+              }
+            },
+            "description": "Set the project's release source"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Set the project's release source",
+        "tags": [
+          "crashes"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "config": {
+                "environment_map": {
+                  "production": "prod"
+                },
+                "version_template": "web@{tag_without_v}"
+              },
+              "integration": "github",
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+              "repository": "acme/web"
+            },
+            "note": "point the project at a repository"
+          }
+        ],
+        "x-ket-idempotent": true,
+        "x-ket-permission": "releases:write",
         "x-ket-risk": "write",
         "x-ket-scope": "project"
       }
@@ -115364,6 +117510,7 @@
                         {
                           "archived": false,
                           "description": null,
+                          "external": null,
                           "id": "srv_01h455vb4pex5vsknk084sn02q",
                           "inserted_at": "2026-11-21T10:00:00.000000Z",
                           "key": "nps-q4",
@@ -115775,6 +117922,7 @@
                     "value": {
                       "archived": false,
                       "description": null,
+                      "external": null,
                       "id": "srv_01h455vb4pex5vsknk084sn02q",
                       "inserted_at": "2026-11-21T10:00:00.000000Z",
                       "key": "nps-q4",
@@ -132266,6 +134414,7 @@
                           "script_ids": [],
                           "user_id": "usr_01h455vb4pex5vsknk084sn02q",
                           "ai_request_id": null,
+                          "client_sampled": false,
                           "replica_region": "us-west2",
                           "edge_kind": "railway",
                           "invocation_ids": [],
@@ -132276,6 +134425,7 @@
                           "provider": null,
                           "ts": "2026-11-30T10:12:03.512Z",
                           "route": "/oauth/token",
+                          "client_traced": false,
                           "bytes_out": 9412
                         }
                       ]
@@ -134670,6 +136820,8 @@
                       "next": null,
                       "releases": [
                         {
+                          "commit_sha": "6dcb09b5b57875f334f61aebed695e2e4193db5e",
+                          "commits_truncated": false,
                           "deploys": [
                             {
                               "deployed_at": "2026-11-21T08:00:00.000Z",
@@ -134680,10 +136832,15 @@
                               "version": "web@1.4.3"
                             }
                           ],
+                          "external_url": "https://github.com/acme/web/releases/tag/v1.4.3",
                           "first_seen_at": "2026-11-20T10:00:00.000Z",
                           "id": "rel_01h455vb4pex5vsknk084sn02q",
+                          "notes": "Fixes the checkout total.",
+                          "prerelease": false,
                           "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                          "released_at": "2026-11-20T09:55:00.000Z",
                           "semver": true,
+                          "source": "forge",
                           "version": "web@1.4.3"
                         }
                       ]
@@ -134790,11 +136947,18 @@
                   "example1": {
                     "summary": "a new release",
                     "value": {
+                      "commit_sha": "6dcb09b5b57875f334f61aebed695e2e4193db5e",
+                      "commits_truncated": false,
                       "deploys": [],
+                      "external_url": "https://github.com/acme/web/releases/tag/v1.4.3",
                       "first_seen_at": "2026-11-20T10:00:00.000Z",
                       "id": "rel_01h455vb4pex5vsknk084sn02q",
+                      "notes": "Fixes the checkout total.",
+                      "prerelease": false,
                       "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                      "released_at": "2026-11-20T09:55:00.000Z",
                       "semver": true,
+                      "source": "forge",
                       "version": "web@1.4.3"
                     }
                   }
@@ -142096,6 +144260,170 @@
         "x-ket-permission": "experiments:write",
         "x-ket-risk": "write",
         "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/orgs/{org_id}/integrations/{id}/repos": {
+      "get": {
+        "callbacks": {},
+        "description": "The repositories the forge install (github, gitlab, bitbucket, bitbucket_dc, gitea, forgejo) can read with its\ncredentials: the GitHub App installation's repositories or the token's, GitLab projects the token is a member\nof, a Bitbucket workspace's or Data Center server's repositories. q filters by full name; paged with\nlimit/after (at most 1000 repositories are listed from the forge). Use full_name as the repository of\nrelease_sources.update or artifact_sources.update.\n",
+        "operationId": "forges.repos",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "integration id (`int_...`) or name",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "integration id (`int_...`) or name",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "an environment (`env_...`) of the project (implies project scope): its own installs, and the env's override when updating a project install",
+            "in": "query",
+            "name": "env_id",
+            "required": false,
+            "schema": {
+              "description": "an environment (`env_...`) of the project (implies project scope): its own installs, and the env's override when updating a project install",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "Project id (`prj_...`): project scope (the project's installs plus the org's); absent = org scope",
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "description": "Project id (`prj_...`): project scope (the project's installs plus the org's); absent = org scope",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "search: case-insensitive substring of the full name",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "description": "search: case-insensitive substring of the full name",
+              "maxLength": 200,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "find a repository",
+                    "value": {
+                      "next": null,
+                      "repos": [
+                        {
+                          "default_branch": "main",
+                          "full_name": "acme/web",
+                          "private": true,
+                          "url": "https://github.com/acme/web"
+                        }
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ForgesReposOutput"
+                }
+              }
+            },
+            "description": "List the repositories a forge install reaches"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List the repositories a forge install reaches",
+        "tags": [
+          "integrations"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "id": "github",
+              "org_id": "org_01h455vb4pex5vsknk084sn02q",
+              "q": "web"
+            },
+            "note": "find a repository"
+          }
+        ],
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "repos"
+        },
+        "x-ket-permission": "integrations:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
       }
     },
     "/api/v1/orgs/{org_id}/audit_sinks/{id}/test": {
@@ -157078,6 +159406,128 @@
         "x-ket-scope": "org"
       }
     },
+    "/api/v1/environments/{env_id}/surveys/{survey_id}/import": {
+      "post": {
+        "callbacks": {},
+        "description": "Starts an import run of a survey linked to a form platform in one environment: what is new since its cursor,\nor every response with backfill true (responses already imported collapse onto their rows; edited ones are\nupdated). Returns the running isr_ run; follow it with surveys.import_runs. One import run per integration at\na time (conflict otherwise).\n",
+        "operationId": "surveys.import_now",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`srv_` id or key",
+            "in": "path",
+            "name": "survey_id",
+            "required": true,
+            "schema": {
+              "description": "`srv_` id or key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "backfill": {
+                    "description": "re-read every response from the start (no hooks fire); default false: what is new",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Surveys.ImportNow.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "pull what is new",
+                    "value": {
+                      "created_by": "member:mem_01h455vb4pex5vsknk084sn02q",
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "error": null,
+                      "finished_at": null,
+                      "id": "isr_01h455vb4pex5vsknk084sn02q",
+                      "integration_id": "int_01h455vb4pex5vsknk084sn02q",
+                      "kind": "sync",
+                      "params": null,
+                      "started_at": "2026-12-01T10:00:00Z",
+                      "stats": {},
+                      "status": "running"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/IntegrationRun"
+                }
+              }
+            },
+            "description": "Import a linked survey's responses now"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Import a linked survey's responses now",
+        "tags": [
+          "feedback"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "survey_id": "nps-q4"
+            },
+            "note": "pull what is new"
+          }
+        ],
+        "x-ket-permission": "surveys:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/environments/{env_id}/incoming-webhooks/{id}": {
       "delete": {
         "callbacks": {},
@@ -163609,6 +166059,100 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/projects/{project_id}/forms/{integration}": {
+      "get": {
+        "callbacks": {},
+        "description": "Lists the forms (id, title, public URL) that a form platform integration (capability survey_source: Typeform,\nGoogle Forms, Tally, Jotform, SurveyMonkey, Formbricks, LimeSurvey, Fillout or a form webhook) reaches with its\ncredentials, read live from the platform. Pick one for forms.preview_mapping and surveys.link_form. Needs\nintegrations:read too.\n",
+        "operationId": "forms.list",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "integration id (`int_...`) or name",
+            "in": "path",
+            "name": "integration",
+            "required": true,
+            "schema": {
+              "description": "integration id (`int_...`) or name",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "the forms of the typeform install",
+                    "value": {
+                      "forms": [
+                        {
+                          "id": "aBcD1234",
+                          "title": "Product NPS",
+                          "url": "https://acme.typeform.com/to/aBcD1234"
+                        }
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/FormsListOutput"
+                }
+              }
+            },
+            "description": "List the forms of a form platform integration"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List the forms of a form platform integration",
+        "tags": [
+          "feedback"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "integration": "typeform",
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "the forms of the typeform install"
+          }
+        ],
+        "x-ket-permission": "surveys:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "project"
+      }
+    },
     "/api/v1/environments/{env_id}/scripts/schedules/run": {
       "post": {
         "callbacks": {},
@@ -166450,6 +168994,150 @@
         "x-ket-permission": "events:read",
         "x-ket-risk": "read",
         "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/projects/{project_id}/artifact-source/preview": {
+      "post": {
+        "callbacks": {},
+        "description": "Shows which files artifact source rules would fetch now, without fetching: release assets of the last 5\nreleases, recent successful CI artifacts and Bitbucket Downloads matched by the first matching rule, with the\ndebug artifact type, the Ket release the file attaches to, and status fetch, expired (the forge deleted it) or\ntoo_large (over the type's size cap). integration, repository and config overlay the project's stored artifact\nsource, so rules can be tried before artifact_sources.update saves them.\n",
+        "operationId": "forges.preview_rules",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "config": {
+                    "additionalProperties": true,
+                    "description": "Artifact source settings to try (rules, caps, allow_external) over the stored ones. Merged into the stored config; a null value removes a key.",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "enabled": {
+                    "description": "false pauses polling and webhook imports",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "integration": {
+                    "description": "the forge install (`int_` id or name; kinds github, gitlab, bitbucket, bitbucket_dc, gitea, forgejo) visible from the project; required on first set",
+                    "maxLength": 200,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "repository": {
+                    "description": "owner/name (GitLab group/subgroup/project, Data Center PROJECT/slug); required on first set",
+                    "maxLength": 300,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Forges.PreviewRules.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "try a rule",
+                    "value": {
+                      "files": [
+                        {
+                          "dist": null,
+                          "key": "asset:101:2001",
+                          "name": "app.js.map",
+                          "release": "v1.4.3",
+                          "rule": 0,
+                          "size": 81920,
+                          "source": "release_asset",
+                          "status": "fetch",
+                          "type": "sourcemap",
+                          "unzip": false
+                        }
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ForgesPreviewRulesOutput"
+                }
+              }
+            },
+            "description": "Dry-run artifact source rules"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Dry-run artifact source rules",
+        "tags": [
+          "crashes"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "config": {
+                "rules": [
+                  {
+                    "match": {
+                      "name_glob": "*.map"
+                    },
+                    "source": "release_asset",
+                    "type": "sourcemap"
+                  }
+                ]
+              },
+              "integration": "github",
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+              "repository": "acme/web"
+            },
+            "note": "try a rule"
+          }
+        ],
+        "x-ket-permission": "integrations:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "project"
       }
     },
     "/api/v1/environments/{env_id}/ai/prompts/{prompt}/labels/{label}/rollback": {
@@ -184781,6 +187469,108 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/projects/{project_id}/release-source/sync": {
+      "post": {
+        "callbacks": {},
+        "description": "Queues a sync of the project's release source (14 §5): forge releases or tags become Ket releases, deployments become deploy markers now instead of waiting for the next poll. The sync runs in the\nbackground (one at a time per source); read release_sources.get for its status and counts, and the install's\nintegrations.runs for the run history.\n",
+        "operationId": "release_sources.sync_now",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "sync now",
+                    "value": {
+                      "source": {
+                        "config": {
+                          "environment_map": {
+                            "production": "prod"
+                          },
+                          "version_template": "web@{tag_without_v}"
+                        },
+                        "enabled": true,
+                        "id": "fsr_01h455vb4pex5vsknk084sn02q",
+                        "inserted_at": "2026-11-30T09:00:00.000000Z",
+                        "integration_id": "int_01h455vb4pex5vsknk084sn02q",
+                        "last_error": null,
+                        "last_sync_at": "2026-12-01T10:00:00.000000Z",
+                        "next_sync_at": "2026-12-01T10:05:00.000000Z",
+                        "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                        "repository": "acme/web",
+                        "stats": {
+                          "imported": 3,
+                          "skipped": 1,
+                          "updated": 0
+                        },
+                        "status": "ok",
+                        "type": "release",
+                        "updated_at": "2026-12-01T10:00:00.000000Z"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ReleaseSourcesSyncNowOutput"
+                }
+              }
+            },
+            "description": "Sync the project's release source now"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Sync the project's release source now",
+        "tags": [
+          "crashes"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "sync now"
+          }
+        ],
+        "x-ket-permission": "releases:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "project"
+      }
+    },
     "/api/v1/environments/{env_id}/krm/agent/config": {
       "get": {
         "callbacks": {},
@@ -186028,7 +188818,7 @@
     "/api/v1/environments/{env_id}/issues/{id}": {
       "get": {
         "callbacks": {},
-        "description": "Reads one crash issue: title, culprit, status and substatus, resolution or ignore condition, effective and\nautomatic priority, assignee, first/last seen and release, links, and stats: exact occurrence and user counts\nin total and over the last 24 h, hourly occurrences of the last 24 h and the newest occurrence id (pass it to\ncrashes.get for the full event). Counts include the issues merged into it (merged_ids). stats is null while\nClickHouse is unavailable.\n",
+        "description": "Reads one crash issue: title, culprit, status and substatus, resolution or ignore condition, effective and\nautomatic priority, assignee, first/last seen and release, links, and stats: exact occurrence and user counts\nin total and over the last 24 h, hourly occurrences of the last 24 h and the newest occurrence id (pass it to\ncrashes.get for the full event). Counts include the issues merged into it (merged_ids). stats is null while\nClickHouse is unavailable. suspect_commits ranks the commits of the issue's first (or regression) release\nthat touched its in-app stack files, when a release source recorded them.\n",
         "operationId": "issues.get",
         "parameters": [
           {
@@ -186103,6 +188893,7 @@
                       },
                       "status": "unresolved",
                       "substatus": "new",
+                      "suspect_commits": null,
                       "times_seen": 42,
                       "title": "TypeError: x is undefined"
                     }
@@ -192840,6 +195631,632 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/projects/{project_id}/surveys/{id}/form": {
+      "delete": {
+        "callbacks": {},
+        "description": "Unlinks a survey from its form platform form: no more imports, the survey becomes native (served by the\nwidget when active) and keeps its questions and every imported response. The platform webhook Ket registered\nstays on the platform; pushes to it are ignored.\n",
+        "operationId": "surveys.unlink_form",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`srv_` id or the survey key",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`srv_` id or the survey key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "back to a native survey",
+                    "value": {
+                      "archived": false,
+                      "description": null,
+                      "external": null,
+                      "id": "srv_01h455vb4pex5vsknk084sn02q",
+                      "inserted_at": "2026-11-21T10:00:00.000000Z",
+                      "key": "nps-q4",
+                      "name": "NPS Q4",
+                      "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                      "questions": [
+                        {
+                          "high_label": "Very likely",
+                          "id": "nps",
+                          "low_label": "Not likely",
+                          "prompt": "How likely are you to recommend us to a friend?",
+                          "required": true,
+                          "type": "nps"
+                        },
+                        {
+                          "id": "why",
+                          "prompt": "What is the main reason for your score?",
+                          "required": false,
+                          "type": "open_text"
+                        }
+                      ],
+                      "type": "nps",
+                      "ui": null,
+                      "updated_at": "2026-11-21T10:00:00.000000Z"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Survey"
+                }
+              }
+            },
+            "description": "Unlink a survey from its platform form"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Unlink a survey from its platform form",
+        "tags": [
+          "feedback"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "id": "nps-q4",
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "back to a native survey"
+          }
+        ],
+        "x-ket-permission": "surveys:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "project"
+      },
+      "patch": {
+        "callbacks": {},
+        "description": "Changes how a linked survey maps its platform form (mapping, respondent, prefill_url,\nstore_respondent_email; omitted fields are kept) against the form's current definition, and confirms it:\nquestions the platform added (pending) or changed (changed, not imported until confirmed) are cleared. The\nsurvey's questions are rebuilt; past responses keep their answers.\n",
+        "operationId": "surveys.update_mapping",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`srv_` id or key",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`srv_` id or key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "mapping": {
+                    "description": "one entry per platform question: ref (the platform question id), type (nps, csat, ces, rating, single_choice, multi_choice, open_text, skip, respondent), id (the Ket question id, a-z0-9_), title, choices [{label, value}]; questions left out are skipped",
+                    "items": {
+                      "properties": {
+                        "choices": {
+                          "items": {
+                            "properties": {
+                              "label": {
+                                "maxLength": 200,
+                                "type": "string",
+                                "x-struct": null,
+                                "x-validate": null
+                              },
+                              "value": {
+                                "maxLength": 64,
+                                "type": "string",
+                                "x-struct": null,
+                                "x-validate": null
+                              }
+                            },
+                            "type": "object",
+                            "x-struct": null,
+                            "x-validate": null
+                          },
+                          "maxItems": 20,
+                          "type": "array",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "id": {
+                          "maxLength": 32,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "ref": {
+                          "maxLength": 200,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "title": {
+                          "maxLength": 500,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "type": {
+                          "maxLength": 20,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        }
+                      },
+                      "required": [
+                        "ref"
+                      ],
+                      "type": "object",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 200,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "prefill_url": {
+                    "description": "Google and Microsoft Forms: a pre-filled link with `ket-respondent` typed in the question that holds the token; empty clears it",
+                    "maxLength": 4096,
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "respondent": {
+                    "additionalProperties": false,
+                    "description": "how responses link to users: param (the hidden field or URL parameter, default ket_respondent), kind (app_user_id, distinct_id or email) and signed (default true: the value is Ket's respondent token)",
+                    "properties": {
+                      "kind": {
+                        "enum": [
+                          "app_user_id",
+                          "distinct_id",
+                          "email"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "param": {
+                        "maxLength": 64,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "signed": {
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "store_respondent_email": {
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Surveys.UpdateMapping.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "read a 5-point scale as CSAT",
+                    "value": {
+                      "archived": false,
+                      "description": null,
+                      "external": null,
+                      "id": "srv_01h455vb4pex5vsknk084sn02q",
+                      "inserted_at": "2026-11-21T10:00:00.000000Z",
+                      "key": "nps-q4",
+                      "name": "NPS Q4",
+                      "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                      "questions": [
+                        {
+                          "high_label": "Very likely",
+                          "id": "nps",
+                          "low_label": "Not likely",
+                          "prompt": "How likely are you to recommend us to a friend?",
+                          "required": true,
+                          "type": "nps"
+                        },
+                        {
+                          "id": "why",
+                          "prompt": "What is the main reason for your score?",
+                          "required": false,
+                          "type": "open_text"
+                        }
+                      ],
+                      "type": "nps",
+                      "ui": null,
+                      "updated_at": "2026-11-21T10:00:00.000000Z"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Survey"
+                }
+              }
+            },
+            "description": "Change a linked survey's mapping"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Change a linked survey's mapping",
+        "tags": [
+          "feedback"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "id": "nps-q4",
+              "mapping": [
+                {
+                  "id": "csat",
+                  "ref": "q2",
+                  "type": "csat"
+                }
+              ],
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "read a 5-point scale as CSAT"
+          }
+        ],
+        "x-ket-permission": "surveys:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "project"
+      },
+      "put": {
+        "callbacks": {},
+        "description": "Links a survey to a form of a form platform integration: the survey's questions are replaced by the mapped\nones (omit mapping for the proposal of forms.preview_mapping), Ket registers the platform's webhook or watch\nwhere it can, and past responses are imported in every environment where the survey is active or paused\n(backfill false skips that; backfilled responses fire no hooks). Responses land as feedback with source survey\nand metadata.import; a respondent token in the hidden field (surveys.link) links them to users. Respondent\nkind distinct_id or app_user_id with signed false trusts a raw id instead.\n",
+        "operationId": "surveys.link_form",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`srv_` id or key",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`srv_` id or key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "backfill": {
+                    "description": "import past responses now (default true)",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "form_id": {
+                    "maxLength": 200,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "integration": {
+                    "description": "integration id (`int_...`) or name",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "mapping": {
+                    "description": "one entry per platform question: ref (the platform question id), type (nps, csat, ces, rating, single_choice, multi_choice, open_text, skip, respondent), id (the Ket question id, a-z0-9_), title, choices [{label, value}]; questions left out are skipped",
+                    "items": {
+                      "properties": {
+                        "choices": {
+                          "items": {
+                            "properties": {
+                              "label": {
+                                "maxLength": 200,
+                                "type": "string",
+                                "x-struct": null,
+                                "x-validate": null
+                              },
+                              "value": {
+                                "maxLength": 64,
+                                "type": "string",
+                                "x-struct": null,
+                                "x-validate": null
+                              }
+                            },
+                            "type": "object",
+                            "x-struct": null,
+                            "x-validate": null
+                          },
+                          "maxItems": 20,
+                          "type": "array",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "id": {
+                          "maxLength": 32,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "ref": {
+                          "maxLength": 200,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "title": {
+                          "maxLength": 500,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "type": {
+                          "maxLength": 20,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        }
+                      },
+                      "required": [
+                        "ref"
+                      ],
+                      "type": "object",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 200,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "prefill_url": {
+                    "description": "Google and Microsoft Forms: a pre-filled link with `ket-respondent` typed in the question that holds the token; empty clears it",
+                    "maxLength": 4096,
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "respondent": {
+                    "additionalProperties": false,
+                    "description": "how responses link to users: param (the hidden field or URL parameter, default ket_respondent), kind (app_user_id, distinct_id or email) and signed (default true: the value is Ket's respondent token)",
+                    "properties": {
+                      "kind": {
+                        "enum": [
+                          "app_user_id",
+                          "distinct_id",
+                          "email"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "param": {
+                        "maxLength": 64,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "signed": {
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "store_respondent_email": {
+                    "description": "keep the platform's respondent email",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "integration",
+                  "form_id"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Surveys.LinkForm.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "link with the proposed mapping",
+                    "value": {
+                      "archived": false,
+                      "description": null,
+                      "external": null,
+                      "id": "srv_01h455vb4pex5vsknk084sn02q",
+                      "inserted_at": "2026-11-21T10:00:00.000000Z",
+                      "key": "nps-q4",
+                      "name": "NPS Q4",
+                      "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                      "questions": [
+                        {
+                          "high_label": "Very likely",
+                          "id": "nps",
+                          "low_label": "Not likely",
+                          "prompt": "How likely are you to recommend us to a friend?",
+                          "required": true,
+                          "type": "nps"
+                        },
+                        {
+                          "id": "why",
+                          "prompt": "What is the main reason for your score?",
+                          "required": false,
+                          "type": "open_text"
+                        }
+                      ],
+                      "type": "nps",
+                      "ui": null,
+                      "updated_at": "2026-11-21T10:00:00.000000Z"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Survey"
+                }
+              }
+            },
+            "description": "Link a survey to a platform form"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Link a survey to a platform form",
+        "tags": [
+          "feedback"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "form_id": "aBcD1234",
+              "id": "nps-q4",
+              "integration": "typeform",
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "link with the proposed mapping"
+          }
+        ],
+        "x-ket-permission": "surveys:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "project"
+      }
+    },
     "/api/v1/objects/{token}": {
       "get": {
         "callbacks": {},
@@ -194334,6 +197751,275 @@
         "x-ket-scope": "project"
       }
     },
+    "/api/v1/projects/{project_id}/artifact-source": {
+      "get": {
+        "callbacks": {},
+        "description": "The project's artifact source (14 §6): release assets, CI artifacts and Bitbucket Downloads become debug artifacts: the forge install and repository, settings, whether it is enabled, the status, error\nand counts of the last sync and when the next poll is due. source is null when none is set.\n",
+        "operationId": "artifact_sources.get",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "the artifact source",
+                    "value": {
+                      "source": {
+                        "config": {
+                          "rules": [
+                            {
+                              "match": {
+                                "name_glob": "dsyms*",
+                                "workflow": "build.yml"
+                              },
+                              "source": "ci_artifact",
+                              "type": "dsym",
+                              "unzip": true
+                            }
+                          ]
+                        },
+                        "enabled": true,
+                        "id": "fsr_01h455vb4pex5vsknk084sn02q",
+                        "inserted_at": "2026-11-30T09:00:00.000000Z",
+                        "integration_id": "int_01h455vb4pex5vsknk084sn02q",
+                        "last_error": null,
+                        "last_sync_at": "2026-12-01T10:00:00.000000Z",
+                        "next_sync_at": "2026-12-01T10:05:00.000000Z",
+                        "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                        "repository": "acme/web",
+                        "stats": {
+                          "queued": 2,
+                          "warnings": []
+                        },
+                        "status": "ok",
+                        "type": "artifact",
+                        "updated_at": "2026-12-01T10:00:00.000000Z"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ArtifactSourcesGetOutput"
+                }
+              }
+            },
+            "description": "Read the project's artifact source"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Read the project's artifact source",
+        "tags": [
+          "crashes"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "the artifact source"
+          }
+        ],
+        "x-ket-permission": "artifacts:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "project"
+      },
+      "put": {
+        "callbacks": {},
+        "description": "Creates or changes the project's artifact source (14 §6): release assets, CI artifacts and Bitbucket Downloads become debug artifacts. Settings: rules (≤ 20, first match wins: source release_asset | ci_artifact | download, match {name_glob, workflow, job, branch, path}, type bundle | sourcemap | dsym | proguard | breakpad | elf | pdb | macho | pe | wasm | auto, release and dist templates ({release}, {tag}, {branch}, {sha}), unzip), per_run_bytes (5 GiB), per_day_bytes (20 GiB), allow_external (GitLab release links off the GitLab host). A new source, or one pointed at another install or\nrepository, syncs at once (its cursor starts over); after that the poll runs every 5 minutes (Bitbucket 10)\nand forge webhooks to the install's inbound endpoint apply changes as they happen.\n",
+        "operationId": "artifact_sources.update",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "config": {
+                    "additionalProperties": true,
+                    "description": "Settings: rules (≤ 20, first match wins: source release_asset | ci_artifact | download, match {name_glob, workflow, job, branch, path}, type bundle | sourcemap | dsym | proguard | breakpad | elf | pdb | macho | pe | wasm | auto, release and dist templates ({release}, {tag}, {branch}, {sha}), unzip), per_run_bytes (5 GiB), per_day_bytes (20 GiB), allow_external (GitLab release links off the GitLab host). Merged into the stored config; a null value removes a key.",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "enabled": {
+                    "description": "false pauses polling and webhook imports",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "integration": {
+                    "description": "the forge install (`int_` id or name; kinds github, gitlab, bitbucket, bitbucket_dc, gitea, forgejo) visible from the project; required on first set",
+                    "maxLength": 200,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "repository": {
+                    "description": "owner/name (GitLab group/subgroup/project, Data Center PROJECT/slug); required on first set",
+                    "maxLength": 300,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.ArtifactSources.Update.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "point the project at a repository",
+                    "value": {
+                      "source": {
+                        "config": {
+                          "rules": [
+                            {
+                              "match": {
+                                "name_glob": "dsyms*",
+                                "workflow": "build.yml"
+                              },
+                              "source": "ci_artifact",
+                              "type": "dsym",
+                              "unzip": true
+                            }
+                          ]
+                        },
+                        "enabled": true,
+                        "id": "fsr_01h455vb4pex5vsknk084sn02q",
+                        "inserted_at": "2026-11-30T09:00:00.000000Z",
+                        "integration_id": "int_01h455vb4pex5vsknk084sn02q",
+                        "last_error": null,
+                        "last_sync_at": "2026-12-01T10:00:00.000000Z",
+                        "next_sync_at": "2026-12-01T10:05:00.000000Z",
+                        "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                        "repository": "acme/web",
+                        "stats": {
+                          "queued": 2,
+                          "warnings": []
+                        },
+                        "status": "ok",
+                        "type": "artifact",
+                        "updated_at": "2026-12-01T10:00:00.000000Z"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ArtifactSourcesUpdateOutput"
+                }
+              }
+            },
+            "description": "Set the project's artifact source"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Set the project's artifact source",
+        "tags": [
+          "crashes"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "config": {
+                "rules": [
+                  {
+                    "match": {
+                      "name_glob": "dsyms*",
+                      "workflow": "build.yml"
+                    },
+                    "source": "ci_artifact",
+                    "type": "dsym",
+                    "unzip": true
+                  }
+                ]
+              },
+              "integration": "github",
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+              "repository": "acme/web"
+            },
+            "note": "point the project at a repository"
+          }
+        ],
+        "x-ket-idempotent": true,
+        "x-ket-permission": "artifacts:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "project"
+      }
+    },
     "/api/v1/projects/{project_id}/dashboards/{id}/live": {
       "put": {
         "callbacks": {},
@@ -195566,6 +199252,344 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/environments/{env_id}/tracing-settings": {
+      "get": {
+        "callbacks": {},
+        "description": "Reads the zero-config tracing settings the browser and mobile SDKs receive on GET /f/v1/bootstrap: enabled\n(default false), sample (share of sessions traced, default 1.0), propagate_origins (origins whose requests get a\ntraceparent header; self is the page's own origin, Ket's own host is always included), the per-platform switches\nbrowser (page_load, fetch, xhr, routes, vitals, interactions, long_tasks, resources) and mobile (app_start,\nscreens, http, frames), and event_trace_ids (events tracked inside a span carry $trace_id and $span_id). SDK spans\nreach the OTLP receiver with the SDK's key and never while the user has not consented to analytics.\n",
+        "operationId": "tracing_settings.get",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "the defaults: tracing off",
+                    "value": {
+                      "browser": {
+                        "fetch": true,
+                        "interactions": false,
+                        "long_tasks": false,
+                        "page_load": true,
+                        "resources": false,
+                        "routes": true,
+                        "vitals": true,
+                        "xhr": true
+                      },
+                      "enabled": false,
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "event_trace_ids": true,
+                      "mobile": {
+                        "app_start": true,
+                        "frames": true,
+                        "http": true,
+                        "screens": true
+                      },
+                      "propagate_origins": [
+                        "self"
+                      ],
+                      "sample": 1.0
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/TracingSettings"
+                }
+              }
+            },
+            "description": "Read an environment's SDK tracing settings"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Read an environment's SDK tracing settings",
+        "tags": [
+          "events"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "the defaults: tracing off"
+          }
+        ],
+        "x-ket-permission": "analytics:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      },
+      "patch": {
+        "callbacks": {},
+        "description": "Changes the zero-config tracing settings the browser and mobile SDKs read from GET /f/v1/bootstrap; omitted\nfields are kept and the browser and mobile maps merge switch by switch. enabled turns tracing on in every\ninstalled SDK without a code change (an app can still opt out with tracing: false). sample (0..1) traces that\nshare of sessions; 0.1 suits production. propagate_origins lists at most 50 origins whose requests get a\ntraceparent header (self, https://api.example.com, https://*.example.com); third-party origins need CORS for\ntraceparent, so none is added implicitly. Applies within seconds on every edge node.\n",
+        "operationId": "tracing_settings.update",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "browser": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "fetch": {
+                        "description": "default true",
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "interactions": {
+                        "description": "default false",
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "long_tasks": {
+                        "description": "default false",
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "page_load": {
+                        "description": "default true",
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "resources": {
+                        "description": "default false",
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "routes": {
+                        "description": "default true",
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "vitals": {
+                        "description": "default true",
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "xhr": {
+                        "description": "default true",
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "enabled": {
+                    "description": "the SDKs record spans (default false); consent still applies",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "event_trace_ids": {
+                    "description": "events tracked inside a span carry $trace_id and $span_id (default true)",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "mobile": {
+                    "additionalProperties": false,
+                    "properties": {
+                      "app_start": {
+                        "description": "default true",
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "frames": {
+                        "description": "default true",
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "http": {
+                        "description": "default true",
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "screens": {
+                        "description": "default true",
+                        "type": "boolean",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "propagate_origins": {
+                    "description": "origins whose requests get traceparent: self, https://api.example.com, https://*.example.com",
+                    "items": {
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 50,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "sample": {
+                    "description": "share of sessions traced (default 1.0)",
+                    "maximum": 1,
+                    "minimum": 0,
+                    "type": "number",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.TracingSettings.Update.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "trace 10% of sessions and propagate to the app's API",
+                    "value": {
+                      "browser": {
+                        "fetch": true,
+                        "interactions": false,
+                        "long_tasks": false,
+                        "page_load": true,
+                        "resources": false,
+                        "routes": true,
+                        "vitals": true,
+                        "xhr": true
+                      },
+                      "enabled": true,
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "event_trace_ids": true,
+                      "mobile": {
+                        "app_start": true,
+                        "frames": true,
+                        "http": true,
+                        "screens": true
+                      },
+                      "propagate_origins": [
+                        "self",
+                        "https://api.example.com"
+                      ],
+                      "sample": 0.1
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/TracingSettings"
+                }
+              }
+            },
+            "description": "Change an environment's SDK tracing settings"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Change an environment's SDK tracing settings",
+        "tags": [
+          "events"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "enabled": true,
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "propagate_origins": [
+                "self",
+                "https://api.example.com"
+              ],
+              "sample": 0.1
+            },
+            "note": "trace 10% of sessions and propagate to the app's API"
+          }
+        ],
+        "x-ket-idempotent": true,
+        "x-ket-permission": "analytics:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/projects/{project_id}/digest-settings": {
       "get": {
         "callbacks": {},
@@ -196525,7 +200549,7 @@
       },
       "post": {
         "callbacks": {},
-        "description": "Creates an endpoint third parties POST to (`url`, no Ket key): each request is verified in Ket over the raw\nbody by `scheme` (standard_webhooks, stripe, github, gitlab, gitea, slack, shopify, twilio, jwt, basic, hmac,\nbearer, grafana, cap or none), stored, answered 202, and runs the environment's `webhooks.incoming(name).receive` script handlers\nas a durable job. Stripe, Slack, Shopify and Twilio need the provider's signing secret; the others generate one\nwhen absent. `allowed_cidrs` limits the callers' addresses, `handlers` the scripts that run. The secret is\nreturned only here, and never to an agent or MCP caller (they may create endpoints that generate one).\n",
+        "description": "Creates an endpoint third parties POST to (`url`, no Ket key): each request is verified in Ket over the raw\nbody by `scheme` (standard_webhooks, stripe, github, gitlab, gitea, slack, shopify, twilio, jwt, basic, hmac,\nbearer, grafana, cap, typeform, tally, surveymonkey, url_secret (`?key=` in the URL) or none), stored, answered 202, and runs the environment's `webhooks.incoming(name).receive` script handlers\nas a durable job. Stripe, Slack, Shopify and Twilio need the provider's signing secret; the others generate one\nwhen absent. `allowed_cidrs` limits the callers' addresses, `handlers` the scripts that run. The secret is\nreturned only here, and never to an agent or MCP caller (they may create endpoints that generate one).\n",
         "operationId": "incoming_webhooks.create",
         "parameters": [
           {
@@ -196601,7 +200625,11 @@
                       "none",
                       "bearer",
                       "grafana",
-                      "cap"
+                      "cap",
+                      "typeform",
+                      "tally",
+                      "surveymonkey",
+                      "url_secret"
                     ],
                     "type": "string",
                     "x-struct": null,
@@ -202094,6 +206122,156 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/projects/{project_id}/surveys/{id}/import_runs": {
+      "get": {
+        "callbacks": {},
+        "description": "Lists the import runs (isr_, newest first) of a survey linked to a form platform: sync and backfill runs of its\nintegration that covered the survey, with status and stats (imported, duplicates, updated, skipped, failed).\nPaged with limit/after over the integration's runs, so a page may hold fewer rows than limit. The survey's\nexternal.last_error and external.push hold the latest problem.\n",
+        "operationId": "surveys.import_runs",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`srv_` id or key",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`srv_` id or key",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "only the runs of this environment",
+            "in": "query",
+            "name": "env_id",
+            "required": false,
+            "schema": {
+              "description": "only the runs of this environment",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "recent imports",
+                    "value": {
+                      "next": null,
+                      "runs": [
+                        {
+                          "created_by": "member:mem_01h455vb4pex5vsknk084sn02q",
+                          "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                          "error": null,
+                          "finished_at": "2026-12-01T10:00:42Z",
+                          "id": "isr_01h455vb4pex5vsknk084sn02q",
+                          "integration_id": "int_01h455vb4pex5vsknk084sn02q",
+                          "kind": "sync",
+                          "params": null,
+                          "started_at": "2026-12-01T10:00:00Z",
+                          "stats": {
+                            "rows_deduped": 20,
+                            "rows_read": 1200,
+                            "rows_written": 1180
+                          },
+                          "status": "ok"
+                        }
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/SurveysImportRunsOutput"
+                }
+              }
+            },
+            "description": "List a linked survey's import runs"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List a linked survey's import runs",
+        "tags": [
+          "feedback"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "id": "nps-q4",
+              "limit": 20,
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "recent imports"
+          }
+        ],
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "runs"
+        },
+        "x-ket-permission": "surveys:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "project"
+      }
+    },
     "/api/v1/environments/{env_id}/in_app/{key}/publish": {
       "post": {
         "callbacks": {},
@@ -204744,6 +208922,114 @@
         "x-ket-permission": "ad_spend:read",
         "x-ket-risk": "read",
         "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/projects/{project_id}/artifact-source/sync": {
+      "post": {
+        "callbacks": {},
+        "description": "Queues a sync of the project's artifact source (14 §6): release assets, CI artifacts and Bitbucket Downloads become debug artifacts now instead of waiting for the next poll. The sync runs in the\nbackground (one at a time per source); read artifact_sources.get for its status and counts, and the install's\nintegrations.runs for the run history.\n",
+        "operationId": "artifact_sources.sync_now",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "sync now",
+                    "value": {
+                      "source": {
+                        "config": {
+                          "rules": [
+                            {
+                              "match": {
+                                "name_glob": "dsyms*",
+                                "workflow": "build.yml"
+                              },
+                              "source": "ci_artifact",
+                              "type": "dsym",
+                              "unzip": true
+                            }
+                          ]
+                        },
+                        "enabled": true,
+                        "id": "fsr_01h455vb4pex5vsknk084sn02q",
+                        "inserted_at": "2026-11-30T09:00:00.000000Z",
+                        "integration_id": "int_01h455vb4pex5vsknk084sn02q",
+                        "last_error": null,
+                        "last_sync_at": "2026-12-01T10:00:00.000000Z",
+                        "next_sync_at": "2026-12-01T10:05:00.000000Z",
+                        "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                        "repository": "acme/web",
+                        "stats": {
+                          "queued": 2,
+                          "warnings": []
+                        },
+                        "status": "ok",
+                        "type": "artifact",
+                        "updated_at": "2026-12-01T10:00:00.000000Z"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ArtifactSourcesSyncNowOutput"
+                }
+              }
+            },
+            "description": "Sync the project's artifact source now"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Sync the project's artifact source now",
+        "tags": [
+          "crashes"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "sync now"
+          }
+        ],
+        "x-ket-permission": "artifacts:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "project"
       }
     },
     "/api/v1/environments/{env_id}/ai/playground/runs": {
@@ -220172,6 +224458,7 @@
                     "value": {
                       "archived": false,
                       "description": null,
+                      "external": null,
                       "id": "srv_01h455vb4pex5vsknk084sn02q",
                       "inserted_at": "2026-11-21T10:00:00.000000Z",
                       "key": "nps-q4",
@@ -220285,6 +224572,7 @@
                     "value": {
                       "archived": false,
                       "description": null,
+                      "external": null,
                       "id": "srv_01h455vb4pex5vsknk084sn02q",
                       "inserted_at": "2026-11-21T10:00:00.000000Z",
                       "key": "nps-q4",
@@ -220713,6 +225001,7 @@
                     "value": {
                       "archived": false,
                       "description": null,
+                      "external": null,
                       "id": "srv_01h455vb4pex5vsknk084sn02q",
                       "inserted_at": "2026-11-21T10:00:00.000000Z",
                       "key": "nps-q4",
@@ -220744,6 +225033,7 @@
                     "value": {
                       "archived": false,
                       "description": null,
+                      "external": null,
                       "id": "srv_01h455vb4pex5vsknk084sn02q",
                       "inserted_at": "2026-11-21T10:00:00.000000Z",
                       "key": "nps-q4",
@@ -225614,6 +229904,141 @@
         "tags": [
           "edge"
         ]
+      }
+    },
+    "/api/v1/projects/{project_id}/release-commits": {
+      "get": {
+        "callbacks": {},
+        "description": "The commits a forge release brought (the compare between the previous forge release's commit and this one),\nnewest first, with author, message, link and the paths each touched. Recorded by the project's release source\nwhen it imports the release; empty for releases from SDKs, releases.create or the first forge release.\ntruncated is true past 1000 commits. Paged with limit/after. Crash issues rank these as suspect commits.\n",
+        "operationId": "releases.commits",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "the release version",
+            "in": "query",
+            "name": "version",
+            "required": true,
+            "schema": {
+              "description": "the release version",
+              "maxLength": 200,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "the newest commit of a release",
+                    "value": {
+                      "commits": [
+                        {
+                          "author_email": "ada@example.com",
+                          "author_name": "Ada",
+                          "authored_at": "2026-11-20T09:00:00.000000Z",
+                          "files": [
+                            "src/checkout.ts"
+                          ],
+                          "message": "Fix checkout total",
+                          "parent_sha": "7638417db6d59f3c431d3e1f261cc637155684cd",
+                          "sha": "6dcb09b5b57875f334f61aebed695e2e4193db5e",
+                          "url": "https://github.com/acme/web/commit/6dcb09b5b57875f334f61aebed695e2e4193db5e"
+                        }
+                      ],
+                      "next": "0",
+                      "truncated": false
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ReleasesCommitsOutput"
+                }
+              }
+            },
+            "description": "List the commits of a release"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List the commits of a release",
+        "tags": [
+          "crashes"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "limit": 1,
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+              "version": "web@1.4.3"
+            },
+            "note": "the newest commit of a release"
+          }
+        ],
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "commits"
+        },
+        "x-ket-permission": "releases:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "project"
       }
     },
     "/api/v1/environments/{env_id}/ad-spend/maps": {
@@ -235138,6 +239563,125 @@
           "items": "artifacts"
         },
         "x-ket-permission": "artifacts:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "project"
+      }
+    },
+    "/api/v1/projects/{project_id}/forms/{integration}/{form_id}/mapping": {
+      "get": {
+        "callbacks": {},
+        "description": "Reads one form of a form platform integration and proposes how it maps to a Ket survey: NPS questions → nps,\nscales and ratings → rating (csat or ces when picked), choices → single_choice / multi_choice with values\nslugged from the labels, text → open_text, matrix, ranking, uploads and the like → skip (kept raw). The\nrespondent proposal names the hidden field that links responses to users. Edit the mapping and pass it to\nsurveys.link_form. Needs integrations:read too.\n",
+        "operationId": "forms.preview_mapping",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "integration id (`int_...`) or name",
+            "in": "path",
+            "name": "integration",
+            "required": true,
+            "schema": {
+              "description": "integration id (`int_...`) or name",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "path",
+            "name": "form_id",
+            "required": true,
+            "schema": {
+              "maxLength": 200,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "propose a mapping",
+                    "value": {
+                      "form": {
+                        "hidden": [
+                          "ket_respondent"
+                        ],
+                        "id": "aBcD1234",
+                        "title": "Product NPS"
+                      },
+                      "mapping": [
+                        {
+                          "id": "nps",
+                          "ref": "q1",
+                          "title": "How likely are you to recommend us?",
+                          "type": "nps"
+                        }
+                      ],
+                      "respondent": {
+                        "kind": "app_user_id",
+                        "param": "ket_respondent",
+                        "signed": true
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/FormsPreviewMappingOutput"
+                }
+              }
+            },
+            "description": "Preview the mapping of a form"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Preview the mapping of a form",
+        "tags": [
+          "feedback"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "form_id": "aBcD1234",
+              "integration": "typeform",
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "propose a mapping"
+          }
+        ],
+        "x-ket-permission": "surveys:read",
         "x-ket-risk": "read",
         "x-ket-scope": "project"
       }

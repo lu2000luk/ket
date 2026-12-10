@@ -545,3 +545,26 @@ Read the current product metric values. Permission `analytics:read`, risk read (
 |---|---|---|---|
 | `env_id` | string | yes | Environment id (`env_...`) |
 | `name` | string |  | only this metric |
+
+### `tracing_settings_get`
+
+Read an environment's SDK tracing settings. Permission `analytics:read`, risk read (read-only, idempotent) · REST: [`tracing_settings.get`](../api/events/tracing_settings.get.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `env_id` | string | yes | Environment id (`env_...`) |
+
+### `tracing_settings_update`
+
+Change an environment's SDK tracing settings. Permission `analytics:write`, risk write (idempotent) · REST: [`tracing_settings.update`](../api/events/tracing_settings.update.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `browser` | object |  |  |
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `enabled` | boolean |  | the SDKs record spans (default false); consent still applies |
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `event_trace_ids` | boolean |  | events tracked inside a span carry $trace_id and $span_id (default true) |
+| `mobile` | object |  |  |
+| `propagate_origins` | string[] |  | origins whose requests get traceparent: self, https://api.example.com, https://*.example.com |
+| `sample` | number |  | share of sessions traced (default 1.0) |

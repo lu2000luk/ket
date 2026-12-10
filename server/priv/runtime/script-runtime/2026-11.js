@@ -1058,6 +1058,14 @@ var railwayUtils = {
     apply: (layout, q = {}) => cur().call("railway_scale.apply", { layout, service: q.service, reason: q.reason })
   }
 };
+var surveys = {
+  link: async (survey, o = {}) => (await cur().call("surveys.link", {
+    survey_id: survey,
+    app_user_id: o.userId,
+    anonymous_id: o.anonymousId,
+    params: o.params
+  })).url
+};
 var utils = {
   trace,
   now: () => Date.now(),
@@ -1113,6 +1121,7 @@ var utils = {
   annotations,
   metrics,
   railway: railwayUtils,
+  surveys,
   ext: new Proxy(
     {},
     {
