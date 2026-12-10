@@ -269,6 +269,19 @@ defmodule Ket.Railway.EnvGqlBudgetTest do
       assert :ok = Budget.acquire(k, :on_demand, now: now + 1000)
     end
 
+    test "concurrent callers never take more than the bucket holds", %{key: k} do
+      now = 1_765_000_000_000
+      Budget.observe(k, [{"x-ratelimit-limit", "100"}], now: now)
+
+      oks =
+        1..40
+        |> Enum.map(fn _ -> Task.async(fn -> Budget.acquire(k, :on_demand, now: now) end) end)
+        |> Enum.map(&Task.await/1)
+        |> Enum.count(&(&1 == :ok))
+
+      assert oks == 5
+    end
+
     test "streams stretch from the lowest priority up, ×2 per step, at most 16×" do
       streams = [
         %{name: "instances", priority: 1, every_s: 60},

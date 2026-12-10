@@ -263,6 +263,68 @@ defmodule Ket.RailwayTest do
                Ops.run("railway.connect", c.owner, %{"org_id" => c.org, "token" => c.t.other_env})
     end
 
+    test "a model actor never passes a Railway token", c do
+      %Actor{} = owner = c.owner
+      model = %Actor{owner | via: :mcp}
+
+      assert {:error, %Ket.Error{code: :input_required, details: %{fields: [:token]}}} =
+               Ops.run("railway.token_check", model, %{"org_id" => c.org, "token" => c.t.project})
+    end
+
+    test "connect refuses service_envs that are not live envs of the org", c do
+      {:ok, prj} = Tenancy.create_project(%{org_id: c.org, slug: "app", name: "App"})
+
+      {:ok, env} =
+        Tenancy.create_environment(%{
+          project_id: prj.id,
+          slug: "prod",
+          name: "prod",
+          kind: "production"
+        })
+
+      {:ok, other} =
+        Tenancy.create_org(%{slug: "other-#{System.unique_integer([:positive])}", name: "O"})
+
+      {:ok, oprj} = Tenancy.create_project(%{org_id: other.id, slug: "app", name: "App"})
+
+      {:ok, oenv} =
+        Tenancy.create_environment(%{
+          project_id: oprj.id,
+          slug: "prod",
+          name: "prod",
+          kind: "production"
+        })
+
+      for bad <- [oenv.id, "env_01h455vb4pex5vsknk084sn02r"] do
+        assert {:error, %Ket.Error{code: :invalid_input, details: %{reason: "unknown_env"}}} =
+                 Ops.run("railway.connect", c.owner, %{
+                   "org_id" => c.org,
+                   "token" => c.t.project,
+                   "service_envs" => %{"svc-pg" => bad}
+                 })
+      end
+
+      assert Railway.connection() == nil
+
+      assert {:ok, _} =
+               Ops.run("railway.connect", c.owner, %{
+                 "org_id" => c.org,
+                 "token" => c.t.project,
+                 "env_id" => env.id,
+                 "service_envs" => %{"svc-pg" => env.id}
+               })
+    end
+
+    test "concurrent bootstraps store one connection", c do
+      results =
+        1..3
+        |> Enum.map(fn _ -> Task.async(fn -> Railway.bootstrap(c.t.project) end) end)
+        |> Enum.map(&Task.await(&1, 30_000))
+
+      assert Enum.sort(results) == [:connected, :exists, :exists]
+      assert [_] = Repo.all(from i in Integration, where: i.kind == "railway")
+    end
+
     test "a refused KET_RAILWAY_TOKEN is logged without its value and stores nothing", c do
       log = capture_log(fn -> assert {:error, _} = Railway.bootstrap(c.t.revoked) end)
       assert log =~ "KET_RAILWAY_TOKEN was not stored"

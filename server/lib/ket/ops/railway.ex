@@ -405,6 +405,7 @@ defmodule Ket.Ops.Railway.TokenCheck do
     http: {:post, "/api/v1/orgs/:org_id/admin/railway/token-check"},
     risk: :read,
     exposure: [:rest, :mcp],
+    sensitive_inputs: [:token],
     toolset: :projects,
     examples: [
       %{
