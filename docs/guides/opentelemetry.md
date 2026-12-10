@@ -42,7 +42,19 @@ service:
     metrics: { receivers: [otlp], exporters: [otlphttp/ket] }
 ```
 
-gRPC (`:4317`) is not served yet (roadmap #236): use `otlphttp`.
+gRPC is served when `KET_OTLP_GRPC_PORT` is set (usually `4317`; unset starts no listener) on edge nodes. It is
+plaintext HTTP/2 (put TLS in front, as for HTTP), takes the same keys (`authorization: Bearer ket_sk_...` or
+`x-ket-key`), gzip and the same limits. Overload answers `RESOURCE_EXHAUSTED` with a `RetryInfo` delay, which the
+Collector's `otlp` exporter honors.
+
+```yaml
+exporters:
+  otlp/ket:
+    endpoint: ket.example.com:4317
+    tls: { insecure: true }   # or your TLS terminator
+    headers:
+      authorization: Bearer ${env:KET_SECRET_KEY}
+```
 
 ## Linking to users, sessions, crashes and AI calls
 

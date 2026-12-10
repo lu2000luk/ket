@@ -177,6 +177,38 @@ jobs:
       - run: mise x -- node check.mjs
         working-directory: deploy/helm
 
+  # 01 §3.4, 03 §8: the four owner examples in real workerd against mock AI, Redis connector and Discord
+  # (@ket/script-test), then examples 1, 3 and 4 deployed on the server (routing, priority + Discord request)
+  owner-examples:
+    if: inputs.jobs == 'all' || contains(format(',{0},', inputs.jobs), ',owner-examples,')
+    runs-on: ubuntu-24.04
+    env:
+      MIX_ENV: test
+      KET_TEST_DB: postgres
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: jdx/mise-action@v5.2.10
+        with:
+          install_args: erlang elixir rust node pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm turbo run build --filter=@ket/script-test^...
+      - run: node --test test/owner-examples.test.ts
+        working-directory: packages/script-test
+      - uses: actions/cache@v6.1.0
+        with:
+          path: |
+            server/deps
+            server/_build
+            !server/_build/*/lib/ket
+          key: mix2-test-${{ runner.os }}-${{ hashFiles('mise.toml', 'server/mix.lock') }}
+      - run: docker compose -f deploy/compose/dev-deps.yml up -d --wait
+      - run: rm -rf _build/*/lib/ket && mix deps.get
+        working-directory: server
+      - run: mix test --only owner_example
+        working-directory: server
+      - if: failure()
+        run: docker compose -f deploy/compose/dev-deps.yml logs --no-color
+
   # SDK_SPEC §5: the Elixir SDK runs the wire and flag vectors (and its copy of Ket.Flags.Eval) against the shared files
   sdk-elixir:
     if: inputs.jobs == 'all' || contains(format(',{0},', inputs.jobs), ',sdk-elixir,')

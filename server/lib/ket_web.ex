@@ -52,5 +52,5 @@ defmodule KetWeb do
       Ket.UserKV,
       Ket.Webhooks
     ],
-    exports: [Admin, PathDispatch]
+    exports: [Admin, Edge.OtlpGrpc, PathDispatch]
 end

@@ -23,6 +23,7 @@ defmodule Ket.Config do
     source_url: [type: {:or, [:string, nil]}],
     http_port: [type: :non_neg_integer, default: 8080],
     admin_port: [type: :non_neg_integer, default: 9090],
+    otlp_grpc_port: [type: {:or, [:non_neg_integer, nil]}],
     secret_key_base: [type: {:or, [:string, nil]}],
     encryption_keys: [type: {:or, [{:list, :any}, nil]}],
     kms_uri: [type: {:or, [:string, nil]}],
@@ -143,6 +144,8 @@ defmodule Ket.Config do
     {:source_url, "KET_SOURCE_URL", :url, false},
     {:http_port, "KET_HTTP_PORT", :port, false},
     {:admin_port, "KET_ADMIN_PORT", :port, false},
+    # OTLP gRPC listener of the edge role (12 §6.2); unset = off, 4317 by convention
+    {:otlp_grpc_port, "KET_OTLP_GRPC_PORT", :port, false},
     {:secret_key_base, "KET_SECRET_KEY_BASE", :secret, true},
     # Ket.Vault keyring (01 §13): kid:base64(32 bytes), comma list, first = active
     {:encryption_keys, "KET_ENCRYPTION_KEYS", :keyring, false},

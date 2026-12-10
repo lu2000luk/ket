@@ -39,7 +39,10 @@ defmodule Ket.Integrations.Kinds do
     "meta_ads" => Ket.Integrations.Kinds.AdSpend.Meta,
     "linkedin_ads" => Ket.Integrations.Kinds.AdSpend.LinkedIn,
     # R-46: the module lives in the Ket.Railway context (a bare module reference, not a call)
-    "railway" => Ket.Railway.Kind
+    "railway" => Ket.Railway.Kind,
+    # crash imports live in Ket.Crashes (it depends on this context; a module name is not a call)
+    "sentry" => Ket.Crashes.Imports.Sentry,
+    "glitchtip" => Ket.Crashes.Imports.GlitchTip
   }
 
   @doc "Every kind: key → module."

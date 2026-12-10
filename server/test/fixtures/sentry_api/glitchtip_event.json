@@ -1,0 +1,24 @@
+{
+  "event_id": "c3c3c3c3d4d44e4e8f5f606071717171",
+  "timestamp": "2026-12-08T09:15:00.000000Z",
+  "platform": "python",
+  "level": "error",
+  "release": "worker@3.1.0",
+  "environment": "production",
+  "server_name": "worker-2",
+  "user": {"id": "u_5", "ip_address": "198.51.100.4"},
+  "tags": [["environment", "production"], ["queue", "emails"]],
+  "sdk": {"name": "sentry.python", "version": "2.19.0"},
+  "contexts": {"runtime": {"name": "CPython", "version": "3.12.7"}},
+  "exception": {
+    "values": [
+      {
+        "type": "ConnectionError",
+        "value": "SMTP server refused the connection",
+        "module": "smtplib",
+        "mechanism": {"type": "generic", "handled": true},
+        "stacktrace": {"frames": [{"filename": "worker/mail.py", "abs_path": "/app/worker/mail.py", "module": "worker.mail", "function": "send", "lineno": 31, "in_app": true}]}
+      }
+    ]
+  }
+}

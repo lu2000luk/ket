@@ -2691,6 +2691,8 @@ Open questions — none (OD-02, OD-03, OD-04, OD-05 answered).
 
 Risks — none beyond §7.
 
+As built (#127): the fixtures live in `packages/script-test/test/owner-examples.test.ts` (not `runtime/test/contract/owner_examples_test.exs`): the four `packages/script-types/examples/owner-*.ts` files run in real workerd (the npm `workerd` binary) with `@ket/script-test` mocks for the AI decider, the Redis connector (`mockConnector`), the User Store and Discord (`mockFetch`), and assert the routing, `suggestedDiscount` state (5, still 5 after a replay, no write when unverified) and the multipart Discord request. Examples 1, 3 and 4 also run deployed on the server (`ai_routing_test.exs`, `crashes/owner_example_3_test.exs`, `ai_conversations_test.exs`, tag `:owner_example`). CI job `owner-examples` (`.github/workflows/ci.yml`, `jobs=owner-examples`) runs both; like every job it is started by hand (`workflow_dispatch`), not by a path filter.
+
 ---
 
 ## 9. Build, versioning, deployment, canary, rollback

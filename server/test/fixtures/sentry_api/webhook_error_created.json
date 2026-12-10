@@ -1,0 +1,24 @@
+{
+  "action": "created",
+  "installation": {"uuid": "7a485448-a9e2-4c85-8a3c-4f44175783c9"},
+  "data": {
+    "error": {
+      "event_id": "d4d4d4d4e5e54f5f8a6a707082828282",
+      "issue_id": "1003",
+      "issue_url": "https://sentry.example/api/0/issues/1003/",
+      "web_url": "https://sentry.example/organizations/acme/issues/1003/events/d4d4d4d4e5e54f5f8a6a707082828282/",
+      "url": "https://sentry.example/api/0/projects/acme/shop-web/events/d4d4d4d4e5e54f5f8a6a707082828282/",
+      "platform": "javascript",
+      "datetime": "2026-12-08T11:00:00.000000Z",
+      "level": "error",
+      "release": "shop-web@2.4.1",
+      "environment": "production",
+      "user": {"id": "u_42", "ip_address": "203.0.113.9"},
+      "tags": [["browser", "Firefox 133.0"], ["environment", "production"], ["level", "error"]],
+      "contexts": {"browser": {"name": "Firefox", "version": "133.0"}},
+      "exception": {"values": [{"type": "RangeError", "value": "Invalid array length", "stacktrace": {"frames": [{"filename": "app/list.js", "function": "render", "lineno": 7, "colno": 3, "in_app": true}]}}]},
+      "sdk": {"name": "sentry.javascript.browser", "version": "8.42.0"}
+    }
+  },
+  "actor": {"type": "application", "id": "sentry", "name": "Sentry"}
+}
