@@ -609,7 +609,7 @@ defmodule Ket.Ops.Krm.MonitorsInstallCommands do
 
   defp mint(actor, m, %{mint_token: true}, target) do
     if Ket.Authz.can?(actor, "monitors:admin", target),
-      do: Ket.Krm.rotate_token(m, 86_400, %{}, actor.id),
+      do: Ket.Krm.mint_token(m, %{}, actor.id),
       else: {:error, Ket.Error.new(:forbidden, "minting a monitor token needs monitors:admin")}
   end
 
