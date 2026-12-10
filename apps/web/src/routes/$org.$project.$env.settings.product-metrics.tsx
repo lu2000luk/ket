@@ -26,6 +26,7 @@ import { EmptyState, NoAccess, QueryError } from "@/components/states";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetBody, SheetHeader, SheetPopup, SheetTitle } from "@/components/ui/sheet";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { useApi, useOpMutation, useOpQuery } from "@/lib/api";
 import { formatNumber, type MessageKey, t } from "@/lib/i18n";
@@ -110,7 +111,7 @@ function ProductMetrics() {
       header: t("pm.name"),
       title: (m) => m.description ?? m.family,
       cell: (m) => (
-        <span className="flex min-w-0 flex-col py-1.5">
+        <span className="flex min-w-0 max-w-48 flex-col py-1.5 lg:max-w-64">
           <span className="truncate font-medium">{m.name}</span>
           <span className="truncate font-mono font-normal text-meta text-muted-foreground">
             {m.family}
@@ -121,10 +122,11 @@ function ProductMetrics() {
     {
       id: "source",
       header: t("pm.source"),
-      className: "max-w-72",
+      // below xl the status columns need the width (the name's title still tells the source)
+      className: "max-xl:hidden",
       title: (m) => titleOf(m),
       cell: (m) => (
-        <span className="flex min-w-0 flex-col py-1.5">
+        <span className="flex min-w-0 max-w-72 flex-col py-1.5">
           <span className="truncate">{titleOf(m)}</span>
           <span className="truncate text-meta text-muted-foreground">
             {t(`pm.kind.${m.kind}` as MessageKey)} · {duration(m.interval_s)}
@@ -323,7 +325,13 @@ function ValuesSheet({
         <SheetBody>
           {q.isError ? (
             <QueryError error={q.error} retry={() => q.refetch()} className="" />
-          ) : q.isPending ? null : series.length === 0 ? (
+          ) : q.isPending ? (
+            <div className="flex flex-col gap-2" aria-busy="true">
+              <Skeleton className="h-4 w-full" />
+              <Skeleton className="h-4 w-full" />
+              <Skeleton className="h-4 w-full" />
+            </div>
+          ) : series.length === 0 ? (
             <p className="text-muted-foreground text-sm">{t("pm.no_values")}</p>
           ) : (
             <table className="w-full text-sm">
@@ -337,12 +345,14 @@ function ValuesSheet({
                 {series.map((s) => (
                   <tr key={seriesLabel(s.labels)} className="border-t">
                     <td
-                      className="max-w-0 truncate py-1.5 font-mono text-meta"
+                      className="w-full max-w-0 truncate py-1.5 font-mono text-meta"
                       title={seriesLabel(s.labels)}
                     >
                       {seriesLabel(s.labels)}
                     </td>
-                    <td className="py-1.5 text-right tabular-nums">{seriesValue(s)}</td>
+                    <td className="w-px whitespace-nowrap py-1.5 pl-4 text-right tabular-nums">
+                      {seriesValue(s)}
+                    </td>
                   </tr>
                 ))}
               </tbody>

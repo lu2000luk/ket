@@ -70,6 +70,13 @@ defmodule Ket.Obs.ProductMetricsGoldenTest do
     end
   end
 
+  test "labels whose Prometheus names collide are refused" do
+    assert {:error, "labels repeat" <> _} =
+             Sources.validate("events", "count", nil, ["prop.a.b", "prop.a_b"], %{})
+
+    assert {:ok, _} = Sources.validate("events", "count", nil, ["prop.a.b", "prop.ab"], %{})
+  end
+
   test "every catalog measure has a golden case" do
     covered = MapSet.new(@metrics, fn {s, m, _, _} -> {s, m} end)
 

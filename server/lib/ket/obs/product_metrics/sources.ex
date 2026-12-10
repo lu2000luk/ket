@@ -22,6 +22,7 @@ defmodule Ket.Obs.ProductMetrics.Sources do
   """
   import Ecto.Query, only: [from: 2]
 
+  alias Ket.Obs.ProductMetrics.Exposition
   alias Ket.Query.Prop
   alias Ket.Repo
 
@@ -31,6 +32,9 @@ defmodule Ket.Obs.ProductMetrics.Sources do
   @max_rows 50_000
   @max_labels 10
   @max_filters 20
+  # tables whose counters window on `received_at` (rows from SDK offline queues), and how late a row may arrive
+  @received ["events", "crash_occurrences"]
+  @late_ms 3 * 86_400_000
   @day 86_400
   @prop ~r/\Aprop\.[A-Za-z0-9_$.\-:]{1,200}\z/
 
@@ -283,10 +287,16 @@ defmodule Ket.Obs.ProductMetrics.Sources do
     do: {:error, "at most #{@max_labels} labels"}
 
   defp labels_ok(m, labels) do
-    case {Enum.reject(labels, &label?(m, &1)), Enum.uniq(labels) == labels} do
-      {[], true} -> {:ok, labels}
-      {[], false} -> {:error, "labels repeat"}
-      {[bad | _], _} -> {:error, "#{inspect(bad)} is not a label of #{m.source}.#{m.measure}"}
+    case {Enum.reject(labels, &label?(m, &1)),
+          Enum.uniq_by(labels, &Exposition.label_name/1) == labels} do
+      {[], true} ->
+        {:ok, labels}
+
+      {[], false} ->
+        {:error, "labels repeat (as Prometheus label names, e.g. prop.a.b and prop.a_b)"}
+
+      {[bad | _], _} ->
+        {:error, "#{inspect(bad)} is not a label of #{m.source}.#{m.measure}"}
     end
   end
 
@@ -403,7 +413,7 @@ defmodule Ket.Obs.ProductMetrics.Sources do
     SELECT #{Enum.join(select, ", ")}
     FROM #{db}.#{m.table}#{final}
     WHERE env_id = {env:UUID}
-      AND #{time_sql(m.table)}#{where}#{group}
+      AND #{time_sql(m)}#{where}#{group}
     HAVING count() > 0
     ORDER BY v DESC
     LIMIT #{@max_rows + 1}
@@ -411,10 +421,21 @@ defmodule Ket.Obs.ProductMetrics.Sources do
 
     %{
       sql: sql,
-      params: Map.merge(%{"env" => env, "from" => from_ms, "to" => to_ms}, Map.merge(fps, vps)),
+      params:
+        %{"env" => env, "from" => from_ms, "to" => to_ms}
+        |> Map.merge(late_param(m, from_ms))
+        |> Map.merge(Map.merge(fps, vps)),
       hist: bounds
     }
   end
+
+  # SDK rows (offline queues) arrive with their original `ts`: counters and histograms window on the receive time,
+  # so a row is counted when it lands, not lost in a window computed before it arrived
+  defp time_sql(%{table: t, kind: k}) when t in @received and k != "gauge",
+    do:
+      "received_at >= fromUnixTimestamp64Milli({from:Int64}, 'UTC') AND received_at < fromUnixTimestamp64Milli({to:Int64}, 'UTC') AND ts >= fromUnixTimestamp64Milli({late:Int64}, 'UTC')"
+
+  defp time_sql(%{table: t}), do: time_sql(t)
 
   defp time_sql("flag_exposures"),
     do:
@@ -423,6 +444,13 @@ defmodule Ket.Obs.ProductMetrics.Sources do
   defp time_sql(_table),
     do:
       "ts >= fromUnixTimestamp64Milli({from:Int64}, 'UTC') AND ts < fromUnixTimestamp64Milli({to:Int64}, 'UTC')"
+
+  # shortcut: rows arriving more than @late_ms after their `ts` are not counted (the `ts` bound keeps partition
+  # pruning); raise it if mobile SDKs flush older queues
+  defp late_param(%{table: t, kind: k}, from_ms) when t in @received and k != "gauge",
+    do: %{"late" => from_ms - @late_ms}
+
+  defp late_param(_m, _from_ms), do: %{}
 
   defp label_sql("events", "prop." <> name) do
     {:ok, ref} = Prop.resolve("event", name)
