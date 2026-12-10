@@ -1,0 +1,1 @@
+{"me": {"id": "user-1", "workspaces": [{"id": "{{workspace_id}}", "name": "Acme"}, {"id": "ws-personal", "name": "Personal"}]}}

@@ -46,6 +46,7 @@ defmodule Ket.Application do
       Ket.Pipelines,
       Ket.Policies,
       Ket.Proxy,
+      Ket.Railway,
       Ket.Revenue,
       Ket.Roles,
       Ket.Scripts,
@@ -128,6 +129,7 @@ defmodule Ket.Application do
       Ket.Telemetry.child_specs(boot) ++
       Ket.Boot.child_specs(boot) ++
       Ket.Cluster.child_specs(boot) ++
+      Ket.Railway.child_specs(boot) ++
       keys(boot) ++
       [Ket.Insights, Ket.Cohorts] ++
       Ket.Jobs.child_specs(boot, jobs()) ++
@@ -142,6 +144,8 @@ defmodule Ket.Application do
        do: [
          KetWeb.PathDispatch.child_spec(
            port: boot[:http_port],
+           # `::` (dual stack) on Railway (27 §4)
+           ip: Ket.Railway.listen_ip(),
            roles: boot[:roles],
            acceptors: boot[:http_acceptors],
            max_connections: boot[:http_max_connections]

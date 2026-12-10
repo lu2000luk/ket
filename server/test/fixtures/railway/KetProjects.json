@@ -1,0 +1,1 @@
+{"projects": {"edges": [{"node": {"id": "{{project_id}}", "name": "shop", "workspaceId": "{{workspace_id}}"}}, {"node": {"id": "proj-blog", "name": "blog", "workspaceId": "{{workspace_id}}"}}]}}
