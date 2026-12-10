@@ -1,0 +1,21 @@
+kern.cp_time=1200 50 400 70 8650
+kern.cp_times=600 25 200 35 4325 600 25 200 35 4325
+hw.ncpu=2
+vm.loadavg={ 0.10 0.20 0.30 }
+vm.stats.sys.v_swtch=123456
+vm.stats.sys.v_intr=65432
+hw.physmem=8589934592
+hw.pagesize=4096
+vm.stats.vm.v_page_size=4096
+vm.stats.vm.v_free_count=500000
+vm.stats.vm.v_inactive_count=300000
+vm.stats.vm.v_laundry_count=1000
+vfs.bufspace=104857600
+vm.swap_total=2147483648
+kern.boottime={ sec = 1733400000, usec = 123456 } Thu Dec  5 12:00:00 2024
+dev.cpu.0.temperature=45.0C
+dev.cpu.0.freq=2400
+dev.cpu.1.temperature=47.5C
+dev.cpu.1.freq=2400
+kern.openfiles=812
+kern.maxfiles=98304

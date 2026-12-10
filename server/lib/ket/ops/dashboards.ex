@@ -3,6 +3,7 @@ defmodule Ket.Ops.Dashboards.Dashboard do
   # the saved dashboard (`dsh_`) and the shared schemas of `dashboards.*` (02 §10.9, §15)
   require OpenApiSpex
   alias Ket.Insights.{Dashboards, Views}
+  alias Ket.Ops.Annotations.Include
   alias Ket.Ops.Dashboards.ViewShape
   alias Ket.Ops.Icon
   alias OpenApiSpex.Schema
@@ -21,11 +22,13 @@ defmodule Ket.Ops.Dashboards.Dashboard do
     do: %Schema{
       type: :object,
       description: """
-      a tile: {"id"?, "type": "insight"|"text"|"stat"|"view"|"query"|"widget", "insight_id"?: "ins_…" (insight,
-      stat, view), "text"?: markdown (text), "query"?: an insight query or a SQL insight {"kind": "sql",
-      "query": "SELECT …"} (query; SQL tiles need sql:read and pii:read to be seen), "widget"?: a dashboards.widgets
-      key and "config"?: {...} (widget), "lock"?: {"range"?, "interval"?}, "title"?, "w"?: 1..12 (twelfths of the
-      width), "h"?: 1..8 (rows), "viz"?: {...}}
+      a tile: {"id"?, "type": "insight"|"text"|"stat"|"view"|"query"|"widget"|"action"|"external", "insight_id"?:
+      "ins_…" (insight, stat, view), "text"?: markdown (text), "query"?: an insight query or a SQL insight {"kind":
+      "sql", "query": "SELECT …"} (query; SQL tiles need sql:read and pii:read to be seen), "widget"?: a
+      dashboards.widgets key and "config"?: {...} (widget; external: {"connector": a prometheus, loki or tempo
+      connector, "op": "query_range"|"query"|"logs"|"search"|"trace", "query": PromQL/LogQL/TraceQL or a trace id,
+      "step"?, "limit"?}), "lock"?: {"range"?, "interval"?}, "title"?, "w"?: 1..12 (twelfths of the width), "h"?:
+      1..8 (rows), "viz"?: {...} (external: {"mode": "line"|"area"|"bar"|"stacked"|"table"})}
       """,
       additionalProperties: true
     }
@@ -37,7 +40,8 @@ defmodule Ket.Ops.Dashboards.Dashboard do
       additionalProperties: true,
       description: """
       dashboard-level variables every tile gets: "range" (e.g. "7d"), "date_from"/"date_to" (dates), "interval"
-      (minute..year), "filters" (list), "params" (SQL insight params by name)
+      (minute..year), "filters" (list), "params" (SQL insight params by name), "param_sources" (per param:
+      {"kind": "krm_monitor" | "krm_label", "metric"?, "label"?, "multi"?}, where its values come from)
       """
     }
 
@@ -144,9 +148,16 @@ defmodule Ket.Ops.Dashboards.Dashboard do
         additionalProperties: true,
         description: "{pinned, position}: pinned in everyone's sidebar"
       },
+      live: %Schema{type: :boolean, description: "streams its metric and node tiles (26 §16.2)"},
+      live_step: %Schema{type: :integer, description: "live tick in seconds (1..60)"},
+      live_window_s: %Schema{
+        type: :integer,
+        description: "seconds a live board shows (300..21600)"
+      },
       created_by: %Schema{type: :string, nullable: true},
       created_at: %Schema{type: :string, format: :"date-time"},
-      updated_at: %Schema{type: :string, format: :"date-time"}
+      updated_at: %Schema{type: :string, format: :"date-time"},
+      annotations: Include.output()
     }
   })
 
@@ -159,6 +170,9 @@ defmodule Ket.Ops.Dashboards.Dashboard do
     :variables,
     :icon,
     :sidebar,
+    :live,
+    :live_step,
+    :live_window_s,
     :created_by
   ]
 
@@ -214,6 +228,9 @@ defmodule Ket.Ops.Dashboards.Dashboard do
           variables: %{"range" => "30d", "interval" => "day"},
           private: false,
           sidebar: nil,
+          live: false,
+          live_step: 5,
+          live_window_s: 900,
           created_by: "mem_01h455vb4pex5vsknk084sn02q",
           created_at: "2026-03-01T10:00:00.000Z",
           updated_at: "2026-03-01T10:00:00.000Z"
@@ -465,7 +482,42 @@ end
 defmodule Ket.Ops.Dashboards.Get do
   @moduledoc "Op `dashboards.get` (02 §15)."
 
-  alias Ket.Ops.Dashboards.{Dashboard, IdInput}
+  alias Ket.Ops.Annotations.{Common, Include}
+  alias Ket.Ops.Dashboards.Dashboard
+
+  defmodule Input do
+    @moduledoc false
+    require OpenApiSpex
+    alias Ket.Ops.Annotations.Include
+    alias Ket.Ops.Dashboards.Dashboard
+    alias OpenApiSpex.Schema
+
+    OpenApiSpex.schema(%{
+      title: "DashboardsGetInput",
+      type: :object,
+      properties: %{
+        project_id: Dashboard.project_schema(),
+        id: Dashboard.id_schema(),
+        include: Include.schema(),
+        env_id: %Schema{
+          type: :string,
+          description:
+            "with include annotations: that env's and the project-wide ones (`env_...` or slug)"
+        },
+        from: %Schema{
+          type: :string,
+          description:
+            "with include annotations: the range start (-30d, a date or datetime; default the dashboard's range)"
+        },
+        to: %Schema{
+          type: :string,
+          description: "with include annotations: the range end (default now)"
+        }
+      },
+      required: [:project_id, :id],
+      additionalProperties: false
+    })
+  end
 
   use Ket.Op,
     name: "dashboards.get",
@@ -477,7 +529,7 @@ defmodule Ket.Ops.Dashboards.Get do
     permission: "insights:read",
     resource_key: {:dashboard, {Ket.Ops.Dashboards.Dashboard, :name_of}},
     scope: :project,
-    input: IdInput,
+    input: Input,
     output: Dashboard,
     http: {:get, "/api/v1/projects/:project_id/dashboards/:id"},
     risk: :read,
@@ -495,8 +547,26 @@ defmodule Ket.Ops.Dashboards.Get do
 
   @impl true
   def run(actor, input, opts) do
-    with {:ok, d} <- Dashboard.fetch(actor, opts[:target].project_id, input.id),
-         do: {:ok, Dashboard.render(d, actor, opts[:target])}
+    pid = opts[:target].project_id
+
+    with {:ok, d} <- Dashboard.fetch(actor, pid, input.id),
+         {:ok, env} <- Common.env_ref(pid, input.env_id) do
+      view = Dashboard.render(d, actor, opts[:target])
+
+      # 22 §20: the project's, the dashboard's and its tiles' insights' annotations over its range
+      {from, to} =
+        if input.from || input.to,
+          do: Include.range(input.from, input.to),
+          else: Include.range_of(d.variables, nil)
+
+      Include.attach({:ok, view}, input.include, pid, %{
+        env_id: env,
+        dashboard_id: d.id,
+        insight_ids: for(%{"insight_id" => i} <- view.tiles, is_binary(i), do: i),
+        from: from,
+        to: to
+      })
+    end
   end
 end
 
@@ -872,6 +942,94 @@ defmodule Ket.Ops.Dashboards.VariablesUpdate do
     with {:ok, old} <- Dashboard.fetch(actor, project_id, input.id),
          {:ok, d} <- Dashboards.variables(project_id, input.id, input.variables) do
       {:ok, Dashboard.render(d, actor, opts[:target]), Dashboard.diff(old, d, [:variables])}
+    end
+  end
+end
+
+defmodule Ket.Ops.Dashboards.SetLive do
+  @moduledoc "Op `dashboards.set_live` (26 §16.2, #558)."
+
+  alias Ket.Insights.Dashboards
+  alias Ket.Ops.Dashboards.Dashboard
+
+  defmodule Input do
+    @moduledoc false
+    require OpenApiSpex
+    alias Ket.Ops.Dashboards.Dashboard
+    alias OpenApiSpex.Schema
+
+    OpenApiSpex.schema(%{
+      title: "DashboardsSetLiveInput",
+      type: :object,
+      properties: %{
+        project_id: Dashboard.project_schema(),
+        id: Dashboard.id_schema(),
+        live: %Schema{type: :boolean},
+        live_step: %Schema{
+          type: :integer,
+          minimum: 1,
+          maximum: 60,
+          description: "seconds between live frames (default: kept, 5 at first)"
+        },
+        live_window_s: %Schema{
+          type: :integer,
+          minimum: 300,
+          maximum: 21_600,
+          description: "seconds of history a live board shows (default: kept, 900 at first)"
+        }
+      },
+      required: [:project_id, :id, :live],
+      additionalProperties: false
+    })
+  end
+
+  use Ket.Op,
+    name: "dashboards.set_live",
+    summary: "Turn a dashboard's live mode on or off",
+    description: """
+    Makes a dashboard a live board or a normal one again. A live board streams its metric tiles (by metric name,
+    OTel or node metrics), node status and top processes tiles every live_step seconds (1..60) over the last
+    live_window_s seconds (300..21600) through live_metrics.stream; its other tiles refresh on their own every 10
+    seconds or more. Steps and windows left out keep their values.
+    """,
+    permission: "insights:write",
+    resource_key: {:dashboard, {Ket.Ops.Dashboards.Dashboard, :name_of}},
+    scope: :project,
+    input: Input,
+    output: Dashboard,
+    http: {:put, "/api/v1/projects/:project_id/dashboards/:id/live"},
+    risk: :write,
+    toolset: :insights,
+    idempotent: true,
+    examples: [
+      %{
+        input: %{
+          project_id: "prj_01h455vb4pex5vsknk084sn02q",
+          id: "dsh_01h455vb4pex5vsknk084sn02q",
+          live: true,
+          live_step: 5,
+          live_window_s: 900
+        },
+        output: Dashboard.example(%{live: true}),
+        note: "a 15-minute live board ticking every 5 seconds"
+      }
+    ]
+
+  @impl true
+  def run(actor, input, opts) do
+    project_id = opts[:target].project_id
+
+    with {:ok, old} <- Dashboard.fetch(actor, project_id, input.id),
+         {:ok, d} <-
+           Dashboards.set_live(
+             project_id,
+             input.id,
+             input.live,
+             input.live_step,
+             input.live_window_s
+           ) do
+      {:ok, Dashboard.render(d, actor, opts[:target]),
+       Dashboard.diff(old, d, [:live, :live_step, :live_window_s])}
     end
   end
 end

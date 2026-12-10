@@ -97,6 +97,55 @@ defmodule Ket.Wire do
   @spec fsync_dir(Path.t()) :: :ok | {:error, String.t()}
   def fsync_dir(path), do: Native.fsync_dir(IO.chardata_to_string(path))
 
+  @typedoc "A KRM series definition: `{ref, name, kind (0..3), unit, [{key, value}], hash}`."
+  @type krm_def ::
+          {non_neg_integer(), String.t(), integer(), String.t(), [{String.t(), String.t()}],
+           non_neg_integer()}
+  @typedoc "A KRM point: `{ref, ts_ms, value, min, max, count, p95}` (nil when absent)."
+  @type krm_point ::
+          {non_neg_integer(), integer(), float(), float() | nil, float() | nil,
+           non_neg_integer() | nil, float() | nil}
+
+  @doc """
+  Decodes a decompressed KRM native batch (`krm.v1` `Batch`, 26 §8.2) in the NIF, on a dirty CPU scheduler:
+  `{:ok, %{batch_id, seq, sent_at_ms, config_version, defs, points, logs, stats, part, parts}}` (`defs` of
+  `t:krm_def/0`, `points` of `t:krm_point/0`, `logs` the encoded OTLP `ResourceLogs`, `stats` a map of the agent's
+  counters or nil), or `{:error, :invalid_frame | :batch_too_large}` (over 50 000 points or defs).
+  """
+  @spec krm_decode(binary()) :: {:ok, map()} | {:error, :invalid_frame | :batch_too_large}
+  def krm_decode(body) do
+    case Native.krm_decode(body) do
+      {:ok, {id, seq, sent, version, defs, points, logs, stats, part, parts}} ->
+        {:ok,
+         %{
+           batch_id: id,
+           seq: seq,
+           sent_at_ms: sent,
+           config_version: version,
+           defs: defs,
+           points: points,
+           logs: logs,
+           stats: krm_stats(stats),
+           part: part,
+           parts: parts
+         }}
+
+      {:error, _} = e ->
+        e
+    end
+  end
+
+  @krm_stats ~w(points_collected series_active series_dropped buffer_bytes buffer_batches dropped_batches
+               dropped_points send_errors resent_batches)a
+
+  defp krm_stats(nil), do: nil
+  defp krm_stats(t), do: Map.new(Enum.zip(@krm_stats, Tuple.to_list(t)))
+
+  @doc "The agent's KRM `series_hash` (SipHash-1-3, 26 §4.1) of each `{name, [{key, value}]}`."
+  @spec krm_series_hashes([{String.t(), [{String.t(), String.t()}]}]) :: [non_neg_integer()]
+  def krm_series_hashes([]), do: []
+  def krm_series_hashes(series), do: Native.krm_series_hashes(series)
+
   defp check_flags(flags) when (flags &&& @flag_reserved) != 0, do: {:error, :invalid_frame}
   # No dictionaries are advertised in /i/v1/capabilities yet.
   defp check_flags(flags) when (flags &&& @flag_dict) != 0, do: {:error, :unsupported_dict}

@@ -1,0 +1,107 @@
+# krm service install (rcd)
+# warning: --cap applies to systemd only; ignored for rcd
+install /tmp/krm -> /usr/local/bin/krm
+unless `id -u krm`: run pw useradd krm -d /nonexistent -s /usr/sbin/nologin -c "krm agent"
+run pw groupmod docker -m krm
+mkdir /usr/local/etc/krm (0755)
+write /usr/local/etc/krm/krm.toml (0640)
+  | name = "web-1"
+  | endpoint = "https://ket.example.com"
+  | token_file = "/var/db/krm/token"
+run chown root:krm /usr/local/etc/krm/krm.toml
+mkdir /var/db/krm (0750)
+write /var/db/krm/token (0600)
+  | <secret>
+run chown -R krm:krm /var/db/krm
+write /usr/local/etc/rc.d/krm (0755)
+  | #!/bin/sh
+  | # KetResourceMonitor under FreeBSD rc.d (26 §11.2), written by `krm service install`
+  | #
+  | # PROVIDE: krm
+  | # REQUIRE: NETWORKING
+  | # KEYWORD: shutdown
+  | 
+  | . /etc/rc.subr
+  | 
+  | name="krm"
+  | rcvar="krm_enable"
+  | 
+  | load_rc_config $name
+  | : ${krm_enable:="NO"}
+  | : ${krm_user:="krm"}
+  | : ${krm_config:="/usr/local/etc/krm/krm.toml"}
+  | 
+  | # daemon(8) supervises krm and restarts it 5 s after an exit; the pidfile is the supervisor's
+  | pidfile="/var/run/${name}.pid"
+  | procname="/usr/sbin/daemon"
+  | command="/usr/sbin/daemon"
+  | command_args="-R 5 -P ${pidfile} -o /var/log/krm.log -u ${krm_user} /usr/local/bin/krm --config ${krm_config} run"
+  | 
+  | run_rc_command "$1"
+run touch /var/log/krm.log
+run chown krm:krm /var/log/krm.log
+run sysrc krm_enable=YES
+run service krm start
+
+# krm service install (rcd)
+# warning: --cap applies to systemd only; ignored for rcd
+install /tmp/krm -> /usr/local/bin/krm
+unless `id -u krm`: run pw useradd krm -d /nonexistent -s /usr/sbin/nologin -c "krm agent"
+run pw groupmod docker -m krm
+mkdir /usr/local/etc/krm (0755)
+write /usr/local/etc/krm/krm.toml (0640)
+  | name = "web-1"
+  | endpoint = "https://ket.example.com"
+  | token = "ket_krm_enroll_key_abcd"
+run chown root:krm /usr/local/etc/krm/krm.toml
+mkdir /var/db/krm (0750)
+run chown -R krm:krm /var/db/krm
+write /usr/local/etc/rc.d/krm (0755)
+  | #!/bin/sh
+  | # KetResourceMonitor under FreeBSD rc.d (26 §11.2), written by `krm service install`
+  | #
+  | # PROVIDE: krm
+  | # REQUIRE: NETWORKING
+  | # KEYWORD: shutdown
+  | 
+  | . /etc/rc.subr
+  | 
+  | name="krm"
+  | rcvar="krm_enable"
+  | 
+  | load_rc_config $name
+  | : ${krm_enable:="NO"}
+  | : ${krm_user:="krm"}
+  | : ${krm_config:="/usr/local/etc/krm/krm.toml"}
+  | 
+  | # daemon(8) supervises krm and restarts it 5 s after an exit; the pidfile is the supervisor's
+  | pidfile="/var/run/${name}.pid"
+  | procname="/usr/sbin/daemon"
+  | command="/usr/sbin/daemon"
+  | command_args="-R 5 -P ${pidfile} -o /var/log/krm.log -u ${krm_user} /usr/local/bin/krm --config ${krm_config} run"
+  | 
+  | run_rc_command "$1"
+run touch /var/log/krm.log
+run chown krm:krm /var/log/krm.log
+run sysrc krm_enable=YES
+run service krm start
+
+# krm service uninstall (rcd)
+run service krm onestop (may fail)
+run sysrc -x krm_enable (may fail)
+remove /usr/local/etc/rc.d/krm
+remove /usr/local/etc/krm/krm.toml
+remove /usr/local/etc/krm
+remove /var/db/krm
+
+# krm service status (rcd)
+run service krm status (may fail)
+
+# krm service start (rcd)
+run service krm start
+
+# krm service stop (rcd)
+run service krm stop
+
+# krm service restart (rcd)
+run service krm restart

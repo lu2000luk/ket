@@ -1,0 +1,10 @@
+# Loads deploy/grafana/ket-*.json into a "Ket" folder (compose overlay; the Helm chart ships them as ConfigMaps).
+apiVersion: 1
+providers:
+  - name: ket
+    folder: Ket
+    type: file
+    disableDeletion: true
+    allowUiUpdates: false
+    options:
+      path: /var/lib/grafana/dashboards/ket

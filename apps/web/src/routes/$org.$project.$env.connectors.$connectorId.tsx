@@ -168,6 +168,8 @@ function ConfigForm({ connector }: { connector: Connector }) {
   const [url, setUrl] = useState("");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const [token, setToken] = useState("");
+  const web = WEB_KINDS.includes(connector.kind ?? "");
   const [mode, setMode] = useState<string>(cfg?.mode ?? "read_only");
   const [pool, setPool] = useState(String(cfg?.pool_size ?? ""));
   const [timeout, setTimeoutMs] = useState(String(cfg?.statement_timeout_ms ?? ""));
@@ -186,6 +188,7 @@ function ConfigForm({ connector }: { connector: Connector }) {
       const credentials = {
         ...(username ? { username } : {}),
         ...(password ? { password } : {}),
+        ...(token ? { bearer_token: token } : {}),
       };
       await api.op("connectors.configure", {
         env_id: env.id,
@@ -200,6 +203,7 @@ function ConfigForm({ connector }: { connector: Connector }) {
         ...(num(concurrency) !== undefined ? { max_concurrency: num(concurrency) } : {}),
       });
       setPassword("");
+      setToken("");
       await invalidateOp(qc, "connectors.get");
       toast.success(t("connectors.saved"));
     } catch (err) {
@@ -231,7 +235,7 @@ function ConfigForm({ connector }: { connector: Connector }) {
             <Input
               value={url}
               onChange={(e) => setUrl(e.target.value)}
-              placeholder={`${connector.kind}://host:port/db`}
+              placeholder={web ? "https://host/path" : `${connector.kind}://host:port/db`}
               className="w-full font-mono"
             />
             <FieldDescription>{t("connectors.url_body")}</FieldDescription>
@@ -249,6 +253,17 @@ function ConfigForm({ connector }: { connector: Connector }) {
               autoComplete="new-password"
             />
           </Field>
+          {web && (
+            <Field className="col-span-2">
+              <FieldLabel>{t("connectors.bearer_token")}</FieldLabel>
+              <Input
+                type="password"
+                value={token}
+                onChange={(e) => setToken(e.target.value)}
+                autoComplete="new-password"
+              />
+            </Field>
+          )}
           <ChoiceField
             label={t("connectors.mode")}
             value={mode}
@@ -344,7 +359,13 @@ const DEFAULT_OP: Record<string, { op: string; payload: string }> = {
   redis: { op: "get", payload: '{ "args": ["key"] }' },
   mongodb: { op: "collection.findOne", payload: '{ "collection": "users", "args": [{}] }' },
   http: { op: "get", payload: '{ "args": ["/health"] }' },
+  prometheus: { op: "query_range", payload: '{ "query": "sum(up) by (job)", "step": "1m" }' },
+  loki: { op: "logs", payload: '{ "query": "{app=\\"api\\"} |= \\"error\\"", "limit": 50 }' },
+  tempo: { op: "search", payload: '{ "query": "{ duration > 1s }", "limit": 20 }' },
 };
+
+/** Kinds configured by a base URL (and a token) rather than a database URL. */
+const WEB_KINDS = ["http", "prometheus", "loki", "tempo"];
 
 function Console({ connector }: { connector: Connector }) {
   const { project, env } = Route.useRouteContext();

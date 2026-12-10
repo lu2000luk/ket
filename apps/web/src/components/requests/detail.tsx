@@ -6,6 +6,7 @@ import { ClipboardCopy } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
 import { Ago } from "@/components/ai-obs/parts";
 import { useUrlFilter } from "@/components/filter-bar";
+import { SourceChip } from "@/components/otel/sources";
 import { HATCH, Waterfall, type WaterfallDecor } from "@/components/otel/waterfall";
 import { Page, PageHeader, Panel, Section } from "@/components/page";
 import { EmptyState, PageSkeleton, QueryError } from "@/components/states";
@@ -18,11 +19,14 @@ import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmente
 import { type OpName, useApi, useOpQuery } from "@/lib/api";
 import { formatNumber, t } from "@/lib/i18n";
 import type { Trace } from "@/lib/otel";
+import { regionName } from "@/lib/railway-nodes";
 import {
   asOtelSpans,
   criticalPath,
   fmtUs,
+  type ReqSpan,
   type RequestTraceDetail,
+  remoteNode,
   responseEnd,
   SPAN_CATEGORIES,
   spanCategory,
@@ -30,12 +34,22 @@ import {
   statusTone,
 } from "@/lib/requests";
 import { toast } from "@/lib/toast";
+import { cn } from "@/lib/utils";
+import { RequestExportMenu } from "./export-menu";
 import { cachedStyle, categoryFill, ERROR_FILL, Flamegraph } from "./flamegraph";
 import { FollowUp, keepLabel, LinkChips, notKept, RequestSpanDrawer } from "./parts";
 
-function Fact({ label, children }: { label: string; children: ReactNode }) {
+function Fact({
+  label,
+  children,
+  className,
+}: {
+  label: string;
+  children: ReactNode;
+  className?: string;
+}) {
   return (
-    <div className="flex min-w-0 flex-col gap-0.5" data-copy-row>
+    <div className={cn("flex min-w-0 flex-col gap-0.5", className)} data-copy-row>
       <dt className="truncate text-meta text-muted-foreground">{label}</dt>
       <dd className="min-w-0 truncate text-body">{children ?? "—"}</dd>
     </div>
@@ -43,6 +57,37 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
 }
 
 const dash = <span className="text-muted-foreground">—</span>;
+
+/** The customer's span that called Ket: its service and name (a link to the federated trace), duration and source. */
+function CalledFrom({
+  parent,
+  href,
+}: {
+  parent: NonNullable<RequestTraceDetail["customer_parent"]>;
+  href: string | null;
+}) {
+  const label = (
+    <>
+      {parent.service && <span className="text-muted-foreground">{parent.service} </span>}
+      {parent.name}
+    </>
+  );
+  return (
+    <span className="flex min-w-0 items-center gap-2" title={`${parent.service} ${parent.name}`}>
+      {href ? (
+        <Link to={href as "/"} className="min-w-0 truncate underline-offset-2 hover:underline">
+          {label}
+        </Link>
+      ) : (
+        <span className="min-w-0 truncate">{label}</span>
+      )}
+      <span className="shrink-0 text-muted-foreground tabular-nums">
+        {fmtUs(parent.duration_us)}
+      </span>
+      <SourceChip name={parent.source} />
+    </span>
+  );
+}
 
 /** The categories present (pastel; the critical path is the stronger shade of each), then the marks. */
 function Legend({ spans }: { spans: RequestTraceDetail["spans"] }) {
@@ -102,6 +147,7 @@ export function RequestDetailPage({
   base,
   listHref,
   userHref,
+  exportScope,
 }: {
   op: Extract<OpName, "request_traces.get" | "request_traces.get_instance">;
   input: Record<string, unknown>;
@@ -110,6 +156,8 @@ export function RequestDetailPage({
   base: string | null;
   listHref: string;
   userHref: ((userId: string) => string) | null;
+  /** the env's ids for the Export menu (env pages only: env-less requests are not exported) */
+  exportScope?: { org_id: string; project_id: string; env_id: string; canSend: boolean };
 }) {
   const api = useApi();
   const [view, setView] = useUrlFilter("view");
@@ -199,6 +247,7 @@ export function RequestDetailPage({
               {t("reqtrace.cached")}
             </span>
           )}
+          {r && <NodeChip span={r} own={tr.node} />}
         </>
       );
     },
@@ -236,6 +285,15 @@ export function RequestDetailPage({
             <span>{keepLabel(tr.keep_reason)}</span>
             <Ago iso={tr.ts} />
           </>
+        }
+        actions={
+          exportScope && (
+            <RequestExportMenu
+              scope={exportScope}
+              id={tr.request_id}
+              canSend={exportScope.canSend}
+            />
+          )
         }
         overflow={
           <MenuItem onClick={() => void copyTree()}>
@@ -342,6 +400,14 @@ export function RequestDetailPage({
               <span title={tr.cache_hits.join(", ")}>{tr.cache_hits.join(", ")}</span>
             </Fact>
           )}
+          {d.customer_parent && (
+            <Fact label={t("reqtrace.called_from")} className="col-span-2">
+              <CalledFrom
+                parent={d.customer_parent}
+                href={base && `${base}/traces/${tr.trace_id}`}
+              />
+            </Fact>
+          )}
         </dl>
       </Panel>
       <section className="flex min-w-0 flex-col gap-3" aria-label={t("reqtrace.spans")}>
@@ -393,5 +459,24 @@ export function RequestDetailPage({
         }
       />
     </Page>
+  );
+}
+
+/** The replica and region of a span that ran on another node (a shard owner call); nothing for the own node. */
+function NodeChip({ span, own }: { span: ReqSpan; own: string | null | undefined }) {
+  const at = remoteNode(span, own);
+  if (!at) return null;
+  const label = at.region
+    ? [regionName(at.region), at.replica?.slice(0, 8)].filter(Boolean).join(" · ")
+    : at.node;
+  return (
+    <span
+      title={t("reqtrace.ran_on", {
+        node: [at.node, at.replica, at.region].filter(Boolean).join(" · "),
+      })}
+      className="min-w-0 max-w-48 shrink truncate rounded-sm bg-muted px-1 text-micro text-muted-foreground"
+    >
+      {label}
+    </span>
   );
 }

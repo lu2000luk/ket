@@ -241,11 +241,13 @@ defmodule Ket.Experiments.GuardsTest do
 
       assert on_behalf == c.admin.id
 
+      # the rollback also changes the flag: flag.changed (22 §19)
       assert ["flag.rollout_halted"] =
                Repo.all(
                  from j in Oban.Job, where: j.worker == "Ket.Webhooks.Dispatch", select: j.args
                )
                |> Enum.map(& &1["type"])
+               |> Enum.reject(&(&1 == "flag.changed"))
 
       # a halted plan does not advance and is not checked again; resume is manual
       assert Rollouts.tick(DateTime.add(c.now, 2 * 86_400)) == 0

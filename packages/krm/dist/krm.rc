@@ -1,0 +1,24 @@
+#!/bin/sh
+# KetResourceMonitor under FreeBSD rc.d (26 §11.2), written by `krm service install`
+#
+# PROVIDE: krm
+# REQUIRE: NETWORKING
+# KEYWORD: shutdown
+
+. /etc/rc.subr
+
+name="krm"
+rcvar="krm_enable"
+
+load_rc_config $name
+: ${krm_enable:="NO"}
+: ${krm_user:="{{user}}"}
+: ${krm_config:="{{config}}"}
+
+# daemon(8) supervises krm and restarts it 5 s after an exit; the pidfile is the supervisor's
+pidfile="/var/run/${name}.pid"
+procname="/usr/sbin/daemon"
+command="/usr/sbin/daemon"
+command_args="-R 5 -P ${pidfile} -o /var/log/krm.log -u ${krm_user} {{bin}} --config ${krm_config} run"
+
+run_rc_command "$1"

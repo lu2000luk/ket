@@ -22,6 +22,8 @@ import { issuesEn } from "./issues";
 import { journeysEn } from "./journeys";
 import { marketingEn } from "./marketing";
 import { mcpEn } from "./mcp";
+import { nodesEn } from "./nodes";
+import { obsTilesEn } from "./obs-tiles";
 import { opsAlertsEn } from "./ops-alerts";
 import { otelEn } from "./otel";
 import { peopleEn } from "./people";
@@ -34,6 +36,7 @@ import { settingsF } from "./settings-f";
 import { sharesEn } from "./shares";
 import { sqlAssistEn } from "./sql-assist";
 import { sqlChartEn } from "./sql-chart";
+import { ssoEn } from "./sso";
 import { timeHeatmapEn } from "./time-heatmap";
 import { uiKitEn } from "./ui-kit";
 import { viewsEn } from "./views";
@@ -41,9 +44,11 @@ import { widgetsEn } from "./widgets";
 
 export const en = {
   ...marketingEn,
+  ...ssoEn,
   ...broadcastsEn,
   ...adSpendEn,
   ...otelEn,
+  ...obsTilesEn,
   ...widgetsEn,
   ...uiKitEn,
   ...backupsEn,
@@ -70,6 +75,7 @@ export const en = {
   ...issuesEn,
   ...journeysEn,
   ...mcpEn,
+  ...nodesEn,
   ...opsAlertsEn,
   ...peopleEn,
   ...reportsEn,
@@ -668,6 +674,7 @@ export const en = {
   "keys.surface.git": "Git",
   "keys.surface.mcp": "MCP",
   "keys.surface.rest": "REST API",
+  "keys.surface.obs": "Query APIs",
   "keys.surface.sdk": "SDK endpoints",
   "keys.surface_any": "Any",
   "keys.surfaces": "Works on",
@@ -704,8 +711,7 @@ export const en = {
   "login.setup_title": "Instance not set up",
   "login.submit": "Sign in",
   "login.title": "Sign in",
-  "login.totp_required":
-    "This account uses two-factor sign-in, which this version cannot check yet.",
+  "login.totp_required": "Enter the code from your authenticator app.",
   "nav.analytics": "Product analytics",
   "nav.api_keys": "API keys",
   "nav.automation": "Scripts & automation",

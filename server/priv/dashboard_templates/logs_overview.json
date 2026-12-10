@@ -1,0 +1,14 @@
+{
+  "name": "Logs overview",
+  "description": "Log volume by severity and service, and the latest errors",
+  "category": "logs",
+  "params": [{"name": "service", "label": "Service", "default": ""}],
+  "variables": {"range": "24h"},
+  "tiles": [
+    {"type": "log_volume", "title": "Volume by severity", "config": {"service": "${service}", "breakdown": "severity"}, "w": 12, "h": 3},
+    {"type": "log_volume", "title": "Volume by service", "config": {"service": "${service}", "breakdown": "service"}, "w": 6, "h": 3},
+    {"type": "log_volume", "title": "Volume by source", "config": {"service": "${service}", "breakdown": "source"}, "w": 6, "h": 3},
+    {"type": "log_stream", "title": "Errors", "config": {"service": "${service}", "min_severity": 17, "limit": 100}, "w": 12, "h": 4},
+    {"type": "log_stream", "title": "Latest", "config": {"service": "${service}", "limit": 100}, "w": 12, "h": 4}
+  ]
+}

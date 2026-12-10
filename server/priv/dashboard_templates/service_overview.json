@@ -1,0 +1,15 @@
+{
+  "name": "Service overview",
+  "description": "Rate, errors and latency of a service, its slowest traces and its logs",
+  "category": "traces",
+  "params": [{"name": "service", "label": "Service", "default": ""}],
+  "variables": {"range": "24h"},
+  "tiles": [
+    {"type": "trace_stats", "title": "Requests, errors and latency", "config": {"service": "${service}", "breakdown": "none"}, "w": 12, "h": 3},
+    {"type": "trace_stats", "title": "By operation", "config": {"service": "${service}", "breakdown": "span_name"}, "w": 12, "h": 3},
+    {"type": "trace_list", "title": "Slowest traces", "config": {"service": "${service}", "order": "slowest", "limit": 20}, "w": 6, "h": 4},
+    {"type": "trace_list", "title": "Latest errors", "config": {"service": "${service}", "status": "error", "limit": 20}, "w": 6, "h": 4},
+    {"type": "log_volume", "title": "Logs by severity", "config": {"service": "${service}", "breakdown": "severity"}, "w": 6, "h": 3},
+    {"type": "log_stream", "title": "Errors in logs", "config": {"service": "${service}", "min_severity": 17, "limit": 50}, "w": 6, "h": 3}
+  ]
+}

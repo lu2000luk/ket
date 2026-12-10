@@ -1,0 +1,23 @@
+# KetResourceMonitor as a systemd service (26 §11.2), written by `krm service install`
+[Unit]
+Description=KetResourceMonitor (krm)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=notify
+NotifyAccess=main
+WatchdogSec=60
+ExecStart={{bin}} --config {{config}} run
+User={{user}}
+Group={{group}}
+{{extra}}Restart=always
+RestartSec=5
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=true
+NoNewPrivileges=true
+ReadWritePaths={{state}}
+
+[Install]
+WantedBy=multi-user.target

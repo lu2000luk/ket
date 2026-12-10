@@ -347,6 +347,14 @@ defmodule Ket.Scripts.Bridge.Dispatch do
     end
   end
 
+  @doc false
+  # utils.metrics.monitors.list (26 §15.2): the org-level krm_monitors.list, narrowed to the invocation's env (a
+  # script actor is authorized in its env only)
+  def krm_monitors_list(call, args) do
+    call = Map.update!(call, :capabilities, &Enum.uniq((&1 || []) ++ ["monitors:read"]))
+    run_op("krm_monitors.list", call, Map.put(args, "env_id", call.env_id))
+  end
+
   @doc """
   The `%Ket.Actor{kind: :script}` of an invocation: its capabilities are its scopes, its environment its only one.
   A scratch run (03 §22) acts as its caller (`via: :scratchpad`, the run id as request id).

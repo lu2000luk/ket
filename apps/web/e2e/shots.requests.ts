@@ -111,6 +111,12 @@ const spans = SEEDS.map(([id, parent, name, start, end, x = {}]) => {
         "db.query.text": "SELECT tier FROM accounts WHERE id = ?",
         "db.response.returned_rows": 1,
       }),
+      // the shard owner of the profile is another replica (27 §15)
+      ...(id === "s10" && {
+        "ket.node": "ket@10.250.0.7",
+        "ket.replica_id": "0f1e2d3c-4b5a-4968-8776-655443322110",
+        "ket.replica_region": "us-west2",
+      }),
       ...(id === "s26" && { "gen_ai.request.model": "claude-sonnet-4-5", "ket.attempt": 1 }),
       ...(id === "s27" && { "server.address": "api.anthropic.com", "net.reused": false }),
       ...(x.aggregate ? { "ket.bytes": 48_211 } : {}),
@@ -194,6 +200,17 @@ const detail = {
     },
     { kind: "customer_trace", id: TRACE, parent: null, href: `/traces/${TRACE}` },
   ],
+  customer_parent: {
+    span_id: "9c41e07a2b6d5f13",
+    name: "POST /api/checkout",
+    service: "storefront",
+    kind: "client",
+    status: "ok",
+    duration_us: 1_912_400,
+    start_us: -3_200,
+    attributes: { "http.request.method": "POST", "server.address": "ket.acme.dev" },
+    source: "tempo",
+  },
   spans,
   invocations: [
     {
@@ -574,6 +591,35 @@ export const requestOps: Record<string, Fixture> = {
   "request_trace_settings.test": test,
   "request_traces.list_instance": { requests: instanceRows, next: null },
   "request_traces.get_instance": instanceDetail,
+  "integrations.list": {
+    integrations: [
+      {
+        id: "int_01jfexporttempo00000000000",
+        name: "Grafana Tempo",
+        kind: "otlp",
+        enabled: true,
+        overridden_by: null,
+        provides: ["telemetry_sink"],
+      },
+      {
+        id: "int_01jfexportzipkin0000000000",
+        name: "zipkin-prod",
+        kind: "zipkin",
+        enabled: true,
+        overridden_by: null,
+        provides: ["telemetry_sink"],
+      },
+      {
+        id: "int_01jfexportdatadog000000000",
+        name: "Datadog (OTLP intake)",
+        kind: "otlp",
+        enabled: true,
+        overridden_by: null,
+        provides: ["telemetry_sink"],
+      },
+    ],
+    next: null,
+  },
   "request_trace_settings.get_instance": settingsView({
     scope: "instance",
     env_id: null,
@@ -607,6 +653,17 @@ export const REQUEST_SHOTS: Shot[] = [
     play: async (page) => {
       await page.getByRole("option", { name: /^script smart-router/ }).click();
       await page.getByRole("dialog").first().waitFor();
+    },
+  },
+  {
+    area,
+    name: "request-export",
+    route: `${p}/requests/${REQ}`,
+    ops: requestOps,
+    play: async (page) => {
+      await page.getByRole("button", { name: "Export", exact: true }).click();
+      await page.getByRole("menuitem", { name: "Send to" }).hover();
+      await page.getByRole("menuitem", { name: /zipkin-prod/ }).waitFor();
     },
   },
   {

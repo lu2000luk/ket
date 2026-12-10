@@ -95,6 +95,21 @@ export interface RequestTraceDetail {
   spans: ReqSpan[];
   invocations: TraceInvocation[];
   tree: string | null;
+  /** the customer's span that called Ket, found through the federated sources (21 §4.5) */
+  customer_parent?: CustomerParent | null;
+}
+
+export interface CustomerParent {
+  span_id: string;
+  name: string;
+  service: string;
+  kind: string;
+  status: string;
+  duration_us: number;
+  /** relative to the request's start; negative when the caller started first */
+  start_us: number;
+  attributes: Record<string, unknown>;
+  source: string;
 }
 
 export interface TraceSettings {
@@ -402,4 +417,19 @@ export function idKind(raw: string): "request" | "trace" | "client" | null {
 export function normalizeId(raw: string): string {
   const v = raw.trim();
   return idKind(v) === "client" ? v : v.toLowerCase();
+}
+
+/**
+ * The other node a span ran on (a shard owner call recorded with `ket.node`, its replica and region, 27 §15), or
+ * null for a span of the request's own node.
+ */
+export function remoteNode(
+  span: Pick<ReqSpan, "attributes">,
+  ownNode: string | null | undefined,
+): { node: string; replica: string | null; region: string | null } | null {
+  const a = span.attributes ?? {};
+  const node = typeof a["ket.node"] === "string" ? a["ket.node"] : null;
+  if (!node || node === ownNode) return null;
+  const str = (v: unknown) => (typeof v === "string" && v !== "" ? v : null);
+  return { node, replica: str(a["ket.replica_id"]), region: str(a["ket.replica_region"]) };
 }

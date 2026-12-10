@@ -3,8 +3,8 @@ import { type MessageKey, t } from "./i18n";
 import type { MeOrg } from "./session";
 
 export type KeyKind = "pk" | "sk" | "vk" | "pat" | "sat" | "mcp" | "agt";
-export type Surface = "rest" | "mcp" | "git" | "sdk";
-export const SURFACES: Surface[] = ["rest", "mcp", "git", "sdk"];
+export type Surface = "rest" | "mcp" | "git" | "sdk" | "obs";
+export const SURFACES: Surface[] = ["rest", "mcp", "git", "sdk", "obs"];
 export const MATCHERS = ["flag", "script", "branch", "insight", "dashboard"] as const;
 export type Matcher = (typeof MATCHERS)[number];
 export const ROLES = [

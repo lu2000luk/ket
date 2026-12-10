@@ -24,6 +24,7 @@ import {
   Code2,
   Coins,
   Contact,
+  Cpu,
   Database,
   DatabaseBackup,
   DollarSign,
@@ -82,6 +83,7 @@ import {
   Table2,
   Tags,
   Target,
+  Telescope,
   Terminal,
   TicketPercent,
   Timer,
@@ -300,6 +302,12 @@ const ALL_NAV: NavSection[] = [
       },
       { to: "/traces", label: "nav.traces", icon: Waypoints, perm: "analytics:read" },
       { to: "/logs", label: "nav.logs", icon: Logs, perm: "analytics:read" },
+      {
+        to: "/nodes",
+        label: "nav.nodes",
+        icon: Cpu,
+        perm: "monitors:read",
+      },
       { to: "/releases", label: "nav.releases", icon: Package, perm: "releases:read" },
       {
         to: "/debug-artifacts",
@@ -406,6 +414,12 @@ const ALL_NAV: NavSection[] = [
       },
       { to: "/settings/ingest", label: "nav.ingest", icon: Table2, perm: "events:read" },
       { to: "/settings/crashes", label: "nav.crash_settings", icon: Bug, perm: "crashes:read" },
+      {
+        to: "/settings/observability",
+        label: "nav.obs_settings",
+        icon: Telescope,
+        perm: "analytics:read",
+      },
       {
         to: "/settings/crash-alerts",
         label: "nav.crash_alerts",

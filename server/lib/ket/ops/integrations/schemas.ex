@@ -358,6 +358,13 @@ defmodule Ket.Ops.Integrations.KindView do
       testable: %Schema{type: :boolean},
       syncs: %Schema{type: :boolean, description: "has import runs (sync_now, backfill)"},
       queries: %Schema{type: :boolean, description: "answers integrations.query"},
+      matrix: %Schema{
+        type: :object,
+        nullable: true,
+        additionalProperties: true,
+        description:
+          "observability kinds (21 §3.2): per direction (push, pull, backfill, federated, export) the signals and limits"
+      },
       docs: %Schema{type: :string, nullable: true}
     }
   })

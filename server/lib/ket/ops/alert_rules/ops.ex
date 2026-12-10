@@ -10,10 +10,21 @@ defmodule Ket.Ops.AlertRules.Metrics do
     OpenApiSpex.schema(%{
       title: "AlertRulesMetricsInput",
       type: :object,
-      properties: %{
-        org_id: %Schema{type: :string, description: "Org id (`org_...`)"},
-        kind: %Schema{type: :string, enum: ["threshold", "event"]}
-      },
+      properties:
+        Schemas.scope_properties()
+        |> Map.merge(%{
+          kind: %Schema{type: :string, enum: ["threshold", "event"]},
+          krm: %Schema{
+            type: :boolean,
+            description:
+              "also list the KRM metric names the scope's monitors sent (krm.metric pickers)"
+          },
+          krm_metric: %Schema{
+            type: :string,
+            maxLength: 200,
+            description: "also list this KRM metric's label keys and values (implies krm)"
+          }
+        }),
       required: [:org_id],
       additionalProperties: false
     })
@@ -54,6 +65,28 @@ defmodule Ket.Ops.AlertRules.Metrics do
                 type: :string,
                 nullable: true,
                 description: "event metrics: the event type that resolves the incident"
+              },
+              any_label: %Schema{
+                type: :boolean,
+                description: "KRM metrics: filters and group_by also take any label"
+              }
+            }
+          }
+        },
+        krm: %Schema{
+          type: :object,
+          description:
+            "with krm or krm_metric: the scope's KRM metric names and the metric's labels",
+          properties: %{
+            metrics: %Schema{type: :array, items: %Schema{type: :string}},
+            labels: %Schema{
+              type: :array,
+              items: %Schema{
+                type: :object,
+                properties: %{
+                  key: %Schema{type: :string},
+                  values: %Schema{type: :array, items: %Schema{type: :string}}
+                }
               }
             }
           }
@@ -72,7 +105,9 @@ defmodule Ket.Ops.AlertRules.Metrics do
     disk, readiness, analytics insert errors, script runtime restarts, memory; app: job backlog, oldest job age,
     app DB size, failing integrations) with their unit, aggregations, filters and group-by keys, and event metrics
     (export.failed, connector.failing, script.quarantined ...) with the event that resolves them. Instance metrics
-    only fit org rules.
+    only fit org rules. KRM (resource monitors): krm.metric over any node metric (filter metric; any series label
+    filters and groups), krm.offline, krm.check, krm.buffer, krm.config. krm: true adds the metric names the
+    scope's monitors sent, krm_metric its label keys and values (project_id/env_id narrow the scope).
     """,
     permission: "alerts:read",
     scope: :org,
@@ -102,12 +137,55 @@ defmodule Ket.Ops.AlertRules.Metrics do
           ]
         },
         note: "threshold metrics"
+      },
+      %{
+        input: %{
+          org_id: Schemas.ids().org_id,
+          env_id: Schemas.ids().env_id,
+          kind: "threshold",
+          krm_metric: "system.filesystem.utilization"
+        },
+        output: %{
+          metrics: [
+            %{
+              key: "krm.metric",
+              title: "Node metric",
+              description:
+                "Any metric a resource monitor sends (filter metric, required; any series label filters and groups)",
+              kind: "threshold",
+              source: "krm",
+              scope: "env",
+              unit: "",
+              aggregations: ["avg", "min", "max", "p95", "last", "sum", "increase", "rate"],
+              default: "avg",
+              filters: ["metric", "monitor", "profile"],
+              group_by: ["monitor"],
+              any_label: true
+            }
+          ],
+          krm: %{
+            metrics: ["system.cpu.utilization", "system.filesystem.utilization"],
+            labels: [
+              %{key: "monitor", values: ["db-1", "web-1"]},
+              %{key: "mountpoint", values: ["/", "/data"]}
+            ]
+          }
+        },
+        note: "KRM pickers of a node metric rule"
       }
     ]
 
   @impl true
-  def run(_actor, input, _opts),
-    do: {:ok, %{metrics: Enum.filter(Ket.AlertRules.metrics(), &(input.kind in [nil, &1.kind]))}}
+  def run(_actor, input, opts) do
+    metrics = Enum.filter(Ket.AlertRules.metrics(), &(input.kind in [nil, &1.kind]))
+
+    if input.krm || input.krm_metric do
+      with {:ok, krm} <- Ket.AlertRules.krm_catalog(opts[:target], input.krm_metric),
+           do: {:ok, %{metrics: metrics, krm: krm}}
+    else
+      {:ok, %{metrics: metrics}}
+    end
+  end
 end
 
 defmodule Ket.Ops.AlertRules.List do

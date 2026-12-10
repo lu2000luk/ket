@@ -1,9 +1,11 @@
 // `/dashboards` (08 §2.5, 02 §10.9): the project's dashboards in one table (name, tiles, updated), search in the
-// URL, row opens the grid; "New dashboard" names one and opens it; the row menu renames, duplicates or deletes.
+// URL, row opens the grid; "New dashboard" names one and opens it, "From template" makes one of a shipped template
+// (21 §7); the row menu renames, duplicates or deletes.
 
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { Copy, Ellipsis, Pencil, Plus, Trash2 } from "lucide-react";
+import { Copy, Ellipsis, LayoutTemplate, Pencil, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
+import { TemplateDialog } from "@/components/dashboards/template-dialog";
 import { type Column, DataGrid } from "@/components/data-grid";
 import { FilterBar, useUrlFilter } from "@/components/filter-bar";
 import { EntityIcon } from "@/components/icons/entity-icon";
@@ -34,6 +36,7 @@ function DashboardsList() {
   const [search, setSearch] = useUrlFilter("search");
   const [dialog, setDialog] = useState<{ kind: "new" | "rename"; d?: Dashboard } | null>(null);
   const [deleting, setDeleting] = useState<Dashboard | null>(null);
+  const [templating, setTemplating] = useState(false);
   const base = `/${org.slug}/${project.slug}/${env.slug}`;
   const canRead = can(project, "insights:read");
   const canWrite = can(project, "insights:write");
@@ -167,13 +170,26 @@ function DashboardsList() {
       {t("dash.new")}
     </Button>
   );
+  const templateButton = (
+    <Button variant="outline" onClick={() => setTemplating(true)}>
+      <LayoutTemplate aria-hidden />
+      {t("tpl.from_template")}
+    </Button>
+  );
 
   return (
     <Page>
       <PageHeader
         title={t("nav.dashboards")}
         tabs={areaTabs(base)}
-        actions={canWrite && <HideWhenEmpty>{newButton("default")}</HideWhenEmpty>}
+        actions={
+          canWrite && (
+            <HideWhenEmpty>
+              {templateButton}
+              {newButton("default")}
+            </HideWhenEmpty>
+          )
+        }
       />
       {list.isError ? (
         <QueryError error={list.error} retry={() => list.refetch()} className="" />
@@ -216,7 +232,14 @@ function DashboardsList() {
                 firstRun
                 title={t("dash.empty")}
                 description={t("dash.empty_body")}
-                action={canWrite && newButton("outline")}
+                action={
+                  canWrite && (
+                    <div className="flex flex-wrap justify-center gap-2">
+                      {newButton("outline")}
+                      {templateButton}
+                    </div>
+                  )
+                }
               />
             )
           }
@@ -247,6 +270,15 @@ function DashboardsList() {
             ...(description ? { description } : {}),
           });
           setDialog(null);
+          open(d);
+        }}
+      />
+      <TemplateDialog
+        open={templating}
+        projectId={project.id}
+        onClose={() => setTemplating(false)}
+        onCreated={(d) => {
+          setTemplating(false);
           open(d);
         }}
       />

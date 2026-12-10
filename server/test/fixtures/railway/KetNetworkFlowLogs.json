@@ -1,0 +1,6 @@
+{
+  "networkFlowLogs": [
+    {"captureStart": "2026-12-09T10:04:56Z", "direction": "egress", "srcAddr": "fd12:3456:789a::7", "srcPort": 51234, "dstAddr": "fd12:3456:789a::4", "dstPort": 9100, "l4Protocol": "tcp", "flowState": "partial", "dropCause": "connection refused", "peerKind": "service", "peerServiceId": "{{service_id}}", "packetCount": 3, "byteCount": 180, "l4LatencyMs": 0.0, "deploymentInstanceId": "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d"},
+    {"captureStart": "2026-12-09T10:04:57Z", "direction": "egress", "srcAddr": "fd12:3456:789a::7", "srcPort": 51240, "dstAddr": "fd12:3456:789a::4", "dstPort": 4369, "l4Protocol": "tcp", "flowState": "complete", "dropCause": null, "peerKind": "service", "peerServiceId": "{{service_id}}", "packetCount": 8, "byteCount": 612, "l4LatencyMs": 1.4, "deploymentInstanceId": "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d"}
+  ]
+}

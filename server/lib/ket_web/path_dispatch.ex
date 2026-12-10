@@ -14,9 +14,9 @@ defmodule KetWeb.PathDispatch do
   (`KetWeb.Objects`), presigned uploads `PUT /api/v1/uploads/<token>` (`KetWeb.Uploads`), uploaded entity icons
   `GET /api/v1/icons/<file>` (`KetWeb.Icons`), messaging provider callbacks `POST /api/v1/messaging/callbacks/<provider>/<chn_id>`
   (`KetWeb.MessagingCallbacks`), signed message click links `GET /l/v1/c/<token>` (`KetWeb.MessageLinks`, edge), the preference center and unsubscribe pages `/p/v1/prefs/<token>`, `/p/v1/u/<token>` (`KetWeb.Preferences`, edge), dashboard sign-in and bootstrap `/api/v1/instance`, `/api/v1/session*`, `/api/v1/me*`
-  (`KetWeb.Session`), the MCP server `/mcp` (`KetWeb.MCP`, 07 §4.3), its OAuth server `/oauth/{authorize,token,register,revoke}`
+  (`KetWeb.Session`), the MCP server `/mcp` (`KetWeb.MCP`, 07 §4.3), the KRM agent API `/krm/v1/*` (`KetWeb.Krm`, 26 §9.3), its OAuth server `/oauth/{authorize,token,register,revoke}`, the Sign in with Railway callback `/oauth/railway/callback` (`KetWeb.RailwayOAuth`, 27 §16)
   and `/.well-known/*` (`KetWeb.OAuth`, 07 §4.10), the shadcn registry items `/r/<name>.json` (static files of the release, e.g. the consent
-  banner, 06 §5.3.5), the bundled Doris UDAF jar `GET /_ket/doris/ket-udf.jar` (11 §7.6), the proxy debug answer `GET /_ket/whoami` (`KetWeb.Whoami`, 12 §3.4), the rest of `/api/v1` (`KetWeb.OpsRouter`: every Op, the live tail stream, batch, the OpenAPI
+  banner, 06 §5.3.5), the bundled Doris UDAF jar `GET /_ket/doris/ket-udf.jar` (11 §7.6), the proxy debug answer `GET /_ket/whoami` (`KetWeb.Whoami`, 12 §3.4), the Tempo and Jaeger query APIs `/obs/v1/` (`KetWeb.Obs`, 21 §5.3), the rest of `/api/v1` (`KetWeb.OpsRouter`: every Op, the live tail stream, batch, the OpenAPI
   document) and git smart HTTP `/<org>/<project>.git/...` (`KetWeb.Git`, 03 §21.5). A prefix whose role does not run on this node (`edge` for the
   edge prefixes, `ai` for `/ai/`, `api` for the rest) answers `misdirected_request` (421, a load balancer
   misconfiguration). Plug opts: `roles:` (default: all three).
@@ -41,6 +41,7 @@ defmodule KetWeb.PathDispatch do
     Plugs.ClientIP,
     Preferences,
     Problem,
+    RailwayOAuth,
     RequestId,
     Session,
     UiPreview,
@@ -185,7 +186,14 @@ defmodule KetWeb.PathDispatch do
   defp route(%{path_info: ["api", "v1", "ui-preview", token, file]} = conn, roles),
     do: serve(conn, roles, :api, fn -> UiPreview.call(conn, token, file) end)
 
+  # the KRM agent API (26 §9.3): a ket_krm_ token, no session
+  defp route(%{path_info: ["krm", "v1" | rest]} = conn, roles),
+    do: serve(conn, roles, :api, fn -> KetWeb.Krm.call(conn, rest) end)
+
   # the MCP server (07 §4.3): Bearer only, outside the browser pipeline
+  defp route(%{path_info: ["obs", "v1" | _]} = conn, roles),
+    do: serve(conn, roles, :api, fn -> KetWeb.Obs.call(conn) end)
+
   defp route(%{path_info: ["mcp"]} = conn, roles),
     do: serve(conn, roles, :api, fn -> MCP.call(conn) end)
 
@@ -196,6 +204,14 @@ defmodule KetWeb.PathDispatch do
   defp route(%{path_info: ["oauth", seg | _]} = conn, roles)
        when seg in ["authorize", "token", "register", "revoke"],
        do: serve(conn, roles, :api, fn -> OAuth.call(conn) end)
+
+  # the OIDC SSO callback (08 §9.3): the IdP redirects the browser here
+  defp route(%{path_info: ["oauth", "oidc", "callback"]} = conn, roles),
+    do: serve(conn, roles, :api, fn -> Session.call(conn, ["sso", "callback"]) end)
+
+  # Sign in with Railway returns here (27 §16 idea 12)
+  defp route(%{path_info: ["oauth", "railway", "callback"]} = conn, roles),
+    do: serve(conn, roles, :api, fn -> RailwayOAuth.call(conn) end)
 
   # the consent screen's session routes (07 §4.10)
   defp route(%{path_info: ["api", "v1", "oauth", _]} = conn, roles),

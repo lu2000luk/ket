@@ -17,6 +17,9 @@ nif = ["dep:rustler"]
 itoa = "=1.0.19"
 ryu = "=1.0.23"
 rustler = { version = "=0.37.3", optional = true }
+# KRM native batches (docs/plan/26 §8.2, #552): the agent's pins (packages/krm/Cargo.toml), Apache-2.0 / MIT
+prost = { version = "=0.14.6", default-features = false, features = ["derive", "std"] }
+siphasher = "=1.0.4"
 
 [profile.release]
 # rustler turns a panic into an Erlang exception; abort would take the node down (02 §4.14).

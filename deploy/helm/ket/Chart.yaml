@@ -1,0 +1,11 @@
+apiVersion: v2
+name: ket
+description: Ket, self-hosted product analytics, scripting, feature flags and AI proxy (edge, api, scripts and jobs roles)
+type: application
+# chart-only fixes bump `version`; `appVersion` is the server release (08 §9.7)
+version: 0.1.0
+appVersion: "0.1.0"
+kubeVersion: ">=1.27.0-0"
+annotations:
+  licenses: AGPL-3.0-only
+keywords: [analytics, feature-flags, ai-gateway]

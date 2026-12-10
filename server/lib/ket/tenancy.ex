@@ -121,6 +121,57 @@ defmodule Ket.Tenancy do
   def update_member(%Member{} = m, attrs),
     do: m |> Ecto.Changeset.change(Map.take(attrs, [:name, :password_hash])) |> Repo.update()
 
+  @doc """
+  The member's TOTP columns (08 §2.8, `Ket.Accounts.TwoFactor`), each one atomic update:
+  `{:enable, envelope, step}` (only while 2FA is off), `{:step, step}` (only for a later step than the last accepted
+  one: replay protection), `:disable`. True when a row changed.
+  """
+  @spec put_totp(String.t(), {:enable, binary(), integer()} | {:step, integer()} | :disable) ::
+          boolean()
+  def put_totp(member_id, {:enable, envelope, step}) do
+    changed?(
+      from(m in Member, where: m.id == ^member_id and is_nil(m.totp_secret)),
+      totp_secret: envelope,
+      totp_last_step: step,
+      totp_enabled_at: DateTime.utc_now()
+    )
+  end
+
+  def put_totp(member_id, {:step, step}) do
+    changed?(
+      from(m in Member,
+        where:
+          m.id == ^member_id and not is_nil(m.totp_secret) and
+            (is_nil(m.totp_last_step) or m.totp_last_step < ^step)
+      ),
+      totp_last_step: step
+    )
+  end
+
+  def put_totp(member_id, :disable) do
+    changed?(from(m in Member, where: m.id == ^member_id),
+      totp_secret: nil,
+      totp_last_step: nil,
+      totp_enabled_at: nil
+    )
+  end
+
+  defp changed?(query, set), do: match?({1, _}, Repo.update_all(query, set: set))
+
+  @doc "The member's live orgs with its org role, `[{org, role}]`, by slug (no projects: cheaper than `member_tree/1`)."
+  @spec member_orgs(String.t()) :: [{struct(), String.t()}]
+  def member_orgs(member_id) do
+    Repo.all(
+      from(ms in Membership,
+        join: o in Org,
+        on: o.id == ms.org_id,
+        where: ms.member_id == ^member_id and is_nil(o.deleted_at),
+        order_by: [o.slug, o.id],
+        select: {o, ms.role}
+      )
+    )
+  end
+
   @doc "Inserts a member (`email`, `name`, `password_hash`); a taken email is a changeset error on `email`."
   @spec create_member(map()) :: result(struct())
   def create_member(attrs) do
@@ -454,6 +505,20 @@ defmodule Ket.Tenancy do
 
   def get_environment(id), do: fetch(Environment, id)
   def list_environments(project_id), do: list(Environment, project_id: project_id)
+
+  @doc "The first production environment of the oldest project, or nil (the KRM self-monitor's default, 26 §28)."
+  @spec first_production_environment() :: struct() | nil
+  def first_production_environment do
+    Repo.one(
+      from(e in live(Environment),
+        join: p in ^live(Project),
+        on: p.id == e.project_id,
+        where: e.kind == :production,
+        order_by: [p.inserted_at, p.id, e.inserted_at, e.id],
+        limit: 1
+      )
+    )
+  end
 
   @doc "Every behaviour switch of `env` (`Ket.Tenancy.EnvBehaviour`): the stored ones over its kind's."
   @spec env_behaviour(map()) :: %{String.t() => boolean()}

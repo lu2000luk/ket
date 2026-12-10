@@ -12,6 +12,10 @@ defmodule Ket.Ops.Members.Member do
       name: %Schema{type: :string, nullable: true},
       role: %Schema{type: :string, description: "org role: owner, admin, member, viewer"},
       disabled: %Schema{type: :boolean},
+      two_factor: %Schema{
+        type: :boolean,
+        description: "the member signs in with a second factor (TOTP)"
+      },
       grants: %Schema{
         type: :array,
         description: "project roles: project_admin, developer, analyst, viewer",
@@ -37,6 +41,7 @@ defmodule Ket.Ops.Members.Member do
           name: "Ada",
           role: "member",
           disabled: false,
+          two_factor: true,
           grants: [%{project_id: "prj_01h455vb4pex5vsknk084sn02q", role: "developer"}],
           created_at: "2026-03-01T10:00:00.000Z"
         },
@@ -143,6 +148,7 @@ defmodule Ket.Ops.Members.List do
       name: m.name,
       role: role,
       disabled: m.disabled_at != nil,
+      two_factor: m.totp_secret != nil,
       grants: for({p, r} <- grants, do: %{project_id: p, role: r}),
       created_at: m.inserted_at
     }

@@ -457,6 +457,9 @@ export const enSettings = {
   "settings.stale": "Could not refresh. Showing the last loaded data.",
   "settings.status": "Status",
   "settings.store_ip": "IP addresses",
+  "settings.primary_source": "Primary analytics source",
+  "settings.primary_source_help":
+    "What insights and web analytics count when an analytics import runs next to Ket's SDK.",
   "settings.strict_schema": "Strict schema",
   "settings.strict_schema_help":
     "Events that are neither verified nor built-in are stored marked $unverified.",

@@ -1,0 +1,135 @@
+{
+  "name": "Containers",
+  "description": "CPU, memory, IO and restarts per container",
+  "category": "nodes",
+  "params": [
+    {
+      "name": "monitor",
+      "label": "Node",
+      "default": "",
+      "source": {
+        "kind": "krm_monitor",
+        "multi": true
+      }
+    }
+  ],
+  "variables": {
+    "range": "1h"
+  },
+  "live": {
+    "step": 5,
+    "window_s": 900
+  },
+  "tiles": [
+    {
+      "type": "metric",
+      "title": "CPU",
+      "config": {
+        "signal": "krm",
+        "name": "container.cpu.usage",
+        "aggregation": "avg",
+        "by": [
+          "monitor",
+          "container.name"
+        ],
+        "matchers": [
+          [
+            "monitor",
+            "=~",
+            "${monitor}"
+          ]
+        ]
+      },
+      "w": 6,
+      "h": 3
+    },
+    {
+      "type": "metric",
+      "title": "Memory",
+      "config": {
+        "signal": "krm",
+        "name": "container.memory.usage",
+        "aggregation": "avg",
+        "by": [
+          "monitor",
+          "container.name"
+        ],
+        "matchers": [
+          [
+            "monitor",
+            "=~",
+            "${monitor}"
+          ]
+        ]
+      },
+      "w": 6,
+      "h": 3
+    },
+    {
+      "type": "metric",
+      "title": "Network",
+      "config": {
+        "signal": "krm",
+        "name": "container.network.io",
+        "aggregation": "rate",
+        "by": [
+          "container.name",
+          "direction"
+        ],
+        "matchers": [
+          [
+            "monitor",
+            "=~",
+            "${monitor}"
+          ]
+        ]
+      },
+      "w": 6,
+      "h": 3
+    },
+    {
+      "type": "metric",
+      "title": "Disk IO",
+      "config": {
+        "signal": "krm",
+        "name": "container.disk.io",
+        "aggregation": "rate",
+        "by": [
+          "container.name",
+          "direction"
+        ],
+        "matchers": [
+          [
+            "monitor",
+            "=~",
+            "${monitor}"
+          ]
+        ]
+      },
+      "w": 6,
+      "h": 3
+    },
+    {
+      "type": "metric",
+      "title": "Restarts",
+      "config": {
+        "signal": "krm",
+        "name": "krm.container.restarts",
+        "aggregation": "increase",
+        "by": [
+          "monitor",
+          "container.name"
+        ],
+        "matchers": [
+          [
+            "monitor",
+            "=~",
+            "${monitor}"
+          ]
+        ]
+      },
+      "w": 12,
+      "h": 2
+    }
+  ]
+}

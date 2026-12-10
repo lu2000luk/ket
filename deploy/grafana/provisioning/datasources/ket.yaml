@@ -1,0 +1,9 @@
+# Grafana data source for the compose monitoring overlay; the dashboards pick it through their datasource variable.
+apiVersion: 1
+datasources:
+  - name: Prometheus
+    uid: ket-prometheus
+    type: prometheus
+    access: proxy
+    url: http://prometheus:9090
+    isDefault: true

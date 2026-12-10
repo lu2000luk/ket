@@ -9,9 +9,14 @@ defmodule Ket.CLI.Doctor do
   the esbuild, tsc and ket-symbolizer binaries. Online checks (skipped by `--offline`): the app DB answers
   `SELECT 1`; the analytics DB (ClickHouse, DuckDB, Doris) answers, with its version, cluster or file and clock skew against this host (warn above
   2 s, error above the ingest skew threshold); pending schema versions per store (`ket schema up` applies them).
+  On Railway (#574, 27 §16 idea 13) the online checks add `Ket.Cluster.Doctor.railway/3`: detection, the cluster
+  strategy, the private DNS answer, the other replicas reachable on the distribution port and epmd, cookie
+  agreement and single-node backends. Off Railway they add nothing. `opts[:railway]` passes its test options.
   """
 
   alias Ket.CLI.Prompt
+  alias Ket.Cluster.Doctor, as: ClusterDoctor
+  alias Ket.Cluster.Railway, as: RailwayCluster
 
   @min_nofile 65_536
   @gib 1024 * 1024 * 1024
@@ -84,7 +89,15 @@ defmodule Ket.CLI.Doctor do
         do: analytics(boot),
         else: [{"analytics DB", :warn, "#{missing_var(boot)} is not set"}]
 
-    app ++ analytics ++ schema(boot, app)
+    app ++ analytics ++ schema(boot, app) ++ railway(boot, opts)
+  end
+
+  defp railway(boot, opts) do
+    env = opts[:env] || System.get_env()
+
+    if RailwayCluster.detected?(env),
+      do: ClusterDoctor.railway(env, boot, opts[:railway] || []),
+      else: []
   end
 
   defp preflight(boot) do

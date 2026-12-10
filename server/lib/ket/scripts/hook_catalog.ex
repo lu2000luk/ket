@@ -252,7 +252,21 @@ defmodule Ket.Scripts.HookCatalog do
          "slot" => "in_app",
          "context" => %{"user" => %{"appId" => "user-42"}, "locale" => "en"}
        }
-     }}
+     }},
+    # 26 §15.3 (#554): R-36 triggers of KetResourceMonitor, fired after the change commits, never on ingest
+    {45, "krm.statusChanged", "krm.statusChanged", :krm,
+     "a KRM monitor went online, degraded, offline or disabled (26 §15.3)", nil, {5_000, 30_000},
+     :log, "KrmStatusContext", nil, [], []},
+    {46, "krm.checkChanged", "krm.checkChanged", :krm,
+     "a health check of a KRM monitor's status report turned up or down (26 §15.3)", nil,
+     {5_000, 30_000}, :log, "KrmCheckContext", nil, [], []},
+    {47, "krm.configApplied", "krm.configApplied", :krm,
+     "a KRM agent acked or rejected a config version (26 §15.3)", nil, {5_000, 30_000}, :log,
+     "KrmConfigContext", nil, [], []},
+    {48, "railway.deployChanged", "railway.deployChanged", :railway,
+     "a tracked Railway service's deployment changed status: Railway's notification webhook or the poller " <>
+       "(27 §16 idea 1)", "the next deploy event of the install", {5_000, 30_000}, :log,
+     "RailwayDeployContext", nil, [], []}
   ]
 
   # ai.provider.*: keyed by slug, request path, sync only, one handler (the provider's attached script); no model

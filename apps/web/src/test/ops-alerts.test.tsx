@@ -233,6 +233,86 @@ describe("/alerts", () => {
     );
   });
 
+  it("creates a node metric alert: the KRM metric, label filters and group-by from krm_series", async () => {
+    const nodeMetric = {
+      key: "krm.metric",
+      title: "Node metric",
+      kind: "threshold",
+      source: "krm",
+      scope: "env",
+      unit: "",
+      aggregations: ["avg", "min", "max", "p95", "last", "sum", "increase", "rate"],
+      default: "avg",
+      filters: ["metric", "monitor", "profile"],
+      group_by: ["monitor"],
+      any_label: true,
+    };
+    const a = api({
+      "alert_rules.metrics": (i) => ({
+        metrics: [metric, nodeMetric],
+        ...(i.krm
+          ? {
+              krm: {
+                metrics: ["system.cpu.utilization", "system.filesystem.utilization"],
+                labels: [
+                  { key: "monitor", values: ["db-1", "web-1"] },
+                  ...(i.krm_metric === "system.filesystem.utilization"
+                    ? [{ key: "mountpoint", values: ["/", "/data"] }]
+                    : []),
+                ],
+              },
+            }
+          : {}),
+      }),
+      "alert_rules.create": () => rule,
+    });
+    const { findByRole, user } = renderRoute(BASE, { api: a });
+    await findByRole("table", { name: "Alert rules" });
+    await user.click(await findByRole("button", { name: "New rule" }));
+    const dialog = await findByRole("dialog");
+    await user.click(within(dialog).getByRole("combobox", { name: /^Metric/ }));
+    await user.click(await findByRole("option", { name: /Node metric/ }));
+    await user.type(
+      within(dialog).getByRole("combobox", { name: "Monitor metric" }),
+      "system.filesystem.utilization",
+    );
+    await waitFor(() =>
+      expect(calls(a, "alert_rules.metrics")).toContainEqual(
+        expect.objectContaining({ krm: true, krm_metric: "system.filesystem.utilization" }),
+      ),
+    );
+    // the label keys of the metric become filter keys and group-by options
+    await user.click(within(dialog).getByRole("button", { name: "Add filter" }));
+    await user.click(within(dialog).getByRole("combobox", { name: /^One incident per/ }));
+    expect(await findByRole("option", { name: "mountpoint" })).toBeTruthy();
+    await user.click(await findByRole("option", { name: "monitor" }));
+    await user.keyboard("{Escape}");
+    await user.type(within(dialog).getByRole("spinbutton", { name: /Threshold/ }), "0.9");
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(calls(a, "alert_rules.create")[0]).toMatchObject({
+        metric: "krm.metric",
+        aggregation: "avg",
+        filters: { metric: "system.filesystem.utilization" },
+        group_by: ["monitor"],
+        no_data: "alert",
+        threshold: 0.9,
+      }),
+    );
+    expect(
+      conditionText(
+        {
+          ...rule,
+          metric: "krm.metric",
+          aggregation: "max",
+          threshold: 0.9,
+          filters: { metric: "system.filesystem.utilization" },
+        },
+        nodeMetric,
+      ),
+    ).toBe("max system.filesystem.utilization > 0.9 over 5 min");
+  });
+
   it("an absence rule needs no threshold and sends < 1", () => {
     const input = ruleInput({
       name: "No signups",

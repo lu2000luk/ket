@@ -70,11 +70,15 @@ export function formatValue(v: number | null | undefined, unit?: string | null):
 
 /** "p95 Script duration > 500 ms over 5 min" or "on each export.failed". */
 export function conditionText(
-  r: Pick<OpsRule, "kind" | "metric" | "aggregation" | "op" | "threshold" | "window_s">,
+  r: Pick<OpsRule, "kind" | "metric" | "aggregation" | "op" | "threshold" | "window_s"> & {
+    filters?: Record<string, unknown> | null;
+  },
   m?: Pick<OpsMetric, "title" | "unit" | "aggregations">,
 ): string {
   if (r.kind === "event") return t("oa.on_event", { event: r.metric ?? "" });
-  const title = m?.title ?? r.metric ?? "";
+  // a node metric rule reads as the KRM series it watches
+  const series = r.metric === "krm.metric" ? r.filters?.metric : undefined;
+  const title = typeof series === "string" ? series : (m?.title ?? r.metric ?? "");
   // a metric with one aggregation (a rate, a gauge) needs no prefix
   const agg = r.aggregation && (m?.aggregations?.length ?? 2) > 1 ? `${r.aggregation} ` : "";
   return `${agg}${title} ${r.op} ${formatValue(r.threshold, m?.unit)} ${t("oa.over", {

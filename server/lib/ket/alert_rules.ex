@@ -31,25 +31,30 @@ defmodule Ket.AlertRules do
   """
   use Boundary,
     deps: [
+      Ket.Actor,
       Ket.AdSpend,
       Ket.Alerts,
       Ket.Analytics,
       Ket.Backups,
+      Ket.Connectors,
       Ket.Error,
       Ket.Health,
       Ket.ID,
       Ket.Ingest,
       Ket.Integrations,
+      Ket.Krm,
       Ket.Query,
       Ket.Repo,
       Ket.Scripts,
       Ket.Telemetry,
       Ket.Tenancy,
-      Ket.Types.JSON
+      Ket.Types.JSON,
+      Ket.Webhooks
     ],
     exports: [
       Delivery,
       Incident,
+      Krm,
       Metrics,
       NodeMetrics,
       Routing,
@@ -64,7 +69,18 @@ defmodule Ket.AlertRules do
 
   require Logger
 
-  alias Ket.AlertRules.{Delivery, Incident, Metrics, NodeMetrics, Routing, Rule, Settings, State}
+  alias Ket.AlertRules.{
+    Delivery,
+    Incident,
+    Krm,
+    Metrics,
+    NodeMetrics,
+    Routing,
+    Rule,
+    Settings,
+    State
+  }
+
   alias Ket.AlertRules.Jobs.{Evaluate, Notify}
   alias Ket.{Error, Repo, Tenancy}
 
@@ -189,6 +205,7 @@ defmodule Ket.AlertRules do
 
       {:ok,
        cs
+       |> krm_no_data(rule, attrs)
        |> Ecto.Changeset.put_change(:routes, routes)
        |> Ecto.Changeset.put_change(:aggregation, agg)
        |> Ecto.Changeset.put_change(:op, d.op)
@@ -196,6 +213,16 @@ defmodule Ket.AlertRules do
        |> normalize_group()}
     end
   end
+
+  # 26 §14: a new krm.metric rule alerts when its metric stops on a reachable monitor (`Ket.AlertRules.Krm`)
+  defp krm_no_data(cs, %Rule{id: nil}, attrs) do
+    if Ecto.Changeset.get_field(cs, :metric) == "krm.metric" and
+         not Map.has_key?(attrs, "no_data"),
+       do: Ecto.Changeset.put_change(cs, :no_data, :alert),
+       else: cs
+  end
+
+  defp krm_no_data(cs, _rule, _attrs), do: cs
 
   defp valid?(%Ecto.Changeset{valid?: true}), do: :ok
   defp valid?(cs), do: {:error, cs}
@@ -247,6 +274,7 @@ defmodule Ket.AlertRules do
          :ok <- threshold_only(rule),
          envs = envs(rule),
          {:ok, rows} <- Metrics.values(rule, envs, now, opts) |> analytics_error() do
+      rows = valued(rows)
       open = if rule.id, do: open_incidents(rule), else: %{}
       groups = Enum.map(rows, &preview_group(rule, open, &1, now))
 
@@ -288,8 +316,13 @@ defmodule Ket.AlertRules do
     }
   end
 
-  defp preview_window({:ok, rows}), do: Enum.map(rows, fn {l, v} -> %{labels: l, value: v} end)
+  defp preview_window({:ok, rows}),
+    do: rows |> valued() |> Enum.map(fn {l, v} -> %{labels: l, value: v} end)
+
   defp preview_window(_), do: []
+
+  # a krm.metric group whose series stopped has no value (`Ket.AlertRules.Krm.values/4`)
+  defp valued(rows), do: Enum.reject(rows, &is_nil(elem(&1, 1)))
 
   defp threshold_only(%Rule{kind: :threshold}), do: :ok
 
@@ -311,6 +344,22 @@ defmodule Ket.AlertRules do
   defp would_be(:clear, _inc), do: "ok"
   defp would_be(:resolve, _inc), do: "resolved"
   defp would_be({:stay, _}, inc), do: to_string(inc.state)
+
+  @doc """
+  The KRM pickers of the rule editor at `target` (26 §14): the metric names its environments' monitors sent and,
+  with `metric`, that metric's label keys with their values (plus `monitor` with the monitor names).
+  """
+  @spec krm_catalog(target(), String.t() | nil, keyword()) :: {:ok, map()} | {:error, Error.t()}
+  def krm_catalog(target, metric, opts \\ []) do
+    %Rule{
+      org_id: target.org_id,
+      project_id: target[:project_id],
+      env_id: target[:project_id] && target[:env_id]
+    }
+    |> envs()
+    |> Krm.catalog(metric, opts)
+    |> analytics_error()
+  end
 
   # --- settings -----------------------------------------------------------------------------------------------------
 
@@ -530,16 +579,22 @@ defmodule Ket.AlertRules do
 
   defp apply_rows(rule, rows, envs, now) do
     open = open_incidents(rule)
-
-    seen =
-      for {labels, v} <- rows do
-        key = dedup_key(rule, labels)
-        step(rule, open[key], labels, {:value, v}, now)
-        key
-      end
+    keep? = Krm.no_data_keep(rule, envs)
 
     missing_obs =
       if Metrics.zero?(rule.metric, rule.aggregation), do: {:value, 0.0}, else: :no_data
+
+    # no data on a KRM group whose monitor is unreachable keeps the state: krm.offline pages for that outage
+    observe = fn labels, obs ->
+      r = if obs == :no_data and keep?.(labels), do: %{rule | no_data: :keep}, else: rule
+      step(r, open[dedup_key(rule, labels)], labels, obs, now)
+    end
+
+    seen =
+      for {labels, v} <- rows do
+        observe.(labels, if(is_nil(v), do: :no_data, else: {:value, v}))
+        dedup_key(rule, labels)
+      end
 
     # open groups without a row, and (no group_by) the base groups that never had one
     base =
@@ -553,7 +608,7 @@ defmodule Ket.AlertRules do
 
     for {key, labels} <- candidates,
         key not in seen,
-        do: step(rule, open[key], labels, missing_obs, now)
+        do: observe.(labels, missing_obs)
 
     :ok
   end
@@ -660,8 +715,32 @@ defmodule Ket.AlertRules do
     inc = update!(inc, transitions: trans, flapping: was or flapping?)
 
     unless was, do: notify(inc, rule, transition, now)
+    unless was, do: bus(inc, transition)
     inc
   end
+
+  # the env events `incident.firing` / `incident.resolved` (automatic `incident` annotations, 22 §19); event
+  # alert rules cannot listen to them (`Metrics` lists their types), so an incident never opens another
+  defp bus(%Incident{env_id: env} = inc, transition) when is_binary(env) do
+    :ok =
+      Ket.Webhooks.enqueue(
+        "incident.#{transition}",
+        env,
+        %Ket.Actor{kind: :system, id: "system"},
+        %{
+          id: inc.id,
+          rule_id: inc.rule_id,
+          title: inc.title,
+          severity: inc.severity,
+          state: Atom.to_string(inc.state),
+          started_at: inc.started_at,
+          firing_at: inc.firing_at,
+          resolved_at: inc.resolved_at
+        }
+      )
+  end
+
+  defp bus(_inc, _transition), do: :ok
 
   defp stable_flaps(now) do
     for i <- Repo.all(from i in Incident, where: i.flapping and i.source == "ket_rule"),
@@ -695,7 +774,7 @@ defmodule Ket.AlertRules do
   defp summary(rule, v) do
     unit =
       case Metrics.fetch(rule.metric) do
-        {:ok, %{unit: u}} when u in ["count", "ratio"] -> ""
+        {:ok, %{unit: u}} when u in ["", "count", "ratio"] -> ""
         {:ok, %{unit: u}} -> " " <> u
         _ -> ""
       end
@@ -1210,11 +1289,88 @@ defmodule Ket.AlertRules do
       "threshold" => 26,
       "group_by" => ["plan"],
       "severity" => "error"
+    },
+    # 27 §8.3: shipped disabled; Railway installs turn it on
+    %{
+      "name" => "Railway deploy failed",
+      "kind" => "event",
+      "metric" => "railway.deploy_failed",
+      "severity" => "error",
+      "enabled" => false
     }
   ]
 
-  @doc "The default rules seeded per org (12 §4.2)."
-  def defaults, do: @defaults
+  # 26 §14: the KRM rules, seeded disabled (orgs seeded before #556 get them once, marked in the org settings)
+  @krm_defaults [
+    %{
+      "name" => "Monitor offline",
+      "metric" => "krm.offline",
+      "op" => ">",
+      "threshold" => 0,
+      "for_s" => 120,
+      "resolve_after" => 1,
+      "group_by" => ["monitor"],
+      "severity" => "error"
+    },
+    %{
+      "name" => "Node disk almost full",
+      "metric" => "krm.metric",
+      "filters" => %{"metric" => "system.filesystem.utilization"},
+      "aggregation" => "max",
+      "op" => ">",
+      "threshold" => 0.9,
+      "for_s" => 600,
+      "group_by" => ["monitor", "mountpoint"],
+      "severity" => "critical"
+    },
+    %{
+      "name" => "Node memory almost exhausted",
+      "metric" => "krm.metric",
+      "filters" => %{"metric" => "system.memory.utilization"},
+      "aggregation" => "min",
+      "op" => ">",
+      "threshold" => 0.95,
+      "for_s" => 300,
+      "group_by" => ["monitor"],
+      "severity" => "critical"
+    },
+    %{
+      "name" => "Node CPU steal",
+      "metric" => "krm.metric",
+      "filters" => %{"metric" => "system.cpu.utilization", "state" => "steal"},
+      "aggregation" => "avg",
+      "op" => ">",
+      "threshold" => 0.2,
+      "window_s" => 600,
+      "group_by" => ["monitor"],
+      "severity" => "warning"
+    },
+    %{
+      "name" => "TLS certificate expiring",
+      "metric" => "krm.metric",
+      "filters" => %{"metric" => "krm.check.tls.days_left"},
+      "aggregation" => "min",
+      "op" => "<",
+      "threshold" => 14,
+      "window_s" => 3600,
+      "no_data" => "keep",
+      "group_by" => ["monitor", "check"],
+      "severity" => "warning"
+    },
+    %{
+      "name" => "Monitor buffer dropping",
+      "metric" => "krm.buffer",
+      "op" => ">",
+      "threshold" => 0,
+      "group_by" => ["monitor"],
+      "severity" => "warning"
+    }
+  ]
+
+  @krm_marker "alerts_krm_seeded"
+
+  @doc "The default rules seeded per org (12 §4.2; the KRM ones of 26 §14 disabled)."
+  def defaults, do: @defaults ++ Enum.map(@krm_defaults, &Map.put(&1, "enabled", false))
 
   @doc "Seeds the default rules of org `org_id` once (an org-level settings row marks it seeded)."
   @spec seed(String.t()) :: :ok
@@ -1225,7 +1381,8 @@ defmodule Ket.AlertRules do
       case Repo.one(settings_query(target)) do
         nil ->
           Repo.insert!(%Settings{org_id: org_id, default_routes: [], quiet_hours: nil})
-          Enum.each(@defaults, &seed_rule(org_id, &1))
+          Enum.each(defaults(), &seed_rule(org_id, &1))
+          mark_krm_seeded(org_id)
           {:ok, :seeded}
 
         _ ->
@@ -1245,7 +1402,36 @@ defmodule Ket.AlertRules do
     seeded =
       MapSet.new(Repo.all(from s in Settings, where: is_nil(s.project_id), select: s.org_id))
 
-    for org <- Tenancy.list_orgs(), not MapSet.member?(seeded, org.id), do: seed(org.id)
+    for org <- Tenancy.list_orgs() do
+      cond do
+        not MapSet.member?(seeded, org.id) -> seed(org.id)
+        (org.settings || %{})[@krm_marker] != true -> seed_krm(org.id)
+        true -> :ok
+      end
+    end
+  end
+
+  @doc "Seeds the disabled KRM rules (26 §14) of an org seeded before they existed, once."
+  @spec seed_krm(String.t()) :: :ok
+  def seed_krm(org_id) do
+    Repo.transact_write(fn ->
+      Enum.each(@krm_defaults, &seed_rule(org_id, Map.put(&1, "enabled", false)))
+      mark_krm_seeded(org_id)
+      {:ok, :seeded}
+    end)
+
+    :ok
+  end
+
+  defp mark_krm_seeded(org_id) do
+    case Tenancy.get_org(org_id) do
+      nil ->
+        :ok
+
+      org ->
+        {:ok, _} =
+          Tenancy.update_org(org, %{settings: Map.put(org.settings || %{}, @krm_marker, true)})
+    end
   end
 
   # --- helpers ------------------------------------------------------------------------------------------------------

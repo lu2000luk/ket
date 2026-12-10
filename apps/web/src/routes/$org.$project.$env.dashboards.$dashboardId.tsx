@@ -1,14 +1,16 @@
 // `/dashboards/$dashboardId` (08 §2.5, 02 §10.9): the tile grid (12 columns, tiles span their width in twelfths and
 // their height in rows; one column of tiles below `lg`), the dashboard's variables (time range in the URL, interval)
-// applied to every tile, "Refresh all", "Add tile" (an insight as a chart or a number, text, or an action button
-// that runs a script's job), and per-tile menus to open, refresh, resize, move, edit (text, action, a SQL tile's
+// applied to every tile, "Refresh all", "Add tile" (an insight as a chart or a number, text, an action button
+// that runs a script's job, or an external query on a Prometheus, Loki or Tempo connector), and per-tile menus to open, refresh, resize, move, edit (text, action, a SQL tile's
 // chart) or remove a tile (removal undoable). Layout changes are optimistic with rollback.
 import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import {
+  Activity,
   BarChart3,
   ChevronDown,
   Ellipsis,
+  Flame,
   House,
   ListFilter,
   Lock,
@@ -24,11 +26,15 @@ import {
   Type,
   Zap,
 } from "lucide-react";
-import { type CSSProperties, useRef, useState } from "react";
+import { type CSSProperties, useCallback, useRef, useState } from "react";
 import { ActionTileDialog } from "@/components/dashboards/action-tile";
 import { ChartTileDialog } from "@/components/dashboards/chart-tile-dialog";
 import { InsightPickerDialog, TextTileDialog } from "@/components/dashboards/dialogs";
 import { ExportItems } from "@/components/dashboards/export-items";
+import { ExternalTileDialog } from "@/components/dashboards/external-tile";
+import { LiveControl, LiveProvider } from "@/components/dashboards/live";
+import { ObsTileDialog } from "@/components/dashboards/obs-tile";
+import { ParamsBar, paramStrings } from "@/components/dashboards/params-bar";
 import { DashboardTile, GAP_PX, ROW_PX, type TileContext } from "@/components/dashboards/tile";
 import { RunProvider } from "@/components/dashboards/view-run";
 import { isRange, RANGES, type Range, useRange } from "@/components/filter-bar";
@@ -69,6 +75,7 @@ import {
 import { formatAgo, formatDateTime, type MessageKey, t } from "@/lib/i18n";
 import { INTERVALS } from "@/lib/insights/ast";
 import type { InsightFilter, Interval, SavedInsight } from "@/lib/insights/types";
+import type { LiveState } from "@/lib/live";
 import { can, envSwitch } from "@/lib/session";
 import { toast } from "@/lib/toast";
 
@@ -118,16 +125,21 @@ function DashboardView({ dashboard: d }: { dashboard: Dashboard }) {
   const interval = search.interval ?? d.variables.interval;
   const [filterRows, setFilters] = useState<InsightFilter[]>(() => d.variables.filters ?? []);
   const filters = readyFilters(filterRows);
+  const [params, setParams] = useState(() => paramStrings(d.variables.params));
   const [refreshedAt, setRefreshedAt] = useState(() => Date.now());
   const [refresh, setRefresh] = useState(0);
   const [dialog, setDialog] = useState<
     | "insight"
     | "text"
     | "action"
+    | "external"
+    | "obs"
     | "rename"
     | "delete"
     | { text: Tile }
     | { action: Tile }
+    | { external: Tile }
+    | { obs: Tile }
     | { chart: Tile }
     | null
   >(null);
@@ -170,6 +182,18 @@ function DashboardView({ dashboard: d }: { dashboard: Dashboard }) {
     },
   });
   const update = useOpMutation<Dashboard>("dashboards.update", { onSuccess: onSaved });
+  const setLive = useOpMutation<Dashboard>("dashboards.set_live", {
+    onSuccess: onSaved,
+    onError: (e) => toast.error(e),
+  });
+  const [live, setLiveState] = useState<{ state: LiveState; problem: string | null }>({
+    state: "connecting",
+    problem: null,
+  });
+  const onLiveState = useCallback(
+    (state: LiveState, problem: string | null) => setLiveState({ state, problem }),
+    [],
+  );
   const updateInsight = useOpMutation<SavedInsight>("insights.update");
   // a tile edit rewrites the whole tile list: build it from a fresh read and make the write conditional on it, so a
   // tile another member added or removed meanwhile is not lost (a race fails with conflict)
@@ -252,7 +276,7 @@ function DashboardView({ dashboard: d }: { dashboard: Dashboard }) {
     envId: env.id,
     timeZone: project.timezone,
     range,
-    variables: { ...d.variables, ...(interval ? { interval } : {}), filters },
+    variables: { ...d.variables, ...(interval ? { interval } : {}), filters, params },
     sqlVariables: sqlVariables(range, { ...d.variables, interval, filters }, refreshedAt),
     refresh,
     dashboardId: d.id,
@@ -262,7 +286,8 @@ function DashboardView({ dashboard: d }: { dashboard: Dashboard }) {
   const dirty =
     range !== savedRange(d.variables) ||
     (interval ?? null) !== (d.variables.interval ?? null) ||
-    JSON.stringify(filters) !== JSON.stringify(readyFilters(d.variables.filters));
+    JSON.stringify(filters) !== JSON.stringify(readyFilters(d.variables.filters)) ||
+    JSON.stringify(params) !== JSON.stringify(paramStrings(d.variables.params));
   const setInterval = (v: Interval | undefined) =>
     void navigate({
       to: ".",
@@ -324,6 +349,7 @@ function DashboardView({ dashboard: d }: { dashboard: Dashboard }) {
                       range,
                       interval,
                       filters: filters.length ? filters : undefined,
+                      ...(Object.keys(params).length ? { params } : {}),
                     } satisfies DashboardVariables,
                   })
                 }
@@ -332,6 +358,13 @@ function DashboardView({ dashboard: d }: { dashboard: Dashboard }) {
                 {t("dash.save_defaults")}
               </Button>
             )}
+            <LiveControl
+              dashboard={d}
+              canWrite={canWrite}
+              state={live.state}
+              problem={live.problem}
+              onSave={(v) => setLive.mutate({ project_id: project.id, id: d.id, ...v })}
+            />
             <Button
               variant="outline"
               size="icon"
@@ -421,6 +454,13 @@ function DashboardView({ dashboard: d }: { dashboard: Dashboard }) {
         }
       />
 
+      <ParamsBar
+        params={params}
+        sources={d.variables.param_sources}
+        envId={env.id}
+        onChange={setParams}
+      />
+
       {d.tiles.length === 0 ? (
         <div className="rounded-xl border border-dashed">
           <EmptyState
@@ -443,58 +483,62 @@ function DashboardView({ dashboard: d }: { dashboard: Dashboard }) {
           />
         </div>
       ) : (
-        <RunProvider
-          envId={env.id}
-          id={d.id}
-          tileIds={d.tiles.filter((x) => x.type === "widget").map((x) => x.id)}
-          variables={{ range, ...(interval ? { interval } : {}), filters }}
-        >
-          <section
-            aria-label={t("dash.tiles")}
-            className="grid grid-cols-12 lg:auto-rows-(--row)"
-            style={{ "--row": `${ROW_PX}px`, gap: `${GAP_PX}px` } as CSSProperties}
+        <LiveProvider dashboard={d} envId={env.id} params={params} onState={onLiveState}>
+          <RunProvider
+            envId={env.id}
+            id={d.id}
+            tileIds={d.tiles.filter((x) => x.type === "widget").map((x) => x.id)}
+            variables={{ range, ...(interval ? { interval } : {}), filters }}
           >
-            {d.tiles.map((tile, i) => {
-              const ins = tile.insight_id ? byId.get(tile.insight_id) : undefined;
-              return (
-                <DashboardTile
-                  key={tile.id}
-                  tile={tile}
-                  insight={ins}
-                  insightsLoading={insights.isPending}
-                  href={ins ? insightHref(base, ins) : undefined}
-                  ctx={ctx}
-                  actions={{
-                    canWrite,
-                    first: i === 0,
-                    last: i === d.tiles.length - 1,
-                    onResize: (size) =>
-                      relayout(
-                        d.tiles.map((x) =>
-                          x.id === tile.id
-                            ? {
-                                ...x,
-                                ...(x.type === "stat"
-                                  ? { w: SIZES[size].w, h: Math.min(SIZES[size].h, 2) }
-                                  : SIZES[size]),
-                              }
-                            : x,
+            <section
+              aria-label={t("dash.tiles")}
+              className="grid grid-cols-12 lg:auto-rows-(--row)"
+              style={{ "--row": `${ROW_PX}px`, gap: `${GAP_PX}px` } as CSSProperties}
+            >
+              {d.tiles.map((tile, i) => {
+                const ins = tile.insight_id ? byId.get(tile.insight_id) : undefined;
+                return (
+                  <DashboardTile
+                    key={tile.id}
+                    tile={tile}
+                    insight={ins}
+                    insightsLoading={insights.isPending}
+                    href={ins ? insightHref(base, ins) : undefined}
+                    ctx={ctx}
+                    actions={{
+                      canWrite,
+                      first: i === 0,
+                      last: i === d.tiles.length - 1,
+                      onResize: (size) =>
+                        relayout(
+                          d.tiles.map((x) =>
+                            x.id === tile.id
+                              ? {
+                                  ...x,
+                                  ...(x.type === "stat"
+                                    ? { w: SIZES[size].w, h: Math.min(SIZES[size].h, 2) }
+                                    : SIZES[size]),
+                                }
+                              : x,
+                          ),
                         ),
-                      ),
-                    onMove: (by) => relayout(move(d.tiles, i, by)),
-                    onRemove: () => remove(tile, i),
-                    onEditText: () => setDialog({ text: tile }),
-                    onEditAction: () => setDialog({ action: tile }),
-                    onEditChart:
-                      canWrite && tile.type === "insight" && ins?.query.kind === "sql"
-                        ? () => setDialog({ chart: tile })
-                        : undefined,
-                  }}
-                />
-              );
-            })}
-          </section>
-        </RunProvider>
+                      onMove: (by) => relayout(move(d.tiles, i, by)),
+                      onRemove: () => remove(tile, i),
+                      onEditText: () => setDialog({ text: tile }),
+                      onEditAction: () => setDialog({ action: tile }),
+                      onEditExternal: () => setDialog({ external: tile }),
+                      onEditObs: () => setDialog({ obs: tile }),
+                      onEditChart:
+                        canWrite && tile.type === "insight" && ins?.query.kind === "sql"
+                          ? () => setDialog({ chart: tile })
+                          : undefined,
+                    }}
+                  />
+                );
+              })}
+            </section>
+          </RunProvider>
+        </LiveProvider>
       )}
 
       <InsightPickerDialog
@@ -541,6 +585,50 @@ function DashboardView({ dashboard: d }: { dashboard: Dashboard }) {
             ? editTile(editing.action.id, { ...tile, title: title || undefined })
             : addTile.mutateAsync({ project_id: project.id, id: d.id, tile })
           ).catch((e) => {
+            refetch();
+            throw e;
+          });
+        }}
+      />
+      <ExternalTileDialog
+        open={dialog === "external" || (!!editing && "external" in editing)}
+        projectId={project.id}
+        initial={editing && "external" in editing ? editing.external : undefined}
+        onClose={() => setDialog(null)}
+        onSave={async ({ title, config, mode }) => {
+          const tile = {
+            type: "external" as const,
+            config: config as unknown as Record<string, unknown>,
+            viz: { mode },
+            ...(title ? { title } : {}),
+          };
+          await (editing && "external" in editing
+            ? editTile(editing.external.id, { ...tile, title: title || undefined })
+            : addTile.mutateAsync({ project_id: project.id, id: d.id, tile })
+          ).catch((e) => {
+            toast.error(e);
+            refetch();
+            throw e;
+          });
+        }}
+      />
+      <ObsTileDialog
+        open={dialog === "obs" || (!!editing && "obs" in editing)}
+        envId={env.id}
+        initial={editing && "obs" in editing ? editing.obs : undefined}
+        onClose={() => setDialog(null)}
+        onSave={async ({ type, title, config, mode }) => {
+          const tile = {
+            type,
+            config: config as Record<string, unknown>,
+            ...(mode ? { viz: { mode } } : {}),
+            ...(title ? { title } : {}),
+          };
+          await (editing && "obs" in editing
+            ? editTile(editing.obs.id, { ...tile, title: title || undefined })
+            : addTile.mutateAsync({ project_id: project.id, id: d.id, tile })
+          ).catch((e) => {
+            toast.error(e);
             refetch();
             throw e;
           });
@@ -712,7 +800,11 @@ function VariablesMenu({
   );
 }
 
-function AddTileMenu({ onPick }: { onPick: (d: "insight" | "text" | "action") => void }) {
+function AddTileMenu({
+  onPick,
+}: {
+  onPick: (d: "insight" | "text" | "action" | "external" | "obs") => void;
+}) {
   return (
     <Menu>
       <MenuTrigger render={<Button />}>
@@ -732,6 +824,14 @@ function AddTileMenu({ onPick }: { onPick: (d: "insight" | "text" | "action") =>
         <MenuItem onClick={() => onPick("action")}>
           <Zap aria-hidden />
           {t("dash.add_action_ellipsis")}
+        </MenuItem>
+        <MenuItem onClick={() => onPick("obs")}>
+          <Activity aria-hidden />
+          {t("obs_tile.add_ellipsis")}
+        </MenuItem>
+        <MenuItem onClick={() => onPick("external")}>
+          <Flame aria-hidden />
+          {t("ext.add_ellipsis")}
         </MenuItem>
       </MenuPopup>
     </Menu>

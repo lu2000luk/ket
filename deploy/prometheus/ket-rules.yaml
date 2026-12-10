@@ -1,0 +1,128 @@
+# Ket's shipped Prometheus alert rules (08 §8.3). A plain rules file (`rule_files:` in prometheus.yml); the Helm
+# chart wraps the same groups in a PrometheusRule. Ket-native alert rules mirroring these are #232 (`alert_rules.*`).
+# Every ket_* name here is checked against Ket.Telemetry by server/test/ket/telemetry_shipped_test.exs.
+groups:
+  - name: ket
+    rules:
+      - alert: KetIngestP99High
+        expr: histogram_quantile(0.99, sum by (instance, le) (rate(ket_ingest_request_duration_ms_bucket[5m]))) > 10
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Ingest p99 above 10 ms on {{ $labels.instance }}"
+          description: "p99 of ingest requests is {{ $value | humanize }} ms (budget 10 ms, 01 P1)."
+      - alert: KetWalFilling
+        expr: ket_ingest_wal_bytes / ket_ingest_wal_max_bytes > 0.6
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Edge WAL over 60 % on {{ $labels.instance }}"
+          description: "The WAL holds {{ $value | humanizePercentage }} of KET_WAL_MAX_BYTES; at 80 % ingest sheds load. Check ClickHouse inserts."
+      - alert: KetWalFillingCritical
+        expr: ket_ingest_wal_bytes / ket_ingest_wal_max_bytes > 0.8
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Edge WAL over 80 % on {{ $labels.instance }}: ingest is shedding"
+          description: "The WAL holds {{ $value | humanizePercentage }} of KET_WAL_MAX_BYTES."
+      - alert: KetClickHouseInsertFailing
+        expr: sum by (instance, table) (increase(ket_ch_insert_errors_total[5m])) > 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "ClickHouse inserts into {{ $labels.table }} failing on {{ $labels.instance }}"
+          description: "The WAL buffers the rows; see the node log and ClickHouse's system.errors."
+      - alert: KetFlagEvalP99High
+        expr: histogram_quantile(0.99, sum by (instance, le) (rate(ket_http_request_duration_ms_bucket{route="flags"}[5m]))) > 3
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Flag evaluation p99 above 3 ms on {{ $labels.instance }}"
+          description: "p99 of /f/ and /ofrep/ requests is {{ $value | humanize }} ms."
+      - alert: KetObanBacklog
+        expr: histogram_quantile(0.99, sum by (queue, le) (rate(ket_oban_job_latency_ms_bucket[5m]))) > 60000
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Jobs in {{ $labels.queue }} wait over 60 s to start"
+          description: "p99 queue latency {{ $value | humanize }} ms; add jobs nodes or check failing jobs."
+      - alert: KetWorkerdRestarts
+        expr: sum by (instance) (increase(ket_scripts_process_restarts_total[5m])) > 5
+        labels:
+          severity: warning
+        annotations:
+          summary: "workerd restarted {{ $value }} times in 5 min on {{ $labels.instance }}"
+          description: "Scripts runtime processes keep exiting; check memory limits and the node log."
+      - alert: KetNodeDown
+        expr: up{job="ket"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Ket node {{ $labels.instance }} is down"
+          description: "Prometheus cannot scrape the admin port (:9090/metrics)."
+      - alert: KetDiskLow
+        expr: ket_node_disk_free_ratio < 0.15
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Less than 15 % free on the {{ $labels.volume }} volume of {{ $labels.instance }}"
+          description: "Free space {{ $value | humanizePercentage }}; the WAL stops accepting writes when the disk fills."
+      - alert: KetClickHouseDiskLow
+        expr: (sum by (instance) (ClickHouseAsyncMetrics_FilesystemMainPathAvailableBytes) / sum by (instance) (ClickHouseAsyncMetrics_FilesystemMainPathTotalBytes)) < 0.15
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Less than 15 % free on ClickHouse {{ $labels.instance }}"
+          description: "Needs ClickHouse's own /metrics endpoint scraped (deploy/compose/monitoring)."
+      - alert: KetBackupStale
+        expr: time() - max by (plan) (ket_backup_last_success_timestamp_seconds) > 26 * 3600
+        labels:
+          severity: warning
+        annotations:
+          summary: "No successful backup of plan {{ $labels.plan }} for 26 h"
+          description: "Check the backup runs under Admin → Backups."
+      - alert: KetCertExpiry
+        expr: probe_ssl_earliest_cert_expiry{job="ket-blackbox"} - time() < 14 * 86400
+        labels:
+          severity: warning
+        annotations:
+          summary: "TLS certificate of {{ $labels.instance }} expires in under 14 days"
+          description: "Needs the blackbox exporter probing KET_PUBLIC_URL as job ket-blackbox."
+      - alert: KetHttp5xxHigh
+        expr: sum by (instance, route) (rate(ket_http_requests_total{status_class="5xx"}[5m])) / sum by (instance, route) (rate(ket_http_requests_total[5m])) > 0.05
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Over 5 % of {{ $labels.route }} requests fail on {{ $labels.instance }}"
+          description: "5xx share {{ $value | humanizePercentage }}."
+      - alert: KetIngestDroppingRows
+        expr: sum by (instance, table, reason) (increase(ket_ingest_batcher_dropped_rows_total[10m])) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "Ingest dropped rows of {{ $labels.table }} ({{ $labels.reason }}) on {{ $labels.instance }}"
+          description: "{{ $value }} rows in 10 min; see Ingest warnings in the dashboard."
+      - alert: KetScriptHooksDropped
+        expr: sum by (instance, reason) (increase(ket_scripts_hook_dropped_total[10m])) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "Durable script hooks dropped ({{ $labels.reason }}) on {{ $labels.instance }}"
+          description: "{{ $value }} hook invocations in 10 min."
+      - alert: KetOtlpExportDropping
+        expr: sum by (instance, signal) (increase(ket_otlp_export_dropped_total[10m])) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: "Per-env OTLP export dropping {{ $labels.signal }} on {{ $labels.instance }}"
+          description: "{{ $value }} items in 10 min; check the otlp integrations' endpoints."

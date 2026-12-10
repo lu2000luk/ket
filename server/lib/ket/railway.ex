@@ -14,12 +14,69 @@ defmodule Ket.Railway do
   connection on a `jobs` node's boot when none exists (in the oldest org; it waits for the first org of a fresh
   install), and ignored once one exists. The value is never logged.
 
-  Later rows plug in here: the poller and backfill (#564) start from `connect/4`'s connection, auto clustering
-  (#569) reads `Env.strategy/2`, scaling (#571) extends `preflight/1`.
+  **Metrics** (#564, 27 Part B): tracked services (`Ket.Railway.Services`) become KRM monitors
+  (`Ket.Railway.Monitors`) fed by `Ket.Railway.Poller` with the §7.2 mapping (`Ket.Railway.Mapping`); a new
+  connection starts the poller and a 7-day backfill of Ket's own service at once.
+
+  **Extras** (#573, 27 §16 ideas 1–6): deploy events from the project webhook and the poller
+  (`Ket.Railway.Deploys`), usage and cost (`Ket.Railway.Usage`), log import (`Ket.Railway.Logs`), recommended
+  settings and vertical limits (`Ket.Railway.Settings`) and the "Railway tracing" `otlp` preset
+  (`tracing_preset/3`).
+
+  **More** (#574, 27 §16 ideas 7, 8, 11–13): autoscale rules (`Ket.Railway.Autoscale`), scaling and settings of
+  other tracked services behind `allow_writes` (`service_target/2`), RailQL through `integrations.query`
+  (`Ket.Railway.RailQL`), Sign in with Railway (`Ket.Railway.OAuth`) and the cluster troubleshooter
+  (`Ket.Railway.Diagnose`, with the `ket doctor` checks of `Ket.Cluster.Doctor`).
+
+  Auto clustering (#569) reads `Env.strategy/2`, region roles (#570) are `Ket.Railway.Roles`, scaling (#571) is
+  `Ket.Railway.Scale` (its preflight reuses `preflight/1`); `own_service/0` is the API target of both.
   """
   use Boundary,
-    deps: [Ket.Error, Ket.Egress, Ket.Integrations, Ket.Repo, Ket.Tenancy],
-    exports: [Budget, Client, Env, GQL, Kind, Queries, TokenCheck]
+    deps: [
+      Ket.Actor,
+      Ket.Annotations,
+      Ket.Audit,
+      Ket.Cluster,
+      Ket.Config,
+      Ket.Error,
+      Ket.Egress,
+      Ket.ID,
+      Ket.Integrations,
+      Ket.Krm,
+      Ket.Otel,
+      Ket.Repo,
+      Ket.Scripts,
+      Ket.Tenancy,
+      Ket.Types.JSON,
+      Ket.Vault,
+      Ket.Webhooks,
+      Ket.Wire
+    ],
+    exports: [
+      Autoscale,
+      AutoscaleRule,
+      Budget,
+      Client,
+      Diagnose,
+      Deploys,
+      Env,
+      GQL,
+      Kind,
+      Logs,
+      Mapping,
+      Monitors,
+      OAuth,
+      Poller,
+      Queries,
+      RailQL,
+      Roles,
+      Scale,
+      ScaleChange,
+      Services,
+      Settings,
+      TokenCheck,
+      Usage
+    ]
 
   import Ecto.Query, only: [from: 2]
 
@@ -28,10 +85,18 @@ defmodule Ket.Railway do
   alias Ket.Error
   alias Ket.Integrations
   alias Ket.Integrations.Integration
-  alias Ket.Railway.{Budget, Env, TokenCheck}
+  alias Ket.Railway.{Budget, Env, Jobs, Kind, Poller, Roles, Services, TokenCheck}
 
   @connection_key "railway.connection_id"
   @bootstrap_retry_ms 60_000
+  @first_backfill_days 7
+
+  @doc """
+  This context's `Ket.Jobs` contribution: the metrics poller and the autoscale evaluator each minute, the OAuth
+  token refresh every five minutes.
+  """
+  def jobs,
+    do: [crontab: [Poller.cron(), Jobs.Autoscale.cron(), Jobs.OAuthRefresh.cron()]]
 
   @doc "Supervised children: the budget table, then the boot step (adaptation log, `KET_RAILWAY_TOKEN` bootstrap)."
   @spec child_specs(keyword()) :: [Supervisor.child_spec() | module()]
@@ -187,6 +252,19 @@ defmodule Ket.Railway do
            ) do
       old = setting(@connection_key)
       put_setting(@connection_key, i.id)
+      # 27 §13: the replica that connects first names the primary region
+      Roles.default_primary()
+
+      # 27 §5.2 step 5: the poller starts and the first backfill of the tracked services is queued
+      {:ok, i} =
+        Poller.backfill(
+          i,
+          config["services"],
+          @first_backfill_days,
+          System.system_time(:millisecond)
+        )
+
+      Poller.enqueue(i.id)
 
       {:ok, i,
        %{
@@ -230,6 +308,100 @@ defmodule Ket.Railway do
     end
   end
 
+  @doc """
+  Ket's own service through the instance connection: `%{conn, install, project_id, environment_id, service_id,
+  region}` (the ids the token was checked against, else the `RAILWAY_*` ones). `{:error, conflict}` with reason
+  `not_on_railway` or `not_connected`.
+  """
+  @spec own_service() :: {:ok, map()} | {:error, Error.t()}
+  def own_service do
+    with {:ok, rw} <- on_railway(),
+         {:ok, i} <- connected(),
+         {:ok, inst} <- Integrations.resolved(i, nil) do
+      {:ok,
+       %{
+         conn: Kind.conn(inst),
+         install: i,
+         project_id: i.config["project_id"] || rw.project_id,
+         environment_id: i.config["environment_id"] || rw.environment_id,
+         service_id: rw.service_id,
+         region: rw.region,
+         own: true
+       }}
+    end
+  end
+
+  @doc """
+  The scale target of service `sid` through the instance connection (27 §16 idea 8, #574): nil or Ket's own service
+  id is `own_service/0`; another tracked service gets the same map with `own: false` and its project and
+  environment, and with `write?` Ket must be allowed to write to it (`Ket.Railway.Services.writable/2`: `conflict`,
+  reason `writes_off`, until `allow_writes`).
+  """
+  @spec service_target(String.t() | nil, boolean()) :: {:ok, map()} | {:error, Error.t()}
+  def service_target(nil, _write?), do: own_service()
+
+  def service_target(sid, write?) when is_binary(sid) do
+    case Env.current() do
+      %{service_id: ^sid} -> own_service()
+      _ -> other_service(sid, write?)
+    end
+  end
+
+  defp other_service(sid, write?) do
+    with {:ok, i} <- connected(),
+         {:ok, loc} <- if(write?, do: Services.writable(i, sid), else: tracked(i, sid)),
+         {:ok, inst} <- Integrations.resolved(i, nil) do
+      {:ok,
+       %{
+         conn: Kind.conn(inst),
+         install: i,
+         project_id: loc.project_id,
+         environment_id: loc.environment_id,
+         service_id: sid,
+         region: nil,
+         own: false
+       }}
+    end
+  end
+
+  defp tracked(i, sid) do
+    if sid in (i.config["services"] || []),
+      do: {:ok, Services.location(i, sid)},
+      else: {:error, Error.new(:not_found, "service #{sid} is not tracked")}
+  end
+
+  @doc "Whether service `sid` of install `integration_id` is Ket's own service through the instance connection."
+  @spec own?(String.t(), String.t()) :: boolean()
+  def own?(integration_id, sid) do
+    case Env.current() do
+      %{service_id: ^sid} -> setting(@connection_key) == integration_id
+      _ -> false
+    end
+  end
+
+  defp on_railway do
+    case Env.current() do
+      %{service_id: s} = rw when is_binary(s) ->
+        {:ok, rw}
+
+      _ ->
+        {:error, Error.new(:conflict, "Ket does not run on Railway", %{reason: "not_on_railway"})}
+    end
+  end
+
+  defp connected do
+    case connection() do
+      nil ->
+        {:error,
+         Error.new(:conflict, "Connect Ket to Railway first (railway.connect)", %{
+           reason: "not_connected"
+         })}
+
+      i ->
+        {:ok, i}
+    end
+  end
+
   # --- status -------------------------------------------------------------------------------------------------------
 
   @doc """
@@ -248,7 +420,14 @@ defmodule Ket.Railway do
       mode: to_string(boot[:railway] || :auto),
       railway:
         rw &&
-          Map.drop(rw, [:otlp_endpoint, :port, :snapshot_id, :tcp_proxy_domain, :tcp_proxy_port]),
+          Map.drop(rw, [
+            :otlp_endpoint,
+            :otlp_headers,
+            :port,
+            :snapshot_id,
+            :tcp_proxy_domain,
+            :tcp_proxy_port
+          ]),
       adaptations: Env.adaptations(),
       strategy:
         Map.merge(strategy, %{node: to_string(node()), peers: Enum.map(Node.list(), &to_string/1)}),
@@ -365,6 +544,78 @@ defmodule Ket.Railway do
     )
 
     :ok
+  end
+
+  # --- the "Railway tracing" otlp preset (27 §16 idea 4) --------------------------------------------------------------
+
+  @tracing_signals ~w(request_traces script_spans ai_spans)
+
+  @doc """
+  Creates the "Railway tracing" `otlp` install in `target` (org, project or env): Railway's OTLP receiver
+  (`OTEL_EXPORTER_OTLP_ENDPOINT`, `http/protobuf`, its `OTEL_EXPORTER_OTLP_HEADERS` as the install's headers)
+  receiving kept request traces and script and AI spans (traces only: the receiver takes no logs or metrics), so
+  Railway's trace view shows Ket's spans. `attrs`: `name` (default `railway-tracing`), `endpoint` (instead of the
+  detected one), `signals` (a subset of the traces signals). `{:ok, install, secret}` like `Integrations.create/3`,
+  or `invalid_input` (reason `no_tracing`) when Railway tracing is off and no endpoint is given.
+  """
+  @spec tracing_preset(map(), map(), String.t()) ::
+          {:ok, Integration.t(), String.t() | nil} | {:error, Error.t() | Ecto.Changeset.t()}
+  def tracing_preset(target, attrs, created_by) do
+    rw = Env.current() || %{}
+    signals = attrs[:signals] || @tracing_signals
+
+    with {:ok, endpoint} <- tracing_endpoint(attrs[:endpoint] || rw[:otlp_endpoint]),
+         :ok <- traces_only(signals -- @tracing_signals) do
+      headers = otlp_headers(rw[:otlp_headers])
+
+      Integrations.create(
+        target,
+        %{
+          kind: "otlp",
+          name: attrs[:name] || "railway-tracing",
+          config: %{
+            "endpoint" => endpoint,
+            "protocol" => "http/protobuf",
+            "signals" => signals,
+            "service_name" => rw[:service_name] || "ket"
+          },
+          credentials: if(headers == %{}, do: %{}, else: %{"headers" => headers})
+        },
+        created_by
+      )
+    end
+  end
+
+  defp tracing_endpoint(endpoint) when is_binary(endpoint), do: {:ok, endpoint}
+
+  defp tracing_endpoint(_),
+    do:
+      {:error,
+       Error.new(
+         :invalid_input,
+         "Railway tracing is off for Ket's service: turn it on (railway_settings.apply_recommended, key " <>
+           "tracing) and redeploy, or give the receiver's endpoint",
+         %{reason: "no_tracing"}
+       )}
+
+  defp traces_only([]), do: :ok
+
+  defp traces_only(bad),
+    do:
+      {:error,
+       Error.new(:invalid_input, "Railway's receiver takes traces only: #{Enum.join(bad, ", ")}")}
+
+  @doc "`OTEL_EXPORTER_OTLP_HEADERS` (`k=v,k2=v2`, values URL-encoded) as a map."
+  @spec otlp_headers(String.t() | nil) :: %{String.t() => String.t()}
+  def otlp_headers(nil), do: %{}
+
+  def otlp_headers(raw) do
+    for pair <- String.split(raw, ","),
+        [k, v] <- [String.split(pair, "=", parts: 2)],
+        k = String.trim(k),
+        k != "",
+        into: %{},
+        do: {k, v |> String.trim() |> URI.decode()}
   end
 
   @doc "Runs the token check (`Ket.Railway.TokenCheck.run/2`)."

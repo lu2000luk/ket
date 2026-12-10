@@ -368,6 +368,74 @@ defmodule Ket.Analytics.CH do
   @impl true
   def backup(_opts), do: {:ok, :none}
 
+  @system_metrics %{
+    "Query" => {"ket.analytics.queries.running", %{}},
+    "Merge" => {"ket.analytics.merges.running", %{}},
+    "MemoryTracking" => {"ket.analytics.memory", %{}},
+    "TCPConnection" => {"ket.analytics.connections", %{"protocol" => "tcp"}},
+    "HTTPConnection" => {"ket.analytics.connections", %{"protocol" => "http"}}
+  }
+  @async_metrics %{
+    "Uptime" => "ket.analytics.uptime",
+    "MaxPartCountForPartition" => "ket.analytics.parts.max_per_partition",
+    "ReplicasMaxQueueSize" => "ket.analytics.replication_queue.max"
+  }
+
+  @impl true
+  def health(opts) do
+    db = opts[:database] || database(Application.get_env(:ket, :boot, []))
+    opts = [conn: Keyword.get(opts, :conn, :read)]
+    names = @system_metrics |> Map.keys() |> Enum.map_join(", ", &"'#{&1}'")
+    async = @async_metrics |> Map.keys() |> Enum.map_join(", ", &"'#{&1}'")
+
+    system =
+      for [m, v] <-
+            health_rows(
+              "SELECT metric, value FROM system.metrics WHERE metric IN (#{names})",
+              %{},
+              opts
+            ),
+          {name, labels} = @system_metrics[m],
+          do: {name, labels, v}
+
+    async =
+      for [m, v] <-
+            health_rows(
+              "SELECT metric, value FROM system.asynchronous_metrics WHERE metric IN (#{async})",
+              %{},
+              opts
+            ),
+          do: {@async_metrics[m], %{}, v}
+
+    parts =
+      for [table, n] <-
+            health_rows(
+              "SELECT table, count() AS n FROM system.parts WHERE active AND database = {db:String} " <>
+                "GROUP BY table ORDER BY n DESC, table LIMIT 20",
+              %{"db" => db},
+              opts
+            ),
+          do: {"ket.analytics.parts", %{"table" => table}, n}
+
+    queue =
+      for [n] <-
+            health_rows(
+              "SELECT count() FROM system.replication_queue WHERE database = {db:String}",
+              %{"db" => db},
+              opts
+            ),
+          do: {"ket.analytics.replication_queue", %{}, n}
+
+    system ++ async ++ parts ++ queue
+  end
+
+  defp health_rows(sql, params, opts) do
+    case query({sql, params}, opts) do
+      {:ok, %Result{rows: rows}} when is_list(rows) -> rows
+      _ -> []
+    end
+  end
+
   # ---- SQL editor ----
 
   @impl true

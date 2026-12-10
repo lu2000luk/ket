@@ -46,6 +46,8 @@ defmodule Ket.Query.Validate do
          {:ok, range, from, to} <- range(ast.date_range, interval, ctx, limits),
          {:ok, series} <- series(ast.series, ast, interval, limits),
          {:ok, filters} <- filters(ast.filters || [], limits),
+         {:ok, source} <- filters(source_filters(ast.source, ctx.primary_source), limits),
+         filters = filters ++ source,
          {:ok, test_filters} <- filters(ctx.test_account_filters, limits),
          {:ok, breakdown} <- breakdown(ast.breakdown, limits),
          {:ok, formula} <- formula(ast.formula, length(series)),
@@ -81,6 +83,28 @@ defmodule Ket.Query.Validate do
            test_filters: test_filters
          }}
       end
+    end
+  end
+
+  @doc """
+  The filters that keep one collector's events (12 §9.4, `events.source`): `sdk` and `import:<kind>` on the column,
+  an integration id on `$import_integration`; nil or `all` keep every event. The query's own `source` wins over the
+  env's primary source. Also `Ket.Query.Web`.
+  """
+  @spec source_filters(String.t() | nil, String.t() | nil) :: [Ast.Filter.t()]
+  def source_filters(source, primary) do
+    case source || primary do
+      nil ->
+        []
+
+      "all" ->
+        []
+
+      "int_" <> _ = id ->
+        [%Ast.Filter{scope: "event", prop: "$import_integration", op: "eq", value: id}]
+
+      source ->
+        [%Ast.Filter{scope: "event", prop: "$source", op: "eq", value: source}]
     end
   end
 

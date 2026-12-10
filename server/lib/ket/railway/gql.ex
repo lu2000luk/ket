@@ -5,7 +5,9 @@ defmodule Ket.Railway.GQL do
       %{op: :query, name: "KetProject", vars: [{"id", "String!"}],
         select: [{"project", [id: {:var, "id"}], ["id", "name"]}]}
 
-  A selection is a field name (a leaf) or `{field, args, selections}`; args are `{name, value}` pairs whose value
+  A selection is a field name (a leaf), `{field, args, selections}` or an inline fragment `{:on, type, selections}`
+  (a union member, e.g. RailQL's results; `__typename` is a leaf of every object, interface and union); args are
+  `{name, value}` pairs whose value
   is `{:var, name}`, an enum literal (an upper-case atom), an integer, a boolean, a list or an input object (a
   keyword list or map). String literals are refused: every value that may come from a caller travels in the
   variables, so no input ever becomes query text.
@@ -69,6 +71,7 @@ defmodule Ket.Railway.GQL do
   defp selection_set(select), do: "{ " <> Enum.map_join(select, " ", &field_text/1) <> " }"
 
   defp field_text(name) when is_binary(name), do: ident!(name)
+  defp field_text({:on, type, sub}), do: "... on " <> ident!(type) <> " " <> selection_set(sub)
 
   defp field_text({name, args, sub}) do
     args =
@@ -216,7 +219,26 @@ defmodule Ket.Railway.GQL do
 
   defp select(acc, type, selections), do: Enum.reduce(selections, acc, &field(&2, type, &1))
 
+  defp field(acc, _type, "__typename"), do: acc
   defp field(acc, type, name) when is_binary(name), do: field(acc, type, {name, [], []})
+
+  # an inline fragment: the member must be an object of the snapshot and, when the snapshot lists the union's
+  # possibleTypes, one of them; its line puts the union among the types the live check introspects
+  defp field(acc, type, {:on, member, sub}) do
+    possible = get_in(acc.types, [type, "possibleTypes"])
+    acc = line(acc, "#{type}.... on #{member}")
+
+    cond do
+      get_in(acc.types, [member, "kind"]) != "OBJECT" ->
+        err(acc, "... on #{member}: not an object of the snapshot")
+
+      is_list(possible) and member not in possible ->
+        err(acc, "... on #{member}: not a member of #{type}")
+
+      true ->
+        select(acc, member, sub)
+    end
+  end
 
   defp field(acc, type, {name, args, sub}) do
     args = Enum.map(args, fn {k, v} -> {to_string(k), v} end)

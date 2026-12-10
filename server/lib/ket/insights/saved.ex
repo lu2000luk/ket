@@ -3,7 +3,8 @@ defmodule Ket.Insights.Saved do
   Saved insights (`insights`, `ins_` ids, project level; 02 §10.9, §15 `insights.create/update/delete/get/list`).
   `query` is an insight AST (`trends`, `funnel`, ...; checked with `Ket.Query.Ast.cast/1`), an OpenTelemetry metric
   (`%{"kind" => "otel_metric", "name", "aggregation", "group_by", "filters", "interval", "range", "viz"}`, run by
-  `Ket.Otel.Metrics`, #237), raw ad spend (`%{"kind" => "ad_spend", "group_by", "sources", "range", "viz"}`, run
+  `Ket.Otel.Metrics`, #237), a KRM metric (`%{"kind" => "krm_metric", "metric", "monitors", "filters", "group_by",
+  "group_agg", "aggregation", "interval", "range", "viz"}`, run by `Ket.Krm.Metrics`, 26 §15.1), raw ad spend (`%{"kind" => "ad_spend", "group_by", "sources", "range", "viz"}`, run
   by `Ket.AdSpend.query/2`, 22 §10.3) or a SQL insight:
 
       %{"kind" => "sql", "dialect" => "ketql" | "clickhouse", "query" => "SELECT …",
@@ -145,6 +146,7 @@ defmodule Ket.Insights.Saved do
     case q do
       %{"kind" => "sql"} -> sql_query(q)
       %{"kind" => "otel_metric"} -> metric_query(q)
+      %{"kind" => "krm_metric"} -> krm_query(q)
       %{"kind" => "ad_spend"} -> spend_query(q)
       _ -> ast_query(q)
     end
@@ -181,6 +183,21 @@ defmodule Ket.Insights.Saved do
   defp opt?(v, check), do: check.(v)
 
   defp list_of?(l, check), do: is_list(l) and Enum.all?(l, check)
+
+  # 26 §15.1: one KRM metric (`Ket.Krm.Metrics.query/3`); the rest is checked by the insights.create / update Ops
+  # with `Ket.Krm.Metrics.check_insight/1` (Ket.Krm sits above this context, as Ket.Otel does)
+  defp krm_query(q) do
+    cond do
+      not (is_nil(q["viz"]) or is_map(q["viz"])) ->
+        bad("viz is an object")
+
+      not (is_binary(q["metric"]) and byte_size(q["metric"]) in 1..255) ->
+        bad("metric is the metric name")
+
+      true ->
+        {:ok, q}
+    end
+  end
 
   # 12 §6.4: one OpenTelemetry metric (`Ket.Otel.Metrics.query/3`); the window comes from where it runs
   defp metric_query(q) do

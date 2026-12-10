@@ -25,7 +25,8 @@ defmodule Ket.Ops.OtelSettings.Get do
     environment: enabled, accept_publishable_keys (publishable keys may send traces and logs, never metrics) and
     the limits with their defaults: max_items per request (10000), max_attributes per item (128),
     max_attribute_value_bytes (4096), max_log_body_bytes (65536), max_span_events (128), max_span_links (128) and
-    max_series_per_metric (10000). Items over a limit are rejected and counted in the OTLP partial_success answer.
+    max_series_per_metric (10000), plus federation_cache_s (30: seconds a federated obs.query answer is cached).
+    Items over a limit are rejected and counted in the OTLP partial_success answer.
     """,
     permission: "analytics:read",
     scope: :environment,
