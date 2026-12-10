@@ -357,10 +357,15 @@ defmodule Ket.Railway.AlertsScriptsTest do
 
       assert {:error, :forbidden_capability, _, _} = Bridge.run(none, "railway.status", %{})
       assert {:error, :forbidden_capability, _, _} = Bridge.run(read, "railway_scale.apply", %{})
-      assert {:error, :unavailable, _, _} = Bridge.run(read, "railway_scale.preview", %{})
+
+      # the #571 handlers: read may preview, only admin may apply; a missing layout is refused before Railway
+      assert {:error, :invalid_input, _, _} = Bridge.run(read, "railway_scale.preview", %{})
+
+      assert {:error, :invalid_input, _, _} =
+               Bridge.run(read, "railway_scale.preview", %{"service" => 42})
 
       admin = call(c, Capabilities.grants(%{"railway" => "admin"}))
-      assert {:error, :unavailable, _, _} = Bridge.run(admin, "railway_scale.apply", %{})
+      assert {:error, :invalid_input, _, _} = Bridge.run(admin, "railway_scale.apply", %{})
       assert {:ok, _} = Bridge.run(admin, "railway.status", %{})
     end
 

@@ -1230,15 +1230,10 @@ declare global {
       get configApplied(): HookPoint<KrmConfigContext>; set configApplied(h: HookSlot<KrmConfigContext>);
     }
 
-    // ───────── Railway (27 §18.2): triggers fired after the change is saved ─────────
+    // ───────── Railway (27 §18): utils.railway and the railway.* hook families ─────────
     interface RailwayServiceView {
       readonly id: string; readonly name: string | null; readonly project: string | null; readonly environment: string | null;
       readonly own: boolean;               // Ket's own service
-    }
-    interface RailwayDeployContext extends BaseContext {
-      readonly service: RailwayServiceView; readonly deploymentId: string; readonly status: string;
-      readonly previous: string | null; readonly previousDeploymentId: string | null;
-      readonly commit: string | null; readonly author: string | null; readonly message: string | null; readonly branch: string | null;
     }
     interface RailwayReplicaContext extends BaseContext {
       readonly service: RailwayServiceView;
@@ -1251,6 +1246,7 @@ declare global {
       readonly change: Readonly<RailwayScaleChange>;
     }
     interface RailwayHooksApi {
+      /** Hook railway.deployChanged (logged on failure; the annotation and webhook events are written first). */
       get deployChanged(): HookPoint<RailwayDeployContext>; set deployChanged(h: HookSlot<RailwayDeployContext>);
       get replicasChanged(): HookPoint<RailwayReplicaContext>; set replicasChanged(h: HookSlot<RailwayReplicaContext>);
       get scaleApplied(): HookPoint<RailwayScaleContext>; set scaleApplied(h: HookSlot<RailwayScaleContext>);
@@ -1813,10 +1809,10 @@ declare global {
       };
       /** The railway install (`int_…`) that saw it. */
       readonly integrationId: string;
-    }
-    interface RailwayHooksApi {
-      /** Hook railway.deployChanged (logged on failure; the annotation and webhook events are written first). */
-      get deployChanged(): HookPoint<RailwayDeployContext>; set deployChanged(h: HookSlot<RailwayDeployContext>);
+      /** The same event flat (#565): `previous` is the service's status before (any deployment). */
+      readonly service: RailwayServiceView; readonly deploymentId: string; readonly status: string;
+      readonly previous: string | null; readonly previousDeploymentId: string | null;
+      readonly commit: string | null; readonly author: string | null; readonly message: string | null; readonly branch: string | null;
     }
 
     // ───────── Experiments (05 §8) ─────────
@@ -2328,7 +2324,7 @@ declare global {
       railway: RailwayApi;
     }
 
-    // ───────── Railway (27 §18.1); metrics are read through utils.metrics with the railway.* names ─────────
+    // ───────── Railway (27 §18.1): metrics are read through utils.metrics with the railway.* names ─────────
     type RailwayReplicaStatus = "INITIALIZING" | "RUNNING" | "RESTARTING" | "CRASHED" | "EXITED" | "UNRESPONSIVE" | "STOPPED" | "REMOVING" | "REMOVED";
     interface RailwayReplica {
       id: string; service: string; region: string; deploymentId: string; status: RailwayReplicaStatus;
@@ -2511,7 +2507,6 @@ declare global {
   const policies: Ket.PoliciesApi;
   const insights: Ket.InsightsApi;
   const ui: Ket.UiApi;
-  const railway: Ket.RailwayHooksApi;
 }
 ```
 

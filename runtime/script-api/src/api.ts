@@ -1624,8 +1624,6 @@ export const computed = {
 export const http = { route: (spec: string) => defs({}, { handle: `http.route:${spec}` }) };
 // UI Kit (19 §8): script-driven props of a custom UI, keyed by the item's repo path
 export const ui = { item: (path: string) => defs({}, { props: `ui.props:${path}` }) };
-// 27 §18.2: a tracked Railway service's deployment changed status
-export const railway = defs({}, { deployChanged: "railway.deployChanged" });
 export const webhooks = {
   incoming: (name: string) => defs({}, { receive: `webhooks.receive:${name}` }),
 };

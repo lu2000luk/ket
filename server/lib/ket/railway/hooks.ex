@@ -3,8 +3,8 @@ defmodule Ket.Railway.Hooks do
   The Railway hook families (27 §18.2, R-36 role trigger, #565), fired after the change is saved and never on the
   metrics path:
 
-    * `railway.deployChanged`: the latest deployment of a tracked service changed id or status (the instances
-      stream of `Ket.Railway.Poller`; the inbound deploy webhook of #573 calls `deploy_changed/3` too);
+    * `railway.deployChanged`: fired by `Ket.Railway.Deploys` (#573: the project webhook, and the instances
+      stream of `Ket.Railway.Poller` as its fallback), once per deployment and status;
     * `railway.replicasChanged`: a replica of a tracked service appeared, changed status or was retired
       (`Ket.Railway.Monitors.sync_replicas/5`); for Ket's own service also `joined` / `left` the BEAM cluster
       (the cluster strategy of #569 calls `replicas_changed/4` with those changes);
@@ -27,29 +27,6 @@ defmodule Ket.Railway.Hooks do
 
   @doc "The `change` values of `railway.replicasChanged`."
   def replica_changes, do: @replica_changes
-
-  @doc """
-  A tracked service's latest deployment changed: `dep` is `%{id, status, meta}` (Railway's `DeploymentMeta`:
-  `commitHash`, `commitAuthor`, `commitMessage`, `branch`), `prev` `%{id, status}` or nil.
-  """
-  @spec deploy_changed(String.t() | nil, map(), map(), map() | nil) :: :ok
-  def deploy_changed(env_id, svc, dep, prev) do
-    meta = if is_map(dep[:meta]), do: dep[:meta], else: %{}
-
-    fire(env_id, "railway.deployChanged", "#{svc.id}:deploy:#{dep[:id]}:#{dep[:status]}", fn ->
-      %{
-        "service" => service(svc),
-        "deploymentId" => dep[:id],
-        "status" => dep[:status],
-        "previous" => prev && prev[:status],
-        "previousDeploymentId" => prev && prev[:id],
-        "commit" => str(meta["commitHash"]),
-        "author" => str(meta["commitAuthor"]),
-        "message" => str(meta["commitMessage"]),
-        "branch" => str(meta["branch"])
-      }
-    end)
-  end
 
   @doc """
   A replica changed (`change` one of `replica_changes/0`): `replica` is `%{id, region, status, deployment_id,
@@ -111,9 +88,6 @@ defmodule Ket.Railway.Hooks do
       "environment" => svc[:environment],
       "own" => svc[:own] == true
     }
-
-  defp str(v) when is_binary(v), do: v
-  defp str(_), do: nil
 
   defp fire(nil, _family, _trigger, _ctx_fun), do: :ok
 

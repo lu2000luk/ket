@@ -12,8 +12,12 @@ defmodule Ket.Railway.Deploys do
   `railway:<deployment id>`) records the last status in its tags, so Railway's retries and the poller seeing what
   a webhook already delivered change nothing. A new status updates the annotation ("Deploy api 3f2a1c9 succeeded"),
   queues the webhook event `railway.deploy_changed` (plus `railway.deploy_failed` for FAILED / CRASHED, the alert
-  metric, and `railway.deploy_succeeded` for SUCCESS, its recovery) and fires the `.background` hook
-  `railway.deployChanged`, all in the Ket env the service maps to. Events of untracked services are ignored.
+  metric, and `railway.deploy_succeeded` for SUCCESS, its recovery) and fires the hook `railway.deployChanged`
+  (sync and `.background`), all in the Ket env the service maps to. Events of untracked services are ignored.
+  This is the hook's only source (the #565 instances-stream trigger became this fallback when the two met): its
+  ctx carries the `deployment` object of #573 and the flat fields of #565 (`service`, `deploymentId`, `status`,
+  `previous`, `previousDeploymentId`, `commit`, `author`, `message`, `branch`), where `previous` is the
+  service's status before (the poller's cursor or the deploy's last recorded status).
 
   Payload shapes **[verify]** (27 §3.7): the documented `{type, details, resource {project, environment, service,
   deployment}, severity, timestamp}` and the older flat `{type: "DEPLOY", status, deployment, service, project,
@@ -28,7 +32,7 @@ defmodule Ket.Railway.Deploys do
   alias Ket.Error
   alias Ket.Integrations
   alias Ket.Integrations.Integration
-  alias Ket.Railway.{Client, Kind, Monitors, Poller}
+  alias Ket.Railway.{Client, Env, Kind, Monitors, Poller}
   alias Ket.Repo
   alias Ket.Scripts.Dispatch
 
@@ -165,6 +169,8 @@ defmodule Ket.Railway.Deploys do
         service_name: node["serviceName"],
         status: dep["status"],
         previous: if(prev["deployment_id"] == dep["id"], do: prev["deployment_status"]),
+        service_previous: prev["deployment_status"],
+        previous_deployment_id: prev["deployment_id"],
         at: time(dep["createdAt"]) || DateTime.utc_now(),
         commit: commit(meta),
         url: nil,
@@ -217,7 +223,7 @@ defmodule Ket.Railway.Deploys do
       previous = ev.previous || previous_status(prev)
       object = object(i, ev, previous)
       events(target.env_id, ev, object)
-      hook(target.env_id, ev, object)
+      hook(i, target.env_id, ev, object)
       :recorded
     end
   end
@@ -264,6 +270,19 @@ defmodule Ket.Railway.Deploys do
       source: ev.source
     }
 
+  defp service_view(i, ev) do
+    own = Ket.Railway.own?(i.id, ev.service_id)
+    rw = if own, do: Env.current() || %{}, else: %{}
+
+    %{
+      "id" => ev.service_id,
+      "name" => ev.service_name,
+      "project" => rw[:project_name],
+      "environment" => rw[:environment_name],
+      "own" => own
+    }
+  end
+
   defp events(env_id, ev, object) do
     types =
       ["railway.deploy_changed"] ++
@@ -281,10 +300,19 @@ defmodule Ket.Railway.Deploys do
           )
   end
 
-  # `RailwayDeployContext` (packages/script-types): the event's object, camelCase
-  defp hook(env_id, ev, o) do
+  # `RailwayDeployContext` (packages/script-types): the event's object, camelCase, and the #565 flat fields
+  defp hook(i, env_id, ev, o) do
     ctx = fn ->
       %{
+        "service" => service_view(i, ev),
+        "deploymentId" => o.deployment_id,
+        "status" => o.status,
+        "previous" => ev[:service_previous] || o.previous_status,
+        "previousDeploymentId" => ev[:previous_deployment_id],
+        "commit" => o.commit_sha,
+        "author" => ev.commit[:author],
+        "message" => o.commit_message,
+        "branch" => o.branch,
         "deployment" => %{
           "id" => o.deployment_id,
           "serviceId" => o.service_id,

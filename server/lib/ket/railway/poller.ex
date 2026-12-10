@@ -385,6 +385,17 @@ defmodule Ket.Railway.Poller do
   defp stream("usage", ctx, cursor), do: Usage.stream(ctx, cursor, &write(ctx, &1, &2, :live))
   defp stream("logs", ctx, cursor), do: Logs.stream(ctx, cursor)
 
+  defp stream("edge", ctx, cursor) do
+    with {:ok, cursor, counts} <- Edge.sync(ctx, cursor) do
+      series =
+        for {svc, n} <- counts,
+            s <- Mapping.edge_only(service_info(cursor, svc, nil), ctx.now, n),
+            do: s
+
+      write(ctx, cursor, series, :live)
+    end
+  end
+
   defp env_instances(ctx, cur, pid, eid, svcs) do
     case Client.run(ctx.conn, :instances, %{"environmentId" => eid}, ctx.copts) do
       {:ok, data, _} ->
@@ -410,17 +421,6 @@ defmodule Ket.Railway.Poller do
 
       {:error, _} = e ->
         {:halt, e}
-    end
-  end
-
-  defp stream("edge", ctx, cursor) do
-    with {:ok, cursor, counts} <- Edge.sync(ctx, cursor) do
-      series =
-        for {svc, n} <- counts,
-            s <- Mapping.edge_only(service_info(cursor, svc, nil), ctx.now, n),
-            do: s
-
-      write(ctx, cursor, series, :live)
     end
   end
 
@@ -465,7 +465,6 @@ defmodule Ket.Railway.Poller do
     with %{} = target <- target(ctx, svc),
          {:ok, sm} <- Monitors.service_monitor(target, info),
          do: sync_service(ctx, target, svc, info, sm, node)
-
 
     entry = %{
       "name" => info[:name],
