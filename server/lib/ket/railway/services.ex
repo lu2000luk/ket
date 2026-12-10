@@ -186,8 +186,19 @@ defmodule Ket.Railway.Services do
       }
 
       with {:ok, i, _} <- Integrations.update(scope(i), i.id, %{config: config}) do
+        moved(i, sid, old_env, attrs[:env_id])
         {:ok, i, %{service: [sid, sid], settings: [old, new], env_id: [old_env, envs[sid]]}}
       end
+    end
+  end
+
+  # monitors in the env the service leaves would otherwise stay live forever
+  defp moved(_i, _sid, _old, nil), do: :ok
+
+  defp moved(i, sid, old, new) do
+    case old || Poller.default_env(i) do
+      from when is_binary(from) and from != new -> Monitors.retire_group(from, sid)
+      _ -> :ok
     end
   end
 

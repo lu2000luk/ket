@@ -130,7 +130,7 @@ defmodule Ket.Railway.MetricsTest do
   defp set(c, fun), do: Agent.update(c.state, fun)
 
   defp handlers(fake, state) do
-    FakeRailway.respond(fake, "KetInstances", fn _vars, _ ->
+    FakeRailway.respond(fake, "KetInstances", fn vars, _ ->
       w = Agent.get(state, & &1)
 
       edges =
@@ -156,11 +156,30 @@ defmodule Ket.Railway.MetricsTest do
           }
         end
 
+      # `paged`: one service instance per page
+      conn =
+        cond do
+          not Map.get(w, :paged, false) ->
+            %{"edges" => edges}
+
+          vars["after"] == nil ->
+            %{
+              "edges" => Enum.take(edges, 1),
+              "pageInfo" => %{"hasNextPage" => true, "endCursor" => "p2"}
+            }
+
+          true ->
+            %{
+              "edges" => Enum.drop(edges, 1),
+              "pageInfo" => %{"hasNextPage" => false, "endCursor" => nil}
+            }
+        end
+
       %{
         "environment" => %{
           "id" => @environment,
           "name" => "production",
-          "serviceInstances" => %{"edges" => edges}
+          "serviceInstances" => conn
         }
       }
     end)
@@ -512,6 +531,16 @@ defmodule Ket.Railway.MetricsTest do
       assert monitor(c, "rw.postgres").group_key == "railway:svc-pg"
     end
 
+    test "service instances are read across pages; a service past the first page is present", c do
+      set(c, &Map.put(&1, :paged, true))
+      assert {:ok, %{errors: errors}} = poll(c, c.now)
+      assert errors == %{}
+
+      assert Enum.count(FakeRailway.calls(c.fake), &(&1.op == "KetInstances")) == 2
+      assert monitor(c, "rw.postgres").state == "online"
+      assert monitor(c, "rw.postgres.22222222").state == "online"
+    end
+
     test "states follow Railway; replicas retire when removed or gone for 10 minutes, then are deleted",
          c do
       set(c, fn w ->
@@ -714,6 +743,73 @@ defmodule Ket.Railway.MetricsTest do
     end
   end
 
+  describe "review fixes (#564)" do
+    test "a backfill requested or cancelled while a poll runs survives the poll's save" do
+      start = %{
+        "backfill" => %{"a" => %{"next" => 1, "to" => 9}, "c" => %{"next" => 1, "to" => 9}}
+      }
+
+      stored = %{
+        "backfill" => %{"a" => %{"next" => 1, "to" => 9}, "b" => %{"next" => 0, "to" => 5}}
+      }
+
+      ours = %{
+        "w" => 1,
+        "backfill" => %{"a" => %{"next" => 4, "to" => 9}, "c" => %{"next" => 2, "to" => 9}}
+      }
+
+      assert Poller.merge_backfill(stored, start, ours) == %{
+               "w" => 1,
+               "backfill" => %{"a" => %{"next" => 4, "to" => 9}, "b" => %{"next" => 0, "to" => 5}}
+             }
+    end
+
+    test "backfill/4 on a stale install keeps the poll's cursor", c do
+      {:ok, _} = poll(c, c.now)
+      watermarks = Map.delete(cursor(c), "backfill")
+      {:ok, _} = Poller.backfill(c.i, [@service], 1, c.now)
+      assert Map.delete(cursor(c), "backfill") == watermarks
+      assert cursor(c)["backfill"][@service]["days"] == 1
+    end
+
+    test "a disabled monitor keeps its state and gets no data", c do
+      {:ok, _} = poll(c, c.now)
+      _ = samples()
+      {:ok, _} = Ket.Krm.set_enabled(monitor(c, "rw.postgres.22222222"), false)
+      {:ok, _} = Ket.Krm.set_enabled(monitor(c, "rw.postgres"), false)
+
+      {:ok, _} = poll(c, c.now + 60_000)
+      pg = monitor(c, "rw.postgres.22222222")
+      svc = monitor(c, "rw.postgres")
+      assert pg.state == "disabled" and svc.state == "disabled"
+      got = samples()
+      assert got != [] and Enum.all?(got, &(&1.monitor_id not in [mid(pg), mid(svc)]))
+    end
+
+    test "moving a service to another env retires its monitors in the old env", c do
+      {:ok, _} = poll(c, c.now)
+
+      {:ok, env2} =
+        Tenancy.create_environment(%{
+          project_id: c.env.project_id,
+          slug: "stg",
+          name: "S",
+          kind: :development
+        })
+
+      org = %{"org_id" => c.org, "id" => c.i.id}
+
+      assert {:ok, _} =
+               Ops.run(
+                 "railway_services.update",
+                 c.owner,
+                 Map.merge(org, %{"service_id" => "svc-pg", "env_id" => env2.id})
+               )
+
+      assert Enum.all?(Monitors.group(c.env.id, "svc-pg"), &(&1.state == "retired"))
+    end
+  end
+
   # --- budget -------------------------------------------------------------------------------------------------------
 
   describe "budget (27 §7.3)" do
@@ -784,7 +880,8 @@ defmodule Ket.Railway.MetricsTest do
       assert out.sample_s == 60 and out.http_metrics == false and
                out.measurements == ["CPU_USAGE"]
 
-      assert {:error, %Ket.Error{code: :invalid_input}} =
+      # an unknown env_id fails the Op's scope lookup first
+      assert {:error, %Ket.Error{code: :not_found}} =
                Ops.run(
                  "railway_services.update",
                  c.owner,

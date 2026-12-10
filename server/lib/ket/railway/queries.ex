@@ -124,14 +124,15 @@ defmodule Ket.Railway.Queries do
       instances: %{
         op: :query,
         name: "KetInstances",
-        vars: [{"environmentId", "String!"}],
+        vars: [{"environmentId", "String!"}, {"after", "String"}],
         select: [
           {"environment", [id: {:var, "environmentId"}],
            [
              "id",
              "name",
-             {"serviceInstances", [first: 100],
+             {"serviceInstances", [first: 100, after: {:var, "after"}],
               [
+                {"pageInfo", [], ["hasNextPage", "endCursor"]},
                 {"edges", [],
                  [
                    {"node", [],
