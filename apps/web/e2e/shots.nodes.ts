@@ -946,12 +946,12 @@ export const NODE_SHOTS: Shot[] = [
   shot("list-railway", `${BASE}/nodes`, {
     ops: rwOps(RW_LIST, rwReplicaItems(3)),
     sse: rwSse(RW_LIST),
-    waitFor: "ket@10.250.0.4",
+    waitFor: "rw.postgres.3b9f0c1e",
   }),
   shot("list-railway-worst", `${BASE}/nodes`, {
     ops: rwOps(RW_WORST, rwReplicaItems(42, true)),
     sse: rwSse(RW_WORST),
-    waitFor: "ket@10.250.0.4",
+    waitFor: "rw.postgres.3b9f0c1e",
   }),
   shot("overview", node(""), { sse: NODE_SSE, waitFor: "CPU per core" }),
   shot("processes", node("/processes"), { waitFor: "beam.smp" }),

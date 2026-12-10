@@ -129,7 +129,13 @@ export function NodesList() {
     }),
     [live.series],
   );
-  const rows = useMemo(() => (listed ? nodeRows(listed) : undefined), [listed]);
+  // the Railway services opened past their first replicas (comma-separated group keys in `?open=`)
+  const openKeys = str(search.open);
+  const opened = useMemo(() => new Set(openKeys?.split(",") ?? []), [openKeys]);
+  const rows = useMemo(() => (listed ? nodeRows(listed, opened) : undefined), [listed, opened]);
+  const openGroup = (key: string) => set({ open: [...opened, key].join(",") });
+  // Railway reports no disk: the Disk column only when a machine is listed
+  const machines = !rows || rows.some((r) => r.kind === "machine");
 
   if (!read) return <NoAccess />;
 
@@ -185,9 +191,8 @@ export function NodesList() {
     {
       id: "name",
       header: t("nodes.name"),
-      title: ({ m, kind }) =>
-        (kind === "service" ? rwService(m) : undefined) ?? m.hostname ?? m.name ?? undefined,
-      cell: (r) => <NameCell row={r} />,
+      title: (r) => nameTitle(r, items),
+      cell: (r) => <NameCell row={r} onMore={openGroup} />,
     },
     {
       id: "state",
@@ -211,7 +216,7 @@ export function NodesList() {
     // the live columns right after the state: the rest scrolls on narrow screens
     sparkCol("cpu", t("nodes.cpu")),
     sparkCol("mem", t("nodes.memory")),
-    sparkCol("disk", t("nodes.disk")),
+    ...(machines ? [sparkCol("disk", t("nodes.disk"))] : []),
     ...(railway ? railwayColumns(items) : []),
     {
       id: "labels",
@@ -259,6 +264,16 @@ export function NodesList() {
       cell: ({ m }) => <Ago at={m.last_seen_at} />,
     },
   ];
+  // a "Show n more" row is blank past its name cell
+  const gridColumns = columns.map((c, i) =>
+    i === 0
+      ? c
+      : {
+          ...c,
+          title: (r: NodeRow) => (r.kind === "more" ? undefined : c.title?.(r)),
+          cell: (r: NodeRow) => (r.kind === "more" ? null : c.cell(r)),
+        },
+  );
   const label = str(search.label);
   const filtered = ["state", "os", "label", "profile_id", "q"].some((k) => str(search[k]));
   const addLabel = () => {
@@ -296,12 +311,14 @@ export function NodesList() {
         <DataGrid
           id="nodes"
           label={t("nodes.title")}
-          columns={columns}
+          columns={gridColumns}
           rows={rows}
           paging={pages}
           loading={pages.isPending}
-          rowKey={({ m }) => m.id ?? ""}
-          onOpen={({ m }) => void navigate({ href: hrefOf(m) })}
+          rowKey={({ m, kind }) => (kind === "more" ? `more:${m.group_key}` : (m.id ?? ""))}
+          onOpen={({ m, kind }) =>
+            kind === "more" ? openGroup(m.group_key ?? "") : void navigate({ href: hrefOf(m) })
+          }
           group={
             railway ? (r) => t(`nodes.group_${r.group || "machines"}` as MessageKey) : undefined
           }
@@ -421,19 +438,40 @@ export function Labels({ labels }: { labels: Record<string, string> }) {
   );
 }
 
-/** The name cell: a Railway service's sum row names the service and counts its replicas; replicas are indented. */
-function NameCell({ row }: { row: NodeRow }) {
+const replicasText = (n: number) =>
+  t(n === 1 ? "nodes.rw_replicas_one" : "nodes.rw_replicas", { n: formatNumber(n) });
+
+/** The name's hover: a service with its replica count, a replica with its Erlang node (that column is wide-only). */
+function nameTitle(r: NodeRow, items: Replica[] | undefined): string | undefined {
+  const { m, kind } = r;
+  if (kind === "more") return undefined;
+  if (kind === "service") return `${rwService(m) ?? m.name} · ${replicasText(r.replicas ?? 0)}`;
+  const node = kind === "replica" ? (replicaOf(m, items)?.node ?? rwNode(m)) : undefined;
+  return [m.hostname ?? m.name, node].filter(Boolean).join(" · ") || undefined;
+}
+
+/**
+ * The name cell: a Railway service's sum row names the service and counts its replicas (the count from 2xl up, else
+ * on hover, so the name keeps the width); replicas are indented; a folded service ends in a "Show n more" button.
+ */
+function NameCell({ row, onMore }: { row: NodeRow; onMore: (groupKey: string) => void }) {
   const { m, kind } = row;
   if (kind === "service")
     return (
       <span className="flex min-w-0 items-center gap-1.5">
         <TrainFront aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
         <span className="min-w-0 truncate font-medium">{rwService(m) ?? m.name}</span>
-        <span className="shrink-0 text-meta text-muted-foreground tabular-nums">
-          {t(row.replicas === 1 ? "nodes.rw_replicas_one" : "nodes.rw_replicas", {
-            n: formatNumber(row.replicas ?? 0),
-          })}
+        <span className="hidden shrink-0 text-meta text-muted-foreground tabular-nums 2xl:inline">
+          {replicasText(row.replicas ?? 0)}
         </span>
+      </span>
+    );
+  if (kind === "more")
+    return (
+      <span className="flex min-w-0 items-center ps-4">
+        <Button size="xs" variant="ghost" onClick={() => onMore(m.group_key ?? "")}>
+          {t("nodes.rw_show_more", { n: formatNumber(row.replicas ?? 0) })}
+        </Button>
       </span>
     );
   if (kind === "replica")
@@ -522,7 +560,8 @@ function railwayColumns(items: Replica[] | undefined): Column<NodeRow>[] {
     {
       id: "rw_node",
       header: t("nodes.rw_node"),
-      className: "w-40",
+      // wide screens only (the name's hover has it): the live, version and last-seen columns keep their room
+      className: "hidden w-40 2xl:table-cell",
       title: (r) => own(r)?.node ?? rwNode(r.m) ?? undefined,
       cell: (r) => {
         const node = own(r)?.node ?? (r.kind === "replica" ? rwNode(r.m) : undefined);
