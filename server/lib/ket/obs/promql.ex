@@ -190,8 +190,9 @@ defmodule Ket.Obs.PromQL do
 
       with {:ok, plans} <- plans(sels, ed, all, opts),
            {:ok, loaded, _left} <- with_budget(plans, &load_one(&1, ed, windows, opts, &2)),
-           {:ok, krm, lb} <- Krm.load(sels, windows, ed, ctx.step, opts) do
-        {:ok, Map.merge(Map.new(loaded), krm, &both/3), max(ctx.lookback, lb)}
+           {:ok, krm, _lb} <- Krm.load(sels, windows, ed, ctx.step, opts) do
+        # KRM series carry their own widened lookback; OTel series keep ctx.lookback
+        {:ok, Map.merge(Map.new(loaded), krm, &both/3), ctx.lookback}
       end
     end
   end

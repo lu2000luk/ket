@@ -132,14 +132,13 @@ defmodule Ket.Obs.PromQL.Eval do
 
   defp eval({:sel, s} = sel, t, ctx) do
     t0 = ref(s, t, ctx)
-    lo = t0 - ctx.lookback
 
     vec =
-      for %{labels: l, samples: smp} <- series(sel, ctx),
+      for %{labels: l, samples: smp} = x <- series(sel, ctx),
           i <- [last_le(smp, t0)],
           i >= 0,
           {st, v} <- [elem(smp, i)],
-          st > lo,
+          st > t0 - lookback(x, ctx),
           do: {l, v}
 
     {:vector, vec}
@@ -169,6 +168,9 @@ defmodule Ket.Obs.PromQL.Eval do
     do: binary(op, eval(a, t, ctx), eval(b, t, ctx), mods)
 
   defp series(sel, ctx), do: Map.get(ctx.data, key(sel), [])
+
+  # a series may widen the lookback for itself (a KRM rollup bucket, `:lookback`); others keep the query's
+  defp lookback(series, ctx), do: max(ctx.lookback, Map.get(series, :lookback, 0))
 
   defp ref(s, t, ctx) do
     base =
@@ -250,11 +252,11 @@ defmodule Ket.Obs.PromQL.Eval do
 
         {:vector,
          unique!(
-           for %{labels: l, samples: smp} <- series(sel, ctx),
+           for %{labels: l, samples: smp} = x <- series(sel, ctx),
                i <- [last_le(smp, t0)],
                i >= 0,
                {st, _} <- [elem(smp, i)],
-               st > t0 - ctx.lookback,
+               st > t0 - lookback(x, ctx),
                do: {drop_name(l), st / 1000}
          )}
 

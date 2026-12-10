@@ -176,7 +176,8 @@ defmodule Ket.Obs.PromQL.Krm do
   @doc """
   The KRM series of every selector: `sels` `%{key => %{name, matchers}}`, `windows` `%{key => %{from, to}}` (ms,
   `(from, to]`), `step_ms` the query step (0: instant, remote read). `{:ok, %{key => [series]}, lookback_ms}`: a
-  rollup level read first widens the instant lookback to its bucket, so instant selectors find a bucket.
+  rollup level read first widens the instant lookback of its own series (`:lookback` on each, ms) to its bucket,
+  so instant selectors find a bucket; other series keep the query's lookback.
   `opts`: as `Ket.Obs.PromQL`, plus `:now` (ms) and `:krm_monitors`.
   """
   @spec load(map(), map(), {String.t(), String.t()}, non_neg_integer(), keyword()) ::
@@ -193,7 +194,8 @@ defmodule Ket.Obs.PromQL.Krm do
     with true <- sels != %{} || {:ok, %{}, 0},
          {:ok, plans} <- plans(sels, ed, all, opts),
          {:ok, loaded} <- read_all(plans, windows, ed, step_ms, opts) do
-      {:ok, loaded, res * 1000}
+      lb = res * 1000
+      {:ok, Map.new(loaded, fn {k, ss} -> {k, Enum.map(ss, &Map.put(&1, :lookback, lb))} end), lb}
     end
   end
 
