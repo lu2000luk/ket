@@ -250,8 +250,10 @@ defmodule Ket.Railway.Roles do
     with {:ok, changes} <- normalize(attrs[:region_roles] || %{}),
          {:ok, primary} <- new_primary(attrs, old_primary),
          map = merge(old_map, changes),
-         {:ok, map} <- preset(map, attrs, primary || elem(primary(), 0)),
-         :ok <- limit(map) do
+         effective = primary || elem(primary(), 0),
+         {:ok, map} <- preset(map, attrs, effective),
+         :ok <- limit(map),
+         :ok <- coverage(map, effective, NodeInfo.all()) do
       Railway.put_setting(@map_key, if(map == %{}, do: nil, else: map))
       if Map.has_key?(attrs, :primary_region), do: Railway.put_setting(@primary_key, primary)
 
@@ -344,6 +346,38 @@ defmodule Ket.Railway.Roles do
     do: {:error, invalid("at most #{@max_regions} regions")}
 
   defp limit(_map), do: :ok
+
+  @required ~w(api jobs)
+
+  # refuses a mapping under which no replica would run api (the dashboard and app API, so it could not be undone
+  # from Ket) or jobs: the regions replicas run in (env-pinned nodes keep their roles), else the primary region
+  @doc false
+  @spec coverage(map(), String.t() | nil, %{node() => map()}) :: :ok | {:error, Error.t()}
+  def coverage(map, primary, nodes) do
+    mapped = for {_, %{region: r} = i} <- nodes, is_binary(r), i[:roles_source] != "env", do: r
+
+    pinned =
+      for {_, %{roles_source: "env"} = i} <- nodes, role <- i[:roles] || [], do: to_string(role)
+
+    regions = if mapped == [], do: Enum.reject([primary], &is_nil/1), else: Enum.uniq(mapped)
+    running = pinned ++ Enum.flat_map(regions, &names(placed(map, &1)))
+
+    case {regions ++ pinned, Enum.reject(@required, &(&1 in running))} do
+      {[], _} ->
+        :ok
+
+      {_, []} ->
+        :ok
+
+      {_, [role | _] = missing} ->
+        {:error,
+         invalid(
+           "no replica would run #{Enum.join(missing, " or ")}: keep #{Enum.join(missing, " and ")} in at least " <>
+             "one region replicas run in (#{Enum.join(regions, ", ")})",
+           %{reason: "no_#{role}"}
+         )}
+    end
+  end
 
   defp region!(r) when is_binary(r),
     do: if(r =~ @region, do: :ok, else: {:error, "a Railway region name"})
