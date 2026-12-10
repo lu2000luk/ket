@@ -126,6 +126,51 @@ defmodule Ket.Krm.Read do
 
   defp labels(_m), do: invalid("labels is an object of at most 20 label values")
 
+  @doc """
+  The series catalog of `env_ids` (`krm_series`, 26 §12.1): the metric names (sorted, at most 1000), or with
+  `metric` the distinct label sets of its series (at most 5000). Used by the alert rule pickers (#556).
+  """
+  @spec series_catalog([String.t()], String.t() | nil, keyword()) ::
+          {:ok, list()} | {:error, Error.t()}
+  def series_catalog(env_ids, metric, opts \\ []) do
+    envs = for id <- env_ids, {:ok, u} <- [uuid(id, "env")], do: u
+
+    with [_ | _] <- envs,
+         {:ok, db} <- OtelRead.database(opts),
+         {:ok, rows} <- OtelRead.run(opts, catalog_statement(envs, metric, db)) do
+      {:ok,
+       for [v] <- rows do
+         if metric, do: Jason.decode!(v), else: v
+       end}
+    else
+      [] -> {:ok, []}
+      e -> e
+    end
+  end
+
+  @doc false
+  # the catalog statement; public for the goldens
+  def catalog_statement(envs, metric, db) do
+    params = envs |> Enum.with_index() |> Map.new(fn {u, i} -> {"e#{i}", u} end)
+    list = Enum.map_join(0..(length(envs) - 1)//1, ", ", &"{e#{&1}:UUID}")
+
+    {select, cond, tail} =
+      if metric,
+        do: {"DISTINCT toJSONString(labels)", " AND metric = {metric:String}", "LIMIT 5000"},
+        else: {"DISTINCT metric", "", "ORDER BY metric\nLIMIT 1000"}
+
+    %{
+      sql: """
+      SELECT #{select}
+      FROM #{db}.krm_series
+      WHERE env_id IN (#{list})#{cond}
+      #{tail}
+      """,
+      params: if(metric, do: Map.put(params, "metric", metric), else: params),
+      settings: []
+    }
+  end
+
   defp check(q, agg, step) do
     cond do
       not (is_binary(q[:metric]) and q[:metric] != "") ->

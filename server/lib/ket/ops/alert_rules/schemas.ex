@@ -89,6 +89,7 @@ defmodule Ket.Ops.AlertRules.Schemas do
         description:
           "the metric's filters: value or list of values; * globs (script: \"checkout-*\"); event.custom: " <>
             "event (required), property (numeric, for sum/avg/min/max/p95), prop.<key> (a property value); " <>
+            "krm.*: monitor, profile, any label; krm.metric: metric (required); krm.buffer: measure; " <>
             "event rules: subject"
       },
       aggregation: %Schema{
@@ -113,7 +114,8 @@ defmodule Ket.Ops.AlertRules.Schemas do
       no_data: %Schema{
         type: :string,
         enum: ["keep", "ok", "alert"],
-        description: "what a window without data counts as (default keep)"
+        description:
+          "what a window without data counts as (default keep; krm.metric: alert, kept while the monitor is offline)"
       },
       group_by: %Schema{
         type: :array,

@@ -30,6 +30,15 @@ defmodule Ket.Krm.ReadGoldenTest do
     check(:read_1h, fn -> Read.statement(3600, @range, %{ctx | monitor: @mon}) end)
   end
 
+  test "series catalog (#556 alert pickers): metric names, one metric's label sets" do
+    envs = [@env, @mon]
+    check(:catalog_names, fn -> Read.catalog_statement(envs, nil, "ket") end)
+
+    check(:catalog_labels, fn ->
+      Read.catalog_statement([@env], "system.cpu.utilization", "ket")
+    end)
+  end
+
   test "rollup pages: raw and rollup sources, a monitor's re-roll, the keyset cursor" do
     ctx = %{db: "ket", filter: nil}
 

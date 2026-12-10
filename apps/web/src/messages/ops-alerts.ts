@@ -89,6 +89,8 @@ export const opsAlertsEn = {
   "oa.source_appdb": "App database",
   "oa.source_integrations": "Integrations",
   "oa.source_events": "Events",
+  "oa.source_krm": "Resource monitors",
+  "oa.krm_metric": "Monitor metric",
 
   // routes and quiet hours
   "oa.route_n": "Route {n}",
