@@ -19,6 +19,7 @@ defmodule Ket.Messaging.Templates do
   import Ecto.Query, only: [from: 2, lock: 2]
 
   alias Ket.{Error, Repo}
+  alias Ket.Feedback.Imports
   alias Ket.Flags.Schema, as: FlagSchema
 
   alias Ket.Messaging.{
@@ -503,7 +504,23 @@ defmodule Ket.Messaging.Templates do
       }
     })
     |> Context.build(hook_user: Keyword.get(opts, :hook_user, true))
+    |> survey_links(t, v, input)
   end
+
+  # `{{ survey_link.<survey key> }}` (14 §10.4): the recipient's links to the project's form-linked surveys, built
+  # only for templates that use them
+  defp survey_links(data, t, v, input) do
+    who = respondent(data["user"] || %{})
+    used? = String.contains?(Jason.encode!(v.compiled["locales"] || %{}), "survey_link")
+
+    if who && input[:env_id] && used?,
+      do: Map.put(data, "survey_link", Imports.links(input[:env_id], t.project_id, who)),
+      else: data
+  end
+
+  defp respondent(%{"appId" => a}) when is_binary(a) and a != "", do: {"u", a}
+  defp respondent(%{"anonymousId" => a}) when is_binary(a) and a != "", do: {"a", a}
+  defp respondent(_user), do: nil
 
   defp rendered(t, data, results, input, opts) do
     out = for {part, {:ok, s, _}} <- results, into: %{}, do: {part, s}

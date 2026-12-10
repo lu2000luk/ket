@@ -33,7 +33,11 @@ defmodule Ket.Webhooks.Incoming do
     :none,
     :bearer,
     :grafana,
-    :cap
+    :cap,
+    :typeform,
+    :tally,
+    :surveymonkey,
+    :url_secret
   ]
 
   @doc "The verification schemes."

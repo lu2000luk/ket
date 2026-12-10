@@ -2,11 +2,12 @@ defmodule Ket.Integrations.Kinds do
   @moduledoc """
   The kinds catalog (12 §2.3): every `Ket.Integrations.Kind` module Ket ships, by key. Later rows add theirs here
   (#232 alert channels, #233 script sources, #238 OTLP export, #239 Grafana, #241 Prometheus/Loki/Tempo data sources,
-  #397 Jaeger/Zipkin observability kinds, #242 Cap, #243 imports, R-31 backup targets, R-32 forges and form platforms,
+  #397 Jaeger/Zipkin observability kinds, #242 Cap, #243 imports, R-31 backup targets, R-32 forges and form platforms (`google_forms`, `typeform`, `tally`, `jotform`, `surveymonkey`,
+  `formbricks`, `limesurvey`, `fillout`, `form_webhook`),
   R-41 ad spend: `google_ads`, `meta_ads`, `linkedin_ads`; R-46 `railway`). `config :ket, Ket.Integrations,
   kinds: %{"key" => Module}` adds kinds (tests).
   """
-  alias Ket.Integrations.Kinds.{BackupTargets, Channels, DataSources, ScriptJob}
+  alias Ket.Integrations.Kinds.{BackupTargets, Channels, DataSources, Forms, ScriptJob}
   alias Ket.Integrations.Obs
 
   @builtin %{
@@ -42,7 +43,17 @@ defmodule Ket.Integrations.Kinds do
     "railway" => Ket.Railway.Kind,
     # crash imports live in Ket.Crashes (it depends on this context; a module name is not a call)
     "sentry" => Ket.Crashes.Imports.Sentry,
-    "glitchtip" => Ket.Crashes.Imports.GlitchTip
+    "glitchtip" => Ket.Crashes.Imports.GlitchTip,
+    # R-32 (14 Part B): the form platforms, `survey_source` (`Ket.Integrations.Forms`)
+    "google_forms" => Forms.GoogleForms,
+    "typeform" => Forms.Typeform,
+    "tally" => Forms.Tally,
+    "jotform" => Forms.Jotform,
+    "surveymonkey" => Forms.SurveyMonkey,
+    "formbricks" => Forms.Formbricks,
+    "limesurvey" => Forms.LimeSurvey,
+    "fillout" => Forms.Fillout,
+    "form_webhook" => Forms.FormWebhook
   }
 
   @doc "Every kind: key → module."

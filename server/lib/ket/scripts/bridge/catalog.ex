@@ -159,7 +159,9 @@ defmodule Ket.Scripts.Bridge.Catalog do
     "railway_scale.preview" =>
       {"railway:read", {Module.concat(["Ket", "Railway", "Script"]), :scale_preview}},
     "railway_scale.apply" =>
-      {"railway:admin", {Module.concat(["Ket", "Railway", "Script"]), :scale_apply}}
+      {"railway:admin", {Module.concat(["Ket", "Railway", "Script"]), :scale_apply}},
+    # utils.surveys.link (14 §10.4): a user's form link, allowed in every hook class without a capability
+    "surveys.link" => {nil, {:op, "surveys.link", "surveys:read"}}
   }
 
   @spec fetch(String.t()) :: {:ok, {String.t() | nil, term()}} | :error

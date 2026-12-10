@@ -1,0 +1,175 @@
+{
+  "surveys": [
+    {
+      "sid": "123456",
+      "surveyls_title": "Product NPS",
+      "active": "Y"
+    }
+  ],
+  "language": {
+    "surveyls_title": "Product NPS"
+  },
+  "questions": [
+    {
+      "qid": "11",
+      "parent_qid": "0",
+      "sid": "123456",
+      "title": "nps",
+      "question": "How likely are you to recommend us to a friend?",
+      "type": "L",
+      "question_order": "1"
+    },
+    {
+      "qid": "12",
+      "parent_qid": "0",
+      "sid": "123456",
+      "title": "sat",
+      "question": "How satisfied are you?",
+      "type": "5",
+      "question_order": "2"
+    },
+    {
+      "qid": "13",
+      "parent_qid": "0",
+      "sid": "123456",
+      "title": "plan",
+      "question": "Which plan are you on?",
+      "type": "M",
+      "question_order": "3"
+    },
+    {
+      "qid": "131",
+      "parent_qid": "13",
+      "sid": "123456",
+      "title": "SQ001",
+      "question": "Free",
+      "type": "T",
+      "question_order": "1"
+    },
+    {
+      "qid": "132",
+      "parent_qid": "13",
+      "sid": "123456",
+      "title": "SQ002",
+      "question": "Pro",
+      "type": "T",
+      "question_order": "2"
+    },
+    {
+      "qid": "14",
+      "parent_qid": "0",
+      "sid": "123456",
+      "title": "why",
+      "question": "<p>What could we improve?</p>",
+      "type": "T",
+      "question_order": "4"
+    },
+    {
+      "qid": "15",
+      "parent_qid": "0",
+      "sid": "123456",
+      "title": "ketuser",
+      "question": "Respondent",
+      "type": "S",
+      "question_order": "5"
+    },
+    {
+      "qid": "16",
+      "parent_qid": "0",
+      "sid": "123456",
+      "title": "grid",
+      "question": "Rate features",
+      "type": "F",
+      "question_order": "6"
+    }
+  ],
+  "answeroptions": {
+    "11": {
+      "answeroptions": {
+        "A0": {
+          "answer": "0",
+          "assessment_value": 0,
+          "order": 0
+        },
+        "A1": {
+          "answer": "1",
+          "assessment_value": 1,
+          "order": 1
+        },
+        "A2": {
+          "answer": "2",
+          "assessment_value": 2,
+          "order": 2
+        },
+        "A3": {
+          "answer": "3",
+          "assessment_value": 3,
+          "order": 3
+        },
+        "A4": {
+          "answer": "4",
+          "assessment_value": 4,
+          "order": 4
+        },
+        "A5": {
+          "answer": "5",
+          "assessment_value": 5,
+          "order": 5
+        },
+        "A6": {
+          "answer": "6",
+          "assessment_value": 6,
+          "order": 6
+        },
+        "A7": {
+          "answer": "7",
+          "assessment_value": 7,
+          "order": 7
+        },
+        "A8": {
+          "answer": "8",
+          "assessment_value": 8,
+          "order": 8
+        },
+        "A9": {
+          "answer": "9",
+          "assessment_value": 9,
+          "order": 9
+        },
+        "A10": {
+          "answer": "10",
+          "assessment_value": 10,
+          "order": 10
+        }
+      }
+    }
+  },
+  "responses": [
+    {
+      "id": 1,
+      "submitdate": "2026-12-01 10:00:00",
+      "lastpage": "1",
+      "startlanguage": "en",
+      "nps": "9",
+      "sat": "4",
+      "plan[SQ001]": "",
+      "plan[SQ002]": "Yes",
+      "why": "Faster exports",
+      "ketuser": "__RESPONDENT__",
+      "grid[SQ001]": "A1"
+    },
+    {
+      "id": 2,
+      "submitdate": "2026-12-01 11:00:00",
+      "lastpage": "1",
+      "startlanguage": "en",
+      "nps": "3",
+      "sat": "2",
+      "plan[SQ001]": "Yes",
+      "plan[SQ002]": "",
+      "why": "Too slow",
+      "ketuser": "",
+      "grid[SQ001]": "A1"
+    }
+  ]
+}

@@ -1,0 +1,261 @@
+{
+  "forms": {
+    "items": [
+      {
+        "id": "tl1",
+        "name": "Product NPS",
+        "status": "PUBLISHED"
+      }
+    ],
+    "page": 1,
+    "limit": 50,
+    "total": 1,
+    "hasMore": false
+  },
+  "definition": {
+    "id": "tl1",
+    "name": "Product NPS",
+    "blocks": [
+      {
+        "uuid": "b0",
+        "type": "FORM_TITLE",
+        "groupUuid": "g0",
+        "payload": {
+          "title": "Product NPS"
+        }
+      },
+      {
+        "uuid": "b1",
+        "type": "TITLE",
+        "groupUuid": "t1",
+        "payload": {
+          "html": "How likely are you to recommend us to a friend?"
+        }
+      },
+      {
+        "uuid": "b2",
+        "type": "LINEAR_SCALE",
+        "groupUuid": "q_nps",
+        "payload": {
+          "start": 0,
+          "end": 10
+        }
+      },
+      {
+        "uuid": "b3",
+        "type": "TITLE",
+        "groupUuid": "t2",
+        "payload": {
+          "html": "How satisfied are you?"
+        }
+      },
+      {
+        "uuid": "b4",
+        "type": "RATING",
+        "groupUuid": "q_sat",
+        "payload": {
+          "stars": 5
+        }
+      },
+      {
+        "uuid": "b5",
+        "type": "TITLE",
+        "groupUuid": "t3",
+        "payload": {
+          "html": "Which plan are you on?"
+        }
+      },
+      {
+        "uuid": "o1",
+        "type": "MULTIPLE_CHOICE_OPTION",
+        "groupUuid": "q_plan",
+        "payload": {
+          "index": 0,
+          "text": "Free"
+        }
+      },
+      {
+        "uuid": "o2",
+        "type": "MULTIPLE_CHOICE_OPTION",
+        "groupUuid": "q_plan",
+        "payload": {
+          "index": 1,
+          "text": "Pro"
+        }
+      },
+      {
+        "uuid": "b6",
+        "type": "TITLE",
+        "groupUuid": "t4",
+        "payload": {
+          "html": "What could we improve?"
+        }
+      },
+      {
+        "uuid": "b7",
+        "type": "TEXTAREA",
+        "groupUuid": "q_why",
+        "payload": {}
+      },
+      {
+        "uuid": "b8",
+        "type": "FILE_UPLOAD",
+        "groupUuid": "q_file",
+        "payload": {}
+      },
+      {
+        "uuid": "b9",
+        "type": "HIDDEN_FIELDS",
+        "groupUuid": "g9",
+        "payload": {
+          "hiddenFields": [
+            {
+              "uuid": "h1",
+              "name": "ket_respondent"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "questions": [
+    {
+      "id": "q_plan",
+      "type": "MULTIPLE_CHOICE",
+      "title": "Which plan are you on?",
+      "fields": [
+        {
+          "uuid": "q_plan",
+          "type": "MULTIPLE_CHOICE",
+          "options": [
+            {
+              "id": "o1",
+              "text": "Free"
+            },
+            {
+              "id": "o2",
+              "text": "Pro"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "submissions": [
+    {
+      "id": "ts1",
+      "formId": "tl1",
+      "isCompleted": true,
+      "submittedAt": "2026-12-01T10:00:00Z",
+      "responses": [
+        {
+          "questionId": "q_nps",
+          "value": 9
+        },
+        {
+          "questionId": "q_sat",
+          "value": 4
+        },
+        {
+          "questionId": "q_plan",
+          "value": [
+            "o2"
+          ]
+        },
+        {
+          "questionId": "q_why",
+          "value": "Faster exports"
+        },
+        {
+          "questionId": "g9",
+          "value": {
+            "ket_respondent": "__RESPONDENT__"
+          }
+        }
+      ]
+    },
+    {
+      "id": "ts2",
+      "formId": "tl1",
+      "isCompleted": true,
+      "submittedAt": "2026-12-01T11:00:00Z",
+      "responses": [
+        {
+          "questionId": "q_nps",
+          "value": 3
+        },
+        {
+          "questionId": "q_sat",
+          "value": 2
+        },
+        {
+          "questionId": "q_plan",
+          "value": [
+            "o1"
+          ]
+        },
+        {
+          "questionId": "q_why",
+          "value": "Too slow"
+        }
+      ]
+    }
+  ],
+  "webhook": {
+    "eventId": "ev1",
+    "eventType": "FORM_RESPONSE",
+    "createdAt": "2026-12-01T12:00:00Z",
+    "data": {
+      "responseId": "tw1",
+      "submissionId": "ts3",
+      "respondentId": "x",
+      "formId": "tl1",
+      "formName": "Product NPS",
+      "createdAt": "2026-12-01T12:00:00Z",
+      "fields": [
+        {
+          "key": "question_q_nps",
+          "label": "How likely are you to recommend us to a friend?",
+          "type": "LINEAR_SCALE",
+          "value": 10
+        },
+        {
+          "key": "question_q_sat",
+          "label": "How satisfied are you?",
+          "type": "RATING",
+          "value": 5
+        },
+        {
+          "key": "question_q_plan",
+          "label": "Which plan are you on?",
+          "type": "MULTIPLE_CHOICE",
+          "value": [
+            "o2"
+          ],
+          "options": [
+            {
+              "id": "o1",
+              "text": "Free"
+            },
+            {
+              "id": "o2",
+              "text": "Pro"
+            }
+          ]
+        },
+        {
+          "key": "question_q_why",
+          "label": "What could we improve?",
+          "type": "TEXTAREA",
+          "value": "All good"
+        },
+        {
+          "key": "question_h1",
+          "label": "ket_respondent",
+          "type": "HIDDEN_FIELDS",
+          "value": "__RESPONDENT__"
+        }
+      ]
+    }
+  }
+}

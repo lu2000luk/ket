@@ -1,6 +1,7 @@
 // Feedback, cluster, survey and settings shapes of the feedback Ops (06 §3) and the helpers the feedback pages
 // share: sentiment option validation (06 §3.6, the same rules as Ket.Feedback.Sentiment) and survey math.
 import type { BadgeProps } from "@/components/ui/badge";
+import type { External } from "@/lib/forms";
 
 export const STATUSES = ["new", "triaged", "in_progress", "closed", "spam"] as const;
 export type Status = (typeof STATUSES)[number];
@@ -203,6 +204,8 @@ export interface Survey {
   /** the UI Kit template and input kit that render it (19 §9.2) */
   ui?: { template?: string; kit?: string } | null;
   archived: boolean;
+  /** set while the survey's questions and responses come from a form platform (14 §10) */
+  external?: External | null;
   states?: SurveyState[];
   inserted_at: string;
   updated_at: string;

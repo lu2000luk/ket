@@ -973,6 +973,23 @@ const railwayUtils = {
   },
 };
 
+// ───────── utils.surveys (14 §10.4) ─────────
+/** Bridge op surveys.link: a user's own link to a linked survey's platform form. */
+const surveys = {
+  link: async (
+    survey: string,
+    o: { userId?: string; anonymousId?: string; params?: Record<string, string> } = {},
+  ) =>
+    (
+      await cur().call<{ url: string }>("surveys.link", {
+        survey_id: survey,
+        app_user_id: o.userId,
+        anonymous_id: o.anonymousId,
+        params: o.params,
+      })
+    ).url,
+};
+
 export const utils = {
   trace,
   now: () => Date.now(),
@@ -1042,6 +1059,7 @@ export const utils = {
   annotations,
   metrics,
   railway: railwayUtils,
+  surveys,
   ext: new Proxy(
     {},
     {

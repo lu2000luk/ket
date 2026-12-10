@@ -2322,6 +2322,15 @@ declare global {
       metrics: MetricsApi;
       /** Ket on Railway (27 §18.1); needs capabilities({ railway: "read" }), scale.apply needs railway: "admin". */
       railway: RailwayApi;
+      /** Surveys linked to form platforms (14 §10.4); no capability. */
+      surveys: SurveysUtils;
+    }
+
+    interface SurveysUtils {
+      /** A user's own link to a linked survey's platform form (surveys.link): the respondent hidden field carries a
+       *  signed token, so the response comes back linked to that user and fires feedback.surveyResponse. Give userId
+       *  (the appId) or anonymousId; params are more URL parameters. */
+      link(survey: string, opts: { userId?: string; anonymousId?: string; params?: Record<string, string> }): Promise<string>;
     }
 
     // ───────── Railway (27 §18.1); metrics are read through utils.metrics with the railway.* names ─────────
