@@ -52,6 +52,8 @@ export interface NodeRow {
   kind: "machine" | "service" | "replica";
   /** service rows: the replicas listed under it */
   replicas?: number;
+  /** service rows: the regions its replicas run in, sorted */
+  regions?: string[];
   /** the group header the row sits under ("" without Railway rows) */
   group: "" | "machines" | "railway";
 }
@@ -78,9 +80,13 @@ export function nodeRows(monitors: Monitor[]): NodeRow[] {
     const reps = ms
       .filter((m) => m !== service)
       .sort(
-        (a, b) => Number(!a.self) - Number(!b.self) || (a.name ?? "").localeCompare(b.name ?? ""),
+        (a, b) =>
+          Number(!a.self) - Number(!b.self) ||
+          (a.name ?? "").localeCompare(b.name ?? "", undefined, { numeric: true }),
       );
-    if (service) out.push({ m: service, kind: "service", replicas: reps.length, group: "railway" });
+    const regions = [...new Set(reps.map(rwRegion).filter((r): r is string => !!r))].sort();
+    if (service)
+      out.push({ m: service, kind: "service", replicas: reps.length, regions, group: "railway" });
     for (const m of reps) out.push({ m, kind: "replica", group: "railway" });
   }
   return out;

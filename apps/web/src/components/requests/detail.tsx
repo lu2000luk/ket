@@ -461,7 +461,7 @@ function NodeChip({ span, own }: { span: ReqSpan; own: string | null | undefined
       title={t("reqtrace.ran_on", {
         node: [at.node, at.replica, at.region].filter(Boolean).join(" · "),
       })}
-      className="min-w-0 max-w-48 shrink truncate rounded-sm bg-muted px-1 font-mono text-micro text-muted-foreground"
+      className="min-w-0 max-w-48 shrink truncate rounded-sm bg-muted px-1 text-micro text-muted-foreground"
     >
       {label}
     </span>

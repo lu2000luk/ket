@@ -185,7 +185,8 @@ export function NodesList() {
     {
       id: "name",
       header: t("nodes.name"),
-      title: ({ m }) => m.hostname ?? m.name ?? undefined,
+      title: ({ m, kind }) =>
+        (kind === "service" ? rwService(m) : undefined) ?? m.hostname ?? m.name ?? undefined,
       cell: (r) => <NameCell row={r} />,
     },
     {
@@ -452,7 +453,7 @@ const CLUSTER_TONE: Record<string, Tone> = {
   not_clustered: "warning",
 };
 
-/** The Railway columns: region, Erlang node, roles and cluster state (Ket's replicas), Railway status. */
+/** The Railway columns: region, cluster state (Ket's replicas), Railway status, Erlang node and roles. */
 function railwayColumns(items: Replica[] | undefined): Column<NodeRow>[] {
   const own = (r: NodeRow) => (r.kind === "replica" ? replicaOf(r.m, items) : undefined);
   return [
@@ -460,9 +461,16 @@ function railwayColumns(items: Replica[] | undefined): Column<NodeRow>[] {
       id: "rw_region",
       header: t("nodes.rw_region"),
       className: "w-28",
-      title: ({ m }) => rwRegion(m),
-      cell: ({ m, kind }) => {
-        const region = kind !== "machine" && rwRegion(m);
+      title: ({ m, kind, regions }) =>
+        kind === "service" ? regions?.map(regionName).join(", ") || undefined : rwRegion(m),
+      cell: ({ m, kind, regions }) => {
+        if (kind === "service" && regions && regions.length > 1)
+          return (
+            <span className="text-muted-foreground tabular-nums">
+              {t("nodes.rw_regions", { n: formatNumber(regions.length) })}
+            </span>
+          );
+        const region = kind === "service" ? regions?.[0] : kind === "replica" && rwRegion(m);
         return region ? (
           <span className="inline-flex max-w-full truncate rounded-sm bg-muted px-1.5 text-meta text-muted-foreground leading-5">
             {regionName(region)}
@@ -470,26 +478,6 @@ function railwayColumns(items: Replica[] | undefined): Column<NodeRow>[] {
         ) : (
           dash
         );
-      },
-    },
-    {
-      id: "rw_node",
-      header: t("nodes.rw_node"),
-      className: "w-40",
-      title: (r) => own(r)?.node ?? rwNode(r.m) ?? undefined,
-      cell: (r) => {
-        const node = own(r)?.node ?? (r.kind === "replica" ? rwNode(r.m) : undefined);
-        return node ? <span className="block truncate font-mono text-mono">{node}</span> : dash;
-      },
-    },
-    {
-      id: "rw_roles",
-      header: t("nodes.rw_roles"),
-      className: "w-28",
-      title: (r) => (own(r)?.roles ?? rwRoles(r.m)).join(", ") || undefined,
-      cell: (r) => {
-        const roles = r.kind === "replica" ? (own(r)?.roles ?? rwRoles(r.m)) : [];
-        return roles.length ? <Truncate>{rolesText(roles)}</Truncate> : dash;
       },
     },
     {
@@ -529,6 +517,26 @@ function railwayColumns(items: Replica[] | undefined): Column<NodeRow>[] {
       cell: ({ m, kind }) => {
         const status = kind === "replica" && rwStatus(m);
         return status ? <Truncate>{statusText(status)}</Truncate> : dash;
+      },
+    },
+    {
+      id: "rw_node",
+      header: t("nodes.rw_node"),
+      className: "w-40",
+      title: (r) => own(r)?.node ?? rwNode(r.m) ?? undefined,
+      cell: (r) => {
+        const node = own(r)?.node ?? (r.kind === "replica" ? rwNode(r.m) : undefined);
+        return node ? <span className="block truncate font-mono text-mono">{node}</span> : dash;
+      },
+    },
+    {
+      id: "rw_roles",
+      header: t("nodes.rw_roles"),
+      className: "w-28",
+      title: (r) => (own(r)?.roles ?? rwRoles(r.m)).join(", ") || undefined,
+      cell: (r) => {
+        const roles = r.kind === "replica" ? (own(r)?.roles ?? rwRoles(r.m)) : [];
+        return roles.length ? <Truncate>{rolesText(roles)}</Truncate> : dash;
       },
     },
   ];

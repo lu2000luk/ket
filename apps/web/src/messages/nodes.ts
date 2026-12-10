@@ -60,6 +60,7 @@ export const nodesEn = {
   "nodes.rw_replicas": "{n} replicas",
   "nodes.rw_replicas_one": "1 replica",
   "nodes.rw_region": "Region",
+  "nodes.rw_regions": "{n} regions",
   "nodes.rw_node": "Erlang node",
   "nodes.rw_roles": "Roles",
   "nodes.rw_cluster": "Cluster",

@@ -42,6 +42,7 @@ describe("nodeRows", () => {
       rw("s1", "rw.ket", { kind: "service", service: "ket" }),
       rw("p2", "rw.postgres.9a8b7c6d", { kind: "replica", service_id: "s2" }),
     ]);
+    expect(rows.find((r) => r.kind === "service")?.regions).toEqual([]);
     expect(rows.map((r) => [r.m.name, r.kind, r.replicas ?? null, r.group])).toEqual([
       ["web-1", "machine", null, "machines"],
       ["rw.ket", "service", 3, "railway"],
