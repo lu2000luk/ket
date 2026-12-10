@@ -9,6 +9,10 @@ defmodule Ket.Obs.PromQL do
   (`Ket.Obs.PromQL.Compile`, the same statements on ClickHouse, DuckDB and Doris), expanded into Prometheus series
   (`Ket.Obs.PromQL.Series`), and the expression is evaluated exactly in Elixir (`Ket.Obs.PromQL.Eval`).
 
+  One request reads at most 1 000 000 rows over all its selectors (and remote-read queries) and has at most
+  50 distinct selectors; `params.max_range_ms` (the Op passes `max_metrics_range_days`) also bounds
+  how far `offset`, `@` and range selectors reach beyond the query range.
+
   `opts`: `:conn` and `:database` (as `Ket.Otel.Read`), `:mask_pii` (true: identity attributes read `[masked]` and
   a matcher on one is `forbidden`), `:masked_keys` (more attribute keys to mask), `:timeout` (ms, per statement).
   Results with more than `max_series` series keep the first ones (by labels) and say so in `warnings`.
@@ -25,6 +29,7 @@ defmodule Ket.Obs.PromQL do
 
   @lookback 300_000
   @max_rows 1_000_000
+  @max_selectors 50
   @max_list 10_000
 
   @doc "The default lookback delta of instant selectors (ms)."
@@ -40,8 +45,9 @@ defmodule Ket.Obs.PromQL do
     ctx = %{lookback: params[:lookback] || @lookback, start: t, end: t}
 
     with {:ok, ast} <- Parser.parse(q),
+         {:ok, windows} <- windows(ast, {t, t}, ctx, params),
          {:ok, ed} <- ed(env_id, opts),
-         {:ok, data} <- load(ast, ed, {t, t}, ctx, opts),
+         {:ok, data} <- load(windows, ed, opts),
          {:ok, res} <- Eval.instant(ast, t, Map.put(ctx, :data, data)) do
       {:ok, limit(res, params[:max_series])}
     end
@@ -60,8 +66,9 @@ defmodule Ket.Obs.PromQL do
     with {:ok, ast} <- Parser.parse(q),
          :ok <- range_type(ast),
          :ok <- resolution(start, stop, step, params[:max_points] || 11_000),
+         {:ok, windows} <- windows(ast, {start, stop}, ctx, params),
          {:ok, ed} <- ed(env_id, opts),
-         {:ok, data} <- load(ast, ed, {start, stop}, ctx, opts),
+         {:ok, data} <- load(windows, ed, opts),
          {:ok, res} <- Eval.range(ast, start, stop, step, Map.put(ctx, :data, data)) do
       {:ok, limit(res, params[:max_series])}
     end
@@ -120,8 +127,8 @@ defmodule Ket.Obs.PromQL do
 
   # ---- reading the selectors ----
 
-  # the series of every selector of `ast` over the windows it is evaluated in: %{Eval.key => [series]}
-  defp load(ast, ed, {start, stop}, ctx, opts) do
+  # the window each distinct selector of `ast` is read over: %{Eval.key => %{from, to}}, within the limits
+  defp windows(ast, {start, stop}, ctx, params) do
     windows =
       ast
       |> Parser.selectors()
@@ -135,13 +142,42 @@ defmodule Ket.Obs.PromQL do
          }}
       end)
 
+    max_ms = params[:max_range_ms]
+
+    cond do
+      map_size(windows) > @max_selectors ->
+        {:error, too_many("distinct selectors", @max_selectors)}
+
+      # offset, @ and range selectors may reach beyond the query range by at most max_range_ms more
+      is_integer(max_ms) and windows != %{} and
+          span(union(windows)) - (stop - start) > max_ms ->
+        {:error,
+         Error.new(
+           :invalid_input,
+           "PromQL: offset, @ and range selectors reach more than #{div(max_ms, 86_400_000)} days " <>
+             "beyond the query range"
+         )}
+
+      true ->
+        {:ok, windows}
+    end
+  end
+
+  defp union(windows) do
+    %{
+      from: windows |> Map.values() |> Enum.map(& &1.from) |> Enum.min(),
+      to: windows |> Map.values() |> Enum.map(& &1.to) |> Enum.max()
+    }
+  end
+
+  defp span(%{from: from, to: to}), do: to - from
+
+  # the series of every selector over its window: %{Eval.key => [series]}
+  defp load(windows, ed, opts) do
     if windows == %{} do
       {:ok, %{}}
     else
-      all = %{
-        from: windows |> Map.values() |> Enum.map(& &1.from) |> Enum.min(),
-        to: windows |> Map.values() |> Enum.map(& &1.to) |> Enum.max()
-      }
+      all = union(windows)
 
       sels =
         Map.new(windows, fn {{name, matchers} = key, _} ->
@@ -149,14 +185,30 @@ defmodule Ket.Obs.PromQL do
         end)
 
       with {:ok, plans} <- plans(sels, ed, all, opts),
-           {:ok, loaded} <- all_ok(plans, &load_one(&1, ed, windows, opts)) do
+           {:ok, loaded, _left} <- with_budget(plans, &load_one(&1, ed, windows, opts, &2)) do
         {:ok, Map.new(loaded)}
       end
     end
   end
 
-  defp load_one({key, plan}, ed, windows, opts) do
-    with {:ok, series} <- points(plan, ed, windows[key], opts), do: {:ok, {key, series}}
+  defp load_one({key, plan}, ed, windows, opts, left) do
+    with {:ok, series, used} <- points(plan, ed, windows[key], opts, left),
+         do: {:ok, {key, series}, used}
+  end
+
+  # `fun.(item, rows_left)` over `items` while it answers {:ok, v, rows_used}, sharing one @max_rows budget:
+  # {:ok, [v], rows_left} or the first error
+  defp with_budget(items, fun) do
+    Enum.reduce_while(items, {:ok, [], @max_rows}, fn x, {:ok, acc, left} ->
+      case fun.(x, left) do
+        {:ok, v, used} -> {:cont, {:ok, [v | acc], left - used}}
+        error -> {:halt, error}
+      end
+    end)
+    |> case do
+      {:ok, l, left} -> {:ok, Enum.reverse(l), left}
+      error -> error
+    end
   end
 
   # `fun` over `items` while it answers {:ok, v}: {:ok, [v]} or the first error
@@ -231,13 +283,16 @@ defmodule Ket.Obs.PromQL do
     end
   end
 
-  defp points(%{names: []}, _ed, _window, _opts), do: {:ok, []}
+  # the series of `plan` in `window` and the rows they took, refusing more than `left` rows
+  defp points(%{names: []}, _ed, _window, _opts, _left), do: {:ok, [], 0}
 
-  defp points(plan, ed, window, opts) do
-    with {:ok, rows} <- run(opts, Compile.statement(:samples, ed, {plan, window, @max_rows + 1})) do
-      if length(rows) > @max_rows,
+  defp points(plan, ed, window, opts, left) do
+    with {:ok, rows} <- run(opts, Compile.statement(:samples, ed, {plan, window, left + 1})) do
+      n = length(rows)
+
+      if n > left,
         do: {:error, too_many("samples", @max_rows)},
-        else: {:ok, Series.expand(rows, plan.parts, plan.matchers, masked: masked(opts))}
+        else: {:ok, Series.expand(rows, plan.parts, plan.matchers, masked: masked(opts)), n}
     end
   end
 
@@ -391,28 +446,26 @@ defmodule Ket.Obs.PromQL do
   """
   @spec read(String.t(), [map()], keyword()) :: {:ok, [[map()]]} | {:error, Error.t()}
   def read(env_id, queries, opts \\ []) do
-    with {:ok, ed} <- ed(env_id, opts), do: all_ok(queries, &read_one(&1, ed, opts))
+    with {:ok, ed} <- ed(env_id, opts),
+         {:ok, results, _left} <- with_budget(queries, &read_one(&1, ed, opts, &2)),
+         do: {:ok, results}
   end
 
-  defp read_one(q, ed, opts) do
+  defp read_one(q, ed, opts, left) do
     window = %{from: q.start_ms - 1, to: q.end_ms}
     sel = %{name: nil, matchers: q.matchers}
     max = opts[:max_series] || @max_list
 
     with :ok <- read_matchers(q.matchers),
          {:ok, %{sel: plan}} <- plans(%{sel: sel}, ed, window, opts),
-         {:ok, series} <- points(plan, ed, window, opts) do
+         {:ok, series, used} <- points(plan, ed, window, opts, left) do
       if length(series) > max,
         do: {:error, too_many("series", max)},
-        else:
-          {:ok,
-           series
-           |> Enum.map(fn s ->
-             %{labels: Enum.sort(s.labels), samples: Tuple.to_list(s.samples)}
-           end)
-           |> Enum.sort_by(& &1.labels)}
+        else: {:ok, series |> Enum.map(&read_series/1) |> Enum.sort_by(& &1.labels), used}
     end
   end
+
+  defp read_series(s), do: %{labels: Enum.sort(s.labels), samples: Tuple.to_list(s.samples)}
 
   # as Prometheus's storage: at least one matcher must select something specific
   defp read_matchers(matchers) do

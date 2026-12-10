@@ -4,6 +4,7 @@ defmodule Ket.Obs.PromQLTest do
   # (histogram buckets, exponential histograms as classic buckets, summaries, delta to cumulative).
   use ExUnit.Case, async: true
 
+  alias Ket.Obs.PromQL
   alias Ket.Obs.PromQL.{Compile, Eval, Num, Parser, Series}
   alias Ket.Test.PromQLCases, as: Cases
 
@@ -399,5 +400,32 @@ defmodule Ket.Obs.PromQLTest do
     assert Num.parse("+Inf") == :inf
     assert Num.calc("*", 1.0e308, 10.0) == :inf
     assert Num.cmp("!=", :nan, :nan)
+  end
+
+  describe "request limits" do
+    @day 86_400_000
+    @params %{time: 400 * @day, lookback: 300_000, max_range_ms: 30 * @day}
+
+    # the limits are checked before the env is resolved: a query within them fails on the bad env id
+    defp err(q, params \\ @params) do
+      assert {:error, %Ket.Error{} = e} = PromQL.query("env_bad", q, params)
+      {e.code, e.message}
+    end
+
+    test "offset, @ and range selectors may not reach beyond max_range_ms" do
+      for q <- ["increase(x[3650d])", "x + x @ 0", "x + x offset 5y"] do
+        assert {:invalid_input, msg} = err(q)
+        assert msg =~ "reach more than 30 days"
+      end
+
+      assert {:invalid_id, _} = err("rate(x[29d]) + x offset 1d")
+      assert {:invalid_id, _} = err("increase(x[3650d])", Map.delete(@params, :max_range_ms))
+    end
+
+    test "at most 50 distinct selectors" do
+      assert {:invalid_input, msg} = err(Enum.map_join(1..51, " or ", &~s(a{x="#{&1}"})))
+      assert msg =~ "more than 50 distinct selectors"
+      assert {:invalid_id, _} = err(Enum.map_join(1..50, " or ", &~s(a{x="#{&1}"})))
+    end
   end
 end

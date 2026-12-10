@@ -253,7 +253,8 @@ defmodule Ket.Ops.Obs.PromQL do
     params = %{
       time: ms(input.time || DateTime.utc_now()),
       lookback: ctx.lookback,
-      max_series: ctx.settings["max_series"]
+      max_series: ctx.settings["max_series"],
+      max_range_ms: ctx.settings["max_metrics_range_days"] * 86_400_000
     }
 
     with {:ok, q} <- need(input.query, "query"),
@@ -270,6 +271,7 @@ defmodule Ket.Ops.Obs.PromQL do
       step: step(input.step_s, to - from),
       lookback: ctx.lookback,
       max_series: ctx.settings["max_series"],
+      max_range_ms: ctx.settings["max_metrics_range_days"] * 86_400_000,
       max_points: ctx.settings["max_points"]
     }
 
