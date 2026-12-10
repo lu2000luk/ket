@@ -268,6 +268,38 @@ jobs:
       - if: failure()
         run: $COMPOSE logs --no-color
 
+  # 26 §11.4, §20 (#545): the KRM agent crate; fixture suites on Linux, macOS and Windows, lint and the static musl
+  # cross builds on Linux. Run it only when packages/krm changes (jobs=krm).
+  krm:
+    if: inputs.jobs == 'all' || contains(format(',{0},', inputs.jobs), ',krm,')
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, macos-15, windows-2025]
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: packages/krm
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: jdx/mise-action@v5.2.10
+        with:
+          install_args: rust
+      - if: runner.os == 'Linux'
+        run: rustup component add rustfmt clippy && cargo fmt --check && cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked
+      - name: musl builds (cargo-zigbuild, zig from packages/krm/mise.toml)
+        if: runner.os == 'Linux'
+        run: |
+          mise trust && mise install zig
+          rustup target add x86_64-unknown-linux-musl aarch64-unknown-linux-musl
+          cargo install cargo-zigbuild --version 0.24.1 --locked
+          for t in x86_64-unknown-linux-musl aarch64-unknown-linux-musl; do
+            mise x -- cargo zigbuild --locked --release --target "$t"
+            file "target/$t/release/krm" | tee /dev/stderr | grep -q 'statically linked'
+          done
+
   openapi:
     if: inputs.jobs == 'all' || contains(format(',{0},', inputs.jobs), ',openapi,')
     runs-on: ubuntu-24.04

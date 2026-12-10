@@ -1,0 +1,947 @@
+{
+  "collectors": [
+    {
+      "default_enabled": true,
+      "description": "CPU utilization total and per core, load, context switches, interrupts, Linux PSI and cgroup limit",
+      "filters": [
+        {
+          "dimension": "cpus",
+          "exclude": [],
+          "include": [],
+          "label": "cpu"
+        }
+      ],
+      "max_items": 0,
+      "name": "cpu",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ]
+    },
+    {
+      "default_enabled": true,
+      "description": "RAM and swap usage, page faults, Linux PSI and cgroup limit",
+      "filters": [],
+      "max_items": 0,
+      "name": "memory",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ]
+    },
+    {
+      "default_enabled": true,
+      "description": "Filesystem usage and inodes per mount; IO bytes, operations, time and queue per device",
+      "filters": [
+        {
+          "dimension": "mounts",
+          "exclude": [],
+          "include": [],
+          "label": "mountpoint"
+        },
+        {
+          "dimension": "fs_types",
+          "exclude": [
+            "tmpfs",
+            "overlay",
+            "proc",
+            "sysfs",
+            "devtmpfs",
+            "squashfs",
+            "devpts",
+            "cgroup",
+            "cgroup2",
+            "mqueue",
+            "debugfs",
+            "tracefs",
+            "securityfs",
+            "pstore",
+            "bpf",
+            "autofs",
+            "configfs",
+            "fusectl",
+            "hugetlbfs",
+            "binfmt_misc",
+            "nsfs",
+            "ramfs",
+            "efivarfs",
+            "selinuxfs",
+            "rpc_pipefs",
+            "devfs",
+            "fdescfs",
+            "procfs",
+            "linprocfs",
+            "linsysfs",
+            "nullfs"
+          ],
+          "include": [],
+          "label": "type"
+        },
+        {
+          "dimension": "devices",
+          "exclude": [
+            "loop*",
+            "ram*"
+          ],
+          "include": [],
+          "label": "device"
+        }
+      ],
+      "max_items": 256,
+      "name": "disk",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ]
+    },
+    {
+      "default_enabled": true,
+      "description": "Bytes, packets, errors and drops per interface",
+      "filters": [
+        {
+          "dimension": "interfaces",
+          "exclude": [
+            "lo",
+            "lo0",
+            "veth*",
+            "docker*",
+            "br-*",
+            "Loopback Pseudo-Interface*"
+          ],
+          "include": [],
+          "label": "interface"
+        }
+      ],
+      "max_items": 64,
+      "name": "network",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ]
+    },
+    {
+      "default_enabled": true,
+      "description": "System uptime and boot time",
+      "filters": [],
+      "max_items": 0,
+      "name": "uptime",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ]
+    },
+    {
+      "default_enabled": true,
+      "description": "Temperature sensors where readable (hwmon, SMC, WMI, dev.cpu.N.temperature)",
+      "filters": [
+        {
+          "dimension": "sensors",
+          "exclude": [],
+          "include": [],
+          "label": "sensor"
+        }
+      ],
+      "max_items": 256,
+      "name": "temperature",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ]
+    },
+    {
+      "default_enabled": true,
+      "description": "System open files and the limit (Windows: handle count)",
+      "filters": [],
+      "max_items": 0,
+      "name": "fds",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ]
+    },
+    {
+      "default_enabled": true,
+      "description": "KRM's own CPU, RSS, collector durations and series counts",
+      "filters": [],
+      "max_items": 0,
+      "name": "self",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ]
+    }
+  ],
+  "common_labels": [
+    "monitor",
+    "host.name"
+  ],
+  "metrics": [
+    {
+      "collector": "cpu",
+      "default_interval_ms": 10000,
+      "description": "Share of CPU time per state (user, system, iowait, steal, idle; busy/idle where the OS gives only usage)",
+      "kind": "gauge",
+      "labels": [
+        "state"
+      ],
+      "name": "system.cpu.utilization",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "system_cpu_utilization_ratio",
+      "stability": "development",
+      "unit": "1"
+    },
+    {
+      "collector": "cpu",
+      "default_interval_ms": 10000,
+      "description": "Share of CPU time per logical core and state",
+      "kind": "gauge",
+      "labels": [
+        "cpu",
+        "state"
+      ],
+      "name": "krm.cpu.core.utilization",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "krm_cpu_core_utilization_ratio",
+      "stability": "ket",
+      "unit": "1"
+    },
+    {
+      "collector": "cpu",
+      "default_interval_ms": 10000,
+      "description": "Logical CPUs",
+      "kind": "gauge",
+      "labels": [],
+      "name": "system.cpu.logical.count",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "system_cpu_logical_count",
+      "stability": "development",
+      "unit": "{cpu}"
+    },
+    {
+      "collector": "cpu",
+      "default_interval_ms": 10000,
+      "description": "Load average over 1 minute",
+      "kind": "gauge",
+      "labels": [],
+      "name": "system.cpu.load_average.1m",
+      "platforms": [
+        "linux",
+        "macos",
+        "freebsd"
+      ],
+      "prometheus": "system_cpu_load_average_1m",
+      "stability": "ket",
+      "unit": "{thread}"
+    },
+    {
+      "collector": "cpu",
+      "default_interval_ms": 10000,
+      "description": "Load average over 5 minutes",
+      "kind": "gauge",
+      "labels": [],
+      "name": "system.cpu.load_average.5m",
+      "platforms": [
+        "linux",
+        "macos",
+        "freebsd"
+      ],
+      "prometheus": "system_cpu_load_average_5m",
+      "stability": "ket",
+      "unit": "{thread}"
+    },
+    {
+      "collector": "cpu",
+      "default_interval_ms": 10000,
+      "description": "Load average over 15 minutes",
+      "kind": "gauge",
+      "labels": [],
+      "name": "system.cpu.load_average.15m",
+      "platforms": [
+        "linux",
+        "macos",
+        "freebsd"
+      ],
+      "prometheus": "system_cpu_load_average_15m",
+      "stability": "ket",
+      "unit": "{thread}"
+    },
+    {
+      "collector": "cpu",
+      "default_interval_ms": 10000,
+      "description": "Context switches",
+      "kind": "counter",
+      "labels": [],
+      "name": "system.cpu.context_switches",
+      "platforms": [
+        "linux",
+        "freebsd"
+      ],
+      "prometheus": "system_cpu_context_switches_total",
+      "stability": "ket",
+      "unit": "{switch}"
+    },
+    {
+      "collector": "cpu",
+      "default_interval_ms": 10000,
+      "description": "Interrupts",
+      "kind": "counter",
+      "labels": [],
+      "name": "system.cpu.interrupts",
+      "platforms": [
+        "linux",
+        "freebsd"
+      ],
+      "prometheus": "system_cpu_interrupts_total",
+      "stability": "ket",
+      "unit": "{interrupt}"
+    },
+    {
+      "collector": "cpu",
+      "default_interval_ms": 10000,
+      "description": "Linux PSI: share of time tasks stalled on CPU (some/full over avg10/avg60/avg300)",
+      "kind": "gauge",
+      "labels": [
+        "kind",
+        "window"
+      ],
+      "name": "system.cpu.pressure",
+      "platforms": [
+        "linux"
+      ],
+      "prometheus": "system_cpu_pressure_ratio",
+      "stability": "ket",
+      "unit": "1"
+    },
+    {
+      "collector": "cpu",
+      "default_interval_ms": 10000,
+      "description": "CPU quota of the cgroup KRM runs in (cores); absent when unlimited",
+      "kind": "gauge",
+      "labels": [],
+      "name": "krm.cgroup.cpu.limit",
+      "platforms": [
+        "linux"
+      ],
+      "prometheus": "krm_cgroup_cpu_limit",
+      "stability": "ket",
+      "unit": "{cpu}"
+    },
+    {
+      "collector": "memory",
+      "default_interval_ms": 10000,
+      "description": "Memory per state (used, free, cached, buffers)",
+      "kind": "gauge",
+      "labels": [
+        "state"
+      ],
+      "name": "system.memory.usage",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "system_memory_usage_bytes",
+      "stability": "development",
+      "unit": "By"
+    },
+    {
+      "collector": "memory",
+      "default_interval_ms": 10000,
+      "description": "Memory available for new work without swapping",
+      "kind": "gauge",
+      "labels": [],
+      "name": "system.memory.available",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "system_memory_available_bytes",
+      "stability": "ket",
+      "unit": "By"
+    },
+    {
+      "collector": "memory",
+      "default_interval_ms": 10000,
+      "description": "Total physical memory",
+      "kind": "gauge",
+      "labels": [],
+      "name": "system.memory.limit",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "system_memory_limit_bytes",
+      "stability": "development",
+      "unit": "By"
+    },
+    {
+      "collector": "memory",
+      "default_interval_ms": 10000,
+      "description": "Used share of physical memory",
+      "kind": "gauge",
+      "labels": [],
+      "name": "system.memory.utilization",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "system_memory_utilization_ratio",
+      "stability": "development",
+      "unit": "1"
+    },
+    {
+      "collector": "memory",
+      "default_interval_ms": 10000,
+      "description": "Swap used and free",
+      "kind": "gauge",
+      "labels": [
+        "state"
+      ],
+      "name": "system.paging.usage",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "system_paging_usage_bytes",
+      "stability": "development",
+      "unit": "By"
+    },
+    {
+      "collector": "memory",
+      "default_interval_ms": 10000,
+      "description": "Used share of swap",
+      "kind": "gauge",
+      "labels": [],
+      "name": "system.paging.utilization",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "system_paging_utilization_ratio",
+      "stability": "development",
+      "unit": "1"
+    },
+    {
+      "collector": "memory",
+      "default_interval_ms": 10000,
+      "description": "Page faults (minor, major)",
+      "kind": "counter",
+      "labels": [
+        "type"
+      ],
+      "name": "system.paging.faults",
+      "platforms": [
+        "linux"
+      ],
+      "prometheus": "system_paging_faults_total",
+      "stability": "development",
+      "unit": "{fault}"
+    },
+    {
+      "collector": "memory",
+      "default_interval_ms": 10000,
+      "description": "Linux PSI: share of time tasks stalled on memory",
+      "kind": "gauge",
+      "labels": [
+        "kind",
+        "window"
+      ],
+      "name": "system.memory.pressure",
+      "platforms": [
+        "linux"
+      ],
+      "prometheus": "system_memory_pressure_ratio",
+      "stability": "ket",
+      "unit": "1"
+    },
+    {
+      "collector": "memory",
+      "default_interval_ms": 10000,
+      "description": "Memory limit of the cgroup KRM runs in; absent when unlimited",
+      "kind": "gauge",
+      "labels": [],
+      "name": "krm.cgroup.memory.limit",
+      "platforms": [
+        "linux"
+      ],
+      "prometheus": "krm_cgroup_memory_limit_bytes",
+      "stability": "ket",
+      "unit": "By"
+    },
+    {
+      "collector": "memory",
+      "default_interval_ms": 10000,
+      "description": "Memory used by that cgroup",
+      "kind": "gauge",
+      "labels": [],
+      "name": "krm.cgroup.memory.usage",
+      "platforms": [
+        "linux"
+      ],
+      "prometheus": "krm_cgroup_memory_usage_bytes",
+      "stability": "ket",
+      "unit": "By"
+    },
+    {
+      "collector": "disk",
+      "default_interval_ms": 30000,
+      "description": "Filesystem space per state (used, free, reserved)",
+      "kind": "gauge",
+      "labels": [
+        "device",
+        "mountpoint",
+        "type",
+        "state"
+      ],
+      "name": "system.filesystem.usage",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "system_filesystem_usage_bytes",
+      "stability": "development",
+      "unit": "By"
+    },
+    {
+      "collector": "disk",
+      "default_interval_ms": 30000,
+      "description": "Used share of the filesystem",
+      "kind": "gauge",
+      "labels": [
+        "device",
+        "mountpoint",
+        "type"
+      ],
+      "name": "system.filesystem.utilization",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "system_filesystem_utilization_ratio",
+      "stability": "development",
+      "unit": "1"
+    },
+    {
+      "collector": "disk",
+      "default_interval_ms": 30000,
+      "description": "Inodes used and free",
+      "kind": "gauge",
+      "labels": [
+        "device",
+        "mountpoint",
+        "type",
+        "state"
+      ],
+      "name": "system.filesystem.inodes.usage",
+      "platforms": [
+        "linux",
+        "macos",
+        "freebsd"
+      ],
+      "prometheus": "system_filesystem_inodes_usage",
+      "stability": "ket",
+      "unit": "{inode}"
+    },
+    {
+      "collector": "disk",
+      "default_interval_ms": 10000,
+      "description": "Bytes read and written per device",
+      "kind": "counter",
+      "labels": [
+        "device",
+        "direction"
+      ],
+      "name": "system.disk.io",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "system_disk_io_bytes_total",
+      "stability": "development",
+      "unit": "By"
+    },
+    {
+      "collector": "disk",
+      "default_interval_ms": 10000,
+      "description": "Read and write operations per device",
+      "kind": "counter",
+      "labels": [
+        "device",
+        "direction"
+      ],
+      "name": "system.disk.operations",
+      "platforms": [
+        "linux"
+      ],
+      "prometheus": "system_disk_operations_total",
+      "stability": "development",
+      "unit": "{operation}"
+    },
+    {
+      "collector": "disk",
+      "default_interval_ms": 10000,
+      "description": "Time the device was busy",
+      "kind": "counter",
+      "labels": [
+        "device"
+      ],
+      "name": "system.disk.io_time",
+      "platforms": [
+        "linux"
+      ],
+      "prometheus": "system_disk_io_time_seconds_total",
+      "stability": "development",
+      "unit": "s"
+    },
+    {
+      "collector": "disk",
+      "default_interval_ms": 10000,
+      "description": "Operations in flight (queue)",
+      "kind": "gauge",
+      "labels": [
+        "device"
+      ],
+      "name": "system.disk.pending_operations",
+      "platforms": [
+        "linux"
+      ],
+      "prometheus": "system_disk_pending_operations",
+      "stability": "ket",
+      "unit": "{operation}"
+    },
+    {
+      "collector": "network",
+      "default_interval_ms": 10000,
+      "description": "Bytes received and transmitted per interface",
+      "kind": "counter",
+      "labels": [
+        "interface",
+        "direction"
+      ],
+      "name": "system.network.io",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "system_network_io_bytes_total",
+      "stability": "development",
+      "unit": "By"
+    },
+    {
+      "collector": "network",
+      "default_interval_ms": 10000,
+      "description": "Packets received and transmitted",
+      "kind": "counter",
+      "labels": [
+        "interface",
+        "direction"
+      ],
+      "name": "system.network.packets",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "system_network_packets_total",
+      "stability": "development",
+      "unit": "{packet}"
+    },
+    {
+      "collector": "network",
+      "default_interval_ms": 10000,
+      "description": "Receive and transmit errors",
+      "kind": "counter",
+      "labels": [
+        "interface",
+        "direction"
+      ],
+      "name": "system.network.errors",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "system_network_errors_total",
+      "stability": "development",
+      "unit": "{error}"
+    },
+    {
+      "collector": "network",
+      "default_interval_ms": 10000,
+      "description": "Dropped packets",
+      "kind": "counter",
+      "labels": [
+        "interface",
+        "direction"
+      ],
+      "name": "system.network.dropped",
+      "platforms": [
+        "linux"
+      ],
+      "prometheus": "system_network_dropped_total",
+      "stability": "development",
+      "unit": "{packet}"
+    },
+    {
+      "collector": "uptime",
+      "default_interval_ms": 60000,
+      "description": "Time since boot",
+      "kind": "gauge",
+      "labels": [],
+      "name": "system.uptime",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "system_uptime_seconds",
+      "stability": "development",
+      "unit": "s"
+    },
+    {
+      "collector": "uptime",
+      "default_interval_ms": 60000,
+      "description": "Boot time (Unix seconds)",
+      "kind": "gauge",
+      "labels": [],
+      "name": "krm.system.boot_time",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "krm_system_boot_time_seconds",
+      "stability": "ket",
+      "unit": "s"
+    },
+    {
+      "collector": "temperature",
+      "default_interval_ms": 30000,
+      "description": "Sensor temperature",
+      "kind": "gauge",
+      "labels": [
+        "sensor"
+      ],
+      "name": "hw.temperature",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "hw_temperature_celsius",
+      "stability": "development",
+      "unit": "Cel"
+    },
+    {
+      "collector": "fds",
+      "default_interval_ms": 60000,
+      "description": "Open files system wide (Windows: open handles)",
+      "kind": "gauge",
+      "labels": [],
+      "name": "krm.fds.open",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "krm_fds_open",
+      "stability": "ket",
+      "unit": "{file}"
+    },
+    {
+      "collector": "fds",
+      "default_interval_ms": 60000,
+      "description": "System open file limit",
+      "kind": "gauge",
+      "labels": [],
+      "name": "krm.fds.max",
+      "platforms": [
+        "linux",
+        "freebsd"
+      ],
+      "prometheus": "krm_fds_max",
+      "stability": "ket",
+      "unit": "{file}"
+    },
+    {
+      "collector": "self",
+      "default_interval_ms": 30000,
+      "description": "KRM's CPU use (share of one core)",
+      "kind": "gauge",
+      "labels": [],
+      "name": "krm.self.cpu.utilization",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "krm_self_cpu_utilization_ratio",
+      "stability": "ket",
+      "unit": "1"
+    },
+    {
+      "collector": "self",
+      "default_interval_ms": 30000,
+      "description": "KRM's resident memory",
+      "kind": "gauge",
+      "labels": [],
+      "name": "krm.self.memory.rss",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "krm_self_memory_rss_bytes",
+      "stability": "ket",
+      "unit": "By"
+    },
+    {
+      "collector": "self",
+      "default_interval_ms": 30000,
+      "description": "Duration of each collector's last run",
+      "kind": "gauge",
+      "labels": [
+        "collector"
+      ],
+      "name": "krm.collector.duration",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "krm_collector_duration_seconds",
+      "stability": "ket",
+      "unit": "s"
+    },
+    {
+      "collector": "self",
+      "default_interval_ms": 30000,
+      "description": "Runs that missed their deadline",
+      "kind": "counter",
+      "labels": [
+        "collector"
+      ],
+      "name": "krm.collector.deadline_misses",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "krm_collector_deadline_misses_total",
+      "stability": "ket",
+      "unit": "{miss}"
+    },
+    {
+      "collector": "self",
+      "default_interval_ms": 30000,
+      "description": "Series counted against max_series",
+      "kind": "gauge",
+      "labels": [],
+      "name": "krm.series.active",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "krm_series_active",
+      "stability": "ket",
+      "unit": "{series}"
+    },
+    {
+      "collector": "self",
+      "default_interval_ms": 30000,
+      "description": "New series dropped at the cap",
+      "kind": "counter",
+      "labels": [],
+      "name": "krm.series.dropped",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "krm_series_dropped_total",
+      "stability": "ket",
+      "unit": "{series}"
+    },
+    {
+      "collector": "self",
+      "default_interval_ms": 30000,
+      "description": "Points produced by collectors",
+      "kind": "counter",
+      "labels": [],
+      "name": "krm.points.collected",
+      "platforms": [
+        "linux",
+        "macos",
+        "windows",
+        "freebsd"
+      ],
+      "prometheus": "krm_points_collected_total",
+      "stability": "ket",
+      "unit": "{point}"
+    }
+  ],
+  "version": 1
+}

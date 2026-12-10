@@ -94,6 +94,46 @@ Non-goals
 
 No crate for journald (static musl cannot link `libsystemd`): KRM reads `journalctl -o json --follow --cursor` (§7.4). No crate for launchd or rc.d: the installers write the plist and script from `dist/` templates.
 
+**As built (#545, crate core and host basics).**
+- **Crates.** Added beyond the table, checked on crates.io on 2026-12-08: `schemars` 1.2.3 (the JSON Schema), `siphasher` 1.0.4 (`series_hash`) and `libc` 0.2.191 (Unix `statvfs`). Also on: the `rc` feature of `serde`, the `signal` feature of `tokio`, and the `windows` features `Win32_System_Threading` (`GetSystemTimes`) and `Win32_System_ProcessStatus` (`GetPerformanceInfo`).
+- **Linux readers.** `procfs` is not used. KRM parses `/proc` and `/sys` itself under `host_root`, so recorded trees in `tests/fixtures/linux/<case>/` work as the input. It reads `proc/1/mounts` and `proc/1/net/dev` first, which give the host's view with `pid: host`. `host_root` applies on Linux only.
+- **Other platforms.**
+  - FreeBSD reads one `sysctl -e -i` call per read; mounts, disks, network and swap come from `sysinfo`.
+  - macOS goes through `sysinfo` and reads `kern.num_files`/`kern.maxfiles` for the file counts.
+  - Windows goes through `sysinfo`. It adds `GetSystemTimes` (total user/system/idle) and `GetPerformanceInfo` (system cache and handle count for `krm.fds.open`).
+  - Where only usage exists (macOS CPU, per-core on Windows), `state` is `busy`/`idle`.
+- **Names.**
+  - Per-core shares are `krm.cpu.core.utilization{cpu,state}`, separate from the total `system.cpu.utilization{state}` so the high-cardinality part can be turned off alone.
+  - PSI metrics carry `kind` (some/full) and `window` (avg10/avg60/avg300) as ratios.
+  - cgroup quotas and limits are `krm.cgroup.cpu.limit`, `krm.cgroup.memory.limit` and `krm.cgroup.memory.usage` (cgroup v1 and v2).
+  - `catalog.json` gives every metric's semconv status: `development`, or `ket` for Ket names.
+  - The default interface excludes add `lo0` (BSD, macOS) and `Loopback Pseudo-Interface*` (Windows). The pseudo-filesystem list also covers cgroup, devpts, devfs and the other kernel filesystems.
+- **`series_hash`.** SipHash-1-3 with keys (0, 0) over `name 00 k1 00 v1 00 …`, labels sorted by key. Goldens are in `tests/fixtures/series_hash.json`; the server uses the same bytes.
+- **Filters.** A regex `/…/` is anchored. A mount path that ends in `/` therefore reads as a regex; write mount paths without the trailing slash.
+- **Bootstrap.**
+  - `KRM_*` variables win over the file.
+  - `name` defaults to the host name made valid.
+  - The name pattern also accepts `ket@<name>` for self-monitors (§10.1).
+  - `standalone` together with an endpoint is a validation error.
+- **Overrides.**
+  - The `[overrides]` report adds the reason `invalid` (unknown key or a value that fails validation) next to `server_set` and `locked`.
+  - Key paths take dotted metric names as one step (`collectors.cpu.metrics.system.cpu.utilization.interval`).
+- **Scheduler.**
+  - A run still in progress at the next tick counts as a miss.
+  - Three on-time runs halve a backed-off interval back toward the configured one.
+  - A metric runs up to a tenth of its interval early, so a 30 s metric on a 10 s tick stays at 30 s.
+  - Aggregation windows align to multiples of the window, and each window's point is stamped at its end.
+  - With `rate`, a counter adds a `<name>.rate` gauge.
+- **CLI.** `krm catalog` prints the catalog. `krm run` writes points as JSON lines to stdout behind the `Sink` seam until the transports of #546 replace it. `config print --effective` shows the local view (defaults or `[standalone]` plus overrides, with sources) until the agent API delivers the server copy.
+- **Committed copies.** `packages/krm/config.schema.json` and `packages/krm/catalog.json` are the committed copies, which tests keep current (`KRM_BLESS=1 cargo test --test goldens` regenerates them). The server copies them into `priv/krm/` with #551.
+- **CI.** Job `krm` (`gh workflow run ci.yml -f jobs=krm`) runs `cargo test` on Linux, macOS and Windows. On Linux it also runs fmt, `clippy -D warnings` and the two `cargo-zigbuild` musl builds, which it checks are statically linked.
+- **Left to later rows.** These sit behind the catalog, `Collectors` and `Sink` seams and are not built here:
+  - processes, watches, containers, GPUs, battery, systemd, Windows services and TCP (#547);
+  - runtimes (#548);
+  - exec, scrape, checks, logs and `otlp_local` (#549);
+  - service install, `dist/` and `krm.yml` (#550);
+  - transport, buffer, `krm buffer` and the config long poll (#546).
+
 ## 4. Collection model
 
 ### 4.1 Metrics, series and names
