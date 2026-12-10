@@ -562,6 +562,7 @@ defmodule Ket.Ops.Railway.MetricsSchemas do
   @moduledoc false
   # shared inputs, views and examples of the #564 Ops (tracked services and the metrics streams, 27 §6–§7)
   alias Ket.Ops.Integrations.Schemas, as: I
+  alias Ket.Railway.Mapping
   alias OpenApiSpex.Schema
 
   @nstr %Schema{type: :string, nullable: true}
@@ -631,7 +632,7 @@ defmodule Ket.Ops.Railway.MetricsSchemas do
       },
       measurements: %Schema{
         type: :array,
-        items: %Schema{type: :string, enum: Ket.Railway.Mapping.measurements()},
+        items: %Schema{type: :string, enum: Mapping.measurements()},
         description: "the Railway measurements to store (default all)"
       },
       project_id: %Schema{
@@ -722,7 +723,7 @@ defmodule Ket.Ops.Railway.MetricsSchemas do
           sample_s: 30,
           http_metrics: true,
           volumes: true,
-          measurements: Ket.Railway.Mapping.measurements(),
+          measurements: Mapping.measurements(),
           logs: false,
           build_logs: false,
           allow_writes: false,
@@ -766,6 +767,7 @@ end
 defmodule Ket.Ops.Railway.ServicesList do
   @moduledoc "Op `railway_services.list` (27 §6.1)."
   alias Ket.Ops.Railway.MetricsSchemas, as: S
+  alias Ket.Railway.Services
 
   defmodule Input do
     @moduledoc false
@@ -845,7 +847,7 @@ defmodule Ket.Ops.Railway.ServicesList do
   @impl true
   def run(_actor, input, opts) do
     with {:ok, i} <- S.install(opts, input.id),
-         {:ok, %{reachable: r, services: rows}} <- Ket.Railway.Services.list(i),
+         {:ok, %{reachable: r, services: rows}} <- Services.list(i),
          {:ok, {rows, next}} <-
            Ket.Repo.Page.list(
              rows,
@@ -861,6 +863,7 @@ end
 defmodule Ket.Ops.Railway.ServicesTrack do
   @moduledoc "Op `railway_services.track` (27 §6.1, §7.4)."
   alias Ket.Ops.Railway.MetricsSchemas, as: S
+  alias Ket.Railway.Services
 
   defmodule Input do
     @moduledoc false
@@ -941,13 +944,13 @@ defmodule Ket.Ops.Railway.ServicesTrack do
     with :ok <- S.writes_allowed(actor, input, opts),
          {:ok, i} <- S.install(opts, input.id),
          {:ok, i, changes} <-
-           Ket.Railway.Services.track(
+           Services.track(
              i,
              input.service_id,
              S.attrs(input),
              System.system_time(:millisecond)
            ) do
-      {:ok, Ket.Railway.Services.entry(i, input.service_id, nil, true), changes}
+      {:ok, Services.entry(i, input.service_id, nil, true), changes}
     end
   end
 end
@@ -955,6 +958,7 @@ end
 defmodule Ket.Ops.Railway.ServicesUpdate do
   @moduledoc "Op `railway_services.update` (27 §6.1)."
   alias Ket.Ops.Railway.MetricsSchemas, as: S
+  alias Ket.Railway.Services
 
   defmodule Input do
     @moduledoc false
@@ -1013,8 +1017,8 @@ defmodule Ket.Ops.Railway.ServicesUpdate do
   def run(actor, input, opts) do
     with :ok <- S.writes_allowed(actor, input, opts),
          {:ok, i} <- S.install(opts, input.id),
-         {:ok, i, changes} <- Ket.Railway.Services.update(i, input.service_id, S.attrs(input)) do
-      {:ok, Ket.Railway.Services.entry(i, input.service_id, nil, true), changes}
+         {:ok, i, changes} <- Services.update(i, input.service_id, S.attrs(input)) do
+      {:ok, Services.entry(i, input.service_id, nil, true), changes}
     end
   end
 end
@@ -1022,6 +1026,7 @@ end
 defmodule Ket.Ops.Railway.ServicesUntrack do
   @moduledoc "Op `railway_services.untrack` (27 §6.1)."
   alias Ket.Ops.Railway.MetricsSchemas, as: S
+  alias Ket.Railway.Services
 
   defmodule Input do
     @moduledoc false
@@ -1071,7 +1076,7 @@ defmodule Ket.Ops.Railway.ServicesUntrack do
   @impl true
   def run(_actor, input, opts) do
     with {:ok, i} <- S.install(opts, input.id),
-         {:ok, _i, changes} <- Ket.Railway.Services.untrack(i, input.service_id) do
+         {:ok, _i, changes} <- Services.untrack(i, input.service_id) do
       {:ok, %{service_id: input.service_id, tracked: false}, changes}
     end
   end
@@ -1080,6 +1085,7 @@ end
 defmodule Ket.Ops.Railway.MetricsStreams do
   @moduledoc "Op `railway_metrics.streams` (27 §7.1, §7.3)."
   alias Ket.Ops.Railway.MetricsSchemas, as: S
+  alias Ket.Railway.Poller
 
   defmodule Input do
     @moduledoc false
@@ -1253,13 +1259,14 @@ defmodule Ket.Ops.Railway.MetricsStreams do
 
   @impl true
   def run(_actor, input, opts) do
-    with {:ok, i} <- S.install(opts, input.id), do: {:ok, Ket.Railway.Poller.view(i)}
+    with {:ok, i} <- S.install(opts, input.id), do: {:ok, Poller.view(i)}
   end
 end
 
 defmodule Ket.Ops.Railway.MetricsBackfill do
   @moduledoc "Op `railway_metrics.backfill` (27 §7.4)."
   alias Ket.Ops.Railway.MetricsSchemas, as: S
+  alias Ket.Railway.Poller
 
   defmodule Input do
     @moduledoc false
@@ -1341,8 +1348,8 @@ defmodule Ket.Ops.Railway.MetricsBackfill do
 
     with {:ok, i} <- S.install(opts, input.id),
          {:ok, sids} <- services(i, input.service_id),
-         {:ok, i} <- Ket.Railway.Poller.backfill(i, sids, days, now) do
-      Ket.Railway.Poller.enqueue(i.id)
+         {:ok, i} <- Poller.backfill(i, sids, days, now) do
+      Poller.enqueue(i.id)
 
       {:ok,
        %{

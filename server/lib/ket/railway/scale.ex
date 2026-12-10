@@ -308,14 +308,8 @@ defmodule Ket.Railway.Scale do
 
     [
       {layout == st.layout, "no_change", "The layout is already #{text(layout)}"},
-      {total == 0, "zero_replicas",
-       if(own,
-         do:
-           "Ket cannot scale its own service to zero replicas: it would stop in the middle of the change",
-         else: "A service keeps at least one replica: remove it in Railway instead"
-       )},
-      {flight != nil, "in_flight",
-       "Change #{flight && flight.id} is still #{flight && flight.state}: wait until it is done or failed"},
+      {total == 0, "zero_replicas", zero_message(own)},
+      {flight != nil, "in_flight", flight_message(flight)},
       {total > max, "plan_max",
        "#{total} replicas are over the #{st.plan || "Railway"} plan's maximum of #{max}: pick fewer, or upgrade the plan"},
       {own and total > @cluster_max, "cluster_max",
@@ -343,6 +337,18 @@ defmodule Ket.Railway.Scale do
           do: %{check: c, region: nil, message: p.message}
     )
   end
+
+  defp zero_message(true),
+    do:
+      "Ket cannot scale its own service to zero replicas: it would stop in the middle of the change"
+
+  defp zero_message(false),
+    do: "A service keeps at least one replica: remove it in Railway instead"
+
+  defp flight_message(nil), do: nil
+
+  defp flight_message(c),
+    do: "Change #{c.id} is still #{c.state}: wait until it is done or failed"
 
   defp volume_message(true),
     do:

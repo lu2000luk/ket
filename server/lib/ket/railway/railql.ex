@@ -91,14 +91,13 @@ defmodule Ket.Railway.RailQL do
     r = Map.new(r, fn {k, v} -> {to_string(k), v} end)
 
     cond do
-      not (is_nil(r["older"]) or (is_integer(r["older"]) and r["older"] in 1..1_000)) ->
+      not older?(r["older"]) ->
         {:error, "rows.older: 1..1000"}
 
       not (is_nil(r["cursor"]) or is_binary(r["cursor"])) ->
         {:error, "rows.cursor: a cursor string"}
 
-      not (is_nil(r["columns"]) or
-               (is_list(r["columns"]) and Enum.all?(r["columns"], &is_binary/1))) ->
+      not columns?(r["columns"]) ->
         {:error, "rows.columns: a list of column names"}
 
       true ->
@@ -107,6 +106,9 @@ defmodule Ket.Railway.RailQL do
   end
 
   defp rows(_r), do: {:error, "rows: an object (older, cursor, columns)"}
+
+  defp older?(n), do: is_nil(n) or (is_integer(n) and n in 1..1_000)
+  defp columns?(c), do: is_nil(c) or (is_list(c) and Enum.all?(c, &is_binary/1))
 
   @doc false
   # Railway's union answer as Ket's flat result

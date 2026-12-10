@@ -202,9 +202,7 @@ defmodule Ket.Test.FakeRailway do
   defp grant(agent, %{"grant_type" => "authorization_code", "code" => code, "code_verifier" => v}) do
     case Agent.get(agent, & &1.oauth.codes[code]) do
       %{challenge: c, spec: spec} ->
-        if Base.url_encode64(:crypto.hash(:sha256, v), padding: false) == c,
-          do: {:ok, spec, &update_in(&1, [:oauth, :codes], fn m -> Map.delete(m, code) end)},
-          else: {:error, 400, "invalid_grant"}
+        pkce(code, v, c, spec)
 
       nil ->
         {:error, 400, "invalid_grant"}
@@ -219,6 +217,12 @@ defmodule Ket.Test.FakeRailway do
   end
 
   defp grant(_agent, _form), do: {:error, 400, "unsupported_grant_type"}
+
+  defp pkce(code, verifier, challenge, spec) do
+    if Base.url_encode64(:crypto.hash(:sha256, verifier), padding: false) == challenge,
+      do: {:ok, spec, &update_in(&1, [:oauth, :codes], fn m -> Map.delete(m, code) end)},
+      else: {:error, 400, "invalid_grant"}
+  end
 
   defp next_answer(agent, op) do
     Agent.get_and_update(agent, fn s ->
@@ -266,14 +270,17 @@ defmodule Ket.Test.FakeRailway do
 
   defp answer(conn, op, doc, spec, state) do
     cond do
-      op in Map.get(spec, :deny, []) -> not_authorized(conn)
-      op == "KetMe" and spec.kind != :account -> not_authorized(conn)
-      op == "KetProjectToken" and spec.kind != :project -> not_authorized(conn)
+      denied?(op, spec) -> not_authorized(conn)
       state.scripted != nil -> handled(conn, state.scripted)
       handler = state.handlers[op] -> handled(conn, handler.(doc["variables"] || %{}, spec))
       true -> fixture(conn, op, spec)
     end
   end
+
+  defp denied?(op, spec),
+    do:
+      op in Map.get(spec, :deny, []) or (op == "KetMe" and spec.kind != :account) or
+        (op == "KetProjectToken" and spec.kind != :project)
 
   defp handled(conn, :not_authorized), do: not_authorized(conn)
 

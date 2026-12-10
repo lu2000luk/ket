@@ -15,6 +15,8 @@ defmodule Ket.CLI.Doctor do
   """
 
   alias Ket.CLI.Prompt
+  alias Ket.Cluster.Doctor, as: ClusterDoctor
+  alias Ket.Cluster.Railway, as: RailwayCluster
 
   @min_nofile 65_536
   @gib 1024 * 1024 * 1024
@@ -93,8 +95,8 @@ defmodule Ket.CLI.Doctor do
   defp railway(boot, opts) do
     env = opts[:env] || System.get_env()
 
-    if Ket.Cluster.Railway.detected?(env),
-      do: Ket.Cluster.Doctor.railway(env, boot, opts[:railway] || []),
+    if RailwayCluster.detected?(env),
+      do: ClusterDoctor.railway(env, boot, opts[:railway] || []),
       else: []
   end
 

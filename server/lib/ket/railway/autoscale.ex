@@ -30,6 +30,7 @@ defmodule Ket.Railway.Autoscale do
 
   alias Ket.Error
   alias Ket.Integrations.Integration
+  alias Ket.Krm.Read
   alias Ket.Railway
   alias Ket.Railway.{AutoscaleRule, Env, Monitors, Poller, Scale, Services}
   alias Ket.Repo
@@ -187,19 +188,23 @@ defmodule Ket.Railway.Autoscale do
 
   defp metric_errors(r) do
     m = r.metric
-    out = r.scale_out_above
-    inn = r.scale_in_below
 
     [
       {not (is_binary(m["metric"]) and byte_size(m["metric"]) in 1..200),
        "metric.metric: a metric name"},
-      {m["agg"] not in Ket.Krm.Read.aggs(),
-       "metric.agg: one of #{Enum.join(Ket.Krm.Read.aggs(), ", ")}"},
+      {m["agg"] not in Read.aggs(), "metric.agg: one of #{Enum.join(Read.aggs(), ", ")}"},
       {m["combine"] not in @combine, "metric.combine: one of #{Enum.join(@combine, ", ")}"},
       {not (is_nil(m["monitor_id"]) or
               (is_binary(m["monitor_id"]) and String.starts_with?(m["monitor_id"], "krm_"))),
        "metric.monitor_id: a krm_ monitor id"},
-      {not labels?(m["labels"]), "metric.labels: at most 20 label → value strings"},
+      {not labels?(m["labels"]), "metric.labels: at most 20 label → value strings"}
+    ]
+    |> failing()
+    |> Kernel.++(threshold_errors(r.scale_out_above, r.scale_in_below))
+  end
+
+  defp threshold_errors(out, inn) do
+    [
       {is_nil(out) and is_nil(inn), "scale_out_above or scale_in_below is required"},
       {not (is_nil(out) or is_number(out)) or not (is_nil(inn) or is_number(inn)),
        "thresholds are numbers"},
@@ -354,14 +359,20 @@ defmodule Ket.Railway.Autoscale do
     from = minutes(w["from"])
     to = minutes(w["to"])
     days = w["days"]
-    yesterday = if day == 1, do: 7, else: day - 1
 
     cond do
       from == to -> day in days
       from < to -> day in days and minute >= from and minute < to
-      true -> (day in days and minute >= from) or (yesterday in days and minute < to)
+      true -> overnight?(days, day, minute, from, to)
     end
   end
+
+  # a window from before midnight to after it: tonight's part, or the morning part of yesterday's window
+  defp overnight?(days, day, minute, from, to),
+    do: (day in days and minute >= from) or (yesterday(day) in days and minute < to)
+
+  defp yesterday(1), do: 7
+  defp yesterday(day), do: day - 1
 
   defp minutes(hhmm) do
     [h, m] = String.split(hhmm, ":")
@@ -438,10 +449,10 @@ defmodule Ket.Railway.Autoscale do
 
   defp decide(i, r, now, opts) do
     with {:ok, signal, value} <- signal(i, r, now, opts),
-         :ok <- cooled(r, now),
          :ok <- quiet(r, signal, now),
          {:ok, t} <- Railway.service_target(r.service_id, true),
          :ok <- not_in_flight(t),
+         :ok <- cooled(r, now),
          {:ok, st} <- Scale.read(t) do
       act(i, r, t, st.layout, signal, value, now)
     else
@@ -578,10 +589,9 @@ defmodule Ket.Railway.Autoscale do
   # the rule's series combined across matching series: [{ts, value}] by ts
   def points(i, r, from, to, opts) do
     m = r.metric
-    sid = r.service_id || (Env.current() || %{})[:service_id]
-    env_id = (i.config["service_envs"] || %{})[sid] || Poller.default_env(i)
+    {sid, env_id} = rule_env(i, r)
     {monitor_id, labels} = scope(m, env_id, sid)
-    read = opts[:read] || (&Ket.Krm.Read.query/2)
+    read = opts[:read] || (&Read.query/2)
 
     q = %{
       metric: m["metric"],
@@ -597,6 +607,12 @@ defmodule Ket.Railway.Autoscale do
       {:error, %Error{} = e} -> {:skip, "error", nil, %{"error" => e.message}}
       _ -> {:skip, "no_data", nil}
     end
+  end
+
+  # the rule's Railway service and the Ket env receiving its metrics
+  defp rule_env(i, r) do
+    sid = r.service_id || (Env.current() || %{})[:service_id]
+    {sid, (i.config["service_envs"] || %{})[sid] || Poller.default_env(i)}
   end
 
   # the service's Railway monitor, else the series labelled with the service id
@@ -691,12 +707,7 @@ defmodule Ket.Railway.Autoscale do
   end
 
   defp dry_step(r, points, at, {lay, last, acc}) do
-    {signal, value} =
-      case r.kind do
-        :schedule -> {{:set, target(r.schedule, at)}, target(r.schedule, at)}
-        :metric -> trend(r, points, at)
-      end
-
+    {signal, value} = dry_signal(r, points, at)
     cooling = last != nil and at - last < r.cooldown_s * 1000
 
     {decision, new} =
@@ -712,6 +723,13 @@ defmodule Ket.Railway.Autoscale do
     acc = if decision == "hold", do: acc, else: [step | acc]
     {new, if(acted, do: at, else: last), acc}
   end
+
+  defp dry_signal(%AutoscaleRule{kind: :schedule} = r, _points, at) do
+    n = target(r.schedule, at)
+    {{:set, n}, n}
+  end
+
+  defp dry_signal(r, points, at), do: trend(r, points, at)
 
   # --- helpers ------------------------------------------------------------------------------------------------------
 

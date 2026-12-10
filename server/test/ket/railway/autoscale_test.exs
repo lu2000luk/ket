@@ -10,7 +10,7 @@ defmodule Ket.Railway.AutoscaleTest do
   alias Ket.{Actor, Integrations, Ops, Railway, Tenancy}
   alias Ket.Audit.Entry
   alias Ket.Railway.{Autoscale, AutoscaleRule, Env, Scale, ScaleChange}
-  alias Ket.Tenancy.{Member, Membership}
+  alias Ket.Tenancy.{Member, Membership, ProjectGrant}
   alias Ket.Test.FakeRailway
 
   @fixtures Path.expand("../../fixtures/railway", __DIR__)
@@ -503,9 +503,11 @@ defmodule Ket.Railway.AutoscaleTest do
     end
   end
 
+  # an org member with project role `role` on the install's project
   defp member(c, role) do
     m = Repo.insert!(%Member{email: "#{role}-#{System.unique_integer([:positive])}@b.c"})
-    Repo.insert!(%Membership{org_id: c.org, member_id: m.id, role: role})
+    Repo.insert!(%Membership{org_id: c.org, member_id: m.id, role: "member"})
+    Repo.insert!(%ProjectGrant{project_id: c.env.project_id, member_id: m.id, role: role})
     %Actor{kind: :member, id: m.id, org_id: c.org}
   end
 

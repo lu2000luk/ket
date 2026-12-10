@@ -1,6 +1,7 @@
 defmodule Ket.Ops.Railway.MoreSchemas do
   @moduledoc false
   # shared views, inputs and examples of the #574 Ops (autoscale, cluster diagnose, Sign in with Railway; 27 §16)
+  alias Ket.Ops.Railway.ExtrasSchemas
   alias Ket.Railway.Autoscale
   alias OpenApiSpex.Schema
 
@@ -16,7 +17,7 @@ defmodule Ket.Ops.Railway.MoreSchemas do
   def org, do: "org_01h455vb4pex5vsknk084sn02q"
 
   # the connection, or the conflict every Op here answers without one
-  def connection, do: Ket.Ops.Railway.ExtrasSchemas.connection()
+  def connection, do: ExtrasSchemas.connection()
 
   def metric,
     do: %Schema{
@@ -618,7 +619,10 @@ defmodule Ket.Ops.Railway.AutoscaleEvaluate do
             properties: %{
               at: %Schema{type: :string},
               value: M.nnum(),
-              decision: %Schema{type: :string, description: "scale_out, scale_in, schedule, no_data or cooldown"},
+              decision: %Schema{
+                type: :string,
+                description: "scale_out, scale_in, schedule, no_data or cooldown"
+              },
               layout: layout,
               acted: %Schema{type: :boolean}
             }
@@ -1121,6 +1125,7 @@ end
 
 defmodule Ket.Ops.Railway.OAuthComplete do
   @moduledoc "Op `railway_oauth.complete` (27 §16 idea 12): what `/oauth/railway/callback` runs."
+  alias Ket.Ops.Railway.Schemas
   alias Ket.Railway.OAuth
 
   defmodule Input do
@@ -1181,8 +1186,8 @@ defmodule Ket.Ops.Railway.OAuthComplete do
           code: "c0de-6b1d-4e7f"
         },
         output: %{
-          connection: Ket.Ops.Railway.Schemas.connection_example(),
-          check: Ket.Ops.Railway.Schemas.check_example()
+          connection: Schemas.connection_example(),
+          check: Schemas.check_example()
         },
         note: "the callback after Railway's consent screen"
       }

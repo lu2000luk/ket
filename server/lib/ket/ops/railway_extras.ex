@@ -449,6 +449,7 @@ defmodule Ket.Ops.Railway.SettingsApply do
     @moduledoc false
     require OpenApiSpex
     alias Ket.Ops.Railway.ExtrasSchemas, as: X
+    alias Ket.Ops.Railway.ScaleSchemas
     alias Ket.Railway.Settings
     alias OpenApiSpex.Schema
 
@@ -460,7 +461,7 @@ defmodule Ket.Ops.Railway.SettingsApply do
           items: %Schema{type: :string, enum: Settings.keys() -- ["volume"]},
           description: "the settings to apply (default every failing one)"
         },
-        service_id: Ket.Ops.Railway.ScaleSchemas.service_id()
+        service_id: ScaleSchemas.service_id()
       })
     )
   end
@@ -553,6 +554,7 @@ defmodule Ket.Ops.Railway.LimitsUpdate do
     @moduledoc false
     require OpenApiSpex
     alias Ket.Ops.Railway.ExtrasSchemas, as: X
+    alias Ket.Ops.Railway.ScaleSchemas
     alias OpenApiSpex.Schema
 
     OpenApiSpex.schema(
@@ -564,7 +566,7 @@ defmodule Ket.Ops.Railway.LimitsUpdate do
           maximum: 256,
           description: "memory per replica in GB"
         },
-        service_id: Ket.Ops.Railway.ScaleSchemas.service_id()
+        service_id: ScaleSchemas.service_id()
       })
     )
   end

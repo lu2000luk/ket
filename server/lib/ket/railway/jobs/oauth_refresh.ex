@@ -9,12 +9,14 @@ defmodule Ket.Railway.Jobs.OAuthRefresh do
     max_attempts: 1,
     unique: [period: 240, states: [:available, :scheduled]]
 
+  alias Ket.Railway.OAuth
+
   @doc "The `Oban.Cron` crontab entry."
   def cron, do: {"*/5 * * * *", __MODULE__}
 
   @impl Oban.Worker
   def perform(_job) do
-    Ket.Railway.OAuth.refresh_due()
+    OAuth.refresh_due()
     :ok
   end
 end

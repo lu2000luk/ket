@@ -25,7 +25,7 @@ defmodule Ket.Railway.Kind do
   """
   @behaviour Ket.Integrations.Kind
 
-  alias Ket.Railway.{Budget, Client, Deploys, GQL, Queries, TokenCheck}
+  alias Ket.Railway.{Budget, Client, Deploys, GQL, Queries, RailQL, TokenCheck}
 
   @fingerprint_every_s 3600
 
@@ -154,7 +154,7 @@ defmodule Ket.Railway.Kind do
   def receive(install, %{body: body}, _opts), do: Deploys.receive(install, body)
 
   @impl true
-  def query(install, query, _opts), do: Ket.Railway.RailQL.run(install, query)
+  def query(install, query, _opts), do: RailQL.run(install, query)
 
   defp cheap("project"), do: :project_token
   defp cheap("workspace"), do: :projects

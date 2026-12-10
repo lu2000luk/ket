@@ -9,6 +9,8 @@ defmodule Ket.Railway.Jobs.Autoscale do
     max_attempts: 1,
     unique: [period: 55, states: [:available, :scheduled]]
 
+  alias Ket.Railway.Autoscale
+
   @impl Oban.Worker
   def timeout(_job), do: :timer.seconds(55)
 
@@ -17,7 +19,7 @@ defmodule Ket.Railway.Jobs.Autoscale do
 
   @impl Oban.Worker
   def perform(_job) do
-    Ket.Railway.Autoscale.tick()
+    Autoscale.tick()
     :ok
   end
 end

@@ -51,13 +51,8 @@ defmodule Ket.Railway.Services do
   @doc "One service as the Ops show it: tracking state, env, settings, monitor and what the poller saw."
   @spec entry(Integration.t(), String.t(), String.t() | nil, boolean()) :: map()
   def entry(i, sid, name, tracked?) do
-    s = settings(i, sid)
     seen = get_in(i.cursor || %{}, ["services", sid]) || %{}
-    env_id = (i.config["service_envs"] || %{})[sid] || if(tracked?, do: Poller.default_env(i))
-
-    sm =
-      if tracked? and env_id,
-        do: Enum.find(Monitors.group(env_id, sid), &(Monitors.kind(&1) == "service"))
+    env_id = entry_env(i, sid, tracked?)
 
     %{
       service_id: sid,
@@ -65,6 +60,25 @@ defmodule Ket.Railway.Services do
       tracked: tracked?,
       own: own?(i, sid),
       env_id: env_id,
+      region: seen["region"],
+      replicas: seen["replicas"],
+      deployment_status: seen["deployment_status"],
+      per_replica: get_in(i.cursor || %{}, ["per_replica", sid, "ok"])
+    }
+    |> Map.merge(settings_view(i, sid))
+    |> Map.merge(monitor_view(tracked? && env_id && service_monitor(env_id, sid)))
+  end
+
+  defp entry_env(i, sid, tracked?),
+    do: (i.config["service_envs"] || %{})[sid] || if(tracked?, do: Poller.default_env(i))
+
+  defp service_monitor(env_id, sid),
+    do: Enum.find(Monitors.group(env_id, sid), &(Monitors.kind(&1) == "service"))
+
+  defp settings_view(i, sid) do
+    s = settings(i, sid)
+
+    %{
       sample_s: s["sample_s"] || 30,
       http_metrics: s["http_metrics"] != false,
       volumes: s["volumes"] != false,
@@ -73,16 +87,12 @@ defmodule Ket.Railway.Services do
       build_logs: s["build_logs"] == true,
       allow_writes: s["allow_writes"] == true,
       project_id: s["project_id"] || i.config["project_id"],
-      environment_id: s["environment_id"] || i.config["environment_id"],
-      monitor_id: sm && sm.id,
-      monitor: sm && sm.name,
-      state: sm && sm.state,
-      region: seen["region"],
-      replicas: seen["replicas"],
-      deployment_status: seen["deployment_status"],
-      per_replica: get_in(i.cursor || %{}, ["per_replica", sid, "ok"])
+      environment_id: s["environment_id"] || i.config["environment_id"]
     }
   end
+
+  defp monitor_view(%{} = sm), do: %{monitor_id: sm.id, monitor: sm.name, state: sm.state}
+  defp monitor_view(_none), do: %{monitor_id: nil, monitor: nil, state: nil}
 
   @doc """
   The Railway project and environment of tracked service `sid` of `i` (its own settings, else the install's), when
@@ -154,13 +164,15 @@ defmodule Ket.Railway.Services do
 
       true ->
         with {:ok, i, changes} <- save(i, sid, attrs, services ++ [sid]) do
-          days = attrs[:backfill_days] || 7
-          {:ok, i} = if days > 0, do: Poller.backfill(i, [sid], days, now), else: {:ok, i}
+          {:ok, i} = backfill(i, sid, attrs[:backfill_days] || 7, now)
           Poller.enqueue(i.id)
           {:ok, i, Map.put(changes, :tracked, [nil, sid])}
         end
     end
   end
+
+  defp backfill(i, sid, days, now) when days > 0, do: Poller.backfill(i, [sid], days, now)
+  defp backfill(i, _sid, _days, _now), do: {:ok, i}
 
   @doc "Changes a tracked service's settings (`track/4` attrs but `backfill_days`)."
   @spec update(Integration.t(), String.t(), map()) ::
@@ -188,19 +200,23 @@ defmodule Ket.Railway.Services do
          })}
 
       true ->
-        env_id = (i.config["service_envs"] || %{})[sid] || Poller.default_env(i)
+        drop(i, sid, services)
+    end
+  end
 
-        config = %{
-          "services" => List.delete(services, sid),
-          "service_envs" => Map.delete(i.config["service_envs"] || %{}, sid),
-          "service_settings" => Map.delete(i.config["service_settings"] || %{}, sid)
-        }
+  defp drop(i, sid, services) do
+    env_id = (i.config["service_envs"] || %{})[sid] || Poller.default_env(i)
 
-        with {:ok, i, _} <- Integrations.update(scope(i), i.id, %{config: config}) do
-          if env_id, do: Monitors.retire_group(env_id, sid)
-          {:ok, i} = Poller.cancel_backfill(i, [sid])
-          {:ok, i, %{tracked: [sid, nil]}}
-        end
+    config = %{
+      "services" => List.delete(services, sid),
+      "service_envs" => Map.delete(i.config["service_envs"] || %{}, sid),
+      "service_settings" => Map.delete(i.config["service_settings"] || %{}, sid)
+    }
+
+    with {:ok, i, _} <- Integrations.update(scope(i), i.id, %{config: config}) do
+      if env_id, do: Monitors.retire_group(env_id, sid)
+      {:ok, i} = Poller.cancel_backfill(i, [sid])
+      {:ok, i, %{tracked: [sid, nil]}}
     end
   end
 

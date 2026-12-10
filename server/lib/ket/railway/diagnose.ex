@@ -20,36 +20,37 @@ defmodule Ket.Railway.Diagnose do
   @spec run(keyword()) :: map()
   def run(opts \\ []) do
     boot = Application.get_env(:ket, :boot, [])
-    snap = Strategy.snapshot()
+    snap = Strategy.snapshot() || %{polled_at: nil, peers: []}
     {connected, view, api_error} = replicas(opts)
-    running = if view, do: view.running |> Map.values() |> Enum.sum()
-
-    doctor =
-      Keyword.merge(
-        [
-          node_cookie: if(Node.alive?(), do: Atom.to_string(Node.get_cookie())),
-          replicas: running
-        ],
-        opts[:doctor] || []
-      )
 
     %{
-      checks:
-        for(
-          {name, status, detail} <- Doctor.railway(System.get_env(), boot, doctor),
-          do: %{check: name, status: Atom.to_string(status), detail: detail}
-        ),
+      checks: checks(boot, view, opts),
       strategy: to_string(boot[:cluster_strategy] || :none),
       strategy_note: boot[:cluster_strategy_note],
-      polled_at: snap && snap.polled_at,
+      polled_at: snap.polled_at,
       peers:
-        for p <- (snap && snap.peers) || [] do
+        for p <- snap.peers do
           %{node: to_string(p.node), address: p.address, via: p.via, error: p.error}
         end,
       connected: connected,
       api_error: api_error,
       replicas: if(view, do: diagnose(view, opts[:replica_id]), else: [])
     }
+  end
+
+  # ket doctor's Railway checks with this node's cookie and the running replicas
+  defp checks(boot, view, opts) do
+    doctor =
+      Keyword.merge(
+        [
+          node_cookie: if(Node.alive?(), do: Atom.to_string(Node.get_cookie())),
+          replicas: if(view, do: view.running |> Map.values() |> Enum.sum())
+        ],
+        opts[:doctor] || []
+      )
+
+    for {name, status, detail} <- Doctor.railway(System.get_env(), boot, doctor),
+        do: %{check: name, status: Atom.to_string(status), detail: detail}
   end
 
   defp replicas(opts) do

@@ -9,7 +9,7 @@ defmodule Ket.Railway.OAuthDiagnoseTest do
   alias Ket.{Actor, Integrations, Ops, Railway, Tenancy}
   alias Ket.Cluster.Doctor
   alias Ket.Cluster.Railway, as: Strategy
-  alias Ket.Railway.{Diagnose, Env, OAuth}
+  alias Ket.Railway.{Client, Diagnose, Env, OAuth}
   alias Ket.Tenancy.{Member, Membership}
   alias Ket.Test.FakeRailway
 
@@ -178,7 +178,7 @@ defmodule Ket.Railway.OAuthDiagnoseTest do
       assert inst2.credentials["refresh_token"] != inst.credentials["refresh_token"]
 
       assert {:ok, %{"me" => _}, _} =
-               Ket.Railway.Client.run(%{token: inst2.credentials["token"], kind: "account"}, :me)
+               Client.run(%{token: inst2.credentials["token"], kind: "account"}, :me)
 
       # a wrong code is Railway's refusal, not a connection
       {_url, q2, state2} = start(c)
