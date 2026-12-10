@@ -29,6 +29,7 @@ defmodule KetWeb do
       Ket.AI,
       Ket.Keys,
       Ket.Krm,
+      Ket.Live,
       Ket.Maintenance,
       Ket.MCP,
       Ket.Messaging,

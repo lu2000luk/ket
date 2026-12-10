@@ -11,7 +11,10 @@ defmodule Ket.Krm.Sketch do
       any two sketches merge exactly; a merge is an element-wise sum when the offsets are equal.
 
   Reads clamp a quantile to the known `[min, max]` of the bucket's values (`quantile/4`).
+
+  Its own top-level boundary (no deps): `Ket.Live` merges live p95s with it, and `Ket.Krm` depends on `Ket.Live`.
   """
+  use Boundary, top_level?: true, deps: [], exports: []
 
   @alpha 0.02
   @gamma (1 + @alpha) / (1 - @alpha)

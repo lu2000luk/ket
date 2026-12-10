@@ -35,6 +35,8 @@ defmodule Ket.Krm do
       Ket.ID,
       Ket.Ingest,
       Ket.Keys,
+      Ket.Krm.Sketch,
+      Ket.Live,
       Ket.Otel,
       Ket.Repo,
       Ket.Tenancy,
@@ -53,8 +55,7 @@ defmodule Ket.Krm do
       Profile,
       Read,
       Retention,
-      Rollup,
-      Sketch
+      Rollup
     ]
 
   import Ecto.Query
