@@ -73,7 +73,10 @@ defmodule Ket.Traces.Vars do
     {"cache.hits", :list,
      "caches that answered: flags_snapshot, kex, vault, bundle, ai_response, shard_profile"},
     {"trace.span_count", :number, "spans recorded"},
-    {"trace.error_count", :number, "spans that failed"}
+    {"trace.error_count", :number, "spans that failed"},
+    {"trace.client_traced", :bool,
+     "the request carried a valid traceparent (the caller's trace)"},
+    {"trace.client_sampled", :bool, "that traceparent's sampled flag"}
   ]
 
   @schema Map.new(@vars, fn {name, type, _} -> {name, type} end)

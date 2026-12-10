@@ -571,6 +571,8 @@ defmodule Ket.Ops do
     Ket.Ops.Obs.Tile,
     Ket.Ops.OtelSettings.Get,
     Ket.Ops.OtelSettings.Update,
+    Ket.Ops.TracingSettings.Get,
+    Ket.Ops.TracingSettings.Update,
     Ket.Ops.Otel.LogsSearch,
     Ket.Ops.Otel.MetricsNames,
     Ket.Ops.Otel.MetricsQuery,

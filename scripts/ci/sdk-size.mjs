@@ -31,9 +31,22 @@ const BUDGETS = [
       "surveys.ts",
       "in-app.ts",
       "ui.ts",
+      "tracing.ts",
+      "tcf.ts",
     ],
     budget: 16 * KB,
   },
+  // 21 §6.2: the lazy zero-config tracing chunk, loaded once the bootstrap enables it (cleanUrl is core's).
+  {
+    name: "+ tracing (lazy)",
+    entry: "tracing.ts",
+    without: ["autocapture/url.ts", "util.ts"],
+    budget: 6 * KB,
+  },
+  // 06 §5.3: the IAB TCF v2 listener, lazy since the tracing loader joined the core.
+  { name: "+ TCF listener (lazy)", entry: "tcf.ts", without: [], budget: 0.5 * KB },
+  // 21 §6.2: `@ket/js/otel` for apps that already run OpenTelemetry JS (a separate entry, outside the core).
+  { name: "+ otel bridge (@ket/js/otel)", entry: "otel.ts", without: ["tracing.ts"], budget: 2 * KB },
   { name: "+ flags", entry: "flags.ts", without: ["flags-stream.ts"], budget: 4 * KB },
   // 05 §6.4: the lazy client flag stream chunk, outside the 4 KB flags budget (F10).
   { name: "+ flags stream (lazy)", entry: "flags-stream.ts", without: [], budget: 1.5 * KB },

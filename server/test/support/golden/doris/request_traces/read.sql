@@ -4,7 +4,7 @@ op, listener, status, error_code, duration_us, ttfb_us, post_us, bytes_in, bytes
 asn, user_agent, cast(user_id AS STRING), distinct_id, cast(key_id AS STRING), cast(member_id AS STRING), cast(ai_request_id AS STRING),
 model, alias, provider, ai_cache, script_ids, invocation_ids, cache_hits, links, span_count, error_count,
 keep_reason, partial, node, ket_version, retention_days, source, edge_kind, edge_request_id, edge_region,
-edge_queue_us, replica_id, replica_region, deployment_id FROM request_traces
+edge_queue_us, replica_id, replica_region, deployment_id, client_traced, client_sampled FROM request_traces
 WHERE env_id = {env:UUID} AND ts >= from_millisecond({from:Int64}) AND ts < from_millisecond({to:Int64}) AND type = {type:String} AND route = {route:String} AND method = {method:String} AND op = {op:String} AND status = {status:UInt16} AND error_code = {error_code:String} AND model = {model:String} AND provider = {provider:String} AND keep_reason = {keep_reason:String} AND user_id = {user_id:UUID} AND key_id = {key_id:UUID} AND array_contains(script_ids, {script_id:UUID}) AND edge_kind = {edge_kind:String} AND edge_request_id = {edge_request_id:String} AND edge_region = {edge_region:String} AND replica_id = {replica_id:String} AND replica_region = {replica_region:String} AND deployment_id = {deployment_id:String} AND status >= {s_lo:UInt16} AND status < {s_hi:UInt16} AND duration_us >= {min_us:UInt64} AND edge_kind != '' AND edge_queue_us >= {min_edge_us:UInt32} AND (status >= 500 OR error_count > 0 OR error_code != '') AND array_exists(l -> starts_with(l, {link_kind:String}), links) AND status < 500 AND error_count = 0 AND error_code = '' AND source = {source:String} AND (source = 'other' OR source = '') AND (ts < from_millisecond({c_ts:Int64}) OR (ts = from_millisecond({c_ts:Int64}) AND request_id < {c_id:UUID}))
 ORDER BY ts DESC, request_id DESC LIMIT {limit:UInt32};
 
@@ -14,7 +14,7 @@ op, listener, status, error_code, duration_us, ttfb_us, post_us, bytes_in, bytes
 asn, user_agent, cast(user_id AS STRING), distinct_id, cast(key_id AS STRING), cast(member_id AS STRING), cast(ai_request_id AS STRING),
 model, alias, provider, ai_cache, script_ids, invocation_ids, cache_hits, links, span_count, error_count,
 keep_reason, partial, node, ket_version, retention_days, source, edge_kind, edge_request_id, edge_region,
-edge_queue_us, replica_id, replica_region, deployment_id FROM request_traces
+edge_queue_us, replica_id, replica_region, deployment_id, client_traced, client_sampled FROM request_traces
 WHERE env_id = {env:UUID} AND ts >= from_millisecond({from:Int64})
   AND ts < from_millisecond({to:Int64}) AND request_id = {rid:UUID}
 ORDER BY ts DESC LIMIT 1;
@@ -25,7 +25,7 @@ op, listener, status, error_code, duration_us, ttfb_us, post_us, bytes_in, bytes
 asn, user_agent, cast(user_id AS STRING), distinct_id, cast(key_id AS STRING), cast(member_id AS STRING), cast(ai_request_id AS STRING),
 model, alias, provider, ai_cache, script_ids, invocation_ids, cache_hits, links, span_count, error_count,
 keep_reason, partial, node, ket_version, retention_days, source, edge_kind, edge_request_id, edge_region,
-edge_queue_us, replica_id, replica_region, deployment_id FROM request_traces
+edge_queue_us, replica_id, replica_region, deployment_id, client_traced, client_sampled FROM request_traces
 WHERE env_id = {env:UUID} AND ts >= from_millisecond({from:Int64})
   AND ts < from_millisecond({to:Int64}) AND trace_id = {tid:String}
 ORDER BY ts DESC LIMIT 1;
@@ -36,7 +36,7 @@ op, listener, status, error_code, duration_us, ttfb_us, post_us, bytes_in, bytes
 asn, user_agent, cast(user_id AS STRING), distinct_id, cast(key_id AS STRING), cast(member_id AS STRING), cast(ai_request_id AS STRING),
 model, alias, provider, ai_cache, script_ids, invocation_ids, cache_hits, links, span_count, error_count,
 keep_reason, partial, node, ket_version, retention_days, source, edge_kind, edge_request_id, edge_region,
-edge_queue_us, replica_id, replica_region, deployment_id FROM request_traces
+edge_queue_us, replica_id, replica_region, deployment_id, client_traced, client_sampled FROM request_traces
 WHERE env_id = {env:UUID} AND ts >= from_millisecond({from:Int64})
   AND ts < from_millisecond({to:Int64}) AND (client_request_id = {cid:String} OR edge_request_id = {eid:String})
 ORDER BY ts DESC LIMIT 1;

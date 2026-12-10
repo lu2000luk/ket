@@ -57,5 +57,7 @@ CREATE TABLE IF NOT EXISTS {database}.request_traces
   "edge_queue_us"     UINTEGER DEFAULT 0,
   "replica_id"        VARCHAR DEFAULT '',
   "replica_region"    VARCHAR DEFAULT '',
-  "deployment_id"     VARCHAR DEFAULT ''
+  "deployment_id"     VARCHAR DEFAULT '',
+  "client_traced"     UTINYINT DEFAULT 0,
+  "client_sampled"    UTINYINT DEFAULT 0
 );

@@ -95,6 +95,8 @@ defmodule Ket.Ingest.Rows do
   @otel_defaults %{source: "otlp", integration_id: <<0::128>>}
   @trace_defaults %{
     source: "",
+    client_traced: 0,
+    client_sampled: 0,
     edge_kind: "",
     edge_request_id: "",
     edge_region: "",
@@ -340,7 +342,7 @@ defmodule Ket.Ingest.Rows do
     do: [values(:release_sessions, Map.put(columns, :env_id, env), %{})]
 
   defp rows(table, _env_id, env, {kind, %{} = columns}) when is_map_key(@otel, kind) do
-    # 0262's source and 0566's edge columns: absent from request_trace WAL records written before them; 0397's
+    # 0262's source, 0407's client flags and 0566's edge columns: absent from request_trace WAL records written before them; 0397's
     # source and integration_id: absent from receiver entries (`otlp`, zero install), set by pulls
     # (`Ket.Otel.Import`); KRM's own tables and edge_http_logs (0567) take neither
     columns =

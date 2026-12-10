@@ -161,7 +161,9 @@ defmodule KetSdk.Flags do
     req = %{
       method: :post,
       url: cfg.host <> "/f/v1/evaluate",
-      headers: [{"authorization", "Bearer " <> cfg.key}, {"content-type", "application/json"}],
+      headers:
+        [{"authorization", "Bearer " <> cfg.key}, {"content-type", "application/json"}] ++
+          KetSdk.Trace.headers(),
       body: JSON.encode!(body),
       timeout: Keyword.get(opts, :timeout, 10_000)
     }
@@ -256,7 +258,9 @@ defmodule KetSdk.Flags do
     req = %{
       method: :post,
       url: cfg.host <> "/f/v1/evaluate",
-      headers: [{"authorization", "Bearer " <> cfg.key}, {"content-type", "application/json"}],
+      headers:
+        [{"authorization", "Bearer " <> cfg.key}, {"content-type", "application/json"}] ++
+          KetSdk.Trace.headers(),
       body: body,
       timeout: cfg.remote_timeout
     }

@@ -94,7 +94,12 @@ defmodule Ket.Ops.RequestTraces.Trace do
       },
       replica_id: %Schema{@str | description: "the Railway replica that served it"},
       replica_region: %Schema{@str | description: "that replica's region"},
-      deployment_id: %Schema{@str | description: "that replica's Railway deployment"}
+      deployment_id: %Schema{@str | description: "that replica's Railway deployment"},
+      client_traced: %Schema{
+        type: :boolean,
+        description: "the caller sent a valid traceparent (its trace id is trace_id)"
+      },
+      client_sampled: %Schema{type: :boolean, description: "that traceparent's sampled flag"}
     }
   })
 
@@ -184,7 +189,9 @@ defmodule Ket.Ops.RequestTraces.Trace do
           edge_queue_us: 1_850,
           replica_id: "4f6a0b1c-2d3e-4f50-8a1b-2c3d4e5f6a7b",
           replica_region: "us-west2",
-          deployment_id: "9b8c7d6e-5f40-4a1b-9c2d-3e4f5a6b7c8d"
+          deployment_id: "9b8c7d6e-5f40-4a1b-9c2d-3e4f5a6b7c8d",
+          client_traced: false,
+          client_sampled: false
         },
         extra
       )

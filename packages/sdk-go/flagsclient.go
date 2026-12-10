@@ -302,6 +302,7 @@ func (f *Flags) fetchRemote(ctx context.Context, ec []byte, keys []string) (map[
 	}
 	req.Header.Set("Authorization", "Bearer "+f.c.key)
 	req.Header.Set("Content-Type", "application/json")
+	injectTrace(ctx, req.Header)
 	res, err := f.c.http.Do(req)
 	if err != nil {
 		return nil, err

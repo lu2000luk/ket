@@ -1,0 +1,17 @@
+name: ket_tracing
+description: Zero-config tracing for Flutter apps sending to Ket (plan 21 §6.3) - app start, Navigator routes, dart:io HTTP, Dio.
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ">=3.4.0 <4.0.0"
+  flutter: ">=3.22.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  dio: 5.11.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter

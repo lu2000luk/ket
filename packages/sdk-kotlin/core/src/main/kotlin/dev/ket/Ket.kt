@@ -109,6 +109,8 @@ public class KetConfig(
     public val ignoreErrors: List<String> = emptyList(),
     /** Runs on the crash item (06 §2.2) before it is stored, for redaction; return null to drop the crash. */
     public val beforeSendCrash: ((Map<String, Any?>) -> Map<String, Any?>?)? = null,
+    /** Zero-config tracing (21 §6.3): false keeps it off whatever the env's tracing settings say. */
+    public val tracing: Boolean = true,
 )
 
 /** What the platform supplies: storage, transport, threads and the device context. */
@@ -844,7 +846,24 @@ public class Ket(private val key: String, config: KetConfig, platform: KetPlatfo
         fun log(msg: String) = this@Ket.log(msg)
 
         fun emit(name: String, props: Map<String, Any?>) = this@Ket.emit(name, props)
+
+        val io get() = this@Ket.io
+        val random get() = this@Ket.random
+        val context get() = this@Ket.context
+        val client get() = c.client
+
+        /** The current session id, without counting as activity. */
+        fun session(): String = synchronized(lock) { ses?.id ?: touch(clock.now()) }
+
+        /** Analytics consent granted: spans are recorded (21 §6.1). */
+        fun recording(): Boolean = synchronized(lock) { consentState() == ConsentMode.GRANTED }
     }
+
+    private var tracingInst: KetTracing? = null
+
+    /** Zero-config tracing (21 §6.3); the platform layer starts it after init. */
+    public val tracing: KetTracing
+        get() = synchronized(lock) { tracingInst ?: KetTracing(Internals(), c.tracing).also { tracingInst = it } }
 
     /** Remote-evaluated flags; created on first use (the first access fetches them). */
     public val flags: KetFlags

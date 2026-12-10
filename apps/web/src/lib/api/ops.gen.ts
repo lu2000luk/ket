@@ -1077,6 +1077,8 @@ export const OPS = {
   "topics.delete": ["DELETE", "/projects/{project_id}/topics/{key}", "Delete a subscription topic"],
   "topics.list": ["GET", "/projects/{project_id}/topics", "List subscription topics"],
   "topics.update": ["PATCH", "/projects/{project_id}/topics/{key}", "Change a subscription topic"],
+  "tracing_settings.get": ["GET", "/environments/{env_id}/tracing-settings", "Read an environment's SDK tracing settings"],
+  "tracing_settings.update": ["PATCH", "/environments/{env_id}/tracing-settings", "Change an environment's SDK tracing settings"],
   "ui_kit.bind": ["PUT", "/environments/{env_id}/ui-kit/bindings", "Bind a UI slot to a UI Kit item"],
   "ui_kit.bindings": ["GET", "/environments/{env_id}/ui-kit/bindings", "List an environment's UI bindings"],
   "ui_kit.compile": ["POST", "/projects/{project_id}/ui-kit/compile", "Compile a UI Kit item"],
