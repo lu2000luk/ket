@@ -42,8 +42,9 @@ defmodule Ket.Ops.OtelSettings.Update do
     refuses every OTLP request (403). accept_publishable_keys: false limits traces and logs to secret keys. Limits:
     max_items per request (1..50000), max_attributes per item (1..1024), max_attribute_value_bytes (64..65536),
     max_log_body_bytes (256..1048576), max_span_events and max_span_links (0..1024), max_series_per_metric
-    (1..1000000; new series past it are rejected with the ingestion warning otel_series_limit). Applies within
-    seconds on every edge node; stored telemetry is not rewritten.
+    (1..1000000; new series past it are rejected with the ingestion warning otel_series_limit),
+    federation_cache_s (0..600 seconds a federated obs.query answer is cached; 0 off). Applies within seconds on
+    every edge node; stored telemetry is not rewritten.
     """,
     permission: "events:write",
     scope: :environment,

@@ -7,8 +7,9 @@ defmodule Ket.Krm do
       `degraded` (collector errors, buffer drops, a rejected config, clock skew over 30 s), `offline` (no contact
       for `offline_after`, `Ket.Krm.Presence`) or `disabled`; platform monitors (Railway, 27 §6.2) take their
       state from the platform and may be `retired`. State changes broadcast `{:krm_status, change}` on
-      `krm:env:<env_id>` and emit `[:ket, :krm, :status_changed]` (the hook families of 26 §15.3 subscribe with
-      #554); a changed `machine_id_hash` marks `machine_changed_at` (nothing is blocked, R-1).
+      `krm:env:<env_id>`, emit `[:ket, :krm, :status_changed]` and fire the hook family `krm.statusChanged`
+      (`Ket.Krm.Hooks`, 26 §15.3, #554, with `krm.configApplied` on acks and `krm.checkChanged` on status
+      reports); a changed `machine_id_hash` marks `machine_changed_at` (nothing is blocked, R-1).
     * **Configuration** (`Ket.Krm.Config`): every change that alters a monitor's resolved config (its overrides,
       profiles, a profile it uses, the env defaults) writes a `krm_config_versions` row (`krv_`) and wakes the
       agent's long poll on `krm:monitor:<id>` on every node (Phoenix PubSub). History, diff and rollback; at most
@@ -25,7 +26,8 @@ defmodule Ket.Krm do
       internals under the same monitor).
     * **Storage** (#552): `krm_samples`, `krm_rollups` and `krm_series` on every analytics backend through the edge
       WAL (`Ket.Krm.Ingest`, also for OTLP-mode agents: `Ket.Krm.Otlp`), rolled up each minute
-      (`Ket.Krm.Rollup`, `Ket.Krm.Sketch`) and read by step (`Ket.Krm.Read`).
+      (`Ket.Krm.Rollup`, `Ket.Krm.Sketch`) and read by step (`Ket.Krm.Read`); `Ket.Krm.Metrics` is what queries,
+      insights, scripts and the query builder read (#554).
 
   Env settings live in `environments.settings["krm"]`: `defaults` (a partial config, level 2), `offline_after_s`,
   `max_monitors` (5000), `max_profiles` (50) and `max_series_per_env` (2,000,000; enforced by ingest).
@@ -40,8 +42,11 @@ defmodule Ket.Krm do
       Ket.ID,
       Ket.Ingest,
       Ket.Keys,
+      Ket.Krm.Sketch,
+      Ket.Live,
       Ket.Otel,
       Ket.Repo,
+      Ket.Scripts,
       Ket.Telemetry,
       Ket.Tenancy,
       Ket.Types.JSON,
@@ -50,10 +55,12 @@ defmodule Ket.Krm do
     exports: [
       Config,
       ConfigVersion,
+      Hooks,
       Ingest,
       IngestState,
       Install,
       Local,
+      Metrics,
       Monitor,
       Otlp,
       Presence,
@@ -62,8 +69,7 @@ defmodule Ket.Krm do
       Retention,
       Rollup,
       Self,
-      SelfReport,
-      Sketch
+      SelfReport
     ]
 
   import Ecto.Query
@@ -71,7 +77,7 @@ defmodule Ket.Krm do
   alias Ket.Error
   alias Ket.Keys
   alias Ket.Keys.{Grants, Key}
-  alias Ket.Krm.{Config, ConfigVersion, IngestState, Monitor, Presence, Profile, Rollup}
+  alias Ket.Krm.{Config, ConfigVersion, Hooks, IngestState, Monitor, Presence, Profile, Rollup}
   alias Ket.Repo
   alias Ket.Repo.Page
 
@@ -326,6 +332,7 @@ defmodule Ket.Krm do
       Repo.after_commit(fn ->
         Phoenix.PubSub.broadcast(Ket.PubSub, "krm:env:#{m.env_id}", {:krm_status, change})
         :telemetry.execute([:ket, :krm, :status_changed], %{count: 1}, change)
+        Hooks.status_changed(m, change)
       end)
 
       {:ok, %{m | state: state, state_reason: reason, state_changed_at: now}}
@@ -1253,6 +1260,8 @@ defmodule Ket.Krm do
           "krm:env:#{m.env_id}",
           {:krm_config_applied, %{monitor_id: m.id, version: v.version, ok: ok, error: error}}
         )
+
+        Hooks.config_applied(m, v.version, ok, error)
       end)
 
       with {:ok, m} <- contact(m), do: settle(m)
@@ -1277,12 +1286,14 @@ defmodule Ket.Krm do
         )
       )
 
-    with {:ok, m} <- agent_monitor(auth),
+    with {:ok, old} <- agent_monitor(auth),
          :ok <- inventory_size(inventory),
          {:ok, m} <-
-           m |> Ecto.Changeset.change(status_changes(m, payload, inventory)) |> Repo.update(),
-         {:ok, m} <- contact(m),
-         do: settle(m)
+           old |> Ecto.Changeset.change(status_changes(old, payload, inventory)) |> Repo.update(),
+         {:ok, m} <- contact(m) do
+      Repo.after_commit(fn -> Hooks.checks_changed(m, old.inventory, inventory) end)
+      settle(m)
+    end
   end
 
   defp status_changes(m, payload, inventory) do

@@ -140,7 +140,7 @@ describe("/:org/settings/api-keys", () => {
       name: "ci",
       grants: [{ perm: "flags:write", envs: ["env_staging"] }],
       ip_allow: ["203.0.113.0/24"],
-      surfaces: ["rest", "mcp", "git"],
+      surfaces: ["rest", "mcp", "git", "obs"],
     });
     // 90 days is the suggested default
     const days = (Date.parse(String(s.expires_at)) - Date.now()) / 86_400_000;

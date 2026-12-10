@@ -31,7 +31,7 @@ declare global {
     type FeedbackSource = Open<RegOf<"feedbackSources", "widget" | "api" | "crash_dialog" | "survey" | "estimated" | "email">>;
     /** Time windows (01 §4.9): calendar-aligned in the project timezone, week starts Monday. */
     type WindowUnit = "minute" | "hour" | "day" | "week" | "month" | "year";
-    type ConnectorKind = "postgres" | "mysql" | "redis" | "mongodb" | "sqlite" | "clickhouse" | "http";
+    type ConnectorKind = "postgres" | "mysql" | "redis" | "mongodb" | "sqlite" | "clickhouse" | "http" | "prometheus" | "loki" | "tempo";
     /** "untyped" (no generated types) resolves to the intersection client, checked at runtime. */
     type ConnectorMap = RegOf<"connectors", Record<string, "untyped">>;
     type UserKvShape = RegOf<"userKv", Record<string, JsonValue>>;
@@ -111,6 +111,7 @@ declare global {
       insights?: "read";                                  // insights.run / insights.export of saved insights and dashboards (R-33, 15 §10)
       notify?: ReadonlyArray<string> | "*";               // integrations utils.notify may send through (12 §2.5)
       adSpend?: "read" | "write";                         // utils.adSpend: read = query, write = upsert and the source's state (22 §9.4)
+      metrics?: "read";                                   // utils.metrics: KRM series, PromQL and monitors (26 §15.2)
       // No net or secrets entries: any host and any project secret are allowed (R-1, §5.5, §11).
     }
 
@@ -494,6 +495,28 @@ declare global {
     interface FeedbackApi {
       get submitted(): HookPoint<FeedbackContext>; set submitted(h: HookSlot<FeedbackContext>);
       get surveyResponse(): HookPoint<SurveyContext>; set surveyResponse(h: HookSlot<SurveyContext>);
+    }
+
+    // ───────── KRM (26 §15.3): triggers fired after the change commits, never on ingest ─────────
+    interface KrmMonitorView {
+      readonly id: string; readonly name: string; readonly state: Monitor["state"]; readonly labels: Readonly<Record<string, string>>;
+      readonly os: string | null; readonly arch: string | null; readonly hostname: string | null; readonly version: string | null;
+      readonly lastSeenAt: EpochMs | null;
+    }
+    interface KrmStatusContext extends BaseContext {
+      readonly monitor: KrmMonitorView; readonly state: Monitor["state"]; readonly previous: Monitor["state"]; readonly reason: string | null;
+    }
+    interface KrmCheckContext extends BaseContext {
+      readonly monitor: KrmMonitorView;
+      readonly check: { readonly name: string; readonly kind: string | null; readonly up: boolean; readonly previous: boolean | null; readonly message: string | null };
+    }
+    interface KrmConfigContext extends BaseContext {
+      readonly monitor: KrmMonitorView; readonly version: number; readonly ok: boolean; readonly error: string | null;
+    }
+    interface KrmApi {
+      get statusChanged(): HookPoint<KrmStatusContext>; set statusChanged(h: HookSlot<KrmStatusContext>);
+      get checkChanged(): HookPoint<KrmCheckContext>; set checkChanged(h: HookSlot<KrmCheckContext>);
+      get configApplied(): HookPoint<KrmConfigContext>; set configApplied(h: HookSlot<KrmConfigContext>);
     }
 
     // ───────── AI ─────────
@@ -1391,10 +1414,64 @@ declare global {
       put(path: string, json?: JsonValue, opts?: HttpRequestOptions): Promise<HttpResult>;
       patch(path: string, json?: JsonValue, opts?: HttpRequestOptions): Promise<HttpResult>;
     }
+    /** prometheus, loki and tempo connectors (12 §7.2). Times are unix seconds (values above 1e11 are read as ms) or ISO 8601. */
+    type ObsTime = number | string;
+    /** A metric series: [unix seconds, value] points; NaN and infinities are null. */
+    interface PromSeries { readonly labels: Readonly<Record<string, string>>; readonly points: ReadonlyArray<readonly [number, number | null]> }
+    /** At most 500 series and 200 000 points per call (truncated). */
+    interface PromResult {
+      readonly result_type: "matrix" | "vector" | "scalar" | "string"; readonly series: ReadonlyArray<PromSeries>;
+      readonly truncated: boolean; readonly warnings: ReadonlyArray<string>;
+    }
+    interface PrometheusClient {
+      /** Instant query (`GET api/v1/query`). */
+      query(expr: string, opts?: { time?: ObsTime }): Promise<PromResult>;
+      /** Range query; end defaults to now, start to an hour before, step (seconds or "1m") to range / 250; ≤ 11 000 steps. */
+      queryRange(expr: string, opts?: { start?: ObsTime; end?: ObsTime; step?: number | string }): Promise<PromResult & { readonly start: number; readonly end: number; readonly step: number }>;
+      series(match: string | ReadonlyArray<string>, opts?: { start?: ObsTime; end?: ObsTime }): Promise<{ readonly series: ReadonlyArray<Readonly<Record<string, string>>>; readonly truncated: boolean }>;
+      labels(opts?: { match?: string | ReadonlyArray<string>; start?: ObsTime; end?: ObsTime }): Promise<{ readonly labels: ReadonlyArray<string>; readonly truncated: boolean }>;
+      labelValues(label: string, opts?: { match?: string | ReadonlyArray<string>; start?: ObsTime; end?: ObsTime }): Promise<{ readonly values: ReadonlyArray<string>; readonly truncated: boolean }>;
+    }
+    /** Log lines as [unix seconds, line], at most 5000 in all per call. */
+    interface LokiLogs {
+      readonly result_type: "streams"; readonly truncated: boolean;
+      readonly streams: ReadonlyArray<{ readonly labels: Readonly<Record<string, string>>; readonly entries: ReadonlyArray<readonly [number, string]> }>;
+    }
+    /** limit 1..5000 lines (default 100), direction backward (default) or forward. */
+    interface LokiOptions { limit?: number; direction?: "backward" | "forward" }
+    interface LokiClient {
+      /** Log queries answer streams, metric queries (rate, count_over_time) series. */
+      query(expr: string, opts?: LokiOptions & { time?: ObsTime }): Promise<LokiLogs | PromResult>;
+      queryRange(expr: string, opts?: LokiOptions & { start?: ObsTime; end?: ObsTime; step?: number | string }): Promise<LokiLogs | PromResult>;
+      logs(expr: string, opts?: LokiOptions & { start?: ObsTime; end?: ObsTime }): Promise<LokiLogs>;
+      labels(opts?: { start?: ObsTime; end?: ObsTime }): Promise<{ readonly labels: ReadonlyArray<string>; readonly truncated: boolean }>;
+      labelValues(label: string, opts?: { start?: ObsTime; end?: ObsTime }): Promise<{ readonly values: ReadonlyArray<string>; readonly truncated: boolean }>;
+    }
+    interface TempoSpan {
+      readonly span_id: string; readonly parent_span_id: string | null; readonly name: string; readonly kind: string;
+      readonly status: "unset" | "ok" | "error"; readonly status_message: string | null; readonly service: string;
+      readonly scope: string | null; readonly ts: string; readonly offset_ns: number; readonly duration_ns: number;
+      readonly attributes: Readonly<Record<string, JsonValue>>; readonly resource: Readonly<Record<string, JsonValue>>;
+    }
+    /** The shape of Ket's own trace view; at most 5000 spans (truncated). */
+    interface TempoTrace {
+      readonly trace_id: string; readonly start: string; readonly duration_ms: number; readonly span_count: number;
+      readonly error_count: number; readonly services: ReadonlyArray<string>; readonly spans: ReadonlyArray<TempoSpan>;
+      readonly truncated: boolean;
+    }
+    interface TempoClient {
+      /** not_found for an unknown id. */
+      trace(id: string): Promise<TempoTrace>;
+      /** TraceQL search; limit 1..100 traces (default 20). */
+      search(traceql: string, opts?: { start?: ObsTime; end?: ObsTime; limit?: number; spss?: number }): Promise<{ readonly traces: ReadonlyArray<{ readonly trace_id: string; readonly root_service: string | null; readonly root_name: string | null; readonly start: number | null; readonly duration_ms: number | null }> }>;
+      tags(opts?: { scope?: "resource" | "span" | "intrinsic" | "event" | "link" }): Promise<{ readonly scopes: ReadonlyArray<{ readonly name: string; readonly tags: ReadonlyArray<string> }> }>;
+      tagValues(tag: string, opts?: { q?: string }): Promise<{ readonly values: ReadonlyArray<{ readonly type: string; readonly value: string }>; readonly truncated: boolean }>;
+    }
     type ConnectorClient<K> =
       K extends "postgres" | "mysql" | "sqlite" | "clickhouse" ? SqlClient :
       K extends "redis" ? RedisClient : K extends "mongodb" ? MongoClient : K extends "http" ? HttpConnectorClient :
-      SqlClient & RedisClient & MongoClient & HttpConnectorClient;   // untyped project: everything, checked at runtime
+      K extends "prometheus" ? PrometheusClient : K extends "loki" ? LokiClient : K extends "tempo" ? TempoClient :
+      SqlClient & RedisClient & MongoClient & HttpConnectorClient & PrometheusClient & LokiClient & TempoClient;   // untyped project: everything, checked at runtime
 
     // ───────── Secrets & files ─────────
     /** Placeholder string "https://ket-secret.invalid/<name>": a syntactically valid URL (`.invalid` is reserved, RFC 6761), so
@@ -1486,6 +1563,30 @@ declare global {
       trace: TraceUtils;
       /** Ad spend rows of spend sources (22 §9.4); needs capabilities({ adSpend: "read" | "write" }). */
       adSpend: AdSpendUtils;
+      /** KRM series, PromQL and monitors of the env (26 §15.2); needs capabilities({ metrics: "read" }). */
+      metrics: MetricsApi;
+    }
+
+    // ───────── metrics (26 §15.2) ─────────
+    interface MetricPoint { ts: EpochMs; value: number; min?: number; max?: number; p95?: number }
+    interface MetricSeries { metric: string; monitor: string; labels: Readonly<Record<string, string>>; points: ReadonlyArray<MetricPoint> }
+    interface MetricsQuery {
+      metric: string; monitors?: ReadonlyArray<string>; labels?: Readonly<Record<string, string>>;
+      aggregation?: "avg" | "min" | "max" | "p95" | "last" | "sum" | "rate" | "increase";
+      groupBy?: ReadonlyArray<string>; since: EpochMs; until?: EpochMs; stepMs?: number;
+    }
+    interface Monitor {
+      id: string; name: string; state: "pending" | "online" | "degraded" | "offline" | "disabled";
+      lastSeenAt: EpochMs | null; version: string | null; os: string | null; arch: string | null; labels: Readonly<Record<string, string>>;
+    }
+    interface MetricsApi {
+      /** krm_metrics.query: monitors by name, id or glob; null buckets (gaps) are left out of points. */
+      query(q: MetricsQuery): Promise<ReadonlyArray<MetricSeries>>;
+      /** krm_metrics.latest: the newest point of each series within the last 5 minutes. */
+      latest(q: Omit<MetricsQuery, "since" | "until" | "stepMs">): Promise<ReadonlyArray<{ metric: string; monitor: string; labels: Readonly<Record<string, string>>; ts: EpochMs; value: number }>>;
+      /** obs.promql (21 §5.3.4) in the script's env: an instant query at `at`, a range query with since/until/stepMs. */
+      promql(query: string, opts?: { at?: EpochMs; since?: EpochMs; until?: EpochMs; stepMs?: number }): Promise<JsonValue>;
+      monitors: { list(q?: { state?: Monitor["state"]; label?: string }): Promise<ReadonlyArray<Monitor>>; get(name: string): Promise<Monitor | null> };
     }
 
     // ───────── ad spend (22 §9.4) ─────────
@@ -1593,6 +1694,7 @@ declare global {
   const cohorts: Ket.CohortsApi;
   const crash: Ket.CrashApi;
   const feedback: Ket.FeedbackApi;
+  const krm: Ket.KrmApi;
   const ai: Ket.AiApi;
   const flags: Ket.FlagsApi;
   const journeys: Ket.JourneysApi;

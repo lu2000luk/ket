@@ -3,13 +3,15 @@
 // error tone and spans an AI proxy request came from carry an AI chip. Arrow keys move between rows, Enter or a click
 // opens the span drawer (`SpanDrawer`), Left/Right collapse and expand. `decor` (the request trace page, 13 §19) recolors
 // bars (critical path), fades cached spans, hatches work after the response, adds marks after the name, draws a
-// marker on the time axis and hands opening a span to the caller's drawer.
+// marker on the time axis and hands opening a span to the caller's drawer. A federated trace (21 §4.5) marks each span
+// that came from another source with that source's chip.
 // shortcut: every row renders (no virtualization); a 5000-span trace is the cap, virtualize if that gets slow.
 import { Link, useParams } from "@tanstack/react-router";
 import { Bot, ChevronRight, ScrollText } from "lucide-react";
 import { type KeyboardEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { Mono } from "@/components/ai-obs/parts";
 import { AttributeList, AttributesSection } from "@/components/otel/attributes";
+import { SourceChip, sourceLabel } from "@/components/otel/sources";
 import { FactsList } from "@/components/page";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
@@ -76,6 +78,14 @@ export function Waterfall({ trace, decor }: { trace: Trace; decor?: WaterfallDec
     for (const r of trace.ai_requests ?? []) if (r.span_id) m.set(r.span_id, r.id);
     return m;
   }, [trace.ai_requests]);
+  // chips only when the trace really spans more than Ket's own tables
+  const sourceKinds = useMemo(
+    () =>
+      (trace.sources?.length ?? 0) > 1
+        ? new Map(trace.sources?.map((x) => [x.name, x.kind]))
+        : undefined,
+    [trace.sources],
+  );
   const list = useRef<HTMLDivElement>(null);
   const track = useRef<HTMLDivElement>(null);
   const [trackPx, setTrackPx] = useState(600);
@@ -224,6 +234,9 @@ export function Waterfall({ trace, decor }: { trace: Trace; decor?: WaterfallDec
                     {s.name}
                   </span>
                   {decor?.badges?.(s)}
+                  {s.source && s.source !== "local" && sourceKinds && (
+                    <SourceChip name={s.source} kind={sourceKinds.get(s.source)} />
+                  )}
                   {air && (
                     <span
                       title={t("otel.ai_requests")}
@@ -352,6 +365,9 @@ function SpanDrawer({
                   { label: t("otel.span_id"), value: span.span_id, mono: true },
                   { label: t("otel.parent"), value: parent?.name ?? span.parent_span_id ?? "—" },
                   { label: t("otel.scope"), value: span.scope ?? "—" },
+                  ...(span.source
+                    ? [{ label: t("otel.source"), value: sourceLabel(span.source) }]
+                    : []),
                   {
                     label: t("otel.user"),
                     value: span.user_id ? (

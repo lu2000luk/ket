@@ -316,7 +316,11 @@ defmodule Ket.Scripts.ScratchTest do
              &(&1 in owner)
            )
 
-    assert Enum.all?(~w(users:read kv:read flags:read policies:read events:read), &(&1 in viewer))
+    assert Enum.all?(
+             ~w(users:read kv:read flags:read policies:read events:read metrics:read),
+             &(&1 in viewer)
+           )
+
     refute Enum.any?(viewer, &String.ends_with?(&1, ":write"))
     refute "secrets:read" in viewer
 

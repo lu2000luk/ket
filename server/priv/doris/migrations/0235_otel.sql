@@ -32,7 +32,9 @@ CREATE TABLE IF NOT EXISTS {database}.otel_spans
   `distinct_id`       STRING,
   `session_id`        VARCHAR(36),
   `identity_verified` SMALLINT,
-  `retention_days`    INT
+  `retention_days`    INT,
+  `source`            STRING,
+  `integration_id`    VARCHAR(36)
 )
 DUPLICATE KEY (`env_id`, `service_name`, `ts`)
 AUTO PARTITION BY RANGE (date_trunc(`ts`, 'month')) ()
@@ -77,7 +79,9 @@ CREATE TABLE IF NOT EXISTS {database}.stage_otel_spans
   `distinct_id`       STRING,
   `session_id`        VARCHAR(36),
   `identity_verified` SMALLINT,
-  `retention_days`    INT
+  `retention_days`    INT,
+  `source`            STRING,
+  `integration_id`    VARCHAR(36)
 )
 DUPLICATE KEY (`_batch`, `_at`)
 PARTITION BY RANGE (`_at`) ()
@@ -106,7 +110,8 @@ CREATE TABLE IF NOT EXISTS {database}.otel_traces
   `root_name`      AGG_STATE<min_by(string NULL, datetime(3) NULL)> GENERIC,
   `span_count`     LARGEINT SUM,
   `error_count`    LARGEINT SUM,
-  `retention_days` INT MAX
+  `retention_days` INT MAX,
+  `source`         VARCHAR(256) MAX
 )
 AGGREGATE KEY (`env_id`, `day`, `trace_id`, `user_id`)
 AUTO PARTITION BY RANGE (date_trunc(`day`, 'month')) ()
@@ -142,6 +147,7 @@ CREATE TABLE IF NOT EXISTS {database}.otel_logs
   `identity_verified` SMALLINT,
   `retention_days`    INT,
   `source`            STRING,
+  `integration_id`    VARCHAR(36),
   INDEX idx_body (`body`) USING INVERTED PROPERTIES ("parser" = "unicode")
 )
 DUPLICATE KEY (`env_id`, `service_name`, `ts`)
@@ -185,7 +191,9 @@ CREATE TABLE IF NOT EXISTS {database}.otel_metrics
   `quantiles`           ARRAY<DOUBLE>,
   `quantile_values`     ARRAY<DOUBLE>,
   `flags`               BIGINT,
-  `retention_days`      INT
+  `retention_days`      INT,
+  `source`              STRING,
+  `integration_id`      VARCHAR(36)
 )
 DUPLICATE KEY (`env_id`, `name`, `series_hash`, `ts`)
 AUTO PARTITION BY RANGE (date_trunc(`ts`, 'month')) ()

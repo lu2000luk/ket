@@ -90,13 +90,13 @@ defmodule Ket.Analytics.DorisEditorTest do
            ) == 2
 
     policies = Enum.filter(sqls, &String.starts_with?(&1, "CREATE ROW POLICY"))
-    assert length(policies) == 40
+    assert length(policies) == 46
     assert Enum.all?(policies, &(&1 =~ "AS RESTRICTIVE" and &1 =~ "USING (env_id = '#{@env}')"))
 
     # no grant on a base table; every view that reads one filters the env literally
     refute Enum.any?(sqls, &(&1 =~ ~r/\AGRANT .* ON #{ctx.db}\./))
     views = Enum.filter(sqls, &String.starts_with?(&1, "CREATE VIEW"))
-    assert length(views) == 21
+    assert length(views) == 24
 
     for v <- views, v =~ "FROM #{ctx.db}.", do: assert(v =~ "env_id = '#{@env}'", v)
 
@@ -137,7 +137,7 @@ defmodule Ket.Analytics.DorisEditorTest do
   test "drop removes policies, users, the view database and the bookkeeping row", ctx do
     assert :ok = Editor.drop(@env, conn: ctx.conn, database: ctx.db)
     sqls = queries(ctx.fe)
-    assert Enum.count(sqls, &String.starts_with?(&1, "DROP ROW POLICY IF EXISTS")) == 40
+    assert Enum.count(sqls, &String.starts_with?(&1, "DROP ROW POLICY IF EXISTS")) == 46
     assert "DROP USER IF EXISTS 'ket_sqlx_#{@hex}'@'%'" in sqls
     assert "DROP DATABASE IF EXISTS ket_sql_#{@hex} FORCE" in sqls
     assert "DELETE FROM #{ctx.db}.ket_editor_envs WHERE env_hex = '#{@hex}'" in sqls

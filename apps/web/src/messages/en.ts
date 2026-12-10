@@ -22,6 +22,8 @@ import { issuesEn } from "./issues";
 import { journeysEn } from "./journeys";
 import { marketingEn } from "./marketing";
 import { mcpEn } from "./mcp";
+import { nodesEn } from "./nodes";
+import { obsTilesEn } from "./obs-tiles";
 import { opsAlertsEn } from "./ops-alerts";
 import { otelEn } from "./otel";
 import { peopleEn } from "./people";
@@ -44,6 +46,7 @@ export const en = {
   ...broadcastsEn,
   ...adSpendEn,
   ...otelEn,
+  ...obsTilesEn,
   ...widgetsEn,
   ...uiKitEn,
   ...backupsEn,
@@ -70,6 +73,7 @@ export const en = {
   ...issuesEn,
   ...journeysEn,
   ...mcpEn,
+  ...nodesEn,
   ...opsAlertsEn,
   ...peopleEn,
   ...reportsEn,
@@ -668,6 +672,7 @@ export const en = {
   "keys.surface.git": "Git",
   "keys.surface.mcp": "MCP",
   "keys.surface.rest": "REST API",
+  "keys.surface.obs": "Query APIs",
   "keys.surface.sdk": "SDK endpoints",
   "keys.surface_any": "Any",
   "keys.surfaces": "Works on",

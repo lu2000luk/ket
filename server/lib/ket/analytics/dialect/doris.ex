@@ -312,6 +312,10 @@ defmodule Ket.Analytics.Dialect.Doris do
   def json_text(col, path),
     do: "json_extract_string(#{col}, #{lit("$." <> Enum.map_join(path, ".", &~s("#{&1}")))})"
 
+  # json_extract_string already gives numbers and booleans as text
+  @impl true
+  def json_scalar(col, key), do: json_text(col, [key])
+
   @impl true
   def json_keys(col), do: "json_keys(#{col})"
 

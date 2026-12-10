@@ -6,6 +6,7 @@ import { ClipboardCopy } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
 import { Ago } from "@/components/ai-obs/parts";
 import { useUrlFilter } from "@/components/filter-bar";
+import { SourceChip } from "@/components/otel/sources";
 import { HATCH, Waterfall, type WaterfallDecor } from "@/components/otel/waterfall";
 import { Page, PageHeader, Panel, Section } from "@/components/page";
 import { EmptyState, PageSkeleton, QueryError } from "@/components/states";
@@ -30,12 +31,21 @@ import {
   statusTone,
 } from "@/lib/requests";
 import { toast } from "@/lib/toast";
+import { cn } from "@/lib/utils";
 import { cachedStyle, categoryFill, ERROR_FILL, Flamegraph } from "./flamegraph";
 import { FollowUp, keepLabel, LinkChips, notKept, RequestSpanDrawer } from "./parts";
 
-function Fact({ label, children }: { label: string; children: ReactNode }) {
+function Fact({
+  label,
+  children,
+  className,
+}: {
+  label: string;
+  children: ReactNode;
+  className?: string;
+}) {
   return (
-    <div className="flex min-w-0 flex-col gap-0.5" data-copy-row>
+    <div className={cn("flex min-w-0 flex-col gap-0.5", className)} data-copy-row>
       <dt className="truncate text-meta text-muted-foreground">{label}</dt>
       <dd className="min-w-0 truncate text-body">{children ?? "—"}</dd>
     </div>
@@ -43,6 +53,37 @@ function Fact({ label, children }: { label: string; children: ReactNode }) {
 }
 
 const dash = <span className="text-muted-foreground">—</span>;
+
+/** The customer's span that called Ket: its service and name (a link to the federated trace), duration and source. */
+function CalledFrom({
+  parent,
+  href,
+}: {
+  parent: NonNullable<RequestTraceDetail["customer_parent"]>;
+  href: string | null;
+}) {
+  const label = (
+    <>
+      {parent.service && <span className="text-muted-foreground">{parent.service} </span>}
+      {parent.name}
+    </>
+  );
+  return (
+    <span className="flex min-w-0 items-center gap-2" title={`${parent.service} ${parent.name}`}>
+      {href ? (
+        <Link to={href as "/"} className="min-w-0 truncate underline-offset-2 hover:underline">
+          {label}
+        </Link>
+      ) : (
+        <span className="min-w-0 truncate">{label}</span>
+      )}
+      <span className="shrink-0 text-muted-foreground tabular-nums">
+        {fmtUs(parent.duration_us)}
+      </span>
+      <SourceChip name={parent.source} />
+    </span>
+  );
+}
 
 /** The categories present (pastel; the critical path is the stronger shade of each), then the marks. */
 function Legend({ spans }: { spans: RequestTraceDetail["spans"] }) {
@@ -340,6 +381,14 @@ export function RequestDetailPage({
           {tr.cache_hits.length > 0 && (
             <Fact label={t("reqtrace.cache_hits")}>
               <span title={tr.cache_hits.join(", ")}>{tr.cache_hits.join(", ")}</span>
+            </Fact>
+          )}
+          {d.customer_parent && (
+            <Fact label={t("reqtrace.called_from")} className="col-span-2">
+              <CalledFrom
+                parent={d.customer_parent}
+                href={base && `${base}/traces/${tr.trace_id}`}
+              />
             </Fact>
           )}
         </dl>

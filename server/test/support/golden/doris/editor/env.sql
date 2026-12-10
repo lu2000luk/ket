@@ -36,7 +36,7 @@ SELECT e.uuid AS uuid, e.event AS event, e.ts AS `timestamp`,
   e.utm_term AS utm_term, e.screen_name AS screen_name,
   e.group_0 AS group_0, e.group_1 AS group_1, e.group_2 AS group_2, e.group_3 AS group_3, e.group_4 AS group_4,
   e.properties AS properties, e.identity_verified AS identity_verified, e.consent AS consent, e.is_bot AS is_bot,
-  e.received_at AS received_at
+  e.received_at AS received_at, e.source AS source
 FROM ket.events AS e
 LEFT JOIN ket.user_overrides_map AS o ON o.env_id = '00000000-0000-0000-0000-0000000000e1' AND o.from_user_id = e.user_id
 WHERE e.env_id = '00000000-0000-0000-0000-0000000000e1';
@@ -264,6 +264,27 @@ SELECT s.source_id AS source_id, s.`date` AS `date`, s.campaign_id AS campaign_i
 FROM ket.ad_spend AS s
 WHERE s.env_id = '00000000-0000-0000-0000-0000000000e1';
 
+CREATE VIEW IF NOT EXISTS ket_sql_000000000000000000000000000000e1.krm_samples AS
+SELECT s.monitor_id AS monitor_id, s.metric AS metric, s.series_hash AS series_hash, s.ts AS `timestamp`,
+  s.labels AS labels, s.kind AS kind, s.value AS value, s.v_min AS v_min, s.v_max AS v_max, s.v_p95 AS v_p95,
+  s.v_count AS v_count
+FROM ket.krm_samples AS s
+WHERE s.env_id = '00000000-0000-0000-0000-0000000000e1';
+
+CREATE VIEW IF NOT EXISTS ket_sql_000000000000000000000000000000e1.krm_rollups AS
+SELECT r.monitor_id AS monitor_id, r.res AS res, r.metric AS metric, r.series_hash AS series_hash,
+  r.ts AS `timestamp`, r.labels AS labels, r.kind AS kind, r.v_min AS v_min, r.v_max AS v_max, r.v_sum AS v_sum,
+  r.v_count AS v_count, CASE WHEN r.v_count > 0 THEN r.v_sum / r.v_count END AS v_avg, r.v_first AS v_first,
+  r.v_last AS v_last, r.v_p95 AS v_p95, r.approx AS approx
+FROM ket.krm_rollups AS r
+WHERE r.env_id = '00000000-0000-0000-0000-0000000000e1';
+
+CREATE VIEW IF NOT EXISTS ket_sql_000000000000000000000000000000e1.krm_series AS
+SELECT c.monitor_id AS monitor_id, c.metric AS metric, c.series_hash AS series_hash, c.labels AS labels,
+  c.kind AS kind, c.unit AS unit, c.first_seen AS first_seen, c.last_seen AS last_seen
+FROM ket.krm_series AS c
+WHERE c.env_id = '00000000-0000-0000-0000-0000000000e1';
+
 CREATE USER IF NOT EXISTS 'ket_sql_000000000000000000000000000000e1'@'%' IDENTIFIED BY 'x';
 
 SET PASSWORD FOR 'ket_sql_000000000000000000000000000000e1'@'%' = PASSWORD('x');
@@ -356,6 +377,15 @@ CREATE ROW POLICY IF NOT EXISTS ket_sql_000000000000000000000000000000e1 ON ket.
 CREATE ROW POLICY IF NOT EXISTS ket_sql_000000000000000000000000000000e1 ON ket.ad_spend AS RESTRICTIVE TO ket_sql_000000000000000000000000000000e1
   USING (env_id = '00000000-0000-0000-0000-0000000000e1');
 
+CREATE ROW POLICY IF NOT EXISTS ket_sql_000000000000000000000000000000e1 ON ket.krm_samples AS RESTRICTIVE TO ket_sql_000000000000000000000000000000e1
+  USING (env_id = '00000000-0000-0000-0000-0000000000e1');
+
+CREATE ROW POLICY IF NOT EXISTS ket_sql_000000000000000000000000000000e1 ON ket.krm_rollups AS RESTRICTIVE TO ket_sql_000000000000000000000000000000e1
+  USING (env_id = '00000000-0000-0000-0000-0000000000e1');
+
+CREATE ROW POLICY IF NOT EXISTS ket_sql_000000000000000000000000000000e1 ON ket.krm_series AS RESTRICTIVE TO ket_sql_000000000000000000000000000000e1
+  USING (env_id = '00000000-0000-0000-0000-0000000000e1');
+
 CREATE ROW POLICY IF NOT EXISTS ket_sqlx_000000000000000000000000000000e1 ON ket.events AS RESTRICTIVE TO ket_sqlx_000000000000000000000000000000e1
   USING (env_id = '00000000-0000-0000-0000-0000000000e1');
 
@@ -416,4 +446,13 @@ CREATE ROW POLICY IF NOT EXISTS ket_sqlx_000000000000000000000000000000e1 ON ket
 CREATE ROW POLICY IF NOT EXISTS ket_sqlx_000000000000000000000000000000e1 ON ket.ad_spend AS RESTRICTIVE TO ket_sqlx_000000000000000000000000000000e1
   USING (env_id = '00000000-0000-0000-0000-0000000000e1');
 
-INSERT INTO ket.ket_editor_envs (env_hex, version) VALUES ('000000000000000000000000000000e1', '2d0e0b186c151f5f');
+CREATE ROW POLICY IF NOT EXISTS ket_sqlx_000000000000000000000000000000e1 ON ket.krm_samples AS RESTRICTIVE TO ket_sqlx_000000000000000000000000000000e1
+  USING (env_id = '00000000-0000-0000-0000-0000000000e1');
+
+CREATE ROW POLICY IF NOT EXISTS ket_sqlx_000000000000000000000000000000e1 ON ket.krm_rollups AS RESTRICTIVE TO ket_sqlx_000000000000000000000000000000e1
+  USING (env_id = '00000000-0000-0000-0000-0000000000e1');
+
+CREATE ROW POLICY IF NOT EXISTS ket_sqlx_000000000000000000000000000000e1 ON ket.krm_series AS RESTRICTIVE TO ket_sqlx_000000000000000000000000000000e1
+  USING (env_id = '00000000-0000-0000-0000-0000000000e1');
+
+INSERT INTO ket.ket_editor_envs (env_hex, version) VALUES ('000000000000000000000000000000e1', 'ebc934e9c30346bf');

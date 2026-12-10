@@ -95,6 +95,21 @@ export interface RequestTraceDetail {
   spans: ReqSpan[];
   invocations: TraceInvocation[];
   tree: string | null;
+  /** the customer's span that called Ket, found through the federated sources (21 §4.5) */
+  customer_parent?: CustomerParent | null;
+}
+
+export interface CustomerParent {
+  span_id: string;
+  name: string;
+  service: string;
+  kind: string;
+  status: string;
+  duration_us: number;
+  /** relative to the request's start; negative when the caller started first */
+  start_us: number;
+  attributes: Record<string, unknown>;
+  source: string;
 }
 
 export interface TraceSettings {

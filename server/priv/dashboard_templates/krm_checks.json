@@ -1,0 +1,109 @@
+{
+  "name": "Health checks",
+  "description": "Up state, latency and certificate expiry of the nodes' checks",
+  "category": "nodes",
+  "params": [
+    {
+      "name": "monitor",
+      "label": "Node",
+      "default": "",
+      "source": {
+        "kind": "krm_monitor",
+        "multi": true
+      }
+    }
+  ],
+  "variables": {
+    "range": "1h"
+  },
+  "live": {
+    "step": 5,
+    "window_s": 900
+  },
+  "tiles": [
+    {
+      "type": "metric",
+      "title": "Up",
+      "config": {
+        "signal": "krm",
+        "name": "krm.check.up",
+        "aggregation": "min",
+        "by": [
+          "check"
+        ],
+        "matchers": [
+          [
+            "monitor",
+            "=~",
+            "${monitor}"
+          ]
+        ]
+      },
+      "w": 12,
+      "h": 3
+    },
+    {
+      "type": "metric",
+      "title": "Duration",
+      "config": {
+        "signal": "krm",
+        "name": "krm.check.duration",
+        "aggregation": "p95",
+        "by": [
+          "check"
+        ],
+        "matchers": [
+          [
+            "monitor",
+            "=~",
+            "${monitor}"
+          ]
+        ]
+      },
+      "w": 6,
+      "h": 3
+    },
+    {
+      "type": "metric",
+      "title": "TLS days left",
+      "config": {
+        "signal": "krm",
+        "name": "krm.check.tls.days_left",
+        "aggregation": "min",
+        "by": [
+          "check"
+        ],
+        "matchers": [
+          [
+            "monitor",
+            "=~",
+            "${monitor}"
+          ]
+        ]
+      },
+      "w": 6,
+      "h": 3
+    },
+    {
+      "type": "metric",
+      "title": "HTTP status",
+      "config": {
+        "signal": "krm",
+        "name": "krm.check.status_code",
+        "aggregation": "last",
+        "by": [
+          "check"
+        ],
+        "matchers": [
+          [
+            "monitor",
+            "=~",
+            "${monitor}"
+          ]
+        ]
+      },
+      "w": 12,
+      "h": 2
+    }
+  ]
+}

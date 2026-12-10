@@ -1,0 +1,1 @@
+{"batches":[{"resource":{"attributes":[{"key":"service.name","value":{"stringValue":"legacy"}}]},"instrumentationLibrarySpans":[{"instrumentationLibrary":{"name":"otel-go"},"spans":[{"traceId":"AAAAAAAAAAAAAAAAAAAAqw==","spanId":"AQIDBAUGBwg=","name":"GET /health","kind":2,"startTimeUnixNano":"1765188000000000000","endTimeUnixNano":"1765188000002000000","status":{"code":1}}]}]}]}

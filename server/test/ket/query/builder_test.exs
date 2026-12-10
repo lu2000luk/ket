@@ -6,6 +6,7 @@ defmodule Ket.Query.BuilderTest do
   use ExUnit.Case, async: true
   use ExUnitProperties
 
+  alias Ket.Krm.Metrics
   alias Ket.Query.{Builder, KetQL}
   alias Ket.Test.{BuilderCases, Golden}
 
@@ -173,6 +174,9 @@ defmodule Ket.Query.BuilderTest do
                "users.ai_requests"
              ] =
                Enum.map(Builder.relations("users"), & &1.id)
+
+      assert ["krm_series.samples", "krm_series.rollups"] =
+               Enum.map(Builder.relations("krm_series"), & &1.id)
     end
   end
 
@@ -390,6 +394,49 @@ defmodule Ket.Query.BuilderTest do
         :formulas,
         Enum.map(BuilderCases.formulas(), fn {f, _} -> {f, BuilderCases.formula_state(f)} end)
       )
+    end
+
+    # #554 (26 §15.1): the "Node metrics" preset over raw samples and rollups, and a series with its samples
+    test "KRM sources" do
+      mon = Ket.ID.encode("krm", <<2::128>>)
+
+      preset = fn res, extra ->
+        {:ok, s} =
+          Metrics.preset(Map.merge(%{metric: "system.cpu.utilization", resolution: res}, extra))
+
+        s
+      end
+
+      series = %{
+        "source" => "krm_series",
+        "joins" => [
+          %{
+            "relation" => "krm_series.samples",
+            "measures" => [
+              %{"fn" => "count"},
+              %{"fn" => "max", "ref" => "krm_samples.value", "as" => "peak"}
+            ],
+            "within" => %{"n" => 1, "unit" => "day"}
+          }
+        ],
+        "columns" => [
+          %{"ref" => "krm_series.metric"},
+          %{"ref" => "krm_series.monitor_id"},
+          %{"ref" => "their_samples.count"},
+          %{"ref" => "their_samples.peak"}
+        ],
+        "filters" => %{
+          "all" => [
+            %{"ref" => "krm_series.metric", "op" => "eq", "value" => "system.cpu.utilization"}
+          ]
+        }
+      }
+
+      check_group("builder", :krm, [
+        {"node metrics raw", preset.("raw", %{})},
+        {"node metrics 1h of a monitor", preset.("1h", %{monitor_ids: [mon], hours: 168})},
+        {"a series with its samples", series}
+      ])
     end
   end
 

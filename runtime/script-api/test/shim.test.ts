@@ -769,6 +769,109 @@ describe("globals", () => {
     });
   });
 
+  test("utils.metrics: KRM series without gaps, latest, promql kinds, monitors (null when missing)", async () => {
+    const mon = {
+      id: "krm_1",
+      name: "web-1",
+      state: "online",
+      last_seen_at: "2026-12-09T10:00:00Z",
+      agent_version: "1.4.0",
+      os: "linux",
+      arch: "x86_64",
+      labels: { role: "web" },
+    };
+    const { env, seen } = fake((op) =>
+      op === "krm_metrics.query"
+        ? {
+            ok: true,
+            data: {
+              series: [
+                {
+                  monitor: "web-1",
+                  labels: { state: "user" },
+                  points: [
+                    [1000, 0.5],
+                    [61000, null],
+                  ],
+                },
+              ],
+            },
+          }
+        : op === "krm_metrics.latest"
+          ? {
+              ok: true,
+              data: { points: [{ metric: "m", monitor: "web-1", labels: {}, ts: 5, value: 1 }] },
+            }
+          : op === "krm_monitors.list"
+            ? { ok: true, data: { monitors: [mon], next: null } }
+            : op === "krm_monitors.get"
+              ? { ok: false, error: { code: "not_found", message: "no monitor" } }
+              : { ok: true, data: { resultType: "vector", result: [] } },
+    );
+    g.feedback.submitted = async () => {
+      const s = await g.utils.metrics.query({
+        metric: "system.cpu.utilization",
+        monitors: ["web-*"],
+        groupBy: ["monitor"],
+        since: 0,
+        until: 120_000,
+        stepMs: 60_000,
+      });
+      const l = await g.utils.metrics.latest({ metric: "m" });
+      await g.utils.metrics.promql("up", { at: 0 });
+      await g.utils.metrics.promql("up", { since: 0, until: 60_000, stepMs: 15_000 });
+      const ms = await g.utils.metrics.monitors.list({ state: "online" });
+      const missing = await g.utils.metrics.monitors.get("db-9");
+      return [s, l[0].value, ms[0], missing];
+    };
+    const out = (await entry(env).e.invoke(call("feedback.submitted"))) as G;
+    expect(out.result).toEqual([
+      [
+        {
+          metric: "system.cpu.utilization",
+          monitor: "web-1",
+          labels: { state: "user" },
+          points: [{ ts: 1000, value: 0.5 }],
+        },
+      ],
+      1,
+      {
+        id: "krm_1",
+        name: "web-1",
+        state: "online",
+        lastSeenAt: Date.parse("2026-12-09T10:00:00Z"),
+        version: "1.4.0",
+        os: "linux",
+        arch: "x86_64",
+        labels: { role: "web" },
+      },
+      null,
+    ]);
+    const ops = seen.flatMap((s) => s.ops ?? [{ op: s.op, args: s.args }]);
+    expect(ops.find((o) => o.op === "krm_metrics.query")?.args).toMatchObject({
+      group_by: ["monitor"],
+      from: "1970-01-01T00:00:00.000Z",
+      to: "1970-01-01T00:02:00.000Z",
+      step_s: 60,
+    });
+    expect(ops.filter((o) => o.op === "obs.promql").map((o) => o.args)).toMatchObject([
+      { kind: "query", query: "up", time: "1970-01-01T00:00:00.000Z" },
+      { kind: "query_range", query: "up", step_s: 15 },
+    ]);
+  });
+
+  test("krm hooks register under their family ids", async () => {
+    g.krm.statusChanged = () => {};
+    g.krm.checkChanged.background = () => {};
+    g.krm.configApplied = () => {};
+    const m = (await entry(fake().env).e.manifest()) as G;
+    expect(m.hooks.map((h: G) => h.id).sort()).toEqual([
+      "krm.checkChanged.background",
+      "krm.configApplied",
+      "krm.statusChanged",
+    ]);
+  });
+
   test("utils.app.db: sql, mongo collections, http replies gain json()/text()", async () => {
     const { env, seen } = fake((_op, args) => {
       if (args.kind_op === "get")

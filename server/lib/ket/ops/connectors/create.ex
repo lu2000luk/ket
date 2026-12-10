@@ -23,7 +23,7 @@ defmodule Ket.Ops.Connectors.Create do
             type: :string,
             enum: Enum.map(Cnn.kinds(), &to_string/1),
             description:
-              "postgres, mysql (also MariaDB), redis (also Valkey), mongodb, sqlite (Turso / libSQL; local files only with KET_CONNECTORS_ALLOW_LOCAL_FILES), clickhouse, http"
+              "postgres, mysql (also MariaDB), redis (also Valkey), mongodb, sqlite (Turso / libSQL; local files only with KET_CONNECTORS_ALLOW_LOCAL_FILES), clickhouse, http, prometheus (also Mimir, Thanos, VictoriaMetrics), loki, tempo"
           },
           description: %Schema{type: :string, maxLength: 1000}
         }),
@@ -39,8 +39,9 @@ defmodule Ket.Ops.Connectors.Create do
     Creates a project connector: a name (the same in every environment, used by scripts as utils.app.db(name)
     and by connectors.query) and a kind: postgres, mysql (MariaDB too), redis (Valkey too), mongodb, sqlite
     (Turso / libSQL over HTTP, or a local file where KET_CONNECTORS_ALLOW_LOCAL_FILES is on), clickhouse (the
-    customer's own) or http (a base URL with secret headers). Point it at a database per environment with
-    connectors.configure.
+    customer's own), http (a base URL with secret headers), or the observability data sources prometheus (also
+    Mimir, Thanos, VictoriaMetrics), loki and tempo, which dashboards' external-query tiles and connector_query
+    alert rules read. Point it at a target per environment with connectors.configure.
     """,
     permission: "connectors:write",
     scope: :project,

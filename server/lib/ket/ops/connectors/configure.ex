@@ -19,13 +19,13 @@ defmodule Ket.Ops.Connectors.Configure do
             type: :string,
             maxLength: 2048,
             description:
-              "postgres://, mysql:// or mariadb://, redis[s]://, mongodb://, clickhouse[s]://, sqlite libsql:// or https:// (?authToken=) or file:/path, http(s):// base URL; split into settings and credentials (explicit fields win)"
+              "postgres://, mysql:// or mariadb://, redis[s]://, mongodb://, clickhouse[s]://, sqlite libsql:// or https:// (?authToken=) or file:/path, http(s):// base URL (also prometheus, loki, tempo; ?tenant= sets X-Scope-OrgID); split into settings and credentials (explicit fields win)"
           },
           settings: %Schema{
             type: :object,
             additionalProperties: true,
             description:
-              "replaces the stored settings: host, port, database, tls {mode: disable|require|verify_full, ca_pem}; postgres search_path, application_name; mysql flavor (mysql|mariadb); mongodb auth_source; sqlite url or path; http base_url, headers, health_path"
+              "replaces the stored settings: host, port, database, tls {mode: disable|require|verify_full, ca_pem}; postgres search_path, application_name; mysql flavor (mysql|mariadb); mongodb auth_source; sqlite url or path; http base_url, headers, health_path; prometheus, loki, tempo the same plus tenant"
           },
           credentials: %Schema{
             type: :object,
