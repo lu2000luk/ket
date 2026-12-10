@@ -657,8 +657,8 @@ defmodule Ket.Integrations do
   end
 
   defp record_health(i, result, started) do
-    ok? = result == :ok or match?({:degraded, _}, result)
-    error = if result == :ok, do: nil, else: elem(result, 1)
+    ok? = result == :ok
+    error = if ok?, do: nil, else: elem(result, 1)
     failures = if ok?, do: 0, else: i.failures + 1
 
     # a pulling observability install whose data is stale is `degraded` (21 §4.2)

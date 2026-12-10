@@ -1,8 +1,8 @@
 defmodule Ket.AlertRules.Railway do
   @moduledoc """
   The Railway metrics of ops alert rules (27 §8.3, #565), evaluated by the #232 engine like every threshold metric.
-  Railway series themselves are KRM series, so `krm.metric` and `krm.offline` cover them unchanged; these three
-  read what only Railway knows (`railway.cost`, 27 §16 idea 2, is #573's in `Ket.AlertRules.Metrics`):
+  Railway series themselves are KRM series, so `krm.metric` and `krm.offline` cover them unchanged; these four
+  read what only Railway knows:
 
     * `railway.deploy` (env): tracked services whose latest deployment is `FAILED` or `CRASHED` (filter `status`
       picks other statuses), from the service monitors the poller keeps (`Ket.Railway.Monitors`); the inbound deploy
@@ -20,7 +20,7 @@ defmodule Ket.AlertRules.Railway do
   """
   import Ecto.Query, only: [from: 2]
 
-  alias Ket.AlertRules.{Metrics, Rule}
+  alias Ket.AlertRules.{Krm, Metrics, Rule}
   alias Ket.Integrations.Integration
   alias Ket.Krm.Monitor
   alias Ket.Railway.Monitors
@@ -219,6 +219,12 @@ defmodule Ket.AlertRules.Railway do
   end
 
   defp group(rule, labels), do: Map.take(labels, rule.group_by || [])
+
+  defp label_key("service"), do: "railway.service"
+  defp label_key(k), do: k
+
+  defp group_key({"railway.service", v}), do: {"service", v}
+  defp group_key(kv), do: kv
 
   # every group's members add up (the engine reads a missing group of these zero metrics as 0)
   defp fold(rows) do
