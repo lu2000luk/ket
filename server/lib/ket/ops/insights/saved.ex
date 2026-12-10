@@ -499,6 +499,7 @@ defmodule Ket.Ops.Insights.Run do
   alias Ket.{Authz, Error, Insights, Tenancy}
   alias Ket.Insights.{Saved, SQL, TimeHeatmap}
   alias Ket.Integrations.Imports
+  alias Ket.Ops.Annotations.Include
   alias Ket.Ops.Insights.Query
   alias Ket.Ops.SQL.Common
   alias Ket.Otel.Metrics
@@ -507,6 +508,7 @@ defmodule Ket.Ops.Insights.Run do
   defmodule Input do
     @moduledoc false
     require OpenApiSpex
+    alias Ket.Ops.Annotations.Include
 
     OpenApiSpex.schema(%{
       title: "InsightsRunInput",
@@ -524,7 +526,8 @@ defmodule Ket.Ops.Insights.Run do
           additionalProperties: true,
           description: "SQL insights: {date_from}, {date_to}, {interval}, {filters}"
         },
-        refresh: %Schema{type: :boolean}
+        refresh: %Schema{type: :boolean},
+        include: Include.schema()
       },
       required: [:env_id, :id],
       additionalProperties: false
@@ -571,13 +574,24 @@ defmodule Ket.Ops.Insights.Run do
     t = opts[:target]
 
     with {:ok, i} <- Saved.get(t.project_id, input.id) do
-      case i.query do
-        %{"kind" => "sql"} = q -> run_sql(actor, q, input, opts)
-        %{"kind" => "otel_metric"} = q -> run_metric(actor, q, input, opts)
-        %{"kind" => "ad_spend"} = q -> run_spend(actor, q, input, opts)
-        # an AST insight's `viz` is the dashboard's display options, not part of the AST
-        q -> run_ast(actor, Map.delete(q, "viz"), input.refresh, opts)
-      end
+      result =
+        case i.query do
+          %{"kind" => "sql"} = q -> run_sql(actor, q, input, opts)
+          %{"kind" => "otel_metric"} = q -> run_metric(actor, q, input, opts)
+          %{"kind" => "ad_spend"} = q -> run_spend(actor, q, input, opts)
+          # an AST insight's `viz` is the dashboard's display options, not part of the AST
+          q -> run_ast(actor, Map.delete(q, "viz"), input.refresh, opts)
+        end
+
+      # 22 §20: the project's and this insight's annotations over its range
+      {from, to} = Include.range_of(input.variables, i.query["date_range"])
+
+      Include.attach(result, input.include, t.project_id, %{
+        env_id: t.env_id,
+        insight_ids: [i.id],
+        from: from,
+        to: to
+      })
     end
   end
 

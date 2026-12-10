@@ -52,9 +52,15 @@ defmodule Ket.Ops.Releases.Create do
     ]
 
   @impl true
-  def run(_actor, input, opts) do
-    with {:ok, r} <- Releases.create(opts[:target].project_id, input.version) do
-      {:ok, ReleaseView.view(r), %{version: [nil, r.version]}}
+  def run(actor, input, opts) do
+    t = opts[:target]
+    new? = Releases.first_seen(t.project_id, [input.version]) == %{}
+
+    with {:ok, r} <- Releases.create(t.project_id, input.version) do
+      view = ReleaseView.view(r)
+      # 22 §19: a new release is an automatic `release` annotation
+      if new?, do: :ok = Ket.Webhooks.enqueue_org("release.created", t.org_id, actor, view)
+      {:ok, view, %{version: [nil, r.version]}}
     end
   end
 end

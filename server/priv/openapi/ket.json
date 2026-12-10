@@ -11729,6 +11729,15 @@
       },
       "InsightsQueryOutput": {
         "properties": {
+          "annotations": {
+            "description": "with include [\"annotations\"]: the visible annotations overlapping the range (≤ 200, oldest first)",
+            "items": {
+              "$ref": "#/components/schemas/Annotation"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
           "compare": {
             "items": {
               "type": "object",
@@ -18585,6 +18594,173 @@
         "x-struct": "Elixir.Ket.Ops.Messaging.JourneyVersionView",
         "x-validate": null
       },
+      "Annotation": {
+        "properties": {
+          "color": {
+            "description": "chart-1..chart-8",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "created_by": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "ends_at": {
+            "description": "null: a moment; now for an open range",
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "env_id": {
+            "description": "null: every env of the project",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "hidden": {
+            "description": "hidden by a member (annotations.hide)",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "hidden_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "description": "`ann_` id",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "kind": {
+            "enum": [
+              "manual",
+              "deploy",
+              "release",
+              "flag",
+              "experiment",
+              "incident",
+              "broadcast",
+              "script_deploy",
+              "ai_routing",
+              "grafana",
+              "api"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "open": {
+            "description": "an automatic range still running (a firing incident)",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "project_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "scope": {
+            "enum": [
+              "project",
+              "dashboard",
+              "insight"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "scope_id": {
+            "description": "`dsh_` or `ins_` id",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "source": {
+            "enum": [
+              "member",
+              "api",
+              "sdk",
+              "script",
+              "cli",
+              "auto",
+              "grafana"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "source_ref": {
+            "description": "the entity an automatic annotation describes",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "starts_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "tags": {
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "text": {
+            "description": "inline Markdown (bold, italics, links, code)",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "url": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "visible": {
+            "description": "shown on charts: not hidden and its kind on for its env (annotations.settings_get)",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "Annotation",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Annotations.Item",
+        "x-validate": null
+      },
       "FindingsSettings": {
         "properties": {
           "anomalies_enabled": {
@@ -21254,6 +21430,15 @@
       },
       "Dashboard": {
         "properties": {
+          "annotations": {
+            "description": "with include [\"annotations\"]: the visible annotations overlapping the range (≤ 200, oldest first)",
+            "items": {
+              "$ref": "#/components/schemas/Annotation"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
           "created_at": {
             "format": "date-time",
             "type": "string",
@@ -27366,6 +27551,27 @@
         "title": "CrashAlertRule",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.CrashAlertRules.RuleView",
+        "x-validate": null
+      },
+      "AnnotationSettings": {
+        "properties": {
+          "kinds": {
+            "additionalProperties": true,
+            "description": "per automatic kind {enabled, envs (null: the default), applies_to (env ids its rows show in; null: every env), default (no override stored)}",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "retention_days": {
+            "description": "automatic annotations are kept this long",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AnnotationSettings",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Annotations.SettingsView",
         "x-validate": null
       },
       "OffersStatsOutput": {
@@ -33899,6 +34105,29 @@
         "title": "TemplatesCapabilitiesOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Messaging.TemplatesCapabilities.Output",
+        "x-validate": null
+      },
+      "AnnotationsPage": {
+        "properties": {
+          "annotations": {
+            "items": {
+              "$ref": "#/components/schemas/Annotation"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "AnnotationsPage",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Annotations.List.Output",
         "x-validate": null
       },
       "ExperimentsComputeOutput": {
@@ -67793,6 +68022,120 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/projects/{project_id}/annotations/{id}/unhide": {
+      "post": {
+        "callbacks": {},
+        "description": "Shows an annotation hidden with annotations.hide again.",
+        "operationId": "annotations.unhide",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`ann_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`ann_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "show it again",
+                    "value": {
+                      "color": "chart-1",
+                      "created_at": "2026-12-10T09:00:01.000000Z",
+                      "created_by": "key_01h455vb4pex5vsknk084sn02q",
+                      "ends_at": null,
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "hidden": false,
+                      "hidden_at": null,
+                      "id": "ann_01h455vb4pex5vsknk084sn02q",
+                      "kind": "api",
+                      "open": false,
+                      "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                      "scope": "project",
+                      "scope_id": null,
+                      "source": "cli",
+                      "source_ref": null,
+                      "starts_at": "2026-12-10T09:00:00.000000Z",
+                      "tags": [
+                        "launch"
+                      ],
+                      "text": "Launched the new checkout",
+                      "updated_at": "2026-12-10T09:00:01.000000Z",
+                      "url": null,
+                      "visible": true
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Annotation"
+                }
+              }
+            },
+            "description": "Show a hidden chart annotation"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Show a hidden chart annotation",
+        "tags": [
+          "insights"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "id": "ann_01h455vb4pex5vsknk084sn02q",
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "show it again"
+          }
+        ],
+        "x-ket-idempotent": true,
+        "x-ket-permission": "insights:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "project"
+      }
+    },
     "/api/v1/environments/{env_id}/policies/{id}/results": {
       "get": {
         "callbacks": {},
@@ -82222,6 +82565,21 @@
                     "x-struct": "Elixir.Ket.Query.Ast.Funnel",
                     "x-validate": null
                   },
+                  "include": {
+                    "description": "extra data in the result: annotations = the chart annotations overlapping its date range (22 §20)",
+                    "items": {
+                      "enum": [
+                        "annotations"
+                      ],
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 1,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
                   "interval": {
                     "enum": [
                       "minute",
@@ -93335,6 +93693,304 @@
         "x-ket-permission": "experiments:write",
         "x-ket-risk": "write",
         "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/projects/{project_id}/annotation-settings": {
+      "get": {
+        "callbacks": {},
+        "description": "Returns the project's automatic annotation settings: per kind (deploy, release, flag, experiment, incident,\nbroadcast, script_deploy, ai_routing) whether it shows and in which envs (default: production-kind envs for\ndeploy, flag and script_deploy, every env for the rest; ai_routing is off by default), and how long automatic\nannotations are kept (retention_days, default 730).\n",
+        "operationId": "annotations.settings_get",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "the defaults",
+                    "value": {
+                      "kinds": {
+                        "ai_routing": {
+                          "applies_to": null,
+                          "default": true,
+                          "enabled": false,
+                          "envs": null
+                        },
+                        "broadcast": {
+                          "applies_to": null,
+                          "default": true,
+                          "enabled": true,
+                          "envs": null
+                        },
+                        "deploy": {
+                          "applies_to": [
+                            "env_01h455vb4pex5vsknk084sn02q"
+                          ],
+                          "default": true,
+                          "enabled": true,
+                          "envs": null
+                        },
+                        "experiment": {
+                          "applies_to": null,
+                          "default": true,
+                          "enabled": true,
+                          "envs": null
+                        },
+                        "flag": {
+                          "applies_to": [
+                            "env_01h455vb4pex5vsknk084sn02q"
+                          ],
+                          "default": true,
+                          "enabled": true,
+                          "envs": null
+                        },
+                        "incident": {
+                          "applies_to": null,
+                          "default": true,
+                          "enabled": true,
+                          "envs": null
+                        },
+                        "release": {
+                          "applies_to": null,
+                          "default": true,
+                          "enabled": true,
+                          "envs": null
+                        },
+                        "script_deploy": {
+                          "applies_to": [
+                            "env_01h455vb4pex5vsknk084sn02q"
+                          ],
+                          "default": true,
+                          "enabled": true,
+                          "envs": null
+                        }
+                      },
+                      "retention_days": 730
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AnnotationSettings"
+                }
+              }
+            },
+            "description": "Get annotation settings"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Get annotation settings",
+        "tags": [
+          "insights"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "the defaults"
+          }
+        ],
+        "x-ket-permission": "insights:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "project"
+      },
+      "patch": {
+        "callbacks": {},
+        "description": "Turns automatic annotation kinds on or off and sets the envs each shows in (kinds, merged per kind; envs null\nrestores the default), and the retention of automatic annotations (retention_days, 30..3650). Turning a kind\noff hides its annotations; they stay and come back when it is turned on.\n",
+        "operationId": "annotations.settings_update",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "kinds": {
+                    "additionalProperties": true,
+                    "description": "merged per kind: {kind: {enabled?: boolean, envs?: [env id] | null}}; a kind set to null drops its override (back to the defaults)",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "retention_days": {
+                    "maximum": 3650,
+                    "minimum": 30,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Annotations.SettingsUpdate.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "show AI routing changes",
+                    "value": {
+                      "kinds": {
+                        "ai_routing": {
+                          "applies_to": null,
+                          "default": false,
+                          "enabled": true,
+                          "envs": null
+                        },
+                        "broadcast": {
+                          "applies_to": null,
+                          "default": true,
+                          "enabled": true,
+                          "envs": null
+                        },
+                        "deploy": {
+                          "applies_to": [
+                            "env_01h455vb4pex5vsknk084sn02q"
+                          ],
+                          "default": true,
+                          "enabled": true,
+                          "envs": null
+                        },
+                        "experiment": {
+                          "applies_to": null,
+                          "default": true,
+                          "enabled": true,
+                          "envs": null
+                        },
+                        "flag": {
+                          "applies_to": [
+                            "env_01h455vb4pex5vsknk084sn02q"
+                          ],
+                          "default": true,
+                          "enabled": true,
+                          "envs": null
+                        },
+                        "incident": {
+                          "applies_to": null,
+                          "default": true,
+                          "enabled": true,
+                          "envs": null
+                        },
+                        "release": {
+                          "applies_to": null,
+                          "default": true,
+                          "enabled": true,
+                          "envs": null
+                        },
+                        "script_deploy": {
+                          "applies_to": [
+                            "env_01h455vb4pex5vsknk084sn02q"
+                          ],
+                          "default": true,
+                          "enabled": true,
+                          "envs": null
+                        }
+                      },
+                      "retention_days": 730
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AnnotationSettings"
+                }
+              }
+            },
+            "description": "Change annotation settings"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Change annotation settings",
+        "tags": [
+          "insights"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "kinds": {
+                "ai_routing": {
+                  "enabled": true
+                }
+              },
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "show AI routing changes"
+          }
+        ],
+        "x-ket-idempotent": true,
+        "x-ket-permission": "insights:admin",
+        "x-ket-risk": "write",
+        "x-ket-scope": "project"
       }
     },
     "/api/v1/projects/{project_id}/behavior_spaces/{id}": {
@@ -118234,6 +118890,436 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/projects/{project_id}/annotations/{id}": {
+      "delete": {
+        "callbacks": {},
+        "description": "Deletes a manual or API annotation (undo: annotations.create with its fields). Automatic annotations are hidden instead (annotations.hide). Sends annotation.deleted.",
+        "operationId": "annotations.delete",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`ann_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`ann_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "delete a note",
+                    "value": {
+                      "color": "chart-1",
+                      "created_at": "2026-12-10T09:00:01.000000Z",
+                      "created_by": "key_01h455vb4pex5vsknk084sn02q",
+                      "ends_at": null,
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "hidden": false,
+                      "hidden_at": null,
+                      "id": "ann_01h455vb4pex5vsknk084sn02q",
+                      "kind": "api",
+                      "open": false,
+                      "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                      "scope": "project",
+                      "scope_id": null,
+                      "source": "cli",
+                      "source_ref": null,
+                      "starts_at": "2026-12-10T09:00:00.000000Z",
+                      "tags": [
+                        "launch"
+                      ],
+                      "text": "Launched the new checkout",
+                      "updated_at": "2026-12-10T09:00:01.000000Z",
+                      "url": null,
+                      "visible": true
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Annotation"
+                }
+              }
+            },
+            "description": "Delete a chart annotation"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Delete a chart annotation",
+        "tags": [
+          "insights"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "id": "ann_01h455vb4pex5vsknk084sn02q",
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "delete a note"
+          }
+        ],
+        "x-ket-permission": "insights:write",
+        "x-ket-risk": "destructive",
+        "x-ket-scope": "project"
+      },
+      "get": {
+        "callbacks": {},
+        "description": "Returns one annotation of the project: its time or range, text, kind, source, scope, env, tags and whether it shows on charts (visible).",
+        "operationId": "annotations.get",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`ann_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`ann_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "one annotation",
+                    "value": {
+                      "color": "chart-1",
+                      "created_at": "2026-12-10T09:00:01.000000Z",
+                      "created_by": "key_01h455vb4pex5vsknk084sn02q",
+                      "ends_at": null,
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "hidden": false,
+                      "hidden_at": null,
+                      "id": "ann_01h455vb4pex5vsknk084sn02q",
+                      "kind": "api",
+                      "open": false,
+                      "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                      "scope": "project",
+                      "scope_id": null,
+                      "source": "cli",
+                      "source_ref": null,
+                      "starts_at": "2026-12-10T09:00:00.000000Z",
+                      "tags": [
+                        "launch"
+                      ],
+                      "text": "Launched the new checkout",
+                      "updated_at": "2026-12-10T09:00:01.000000Z",
+                      "url": null,
+                      "visible": true
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Annotation"
+                }
+              }
+            },
+            "description": "Get a chart annotation"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Get a chart annotation",
+        "tags": [
+          "insights"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "id": "ann_01h455vb4pex5vsknk084sn02q",
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "one annotation"
+          }
+        ],
+        "x-ket-permission": "insights:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "project"
+      },
+      "patch": {
+        "callbacks": {},
+        "description": "Changes an annotation's text, time (starts_at, ends_at; null ends_at makes it a moment), tags, color, url,\nscope or env (null: every env). Omitted fields are kept. Automatic annotations cannot be edited (hide them\nwith annotations.hide). Sends annotation.updated for manual and API ones.\n",
+        "operationId": "annotations.update",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`ann_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`ann_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "color": {
+                    "description": "default: the kind's color",
+                    "enum": [
+                      "chart-1",
+                      "chart-2",
+                      "chart-3",
+                      "chart-4",
+                      "chart-5",
+                      "chart-6",
+                      "chart-7",
+                      "chart-8"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "ends_at": {
+                    "description": "the end of a range; null or omitted: a moment",
+                    "format": "date-time",
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "env_id": {
+                    "description": "an environment of the project (`env_...` or its slug); null: every env",
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "scope": {
+                    "description": "project (every time chart), dashboard (its tiles) or insight (wherever it shows)",
+                    "enum": [
+                      "project",
+                      "dashboard",
+                      "insight"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "scope_id": {
+                    "description": "`dsh_` (scope dashboard) or `ins_` (scope insight)",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "starts_at": {
+                    "description": "the moment, or the start of a range",
+                    "format": "date-time",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "tags": {
+                    "items": {
+                      "maxLength": 64,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 20,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "text": {
+                    "description": "≤ 1000 characters of inline Markdown (bold, italics, links, code)",
+                    "maxLength": 1000,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "url": {
+                    "description": "an http(s) link to what it marks",
+                    "maxLength": 2000,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Annotations.Update.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "fix the text",
+                    "value": {
+                      "color": "chart-1",
+                      "created_at": "2026-12-10T09:00:01.000000Z",
+                      "created_by": "key_01h455vb4pex5vsknk084sn02q",
+                      "ends_at": null,
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "hidden": false,
+                      "hidden_at": null,
+                      "id": "ann_01h455vb4pex5vsknk084sn02q",
+                      "kind": "api",
+                      "open": false,
+                      "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                      "scope": "project",
+                      "scope_id": null,
+                      "source": "cli",
+                      "source_ref": null,
+                      "starts_at": "2026-12-10T09:00:00.000000Z",
+                      "tags": [
+                        "launch"
+                      ],
+                      "text": "Launched checkout v2",
+                      "updated_at": "2026-12-10T09:00:01.000000Z",
+                      "url": null,
+                      "visible": true
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Annotation"
+                }
+              }
+            },
+            "description": "Change a chart annotation"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Change a chart annotation",
+        "tags": [
+          "insights"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "id": "ann_01h455vb4pex5vsknk084sn02q",
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+              "text": "Launched checkout v2"
+            },
+            "note": "fix the text"
+          }
+        ],
+        "x-ket-idempotent": true,
+        "x-ket-permission": "insights:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "project"
+      }
+    },
     "/i/v1/compat/posthog/e": {
       "post": {
         "callbacks": {},
@@ -133807,6 +134893,120 @@
         "x-ket-scope": "org"
       }
     },
+    "/api/v1/projects/{project_id}/annotations/{id}/hide": {
+      "post": {
+        "callbacks": {},
+        "description": "Hides an annotation from charts without deleting it, typically a single automatic one (a noisy deploy); annotations.unhide shows it again. annotations.list returns hidden ones with include_hidden.",
+        "operationId": "annotations.hide",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`ann_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`ann_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "hide one",
+                    "value": {
+                      "color": "chart-1",
+                      "created_at": "2026-12-10T09:00:01.000000Z",
+                      "created_by": "key_01h455vb4pex5vsknk084sn02q",
+                      "ends_at": null,
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "hidden": true,
+                      "hidden_at": "2026-12-10T10:00:00.000000Z",
+                      "id": "ann_01h455vb4pex5vsknk084sn02q",
+                      "kind": "api",
+                      "open": false,
+                      "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                      "scope": "project",
+                      "scope_id": null,
+                      "source": "cli",
+                      "source_ref": null,
+                      "starts_at": "2026-12-10T09:00:00.000000Z",
+                      "tags": [
+                        "launch"
+                      ],
+                      "text": "Launched the new checkout",
+                      "updated_at": "2026-12-10T09:00:01.000000Z",
+                      "url": null,
+                      "visible": false
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Annotation"
+                }
+              }
+            },
+            "description": "Hide a chart annotation"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Hide a chart annotation",
+        "tags": [
+          "insights"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "id": "ann_01h455vb4pex5vsknk084sn02q",
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "hide one"
+          }
+        ],
+        "x-ket-idempotent": true,
+        "x-ket-permission": "insights:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "project"
+      }
+    },
     "/api/v1/projects/{project_id}/ui-kit/history": {
       "get": {
         "callbacks": {},
@@ -138364,6 +139564,63 @@
             "required": true,
             "schema": {
               "description": "`dsh_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "with include annotations: that env's and the project-wide ones (`env_...` or slug)",
+            "in": "query",
+            "name": "env_id",
+            "required": false,
+            "schema": {
+              "description": "with include annotations: that env's and the project-wide ones (`env_...` or slug)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "with include annotations: the range start (-30d, a date or datetime; default the dashboard's range)",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "description": "with include annotations: the range start (-30d, a date or datetime; default the dashboard's range)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "extra data in the result: annotations = the chart annotations overlapping its date range (22 §20)",
+            "in": "query",
+            "name": "include",
+            "required": false,
+            "schema": {
+              "description": "extra data in the result: annotations = the chart annotations overlapping its date range (22 §20)",
+              "items": {
+                "enum": [
+                  "annotations"
+                ],
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "maxItems": 1,
+              "type": "array",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "with include annotations: the range end (default now)",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "description": "with include annotations: the range end (default now)",
               "type": "string",
               "x-struct": null,
               "x-validate": null
@@ -144359,6 +145616,490 @@
         "x-ket-permission": "data:export",
         "x-ket-risk": "write",
         "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/projects/{project_id}/annotations": {
+      "get": {
+        "callbacks": {},
+        "description": "Lists the project's chart annotations newest first: notes members, API keys, SDKs, the CLI and scripts wrote\n(kind manual or api) and automatic ones (deploy, release, flag, experiment, incident, broadcast,\nscript_deploy, ai_routing; source auto). Filters: env_id (that env and project-wide ones), scope/scope_id,\nkinds, from/to (overlapping), tags (any), q (text). Hidden ones and kinds turned off in the settings are left\nout unless include_hidden. Paged with limit/after.\n",
+        "operationId": "annotations.list",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "only this env's annotations and the project-wide ones (`env_...` or slug)",
+            "in": "query",
+            "name": "env_id",
+            "required": false,
+            "schema": {
+              "description": "only this env's annotations and the project-wide ones (`env_...` or slug)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "overlapping this range: its start",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "description": "overlapping this range: its start",
+              "format": "date-time",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "also hidden ones and kinds turned off (default false)",
+            "in": "query",
+            "name": "include_hidden",
+            "required": false,
+            "schema": {
+              "description": "also hidden ones and kinds turned off (default false)",
+              "type": "boolean",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "kinds",
+            "required": false,
+            "schema": {
+              "items": {
+                "enum": [
+                  "manual",
+                  "deploy",
+                  "release",
+                  "flag",
+                  "experiment",
+                  "incident",
+                  "broadcast",
+                  "script_deploy",
+                  "ai_routing",
+                  "grafana",
+                  "api"
+                ],
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "type": "array",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "search: case-insensitive substring of the text",
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "description": "search: case-insensitive substring of the text",
+              "maxLength": 200,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "scope",
+            "required": false,
+            "schema": {
+              "enum": [
+                "project",
+                "dashboard",
+                "insight"
+              ],
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`dsh_` or `ins_` id (with scope)",
+            "in": "query",
+            "name": "scope_id",
+            "required": false,
+            "schema": {
+              "description": "`dsh_` or `ins_` id (with scope)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "any of",
+            "in": "query",
+            "name": "tags",
+            "required": false,
+            "schema": {
+              "description": "any of",
+              "items": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "maxItems": 20,
+              "type": "array",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "overlapping this range: its end",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "description": "overlapping this range: its end",
+              "format": "date-time",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "this month's annotations",
+                    "value": {
+                      "annotations": [
+                        {
+                          "color": "chart-1",
+                          "created_at": "2026-12-10T09:00:01.000000Z",
+                          "created_by": "key_01h455vb4pex5vsknk084sn02q",
+                          "ends_at": null,
+                          "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                          "hidden": false,
+                          "hidden_at": null,
+                          "id": "ann_01h455vb4pex5vsknk084sn02q",
+                          "kind": "api",
+                          "open": false,
+                          "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                          "scope": "project",
+                          "scope_id": null,
+                          "source": "cli",
+                          "source_ref": null,
+                          "starts_at": "2026-12-10T09:00:00.000000Z",
+                          "tags": [
+                            "launch"
+                          ],
+                          "text": "Launched the new checkout",
+                          "updated_at": "2026-12-10T09:00:01.000000Z",
+                          "url": null,
+                          "visible": true
+                        }
+                      ],
+                      "next": null
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AnnotationsPage"
+                }
+              }
+            },
+            "description": "List chart annotations"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List chart annotations",
+        "tags": [
+          "insights"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "from": "2026-12-01T00:00:00Z",
+              "limit": 20,
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "this month's annotations"
+          }
+        ],
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "annotations"
+        },
+        "x-ket-permission": "insights:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "project"
+      },
+      "post": {
+        "callbacks": {},
+        "description": "Adds a note to the project's time charts: a moment (starts_at, default now) or a range (ends_at), shown on\nevery chart of the project (scope project, the default), on a dashboard's tiles (scope dashboard + dsh_ id)\nor wherever an insight shows (scope insight + ins_ id). env_id (id or slug) limits it to one env; null is\nevery env; omitted it is the calling server key's or script's env, else every env. text is ≤ 1000 characters\nof inline Markdown. Sends annotation.created.\n",
+        "operationId": "annotations.create",
+        "parameters": [
+          {
+            "description": "Project id (`prj_...`)",
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "description": "Project id (`prj_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "color": {
+                    "description": "default: the kind's color",
+                    "enum": [
+                      "chart-1",
+                      "chart-2",
+                      "chart-3",
+                      "chart-4",
+                      "chart-5",
+                      "chart-6",
+                      "chart-7",
+                      "chart-8"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "ends_at": {
+                    "description": "the end of a range; null or omitted: a moment",
+                    "format": "date-time",
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "env_id": {
+                    "description": "an environment of the project (`env_...` or its slug); null: every env",
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "scope": {
+                    "description": "project (every time chart), dashboard (its tiles) or insight (wherever it shows)",
+                    "enum": [
+                      "project",
+                      "dashboard",
+                      "insight"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "scope_id": {
+                    "description": "`dsh_` (scope dashboard) or `ins_` (scope insight)",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "source": {
+                    "description": "what wrote it, for API keys (default sdk for server keys, else api)",
+                    "enum": [
+                      "api",
+                      "sdk",
+                      "cli"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "starts_at": {
+                    "description": "the moment, or the start of a range",
+                    "format": "date-time",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "tags": {
+                    "items": {
+                      "maxLength": 64,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 20,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "text": {
+                    "description": "≤ 1000 characters of inline Markdown (bold, italics, links, code)",
+                    "maxLength": 1000,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "url": {
+                    "description": "an http(s) link to what it marks",
+                    "maxLength": 2000,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "text"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Annotations.Create.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "mark a launch",
+                    "value": {
+                      "color": "chart-1",
+                      "created_at": "2026-12-10T09:00:01.000000Z",
+                      "created_by": "key_01h455vb4pex5vsknk084sn02q",
+                      "ends_at": null,
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "hidden": false,
+                      "hidden_at": null,
+                      "id": "ann_01h455vb4pex5vsknk084sn02q",
+                      "kind": "api",
+                      "open": false,
+                      "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                      "scope": "project",
+                      "scope_id": null,
+                      "source": "cli",
+                      "source_ref": null,
+                      "starts_at": "2026-12-10T09:00:00.000000Z",
+                      "tags": [
+                        "launch"
+                      ],
+                      "text": "Launched the new checkout",
+                      "updated_at": "2026-12-10T09:00:01.000000Z",
+                      "url": null,
+                      "visible": true
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Annotation"
+                }
+              }
+            },
+            "description": "Add a chart annotation"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Add a chart annotation",
+        "tags": [
+          "insights"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "production",
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+              "tags": [
+                "launch"
+              ],
+              "text": "Launched the new checkout"
+            },
+            "note": "mark a launch"
+          }
+        ],
+        "x-ket-permission": "insights:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "project"
       }
     },
     "/api/v1/projects/{project_id}/script_versions/{from}/diff/{to}": {
@@ -173021,6 +174762,21 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "include": {
+                    "description": "extra data in the result: annotations = the chart annotations overlapping its date range (22 §20)",
+                    "items": {
+                      "enum": [
+                        "annotations"
+                      ],
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 1,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
                   "params": {
                     "additionalProperties": true,
                     "description": "SQL insights: values of the declared params (defaults otherwise)",

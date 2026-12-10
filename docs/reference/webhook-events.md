@@ -59,6 +59,7 @@ endpoints.
 | `ad_spend.source_degraded` | yes | A spend source turned degraded: its pinned API version ends within 30 days (22 §9.9); `reason` says why. |
 | `ad_spend.sync_failed` | yes | A spend source's sync or backfill failed (22 §9.2): nothing of the failed window was written; `failures` counts failures in a row (3: status failing). At most once per source and day. |
 | `ai.budget.threshold` | yes | An AI budget crossed one of its alert thresholds (percent of its cost or token limit) in the current window; once per budget, measured id (the env, a key, a user or an alias), window and threshold. |
+| `ai.routing_changed` | yes | The AI routing of this environment changed (04): a routing rule was created, updated, deleted or reordered, or a model alias's targets were set. `summary` says what in one line. |
 | `approval.decided` | yes | An approval request was decided: `applied` (approved and run), `failed` (approved but the change no longer applies), `rejected` (or withdrawn by its requester) or `expired`. |
 | `approval.requested` | yes | A change in a protected environment waits for a second member (`require_approval`): `op` and `subject` say what, `url` where to decide it (approval_requests.approve / reject). |
 | `broadcast.run_completed` | yes | A broadcast run has every recipient's send queued (22 §7.2), or planned no recipients (`run.status` empty). Opens, clicks and goals keep arriving: broadcasts.stats reads them. |
@@ -84,6 +85,7 @@ endpoints.
 | `export.succeeded` | yes | A batch export run (`kind: batch`) or an ad-hoc export (`kind: adhoc`, with a 24 h `download_url`) succeeded. |
 | `feedback.created` | yes | Feedback was submitted: the stored row after the feedback.submitted hook's effects, without the contact email and the app's user ids (feedback.get with pii:read has them). Estimates are not sent. |
 | `flag.archive_ended` | yes | An archived flag's 30 days of serving its frozen state ended: it left every SDK payload, so callers now get their own default (FLAG_NOT_FOUND). flags.restore still brings it back. |
+| `flag.changed` | yes | A flag's state in this environment changed (05): `change` says what (enabled, disabled, rules, default, targets, …), `changes` lists the fields, `version` is the new state version. |
 | `flag.code_refs_removed` | yes | The last code reference of a live flag disappeared from the uploads of `ket flags scan` (flags.upload_code_refs); sent by the next lifecycle check, once per removal. |
 | `flag.rollout_halted` | yes | A guarded rollout plan found a regression (the sequential test on treatment vs fall-through control, or an absolute cap) and halted: `pause` stops advancing, `rollback` also set the rule's rollout to 0. `guards` carries the evidence of each breached guard. Resume is manual. |
 | `flag.scheduled_change_failed` | yes | A scheduled flag change could not apply at its time (re-validated against the current state, e.g. a rule or variant it names is gone, or the flag was archived); it is `failed` and nothing changed. |
@@ -92,11 +94,15 @@ endpoints.
 | `flags.rules_changed` | yes | The flag rules of an environment changed (at most one per environment and second, carrying the newest rules): `payload` is the SDK rule payload `GET /f/v1/rules` serves, `etag` its ETag, so an edge deployment can store it in its KV (`@ket/js/edge` handleRulesWebhook). Above 256 KiB `payload` is null and `payload_omitted` true: fetch /f/v1/rules. |
 | `git_remote.failing` | yes | A linked git remote failed 3 syncs in a row; `error` is the last failure (unreachable remote, refused credentials, a failed build). Deploys are unaffected; polling and webhooks keep retrying. |
 | `git_remote.recovered` | yes | A failing linked git remote synced again. |
+| `incident.firing` | yes | An alert rule's incident in this environment started firing, or fired again (12 §4.2). Event alert rules cannot listen to incident events. |
+| `incident.resolved` | yes | An alert rule's incident in this environment resolved. |
 | `message.sent` | yes | A message to a user through a `webhook` channel connection (channels.connect): the rendered content (subject, text, html, url, data), the delivery's ids and category, and `to` for email-like payloads. Only the endpoint the connection names receives it, subscribed or not. |
 | `policy.halted` | yes | A behavior policy halted: its guardrails found harm in the policy arm of its experiment (`reason` srm, guardrail or primary_metric, with the breached metrics) or a member halted it (`manual`). Every user of its flags' policy rules gets the fallback until policies.resume. |
+| `release.deployed` | yes | A deploy of a release to this environment was recorded (releases.deploy, `ket releases deploy`); the same marker crash and release-health charts show. |
 | `script.canary_promoted` | yes | The canary monitor promoted a healthy canary at its last step: it is now the stable deployment. |
 | `script.canary_rolled_back` | yes | The canary monitor rolled a script's canary back: its error rate or p99 crossed the policy limit against stable. `reason` says which. Stable, when one is active, serves every invocation; a canary without an active stable leaves the script unserved. |
 | `script.canary_stepped` | yes | The canary monitor moved a healthy canary to its next rollout step; `rollout_bp` is the new share in basis points. |
+| `script.deployed` | yes | A script version went live in this environment (scripts.deploy, an approved deploy request, a git deploy or scripts.rollback with `rollback` true). |
 | `script.quarantined` | yes | A script version was quarantined after repeated watchdog kills: its active deployments in the environment are `quarantined` until `scripts.resume`; a canary or stable fallback serves meanwhile. |
 | `webhook.test` | no | Sent by webhooks.test only; every endpoint receives it regardless of its events. |
 
@@ -108,6 +114,9 @@ Received by org-level endpoints only (`webhooks.create {org_id, ...}` without `e
 | Type | Subscribable | Description |
 |---|---|---|
 | `ad_spend.token_refresh_failed` | yes | The daily token job could not renew an ad spend install's token (Meta's long-lived token in its last 7 days, a LinkedIn refresh token near its expiry, 22 §9.2): the install turned degraded; reconnect it before `token_expires_at`. `project_id`/`env_id` are the install's scope. |
+| `annotation.created` | yes | A member, an API key, an SDK, the CLI or a script added a chart annotation (22 §20). Automatic annotations send no events. `project_id` is its project, `env_id` its env (null: every env). |
+| `annotation.deleted` | yes | A manual or API annotation was deleted; the object is the row before deletion. |
+| `annotation.updated` | yes | A manual or API annotation changed (text, time, tags, scope or env). |
 | `backup.failed` | yes | A backup run or its upload failed; `error` says why. Retention never runs after one. |
 | `backup.succeeded` | yes | A backup finished and, at a remote destination, passed its after-upload verification (13 §7.5); `name` is its plan's name (the backup id without a plan). |
 | `backup.verify_failed` | yes | A backup failed its verification (after upload, the weekly deep check or backups.verify): the stored file does not match what was written or does not decode. |
@@ -120,6 +129,7 @@ Received by org-level endpoints only (`webhooks.create {org_id, ...}` without `e
 | `member.role_changed` | yes | Not sent yet (no Op emits it in this version). A member's role changed; `data.changes.role` is `[old, new]`, `role` in the object is the new one. |
 | `project.created` | yes | Not sent yet (no Op emits it in this version). A project was created in the org. |
 | `project.deleted` | yes | Not sent yet (no Op emits it in this version). A project was deleted, with its environments and their data (shredded). |
+| `release.created` | yes | A new release was created with releases.create (06, 14 §5); `project_id` is its project. Releases created implicitly by crashes or sessions send no event. |
 | `restore.failed` | yes | A restore failed or its verification found a mismatch (`error` says why); nothing is rolled back automatically: the `pre_restore_backup_id` backup is the undo, and a resumable run continues with restores.create `resume`. |
 | `restore.finished` | yes | A restore finished: its rows were loaded and verified against the backup's manifest, caches invalidated and maintenance mode left. |
 | `restore.started` | yes | A restore began writing (13 §8): validation and the pre_restore backup are done and its scope is in maintenance mode. Dry runs send no events. |
@@ -202,6 +212,104 @@ Received by org-level endpoints only (`webhooks.create {org_id, ...}` without `e
   "threshold": 80,
   "window_end": "2026-04-01T00:00:00Z",
   "window_start": "2026-03-01T00:00:00Z"
+}
+```
+
+### `ai.routing_changed`
+
+```json
+{
+  "change": "rule_updated",
+  "id": "rtr_01h455vb4pex5vsknk084sn02q",
+  "name": "cheap-for-free-users",
+  "summary": "rule cheap-for-free-users updated"
+}
+```
+
+### `annotation.created`
+
+```json
+{
+  "color": "chart-1",
+  "created_at": "2026-12-10T09:00:01.000000Z",
+  "created_by": "key_01h455vb4pex5vsknk084sn02q",
+  "ends_at": null,
+  "env_id": "env_01h455vb4pex5vsknk084sn02q",
+  "hidden": false,
+  "id": "ann_01h455vb4pex5vsknk084sn02q",
+  "kind": "api",
+  "open": false,
+  "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+  "scope": "project",
+  "scope_id": null,
+  "source": "cli",
+  "source_ref": null,
+  "starts_at": "2026-12-10T09:00:00.000000Z",
+  "tags": [
+    "launch"
+  ],
+  "text": "Launched the new checkout",
+  "updated_at": "2026-12-10T09:00:01.000000Z",
+  "url": null,
+  "visible": true
+}
+```
+
+### `annotation.deleted`
+
+```json
+{
+  "color": "chart-1",
+  "created_at": "2026-12-10T09:00:01.000000Z",
+  "created_by": "key_01h455vb4pex5vsknk084sn02q",
+  "ends_at": null,
+  "env_id": "env_01h455vb4pex5vsknk084sn02q",
+  "hidden": false,
+  "id": "ann_01h455vb4pex5vsknk084sn02q",
+  "kind": "api",
+  "open": false,
+  "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+  "scope": "project",
+  "scope_id": null,
+  "source": "cli",
+  "source_ref": null,
+  "starts_at": "2026-12-10T09:00:00.000000Z",
+  "tags": [
+    "launch"
+  ],
+  "text": "Launched the new checkout",
+  "updated_at": "2026-12-10T09:00:01.000000Z",
+  "url": null,
+  "visible": true
+}
+```
+
+### `annotation.updated`
+
+```json
+{
+  "color": "chart-1",
+  "created_at": "2026-12-10T09:00:01.000000Z",
+  "created_by": "key_01h455vb4pex5vsknk084sn02q",
+  "ends_at": null,
+  "env_id": "env_01h455vb4pex5vsknk084sn02q",
+  "hidden": false,
+  "id": "ann_01h455vb4pex5vsknk084sn02q",
+  "kind": "api",
+  "open": false,
+  "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+  "scope": "project",
+  "scope_id": null,
+  "source": "cli",
+  "source_ref": null,
+  "starts_at": "2026-12-10T09:00:00.000000Z",
+  "tags": [
+    "launch"
+  ],
+  "text": "Launched the new checkout",
+  "updated_at": "2026-12-10T09:00:01.000000Z",
+  "url": null,
+  "visible": true
 }
 ```
 
@@ -850,6 +958,21 @@ Received by org-level endpoints only (`webhooks.create {org_id, ...}` without `e
 }
 ```
 
+### `flag.changed`
+
+```json
+{
+  "change": "rules",
+  "changes": [
+    "rules"
+  ],
+  "enabled": true,
+  "flag_id": "flg_01h455vb4pex5vsknk084sn02q",
+  "flag_key": "new-checkout",
+  "version": 7
+}
+```
+
 ### `flag.code_refs_removed`
 
 ```json
@@ -991,6 +1114,36 @@ Received by org-level endpoints only (`webhooks.create {org_id, ...}` without `e
 }
 ```
 
+### `incident.firing`
+
+```json
+{
+  "firing_at": "2026-12-10T09:02:00.000000Z",
+  "id": "inc_01h455vb4pex5vsknk084sn02q",
+  "resolved_at": null,
+  "rule_id": "alr_01h455vb4pex5vsknk084sn02q",
+  "severity": "critical",
+  "started_at": "2026-12-10T09:00:00.000000Z",
+  "state": "firing",
+  "title": "Checkout errors"
+}
+```
+
+### `incident.resolved`
+
+```json
+{
+  "firing_at": "2026-12-10T09:02:00.000000Z",
+  "id": "inc_01h455vb4pex5vsknk084sn02q",
+  "resolved_at": "2026-12-10T09:40:00.000000Z",
+  "rule_id": "alr_01h455vb4pex5vsknk084sn02q",
+  "severity": "critical",
+  "started_at": "2026-12-10T09:00:00.000000Z",
+  "state": "resolved",
+  "title": "Checkout errors"
+}
+```
+
 ### `integration.failing`
 
 ```json
@@ -1121,6 +1274,32 @@ Received by org-level endpoints only (`webhooks.create {org_id, ...}` without `e
 }
 ```
 
+### `release.created`
+
+```json
+{
+  "deploys": [],
+  "first_seen_at": "2026-11-20T10:00:00.000000Z",
+  "id": "rel_01h455vb4pex5vsknk084sn02q",
+  "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+  "semver": true,
+  "version": "web@1.4.3"
+}
+```
+
+### `release.deployed`
+
+```json
+{
+  "deployed_at": "2026-11-21T08:00:00.000000Z",
+  "env_id": "env_01h455vb4pex5vsknk084sn02q",
+  "id": "0193f1c2-5a2b-7c3d-8e4f-123456789abc",
+  "release_id": "rel_01h455vb4pex5vsknk084sn02q",
+  "url": "https://app.example.com",
+  "version": "web@1.4.3"
+}
+```
+
 ### `restore.failed`
 
 ```json
@@ -1205,6 +1384,22 @@ Received by org-level endpoints only (`webhooks.create {org_id, ...}` without `e
   "rollout_bp": 2500,
   "script_id": "scr_01h455vb4pex5vsknk084sn02q",
   "script_version_id": "scv_01h455vb4pex5vsknk084sn02q"
+}
+```
+
+### `script.deployed`
+
+```json
+{
+  "deployment_id": "dpl_01h455vb4pex5vsknk084sn02q",
+  "reason": null,
+  "rollback": false,
+  "rollout_bp": 10000,
+  "script_id": "scr_01h455vb4pex5vsknk084sn02q",
+  "script_version_id": "scv_01h455vb4pex5vsknk084sn02q",
+  "slug": "welcome",
+  "track": "stable",
+  "version": 4
 }
 ```
 

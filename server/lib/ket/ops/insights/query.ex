@@ -3,11 +3,13 @@ defmodule Ket.Ops.Insights.Query do
 
   alias Ket.{Insights, Op, Tenancy}
   alias Ket.Integrations.Imports
+  alias Ket.Ops.Annotations.Include
   alias OpenApiSpex.Schema
 
   defmodule Input do
     @moduledoc false
     require OpenApiSpex
+    alias Ket.Ops.Annotations.Include
     alias Ket.Query.Ast
     alias OpenApiSpex.Schema
 
@@ -28,7 +30,8 @@ defmodule Ket.Ops.Insights.Query do
             description:
               "Return {status: running, query_id} (REST 202) when not done after wait_ms; poll insights.query_result"
           },
-          wait_ms: %Schema{type: :integer, minimum: 0, maximum: 30_000, default: 5000}
+          wait_ms: %Schema{type: :integer, minimum: 0, maximum: 30_000, default: 5000},
+          include: Include.schema()
         }),
       required: [:env_id | @ast.required],
       additionalProperties: false
@@ -38,6 +41,7 @@ defmodule Ket.Ops.Insights.Query do
   defmodule Output do
     @moduledoc false
     require OpenApiSpex
+    alias Ket.Ops.Annotations.Include
 
     OpenApiSpex.schema(%{
       title: "InsightsQueryOutput",
@@ -53,7 +57,8 @@ defmodule Ket.Ops.Insights.Query do
           type: :object,
           description:
             "query_ms, rows_read, bytes_read, plans, rollup, sampled, cached, computed_at (the query clock of the result)"
-        }
+        },
+        annotations: Include.output()
       },
       required: [:kind, :timezone, :series, :meta]
     })
@@ -109,7 +114,7 @@ defmodule Ket.Ops.Insights.Query do
   def run(actor, input, opts) do
     target = opts[:target]
     params = Op.params(input)
-    ast = Map.drop(params, [:env_id, :refresh, :async, :wait_ms])
+    ast = Map.drop(params, [:env_id, :refresh, :async, :wait_ms, :include])
 
     run_opts =
       Keyword.merge(Keyword.take(opts, [:conn, :executor]),
@@ -124,14 +129,24 @@ defmodule Ket.Ops.Insights.Query do
         auto_sample: true
       )
 
-    if params[:async] do
-      case Insights.run_async(ast, run_opts, params[:wait_ms] || 5000) do
-        {:running, id} -> {:ok, %{status: "running", query_id: id}}
-        other -> other
+    result =
+      if params[:async] do
+        case Insights.run_async(ast, run_opts, params[:wait_ms] || 5000) do
+          {:running, id} -> {:ok, %{status: "running", query_id: id}}
+          other -> other
+        end
+      else
+        Insights.run(ast, run_opts)
       end
-    else
-      Insights.run(ast, run_opts)
-    end
+
+    # 22 §20: the project's annotations over the query's range
+    {from, to} = Include.range_of(nil, params[:date_range])
+
+    Include.attach(result, params[:include], target.project_id, %{
+      env_id: target.env_id,
+      from: from,
+      to: to
+    })
   end
 
   @doc "The database `Ket.Analytics.CH.Migrator` created for the URL's path (`KET_CH_URL`); `ket` when the URL names none."

@@ -708,7 +708,13 @@ defmodule Ket.Scripts.GitRemotesTest do
       end
 
       assert_received {:telemetry, [:ket, :git, :remote, :failing], %{failures: 3}}
-      types = fn -> for j <- jobs("Ket.Webhooks.Dispatch"), do: j.args["type"] end
+      # script.deployed: the recovered sync deploys
+      types = fn ->
+        for j <- jobs("Ket.Webhooks.Dispatch"),
+            j.args["type"] != "script.deployed",
+            do: j.args["type"]
+      end
+
       assert types.() == ["git_remote.failing"]
 
       {:ok, _} =

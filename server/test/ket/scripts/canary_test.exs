@@ -299,6 +299,7 @@ defmodule Ket.Scripts.CanaryTest do
     assert o["script_version_id"] == c.v2.id
   end
 
+  # without script.deployed, which every deployment write sends (22 §19)
   defp webhook_jobs,
     do:
       Repo.all(
@@ -308,6 +309,7 @@ defmodule Ket.Scripts.CanaryTest do
           select: j.args
         )
       )
+      |> Enum.reject(&(&1["type"] == "script.deployed"))
 
   test "verdict rules: error floor, p99 with its floor, holds and the last step" do
     p = Canary.policy(%{"min_invocations" => 100})

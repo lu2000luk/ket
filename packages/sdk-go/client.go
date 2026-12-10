@@ -123,6 +123,8 @@ type Client struct {
 	libCtx    Props
 	// Flags evaluates feature flags locally (05 §6.3).
 	Flags *Flags
+	// Annotations writes chart annotations of the key's project (22 §20).
+	Annotations *Annotations
 
 	mu          sync.Mutex
 	queue       []Event
@@ -192,6 +194,7 @@ func New(key string, o Options) (*Client, error) {
 	}
 	c.ctx, c.cancel = context.WithCancel(context.Background())
 	c.Flags = newFlags(c)
+	c.Annotations = &Annotations{c}
 	if o.RulesPath != "" {
 		if err := c.Flags.loadFile(o.RulesPath); err != nil {
 			c.cancel()

@@ -134,7 +134,12 @@ defmodule Ket.Scripts.Bridge.Catalog do
     "ad_spend.diagnose" => {"ad_spend:read", {:op, "ad_spend.diagnose"}},
     "ad_spend.audit" => {"ad_spend:read", {:op, "ad_spend.audit"}},
     "ad_spend_sources.get_state" => {"ad_spend:write", {:op, "ad_spend_sources.get_state"}},
-    "ad_spend_sources.set_state" => {"ad_spend:write", {:op, "ad_spend_sources.set_state"}}
+    "ad_spend_sources.set_state" => {"ad_spend:write", {:op, "ad_spend_sources.set_state"}},
+    # utils.annotations (22 §20, #431): chart annotations, run with the insights permissions of their Ops
+    "annotations.list" => {"annotations:read", {:op, "annotations.list", "insights:read"}},
+    "annotations.create" => {"annotations:write", {:op, "annotations.create", "insights:write"}},
+    "annotations.update" => {"annotations:write", {:op, "annotations.update", "insights:write"}},
+    "annotations.delete" => {"annotations:write", {:op, "annotations.delete", "insights:write"}}
   }
 
   @spec fetch(String.t()) :: {:ok, {String.t() | nil, term()}} | :error

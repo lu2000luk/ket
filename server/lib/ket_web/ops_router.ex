@@ -267,11 +267,32 @@ defmodule KetWeb.OpsRouter do
 
     # sudo runs after authentication and the body read: commits name their (env) branch in the body
     serve(conn, rid, fn _ -> 1 end, fn conn, actor, body ->
+      path_params = current(path_params, actor)
+
       case sudo(conn, op, Map.merge(body, path_params)) do
         :ok -> {run_op(conn, actor, body, op, path_params), mode}
         {:error, e} -> {{:error, e}, :release}
       end
     end)
+  end
+
+  # a key bound to one environment (an `sk` key, used by the server SDKs) names that environment, or its project,
+  # `current` in the path: `/api/v1/projects/current/annotations`
+  defp current(params, %Ket.Actor{key_id: key, env_ids: [env]}) when is_binary(key) do
+    Map.new(params, fn
+      {"env_id", "current"} -> {"env_id", env}
+      {"project_id", "current"} -> {"project_id", project_of(env)}
+      kv -> kv
+    end)
+  end
+
+  defp current(params, _actor), do: params
+
+  defp project_of(env) do
+    case Tenancy.get_environment(env) do
+      %{project_id: p} -> p
+      nil -> "current"
+    end
   end
 
   # a public read (no credentials): a system actor runs only this Op, which checks the token itself; the rate
