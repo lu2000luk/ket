@@ -33,6 +33,7 @@ import { Route as ApproveProposalIdRouteImport } from './routes/approve.$proposa
 import { Route as OauthConsentRouteImport } from './routes/oauth.consent'
 import { Route as STokenRouteImport } from './routes/s.$token'
 import { Route as SpikeGalleryRouteImport } from './routes/spike.gallery'
+import { Route as SsoOrgSlugRouteImport } from './routes/sso.$orgSlug'
 import { Route as OrgProjectIndexRouteImport } from './routes/$org.$project.index'
 import { Route as OrgProjectEnvRouteImport } from './routes/$org.$project.$env'
 import { Route as OrgSettingsIndexRouteImport } from './routes/$org.settings.index'
@@ -43,7 +44,9 @@ import { Route as OrgSettingsBackupsRouteImport } from './routes/$org.settings.b
 import { Route as OrgSettingsGeneralRouteImport } from './routes/$org.settings.general'
 import { Route as OrgSettingsMcpRouteImport } from './routes/$org.settings.mcp'
 import { Route as OrgSettingsMembersRouteImport } from './routes/$org.settings.members'
+import { Route as OrgSettingsSecurityRouteImport } from './routes/$org.settings.security'
 import { Route as OrgSettingsSharesRouteImport } from './routes/$org.settings.shares'
+import { Route as OrgSettingsSsoRouteImport } from './routes/$org.settings.sso'
 import { Route as AdminRequestsIndexRouteImport } from './routes/admin.requests.index'
 import { Route as AdminRequestsRequestIdRouteImport } from './routes/admin.requests.$requestId'
 import { Route as AdminRequestsSettingsRouteImport } from './routes/admin.requests.settings'
@@ -358,6 +361,11 @@ const SpikeGalleryRoute = SpikeGalleryRouteImport.update({
   path: '/spike/gallery',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SsoOrgSlugRoute = SsoOrgSlugRouteImport.update({
+  id: '/sso/$orgSlug',
+  path: '/sso/$orgSlug',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const OrgProjectIndexRoute = OrgProjectIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -408,9 +416,19 @@ const OrgSettingsMembersRoute = OrgSettingsMembersRouteImport.update({
   path: '/settings/members',
   getParentRoute: () => OrgRoute,
 } as any)
+const OrgSettingsSecurityRoute = OrgSettingsSecurityRouteImport.update({
+  id: '/settings/security',
+  path: '/settings/security',
+  getParentRoute: () => OrgRoute,
+} as any)
 const OrgSettingsSharesRoute = OrgSettingsSharesRouteImport.update({
   id: '/settings/shares',
   path: '/settings/shares',
+  getParentRoute: () => OrgRoute,
+} as any)
+const OrgSettingsSsoRoute = OrgSettingsSsoRouteImport.update({
+  id: '/settings/sso',
+  path: '/settings/sso',
   getParentRoute: () => OrgRoute,
 } as any)
 const AdminRequestsIndexRoute = AdminRequestsIndexRouteImport.update({
@@ -1561,6 +1579,7 @@ export interface FileRoutesByFullPath {
   '/oauth/consent': typeof OauthConsentRoute
   '/s/$token': typeof STokenRoute
   '/spike/gallery': typeof SpikeGalleryRoute
+  '/sso/$orgSlug': typeof SsoOrgSlugRoute
   '/$org/': typeof OrgIndexRoute
   '/account/': typeof AccountIndexRoute
   '/admin/': typeof AdminIndexRoute
@@ -1572,7 +1591,9 @@ export interface FileRoutesByFullPath {
   '/$org/settings/general': typeof OrgSettingsGeneralRoute
   '/$org/settings/mcp': typeof OrgSettingsMcpRoute
   '/$org/settings/members': typeof OrgSettingsMembersRoute
+  '/$org/settings/security': typeof OrgSettingsSecurityRoute
   '/$org/settings/shares': typeof OrgSettingsSharesRoute
+  '/$org/settings/sso': typeof OrgSettingsSsoRoute
   '/admin/requests/$requestId': typeof AdminRequestsRequestIdRoute
   '/admin/requests/settings': typeof AdminRequestsSettingsRoute
   '/$org/$project/': typeof OrgProjectIndexRoute
@@ -1787,6 +1808,7 @@ export interface FileRoutesByTo {
   '/oauth/consent': typeof OauthConsentRoute
   '/s/$token': typeof STokenRoute
   '/spike/gallery': typeof SpikeGalleryRoute
+  '/sso/$orgSlug': typeof SsoOrgSlugRoute
   '/$org': typeof OrgIndexRoute
   '/account': typeof AccountIndexRoute
   '/admin': typeof AdminIndexRoute
@@ -1797,7 +1819,9 @@ export interface FileRoutesByTo {
   '/$org/settings/general': typeof OrgSettingsGeneralRoute
   '/$org/settings/mcp': typeof OrgSettingsMcpRoute
   '/$org/settings/members': typeof OrgSettingsMembersRoute
+  '/$org/settings/security': typeof OrgSettingsSecurityRoute
   '/$org/settings/shares': typeof OrgSettingsSharesRoute
+  '/$org/settings/sso': typeof OrgSettingsSsoRoute
   '/admin/requests/$requestId': typeof AdminRequestsRequestIdRoute
   '/admin/requests/settings': typeof AdminRequestsSettingsRoute
   '/$org/$project': typeof OrgProjectIndexRoute
@@ -2013,6 +2037,7 @@ export interface FileRoutesById {
   '/oauth/consent': typeof OauthConsentRoute
   '/s/$token': typeof STokenRoute
   '/spike/gallery': typeof SpikeGalleryRoute
+  '/sso/$orgSlug': typeof SsoOrgSlugRoute
   '/$org/': typeof OrgIndexRoute
   '/account/': typeof AccountIndexRoute
   '/admin/': typeof AdminIndexRoute
@@ -2024,7 +2049,9 @@ export interface FileRoutesById {
   '/$org/settings/general': typeof OrgSettingsGeneralRoute
   '/$org/settings/mcp': typeof OrgSettingsMcpRoute
   '/$org/settings/members': typeof OrgSettingsMembersRoute
+  '/$org/settings/security': typeof OrgSettingsSecurityRoute
   '/$org/settings/shares': typeof OrgSettingsSharesRoute
+  '/$org/settings/sso': typeof OrgSettingsSsoRoute
   '/admin/requests/$requestId': typeof AdminRequestsRequestIdRoute
   '/admin/requests/settings': typeof AdminRequestsSettingsRoute
   '/$org/$project/': typeof OrgProjectIndexRoute
@@ -2245,6 +2272,7 @@ export interface FileRouteTypes {
     | '/oauth/consent'
     | '/s/$token'
     | '/spike/gallery'
+    | '/sso/$orgSlug'
     | '/$org/'
     | '/account/'
     | '/admin/'
@@ -2256,7 +2284,9 @@ export interface FileRouteTypes {
     | '/$org/settings/general'
     | '/$org/settings/mcp'
     | '/$org/settings/members'
+    | '/$org/settings/security'
     | '/$org/settings/shares'
+    | '/$org/settings/sso'
     | '/admin/requests/$requestId'
     | '/admin/requests/settings'
     | '/$org/$project/'
@@ -2471,6 +2501,7 @@ export interface FileRouteTypes {
     | '/oauth/consent'
     | '/s/$token'
     | '/spike/gallery'
+    | '/sso/$orgSlug'
     | '/$org'
     | '/account'
     | '/admin'
@@ -2481,7 +2512,9 @@ export interface FileRouteTypes {
     | '/$org/settings/general'
     | '/$org/settings/mcp'
     | '/$org/settings/members'
+    | '/$org/settings/security'
     | '/$org/settings/shares'
+    | '/$org/settings/sso'
     | '/admin/requests/$requestId'
     | '/admin/requests/settings'
     | '/$org/$project'
@@ -2696,6 +2729,7 @@ export interface FileRouteTypes {
     | '/oauth/consent'
     | '/s/$token'
     | '/spike/gallery'
+    | '/sso/$orgSlug'
     | '/$org/'
     | '/account/'
     | '/admin/'
@@ -2707,7 +2741,9 @@ export interface FileRouteTypes {
     | '/$org/settings/general'
     | '/$org/settings/mcp'
     | '/$org/settings/members'
+    | '/$org/settings/security'
     | '/$org/settings/shares'
+    | '/$org/settings/sso'
     | '/admin/requests/$requestId'
     | '/admin/requests/settings'
     | '/$org/$project/'
@@ -2916,6 +2952,7 @@ export interface RootRouteChildren {
   OauthConsentRoute: typeof OauthConsentRoute
   STokenRoute: typeof STokenRoute
   SpikeGalleryRoute: typeof SpikeGalleryRoute
+  SsoOrgSlugRoute: typeof SsoOrgSlugRoute
   SReportEnvIdTokenRoute: typeof SReportEnvIdTokenRoute
 }
 
@@ -3089,6 +3126,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SpikeGalleryRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/sso/$orgSlug': {
+      id: '/sso/$orgSlug'
+      path: '/sso/$orgSlug'
+      fullPath: '/sso/$orgSlug'
+      preLoaderRoute: typeof SsoOrgSlugRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/$org/$project/': {
       id: '/$org/$project/'
       path: '/'
@@ -3159,11 +3203,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OrgSettingsMembersRouteImport
       parentRoute: typeof OrgRoute
     }
+    '/$org/settings/security': {
+      id: '/$org/settings/security'
+      path: '/settings/security'
+      fullPath: '/$org/settings/security'
+      preLoaderRoute: typeof OrgSettingsSecurityRouteImport
+      parentRoute: typeof OrgRoute
+    }
     '/$org/settings/shares': {
       id: '/$org/settings/shares'
       path: '/settings/shares'
       fullPath: '/$org/settings/shares'
       preLoaderRoute: typeof OrgSettingsSharesRouteImport
+      parentRoute: typeof OrgRoute
+    }
+    '/$org/settings/sso': {
+      id: '/$org/settings/sso'
+      path: '/settings/sso'
+      fullPath: '/$org/settings/sso'
+      preLoaderRoute: typeof OrgSettingsSsoRouteImport
       parentRoute: typeof OrgRoute
     }
     '/admin/requests/': {
@@ -5035,7 +5093,9 @@ interface OrgRouteChildren {
   OrgSettingsGeneralRoute: typeof OrgSettingsGeneralRoute
   OrgSettingsMcpRoute: typeof OrgSettingsMcpRoute
   OrgSettingsMembersRoute: typeof OrgSettingsMembersRoute
+  OrgSettingsSecurityRoute: typeof OrgSettingsSecurityRoute
   OrgSettingsSharesRoute: typeof OrgSettingsSharesRoute
+  OrgSettingsSsoRoute: typeof OrgSettingsSsoRoute
   OrgSettingsIndexRoute: typeof OrgSettingsIndexRoute
   OrgSettingsIntegrationsIntegrationIdRoute: typeof OrgSettingsIntegrationsIntegrationIdRoute
   OrgSettingsWebhooksWebhookIdRoute: typeof OrgSettingsWebhooksWebhookIdRoute
@@ -5053,7 +5113,9 @@ const OrgRouteChildren: OrgRouteChildren = {
   OrgSettingsGeneralRoute: OrgSettingsGeneralRoute,
   OrgSettingsMcpRoute: OrgSettingsMcpRoute,
   OrgSettingsMembersRoute: OrgSettingsMembersRoute,
+  OrgSettingsSecurityRoute: OrgSettingsSecurityRoute,
   OrgSettingsSharesRoute: OrgSettingsSharesRoute,
+  OrgSettingsSsoRoute: OrgSettingsSsoRoute,
   OrgSettingsIndexRoute: OrgSettingsIndexRoute,
   OrgSettingsIntegrationsIntegrationIdRoute:
     OrgSettingsIntegrationsIntegrationIdRoute,
@@ -5122,6 +5184,7 @@ const rootRouteChildren: RootRouteChildren = {
   OauthConsentRoute: OauthConsentRoute,
   STokenRoute: STokenRoute,
   SpikeGalleryRoute: SpikeGalleryRoute,
+  SsoOrgSlugRoute: SsoOrgSlugRoute,
   SReportEnvIdTokenRoute: SReportEnvIdTokenRoute,
 }
 export const routeTree = rootRouteImport

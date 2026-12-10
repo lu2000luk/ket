@@ -36,6 +36,7 @@ import { settingsF } from "./settings-f";
 import { sharesEn } from "./shares";
 import { sqlAssistEn } from "./sql-assist";
 import { sqlChartEn } from "./sql-chart";
+import { ssoEn } from "./sso";
 import { timeHeatmapEn } from "./time-heatmap";
 import { uiKitEn } from "./ui-kit";
 import { viewsEn } from "./views";
@@ -43,6 +44,7 @@ import { widgetsEn } from "./widgets";
 
 export const en = {
   ...marketingEn,
+  ...ssoEn,
   ...broadcastsEn,
   ...adSpendEn,
   ...otelEn,
@@ -709,8 +711,7 @@ export const en = {
   "login.setup_title": "Instance not set up",
   "login.submit": "Sign in",
   "login.title": "Sign in",
-  "login.totp_required":
-    "This account uses two-factor sign-in, which this version cannot check yet.",
+  "login.totp_required": "Enter the code from your authenticator app.",
   "nav.analytics": "Product analytics",
   "nav.api_keys": "API keys",
   "nav.automation": "Scripts & automation",

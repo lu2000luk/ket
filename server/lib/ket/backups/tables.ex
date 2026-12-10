@@ -46,13 +46,16 @@ defmodule Ket.Backups.Tables do
     flag_code_refs flag_lifecycle_states flags git_objects git_repos group_types insights message_templates metrics offers
     project_counters project_grants property_definitions registries releases script_versions scripts secrets
     subscription_topics surveys ui_items event_permissions)
-  @org ~w(alert_deliveries audit_checkpoints audit_sinks memberships oauth_codes oauth_grants)
+  @org ~w(alert_deliveries audit_checkpoints audit_sinks memberships oauth_codes oauth_grants sso_connections
+    verified_domains)
 
   @special %{
     "orgs" => {:self, :org},
     "projects" => {:self, :project},
     "environments" => {:self, :env},
     "members" => {:via, "id", "memberships", "member_id"},
+    # 2FA recovery codes (08 §2.8) travel with their member
+    "member_recovery_codes" => {:via, "member_id", "memberships", "member_id"},
     "agent_events" => {:via, "run_id", "agent_runs", "id"},
     "ai_eval_items" => {:via, "dataset_id", "ai_eval_datasets", "id"},
     "ai_preset_versions" => {:via, "preset_id", "ai_presets", "id"},

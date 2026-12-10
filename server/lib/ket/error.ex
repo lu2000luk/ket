@@ -21,6 +21,14 @@ defmodule Ket.Error do
     # dashboard sign-in (01 §4.4, 08 §2.8)
     invalid_credentials: 401,
     totp_required: 401,
+    # 2FA and SSO (08 §2.8, §9.3, #126)
+    invalid_totp: 401,
+    two_factor_required: 403,
+    sso_required: 403,
+    sso_failed: 400,
+    sso_no_account: 403,
+    sso_email_unverified: 403,
+    sso_domain_not_allowed: 403,
     reauth_required: 403,
     forbidden: 403,
     identity_unverified: 403,

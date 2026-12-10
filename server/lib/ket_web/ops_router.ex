@@ -617,9 +617,11 @@ defmodule KetWeb.OpsRouter do
 
       input = Map.merge(base, path)
 
-      op.name
-      |> Ops.run(Session.in_org(actor, input), input, audit_opts(conn))
-      |> tap(&if(match?({:ok, _}, &1), do: note_deprecated(op, actor)))
+      with {:ok, placed} <- Session.place(conn, actor, input) do
+        op.name
+        |> Ops.run(placed, input, audit_opts(conn))
+        |> tap(&if(match?({:ok, _}, &1), do: note_deprecated(op, actor)))
+      end
     end
   end
 
@@ -777,7 +779,8 @@ defmodule KetWeb.OpsRouter do
   defp batch_run(conn, actor, name, input) do
     with {:ok, op} <- Ops.fetch(name),
          :ok <- sudo(conn, op, input),
-         {:ok, _} = ok <- Ops.run(name, Session.in_org(actor, input), input, audit_opts(conn)) do
+         {:ok, placed} <- Session.place(conn, actor, input),
+         {:ok, _} = ok <- Ops.run(name, placed, input, audit_opts(conn)) do
       note_deprecated(op, actor)
       ok
     else

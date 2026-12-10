@@ -13,6 +13,8 @@ defmodule Ket.Accounts.Session do
     field :sudo_at, :utc_datetime_usec
     field :last_seen_at, :utc_datetime_usec
     field :expires_at, :utc_datetime_usec
+    # how it signed in: nil/"password" or "sso" (enforced SSO ends password sessions, 08 §9.3)
+    field :auth_method, :string
     timestamps(updated_at: false)
   end
 end

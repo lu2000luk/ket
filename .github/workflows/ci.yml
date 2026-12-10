@@ -150,6 +150,19 @@ jobs:
       - name: SDK size budgets
         run: node scripts/ci/sdk-size.mjs
 
+  # 08 §5.2 (#126): the Helm chart lints and renders (helm pinned in deploy/helm/mise.toml, no cluster)
+  helm:
+    if: inputs.jobs == 'all' || contains(format(',{0},', inputs.jobs), ',helm,')
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: jdx/mise-action@v5.2.10
+        with:
+          working_directory: deploy/helm
+          install_args: node helm
+      - run: mise x -- node check.mjs
+        working-directory: deploy/helm
+
   # SDK_SPEC §5: the Elixir SDK runs the wire and flag vectors (and its copy of Ket.Flags.Eval) against the shared files
   sdk-elixir:
     if: inputs.jobs == 'all' || contains(format(',{0},', inputs.jobs), ',sdk-elixir,')

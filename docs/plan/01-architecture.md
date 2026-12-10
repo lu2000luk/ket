@@ -1014,6 +1014,7 @@ Risks
 - `libcluster` strategies: `Cluster.Strategy.Gossip` (compose multi-node, dev), `Cluster.Strategy.Kubernetes.DNS` (Helm; headless service), `Epmd` (static), `Ket.Cluster.Railway` (Railway private networking: A and AAAA polling of `RAILWAY_PRIVATE_DOMAIN` plus the node heartbeats; chosen automatically on Railway, 27 §12). Configured by `KET_CLUSTER_STRATEGY`.
 - Distribution over TLS (`-proto_dist inet_tls`) in production; cookie from secret `KET_ERLANG_COOKIE`. Full mesh; supported cluster size ≤ 64 nodes, one region per install, except Railway multi-region replicas, which cluster across regions with per-region roles (27 §13, R-46).
 - Role membership via `:pg` groups `{:ket_role, role}`; `Ket.Cluster.members(role)`.
+- As built (Milestone F, #126): `Ket.Cluster.topologies/2` builds the libcluster topology for `gossip`, `k8s_dns` (service `KET_CLUSTER_QUERY`, default `ket-headless`) and `epmd` (node names in `KET_CLUSTER_QUERY`); `none` (default) and nodes without distribution start no libcluster. The `railway` strategy (#569) plugs into `topologies/2` as `Ket.Cluster.Railway` (27 §12.5). `Ket.Cluster.Skew` disconnects nodes more than one minor apart (08 §6); TLS distribution is not configured by Ket (an operator `-proto_dist` setting).
 
 ### 7.2 Messaging patterns (the only allowed ones)
 
@@ -1289,6 +1290,7 @@ All env vars, validated at boot by `Ket.Config` (NimbleOptions); invalid config 
 | `KET_RAILWAY` / `KET_RAILWAY_TOKEN` / `KET_RAILWAY_API_URL` | `auto` / — / `https://backboard.railway.com/graphql/v2` | Railway detection (`off` disables it), bootstrap token stored as the instance connection on first boot (env or `KET_SECRETS_DIR`), the Railway GraphQL endpoint (27 §4, §5, §21) |
 | `KET_CLOUDFLARE_API_URL` / `KET_LOGPUSH_MAX_BODY_MB` | `https://api.cloudflare.com/client/v4` / 100 | Cloudflare REST and GraphQL (`/graphql`) base URL (tests point it at the fake); largest decompressed Logpush request body accepted on `/logpush/v1/*` (28 §10.3, §22) |
 | `KET_WAL_DIR` / `KET_WAL_MAX_BYTES` | `/var/lib/ket/wal` / 20 GiB | §6.3 |
+| `KET_DRAIN_DELAY_MS` | 5000 | on SIGTERM, how long a release node stays up refusing new ingest with readiness down before it stops (08 §6; keep it under the orchestrator's grace period) |
 | `KET_WORKERD_BIN` / `KET_WORKERD_PROCS` / `KET_WORKERD_MEMORY_MAX` | `workerd` on `PATH` (the image bundles it) / **1** (OD-74) / 1 GiB | workerd binary, processes per scripts node, cgroup `memory.max` per process |
 | `KET_GEOIP_DB` / `KET_GEOIP_ASN_DB` | `/var/lib/ket/geoip/dbip-city-lite.mmdb` / `/var/lib/ket/geoip/dbip-asn-lite.mmdb` (DB-IP City Lite / ASN Lite, CC BY 4.0, attribution in `NOTICE`) | mmdb paths, reloaded when the file changes; a MaxMind GeoLite2/GeoIP2 City / ASN mmdb is accepted (OD-35); no file = no geo and no datacenter-ASN bot signal (02 §3.4, §3.5) |
 | `KET_SMTP_URL` | — | dashboard emails + messaging (v1). As built (#88): crash alert email, `smtp://[user:pass@]host[:port][?from=address]` (STARTTLS when offered) or `smtps://` |
