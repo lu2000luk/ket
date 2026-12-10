@@ -13,8 +13,9 @@ defmodule Ket.Railway.Autoscale do
   - **Schedule rules** (`schedule`: `timezone`, `windows` of `{days (1 = Monday), from, to ("HH:MM", to before from
     wraps past midnight), replicas}`, `default`) set each region to the replicas of the window in force, bounded by
     `min` and `max` ("4 replicas 08:00–20:00 Europe/Rome, else 2").
-  - **Bounds.** Never below `min` (≥ 1) or above `max` (≤ 64) per region; the plan maximum is the preflight's.
-    Two actions of a rule are at least `cooldown_s` (≥ 300) apart; nothing is sent while a change of the service is
+  - **Bounds.** Never below `min` (≥ 1) or above `max` (≤ 64) per region; the plan maximum is the preflight's. A
+    metric rule that scales out needs `max`. An action waits `cooldown_s` (≥ 300) after the last action of any rule
+    on the same service; nothing is sent while a change of the service is
     in flight. Warnings of the preflight are accepted (the admin enabled the rule); refusals skip the action and are
     kept in `last_evaluation`.
   - **Evaluation.** `Ket.Railway.Jobs.Autoscale` runs `tick/1` every minute on a jobs node, next to the alert
@@ -176,6 +177,8 @@ defmodule Ket.Railway.Autoscale do
       {not int_in?(r.min, 1, 64), "min: 1..64 replicas per region"},
       {not (is_nil(r.max) or (int_in?(r.max, 1, 64) and is_integer(r.min) and r.max >= r.min)),
        "max: min..64 replicas per region"},
+      {r.kind == :metric and is_number(r.scale_out_above) and is_nil(r.max),
+       "max: required when scale_out_above is set"},
       {not int_in?(r.step, 1, 16), "step: 1..16 replicas"},
       {not int_in?(r.cooldown_s, 300, 86_400), "cooldown_s: 300..86400 seconds"},
       {not int_in?(r.for_s, 60, 3_600), "for_s: 60..3600 seconds"}
@@ -452,7 +455,7 @@ defmodule Ket.Railway.Autoscale do
          :ok <- quiet(r, signal, now),
          {:ok, t} <- Railway.service_target(r.service_id, true),
          :ok <- not_in_flight(t),
-         :ok <- cooled(r, now),
+         :ok <- cooled(i, r, now),
          {:ok, st} <- Scale.read(t) do
       act(i, r, t, st.layout, signal, value, now)
     else
@@ -482,13 +485,28 @@ defmodule Ket.Railway.Autoscale do
     {:ok, {:set, n}, n}
   end
 
-  defp cooled(%AutoscaleRule{last_action_at: nil}, _now), do: :ok
+  # the cooldown runs from the newest action of any rule on the same service, so two rules cannot flap it
+  defp cooled(i, r, now) do
+    own = service_key(i, r.service_id)
 
-  defp cooled(r, now) do
-    if now - DateTime.to_unix(r.last_action_at, :millisecond) < r.cooldown_s * 1000,
+    last =
+      from(x in AutoscaleRule,
+        where: x.integration_id == ^i.id and not is_nil(x.last_action_at),
+        select: {x.service_id, x.last_action_at}
+      )
+      |> Repo.all()
+      |> Enum.filter(fn {sid, _} -> service_key(i, sid) == own end)
+      |> Enum.map(&elem(&1, 1))
+      |> Enum.max(DateTime, fn -> nil end)
+
+    if last && now - DateTime.to_unix(last, :millisecond) < r.cooldown_s * 1000,
       do: {:skip, "cooldown", nil},
       else: :ok
   end
+
+  # nil and Ket's own service id name the same service
+  defp service_key(_i, nil), do: nil
+  defp service_key(i, sid), do: if(Railway.own?(i.id, sid), do: nil, else: sid)
 
   # a schedule whose target did not move and whose last read is recent holds without a Railway call
   defp quiet(%AutoscaleRule{kind: :schedule, last_evaluation: %{} = last}, {:set, n}, now) do

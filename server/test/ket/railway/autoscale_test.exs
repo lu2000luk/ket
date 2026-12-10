@@ -158,6 +158,7 @@ defmodule Ket.Railway.AutoscaleTest do
 
       for {bad, why} <- [
             {%{"min" => 5, "max" => 3}, "max"},
+            {%{"max" => nil}, "max: required"},
             {%{"cooldown_s" => 30}, "cooldown_s"},
             {%{"scale_out_above" => 0.2, "scale_in_below" => 0.5}, "below"},
             {%{"metric" => nil, "scale_out_above" => 1}, "metric"},
@@ -169,7 +170,8 @@ defmodule Ket.Railway.AutoscaleTest do
               "name" => "bad",
               "kind" => "metric",
               "metric" => %{"metric" => "m"},
-              "scale_out_above" => 1
+              "scale_out_above" => 1,
+              "max" => 4
             },
             bad
           )
@@ -194,15 +196,23 @@ defmodule Ket.Railway.AutoscaleTest do
       assert {:ok, %{items: [%{name: "cpu"}], next: nil}} =
                Ops.run("railway_autoscale.list", c.owner, %{"org_id" => c.org})
 
-      assert {:ok, %{max: nil, cooldown_s: 900, scale_out_above: 0.8}} =
+      # a metric rule that scales out keeps a max
+      assert {:error, %Ket.Error{code: :invalid_input, message: "max: required" <> _}} =
                Ops.run("railway_autoscale.update", c.owner, %{
                  "org_id" => c.org,
                  "name" => "cpu",
-                 "max" => nil,
+                 "max" => nil
+               })
+
+      assert {:ok, %{max: 5, cooldown_s: 900, scale_out_above: 0.8}} =
+               Ops.run("railway_autoscale.update", c.owner, %{
+                 "org_id" => c.org,
+                 "name" => "cpu",
+                 "max" => 5,
                  "cooldown_s" => 900
                })
 
-      assert [%Entry{changes: %{"cooldown_s" => [600, 900], "max" => [3, nil]}}] =
+      assert [%Entry{changes: %{"cooldown_s" => [600, 900], "max" => [3, 5]}}] =
                Repo.all(from e in Entry, where: e.op == "railway_autoscale.update")
 
       assert {:ok, %{name: "cpu", deleted: true}} =
@@ -326,6 +336,33 @@ defmodule Ket.Railway.AutoscaleTest do
 
       assert changes() == []
     end
+
+    test "two rules on one service share the cooldown", c do
+      cpu(c)
+      t = now()
+      read = reader(fn _ -> 0.93 end, t)
+      assert %{"cpu" => "scale_out"} = Autoscale.tick(now: t, read: read)
+      [ch] = changes()
+      done!(ch.id)
+
+      # a schedule on the same service, past its own (never started) cooldown, waits for the cpu rule's
+      rule(c, %{
+        "name" => "nights",
+        "kind" => "schedule",
+        "enabled" => true,
+        "schedule" => %{
+          "default" => 1,
+          "windows" => [%{"from" => "00:00", "to" => "00:00", "replicas" => 1}]
+        }
+      })
+
+      later = t + 5 * @minute
+
+      assert %{"nights" => "cooldown"} =
+               Autoscale.tick(now: later, read: reader(fn _ -> 0.5 end, later))
+
+      assert length(changes()) == 1
+    end
   end
 
   describe "schedule rules" do
@@ -410,7 +447,8 @@ defmodule Ket.Railway.AutoscaleTest do
                "name" => "pg",
                "kind" => "metric",
                "metric" => %{"metric" => "m"},
-               "scale_out_above" => 1
+               "scale_out_above" => 1,
+               "max" => 4
              }}
           ] do
         assert {:error, %Ket.Error{code: :conflict, details: %{reason: "writes_off"}}} =
@@ -470,7 +508,8 @@ defmodule Ket.Railway.AutoscaleTest do
                  "kind" => "metric",
                  "service_id" => "svc-pg",
                  "metric" => %{"metric" => "m"},
-                 "scale_out_above" => 1
+                 "scale_out_above" => 1,
+                 "max" => 4
                })
     end
   end
