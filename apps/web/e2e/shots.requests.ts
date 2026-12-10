@@ -1,6 +1,9 @@
 // Screenshot fixtures of request analysis (13 §19, #259): the kept requests list, a slow AI request's flamegraph and
-// waterfall with its span drawer, the settings tab with the keep expression and a test run, and the instance pages.
+// waterfall with its span drawer, the settings tab with the keep expression and a test run, and the instance pages; behind
+// Railway's edge (27 §11, #568): the Edge section (synthetic and real edge spans, mismatched statuses, a missing log),
+// an edge-only request, the list with replica and region filters and the edge log list.
 // Deterministic, realistic data keyed by Op name, spread into SHOTS by shots.manifest.ts.
+import { mockError } from "@ket/api/mock";
 import type { Fixture, Shot } from "./shots.manifest";
 
 const NOW = Math.floor(Date.now() / 60_000) * 60_000;
@@ -582,6 +585,226 @@ export const requestOps: Record<string, Fixture> = {
   }),
 };
 
+// --- Railway's edge (27 §11, #568) ------------------------------------------------------------------------------
+
+const REPLICAS = [
+  ["4f6a0b1c-2d3e-4f50-8a1b-2c3d4e5f6a7b", "us-west2"],
+  ["8c1d2e3f-4a5b-4c6d-9e7f-0a1b2c3d4e5f", "us-west2"],
+  ["b2c3d4e5-f6a7-4b8c-9d0e-1f2a3b4c5d6e", "europe-west4-drams3a"],
+] as const;
+const DEP = "9b8c7d6e-5f40-4a1b-9c2d-3e4f5a6b7c8d";
+const SVC = "5d7e9f1a-2b3c-4d5e-8f60-718293a4b5c6";
+const CONSOLE = `https://railway.com/project/8b2f6c1e-4d0a-4b7e-9a51-3f1c2d9e7a10/service/${SVC}?environmentId=c3e1a9f0-7b2d-4c5e-8f16-2a9d0b4e6c71`;
+const EDGE_ID = "Rk3xvBq2SmyQ0aZ1L5cJtw";
+const ONLY_ID = "Xq1Lz9TpRmKc2bN7wE4dYg";
+const REQ_REAL = "req_01jf8y7c2kq7w3v9b5n6t0r2ab";
+const REQ_MISMATCH = "req_01jf8y7c2kq7w3v9b5n6t0r3cd";
+const REQ_NOLOG = "req_01jf8y7c2kq7w3v9b5n6t0r4ef";
+
+const edgeOf = (i: number) => ({
+  edge_kind: "railway",
+  edge_request_id: i === 0 ? EDGE_ID : `Rk3xvBq2Smy${String(i).padStart(2, "0")}aZ1L5cJtw`,
+  edge_region: REPLICAS[i % 3][1] === "us-west2" ? "us-west2" : "europe-west4",
+  edge_queue_us: [1_850, 420, 96_000, 2_300][i % 4],
+  replica_id: REPLICAS[i % 3][0],
+  replica_region: REPLICAS[i % 3][1],
+  deployment_id: DEP,
+});
+
+const edgeLog = (over: Record<string, unknown> = {}) => ({
+  edge_request_id: EDGE_ID,
+  request_id: REQ,
+  ts: ago(42_000),
+  service_id: SVC,
+  deployment_id: DEP,
+  replica_id: REPLICAS[0][0],
+  method: "POST",
+  path: "/ai/v1/chat/completions",
+  host: "ket-production.up.railway.app",
+  status: 200,
+  total_ms: 4_221,
+  upstream_ms: 4_192.4,
+  edge_region: "us-west2",
+  upstream_address: "[fd12:3456:789a::7]:8080",
+  upstream_proto: "HTTP/1.1",
+  downstream_proto: "HTTP/2.0",
+  upstream_errors: null,
+  response_details: null,
+  ip: null,
+  user_agent: "openai-node/4.77.0",
+  rx_bytes: 1_830,
+  tx_bytes: 48_211,
+  edge_only: false,
+  ...over,
+});
+
+const edge = (log: Record<string, unknown> | null) => ({
+  source: "railway",
+  available: !!log,
+  http_log: log,
+  spans_imported: 0,
+  fetched_at: null,
+  console_url: CONSOLE,
+});
+
+const edgeRows = rows.map((r, i) => ({ ...r, ...edgeOf(i) }));
+const edgeTrace = { ...summary(), ...edgeOf(0) };
+
+/** the synthetic edge: the HTTP log only, the waterfall draws the edge bars */
+const edgeDetail = { ...detail, trace: edgeTrace, edge: edge(edgeLog()) };
+
+// Railway tracing on: the customer's app called Ket through the edge; Ket's root adopted the edge's traceparent
+const LEAD = 121_850;
+const railwaySpan = (
+  id: string,
+  parent: string | null,
+  name: string,
+  start: number,
+  end: number,
+) => ({
+  span_id: id,
+  parent_span_id: parent,
+  name,
+  kind: "server",
+  status: "ok",
+  status_message: null,
+  start_us: start,
+  duration_us: end - start,
+  cached: false,
+  phase: "pre_response",
+  aggregate: null,
+  attributes: { "ket.source": "railway", "railway.edge": "us-west2" },
+  events: [],
+  links: [],
+});
+const realDetail = {
+  ...detail,
+  trace: { ...edgeTrace, request_id: REQ_REAL },
+  edge: { ...edge(edgeLog({ request_id: REQ_REAL, total_ms: 4_340 })), spans_imported: 2 },
+  spans: [
+    railwaySpan("1a2b3c4d5e6f7001", null, "POST /checkout · storefront", 0, 4_402_000),
+    railwaySpan(
+      "1a2b3c4d5e6f7002",
+      "1a2b3c4d5e6f7001",
+      "railway-edge us-west2",
+      118_000,
+      4_458_000 - 120_000,
+    ),
+    ...spans.map((sp) => ({
+      ...sp,
+      parent_span_id: sp.parent_span_id ?? "1a2b3c4d5e6f7002",
+      start_us: sp.start_us + LEAD,
+      events: sp.events.map((e) => ({ ...e, offset_us: e.offset_us + LEAD })),
+    })),
+  ],
+};
+
+// the client got the edge's 502 while Ket answered 200: the stream was reset after the response started
+const mismatchDetail = {
+  ...detail,
+  trace: { ...edgeTrace, request_id: REQ_MISMATCH, edge_queue_us: 96_000 },
+  edge: edge(
+    edgeLog({
+      request_id: REQ_MISMATCH,
+      status: 502,
+      total_ms: 4_330,
+      upstream_ms: 4_190,
+      upstream_errors: "upstream_reset_after_response_started{remote_reset}",
+      response_details: "upstream_reset_after_response_started{remote_reset}",
+      tx_bytes: 21_904,
+    }),
+  ),
+};
+
+// the edge id is known (headers) but Railway's log is not indexed yet
+const noLogDetail = {
+  ...detail,
+  trace: {
+    ...edgeTrace,
+    request_id: REQ_NOLOG,
+    replica_id: REPLICAS[2][0],
+    replica_region: REPLICAS[2][1],
+  },
+  edge: edge(null),
+};
+
+const onlyLog = edgeLog({
+  edge_request_id: ONLY_ID,
+  request_id: null,
+  ts: ago(4 * 60_000),
+  method: "POST",
+  path: "/i/v1/batch",
+  status: 502,
+  total_ms: 31,
+  upstream_ms: 0,
+  replica_id: REPLICAS[1][0],
+  upstream_address: "",
+  upstream_errors:
+    "upstream connect error or disconnect/reset before headers. retried and the latest reset reason: remote connection failure, transport failure reason: delayed connect error: Connection refused",
+  response_details: "upstream_reset_before_response_started{remote_connection_failure}",
+  user_agent: "ket-js/1.0.0",
+  tx_bytes: 0,
+  edge_only: true,
+});
+
+const EDGE_LOGS = [
+  onlyLog,
+  edgeLog({
+    edge_request_id: "Xq1Lz9TpRmKc2bN7wE4dYh",
+    request_id: null,
+    ts: ago(4 * 60_000 + 800),
+    path: "/f/v1/evaluate",
+    status: 502,
+    total_ms: 28,
+    upstream_ms: 0,
+    replica_id: REPLICAS[1][0],
+    upstream_errors: "delayed connect error: Connection refused",
+    edge_only: true,
+  }),
+  edgeLog({
+    edge_request_id: "Xq1Lz9TpRmKc2bN7wE4dYi",
+    request_id: null,
+    ts: ago(19 * 60_000),
+    method: "GET",
+    path: "/c/v1/{key}",
+    status: 504,
+    total_ms: 15_002,
+    upstream_ms: 15_000,
+    edge_region: "europe-west4",
+    replica_id: REPLICAS[2][0],
+    upstream_errors: "upstream request timeout",
+    edge_only: true,
+  }),
+  edgeLog({ request_id: REQ_MISMATCH, status: 502, ts: ago(95_000), edge_region: "europe-west4" }),
+];
+
+const byId: Record<string, unknown> = {
+  [REQ]: edgeDetail,
+  [EDGE_ID]: edgeDetail,
+  [REQ_REAL]: realDetail,
+  [REQ_MISMATCH]: mismatchDetail,
+  [REQ_NOLOG]: noLogDetail,
+};
+
+export const edgeOps: Record<string, Fixture> = {
+  ...requestOps,
+  "request_traces.list": { requests: edgeRows, next: null },
+  "request_traces.get": (i: Record<string, unknown>) => {
+    const d = byId[String(i.id)];
+    if (!d) throw mockError("not_found", "request trace not found");
+    return d;
+  },
+  "railway_edge.list": (i: Record<string, unknown>) => ({
+    logs: EDGE_LOGS.filter((l) => !i.edge_only || l.edge_only).slice(0, Number(i.limit ?? 50)),
+    next: null,
+  }),
+  "railway_edge.http_log": (i: Record<string, unknown>) => {
+    const l = EDGE_LOGS.find((x) => x.edge_request_id === i.id);
+    if (!l) throw mockError("not_found", "no edge log");
+    return edge(l);
+  },
+};
+
 const p = "/acme/app/production";
 const area = "requests";
 export const REQUEST_SHOTS: Shot[] = [
@@ -626,6 +849,50 @@ export const REQUEST_SHOTS: Shot[] = [
       await page.getByRole("button", { name: "Test" }).click();
       await page.getByText(/recent requests match/).waitFor();
     },
+  },
+  { area, name: "edge-requests", route: `${p}/requests`, ops: edgeOps },
+  { area, name: "edge-requests-only", route: `${p}/requests?edge_only=1`, ops: edgeOps },
+  {
+    area,
+    name: "edge-request",
+    route: `${p}/requests/${REQ}`,
+    ops: edgeOps,
+    waitFor: "At the edge",
+  },
+  {
+    area,
+    name: "edge-request-waterfall",
+    route: `${p}/requests/${REQ}?view=waterfall`,
+    ops: edgeOps,
+    waitFor: "At the edge",
+  },
+  {
+    area,
+    name: "edge-request-real",
+    route: `${p}/requests/${REQ_REAL}?view=waterfall`,
+    ops: edgeOps,
+    waitFor: "At the edge",
+  },
+  {
+    area,
+    name: "edge-request-mismatch",
+    route: `${p}/requests/${REQ_MISMATCH}`,
+    ops: edgeOps,
+    waitFor: "At the edge",
+  },
+  {
+    area,
+    name: "edge-request-nolog",
+    route: `${p}/requests/${REQ_NOLOG}`,
+    ops: edgeOps,
+    waitFor: "Edge log not available",
+  },
+  {
+    area,
+    name: "edge-only",
+    route: `${p}/requests/${ONLY_ID}`,
+    ops: edgeOps,
+    waitFor: "At the edge",
   },
   { area, name: "admin-requests", route: "/admin/requests", ops: requestOps },
   {

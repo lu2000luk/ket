@@ -10,7 +10,7 @@ import { t } from "@/lib/i18n";
 import { env, me, mockApi, org, project, signedIn } from "@/test/api";
 import { renderRoute } from "@/test/render";
 import { aiObsOps, REQUESTS } from "../../e2e/ai-obs.fixtures";
-import { requestOps } from "../../e2e/shots.requests";
+import { edgeOps, requestOps } from "../../e2e/shots.requests";
 
 // Monaco needs a real browser: the KEX editor is a textarea speaking the same props
 vi.mock("@/components/editor", () => ({
@@ -245,6 +245,104 @@ describe("request detail", () => {
     });
     const tree = await r.findByRole("tree", { name: t("otel.waterfall") });
     expect(within(tree).getAllByText(t("reqtrace.cached")).length).toBe(3);
+  });
+});
+
+describe("Railway's edge (27 §11, #568)", () => {
+  // vitest's mock API wants the app's ApiError for a 404 (the harness' mock server answers HTTP)
+  const get = (i: OpInput) => {
+    try {
+      return call(edgeOps["request_traces.get"], i);
+    } catch {
+      throw new ApiError(404, "not_found", "request trace not found");
+    }
+  };
+  const edgeApi = (over: Ops = {}) => api({ ...edgeOps, "request_traces.get": get, ...over });
+  const REQ = "req_01jf8x2m4kq7w3v9b5n6t0r1yz";
+
+  it("shows the Edge section: edge status, the legs, replica and Open in Railway", async () => {
+    const r = renderRoute(`${BASE}/requests/${REQ}`, { api: edgeApi() });
+    const edge = await r.findByRole("region", { name: t("reqtrace.edge.title") });
+    expect(within(edge).getByText(t("reqtrace.edge.at_edge"))).toBeTruthy();
+    expect(within(edge).getAllByText("us-west2").length).toBeGreaterThan(0);
+    expect(edge.querySelector("[data-replica]")?.textContent).toContain("4f6a0b1c");
+    expect(edge.querySelectorAll("[data-leg]").length).toBe(4);
+    const open = within(edge).getByRole("link", { name: t("reqtrace.edge.open_railway") });
+    expect(open.getAttribute("href")).toMatch(/^https:\/\/railway\.com\/project\//);
+    // statuses match: no warning
+    expect(within(edge).queryByRole("alert")).toBeNull();
+  });
+
+  it("warns when the client got another status from the edge", async () => {
+    const r = renderRoute(`${BASE}/requests/req_01jf8y7c2kq7w3v9b5n6t0r3cd`, { api: edgeApi() });
+    const edge = await r.findByRole("region", { name: t("reqtrace.edge.title") });
+    expect(
+      within(edge).getByText(t("reqtrace.edge.mismatch", { edge: "502", ket: "200" })),
+    ).toBeTruthy();
+    expect(
+      within(edge).getAllByText(/upstream_reset_after_response_started/, { selector: "p" }).length,
+    ).toBe(2);
+  });
+
+  it("says when the edge log is not available", async () => {
+    const r = renderRoute(`${BASE}/requests/req_01jf8y7c2kq7w3v9b5n6t0r4ef`, { api: edgeApi() });
+    expect(await r.findByText(t("reqtrace.edge.unavailable"))).toBeTruthy();
+  });
+
+  it("draws synthetic edge, queue and upstream bars in the waterfall, not in the flamegraph", async () => {
+    const r = renderRoute(`${BASE}/requests/${REQ}?view=waterfall`, { api: edgeApi() });
+    const tree = await r.findByRole("tree", { name: t("otel.waterfall") });
+    for (const name of ["railway.edge us-west2", "edge.queue", "edge.upstream"])
+      expect(within(tree).getByText(name)).toBeTruthy();
+    fireEvent.click(r.getByRole("button", { name: t("reqtrace.flamegraph") }));
+    const flame = await r.findByRole("listbox", { name: t("reqtrace.flamegraph") });
+    expect(within(flame).queryByRole("option", { name: /^edge\./ })).toBeNull();
+  });
+
+  it("draws Railway's real spans instead of the synthetic bars", async () => {
+    const r = renderRoute(`${BASE}/requests/req_01jf8y7c2kq7w3v9b5n6t0r2ab?view=waterfall`, {
+      api: edgeApi(),
+    });
+    const tree = await r.findByRole("tree", { name: t("otel.waterfall") });
+    expect(within(tree).getByText("railway-edge us-west2")).toBeTruthy();
+    expect(within(tree).queryByText("edge.upstream")).toBeNull();
+  });
+
+  it("opens an edge-only request as its HTTP log", async () => {
+    const r = renderRoute(`${BASE}/requests/Xq1Lz9TpRmKc2bN7wE4dYg`, { api: edgeApi() });
+    const edge = await r.findByRole("region", { name: t("reqtrace.edge.title") });
+    expect(within(edge).getByText(/Connection refused/, { selector: "p" })).toBeTruthy();
+    expect(r.getAllByText(t("reqtrace.edge.only")).length).toBeGreaterThan(0);
+    expect(r.api.calls.find((c) => c.name === "railway_edge.http_log")?.input).toMatchObject({
+      env_id: "env_production",
+      id: "Xq1Lz9TpRmKc2bN7wE4dYg",
+    });
+  });
+
+  it("filters by edge region and replica, and lists edge-only requests from railway_edge.list", async () => {
+    const r = renderRoute(`${BASE}/requests?edge_region=us-west2&replica_region=us-west2`, {
+      api: edgeApi(),
+    });
+    await r.findByRole("table", { name: t("reqtrace.title") });
+    expect(
+      r.api.calls.find((c) => c.name === "request_traces.list")?.input as OpInput,
+    ).toMatchObject({ edge_region: "us-west2", replica_region: "us-west2" });
+    expect(await r.findByRole("button", { name: t("reqtrace.edge.only") })).toBeTruthy();
+
+    const only = renderRoute(`${BASE}/requests?edge_only=1&edge_status=5`, { api: edgeApi() });
+    const grid = await only.findByRole("table", { name: t("reqtrace.edge.logs") });
+    await waitFor(() => expect(within(grid).getByText("/i/v1/batch")).toBeTruthy());
+    const input = only.api.calls.find(
+      (c) => c.name === "railway_edge.list" && (c.input as OpInput).edge_only,
+    )?.input as OpInput;
+    expect(input).toMatchObject({ env_id: "env_production", edge_only: true, status_class: 5 });
+    expect(only.api.calls.some((c) => c.name === "request_traces.list")).toBe(false);
+  });
+
+  it("hides the edge filters when nothing came through an edge", async () => {
+    const r = renderRoute(`${BASE}/requests`, { api: api() });
+    await r.findByRole("table", { name: t("reqtrace.title") });
+    expect(r.queryByRole("button", { name: t("reqtrace.edge.only") })).toBeNull();
   });
 });
 

@@ -1,9 +1,10 @@
 // One kept request (13 §19 `/requests/$requestId`, `/admin/requests/$requestId`): the facts header with one chip per
 // linked record the viewer may open, the flamegraph (or the #237 waterfall) with the critical path, cached and
-// post-response marks and a span drawer, and the follow-up work that ran after the request.
+// post-response marks and a span drawer, and the follow-up work that ran after the request. A request through Railway's
+// edge gets the Edge section and edge bars in the waterfall; an edge id Ket never saw opens its HTTP log (27 §11).
 import { Link } from "@tanstack/react-router";
 import { ClipboardCopy } from "lucide-react";
-import { type ReactNode, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { Ago } from "@/components/ai-obs/parts";
 import { useUrlFilter } from "@/components/filter-bar";
 import { HATCH, Waterfall, type WaterfallDecor } from "@/components/otel/waterfall";
@@ -20,34 +21,31 @@ import { formatNumber, t } from "@/lib/i18n";
 import type { Trace } from "@/lib/otel";
 import {
   asOtelSpans,
+  categoryOf,
   criticalPath,
   fmtUs,
+  idKind,
+  ketSpans,
   type RequestTraceDetail,
   responseEnd,
+  rootOf,
   SPAN_CATEGORIES,
-  spanCategory,
   spanLink,
   statusTone,
+  type TraceEdge,
+  waterfallSpans,
 } from "@/lib/requests";
 import { toast } from "@/lib/toast";
+import { EdgeOnlyPage, EdgeSection } from "./edge";
 import { cachedStyle, categoryFill, ERROR_FILL, Flamegraph } from "./flamegraph";
-import { FollowUp, keepLabel, LinkChips, notKept, RequestSpanDrawer } from "./parts";
-
-function Fact({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="flex min-w-0 flex-col gap-0.5" data-copy-row>
-      <dt className="truncate text-meta text-muted-foreground">{label}</dt>
-      <dd className="min-w-0 truncate text-body">{children ?? "—"}</dd>
-    </div>
-  );
-}
+import { Fact, FollowUp, keepLabel, LinkChips, notKept, RequestSpanDrawer } from "./parts";
 
 const dash = <span className="text-muted-foreground">—</span>;
 
 /** The categories present (pastel; the critical path is the stronger shade of each), then the marks. */
 function Legend({ spans }: { spans: RequestTraceDetail["spans"] }) {
   const sw = "inline-block h-2.5 w-4 shrink-0 rounded-[2px]";
-  const present = new Set(spans.map((s) => spanCategory(s.name)));
+  const present = new Set(spans.map(categoryOf));
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-meta text-muted-foreground">
       {SPAN_CATEGORIES.filter((c) => present.has(c)).map((c) => (
@@ -118,31 +116,43 @@ export function RequestDetailPage({
     { ...input, id },
     { retry: (n, e) => !notKept(e) && n < 2 },
   );
+  // an id no kept request has may be an edge request id Ket never saw (edge only): its HTTP log
+  const edgeOnly = useOpQuery<TraceEdge>(
+    op === "request_traces.get" ? "railway_edge.http_log" : "railway_edge.http_log_instance",
+    { ...input, id },
+    { enabled: notKept(q.error) && idKind(id) === "client", retry: false },
+  );
   const [selected, setSelected] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
+  const waterfallView = view === "waterfall";
   const d = q.data;
-  const critical = useMemo(() => (d ? criticalPath(d.spans) : new Set<string>()), [d]);
+  // the flamegraph shows Ket's spans; the waterfall adds the edge (Railway's spans, or bars from its HTTP log)
+  const own = useMemo(() => (d ? ketSpans(d.spans) : []), [d]);
+  const wf = useMemo(() => (d ? waterfallSpans(d) : { spans: [], offsetUs: 0 }), [d]);
+  const shown = waterfallView ? wf.spans : own;
+  const critical = useMemo(() => criticalPath(shown), [shown]);
   const linked = useMemo(
-    () =>
-      new Set((d?.spans ?? []).filter((s) => spanLink(s, d?.links ?? [])).map((s) => s.span_id)),
-    [d],
+    () => new Set(shown.filter((s) => spanLink(s, d?.links ?? [])).map((s) => s.span_id)),
+    [shown, d],
   );
   const order = useMemo(() => {
-    if (!d) return [];
     // tree order (the flamegraph's and the waterfall's j/k order)
-    const kids = new Map<string | null, typeof d.spans>();
-    for (const s of d.spans) kids.set(s.parent_span_id, [...(kids.get(s.parent_span_id) ?? []), s]);
-    const ids = new Set(d.spans.map((s) => s.span_id));
-    const out: typeof d.spans = [];
-    const walk = (s: (typeof d.spans)[number]) => {
+    const kids = new Map<string | null, typeof shown>();
+    for (const s of shown) kids.set(s.parent_span_id, [...(kids.get(s.parent_span_id) ?? []), s]);
+    const ids = new Set(shown.map((s) => s.span_id));
+    const out: typeof shown = [];
+    const walk = (s: (typeof shown)[number]) => {
       out.push(s);
       for (const c of (kids.get(s.span_id) ?? []).sort((a, b) => a.start_us - b.start_us)) walk(c);
     };
-    for (const r of d.spans.filter((s) => !s.parent_span_id || !ids.has(s.parent_span_id))) walk(r);
+    for (const r of shown.filter((s) => !s.parent_span_id || !ids.has(s.parent_span_id))) walk(r);
     return out;
-  }, [d]);
+  }, [shown]);
 
   if (q.isError) {
+    if (notKept(q.error) && edgeOnly.data?.http_log)
+      return <EdgeOnlyPage edge={edgeOnly.data} listHref={listHref} />;
+    if (notKept(q.error) && edgeOnly.isFetching) return <PageSkeleton />;
     if (notKept(q.error))
       return (
         <Page>
@@ -161,8 +171,8 @@ export function RequestDetailPage({
   }
   if (!d) return <PageSkeleton />;
   const tr = d.trace;
-  const endUs = responseEnd(d.spans, tr);
-  const root = d.spans.find((s) => !s.parent_span_id) ?? d.spans[0];
+  const endUs = responseEnd(own, tr);
+  const root = rootOf(own);
   const truncated = root?.attributes["ket.truncated"] === true;
   const followUp = d.invocations.filter((i) => i.follow_up);
   const at = open ? order.findIndex((s) => s.span_id === open) : -1;
@@ -178,16 +188,15 @@ export function RequestDetailPage({
     span_count: tr.span_count,
     error_count: tr.error_count,
     services: ["ket"],
-    spans: asOtelSpans(d.spans, tr.ts),
+    spans: asOtelSpans(wf.spans, tr.ts),
     truncated: false,
     ai_requests: null,
     crashes: null,
   };
-  const byId = new Map(d.spans.map((s) => [s.span_id, s]));
+  const byId = new Map(shown.map((s) => [s.span_id, s]));
   const decor: WaterfallDecor = {
     legend: false,
-    color: (s) =>
-      categoryFill(spanCategory(byId.get(s.span_id)?.name ?? s.name), critical.has(s.span_id)),
+    color: (s) => categoryFill(categoryOf(byId.get(s.span_id) ?? s), critical.has(s.span_id)),
     faded: (s) => !!byId.get(s.span_id)?.cached,
     hatched: (s) => byId.get(s.span_id)?.phase === "post_response",
     badges: (s) => {
@@ -202,7 +211,7 @@ export function RequestDetailPage({
         </>
       );
     },
-    marker: { ns: endUs * 1000, label: t("reqtrace.response_sent") },
+    marker: { ns: (endUs + wf.offsetUs) * 1000, label: t("reqtrace.response_sent") },
     onOpen: openSpan,
   };
 
@@ -344,6 +353,7 @@ export function RequestDetailPage({
           )}
         </dl>
       </Panel>
+      {tr.edge_kind && <EdgeSection trace={tr} edge={d.edge} />}
       <section className="flex min-w-0 flex-col gap-3" aria-label={t("reqtrace.spans")}>
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
           <SegmentedControl role="group" aria-label={t("reqtrace.view")}>
@@ -361,13 +371,13 @@ export function RequestDetailPage({
               );
             })}
           </SegmentedControl>
-          <Legend spans={d.spans} />
+          <Legend spans={shown} />
         </div>
-        {view === "waterfall" ? (
+        {waterfallView ? (
           <Waterfall trace={otel} decor={decor} />
         ) : (
           <Flamegraph
-            spans={d.spans}
+            spans={own}
             critical={critical}
             responseEndUs={endUs}
             selected={selected}
@@ -384,7 +394,7 @@ export function RequestDetailPage({
       )}
       <RequestSpanDrawer
         span={open ? byId.get(open) : undefined}
-        detail={d}
+        detail={{ ...d, spans: shown }}
         base={base}
         onClose={() => setOpen(null)}
         onPrev={at > 0 ? () => openSpan(order[at - 1].span_id) : undefined}
