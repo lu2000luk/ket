@@ -931,7 +931,16 @@ defmodule Ket.Ops.GrafanaDashboards.ProvisionDatasources do
   defp provision(actor, input, opts) do
     target = opts[:target]
 
-    with {:ok, inst} <- Grafana.install(target, input.integration),
+    # the minted key reads analytics: the caller must hold it and may mint keys (the keys.create ceiling)
+    with :ok <- may_mint(actor, target),
+         {:ok, inst} <- Grafana.install(target, input.integration),
          do: Grafana.provision_datasources(inst, target.env, View.created_by(actor))
+  end
+
+  defp may_mint(actor, target) do
+    case Enum.reject(~w(analytics:read keys:write), &Ket.Authz.can?(actor, &1, target)) do
+      [] -> :ok
+      missing -> {:error, Ket.Error.new(:forbidden, "missing #{Enum.join(missing, ", ")}")}
+    end
   end
 end

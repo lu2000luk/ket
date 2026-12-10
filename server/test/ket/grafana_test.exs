@@ -6,6 +6,7 @@ defmodule Ket.GrafanaTest do
 
   alias Ket.{Grafana, Keys, Ops}
   alias Ket.Grafana.{Dashboard, Generate, LivePush}
+  alias Ket.Integrations.Integration
   alias Ket.Integrations.Kinds.Grafana, as: Kind
   alias Ket.Krm.{Ingest, Monitor}
   alias Ket.Test.{ConnectorsFixture, FakeGrafana}
@@ -48,6 +49,16 @@ defmodule Ket.GrafanaTest do
     }
 
   defp inst(c), do: elem(Grafana.install(target(c), "grafana"), 1)
+
+  defp ds_token(c) do
+    "Bearer " <> token =
+      FakeGrafana.state(c.fake).datasources["ket-prom-#{c.env}"]["secureJsonData"][
+        "httpHeaderValue1"
+      ]
+
+    token
+  end
+
   defp row(c, key), do: Repo.get_by!(Dashboard, env_id: c.env, key: key)
   defp action(results, key), do: Enum.find(results, &(&1.key == key)).action
 
@@ -133,6 +144,40 @@ defmodule Ket.GrafanaTest do
         ]
 
       assert {:ok, _} = Keys.authenticate(new, "obs")
+    end
+
+    test "the caller must hold analytics:read and keys:write", c do
+      writer = %{c.admin | scopes: ~w(integrations:read integrations:write)}
+
+      assert {:error, %{code: :forbidden}} =
+               Ops.run(
+                 "grafana_dashboards.provision_datasources",
+                 writer,
+                 %{integration: "grafana", env_id: c.env}
+               )
+
+      assert inst(c).cursor["grafana_keys"] in [nil, %{}]
+    end
+
+    test "removing dashboard_sink or deleting the install revokes the read key", c do
+      ids = %{org_id: c.org, project_id: c.project, id: inst(c).id}
+      {:ok, _} = op(c, "grafana_dashboards.provision_datasources", %{integration: "grafana"})
+      token = ds_token(c)
+
+      assert {:ok, _} =
+               Ops.run("integrations.update", c.admin, Map.put(ids, :provides, ["alert_source"]))
+
+      assert :error = Keys.authenticate(token, "obs")
+      refute Map.has_key?(Repo.get!(Integration, ids.id).cursor, "grafana_keys")
+
+      {:ok, _} =
+        Ops.run("integrations.update", c.admin, Map.put(ids, :provides, ["dashboard_sink"]))
+
+      {:ok, _} = op(c, "grafana_dashboards.provision_datasources", %{integration: "grafana"})
+      token = ds_token(c)
+      assert {:ok, _} = Keys.authenticate(token, "obs")
+      assert {:ok, _} = Ops.run("integrations.delete", c.admin, ids)
+      assert :error = Keys.authenticate(token, "obs")
     end
 
     test "a Grafana failure revokes the new key", c do
@@ -307,6 +352,8 @@ defmodule Ket.GrafanaTest do
       assert original == fleet.uid
       assert FakeGrafana.dashboard(c.fake, fleet.uid).json["refresh"] == "1m"
       assert FakeGrafana.dashboard(c.fake, copy.uid).json["uid"] == copy.uid
+      theirs = FakeGrafana.dashboard(c.fake, fleet.uid).json["title"]
+      assert FakeGrafana.dashboard(c.fake, copy.uid).json["title"] == theirs <> " (Ket)"
 
       assert {:ok, %{results: results}} =
                op(c, "grafana_dashboards.sync", %{integration: "grafana"})
@@ -389,6 +436,9 @@ defmodule Ket.GrafanaTest do
     test "tag values are escaped" do
       assert LivePush.line("a b", %{name: "x.y", labels: %{"k" => "1,2=3"}}, {1, 2}) ==
                "x_y,monitor=a\\ b,k=1\\,2\\=3 value=2.0 1000000"
+
+      assert LivePush.line("m", %{name: "x", labels: %{"k" => "a\nb\r"}}, {1, 2}) ==
+               "x,monitor=m,k=ab value=2.0 1000000"
     end
   end
 end
