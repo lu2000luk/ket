@@ -41,6 +41,7 @@ what it can provide. Ket ships these today:
 | `hf_bucket` | backup target | Namespace, bucket, prefix, HFAK S3 key from a Hugging Face token (credential); see [Backups](../self-hosting/backups.md#hugging-face-storage-buckets-hf_bucket) |
 | `grafana` | alert source, annotation sink, notifications | Grafana URL, service-account token (credential), dashboard UID, annotated events, extra tags, forward, signature and timestamp headers, IRM webhook URL (credential); see [Grafana](grafana.md) |
 | `otlp` | telemetry sink | Endpoint, protocol, compression, headers (credential), signals, sample ratio, bridge spans, AI content, service name; see [OpenTelemetry](../opentelemetry.md#exporting-to-your-own-backend) |
+| `prometheus`, `loki`, `tempo` | data source | Base URL, tenant (`X-Scope-OrgID`), bearer token or username/password (credentials); see [Prometheus, Loki and Tempo](prometheus-loki-tempo.md) |
 | `google_ads` | ad spend | OAuth client ID and secret, developer token, refresh token (credentials), manager account ID; see [Ad spend](../ad-spend-and-roas.md) |
 | `meta_ads` | ad spend | App ID, app secret and access token (credentials); connect with `integrations.oauth_start`; see [Ad spend](../ad-spend-and-roas.md) |
 | `linkedin_ads` | ad spend | Client ID, client secret, refresh or access token (credentials); see [Ad spend](../ad-spend-and-roas.md) |

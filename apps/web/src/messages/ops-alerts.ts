@@ -55,6 +55,10 @@ export const opsAlertsEn = {
   "oa.filter_hint": "* matches anything: checkout-*",
   "oa.add_filter": "Add filter",
   "oa.event": "Event",
+  "oa.connector": "Prometheus connector",
+  "oa.no_prometheus": "No Prometheus connector in this project",
+  "oa.promql": "PromQL",
+  "oa.promql_help": "Each returned series is checked on its own.",
   "oa.event_hint": "signup or checkout.*",
   "oa.event_property": "Property",
   "oa.event_property_hint": "amount",
@@ -89,6 +93,7 @@ export const opsAlertsEn = {
   "oa.source_appdb": "App database",
   "oa.source_integrations": "Integrations",
   "oa.source_events": "Events",
+  "oa.source_connector": "Connectors",
 
   // routes and quiet hours
   "oa.route_n": "Route {n}",

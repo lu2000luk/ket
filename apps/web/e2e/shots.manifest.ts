@@ -23,6 +23,7 @@ import { insightShots } from "./shots.insights";
 import { INTEGRATION_SHOTS } from "./shots.integrations";
 import { JOURNEY_SHOTS } from "./shots.journeys";
 import { MARKETING_SHOTS } from "./shots.marketing";
+import { OBSERVABILITY_SHOTS } from "./shots.observability";
 import { OTEL_SHOTS } from "./shots.otel";
 import { reportShots } from "./shots.reports";
 import { REQUEST_SHOTS } from "./shots.requests";
@@ -751,6 +752,7 @@ export const SHOTS: Shot[] = [
   ...MARKETING_SHOTS,
   ...JOURNEY_SHOTS,
   ...BROADCAST_SHOTS,
+  ...OBSERVABILITY_SHOTS,
   // DESIGN.md "Opinionated forms": rare fields closed as chips, then one opened
   ...[
     ["new-flag", ["New flag"]],

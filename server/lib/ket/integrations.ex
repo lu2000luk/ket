@@ -31,6 +31,7 @@ defmodule Ket.Integrations do
     deps: [
       Ket.Actor,
       Ket.Alerts,
+      Ket.Connectors,
       Ket.Egress,
       Ket.Error,
       Ket.ID,

@@ -64,6 +64,7 @@ export const scripts = {
   "connectors.not_configured": "Not configured in this environment.",
   "connectors.op": "Operation",
   "connectors.password": "Password",
+  "connectors.bearer_token": "Bearer token",
   "connectors.payload": "Payload (JSON)",
   "connectors.pool": "Pool / concurrency",
   "connectors.pool_size": "Pool size",

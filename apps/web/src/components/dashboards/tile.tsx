@@ -22,6 +22,7 @@ import { toColumns } from "@/components/charts/data";
 import { fmtNumber, fmtRatio } from "@/components/charts/format";
 import { TimeSeries, type TimeSeriesMode } from "@/components/charts/time-series";
 import { ActionTileBody } from "@/components/dashboards/action-tile";
+import { ExternalTileBody } from "@/components/dashboards/external-tile";
 import { useMedia, WidgetBody } from "@/components/dashboards/widgets";
 import { type ExportActions, ExportSubmenu, useExport } from "@/components/exports/export-menu";
 import { isRange, type Range } from "@/components/filter-bar";
@@ -111,6 +112,8 @@ export interface TileActions {
   onEditText: () => void;
   /** edits an action tile's job, button and form */
   onEditAction?: () => void;
+  /** edits an external tile's connector query */
+  onEditExternal?: () => void;
   /** edits a SQL insight tile's chart */
   onEditChart?: () => void;
 }
@@ -173,8 +176,12 @@ export function DashboardTile({
           updated_at: JSON.stringify(tile.query),
         } as SavedInsight)
       : saved;
+  const external = tile.type === "external";
   const title =
-    tile.title || insight?.name || (tile.type === "text" ? "" : t("dash.tile_missing_title"));
+    tile.title ||
+    insight?.name ||
+    (external ? String(tile.config?.connector ?? "") : "") ||
+    (tile.type === "text" ? "" : t("dash.tile_missing_title"));
   const placed = tileSpan(tile);
   const span = fill ? "h-full" : placed.className;
   const style = fill ? undefined : placed.style;
@@ -192,7 +199,9 @@ export function DashboardTile({
         actions={actions}
         onRefresh={onRefresh}
         asTable={
-          insight && (tile.type === "insight" || tile.type === "query") ? asTable : undefined
+          external || (insight && (tile.type === "insight" || tile.type === "query"))
+            ? asTable
+            : undefined
         }
         onAsTable={setAsTable}
         exportTarget={
@@ -233,6 +242,10 @@ export function DashboardTile({
           confirmByDefault={!!ctx.confirmActions}
           canRun={!!ctx.canRunActions && !!ctx.dashboardId}
         />
+      );
+    if (external)
+      return (
+        <ExternalTileBody tile={tile} ctx={ctx} tick={tick} height={bodyPx} asTable={asTable} />
       );
     if (!insight)
       return insightsLoading ? (
@@ -464,6 +477,12 @@ function TileMenuBody({
               <MenuItem onClick={actions.onEditText}>
                 <Pencil aria-hidden />
                 {t("dash.edit_text")}
+              </MenuItem>
+            )}
+            {tile.type === "external" && actions.onEditExternal && (
+              <MenuItem onClick={actions.onEditExternal}>
+                <Pencil aria-hidden />
+                {t("ext.edit")}
               </MenuItem>
             )}
             {tile.type === "action" && actions.onEditAction && (

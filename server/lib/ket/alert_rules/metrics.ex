@@ -19,6 +19,12 @@ defmodule Ket.AlertRules.Metrics do
     * event metrics (`kind: event`): types of the internal event bus (`Ket.Webhooks` events), handled by
       `Ket.AlertRules.on_event/3`, never evaluated here.
 
+  Added (#241, 12 §7.2): `connector_query`, a PromQL instant query (filter `query`, up to 4000 bytes) on a
+  `prometheus` connector (filter `connector`) in each environment the rule covers, evaluated at `now`: one value per
+  returned series, labelled with the series' labels (`env` too when the rule covers several environments); NaN
+  samples are no data. An environment where the connector is missing or failing is skipped while another answers;
+  when none answers, the evaluation fails like an analytics error.
+
   As built (#232): `connector_query` (needs a Prometheus data source, #238), `otel.rejected` (#235),
   `import.lag` (#243), `analytics.size` and `ingest.rejected` (no node counter yet) are not in the catalog; each
   arrives with the row that adds its source. `backup.age` (threshold, per plan) and the `backup.failed` /
@@ -283,6 +289,18 @@ defmodule Ket.AlertRules.Metrics do
       description: "Hours since the newest successful backup of each enabled scheduled plan"
     },
     %{
+      key: "connector_query",
+      title: "Prometheus query",
+      unit: "",
+      source: "connector",
+      scope: "env",
+      filters: ["connector", "query"],
+      group_by: [],
+      aggregations: ["last"],
+      default: "last",
+      description: "A PromQL instant query on a prometheus connector: one value per series"
+    },
+    %{
       key: "ad_spend.freshness_hours",
       title: "Ad spend freshness",
       unit: "h",
@@ -401,7 +419,7 @@ defmodule Ket.AlertRules.Metrics do
          {:ok, agg} <- aggregation(m, rule.aggregation),
          :ok <- comparison(m, absence_default(rule, agg)),
          :ok <- keys(plain_filters(m, rule.filters || %{}), m.filters, "filters"),
-         :ok <- filter_values(rule.filters || %{}),
+         :ok <- filter_values(m.key, rule.filters || %{}),
          :ok <- event_filters(m, agg, rule.filters || %{}),
          :ok <- keys(rule.group_by || [], m.group_by, "group_by"),
          do: {:ok, agg}
@@ -440,6 +458,14 @@ defmodule Ket.AlertRules.Metrics do
       true ->
         :ok
     end
+  end
+
+  defp event_filters(%{key: "connector_query"}, _agg, filters) do
+    if is_binary(filters["connector"]) and is_binary(filters["query"]),
+      do: :ok,
+      else:
+        {:error,
+         "connector_query needs filters connector (a prometheus connector) and query (PromQL)"}
   end
 
   defp event_filters(_m, _agg, _filters), do: :ok
@@ -499,7 +525,13 @@ defmodule Ket.AlertRules.Metrics do
 
   defp keys(_other, _allowed, field), do: {:error, "#{field} has the wrong shape"}
 
-  defp filter_values(filters) do
+  defp filter_values("connector_query", %{"query" => q} = filters) do
+    if is_binary(q) and byte_size(q) in 1..4000,
+      do: filter_values(nil, Map.delete(filters, "query")),
+      else: {:error, "filter query is PromQL of 1..4000 bytes"}
+  end
+
+  defp filter_values(_key, filters) do
     if Enum.all?(filters, fn {_k, v} -> is_binary(v) and byte_size(v) in 1..200 end),
       do: :ok,
       else: {:error, "filter values are strings (1..200; * matches any run of characters)"}
@@ -521,6 +553,7 @@ defmodule Ket.AlertRules.Metrics do
       "analytics" -> analytics(rule, raw(rule.metric), agg, envs, now, opts)
       "node" -> {:ok, node(rule, m, agg, now, opts)}
       "appdb" -> appdb()
+      "connector" -> connector_query(rule, envs, now)
       source -> {:ok, local(source, rule, now)}
     end
   end
@@ -546,6 +579,45 @@ defmodule Ket.AlertRules.Metrics do
   def zero?(key, agg \\ nil)
   def zero?("event.custom", agg), do: (agg || "count") in @event_zero
   def zero?(key, _agg), do: Enum.any?(@analytics ++ @app, &(&1.key == key and &1[:zero]))
+
+  # -- connector_query
+
+  defp connector_query(_rule, [], _now), do: {:ok, []}
+
+  defp connector_query(rule, envs, now) do
+    f = rule.filters || %{}
+    payload = %{"query" => f["query"], "time" => DateTime.to_unix(now, :millisecond) / 1000}
+    multi? = by_env?(rule)
+
+    results =
+      for env <- envs do
+        target = %{project_id: env.project_id, env_id: env.id}
+
+        with {:ok, %{series: series}} <-
+               Ket.Connectors.query(target, f["connector"], "query", payload, timeout_ms: 10_000) do
+          {:ok, for(s <- series, v = last_value(s), do: {series_labels(s, env, multi?), v})}
+        end
+      end
+
+    case Enum.split_with(results, &match?({:ok, _}, &1)) do
+      {[], [err | _]} -> err
+      {ok, _failed} -> {:ok, Enum.flat_map(ok, &elem(&1, 1))}
+    end
+  end
+
+  defp last_value(%{points: [_ | _] = points}) do
+    case List.last(points) do
+      [_t, v] when is_number(v) -> v * 1.0
+      _ -> nil
+    end
+  end
+
+  defp last_value(_series), do: nil
+
+  defp series_labels(s, env, multi?) do
+    labels = Map.new(s.labels, fn {k, v} -> {to_string(k), to_string(v)} end)
+    if multi?, do: Map.put(labels, "env", env.id), else: labels
+  end
 
   # -- analytics
 
