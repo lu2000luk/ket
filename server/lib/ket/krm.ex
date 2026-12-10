@@ -43,8 +43,8 @@ defmodule Ket.Krm do
       Ket.Keys,
       Ket.Otel,
       Ket.Repo,
-      Ket.Telemetry,
       Ket.Scripts,
+      Ket.Telemetry,
       Ket.Tenancy,
       Ket.Types.JSON,
       Ket.Wire
