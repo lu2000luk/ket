@@ -77,11 +77,11 @@ defmodule Ket.Webhooks.Incoming do
     |> validate_format(:name, ~r/\A[A-Za-z0-9_.-]{1,100}\z/,
       message: "must be 1-100 of A-Z a-z 0-9 _ . -"
     )
-    |> update_change(:signature_header, &String.downcase/1)
+    |> update_change(:signature_header, &downcase/1)
     |> validate_format(:signature_header, ~r/\A[a-z0-9-]{1,100}\z/,
       message: "must be an HTTP header name"
     )
-    |> update_change(:timestamp_header, &String.downcase/1)
+    |> update_change(:timestamp_header, &downcase/1)
     |> validate_format(:timestamp_header, ~r/\A[a-z0-9-]{1,100}\z/,
       message: "must be an HTTP header name"
     )
@@ -90,6 +90,10 @@ defmodule Ket.Webhooks.Incoming do
     |> validate_change(:handlers, &handlers/2)
     |> unique_constraint(:name, name: :webhook_incoming_env_id_name_index)
   end
+
+  # a cleared header (nil) goes back to the scheme's default
+  defp downcase(nil), do: nil
+  defp downcase(h), do: String.downcase(h)
 
   @slug ~r/\A[a-z0-9][a-z0-9_-]{0,99}\z/
 

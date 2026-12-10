@@ -1,5 +1,5 @@
-// `/settings/observability` (21 §5.3, #403, #404): the env's read-only query APIs under /obs/v1/ — the Tempo,
-// Jaeger, Loki and Elasticsearch switches and limits (`obs_api.settings_get` / `.update`, analytics:write to edit), setup snippets per client
+// `/settings/observability` (21 §5.3, #403, #404, #405, #406): the env's read-only query APIs under /obs/v1/ — the
+// Tempo, Jaeger, Loki, Elasticsearch, Prometheus and metrics switches and limits (`obs_api.settings_get` / `.update`, analytics:write to edit), setup snippets per client
 // (`obs_api.connect_snippet`) and a "Create read key" action: a `sat` with analytics:read on this env and only the
 // `obs` surface (`keys.create`), shown once and filled into the snippets.
 import { createFileRoute } from "@tanstack/react-router";
@@ -35,6 +35,8 @@ export type ObsApiSettings = {
   loki: boolean;
   elasticsearch: boolean;
   prometheus: boolean;
+  metrics: boolean;
+  product_series: number;
   max_range_days: number;
   max_metrics_range_days: number;
   max_traces: number;
@@ -108,6 +110,12 @@ function ObservabilitySettingsPage() {
                   kind: "bool",
                   help: t("obs.prometheus_help"),
                 },
+                {
+                  name: "metrics",
+                  label: t("obs.metrics"),
+                  kind: "bool",
+                  help: t("obs.metrics_help"),
+                },
                 limit("max_range_days", 1, 400),
                 limit("max_metrics_range_days", 1, 3650),
                 limit("max_traces", 1, 5000),
@@ -117,6 +125,7 @@ function ObservabilitySettingsPage() {
                 limit("timeout_s", 1, 300),
                 limit("concurrency", 1, 64),
                 limit("rate_per_minute", 1, 6000),
+                limit("product_series", 1, 200_000),
               ]}
             />
           )}

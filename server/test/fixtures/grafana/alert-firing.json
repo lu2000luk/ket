@@ -1,0 +1,59 @@
+{
+  "receiver": "Ket",
+  "status": "firing",
+  "orgId": 1,
+  "alerts": [
+    {
+      "status": "firing",
+      "labels": {
+        "alertname": "High p95 latency",
+        "grafana_folder": "Ops",
+        "service": "checkout",
+        "severity": "critical"
+      },
+      "annotations": {
+        "summary": "p95 above 1 s for 5 minutes",
+        "description": "checkout p95 is 1.42 s"
+      },
+      "startsAt": "2026-12-08T10:00:00Z",
+      "endsAt": "0001-01-01T00:00:00Z",
+      "generatorURL": "https://grafana.example.com/alerting/grafana/ae1x9/view?orgId=1",
+      "fingerprint": "57c6d9296de2ad39",
+      "silenceURL": "https://grafana.example.com/alerting/silence/new?alertmanager=grafana&matcher=alertname%3DHigh+p95+latency",
+      "dashboardURL": "https://grafana.example.com/d/checkout?orgId=1",
+      "panelURL": "https://grafana.example.com/d/checkout?orgId=1&viewPanel=2",
+      "values": {"B": 1.42, "C": 1},
+      "valueString": "[ var='B' labels={service=checkout} value=1.42 ], [ var='C' labels={service=checkout} value=1 ]"
+    },
+    {
+      "status": "firing",
+      "labels": {
+        "alertname": "Error budget burn",
+        "service": "search",
+        "severity": "warn"
+      },
+      "annotations": {
+        "summary": "search burns its error budget 6x"
+      },
+      "startsAt": "2026-12-08T10:01:00Z",
+      "endsAt": "0001-01-01T00:00:00Z",
+      "generatorURL": "https://grafana.example.com/alerting/grafana/b7k2/view?orgId=1",
+      "fingerprint": "a1b2c3d4e5f60718",
+      "silenceURL": "",
+      "dashboardURL": "",
+      "panelURL": "",
+      "values": {"B": 6},
+      "valueString": "[ var='B' value=6 ]"
+    }
+  ],
+  "groupLabels": {"alertname": "High p95 latency"},
+  "commonLabels": {"grafana_folder": "Ops"},
+  "commonAnnotations": {},
+  "externalURL": "https://grafana.example.com/",
+  "version": "1",
+  "groupKey": "{}:{alertname=\"High p95 latency\"}",
+  "truncatedAlerts": 0,
+  "title": "[FIRING:2] Ops",
+  "state": "alerting",
+  "message": "**Firing**\n\nValue: B=1.42, C=1\nLabels:\n - alertname = High p95 latency\n"
+}

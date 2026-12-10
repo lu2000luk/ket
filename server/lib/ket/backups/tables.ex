@@ -33,8 +33,8 @@ defmodule Ket.Backups.Tables do
     cohort_size_history computed_values config_values connector_env_configs cookieless_salts crash_alert_rules
     dashboard_view_opens data_subject_requests deploy_requests dsr_tasks env_data_keys experiments
     export_destinations export_runs feedback feedback_clusters findings flag_env_states flag_revisions
-    flag_rollout_plans flag_scheduled_changes flag_target_sets flag_target_uploads git_remotes
-    issue_fingerprints issues layers pii_findings policies referral_codes referral_conversions referral_programs
+    flag_rollout_plans flag_scheduled_changes flag_target_sets flag_target_uploads git_remotes grafana_dashboards
+    issue_fingerprints issues layers pii_findings policies product_metrics referral_codes referral_conversions referral_programs
     release_deploys report_runs reports
     retention_policies revenue_customers revenue_settings revenue_sources script_deployments script_schedules
     secret_values shard_state share_links sql_query_history subject_suppressions survey_states tracked_links

@@ -298,6 +298,7 @@ defmodule Ket.Krm.Ingest do
 
     with :ok <- append(m.env_id, entries),
          {:ok, logs} <- logs(auth, m, batch) do
+      published(m, items)
       IngestState.accepted(m.id, batch.batch_id, batch.part, batch.seq)
       late(m, stats, now)
       _ = Ket.Krm.contact(m)
@@ -474,6 +475,20 @@ defmodule Ket.Krm.Ingest do
       end
     end)
   end
+
+  @doc """
+  Telemetry `[:ket, :krm, :points]` with `%{env_id, monitor, items}` (`[{series_def, point}]`) after a batch of
+  monitor `m` was stored: Grafana Live push listens (26 §17.3, `Ket.Grafana.LivePush`). Only the references are
+  passed, so it costs nothing without a handler.
+  """
+  @spec published(Monitor.t(), list()) :: :ok
+  def published(%Monitor{} = m, items),
+    do:
+      :telemetry.execute([:ket, :krm, :points], %{}, %{
+        env_id: m.env_id,
+        monitor: m.name,
+        items: items
+      })
 
   @doc false
   # WAL pressure (503) and the append

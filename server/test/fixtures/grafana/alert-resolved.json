@@ -1,0 +1,38 @@
+{
+  "receiver": "Ket",
+  "status": "resolved",
+  "orgId": 1,
+  "alerts": [
+    {
+      "status": "resolved",
+      "labels": {
+        "alertname": "High p95 latency",
+        "grafana_folder": "Ops",
+        "service": "checkout",
+        "severity": "critical"
+      },
+      "annotations": {
+        "summary": "p95 above 1 s for 5 minutes"
+      },
+      "startsAt": "2026-12-08T10:00:00Z",
+      "endsAt": "2026-12-08T10:20:00Z",
+      "generatorURL": "https://grafana.example.com/alerting/grafana/ae1x9/view?orgId=1",
+      "fingerprint": "57c6d9296de2ad39",
+      "silenceURL": "",
+      "dashboardURL": "https://grafana.example.com/d/checkout?orgId=1",
+      "panelURL": "",
+      "values": {"B": 0.61, "C": 0},
+      "valueString": "[ var='B' labels={service=checkout} value=0.61 ]"
+    }
+  ],
+  "groupLabels": {"alertname": "High p95 latency"},
+  "commonLabels": {"alertname": "High p95 latency"},
+  "commonAnnotations": {},
+  "externalURL": "https://grafana.example.com/",
+  "version": "1",
+  "groupKey": "{}:{alertname=\"High p95 latency\"}",
+  "truncatedAlerts": 0,
+  "title": "[RESOLVED] High p95 latency",
+  "state": "ok",
+  "message": "**Resolved**\n"
+}

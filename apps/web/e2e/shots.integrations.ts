@@ -291,6 +291,101 @@ const ops = (installs: Record<string, unknown>[]) => ({
   }),
 });
 
+const GRAFANA = install({
+  id: "int_02grafana",
+  project_id: APP,
+  scope: "project",
+  kind: "grafana",
+  name: "grafana",
+  provides: ["alert_source", "annotation_sink", "dashboard_sink"],
+  config: { url: "https://grafana.acme.dev", folder: "Ket", drift_policy: "overwrite" },
+  credential_keys: ["token"],
+});
+
+const gfd = (key: string, title: string, o: Record<string, unknown> = {}) => ({
+  id: `gfd_${key}`,
+  integration_id: "int_02grafana",
+  env_id: "env_staging",
+  key,
+  title: `Ket · ${title}`,
+  uid: `ket-3f2a9c1d0e-${key}`,
+  folder_uid: "ket",
+  url: `/d/ket-3f2a9c1d0e-${key}`,
+  state: "synced",
+  policy: "overwrite",
+  last_pushed_version: 4,
+  grafana_version: 4,
+  last_pushed_at: ago(42),
+  checked_at: ago(11),
+  drift: null,
+  last_error: null,
+  created_by: "member:mem_1",
+  inserted_at: ago(60 * 24 * 3),
+  updated_at: ago(11),
+  ...o,
+});
+
+const GRAFANA_DASHBOARDS = [
+  gfd("ai", "AI gateway"),
+  gfd("containers", "Containers"),
+  gfd("fleet", "Nodes: fleet"),
+  gfd("logs", "Logs", { state: "detached", policy: "keep_theirs", grafana_version: 6 }),
+  gfd("node", "Nodes: node", {
+    state: "drifted",
+    policy: "copy",
+    uid: "ket-3f2a9c1d0e-node-ket",
+    last_pushed_version: 1,
+    grafana_version: 1,
+    drift: {
+      detected_at: ago(70),
+      resolution: "copied",
+      pushed_version: 4,
+      grafana_version: 5,
+      original_uid: "ket-3f2a9c1d0e-node",
+      changes: [
+        { path: "refresh", ket: "10s", grafana: "1m" },
+        { path: "panels.3.gridPos.w", ket: 12, grafana: 24 },
+        { path: "panels.3.title", ket: "Memory", grafana: "Memory (prod hosts)" },
+      ],
+    },
+  }),
+  gfd("requests", "Requests and traces", { state: "error", last_error: "HTTP 403: Access denied" }),
+  gfd("runtime-jvm", "JVM"),
+];
+
+const grafanaOps = {
+  ...ops([GRAFANA]),
+  "grafana_dashboards.list": { dashboards: GRAFANA_DASHBOARDS, next: null },
+  "grafana_dashboards.preview": {
+    dashboards: [
+      ...GRAFANA_DASHBOARDS.map((d) => ({
+        key: d.key,
+        title: d.title,
+        uid: d.uid,
+        exists: true,
+        state: d.state,
+      })),
+      ...[
+        ["gpus", "GPUs"],
+        ["scripts", "Scripts"],
+      ].map(([key, title]) => ({
+        key,
+        title: `Ket · ${title}`,
+        uid: `ket-3f2a9c1d0e-${key}`,
+        exists: false,
+        state: null,
+      })),
+    ],
+    product_metrics: [
+      ["script_duration", "ket_script_duration_milliseconds"],
+      ["script_errors", "ket_script_errors"],
+      ["script_invocations", "ket_script_invocations"],
+    ].map(([name, family]) => ({ name, family, exists: false, estimate: 201 })),
+    env_series: 1206,
+    env_cap: 20000,
+  },
+};
+
 const AREA = "integrations";
 const WIDTHS = [1280, 768];
 
@@ -352,6 +447,30 @@ export const INTEGRATION_SHOTS: Shot[] = [
     area: AREA,
     route: "/acme/app/staging/settings/integrations/int_01pager",
     ops: ops(PROJECT_INSTALLS),
+    widths: WIDTHS,
+  },
+  {
+    name: "grafana-dashboards",
+    area: AREA,
+    route: "/acme/app/staging/settings/integrations/int_02grafana",
+    ops: grafanaOps,
+    waitFor: "Grafana dashboards",
+    widths: WIDTHS,
+  },
+  {
+    name: "grafana-generate",
+    area: AREA,
+    route: "/acme/app/staging/settings/integrations/int_02grafana",
+    ops: grafanaOps,
+    click: "Generate dashboards",
+    widths: WIDTHS,
+  },
+  {
+    name: "grafana-drift",
+    area: AREA,
+    route: "/acme/app/staging/settings/integrations/int_02grafana",
+    ops: grafanaOps,
+    click: "Changes",
     widths: WIDTHS,
   },
 ];

@@ -1,0 +1,7 @@
+{
+  "ketql": "SELECT event, count() AS n FROM events WHERE timestamp >= {date_from} AND timestamp < {date_to} GROUP BY event ORDER BY event",
+  "from": 1772323200000,
+  "to": "1772496000000",
+  "interval_ms": 3600000,
+  "records": true
+}

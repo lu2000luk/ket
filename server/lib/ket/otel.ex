@@ -116,6 +116,26 @@ defmodule Ket.Otel do
     end
   end
 
+  @doc """
+  Stores an OTLP/JSON metrics request Ket made itself (product metrics, 21 §5.4) for `env_id`: decoded and
+  normalized like a pushed one (the env's PII policy, retention) and appended to the WAL, without a key, rate limit
+  or series caps (the caller bounds its series). `:ok` or `{:error, %Ket.Error{}}`.
+  """
+  @spec store_metrics(String.t(), map()) :: :ok | {:error, Error.t()}
+  def store_metrics(env_id, req) do
+    with {:ok, cfg} <- EnvConfig.fetch(env_id),
+         {:ok, msg} <- Decode.decode(:metrics, :json, Jason.encode!(req)) do
+      ctx = ctx(%{env_id: env_id, kind: :sk}, cfg, Settings.effective(cfg.otel), :json)
+      append(env_id, Normalize.run(:metrics, msg, ctx).entries)
+    else
+      {:error, %Error{} = e} ->
+        {:error, e}
+
+      {:error, reason} ->
+        {:error, Error.new(:invalid_input, "metrics not stored: #{inspect(reason)}")}
+    end
+  end
+
   defp format("application/x-protobuf" <> _), do: {:ok, :proto}
   defp format("application/protobuf" <> _), do: {:ok, :proto}
   defp format("application/json" <> _), do: {:ok, :json}
