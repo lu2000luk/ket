@@ -668,6 +668,7 @@ export const en = {
   "keys.surface.git": "Git",
   "keys.surface.mcp": "MCP",
   "keys.surface.rest": "REST API",
+  "keys.surface.obs": "Query APIs",
   "keys.surface.sdk": "SDK endpoints",
   "keys.surface_any": "Any",
   "keys.surfaces": "Works on",
