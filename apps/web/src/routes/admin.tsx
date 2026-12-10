@@ -10,7 +10,9 @@ import {
   Server,
   Siren,
   SlidersHorizontal,
+  TrainFront,
 } from "lucide-react";
+import { useRailwayStatus } from "@/components/railway/parts";
 import { AppShell, NavGroup, NavLink } from "@/components/shell/app-shell";
 import { requireMe } from "@/lib/guards";
 import { t } from "@/lib/i18n";
@@ -30,6 +32,8 @@ export const Route = createFileRoute("/admin")({
 
 function AdminLayout() {
   const { me, org } = Route.useRouteContext();
+  // Railway shows only where it applies: detected, or connected from elsewhere
+  const railway = useRailwayStatus(org.id).data;
   return (
     <AppShell
       scope={{ me, org }}
@@ -53,6 +57,11 @@ function AdminLayout() {
           <NavLink href="/admin/network" icon={<Network aria-hidden />}>
             {t("admin.network")}
           </NavLink>
+          {(railway?.detected || railway?.connection) && (
+            <NavLink href="/admin/railway" icon={<TrainFront aria-hidden />}>
+              {t("rw.title")}
+            </NavLink>
+          )}
           <NavLink href="/admin/backups" icon={<DatabaseBackup aria-hidden />}>
             {t("nav.backups")}
           </NavLink>

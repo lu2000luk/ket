@@ -613,6 +613,7 @@ export function ViewPage({
   title,
   fallback,
   actions,
+  banner,
 }: {
   viewKey: ViewKey;
   title: string;
@@ -620,6 +621,8 @@ export function ViewPage({
   fallback?: Tile[];
   /** page actions before the range (an explorer link) */
   actions?: ReactNode;
+  /** a notice between the header and the tiles (the "Running on Railway" banner) */
+  banner?: ReactNode;
 }) {
   const { org, project, env } = useRouteContext({ from: "/$org/$project/$env" });
   const href = `/${org.slug}/${project.slug}/${env.slug}`;
@@ -670,6 +673,7 @@ export function ViewPage({
         }
         overflow={view && !e.failed && !editing ? <ViewMenuItems e={e} range={range} /> : undefined}
       />
+      {!editing && banner}
 
       {e.readsViews && e.q.isPending ? (
         <Delayed>

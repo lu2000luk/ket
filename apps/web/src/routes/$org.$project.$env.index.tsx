@@ -4,18 +4,20 @@
 // error) that default draws read-only. The range sits top right (`?range=`), the selected KPI in `?metric=`.
 import { createFileRoute } from "@tanstack/react-router";
 import { ViewPage } from "@/components/dashboards/view-page";
+import { RailwayBanner } from "@/components/railway/connect";
 import { t } from "@/lib/i18n";
 import { OVERVIEW_FALLBACK } from "@/lib/views";
 
 export const Route = createFileRoute("/$org/$project/$env/")({ component: Overview });
 
 function Overview() {
-  const { env } = Route.useRouteContext();
+  const { org, env } = Route.useRouteContext();
   return (
     <ViewPage
       viewKey="overview"
       title={t("overview.title", { env: env.name })}
       fallback={OVERVIEW_FALLBACK}
+      banner={<RailwayBanner org={org} />}
     />
   );
 }

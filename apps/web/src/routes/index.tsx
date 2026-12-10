@@ -16,6 +16,12 @@ import { homePath } from "@/lib/paths";
 export const Route = createFileRoute("/")({
   beforeLoad: async ({ context, location }) => {
     const me = await requireMe(context, location.href);
+    // Sign in with Railway returns to "/?railway=connected" or "/?railway_error=<code>": its page shows the outcome
+    const q = new URLSearchParams(location.searchStr);
+    const railway = q.get("railway") ?? undefined;
+    const railway_error = q.get("railway_error") ?? undefined;
+    if (railway || railway_error)
+      throw redirect({ to: "/admin/railway", search: { railway, railway_error } });
     const home = homePath(me.orgs);
     if (home) throw redirect({ href: home });
   },
