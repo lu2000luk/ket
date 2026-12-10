@@ -83,6 +83,7 @@ defmodule Ket.Ops do
       Ket.OAuth,
       Ket.Obs,
       Ket.Obs.Federation,
+      Ket.Obs.Query,
       Ket.Obs.Tiles,
       Ket.Op,
       Ket.Otel,

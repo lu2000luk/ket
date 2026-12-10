@@ -16,7 +16,7 @@ defmodule Ket.Obs.Tiles do
   """
   use Boundary,
     top_level?: true,
-    deps: [Ket.Error, Ket.Krm, Ket.Live, Ket.Obs, Ket.Obs.Federation, Ket.Otel]
+    deps: [Ket.Error, Ket.Krm, Ket.Live, Ket.Obs, Ket.Obs.Federation, Ket.Obs.Query, Ket.Otel]
 
   alias Ket.Error
   alias Ket.Obs.{Federation, PromQL, Query, TraceQL}

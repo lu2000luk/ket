@@ -68,8 +68,7 @@ defmodule Ket.Krm do
       Retention,
       Rollup,
       Self,
-      SelfReport,
-      Sketch
+      SelfReport
     ]
 
   import Ecto.Query
