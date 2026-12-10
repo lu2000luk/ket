@@ -85,12 +85,8 @@ defmodule Ket.Ingest.Rows do
     krm_sample: :krm_samples,
     krm_series: :krm_series
   }
-<<<<<<< HEAD
   @otel_times ~w(ts end_ts observed_ts start_ts first_seen last_seen)a
-=======
-  @otel_times ~w(ts end_ts observed_ts start_ts)a
   @otel_defaults %{source: "otlp", integration_id: <<0::128>>}
->>>>>>> m/ti410
   @retention_days 365
   # 06 §5.5.1 `consent_records`: the 5-year proof period
   @consent_retention_days 1825
@@ -328,18 +324,14 @@ defmodule Ket.Ingest.Rows do
     do: [values(:release_sessions, Map.put(columns, :env_id, env), %{})]
 
   defp rows(table, _env_id, env, {kind, %{} = columns}) when is_map_key(@otel, kind) do
-<<<<<<< HEAD
-    # 0262's / 0552's source: absent from request_trace / otel_log WAL records written before it
+    # 0262's / 0552's source: absent from request_trace WAL records written before it; 0397's source and
+    # integration_id: absent from receiver entries (`otlp`, zero install), set by pulls (`Ket.Otel.Import`) and KRM
     columns =
-      if kind in [:request_trace, :otel_log], do: Map.put_new(columns, :source, ""), else: columns
-=======
-    # 0262's source: absent from request_trace WAL records written before it; 0397's source and integration_id:
-    # absent from receiver entries (`otlp`, zero install), set by pulls (`Ket.Otel.Import`)
-    columns =
-      if kind == :request_trace,
-        do: Map.put_new(columns, :source, ""),
-        else: Map.merge(@otel_defaults, columns)
->>>>>>> m/ti410
+      cond do
+        kind == :request_trace -> Map.put_new(columns, :source, "")
+        kind in [:krm_sample, :krm_series] -> columns
+        true -> Map.merge(@otel_defaults, columns)
+      end
 
     times = for k <- @otel_times, is_map_key(columns, k), into: %{}, do: {k, dt(columns[k])}
     [values(table, columns |> Map.merge(times) |> Map.put(:env_id, env), %{})]
