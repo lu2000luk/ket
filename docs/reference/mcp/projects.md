@@ -427,6 +427,14 @@ Change a member's org role or project roles. Permission `members:write`, risk wr
 | `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
 | `role` | "owner" \| "admin" \| "member" \| "viewer" |  | new org role |
 
+### `org_security_get`
+
+Get the org's sign-in rules. Permission `members:read`, risk read (read-only, idempotent) · REST: [`org_security.get`](../api/projects/org_security.get.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
+
 ### `orgs_get`
 
 Get an organization. Permission `projects:read`, risk read (read-only, idempotent) · REST: [`orgs.get`](../api/projects/orgs.get.md).
@@ -662,4 +670,120 @@ List restores. Permission `backups:read`, risk read (read-only, idempotent) · R
 |---|---|---|---|
 | `after` | string |  | `next` of the previous page |
 | `limit` | integer |  | page size (default 50) |
+| `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
+
+### `sso_connections_create`
+
+Create an SSO connection. Permission `members:admin`, risk write · REST: [`sso_connections.create`](../api/projects/sso_connections.create.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `allowed_domains` | string[] |  | email domains that may sign in (empty: any) |
+| `client_id` | string | yes |  |
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `default_role` | "admin" \| "member" \| "viewer" |  |  |
+| `email_claim` | string |  | default `email` |
+| `enabled` | boolean |  |  |
+| `enforced` | boolean |  | members must sign in through SSO; password sign-in and password sessions are refused (owners exempt) |
+| `groups_claim` | string |  | default `groups` |
+| `issuer` | string | yes | the IdP's issuer URL; `<issuer>/.well-known/openid-configuration` must answer |
+| `jit_enabled` | boolean |  | create unknown members on first sign-in |
+| `name` | string |  |  |
+| `name_claim` | string |  | default `name` |
+| `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
+| `require_email_verified` | boolean |  | refuse emails the IdP has not verified (`email_verified`); default true |
+| `role_map` | object |  | IdP group → org role, applied on every SSO sign-in (the highest wins; owners keep their role) |
+| `scopes` | string |  | default `openid email profile` |
+| `token_auth` | "client_secret_basic" \| "client_secret_post" |  |  |
+
+### `sso_connections_delete`
+
+Delete an SSO connection. Permission `members:admin`, risk destructive (destructive) · REST: [`sso_connections.delete`](../api/projects/sso_connections.delete.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `id` | string | yes | `sso_` id |
+| `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
+
+### `sso_connections_get`
+
+Get an SSO connection. Permission `members:read`, risk read (read-only, idempotent) · REST: [`sso_connections.get`](../api/projects/sso_connections.get.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `id` | string | yes | `sso_` id |
+| `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
+
+### `sso_connections_list`
+
+List SSO connections. Permission `members:read`, risk read (read-only, idempotent) · REST: [`sso_connections.list`](../api/projects/sso_connections.list.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `after` | string |  | `next` of the previous page |
+| `limit` | integer |  | page size (default 50) |
+| `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
+
+### `sso_connections_update`
+
+Update an SSO connection. Permission `members:admin`, risk write · REST: [`sso_connections.update`](../api/projects/sso_connections.update.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `allowed_domains` | string[] |  | email domains that may sign in (empty: any) |
+| `client_id` | string |  |  |
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `default_role` | "admin" \| "member" \| "viewer" |  |  |
+| `email_claim` | string |  | default `email` |
+| `enabled` | boolean |  |  |
+| `enforced` | boolean |  | members must sign in through SSO; password sign-in and password sessions are refused (owners exempt) |
+| `groups_claim` | string |  | default `groups` |
+| `id` | string | yes | `sso_` id |
+| `issuer` | string |  | the IdP's issuer URL; `<issuer>/.well-known/openid-configuration` must answer |
+| `jit_enabled` | boolean |  | create unknown members on first sign-in |
+| `name` | string |  |  |
+| `name_claim` | string |  | default `name` |
+| `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
+| `require_email_verified` | boolean |  | refuse emails the IdP has not verified (`email_verified`); default true |
+| `role_map` | object |  | IdP group → org role, applied on every SSO sign-in (the highest wins; owners keep their role) |
+| `scopes` | string |  | default `openid email profile` |
+| `token_auth` | "client_secret_basic" \| "client_secret_post" |  |  |
+
+### `verified_domains_create`
+
+Claim an email domain. Permission `members:admin`, risk write · REST: [`verified_domains.create`](../api/projects/verified_domains.create.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `domain` | string | yes |  |
+| `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
+
+### `verified_domains_delete`
+
+Release an email domain. Permission `members:admin`, risk destructive (destructive) · REST: [`verified_domains.delete`](../api/projects/verified_domains.delete.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `id` | string | yes | `dom_` id |
+| `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
+
+### `verified_domains_list`
+
+List the org's email domains. Permission `members:read`, risk read (read-only, idempotent) · REST: [`verified_domains.list`](../api/projects/verified_domains.list.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
+
+### `verified_domains_verify`
+
+Check a domain's TXT record. Permission `members:admin`, risk egress (open world) · REST: [`verified_domains.verify`](../api/projects/verified_domains.verify.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `id` | string | yes | `dom_` id |
 | `org_id` | string |  | Org id (`org_...`); defaults to the token's org |

@@ -55,7 +55,7 @@
 | [UI Kit](ui-kit.md) | `UiPropsContext`, `UiPropsResult`, `UiApi` |
 | [Experiments](experiments.md) | `ExperimentStatus`, `Experiment`, `ExperimentVariantResult`, `ExperimentResult`, `ExperimentBanner`, `ExperimentReadout`, `SufficientStats`, `ExperimentComputeInput`, `ExperimentPowerInput`, `ExperimentPower`, `StoredExperimentResult`, `ExperimentsApi` |
 | [Behavior, policies, insight transforms](behavior-policies-insight-transforms.md) | `BehaviorVector`, `BehaviorCluster`, `BehaviorApi`, `PolicyAssignment`, `PolicyAssignmentRow`, `PolicyExplain`, `PolicyAssignRun`, `PolicyPatch`, `PolicyTargetContext`, `PolicyTargetResult`, `PolicyDecideContext`, `PolicyModel`, `PolicyResults`, `PolicyHandle`, `PoliciesApi`, `InsightTable`, `InsightBlock`, `InsightTransformResult`, `InsightTransformContext`, `InsightExportFormat`, `InsightRunOptions`, `InsightExportOptions`, `InsightsApi` |
-| [Connectors (utils.app.db)](connectors.md) | `QueryOptions`, `SqlResult`, `SqlClient`, `RedisClient`, `MongoSort`, `MongoCollection`, `MongoClient`, `HttpResult`, `HttpRequestOptions`, `HttpConnectorClient`, `ConnectorClient` |
+| [Connectors (utils.app.db)](connectors.md) | `QueryOptions`, `SqlResult`, `SqlClient`, `RedisClient`, `MongoSort`, `MongoCollection`, `MongoClient`, `HttpResult`, `HttpRequestOptions`, `HttpConnectorClient`, `ObsTime`, `PromSeries`, `PromResult`, `PrometheusClient`, `LokiLogs`, `LokiOptions`, `LokiClient`, `TempoSpan`, `TempoTrace`, `TempoClient`, `ConnectorClient` |
 | [Secrets & files](secrets-files.md) | `SecretRef`, `SecretsApi`, `KetFile` |
 | [Webhook helper payloads](webhook-helper-payloads.md) | `DiscordMessage`, `SlackMessage`, `WebhookResult`, `NotifyMessage` |
 | [smartDecide](smartdecide.md) | `DecideBase` |

@@ -23,7 +23,10 @@ sqlite, clickhouse: kind_op sql.query with {sql, params} (rows as objects, cut a
 4 MiB with truncated true). redis: a command helper with {args} (read allowlist). mongodb:
 collection.<method> with {collection, args} (find, findOne, countDocuments, distinct, aggregate read;
 insert/update/replace/delete write). http: get/head/post/... with {args: [path, ...]} ({status, headers,
-body}; read sends GET and HEAD only). Read access stays read-only even on a read_write connector. Errors:
+body}; read sends GET and HEAD only). prometheus: query, query_range, series, labels, label_values; loki:
+query, query_range, labels, label_values; tempo: trace, search, tags, tag_values; payload {query, start, end,
+step, limit} (series and log streams normalised; 500 series, 5000 lines, 100 traces). Read access stays
+read-only even on a read_write connector. Errors:
 forbidden (read-only, not allowed), connector_error, deadline_exceeded, rate_limited (connector_busy),
 unavailable (not configured, disabled, circuit open). For MCP and the agent only when the project enabled
 model queries; read only, 200 rows.
@@ -36,9 +39,9 @@ model queries; read only, 200 rows.
 | `id` | path | string | yes | `cnn_` id or the connector's name |
 | `access` | body | "read" \| "write" |  | default read; write needs connectors:write and a read_write config |
 | `cache_ttl_ms` | body | integer |  | read access only: serve the same query from this node's cache |
-| `kind_op` | body | string | yes | postgres, mysql, sqlite, clickhouse: sql.query; redis: a command helper (get, mget, hgetall, scan, set, ...), command or pipeline; mongodb: collection.<method> (find, findOne, countDocuments, aggregate, insertOne, updateOne, deleteOne, ...); http: request, get, head, post, put, patch, delete |
+| `kind_op` | body | string | yes | postgres, mysql, sqlite, clickhouse: sql.query; redis: a command helper (get, mget, hgetall, scan, set, ...), command or pipeline; mongodb: collection.<method> (find, findOne, countDocuments, aggregate, insertOne, updateOne, deleteOne, ...); http: request, get, head, post, put, patch, delete; prometheus: query, query_range, series, labels, label_values; loki: query, query_range, labels, label_values; tempo: trace, search, tags, tag_values |
 | `max_rows` | body | integer |  |  |
-| `payload` | body | object |  | sql.query: {sql, params}; redis: {args: [...]}; mongodb: {collection, args: [...]}; http: {args: [path, ...]} or {method, path, query, headers, json} |
+| `payload` | body | object |  | sql.query: {sql, params}; redis: {args: [...]}; mongodb: {collection, args: [...]}; http: {args: [path, ...]} or {method, path, query, headers, json}; prometheus, loki, tempo: {query, start, end, step, limit} (times unix seconds or ISO 8601), {match}, {label}, {id} (tempo trace) |
 | `timeout_ms` | body | integer |  |  |
 
 ## Example

@@ -25,13 +25,13 @@ keeps read tools only and `?profile=docs` serves the docs tools only. Usage: [MC
 | [exports](exports.md) | 18 |
 | [feedback](feedback.md) | 22 |
 | [flags](flags.md) | 42 |
-| [insights](insights.md) | 82 |
+| [insights](insights.md) | 83 |
 | [integrations](integrations.md) | 33 |
 | [keys](keys.md) | 8 |
 | [messaging](messaging.md) | 112 |
 | [meta](meta.md) | 5 |
 | [offers](offers.md) | 10 |
-| [projects](projects.md) | 55 |
+| [projects](projects.md) | 65 |
 | [revenue](revenue.md) | 11 |
 | [scripts](scripts.md) | 98 |
 | [ui_kit](ui_kit.md) | 23 |

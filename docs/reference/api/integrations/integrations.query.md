@@ -53,8 +53,22 @@ Response `200`:
 ```json
 {
   "result": {
-    "result": [],
-    "resultType": "vector"
+    "result_type": "vector",
+    "series": [
+      {
+        "labels": {
+          "job": "api"
+        },
+        "points": [
+          [
+            1767225600,
+            1.0
+          ]
+        ]
+      }
+    ],
+    "truncated": false,
+    "warnings": []
   }
 }
 ```

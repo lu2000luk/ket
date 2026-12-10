@@ -28,7 +28,7 @@ of the project, or a markdown text tile. A tile without `id` gets one.
 | `project_id` | path | string | yes | Project id (`prj_...`) |
 | `id` | path | string | yes | `dsh_` id |
 | `index` | body | integer |  | position in the layout (default: the end) |
-| `tile` | body | object | yes | a tile: {"id"?, "type": "insight"\|"text"\|"stat"\|"view"\|"query"\|"widget", "insight_id"?: "ins_…" (insight, stat, view), "text"?: markdown (text), "query"?: an insight query or a SQL insight {"kind": "sql", "query": "SELECT …"} (query; SQL tiles need sql:read and pii:read to be seen), "widget"?: a dashboards.widgets key and "config"?: {...} (widget), "lock"?: {"range"?, "interval"?}, "title"?, "w"?: 1..12 (twelfths of the width), "h"?: 1..8 (rows), "viz"?: {...}}  |
+| `tile` | body | object | yes | a tile: {"id"?, "type": "insight"\|"text"\|"stat"\|"view"\|"query"\|"widget"\|"action"\|"external", "insight_id"?: "ins_…" (insight, stat, view), "text"?: markdown (text), "query"?: an insight query or a SQL insight {"kind": "sql", "query": "SELECT …"} (query; SQL tiles need sql:read and pii:read to be seen), "widget"?: a dashboards.widgets key and "config"?: {...} (widget; external: {"connector": a prometheus, loki or tempo connector, "op": "query_range"\|"query"\|"logs"\|"search"\|"trace", "query": PromQL/LogQL/TraceQL or a trace id, "step"?, "limit"?}), "lock"?: {"range"?, "interval"?}, "title"?, "w"?: 1..12 (twelfths of the width), "h"?: 1..8 (rows), "viz"?: {...} (external: {"mode": "line"\|"area"\|"bar"\|"stacked"\|"table"})}  |
 
 ## Example
 

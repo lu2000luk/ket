@@ -25,13 +25,13 @@ Ops are MCP tools: see the [MCP reference](../mcp/README.md). The machine-readab
 | [exports](exports/README.md) | 18 |  |
 | [feedback](feedback/README.md) | 22 |  |
 | [flags](flags/README.md) | 42 |  |
-| [insights](insights/README.md) | 86 |  |
+| [insights](insights/README.md) | 87 |  |
 | [integrations](integrations/README.md) | 33 |  |
 | [keys](keys/README.md) | 14 |  |
 | [messaging](messaging/README.md) | 112 |  |
 | [meta](meta/README.md) | 7 |  |
 | [offers](offers/README.md) | 10 |  |
-| [projects](projects/README.md) | 61 |  |
+| [projects](projects/README.md) | 74 |  |
 | [revenue](revenue/README.md) | 11 |  |
 | [scripts](scripts/README.md) | 102 |  |
 | [ui_kit](ui_kit/README.md) | 23 |  |

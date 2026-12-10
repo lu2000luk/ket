@@ -44,6 +44,7 @@
 | [`insights.create`](insights.create.md) | `POST /api/v1/projects/{project_id}/insights` | Save an insight |
 | [`insights.delete`](insights.delete.md) | `DELETE /api/v1/projects/{project_id}/insights/{id}` | Delete a saved insight |
 | [`insights.export`](insights.export.md) | `POST /api/v1/environments/{env_id}/insights/export` | Export an insight as a file |
+| [`insights.frame`](insights.frame.md) | `POST /api/v1/environments/{env_id}/insights/frame` | An insight or query as a Grafana data frame |
 | [`insights.get`](insights.get.md) | `GET /api/v1/projects/{project_id}/insights/{id}` | Get a saved insight |
 | [`insights.list`](insights.list.md) | `GET /api/v1/projects/{project_id}/insights` | List saved insights |
 | [`insights.query`](insights.query.md) | `POST /api/v1/environments/{env_id}/query` | Run an insight query |

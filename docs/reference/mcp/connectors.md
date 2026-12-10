@@ -25,7 +25,7 @@ Configure an app-DB connector in an environment. Permission `connectors:write`, 
 | `mode` | "read_only" \| "read_write" |  | default read_only; write grants work only on read_write |
 | `pool_size` | integer |  |  |
 | `private_network` | boolean |  | allow private address ranges (default true, OD-29) |
-| `settings` | object |  | replaces the stored settings: host, port, database, tls {mode: disable\|require\|verify_full, ca_pem}; postgres search_path, application_name; mysql flavor (mysql\|mariadb); mongodb auth_source; sqlite url or path; http base_url, headers, health_path |
+| `settings` | object |  | replaces the stored settings: host, port, database, tls {mode: disable\|require\|verify_full, ca_pem}; postgres search_path, application_name; mysql flavor (mysql\|mariadb); mongodb auth_source; sqlite url or path; http base_url, headers, health_path; prometheus, loki, tempo the same plus tenant |
 | `statement_timeout_ms` | integer |  |  |
 
 ### `connectors_create`
@@ -36,7 +36,7 @@ Create an app-DB connector. Permission `connectors:write`, risk write · REST: [
 |---|---|---|---|
 | `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
 | `description` | string |  |  |
-| `kind` | "postgres" \| "mysql" \| "redis" \| "mongodb" \| "sqlite" \| "clickhouse" \| "http" | yes | postgres, mysql (also MariaDB), redis (also Valkey), mongodb, sqlite (Turso / libSQL; local files only with KET_CONNECTORS_ALLOW_LOCAL_FILES), clickhouse, http |
+| `kind` | string | yes | postgres, mysql (also MariaDB), redis (also Valkey), mongodb, sqlite (Turso / libSQL; local files only with KET_CONNECTORS_ALLOW_LOCAL_FILES), clickhouse, http, prometheus (also Mimir, Thanos, VictoriaMetrics), loki, tempo |
 | `name` | string | yes | a-z first, then a-z 0-9 _ -; scripts call utils.app.db(name) |
 | `project_id` | string | yes | Project id (`prj_...`) |
 
@@ -79,9 +79,9 @@ Query an app-DB connector. Permission `connectors:read`, risk read (read-only, i
 | `cache_ttl_ms` | integer |  | read access only: serve the same query from this node's cache |
 | `env_id` | string | yes | Environment id (`env_...`) |
 | `id` | string | yes | `cnn_` id or the connector's name |
-| `kind_op` | string | yes | postgres, mysql, sqlite, clickhouse: sql.query; redis: a command helper (get, mget, hgetall, scan, set, ...), command or pipeline; mongodb: collection.<method> (find, findOne, countDocuments, aggregate, insertOne, updateOne, deleteOne, ...); http: request, get, head, post, put, patch, delete |
+| `kind_op` | string | yes | postgres, mysql, sqlite, clickhouse: sql.query; redis: a command helper (get, mget, hgetall, scan, set, ...), command or pipeline; mongodb: collection.<method> (find, findOne, countDocuments, aggregate, insertOne, updateOne, deleteOne, ...); http: request, get, head, post, put, patch, delete; prometheus: query, query_range, series, labels, label_values; loki: query, query_range, labels, label_values; tempo: trace, search, tags, tag_values |
 | `max_rows` | integer |  |  |
-| `payload` | object |  | sql.query: {sql, params}; redis: {args: [...]}; mongodb: {collection, args: [...]}; http: {args: [path, ...]} or {method, path, query, headers, json} |
+| `payload` | object |  | sql.query: {sql, params}; redis: {args: [...]}; mongodb: {collection, args: [...]}; http: {args: [path, ...]} or {method, path, query, headers, json}; prometheus, loki, tempo: {query, start, end, step, limit} (times unix seconds or ISO 8601), {match}, {label}, {id} (tempo trace) |
 | `timeout_ms` | integer |  |  |
 
 ### `connectors_test`

@@ -7,6 +7,7 @@
 |---|---|---|
 | [`admin.config`](admin.config.md) | `GET /api/v1/orgs/{org_id}/admin/config` | The instance's boot config, secrets redacted |
 | [`admin.health`](admin.health.md) | `GET /api/v1/orgs/{org_id}/admin/health` | Instance health: node, cluster, readiness, job queues |
+| [`admin.telemetry`](admin.telemetry.md) | `GET /api/v1/orgs/{org_id}/admin/telemetry` | Ket's own metrics and trace export settings on this node |
 | [`analytics.freeze`](analytics.freeze.md) | `POST /api/v1/orgs/{org_id}/admin/analytics/freeze` | Freeze analytics writes (before ket migrate) |
 | [`analytics.freeze_status`](analytics.freeze_status.md) | `GET /api/v1/orgs/{org_id}/admin/analytics/freeze` | Whether analytics writes are frozen |
 | [`analytics.unfreeze`](analytics.unfreeze.md) | `POST /api/v1/orgs/{org_id}/admin/analytics/unfreeze` | Lift the analytics write freeze |
@@ -47,6 +48,8 @@
 | [`members.list`](members.list.md) | `GET /api/v1/orgs/{org_id}/members` | List the members of an organization |
 | [`members.remove`](members.remove.md) | `DELETE /api/v1/orgs/{org_id}/members/{member_id}` | Remove a member from an organization |
 | [`members.update`](members.update.md) | `PATCH /api/v1/orgs/{org_id}/members/{member_id}` | Change a member's org role or project roles |
+| [`org_security.get`](org_security.get.md) | `GET /api/v1/orgs/{org_id}/security` | Get the org's sign-in rules |
+| [`org_security.update`](org_security.update.md) | `PATCH /api/v1/orgs/{org_id}/security` | Require two-factor sign-in in the org |
 | [`orgs.get`](orgs.get.md) | `GET /api/v1/orgs/{org_id}` | Get an organization |
 | [`orgs.update`](orgs.update.md) | `PATCH /api/v1/orgs/{org_id}` | Rename an organization or change its slug |
 | [`projects.get`](projects.get.md) | `GET /api/v1/projects/{project_id}` | Get a project |
@@ -66,3 +69,13 @@
 | [`restores.create`](restores.create.md) | `POST /api/v1/orgs/{org_id}/restores` | Restore a backup (dry run, empty or replace) |
 | [`restores.get`](restores.get.md) | `GET /api/v1/orgs/{org_id}/restores/{restore_id}` | Get a restore |
 | [`restores.list`](restores.list.md) | `GET /api/v1/orgs/{org_id}/restores` | List restores |
+| [`sso_connections.create`](sso_connections.create.md) | `POST /api/v1/orgs/{org_id}/sso/connections` | Create an SSO connection |
+| [`sso_connections.delete`](sso_connections.delete.md) | `DELETE /api/v1/orgs/{org_id}/sso/connections/{id}` | Delete an SSO connection |
+| [`sso_connections.get`](sso_connections.get.md) | `GET /api/v1/orgs/{org_id}/sso/connections/{id}` | Get an SSO connection |
+| [`sso_connections.list`](sso_connections.list.md) | `GET /api/v1/orgs/{org_id}/sso/connections` | List SSO connections |
+| [`sso_connections.test`](sso_connections.test.md) | `POST /api/v1/orgs/{org_id}/sso/connections/{id}/test` | Test an SSO connection |
+| [`sso_connections.update`](sso_connections.update.md) | `PATCH /api/v1/orgs/{org_id}/sso/connections/{id}` | Update an SSO connection |
+| [`verified_domains.create`](verified_domains.create.md) | `POST /api/v1/orgs/{org_id}/sso/domains` | Claim an email domain |
+| [`verified_domains.delete`](verified_domains.delete.md) | `DELETE /api/v1/orgs/{org_id}/sso/domains/{id}` | Release an email domain |
+| [`verified_domains.list`](verified_domains.list.md) | `GET /api/v1/orgs/{org_id}/sso/domains` | List the org's email domains |
+| [`verified_domains.verify`](verified_domains.verify.md) | `POST /api/v1/orgs/{org_id}/sso/domains/{id}/verify` | Check a domain's TXT record |

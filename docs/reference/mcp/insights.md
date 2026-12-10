@@ -101,7 +101,7 @@ Add a tile to a dashboard. Permission `insights:write`, risk write · REST: [`da
 | `id` | string | yes | `dsh_` id |
 | `index` | integer |  | position in the layout (default: the end) |
 | `project_id` | string | yes | Project id (`prj_...`) |
-| `tile` | object | yes | a tile: {"id"?, "type": "insight"\|"text"\|"stat"\|"view"\|"query"\|"widget", "insight_id"?: "ins_…" (insight, stat, view), "text"?: markdown (text), "query"?: an insight query or a SQL insight {"kind": "sql", "query": "SELECT …"} (query; SQL tiles need sql:read and pii:read to be seen), "widget"?: a dashboards.widgets key and "config"?: {...} (widget), "lock"?: {"range"?, "interval"?}, "title"?, "w"?: 1..12 (twelfths of the width), "h"?: 1..8 (rows), "viz"?: {...}}  |
+| `tile` | object | yes | a tile: {"id"?, "type": "insight"\|"text"\|"stat"\|"view"\|"query"\|"widget"\|"action"\|"external", "insight_id"?: "ins_…" (insight, stat, view), "text"?: markdown (text), "query"?: an insight query or a SQL insight {"kind": "sql", "query": "SELECT …"} (query; SQL tiles need sql:read and pii:read to be seen), "widget"?: a dashboards.widgets key and "config"?: {...} (widget; external: {"connector": a prometheus, loki or tempo connector, "op": "query_range"\|"query"\|"logs"\|"search"\|"trace", "query": PromQL/LogQL/TraceQL or a trace id, "step"?, "limit"?}), "lock"?: {"range"?, "interval"?}, "title"?, "w"?: 1..12 (twelfths of the width), "h"?: 1..8 (rows), "viz"?: {...} (external: {"mode": "line"\|"area"\|"bar"\|"stacked"\|"table"})}  |
 
 ### `dashboards_create`
 
@@ -494,6 +494,26 @@ Export an insight as a file. Permission `insights:read`, risk read (read-only, i
 | `variables` | object |  | date_from, date_to, interval (and a SQL insight's other variables) |
 | `viz` | object |  | chart options (default the saved insight's) |
 | `width` | integer |  | px, default 960 |
+
+### `insights_frame`
+
+An insight or query as a Grafana data frame. Permission `insights:read`, risk read (read-only, idempotent) · REST: [`insights.frame`](../api/insights/insights.frame.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `ast` | object |  | an insights.query input without env_id |
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `from` | integer \| string |  | epoch milliseconds (Grafana's ${__from} / ${__to}) or ISO 8601 |
+| `insight_id` | string |  | a saved insight (`ins_`) |
+| `interval_ms` | integer |  | Grafana's ${__interval_ms}: the bucket is the largest of minute..month that fits |
+| `ketql` | string |  | a KetQL query |
+| `params` | object |  |  |
+| `records` | boolean |  | also return the rows as objects |
+| `shape` | "wide" \| "long" |  |  |
+| `sql` | object |  |  |
+| `timezone` | string |  | IANA zone |
+| `to` | integer \| string |  | epoch milliseconds (Grafana's ${__from} / ${__to}) or ISO 8601 |
+| `variables` | object |  | date_from, date_to, interval, filters, tz (and a SQL insight's other variables) |
 
 ### `insights_get`
 

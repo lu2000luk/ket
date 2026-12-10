@@ -61,7 +61,8 @@ Response `200`:
       ],
       "id": "mem_01h455vb4pex5vsknk084sn02q",
       "name": "Ada",
-      "role": "member"
+      "role": "member",
+      "two_factor": true
     }
   ],
   "next": null,

@@ -90,7 +90,7 @@ type WindowUnit = "minute" | "hour" | "day" | "week" | "month" | "year";
 ### `ConnectorKind`
 
 ```ts
-type ConnectorKind = "postgres" | "mysql" | "redis" | "mongodb" | "sqlite" | "clickhouse" | "http";
+type ConnectorKind = "postgres" | "mysql" | "redis" | "mongodb" | "sqlite" | "clickhouse" | "http" | "prometheus" | "loki" | "tempo";
 ```
 
 ### `ConnectorMap`
