@@ -11,7 +11,10 @@ compile directory (source: `server/priv/ui_kit/ket-ui-kit`); in the browser it i
 
 ## Props per kind
 
-```ts nocheck @ket/ui-kit types (server/priv/ui_kit/ket-ui-kit/index.d.ts, abridged)
+```ts
+// @ket/ui-kit types, abridged (server/priv/ui_kit/ket-ui-kit/index.d.ts)
+import type { FeedbackConfig, ServedMessage, ServedSurvey, SurveyKit } from "@ket/ui-kit";
+
 interface UiBase<S extends Record<string, string> = Record<string, string>> {
   look: LookTokens; strings: S; env: UiEnv;
   ket: { track(name: string, props?: Record<string, unknown>): void };
@@ -58,7 +61,10 @@ interface InAppUiProps extends UiBase {
 
 ## KitInputProps
 
-```ts nocheck @ket/ui-kit types (abridged)
+```ts
+// @ket/ui-kit types, abridged
+import type { LookTokens, ServedQuestion, SurveyKit, UiEnv } from "@ket/ui-kit";
+
 interface KitInputProps<T = unknown> {
   question: ServedQuestion;
   value: T | undefined;

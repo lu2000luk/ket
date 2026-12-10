@@ -8,6 +8,10 @@ defmodule Ket.Docs do
   `search/2` is BM25 (k1 1.2, b 0.75) over each file's title and body; the index is built on first use and kept in
   `:persistent_term` per root (docs change only with a release). `script_types/0` is the `@ket/script-types`
   `index.d.ts` this server was compiled with.
+
+  The generated REST and MCP references (`reference/api/`, `reference/mcp/`: one page per Op and per toolset, #121)
+  are readable but neither searched nor listed: they repeat `ops.describe`, and a thousand near-identical pages would
+  outrank the guides.
   """
   use Boundary, deps: [], exports: []
 
@@ -16,6 +20,7 @@ defmodule Ket.Docs do
   @external_resource @types_path
   @types File.read!(@types_path)
   @max_file 512 * 1024
+  @unindexed ["reference/api/", "reference/mcp/"]
 
   @doc "The docs directory this node reads."
   @spec root() :: String.t()
@@ -58,7 +63,7 @@ defmodule Ket.Docs do
   @doc "The best `limit` files for `query`: `[%{path, title, snippet, score}]`, highest score first."
   @spec search(String.t(), pos_integer()) :: [map()]
   def search(query, limit \\ 10) do
-    %{docs: docs, df: df, n: n, avg: avg} = index()
+    %{searchable: docs, df: df, n: n, avg: avg} = index()
     terms = query |> tokens() |> Enum.uniq()
 
     docs
@@ -210,16 +215,18 @@ defmodule Ket.Docs do
          }}
       end
 
-    n = max(map_size(docs), 1)
-    total = docs |> Map.values() |> Enum.map(& &1.len) |> Enum.sum()
-    df = docs |> Map.values() |> Enum.flat_map(&Map.keys(&1.tf)) |> Enum.frequencies()
+    searchable = Map.reject(docs, fn {path, _} -> String.starts_with?(path, @unindexed) end)
+    n = max(map_size(searchable), 1)
+    total = searchable |> Map.values() |> Enum.map(& &1.len) |> Enum.sum()
+    df = searchable |> Map.values() |> Enum.flat_map(&Map.keys(&1.tf)) |> Enum.frequencies()
 
     %{
       docs: docs,
+      searchable: searchable,
       df: df,
       n: n,
       avg: max(total / n, 1),
-      files: docs |> Enum.map(fn {p, d} -> {p, d.title} end) |> Enum.sort()
+      files: searchable |> Enum.map(fn {p, d} -> {p, d.title} end) |> Enum.sort()
     }
   end
 

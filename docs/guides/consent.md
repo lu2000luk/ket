@@ -40,7 +40,11 @@ render can fetch it with a `ket_sk_` key and `?region=DE` and pass it to the bro
 
 ## The browser SDK
 
-```ts nocheck browser SDK fragment (init, host and the onChange body undeclared)
+```ts
+import { init } from "@ket/js";
+
+declare const host: string;
+
 const ket = init("ket_pk_…", { host, consent: { policyVersion: "2026-03", googleConsentMode: true } });
 await ket.consent.ready;            // the region's mode is known
 ket.consent.region;                 // "DE"
@@ -49,7 +53,7 @@ ket.consent.needsPrompt;            // no valid decision: show the banner
 ket.consent.set({ analytics: true, marketing: false }, { source: "banner" });
 ket.consent.grantAll(); ket.consent.denyAll();
 ket.consent.get();                  // { analytics: "granted", marketing: "denied", … }
-ket.consent.onChange((s) => …);     // also `ket:consent` on window
+ket.consent.onChange((s) => console.log(s)); // also `ket:consent` on window
 ket.consent.showSettings();         // re-opens the banner's settings layer
 await ket.forgetMe();               // calls your onForgetMe (file the erasure from your backend), wipes locally
 ```

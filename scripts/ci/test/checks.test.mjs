@@ -13,7 +13,7 @@ const repo = fileURLToPath(new URL("../../../", import.meta.url));
 test("plan-types fails on a broken ts block, with its doc:line", () => {
   const errs = checkTypes(fx("bad-snippet"), `${repo}packages/script-types/index.d.ts`);
   assert.ok(
-    errs.some((e) => e.startsWith("docs/broken.md:4: ") && e.includes("nope")),
+    errs.some((e) => e.startsWith("docs/plan/broken.md:4: ") && e.includes("nope")),
     errs.join("\n"),
   );
 });
