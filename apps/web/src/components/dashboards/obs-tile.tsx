@@ -1,6 +1,7 @@
 // Observability tiles (21 §7): trace stats (rate, errors, latency), trace lists, log volume, log streams, metrics and
 // web vitals on a dashboard, each answered by `obs.tile` under the dashboard's range and params from Ket's own data, a
-// federated source or all of them. A trace row opens the federated trace page.
+// federated source or all of them. A trace row opens the federated trace page. Node tiles (26 §16.2): KRM metrics
+// (`signal: "krm"`), node status and top processes; on a live board they take their series from the stream.
 import { Link, useParams } from "@tanstack/react-router";
 import { type FormEvent, useMemo, useState } from "react";
 import { kindIcon } from "@/components/brand-icons";
@@ -31,7 +32,8 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { useOpQuery } from "@/lib/api";
 import type { Tile } from "@/lib/dashboards";
-import { type MessageKey, t } from "@/lib/i18n";
+import { formatAgo, type MessageKey, t } from "@/lib/i18n";
+import type { LiveSeries } from "@/lib/live";
 import {
   type FedLog,
   type FedTrace,
@@ -43,6 +45,7 @@ import {
 } from "@/lib/otel";
 import { cn } from "@/lib/utils";
 import { seriesLabel } from "./external-tile";
+import { useLiveTile } from "./live";
 import type { TileContext } from "./tile";
 
 export const OBS_TILE_TYPES = [
@@ -52,6 +55,8 @@ export const OBS_TILE_TYPES = [
   "log_stream",
   "metric",
   "web_vitals",
+  "node_status",
+  "top_processes",
 ] as const;
 export type ObsTileType = (typeof OBS_TILE_TYPES)[number];
 export const isObsTile = (tile: Pick<Tile, "type">) =>
@@ -59,6 +64,12 @@ export const isObsTile = (tile: Pick<Tile, "type">) =>
 
 /** A tile's config as `obs.tile` takes it (`Ket.Insights.ObsTiles`). */
 export interface ObsConfig {
+  /** metric tiles: `krm` reads node metrics, OTel otherwise */
+  signal?: "krm";
+  /** node tiles: monitor ids or names, `a|b`, `${monitor}` */
+  monitor?: string;
+  state?: string;
+  label?: string;
   source?: string;
   service?: string;
   span_name?: string;
@@ -74,7 +85,7 @@ export interface ObsConfig {
   name?: string;
   matchers?: [string, string, string][];
   aggregation?: string;
-  by?: string[];
+  by?: string[] | string;
   promql?: string;
   page?: string;
   device?: string;
@@ -102,6 +113,27 @@ interface Totals {
   p99: number | null;
   sampled: boolean;
 }
+export interface NodeRow {
+  id: string;
+  name: string;
+  state: "pending" | "online" | "degraded" | "offline" | "disabled";
+  state_reason: string | null;
+  last_seen_at: string | null;
+  hostname: string | null;
+  os: string | null;
+  arch: string | null;
+  agent_version: string | null;
+  update_available: boolean;
+  labels: Record<string, string>;
+  self: boolean;
+}
+export interface ProcessRow {
+  monitor: string;
+  pid: string;
+  name: string;
+  cpu: number | null;
+  memory: number | null;
+}
 export interface ObsTileOut {
   type: ObsTileType;
   result: {
@@ -112,6 +144,8 @@ export interface ObsTileOut {
     traces?: FedTrace[];
     logs?: FedLog[];
     vitals?: Vital[];
+    monitors?: NodeRow[];
+    processes?: ProcessRow[];
   };
   sources: ObsSourceStatus[];
   partial: boolean;
@@ -176,20 +210,47 @@ export function ObsTileBody({
   // "Refresh" moves the bounds: the tick is part of the input, so each refresh asks for a fresh window. The params
   // are keyed by value: the page builds `ctx.variables` anew on every render, which would re-read the clock each time
   const paramsKey = JSON.stringify(ctx.variables.params ?? {});
+  // a live board: streamed tiles draw the stream, node status refetches on a status change, the rest every 10 s
+  const live = useLiveTile(tile.id);
+  const streams = live?.streams;
+  const liveTick = live ? (tile.type === "node_status" ? live.statusSeq : live.tick) : 0;
   // biome-ignore lint/correctness/useExhaustiveDependencies: tick re-reads the clock, paramsKey stands for the params
   const input = useMemo(
     () => obsTileInput(tile, ctx),
-    [tile.type, tile.config, ctx.envId, ctx.range, paramsKey, tick],
+    [tile.type, tile.config, ctx.envId, ctx.range, paramsKey, tick, liveTick],
   );
   const run = useOpQuery<ObsTileOut>("obs.tile", input, {
     staleTime: 0,
     refetchOnWindowFocus: false,
+    enabled: !streams,
+    placeholderData: live ? (prev) => prev : undefined,
   });
+  const krm =
+    tile.type === "top_processes" || (tile.config as ObsConfig | undefined)?.signal === "krm";
+  const names = useMonitorNames(ctx.envId, krm);
+  const name = tile.title || t(`obs_tile.kind_${tile.type}` as MessageKey);
+  if (streams) {
+    if (streams.length === 0) return <ChartSkeleton height={Math.max(height - 8, 40)} />;
+    return tile.type === "top_processes" ? (
+      <ProcessesView
+        rows={liveProcesses(streams, tile.config as ObsConfig)}
+        names={names}
+        name={name}
+      />
+    ) : (
+      <SeriesView
+        series={withMonitorNames(streams[0], names)}
+        name={name}
+        height={Math.max(height - 8, 80)}
+        mode={(tile.viz?.mode as MetricMode | undefined) ?? "line"}
+        asTable={asTable}
+      />
+    );
+  }
   if (run.isError)
     return <QueryError error={run.error} retry={() => void run.refetch()} className="m-4" />;
   if (!run.data) return <ChartSkeleton height={Math.max(height - 8, 40)} />;
   const out = run.data;
-  const name = tile.title || t(`obs_tile.kind_${tile.type}` as MessageKey);
   // the plot's own height: the tile body less the sources note below it
   const chartPx = Math.max(height - 8 - (noteShown(out) ? 20 : 0), 80);
   const body = (() => {
@@ -215,7 +276,7 @@ export function ObsTileBody({
       case "metric":
         return (
           <SeriesView
-            series={out.result.series ?? []}
+            series={withMonitorNames(out.result.series ?? [], names)}
             name={name}
             height={chartPx}
             mode={(tile.viz?.mode as MetricMode | undefined) ?? "line"}
@@ -224,6 +285,10 @@ export function ObsTileBody({
         );
       case "web_vitals":
         return <VitalsView vitals={out.result.vitals ?? []} />;
+      case "node_status":
+        return <NodeStatusView rows={out.result.monitors ?? []} name={name} />;
+      case "top_processes":
+        return <ProcessesView rows={out.result.processes ?? []} names={names} name={name} />;
     }
   })();
   return (
@@ -605,6 +670,170 @@ function VitalsView({ vitals }: { vitals: Vital[] }) {
   );
 }
 
+/** `krm_` id → monitor name, read once per env when a tile shows node series. */
+function useMonitorNames(envId: string, enabled: boolean): Map<string, string> {
+  const q = useOpQuery<{ values: { value: string; label?: string }[] }>(
+    "dashboards.variable_values",
+    { env_id: envId, kind: "krm_monitor" },
+    { staleTime: 60_000, enabled },
+  );
+  return useMemo(
+    () => new Map((q.data?.values ?? []).map((v) => [v.value, v.label ?? v.value])),
+    [q.data],
+  );
+}
+
+export const withMonitorNames = (series: Series[], names: Map<string, string>): Series[] =>
+  names.size === 0
+    ? series
+    : series.map((s) =>
+        s.labels.monitor && names.has(s.labels.monitor)
+          ? { ...s, labels: { ...s.labels, monitor: names.get(s.labels.monitor) as string } }
+          : s,
+      );
+
+/** Top processes from the stream: the newest CPU and memory point of each process, sorted and cut like the tile. */
+export function liveProcesses(streams: LiveSeries[][], c: ObsConfig): ProcessRow[] {
+  const rows = new Map<string, ProcessRow>();
+  const lastOf = (s: LiveSeries) => [...s.points].reverse().find((p) => p[1] != null)?.[1] ?? null;
+  (["cpu", "memory"] as const).forEach((k, i) => {
+    for (const s of streams[i] ?? []) {
+      const v = lastOf(s);
+      if (v == null) continue;
+      const key = `${s.labels.monitor ?? ""}/${s.labels["process.pid"] ?? ""}`;
+      const row = rows.get(key) ?? {
+        monitor: s.labels.monitor ?? "",
+        pid: s.labels["process.pid"] ?? "",
+        name: s.labels["process.name"] ?? "",
+        cpu: null,
+        memory: null,
+      };
+      rows.set(key, { ...row, [k]: v });
+    }
+  });
+  const by = c.by === "memory" ? "memory" : "cpu";
+  return [...rows.values()]
+    .sort((a, b) => (b[by] ?? -1) - (a[by] ?? -1))
+    .slice(0, typeof c.limit === "number" ? c.limit : 10);
+}
+const NODE_TONE: Record<NodeRow["state"], Tone> = {
+  online: "success",
+  degraded: "warning",
+  offline: "error",
+  pending: "info",
+  disabled: "neutral",
+};
+
+function NodeStatusView({ rows, name }: { rows: NodeRow[]; name: string }) {
+  if (rows.length === 0) return <EmptyState variant="no-results" title={t("obs_tile.no_nodes")} />;
+  const counts = new Map<NodeRow["state"], number>();
+  for (const r of rows) counts.set(r.state, (counts.get(r.state) ?? 0) + 1);
+  return (
+    <div className="flex h-full min-h-0 flex-col gap-2">
+      <p className="flex shrink-0 flex-wrap gap-x-4 gap-y-1 text-meta text-muted-foreground">
+        {[...counts].map(([state, n]) => (
+          <StatusBadge
+            key={state}
+            plain
+            tone={NODE_TONE[state]}
+            label={`${t(`obs_tile.node_${state}` as MessageKey)} ${n}`}
+            className="text-meta tabular-nums"
+          />
+        ))}
+      </p>
+      <ul className="flex min-h-0 flex-1 flex-col overflow-y-auto" aria-label={name}>
+        {rows.map((r) => (
+          <li
+            key={r.id}
+            className="flex h-9 min-w-0 items-center gap-3 border-b px-1 text-sm last:border-b-0"
+          >
+            <StatusBadge
+              plain
+              tone={NODE_TONE[r.state]}
+              label={t(`obs_tile.node_${r.state}` as MessageKey)}
+              className="w-20 shrink-0 text-meta"
+            />
+            <span className="min-w-0 flex-1 truncate" title={r.state_reason ?? r.name}>
+              {r.name}
+              {r.hostname && r.hostname !== r.name && (
+                <span className="ms-2 text-muted-foreground">{r.hostname}</span>
+              )}
+            </span>
+            <span className="hidden shrink-0 text-meta text-muted-foreground sm:block">
+              {[r.os, r.arch].filter(Boolean).join(" · ")}
+            </span>
+            <time
+              className="w-20 shrink-0 text-end text-meta text-muted-foreground tabular-nums"
+              dateTime={r.last_seen_at ?? undefined}
+            >
+              {r.last_seen_at ? formatAgo(r.last_seen_at) : "–"}
+            </time>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+const fmtBytes = (n: number) => {
+  const units = ["B", "KB", "MB", "GB", "TB"];
+  let v = n;
+  let i = 0;
+  while (v >= 1024 && i < units.length - 1) {
+    v /= 1024;
+    i++;
+  }
+  return `${v < 10 && i > 0 ? v.toFixed(1) : Math.round(v)} ${units[i]}`;
+};
+
+function ProcessesView({
+  rows,
+  names,
+  name,
+}: {
+  rows: ProcessRow[];
+  names: Map<string, string>;
+  name: string;
+}) {
+  if (rows.length === 0)
+    return <EmptyState variant="no-results" title={t("obs_tile.no_processes")} />;
+  const several = new Set(rows.map((r) => r.monitor)).size > 1;
+  return (
+    <table className="w-full table-fixed text-sm" aria-label={name}>
+      <thead className="text-meta text-muted-foreground">
+        <tr className="h-8 border-b text-start">
+          <th className="text-start font-normal">{t("obs_tile.process")}</th>
+          {several && (
+            <th className="hidden w-32 text-start font-normal sm:table-cell">
+              {t("obs_tile.node")}
+            </th>
+          )}
+          <th className="w-16 text-end font-normal">{t("obs_tile.pid")}</th>
+          <th className="w-16 text-end font-normal">{t("obs_tile.cpu")}</th>
+          <th className="w-20 text-end font-normal">{t("obs_tile.memory")}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((r) => (
+          <tr key={`${r.monitor}/${r.pid}`} className="h-8 border-b last:border-b-0">
+            <td className="truncate font-mono text-mono" title={r.name}>
+              {r.name || "–"}
+            </td>
+            {several && (
+              <td className="hidden truncate text-muted-foreground sm:table-cell">
+                {names.get(r.monitor) ?? r.monitor}
+              </td>
+            )}
+            <td className="text-end text-muted-foreground tabular-nums">{r.pid}</td>
+            <td className="text-end tabular-nums">{r.cpu == null ? "–" : fmtPct(r.cpu * 100)}</td>
+            <td className="text-end tabular-nums">{r.memory == null ? "–" : fmtBytes(r.memory)}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
 // ---- the add / edit dialog ----
 
 export interface ObsTileValue {
@@ -627,6 +856,10 @@ const BREAKDOWNS: Record<"trace_stats" | "log_volume", string[]> = {
   log_volume: ["severity", "service", "source", "none"],
 };
 const AGGS = ["sum", "avg", "min", "max", "count"];
+const KRM_AGGS = ["avg", "min", "max", "sum", "count", "last", "p95", "rate", "increase"];
+// biome-ignore lint/suspicious/noTemplateCurlyInString: the dashboard param syntax users type
+const MONITOR_PARAM = "${monitor}";
+const NODE_STATES = ["", "online", "degraded", "offline", "pending", "disabled"] as const;
 const METRIC_MODES: MetricMode[] = ["line", "area", "bar", "stacked", "value", "table"];
 
 /** Adds or edits an observability tile: what it shows, where from, its filters or query, its title. */
@@ -670,6 +903,7 @@ function ObsForm({
     initial && isObsTile(initial) ? (initial.type as ObsTileType) : "trace_stats",
   );
   const [source, setSource] = useState(init.source ?? "all");
+  const [signal, setSignal] = useState<"otel" | "krm">(init.signal === "krm" ? "krm" : "otel");
   const [query, setQuery] = useState(init.traceql ?? init.promql ?? "");
   const [useQuery, setUseQuery] = useState(!!(init.traceql || init.promql));
   const [f, setF] = useState({
@@ -683,8 +917,12 @@ function ObsForm({
     min_severity: init.min_severity == null ? "" : String(init.min_severity),
     contains: init.contains ?? "",
     name: init.name ?? "",
-    aggregation: init.aggregation ?? "sum",
-    by: (init.by ?? []).join(", "),
+    aggregation: init.aggregation ?? (init.signal === "krm" ? "avg" : "sum"),
+    by: (Array.isArray(init.by) ? init.by : []).join(", "),
+    sort: init.by === "memory" ? "memory" : "cpu",
+    monitor: init.monitor ?? "",
+    state: init.state ?? "",
+    label: init.label ?? "",
     page: init.page ?? "",
     device: init.device ?? "",
     country: init.country ?? "",
@@ -702,14 +940,16 @@ function ObsForm({
   );
   const trace = type === "trace_stats" || type === "trace_list";
   const log = type === "log_volume" || type === "log_stream";
-  const langOk = trace || type === "metric";
+  const node = type === "node_status" || type === "top_processes";
+  const krm = type === "metric" && signal === "krm";
+  const langOk = trace || (type === "metric" && !krm);
   const lang = langOk && useQuery;
   const breakdowns = type === "trace_stats" || type === "log_volume" ? BREAKDOWNS[type] : null;
   const remote = (sources.data?.sources ?? []).filter((s) => s.type !== "local");
 
   function config(): ObsConfig {
     const c: ObsConfig = {};
-    if (type !== "web_vitals" && source !== "all") c.source = source;
+    if (type !== "web_vitals" && !node && !krm && source !== "all") c.source = source;
     if (lang) {
       if (type === "metric") c.promql = query.trim();
       else c.traceql = query.trim();
@@ -735,12 +975,23 @@ function ObsForm({
     if ((type === "trace_list" || type === "log_stream") && f.limit) c.limit = num(f.limit);
     if (type === "metric") {
       text("name", f.name);
-      c.aggregation = f.aggregation;
+      if (krm) c.signal = "krm";
+      c.aggregation = krm || AGGS.includes(f.aggregation) ? f.aggregation : "sum";
+      if (init.matchers?.length) c.matchers = init.matchers;
       const by = f.by
         .split(",")
         .map((x) => x.trim())
         .filter(Boolean);
       if (by.length) c.by = by;
+    }
+    if (node) text("monitor", f.monitor);
+    if (type === "node_status") {
+      text("state", f.state);
+      text("label", f.label);
+    }
+    if (type === "top_processes") {
+      c.by = f.sort;
+      if (f.limit) c.limit = num(f.limit);
     }
     if (type === "web_vitals") {
       text("page", f.page);
@@ -791,7 +1042,22 @@ function ObsForm({
               onChange={(v) => setType(v as ObsTileType)}
             />
           </Field>
-          {type !== "web_vitals" && (
+          {type === "metric" && (
+            <Field className="w-40">
+              <FieldLabel>{t("obs_tile.signal")}</FieldLabel>
+              <Choice
+                label={t("obs_tile.signal")}
+                value={signal}
+                className="w-full"
+                options={[
+                  { value: "otel", label: t("obs_tile.signal_otel") },
+                  { value: "krm", label: t("obs_tile.signal_krm") },
+                ]}
+                onChange={(v) => setSignal(v as "otel" | "krm")}
+              />
+            </Field>
+          )}
+          {type !== "web_vitals" && !node && !krm && (
             <Field className="min-w-44 flex-1">
               <FieldLabel>{t("obs_tile.source")}</FieldLabel>
               <Picker
@@ -926,7 +1192,7 @@ function ObsForm({
                     required
                     value={f.name}
                     onChange={(e) => set("name")(e.target.value)}
-                    placeholder="http.server.request.duration"
+                    placeholder={krm ? "system.cpu.utilization" : "http.server.request.duration"}
                     className="font-mono"
                   />
                 </Field>
@@ -937,7 +1203,7 @@ function ObsForm({
                       label={t("obs_tile.aggregation")}
                       value={f.aggregation}
                       className="w-full"
-                      options={AGGS.map((a) => ({ value: a, label: a }))}
+                      options={(krm ? KRM_AGGS : AGGS).map((a) => ({ value: a, label: a }))}
                       onChange={set("aggregation")}
                     />
                   </Field>
@@ -946,11 +1212,64 @@ function ObsForm({
                     <Input
                       value={f.by}
                       onChange={(e) => set("by")(e.target.value)}
-                      placeholder="service.name, http.route"
+                      placeholder={krm ? "monitor, cpu" : "service.name, http.route"}
                     />
                   </Field>
                 </div>
               </>
+            )}
+            {node && (
+              <div className="grid grid-cols-2 gap-3">
+                <Field>
+                  <FieldLabel>{t("obs_tile.monitor")}</FieldLabel>
+                  <Input
+                    value={f.monitor}
+                    onChange={(e) => set("monitor")(e.target.value)}
+                    placeholder={MONITOR_PARAM}
+                    className="font-mono"
+                  />
+                </Field>
+                {type === "node_status" ? (
+                  <Field>
+                    <FieldLabel>{t("obs_tile.node_state")}</FieldLabel>
+                    <Choice
+                      label={t("obs_tile.node_state")}
+                      value={f.state}
+                      className="w-full"
+                      options={NODE_STATES.map((v) => ({
+                        value: v,
+                        label: t(v ? (`obs_tile.node_${v}` as MessageKey) : "obs_tile.sev_any"),
+                      }))}
+                      onChange={set("state")}
+                    />
+                  </Field>
+                ) : (
+                  <Field>
+                    <FieldLabel>{t("obs_tile.sort_by")}</FieldLabel>
+                    <Choice
+                      label={t("obs_tile.sort_by")}
+                      value={f.sort}
+                      className="w-full"
+                      options={["cpu", "memory"].map((v) => ({
+                        value: v,
+                        label: t(`obs_tile.${v}` as MessageKey),
+                      }))}
+                      onChange={set("sort")}
+                    />
+                  </Field>
+                )}
+                {type === "node_status" && (
+                  <Field className="col-span-2">
+                    <FieldLabel>{t("obs_tile.node_label")}</FieldLabel>
+                    <Input
+                      value={f.label}
+                      onChange={(e) => set("label")(e.target.value)}
+                      placeholder="role=web"
+                      className="font-mono"
+                    />
+                  </Field>
+                )}
+              </div>
             )}
             {type === "web_vitals" && (
               <div className="grid grid-cols-3 gap-3">
@@ -984,7 +1303,11 @@ function ObsForm({
           </>
         )}
 
-        {(breakdowns || type === "trace_list" || type === "log_stream" || type === "metric") && (
+        {(breakdowns ||
+          type === "trace_list" ||
+          type === "log_stream" ||
+          type === "top_processes" ||
+          type === "metric") && (
           <div className="flex flex-wrap items-end gap-3">
             {breakdowns && !lang && (
               <Field className="w-44">
@@ -1016,16 +1339,18 @@ function ObsForm({
                 />
               </Field>
             )}
-            {(type === "trace_list" || type === "log_stream") && (
+            {(type === "trace_list" || type === "log_stream" || type === "top_processes") && (
               <Field className="w-28">
                 <FieldLabel>{t("obs_tile.limit")}</FieldLabel>
                 <Input
                   type="number"
                   min={1}
-                  max={type === "trace_list" ? 100 : 500}
+                  max={type === "trace_list" ? 100 : type === "top_processes" ? 50 : 500}
                   value={f.limit}
                   onChange={(e) => set("limit")(e.target.value)}
-                  placeholder={type === "trace_list" ? "20" : "50"}
+                  placeholder={
+                    type === "trace_list" ? "20" : type === "top_processes" ? "10" : "50"
+                  }
                 />
               </Field>
             )}

@@ -26,12 +26,13 @@ import {
   Type,
   Zap,
 } from "lucide-react";
-import { type CSSProperties, useRef, useState } from "react";
+import { type CSSProperties, useCallback, useRef, useState } from "react";
 import { ActionTileDialog } from "@/components/dashboards/action-tile";
 import { ChartTileDialog } from "@/components/dashboards/chart-tile-dialog";
 import { InsightPickerDialog, TextTileDialog } from "@/components/dashboards/dialogs";
 import { ExportItems } from "@/components/dashboards/export-items";
 import { ExternalTileDialog } from "@/components/dashboards/external-tile";
+import { LiveControl, LiveProvider } from "@/components/dashboards/live";
 import { ObsTileDialog } from "@/components/dashboards/obs-tile";
 import { ParamsBar, paramStrings } from "@/components/dashboards/params-bar";
 import { DashboardTile, GAP_PX, ROW_PX, type TileContext } from "@/components/dashboards/tile";
@@ -74,6 +75,7 @@ import {
 import { formatAgo, formatDateTime, type MessageKey, t } from "@/lib/i18n";
 import { INTERVALS } from "@/lib/insights/ast";
 import type { InsightFilter, Interval, SavedInsight } from "@/lib/insights/types";
+import type { LiveState } from "@/lib/live";
 import { can, envSwitch } from "@/lib/session";
 import { toast } from "@/lib/toast";
 
@@ -180,6 +182,18 @@ function DashboardView({ dashboard: d }: { dashboard: Dashboard }) {
     },
   });
   const update = useOpMutation<Dashboard>("dashboards.update", { onSuccess: onSaved });
+  const setLive = useOpMutation<Dashboard>("dashboards.set_live", {
+    onSuccess: onSaved,
+    onError: (e) => toast.error(e),
+  });
+  const [live, setLiveState] = useState<{ state: LiveState; problem: string | null }>({
+    state: "connecting",
+    problem: null,
+  });
+  const onLiveState = useCallback(
+    (state: LiveState, problem: string | null) => setLiveState({ state, problem }),
+    [],
+  );
   const updateInsight = useOpMutation<SavedInsight>("insights.update");
   // a tile edit rewrites the whole tile list: build it from a fresh read and make the write conditional on it, so a
   // tile another member added or removed meanwhile is not lost (a race fails with conflict)
@@ -344,6 +358,13 @@ function DashboardView({ dashboard: d }: { dashboard: Dashboard }) {
                 {t("dash.save_defaults")}
               </Button>
             )}
+            <LiveControl
+              dashboard={d}
+              canWrite={canWrite}
+              state={live.state}
+              problem={live.problem}
+              onSave={(v) => setLive.mutate({ project_id: project.id, id: d.id, ...v })}
+            />
             <Button
               variant="outline"
               size="icon"
@@ -433,7 +454,12 @@ function DashboardView({ dashboard: d }: { dashboard: Dashboard }) {
         }
       />
 
-      <ParamsBar params={params} onChange={setParams} />
+      <ParamsBar
+        params={params}
+        sources={d.variables.param_sources}
+        envId={env.id}
+        onChange={setParams}
+      />
 
       {d.tiles.length === 0 ? (
         <div className="rounded-xl border border-dashed">
@@ -457,60 +483,62 @@ function DashboardView({ dashboard: d }: { dashboard: Dashboard }) {
           />
         </div>
       ) : (
-        <RunProvider
-          envId={env.id}
-          id={d.id}
-          tileIds={d.tiles.filter((x) => x.type === "widget").map((x) => x.id)}
-          variables={{ range, ...(interval ? { interval } : {}), filters }}
-        >
-          <section
-            aria-label={t("dash.tiles")}
-            className="grid grid-cols-12 lg:auto-rows-(--row)"
-            style={{ "--row": `${ROW_PX}px`, gap: `${GAP_PX}px` } as CSSProperties}
+        <LiveProvider dashboard={d} envId={env.id} params={params} onState={onLiveState}>
+          <RunProvider
+            envId={env.id}
+            id={d.id}
+            tileIds={d.tiles.filter((x) => x.type === "widget").map((x) => x.id)}
+            variables={{ range, ...(interval ? { interval } : {}), filters }}
           >
-            {d.tiles.map((tile, i) => {
-              const ins = tile.insight_id ? byId.get(tile.insight_id) : undefined;
-              return (
-                <DashboardTile
-                  key={tile.id}
-                  tile={tile}
-                  insight={ins}
-                  insightsLoading={insights.isPending}
-                  href={ins ? insightHref(base, ins) : undefined}
-                  ctx={ctx}
-                  actions={{
-                    canWrite,
-                    first: i === 0,
-                    last: i === d.tiles.length - 1,
-                    onResize: (size) =>
-                      relayout(
-                        d.tiles.map((x) =>
-                          x.id === tile.id
-                            ? {
-                                ...x,
-                                ...(x.type === "stat"
-                                  ? { w: SIZES[size].w, h: Math.min(SIZES[size].h, 2) }
-                                  : SIZES[size]),
-                              }
-                            : x,
+            <section
+              aria-label={t("dash.tiles")}
+              className="grid grid-cols-12 lg:auto-rows-(--row)"
+              style={{ "--row": `${ROW_PX}px`, gap: `${GAP_PX}px` } as CSSProperties}
+            >
+              {d.tiles.map((tile, i) => {
+                const ins = tile.insight_id ? byId.get(tile.insight_id) : undefined;
+                return (
+                  <DashboardTile
+                    key={tile.id}
+                    tile={tile}
+                    insight={ins}
+                    insightsLoading={insights.isPending}
+                    href={ins ? insightHref(base, ins) : undefined}
+                    ctx={ctx}
+                    actions={{
+                      canWrite,
+                      first: i === 0,
+                      last: i === d.tiles.length - 1,
+                      onResize: (size) =>
+                        relayout(
+                          d.tiles.map((x) =>
+                            x.id === tile.id
+                              ? {
+                                  ...x,
+                                  ...(x.type === "stat"
+                                    ? { w: SIZES[size].w, h: Math.min(SIZES[size].h, 2) }
+                                    : SIZES[size]),
+                                }
+                              : x,
+                          ),
                         ),
-                      ),
-                    onMove: (by) => relayout(move(d.tiles, i, by)),
-                    onRemove: () => remove(tile, i),
-                    onEditText: () => setDialog({ text: tile }),
-                    onEditAction: () => setDialog({ action: tile }),
-                    onEditExternal: () => setDialog({ external: tile }),
-                    onEditObs: () => setDialog({ obs: tile }),
-                    onEditChart:
-                      canWrite && tile.type === "insight" && ins?.query.kind === "sql"
-                        ? () => setDialog({ chart: tile })
-                        : undefined,
-                  }}
-                />
-              );
-            })}
-          </section>
-        </RunProvider>
+                      onMove: (by) => relayout(move(d.tiles, i, by)),
+                      onRemove: () => remove(tile, i),
+                      onEditText: () => setDialog({ text: tile }),
+                      onEditAction: () => setDialog({ action: tile }),
+                      onEditExternal: () => setDialog({ external: tile }),
+                      onEditObs: () => setDialog({ obs: tile }),
+                      onEditChart:
+                        canWrite && tile.type === "insight" && ins?.query.kind === "sql"
+                          ? () => setDialog({ chart: tile })
+                          : undefined,
+                    }}
+                  />
+                );
+              })}
+            </section>
+          </RunProvider>
+        </LiveProvider>
       )}
 
       <InsightPickerDialog
