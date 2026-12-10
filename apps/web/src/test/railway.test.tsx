@@ -336,3 +336,30 @@ describe("scale (/admin/railway/scale)", () => {
     );
   });
 });
+
+describe("autoscale (/admin/railway/autoscale)", () => {
+  it("lists a rule without max at the server's cap of 64, not 1", async () => {
+    const a = api({
+      "railway.status": () => status(CONNECTION),
+      "railway_scale.get": () => ({ layout: {}, regions: [] }),
+      "railway_autoscale.list": () => ({
+        items: [
+          {
+            name: "cpu",
+            service_id: "svc_ket",
+            enabled: true,
+            kind: "metric",
+            metric: "cpu",
+            scale_out_above: 0.8,
+            scale_in_below: 0.2,
+            min: 2,
+            max: null,
+            step: 1,
+          },
+        ],
+      }),
+    });
+    const r = renderRoute("/admin/railway/autoscale", { api: a });
+    expect(await r.findByText("2–64 per region")).toBeTruthy();
+  });
+});

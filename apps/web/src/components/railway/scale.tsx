@@ -499,7 +499,7 @@ function PreviewView({
                 </span>
                 {p.cost.month_usd != null && (
                   <span className="text-meta text-muted-foreground tabular-nums">
-                    {usd(p.cost.month_usd)}
+                    {t("rw.cost_month_now", { usd: usd(p.cost.month_usd) })}
                   </span>
                 )}
               </span>

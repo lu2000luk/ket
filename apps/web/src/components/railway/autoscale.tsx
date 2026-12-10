@@ -137,7 +137,7 @@ export function RailwayAutoscale({ orgId }: { orgId: string; status: Status }) {
       id: "bounds",
       header: t("rw.bounds"),
       cell: (r) =>
-        t("rw.bounds_text", { min: formatNumber(r.min ?? 1), max: formatNumber(r.max ?? 1) }),
+        t("rw.bounds_text", { min: formatNumber(r.min ?? 1), max: formatNumber(r.max ?? 64) }),
     },
     {
       id: "regions",
@@ -453,7 +453,7 @@ function RuleForm({
               {num("out", t("rw.out_above"), { step: "any" })}
               {num("in", t("rw.in_below"), { step: "any" })}
               {num("for_s", t("rw.for_s"), { min: 60 })}
-              {num("step", t("rw.step"), { min: 1, max: 64 })}
+              {num("step", t("rw.step"), { min: 1, max: 16 })}
             </div>
           </>
         ) : (

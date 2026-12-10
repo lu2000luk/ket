@@ -160,6 +160,7 @@ function Troubleshooter({ orgId }: { orgId: string }) {
     <Section
       title={t("rw.troubleshoot")}
       wide
+      variant={d ? "panel" : "bare"}
       actions={
         <Button
           size="sm"
@@ -171,9 +172,7 @@ function Troubleshooter({ orgId }: { orgId: string }) {
         </Button>
       }
     >
-      {!d ? (
-        <p className="text-muted-foreground text-sm">{t("rw.diagnose_hint")}</p>
-      ) : (
+      {!d ? null : (
         <div className="flex flex-col gap-4">
           {d.api_error && (
             <Alert variant="warning">
@@ -385,7 +384,7 @@ function RolesEditor({ orgId, view: v }: { orgId: string; view: Roles }) {
           />
         </Field>
         {/* biome-ignore lint/a11y/noLabelWithoutControl: the Checkbox renders the control */}
-        <label className="flex items-center gap-2 text-sm">
+        <label className="flex items-center gap-2 text-sm" title={t("rw.restart_hint")}>
           <Checkbox checked={restart} onCheckedChange={(c) => setRestart(!!c)} />
           <span>{t("rw.restart_now")}</span>
         </label>
@@ -425,9 +424,7 @@ function RolesEditor({ orgId, view: v }: { orgId: string; view: Roles }) {
           </Button>
         </div>
       </div>
-      <p className="text-meta text-muted-foreground">
-        {t("rw.primary_hint")} {t("rw.restart_hint")}
-      </p>
+      <p className="text-meta text-muted-foreground">{t("rw.primary_hint")}</p>
       <DataGrid
         id="railway-role-nodes"
         label={t("rw.nodes_here")}

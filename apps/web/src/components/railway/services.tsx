@@ -117,7 +117,12 @@ function Services({ org, install }: { org: MeOrg; install: string }) {
       className: "w-32",
       cell: (sv) => <RailwayStatusBadge status={sv.deployment_status} />,
     },
-    { id: "region", header: t("rw.region"), cell: (sv) => <Region id={sv.region} /> },
+    {
+      id: "region",
+      header: t("rw.region"),
+      className: "hidden lg:table-cell",
+      cell: (sv) => <Region id={sv.region} />,
+    },
     {
       id: "replicas",
       header: t("rw.replicas"),
@@ -379,6 +384,7 @@ function Streams({ orgId, install }: { orgId: string; install: string }) {
     {
       id: "error",
       header: t("rw.error"),
+      className: "hidden lg:table-cell",
       title: (x) => x.error ?? undefined,
       cell: (x) =>
         x.error ? (
@@ -494,7 +500,7 @@ function Deployments({ orgId, install }: { orgId: string; install: string }) {
     {
       id: "created",
       header: t("rw.created"),
-      className: "w-32",
+      className: "hidden w-32 lg:table-cell",
       cell: (d) => <Ago at={d.created_at} />,
     },
   ];
