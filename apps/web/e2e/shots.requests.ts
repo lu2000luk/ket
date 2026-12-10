@@ -574,6 +574,35 @@ export const requestOps: Record<string, Fixture> = {
   "request_trace_settings.test": test,
   "request_traces.list_instance": { requests: instanceRows, next: null },
   "request_traces.get_instance": instanceDetail,
+  "integrations.list": {
+    integrations: [
+      {
+        id: "int_01jfexporttempo00000000000",
+        name: "Grafana Tempo",
+        kind: "otlp",
+        enabled: true,
+        overridden_by: null,
+        provides: ["telemetry_sink"],
+      },
+      {
+        id: "int_01jfexportzipkin0000000000",
+        name: "zipkin-prod",
+        kind: "zipkin",
+        enabled: true,
+        overridden_by: null,
+        provides: ["telemetry_sink"],
+      },
+      {
+        id: "int_01jfexportdatadog000000000",
+        name: "Datadog (OTLP intake)",
+        kind: "otlp",
+        enabled: true,
+        overridden_by: null,
+        provides: ["telemetry_sink"],
+      },
+    ],
+    next: null,
+  },
   "request_trace_settings.get_instance": settingsView({
     scope: "instance",
     env_id: null,
@@ -607,6 +636,17 @@ export const REQUEST_SHOTS: Shot[] = [
     play: async (page) => {
       await page.getByRole("option", { name: /^script smart-router/ }).click();
       await page.getByRole("dialog").first().waitFor();
+    },
+  },
+  {
+    area,
+    name: "request-export",
+    route: `${p}/requests/${REQ}`,
+    ops: requestOps,
+    play: async (page) => {
+      await page.getByRole("button", { name: "Export", exact: true }).click();
+      await page.getByRole("menuitem", { name: "Send to" }).hover();
+      await page.getByRole("menuitem", { name: /zipkin-prod/ }).waitFor();
     },
   },
   {

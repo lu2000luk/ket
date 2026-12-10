@@ -10,6 +10,8 @@ defmodule Ket.Query.Ctx do
     * `:rollup_tz_ok` - the timezone has whole-hour offsets for the whole range of dates, so hourly rollups can
       answer day-and-longer buckets (set by `Ket.Insights` from ClickHouse; false = raw events)
     * `:test_account_filters` - filters defining the env's test accounts (`exclude_test_accounts` negates them)
+    * `:primary_source` - the env's primary analytics source (12 §9.4) an AST without `source` counts: `sdk`,
+      `import:<kind>`, `int_...`; nil or `all` = every event (`Ket.Integrations.Imports.primary_source/1`)
     * `:prefer` - `:raw` forces raw events (tests, debugging)
     * `:request_id`, `:op` - go into the ClickHouse `log_comment`
     * `:limits` - see `Ket.Query.Limits`
@@ -26,6 +28,7 @@ defmodule Ket.Query.Ctx do
             canon_fn: nil,
             rollup_tz_ok: false,
             test_account_filters: [],
+            primary_source: nil,
             prefer: nil,
             request_id: nil,
             op: "insights.query",

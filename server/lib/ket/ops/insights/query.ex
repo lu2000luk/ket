@@ -2,6 +2,7 @@ defmodule Ket.Ops.Insights.Query do
   @moduledoc "Op `insights.query` (02 §15): runs an insight AST on one environment and returns the shaped result."
 
   alias Ket.{Insights, Op, Tenancy}
+  alias Ket.Integrations.Imports
   alias Ket.Ops.Annotations.Include
   alias OpenApiSpex.Schema
 
@@ -121,6 +122,7 @@ defmodule Ket.Ops.Insights.Query do
         config_version: target.env.config_version,
         env_id: target.env_id,
         timezone: Tenancy.get_project(target.project_id).timezone,
+        primary_source: Imports.primary_source(target),
         group_types: Ket.Groups.type_indexes(target.project_id),
         database: database(),
         request_id: actor.request_id,

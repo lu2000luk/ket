@@ -248,6 +248,85 @@ describe("request detail", () => {
   });
 });
 
+describe("request Export menu", () => {
+  const exported = (i: OpInput) => ({
+    request_id: "req_01jf8x2m4kq7w3v9b5n6t0r1yz",
+    trace_id: "0193a1b2c3d4e5f60718293a4b5c6d7e",
+    format: i.destination ? null : i.format,
+    filename: i.destination ? null : `req_01jf8x2m4kq7w3v9b5n6t0r1yz.${i.format}`,
+    content_type: i.destination ? null : "application/x-protobuf",
+    encoding: i.destination ? null : "base64",
+    content: i.destination ? null : btoa("\x0a\x02ok"),
+    bytes: 4,
+    span_count: 12,
+    customer_span_count: 0,
+    sources: [],
+    sent: i.destination
+      ? { integration_id: i.destination, name: "zipkin-prod", kind: "zipkin" }
+      : null,
+  });
+
+  it("downloads a format and sends to an export integration, with customer spans when asked", async () => {
+    const blobs: Blob[] = [];
+    const had = URL.createObjectURL;
+    URL.createObjectURL = (b: Blob | MediaSource) => {
+      blobs.push(b as Blob);
+      return "blob:x";
+    };
+    const hadRevoke = URL.revokeObjectURL;
+    URL.revokeObjectURL = () => {};
+    try {
+      const r = renderRoute(`${BASE}/requests/req_01jf8x2m4kq7w3v9b5n6t0r1yz`, {
+        api: api({ "request_traces.export": exported }, [...PERMS, "integrations:read"]),
+      });
+      await r.user.click(await r.findByRole("button", { name: t("reqtrace.export") }));
+      const menu = await r.findByRole("menu");
+      await r.user.click(within(menu).getByRole("menuitem", { name: "OTLP protobuf" }));
+      await waitFor(() => expect(blobs).toHaveLength(1));
+      expect(blobs[0].type).toBe("application/x-protobuf");
+      expect(blobs[0].size).toBe(4);
+      const calls = () => r.api.calls.filter((c) => c.name === "request_traces.export");
+      expect(calls()[0].input).toMatchObject({
+        env_id: "env_production",
+        id: "req_01jf8x2m4kq7w3v9b5n6t0r1yz",
+        format: "otlp_proto",
+        include_federated: false,
+      });
+      expect(
+        r.api.calls.find((c) => c.name === "integrations.list")?.input as OpInput,
+      ).toMatchObject({ capability: "telemetry_sink", env_id: "env_production" });
+
+      await r.user.click(await r.findByRole("button", { name: t("reqtrace.export") }));
+      const again = await r.findByRole("menu");
+      await r.user.click(
+        within(again).getByRole("menuitemcheckbox", { name: t("reqtrace.export.customer") }),
+      );
+      await r.user.click(
+        within(again).getByRole("menuitem", { name: t("reqtrace.export.send_to") }),
+      );
+      // the submenu is still animating in (pointer-events: none): a plain click event
+      fireEvent.click(await r.findByRole("menuitem", { name: /zipkin-prod/ }));
+      await waitFor(() => expect(calls()).toHaveLength(2));
+      expect(calls()[1].input).toMatchObject({
+        destination: "int_01jfexportzipkin0000000000",
+        include_federated: true,
+      });
+      expect(blobs).toHaveLength(1);
+    } finally {
+      URL.createObjectURL = had;
+      URL.revokeObjectURL = hadRevoke;
+    }
+  });
+
+  it("offers no Send to without integrations:read", async () => {
+    const r = renderRoute(`${BASE}/requests/req_01jf8x2m4kq7w3v9b5n6t0r1yz`, { api: api() });
+    await r.user.click(await r.findByRole("button", { name: t("reqtrace.export") }));
+    const menu = await r.findByRole("menu");
+    expect(within(menu).queryByRole("menuitem", { name: t("reqtrace.export.send_to") })).toBeNull();
+    expect(r.api.calls.some((c) => c.name === "integrations.list")).toBe(false);
+  });
+});
+
 describe("request settings", () => {
   it("offers the variables, underlines compile errors and tests against stored requests", async () => {
     const r = renderRoute(`${BASE}/requests/settings`, {

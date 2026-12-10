@@ -202,10 +202,10 @@ defmodule Ket.Analytics.Doris.Rollups do
   defp rollup("otel_traces", db, from) do
     """
     INSERT INTO #{db}.otel_traces (`env_id`, `day`, `trace_id`, `user_id`, `start_ts`, `end_ts`, `root_service`,
-      `root_name`, `span_count`, `error_count`, `retention_days`)
+      `root_name`, `span_count`, `error_count`, `retention_days`, `source`)
     SELECT e.env_id, to_date(e.ts), e.trace_id, e.user_id, min(e.ts), max(e.end_ts),
       #{root("e.service_name")}, #{root("e.name")}, count(*), sum(if(e.status_code = 2, 1, 0)),
-      max(e.retention_days)
+      max(e.retention_days), max(e.source)
     FROM #{from}
     GROUP BY e.env_id, to_date(e.ts), e.trace_id, e.user_id
     """

@@ -15,6 +15,7 @@ import {
   Code,
   Contact,
   Fingerprint,
+  Flame,
   Globe,
   Hash,
   KeyRound,
@@ -24,6 +25,7 @@ import {
   MessageSquare,
   MessagesSquare,
   Phone,
+  ScrollText,
   Search,
   Send,
   Server,
@@ -33,6 +35,7 @@ import {
   ToggleLeft,
   Type,
   Users,
+  Waypoints,
   Webhook,
 } from "lucide-react";
 import type { ReactNode } from "react";
@@ -305,6 +308,10 @@ export function kindIcon(value: string): ReactNode {
     bearer: KeyRound,
     grafana: Activity,
     otlp: Activity,
+    // observability data sources (12 §7.2)
+    prometheus: Flame,
+    loki: ScrollText,
+    tempo: Waypoints,
     cap: ShieldCheck,
     // ops alert channels (12 §4.3)
     ntfy: Bell,

@@ -1,0 +1,1 @@
+{"scopes":[{"name":"resource","tags":["service.name","k8s.namespace"]},{"name":"span","tags":["http.status_code"]}]}

@@ -180,8 +180,9 @@ defmodule Ket.Traces.Read do
   @doc """
   One kept request of `env_id` by `id`: a `req_` or `air_` id, a 32-hex trace id or the client's `x-request-id`
   (`opts` `:from` / `:to` bound the last two, default the last 24 hours; the newest match wins). `{:ok, %{trace,
-  spans, invocations}}`: the summary, the spans of its root's subtree (oldest first) and the script invocations
-  that name the request; `not_found` when nothing is stored.
+  spans, invocations, start_ns}}`: the summary, the spans of its root's subtree (oldest first), the script
+  invocations that name the request and the unix nanoseconds the span offsets count from (nil without spans);
+  `not_found` when nothing is stored.
   """
   @spec get(String.t(), String.t(), keyword()) :: {:ok, map()} | {:error, Error.t()}
   def get(env_id, id, opts \\ []) do
@@ -190,9 +191,9 @@ defmodule Ket.Traces.Read do
          {:ok, rows} <- query(opts, get_sql(cond), Map.put(params, "env", env)),
          {:ok, r} <- first(rows, id),
          trace = row(r, env_id, opts),
-         {:ok, spans} <- spans(env, trace, opts),
+         {:ok, {spans, t0}} <- spans(env, trace, opts),
          {:ok, invs} <- invocations(env, trace, opts) do
-      {:ok, %{trace: trace, spans: spans, invocations: invs}}
+      {:ok, %{trace: trace, spans: spans, invocations: invs, start_ns: t0}}
     end
   end
 
@@ -271,8 +272,9 @@ defmodule Ket.Traces.Read do
     }
 
     with {:ok, rows} <- query(opts, spans_sql(), params) do
-      all = Enum.map(rows, &span_map/1)
-      {:ok, all |> subtree(trace.root_span_id) |> offsets() |> Enum.map(&mask_span(&1, opts))}
+      tree = rows |> Enum.map(&span_map/1) |> subtree(trace.root_span_id)
+      t0 = tree |> Enum.map(& &1.start_ns) |> Enum.min(fn -> nil end)
+      {:ok, {tree |> offsets() |> Enum.map(&mask_span(&1, opts)), t0}}
     end
   end
 

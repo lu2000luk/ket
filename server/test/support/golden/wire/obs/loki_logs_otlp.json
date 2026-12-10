@@ -1,0 +1,46 @@
+/otlp/v1/logs
+application/json
+{
+  "resourceLogs": [
+    {
+      "resource": {
+        "attributes": [
+          {
+            "key": "service.name",
+            "value": {
+              "stringValue": "checkout"
+            }
+          }
+        ]
+      },
+      "scopeLogs": [
+        {
+          "logRecords": [
+            {
+              "attributes": [
+                {
+                  "key": "order",
+                  "value": {
+                    "stringValue": "o-1"
+                  }
+                }
+              ],
+              "body": {
+                "stringValue": "payment declined"
+              },
+              "observedTimeUnixNano": "1793491200000000007",
+              "severityNumber": 17,
+              "severityText": "error",
+              "spanId": "eee19b7ec3c1b174",
+              "timeUnixNano": "1793491200000000007",
+              "traceId": "5b8efff798038103d269b633813fc60c"
+            }
+          ],
+          "scope": {
+            "name": "ket.import"
+          }
+        }
+      ]
+    }
+  ]
+}
