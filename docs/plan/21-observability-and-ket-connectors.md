@@ -485,6 +485,14 @@ No new area. The insights dashboards (02 §10, #99, #155) gain tile kinds, each 
 - Tiles reuse the External-query normalisation of 12 §7.2 for vendor results.
 - R-45 adds live (streaming) boards, the `node_status` and `top_processes` tiles, KRM templates and Grafana JSON export and import (26 §16, §19).
 
+As built (Milestone H, #410): one Op `obs.tile` (`analytics:read`, `POST /api/v1/environments/:env_id/obs/tile`, context `Ket.Obs.Tiles` on top of `Ket.Otel.Stats` and the federation) answers every tile kind with `{type, result, sources, partial, step_s}`, so a tile is a dashboard tile like any other (`Ket.Insights.ObsTiles` checks its config; `dashboards.view` lists `analytics:read` for it). Decisions the plan left open or changed:
+- **Aggregates.** `trace_stats` and `log_volume` are exact over Ket's own tables (one bucketed `GROUP BY` per dialect, goldens for CH, DuckDB and Doris) and, for a federated source, counted from a sample of its search results (2,000 traces, 5,000 log lines); each group carries `source` and `sampled`, the dashboard says "Federated sources are sampled". The step aims at 120 buckets (at most 500). `trace_list` and `log_stream` are `obs.query` searches; `trace_search` gained `order: latest | slowest` (slowest has no cursor).
+- **Query languages.** TraceQL (`trace_stats` with a metrics pipeline, `trace_list`) and PromQL (`metric`) run on Ket's own data through their compilers (#403, #405); a remote source is refused for them and `all` lists the remote sources as `skipped`. LogQL is not built (#404 owns the LogQL API); `log_volume` and `log_stream` take filters only.
+- **Variables.** Template params live in the dashboard's `variables.params` (any dashboard can carry them; the page shows them as a params bar, Enter applies, "Save as default" stores them) and fill `${name}` in any string of a tile config before it is checked; an empty value drops the filter.
+- **Templates.** `dashboards.create_from_template` takes `params` (not `variables`) and an optional `name`; the seven JSON files are compiled in and checked by the dashboard tile checks in a test, and each TraceQL and PromQL in them parses.
+- **Web vitals** read spans named `web_vital.<lcp|inp|cls|fcp|ttfb>` with a numeric `web_vital.value` attribute and `url.path`, `device.type`, `geo.country.iso_code`, with the web-vitals.dev thresholds; they are local only.
+- **Not built here (seams):** live log streams on live boards (R-45), vitals emitted by `@ket/js` (#407), the forwarding metrics the Collector forwarding template reads (`ket.forward.items`, `ket.forward.lag`, `ket.forward.dropped`, #402), product metrics for the AI template (#404-#406), breakdown by an arbitrary attribute (it would surface PII values), and External-query normalisation of vendor tile results (vendor results arrive through the federation's normal shapes).
+
 # Part B — Ket-to-Ket connectors
 
 ## 8. Model
@@ -669,6 +677,7 @@ All are in the Op registry (REST, MCP, the agent's tools, scripts where noted), 
 | `product_metrics.list/get/create/update/delete`, `product_metrics.preview`, `product_metrics.sources` | `analytics:read` / `analytics:write` | `/api/v1/environments/:env_id/product_metrics` | §5.4 |
 | `tracing_settings.get`, `tracing_settings.update` | `analytics:read` / `analytics:write` | `…/tracing_settings` | §6.1 |
 | `dashboards.templates`, `dashboards.create_from_template` | `insights:read` / `insights:write` | `/api/v1/projects/:prj/dashboards/templates` | §7 |
+| `obs.tile` | `analytics:read` | `POST /api/v1/environments/:env_id/obs/tile` | §7 (as built) |
 | `shares.list/get/create/update/revoke/rotate_key/usage` | `shares:read` / `shares:admin` | `/api/v1/orgs/:org/shares` | §8.1–§8.2; `create` and `rotate_key` are `rest`-only (the key never reaches a model) |
 | `peering_requests.list/get/approve/reject` | `shares:admin` | `/api/v1/orgs/:org/peering/requests` | §8.3 |
 | `peering_settings.get/update` | `instance:admin` | `/api/v1/admin/peering` | `requests: off \| window \| on`, `open_window` |

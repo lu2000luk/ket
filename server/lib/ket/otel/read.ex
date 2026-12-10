@@ -40,7 +40,8 @@ defmodule Ket.Otel.Read do
   Traces of `env_id` that started in `[from, to)`, newest first. `filters`: `from` / `to` (DateTime, required),
   `service` (the root span's service), `q` (case-insensitive text in the root span's name), `min_duration_ms`,
   `max_duration_ms`, `errors` (true: only traces with an error span), `user_uuid` (traces with a span of that user),
-  `trace_id`, `limit` (1..200, default 50), `after`. `{:ok, %{traces, next, histogram, services}}`; `histogram`
+  `trace_id`, `name` (the root span's exact name), `order` (`:slowest`: longest first, one page, no `after`),
+  `limit` (1..200, default 50), `after`. `{:ok, %{traces, next, histogram, services}}`; `histogram`
   (`[%{min_ms, max_ms, count}]`, power-of-two buckets) and `services` come with the first page only (nil after).
   """
   @spec traces(String.t(), map(), keyword()) :: {:ok, map()} | {:error, Error.t()}
@@ -52,7 +53,10 @@ defmodule Ket.Otel.Read do
          {:ok, cursor} <- cursor(filters[:after]),
          {:ok, rows} <- run(opts, statement(:traces, {env, db}, {filters, cursor, limit})) do
       page = rows |> Enum.take(limit) |> Enum.map(&trace_row(&1, opts))
-      next = if length(rows) > limit, do: encode_cursor(List.last(page))
+
+      next =
+        if length(rows) > limit and filters[:order] != :slowest,
+          do: encode_cursor(List.last(page))
 
       with {:ok, extra} <- first_page(cursor, {env, db}, filters, opts),
            do: {:ok, Map.merge(%{traces: page, next: next}, extra)}
@@ -213,7 +217,7 @@ defmodule Ket.Otel.Read do
     #{trace_rollup(db, filters)}
     ) AS t
     WHERE #{Enum.join(conds, " AND ")}
-    ORDER BY s DESC, trace_id DESC LIMIT {limit:UInt32}
+    ORDER BY #{if filters[:order] == :slowest, do: "e - s DESC, ", else: ""}s DESC, trace_id DESC LIMIT {limit:UInt32}
     """
 
     stmt(sql, Map.merge(params, %{"env" => env, "limit" => limit + 1}))
@@ -347,7 +351,9 @@ defmodule Ket.Otel.Read do
     """
   end
 
-  defp trace_conds(filters) do
+  @doc false
+  # the WHERE clauses and params of a trace filter over `trace_rollup/3` (`Ket.Otel.Stats` shares them)
+  def trace_conds(filters) do
     base =
       {["s >= {from:Int64}", "s < {to:Int64}"],
        %{"from" => ms(filters[:from]), "to" => ms(filters[:to])}}
@@ -355,6 +361,7 @@ defmodule Ket.Otel.Read do
     [
       {filters[:service], "root_service = {service:String}", "service"},
       {filters[:q], "positionCaseInsensitiveUTF8(root_name, {q:String}) > 0", "q"},
+      {filters[:name], "root_name = {name:String}", "name"},
       {filters[:min_duration_ms], "e - s >= {min_d:Int64}", "min_d"},
       {filters[:max_duration_ms], "e - s <= {max_d:Int64}", "max_d"},
       {if(filters[:errors], do: true), "errors > 0", nil},
@@ -365,7 +372,9 @@ defmodule Ket.Otel.Read do
     |> Enum.reduce(base, &put_cond/2)
   end
 
-  defp log_conds(filters) do
+  @doc false
+  # the WHERE clauses and params of a log filter over `otel_logs` (`Ket.Otel.Stats` shares them)
+  def log_conds(filters) do
     base = range(filters, [])
 
     attrs =
@@ -611,7 +620,8 @@ defmodule Ket.Otel.Read do
 
   defp ms(%DateTime{} = at), do: DateTime.to_unix(at, :millisecond)
 
-  defp env_uuid(env_id) do
+  @doc false
+  def env_uuid(env_id) do
     with {:ok, bin} <- Ket.ID.decode(env_id, "env"), {:ok, uuid} <- Ecto.UUID.load(bin) do
       {:ok, uuid}
     else

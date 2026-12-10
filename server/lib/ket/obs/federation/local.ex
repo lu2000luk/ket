@@ -39,6 +39,7 @@ defmodule Ket.Obs.Federation.Local do
         errors: q.status == "error",
         min_duration_ms: q.min_duration_ms,
         max_duration_ms: q.max_duration_ms,
+        order: if(q.order == "slowest", do: :slowest),
         limit: min(q.limit, 200)
       })
 

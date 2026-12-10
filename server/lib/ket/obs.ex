@@ -4,12 +4,13 @@ defmodule Ket.Obs do
   (`otel_spans`, `otel_traces`: pushed, pulled, SDK and Ket request-trace spans) and the Prometheus API (with
   remote read) over `otel_metrics` under `/obs/v1/`, served by `KetWeb.Obs`. TraceQL (the 21 §5.3.2 subset)
   parses in `Ket.Obs.TraceQL.Parser`, compiles to `Ket.Analytics` statements in `Ket.Obs.TraceQL.Compile`
-  (ClickHouse, DuckDB and Doris answer the same) and is evaluated exactly in `Ket.Obs.TraceQL.Eval`; `Ket.Obs.TraceQL` runs it. Auth, tenancy and limits are `Ket.Obs.Access`, the per-env
-  switches and limits `Ket.Obs.Settings`, the client setup snippets `Ket.Obs.Snippets`. PromQL (the 21 §5.3.4
-  subset) parses in `Ket.Obs.PromQL.Parser`, its selectors compile to statements in `Ket.Obs.PromQL.Compile`, the
-  rows become Prometheus series in `Ket.Obs.PromQL.Series` and `Ket.Obs.PromQL.Eval` evaluates it exactly;
-  `Ket.Obs.PromQL` runs it and `Ket.Obs.RemoteRead` is the remote read wire format. Each request is one Op call
-  (`obs.traceql`, `obs.promql`), so the dashboard, MCP and scripts run the same languages.
+  (ClickHouse, DuckDB and Doris answer the same) and is evaluated exactly in `Ket.Obs.TraceQL.Eval`;
+  `Ket.Obs.TraceQL` runs it. Auth, tenancy and limits are `Ket.Obs.Access`, the per-env switches and limits
+  `Ket.Obs.Settings`, the client setup snippets `Ket.Obs.Snippets`. PromQL (the 21 §5.3.4 subset) parses in
+  `Ket.Obs.PromQL.Parser`, its selectors compile to statements in `Ket.Obs.PromQL.Compile`, the rows become
+  Prometheus series in `Ket.Obs.PromQL.Series` and `Ket.Obs.PromQL.Eval` evaluates it exactly; `Ket.Obs.PromQL`
+  runs it and `Ket.Obs.RemoteRead` is the remote read wire format. Each request is one Op call (`obs.traceql`,
+  `obs.promql`), so the dashboard, MCP and scripts run the same languages.
 
   The normalized queries (`Ket.Obs.Query`, 21 §3.2, #397, its own boundary) are the contract between the
   federation layer, the query APIs and the observability kinds (`Ket.Integrations.Obs`).

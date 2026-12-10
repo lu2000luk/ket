@@ -14,7 +14,7 @@ defmodule Ket.Obs.Federation do
   `skipped`); at most 10 000 items are merged.
 
   Merge: `trace_get` spans by `span_id` (the first source in merge order wins), in start order; `trace_search` by
-  start, newest first, deduped by trace id (`sources` lists every source that has it); `log_search` by time in the
+  start, newest first (`order: "slowest"`: by duration, longest first), deduped by trace id (`sources` lists every source that has it); `log_search` by time in the
   query's direction, deduped by `(time_ns, service, trace_id, span_id, body)`; `metric_range` keeps each source's
   series apart, labelled `ket_source`; `labels` is the union. Every item carries `source`.
 
@@ -410,6 +410,12 @@ defmodule Ket.Obs.Federation do
     do_merge(query, tagged)
   end
 
+  # newest first; `slowest` longest first (each source answered its own slowest, or its latest when it cannot sort)
+  defp trace_order(t, "slowest"),
+    do: {-(t["duration_ms"] || 0), -(t["start_ms"] || 0), t["trace_id"]}
+
+  defp trace_order(t, _latest), do: {-(t["start_ms"] || 0), t["trace_id"]}
+
   defp do_merge(%Query.TraceGet{}, tagged) do
     spans =
       tagged
@@ -421,7 +427,7 @@ defmodule Ket.Obs.Federation do
     %{"spans" => spans}
   end
 
-  defp do_merge(%Query.TraceSearch{limit: limit}, tagged) do
+  defp do_merge(%Query.TraceSearch{limit: limit, order: order}, tagged) do
     all = items(tagged, "traces")
     holders = Enum.group_by(all, & &1["trace_id"], & &1["source"])
 
@@ -429,7 +435,7 @@ defmodule Ket.Obs.Federation do
       all
       |> Enum.uniq_by(& &1["trace_id"])
       |> Enum.map(&Map.put(&1, "sources", Enum.uniq(holders[&1["trace_id"]])))
-      |> Enum.sort_by(&{-(&1["start_ms"] || 0), &1["trace_id"]})
+      |> Enum.sort_by(&trace_order(&1, order))
       |> Enum.take(limit)
 
     %{"traces" => traces}
