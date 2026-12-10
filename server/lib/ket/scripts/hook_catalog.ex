@@ -262,7 +262,11 @@ defmodule Ket.Scripts.HookCatalog do
      {5_000, 30_000}, :log, "KrmCheckContext", nil, [], []},
     {47, "krm.configApplied", "krm.configApplied", :krm,
      "a KRM agent acked or rejected a config version (26 §15.3)", nil, {5_000, 30_000}, :log,
-     "KrmConfigContext", nil, [], []}
+     "KrmConfigContext", nil, [], []},
+    {48, "railway.deployChanged", "railway.deployChanged", :railway,
+     "a tracked Railway service's deployment changed status: Railway's notification webhook or the poller " <>
+       "(27 §16 idea 1)", "the next deploy event of the install", {5_000, 30_000}, :log,
+     "RailwayDeployContext", nil, [], []}
   ]
 
   # ai.provider.*: keyed by slug, request path, sync only, one handler (the provider's attached script); no model

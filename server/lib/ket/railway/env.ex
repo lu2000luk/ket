@@ -78,6 +78,8 @@ defmodule Ket.Railway.Env do
         git: if(git == %{}, do: nil, else: git),
         tracing: tracing?,
         otlp_endpoint: if(tracing?, do: otlp),
+        # the receiver's credentials (`k=v,k2=v2`): only the "Railway tracing" otlp preset reads them (#573)
+        otlp_headers: if(tracing?, do: val(env["OTEL_EXPORTER_OTLP_HEADERS"])),
         port: int(env["PORT"])
       })
     end

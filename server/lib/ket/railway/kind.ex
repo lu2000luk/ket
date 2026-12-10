@@ -7,8 +7,12 @@ defmodule Ket.Railway.Kind do
   `config`: `token_kind` (`project`, `workspace`, `account`), the Railway `project_id`, `environment_id` and
   `workspace_id` the token was checked against, `services` (tracked Railway service ids; Ket's own is always one),
   `service_envs` (service id → Ket env id receiving its metrics), `service_settings` (service id → the tracked
-  service's settings, `Ket.Railway.Services`), `edge_sync`, `edge_spans` and `edge_all_max_per_s` (27 §10.2, `Ket.Railway.Edge`) and `budget_share` (the
-  share of the token's hourly limit background streams may use, 27 §7.3). The instance's own install is the one
+  service's settings, `Ket.Railway.Services`), `edge_sync`, `edge_spans` and `edge_all_max_per_s` (27 §10.2, `Ket.Railway.Edge`), `budget_share` (the
+  share of the token's hourly limit background streams may use, 27 §7.3) and `events_rule_id` (the Railway
+  notification rule `railway_events.register` created, #573).
+
+  **Inbound** (#573): an install has an inbound endpoint (scheme `bearer`) for Railway's project webhook;
+  `receive/3` hands deliveries to `Ket.Railway.Deploys.receive/2`. The instance's own install is the one
   `railway.connection_id` names (`Ket.Railway.connection/0`); other installs track services of other projects with
   a workspace or account token.
 
@@ -18,7 +22,7 @@ defmodule Ket.Railway.Kind do
   """
   @behaviour Ket.Integrations.Kind
 
-  alias Ket.Railway.{Budget, Client, GQL, Queries, TokenCheck}
+  alias Ket.Railway.{Budget, Client, Deploys, GQL, Queries, TokenCheck}
 
   @fingerprint_every_s 3600
 
@@ -28,7 +32,8 @@ defmodule Ket.Railway.Kind do
       title: "Railway",
       category: :observability,
       description:
-        "Railway service and replica metrics, edge data on request traces, deploy events and scaling Ket's replicas."
+        "Railway service and replica metrics, edge data on request traces, deploy events and scaling Ket's replicas.",
+      inbound: [scheme: :bearer]
     }
 
   @impl true
@@ -90,6 +95,12 @@ defmodule Ket.Railway.Kind do
             "service id → sample_s, http_metrics, volumes, measurements, project_id, environment_id (railway_services.update)",
           "additionalProperties" => %{"type" => "object"}
         },
+        "events_rule_id" => %{
+          "type" => "string",
+          "title" => "Deploy events rule",
+          "maxLength" => 64,
+          "description" => "the Railway notification rule sending deploy events here"
+        },
         "budget_share" => %{
           "type" => "number",
           "title" => "Background API share",
@@ -131,6 +142,9 @@ defmodule Ket.Railway.Kind do
       {:error, e} -> {:error, e.message}
     end
   end
+
+  @impl true
+  def receive(install, %{body: body}, _opts), do: Deploys.receive(install, body)
 
   defp cheap("project"), do: :project_token
   defp cheap("workspace"), do: :projects

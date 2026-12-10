@@ -98,6 +98,9 @@ endpoints.
 | `incident.resolved` | yes | An alert rule's incident in this environment resolved. |
 | `message.sent` | yes | A message to a user through a `webhook` channel connection (channels.connect): the rendered content (subject, text, html, url, data), the delivery's ids and category, and `to` for email-like payloads. Only the endpoint the connection names receives it, subscribed or not. |
 | `policy.halted` | yes | A behavior policy halted: its guardrails found harm in the policy arm of its experiment (`reason` srm, guardrail or primary_metric, with the breached metrics) or a member halted it (`manual`). Every user of its flags' policy rules gets the fallback until policies.resume. |
+| `railway.deploy_changed` | yes | A deployment of a tracked Railway service changed status (27 §16 idea 1, #573), from the project's Railway webhook or the poller's fallback: once per deployment and status. `env_id` is the Ket env the service maps to; `id` is the service id (the subject of alert incidents); `previous_status` is null when Ket had not seen the deployment before. |
+| `railway.deploy_failed` | yes | A deployment of a tracked Railway service failed or crashed (status FAILED or CRASHED): the railway.deploy_failed alert metric fires on it; railway.deploy_succeeded resolves the incident. The object is railway.deploy_changed's. |
+| `railway.deploy_succeeded` | yes | A deployment of a tracked Railway service reached SUCCESS; it resolves railway.deploy_failed incidents. The object is railway.deploy_changed's. |
 | `release.deployed` | yes | A deploy of a release to this environment was recorded (releases.deploy, `ket releases deploy`); the same marker crash and release-health charts show. |
 | `script.canary_promoted` | yes | The canary monitor promoted a healthy canary at its last step: it is now the stable deployment. |
 | `script.canary_rolled_back` | yes | The canary monitor rolled a script's canary back: its error rate or p99 crossed the policy limit against stable. `reason` says which. Stable, when one is active, serves every invocation; a canary without an active stable leaves the script unserved. |
@@ -1271,6 +1274,66 @@ Received by org-level endpoints only (`webhooks.create {org_id, ...}` without `e
   "org_id": "org_01h455vb4pex5vsknk084sn02q",
   "slug": "app",
   "timezone": "UTC"
+}
+```
+
+### `railway.deploy_changed`
+
+```json
+{
+  "at": "2026-12-10T09:00:00Z",
+  "branch": "main",
+  "commit_message": "Fix checkout totals",
+  "commit_sha": "3f2a1c94d0e1b2a3c4d5e6f708192a3b4c5d6e7f",
+  "deployment_id": "3f2a1c9e-0b1d-4e7f-a8c9-0d1e2f3a4b5c",
+  "id": "5d7e9f1a-2b3c-4d5e-8f60-718293a4b5c6",
+  "integration_id": "int_01h455vb4pex5vsknk084sn02q",
+  "previous_status": "DEPLOYING",
+  "service": "api",
+  "service_id": "5d7e9f1a-2b3c-4d5e-8f60-718293a4b5c6",
+  "source": "webhook",
+  "status": "SUCCESS",
+  "url": "https://api-production.up.railway.app"
+}
+```
+
+### `railway.deploy_failed`
+
+```json
+{
+  "at": "2026-12-10T09:00:00Z",
+  "branch": null,
+  "commit_message": null,
+  "commit_sha": null,
+  "deployment_id": "3f2a1c9e-0b1d-4e7f-a8c9-0d1e2f3a4b5c",
+  "id": "5d7e9f1a-2b3c-4d5e-8f60-718293a4b5c6",
+  "integration_id": "int_01h455vb4pex5vsknk084sn02q",
+  "previous_status": "BUILDING",
+  "service": "api",
+  "service_id": "5d7e9f1a-2b3c-4d5e-8f60-718293a4b5c6",
+  "source": "poll",
+  "status": "FAILED",
+  "url": null
+}
+```
+
+### `railway.deploy_succeeded`
+
+```json
+{
+  "at": "2026-12-10T09:00:00Z",
+  "branch": null,
+  "commit_message": null,
+  "commit_sha": null,
+  "deployment_id": "3f2a1c9e-0b1d-4e7f-a8c9-0d1e2f3a4b5c",
+  "id": "5d7e9f1a-2b3c-4d5e-8f60-718293a4b5c6",
+  "integration_id": "int_01h455vb4pex5vsknk084sn02q",
+  "previous_status": "DEPLOYING",
+  "service": "api",
+  "service_id": "5d7e9f1a-2b3c-4d5e-8f60-718293a4b5c6",
+  "source": "webhook",
+  "status": "SUCCESS",
+  "url": null
 }
 ```
 

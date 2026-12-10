@@ -4,7 +4,7 @@ defmodule Ket.Railway.Services do
   `update`. A tracked service is a Railway service id in the install's `config.services` plus its Ket env in
   `config.service_envs` and its settings in `config.service_settings`: `sample_s` (10..300, default 30),
   `http_metrics` and `volumes` (default true), `measurements` (a subset of `Ket.Railway.Mapping.measurements/0`;
-  default all), and `project_id` / `environment_id` when a workspace or account token tracks a service outside the
+  default all), `logs` and `build_logs` (the log import of #573, default false), and `project_id` / `environment_id` when a workspace or account token tracks a service outside the
   install's own project and environment. Ket's own service is always tracked by the instance connection: it cannot
   be untracked. At most 50 per install. Tracking queues a backfill (default 7 days) and a poll.
   """
@@ -67,6 +67,8 @@ defmodule Ket.Railway.Services do
       http_metrics: s["http_metrics"] != false,
       volumes: s["volumes"] != false,
       measurements: s["measurements"] || Mapping.measurements(),
+      logs: s["logs"] == true,
+      build_logs: s["build_logs"] == true,
       project_id: s["project_id"] || i.config["project_id"],
       environment_id: s["environment_id"] || i.config["environment_id"],
       monitor_id: sm && sm.id,
@@ -95,7 +97,7 @@ defmodule Ket.Railway.Services do
 
   @doc """
   Tracks `sid` (or changes it when tracked): `attrs` `env_id`, `sample_s`, `http_metrics`, `volumes`,
-  `measurements`, `project_id`, `environment_id`, `backfill_days` (0..30, default 7). `{:ok, install, changes}`.
+  `measurements`, `logs`, `build_logs`, `project_id`, `environment_id`, `backfill_days` (0..30, default 7). `{:ok, install, changes}`.
   """
   @spec track(Integration.t(), String.t(), map(), integer()) ::
           {:ok, Integration.t(), map()} | {:error, Error.t()}
@@ -173,6 +175,8 @@ defmodule Ket.Railway.Services do
         |> put(attrs, :http_metrics)
         |> put(attrs, :volumes)
         |> put(attrs, :measurements)
+        |> put(attrs, :logs)
+        |> put(attrs, :build_logs)
         |> put(attrs, :project_id)
         |> put(attrs, :environment_id)
 

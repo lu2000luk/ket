@@ -600,6 +600,7 @@ Timeouts are default / max and apply to the sync variant.
 | `krm.statusChanged` | `krm.statusChanged` | a KRM monitor went online, degraded, offline or disabled, after the change commits (26 §15.3) | — (trigger; `.background` too) | 5 s / 30 s | logged | — | v1 |
 | `krm.checkChanged` | `krm.checkChanged` | a health check of a monitor's status report turned up or down (26 §15.3) | — (trigger; `.background` too) | 5 s / 30 s | logged | — | v1 |
 | `krm.configApplied` | `krm.configApplied` | a KRM agent acked or rejected a config version (26 §15.3) | — (trigger; `.background` too) | 5 s / 30 s | logged | — | v1 |
+| `railway.deployChanged` | `railway.deployChanged` | a tracked Railway service's deployment changed status: Railway's notification webhook or the poller (railway, 27 §16 idea 1; added #573) | — (after the annotation and webhook events are written) | 5 s / 30 s | logged | — | v1 |
 
 Added (R-37, 18 §11–§12): a job may run on cron schedules declared in code with `jobs.job(name).cron(expr, opts)` or added per env in the dashboard; a fire enqueues `jobs.run:<name>` with the schedule's args (`script_schedules` rows of kind `job`, one run per occurrence across nodes).
 
@@ -1769,6 +1770,26 @@ declare global {
       };
     }
 
+    // ───────── Railway (27 §16 idea 1, §18.2) ─────────
+    /** ctx of railway.deployChanged: a tracked Railway service's deployment changed status (webhook or poll). */
+    interface RailwayDeployContext extends BaseContext {
+      readonly deployment: {
+        readonly id: string; readonly serviceId: string; readonly service: string | null;
+        /** BUILDING, DEPLOYING, SUCCESS, FAILED, CRASHED, REMOVED, SLEEPING … */
+        readonly status: string; readonly previousStatus: string | null;
+        readonly commitSha: string | null; readonly commitMessage: string | null; readonly author: string | null; readonly branch: string | null;
+        readonly url: string | null; readonly at: EpochMs;
+        /** webhook: Railway's notification rule; poll: the poller saw the change. */
+        readonly source: "webhook" | "poll";
+      };
+      /** The railway install (`int_…`) that saw it. */
+      readonly integrationId: string;
+    }
+    interface RailwayHooksApi {
+      /** Hook railway.deployChanged (logged on failure; the annotation and webhook events are written first). */
+      get deployChanged(): HookPoint<RailwayDeployContext>; set deployChanged(h: HookSlot<RailwayDeployContext>);
+    }
+
     // ───────── Experiments (05 §8) ─────────
     /** Objects are the experiments.* Op outputs (snake_case). Reads need experiments: "read"; analyze/start/stop/conclude "write". */
     type ExperimentStatus = "draft" | "running" | "stopped" | "concluded" | "archived";
@@ -2435,6 +2456,7 @@ declare global {
   const policies: Ket.PoliciesApi;
   const insights: Ket.InsightsApi;
   const ui: Ket.UiApi;
+  const railway: Ket.RailwayHooksApi;
 }
 ```
 

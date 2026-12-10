@@ -627,7 +627,7 @@ defmodule Ket.Railway.MetricsTest do
     test "per-replica series under the replica monitors, sums under the service, through the krm WAL kind",
          c do
       {:ok, %{ran: ran}} = poll(c, c.now)
-      assert ran == ["instances", "ket_metrics", "service_metrics", "volumes", "http"]
+      assert ran == ["instances", "ket_metrics", "service_metrics", "volumes", "http", "usage"]
       s = samples()
 
       self = monitor(c, "ket@ket-host-a")
@@ -923,7 +923,7 @@ defmodule Ket.Railway.MetricsTest do
       refute view.throttled
 
       assert Enum.map(view.streams, & &1.name) ==
-               ~w(instances ket_metrics service_metrics volumes http)
+               ~w(instances ket_metrics service_metrics volumes http usage)
 
       assert Enum.all?(view.streams, &(&1.last_run_at != nil and &1.error == nil))
       ket = Enum.find(view.services, &(&1.service_id == @service))

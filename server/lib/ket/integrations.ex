@@ -972,6 +972,33 @@ defmodule Ket.Integrations do
     end
   end
 
+  @doc """
+  `i`'s live inbound endpoint, created first when its kind receives but it has none (an install made before its kind
+  gained `meta.inbound`, e.g. a railway connection before #573). `{:ok, install, endpoint}`.
+  """
+  @spec ensure_inbound(Integration.t()) ::
+          {:ok, Integration.t(), Webhooks.Incoming.t()} | {:error, Error.t()}
+  def ensure_inbound(%Integration{} = i) do
+    with {:ok, mod} <- Kinds.fetch(i.kind), do: ensure_inbound(i, mod, inbound(i))
+  end
+
+  defp ensure_inbound(i, mod, nil) do
+    if mod.meta()[:inbound],
+      do: fn -> attach_endpoint(i, mod) end |> Repo.transact_write() |> attached(),
+      else:
+        {:error,
+         Error.new(:invalid_input, "#{i.kind} installs receive nothing", %{reason: "no_inbound"})}
+  end
+
+  defp ensure_inbound(i, _mod, e), do: {:ok, i, e}
+
+  defp attach_endpoint(i, mod) do
+    with {:ok, i, _secret} <- attach_inbound(i, mod), do: {:ok, {i, inbound(i)}}
+  end
+
+  defp attached({:ok, {i, e}}), do: {:ok, i, e}
+  defp attached(error), do: error
+
   @doc "The last `limit` requests to `i`'s inbound endpoint (`Ket.Webhooks.IncomingDelivery`)."
   @spec inbound_deliveries(Integration.t(), pos_integer()) :: list()
   def inbound_deliveries(%Integration{whk_id: nil}, _limit), do: []

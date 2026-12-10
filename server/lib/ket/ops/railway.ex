@@ -616,6 +616,15 @@ defmodule Ket.Ops.Railway.MetricsSchemas do
         type: :boolean,
         description: "read its volume and backup usage (default true)"
       },
+      logs: %Schema{
+        type: :boolean,
+        description:
+          "import its deploy logs into otel_logs with source railway (default false: log volume)"
+      },
+      build_logs: %Schema{
+        type: :boolean,
+        description: "import its build logs too (default false)"
+      },
       measurements: %Schema{
         type: :array,
         items: %Schema{type: :string, enum: Ket.Railway.Mapping.measurements()},
@@ -643,6 +652,8 @@ defmodule Ket.Ops.Railway.MetricsSchemas do
           :http_metrics,
           :volumes,
           :measurements,
+          :logs,
+          :build_logs,
           :project_id,
           :environment_id,
           :backfill_days
@@ -663,6 +674,8 @@ defmodule Ket.Ops.Railway.MetricsSchemas do
         http_metrics: %Schema{type: :boolean},
         volumes: %Schema{type: :boolean},
         measurements: %Schema{type: :array, items: %Schema{type: :string}},
+        logs: %Schema{type: :boolean, description: "deploy logs imported into otel_logs"},
+        build_logs: %Schema{type: :boolean, description: "build logs imported too"},
         project_id: @nstr,
         environment_id: @nstr,
         monitor_id: %Schema{
@@ -701,6 +714,8 @@ defmodule Ket.Ops.Railway.MetricsSchemas do
           http_metrics: true,
           volumes: true,
           measurements: Ket.Railway.Mapping.measurements(),
+          logs: false,
+          build_logs: false,
           project_id: "8b2f6c1e-4d0a-4b7e-9a51-3f1c2d9e7a10",
           environment_id: "c3e1a9f0-7b2d-4c5e-8f16-2a9d0b4e6c71",
           monitor_id: "krm_01h455vb4pex5vsknk084sn02q",
@@ -943,8 +958,9 @@ defmodule Ket.Ops.Railway.ServicesUpdate do
     description: """
     Changes how a tracked Railway service is read: env_id (the Ket env receiving its metrics; new points go there,
     stored ones stay), sample_s (Railway's sample rate, 10..300 s), http_metrics, volumes, measurements (the
-    Railway measurements stored), project_id / environment_id. Absent fields keep their value. not_found when the
-    service is not tracked (railway_services.track).
+    Railway measurements stored), logs / build_logs (import its deploy / build logs into otel_logs with source
+    railway, read with otel_logs.search), project_id / environment_id. Absent fields keep their value. not_found
+    when the service is not tracked (railway_services.track).
     """,
     permission: "monitors:write",
     scope: :org,
@@ -1082,7 +1098,15 @@ defmodule Ket.Ops.Railway.MetricsStreams do
             properties: %{
               name: %Schema{
                 type: :string,
-                enum: ["instances", "ket_metrics", "service_metrics", "volumes", "http"]
+                enum: [
+                  "instances",
+                  "ket_metrics",
+                  "service_metrics",
+                  "volumes",
+                  "http",
+                  "usage",
+                  "logs"
+                ]
               },
               priority: %Schema{
                 type: :integer,
@@ -1135,7 +1159,8 @@ defmodule Ket.Ops.Railway.MetricsStreams do
     name: "railway_metrics.streams",
     summary: "Railway metrics polling: streams, budget, backfills",
     description: """
-    How a railway install reads Railway: each stream (instances, ket_metrics, service_metrics, volumes, http) with
+    How a railway install reads Railway: each stream (instances, ket_metrics, service_metrics, volumes, http, usage,
+    logs) with
     its priority, interval, the stretch the API budget gives it (throttled when any stream is stretched: the
     background share of the token's hourly limit would be passed), effective interval, requests per run, last run
     and last error; the token's budget; and per tracked service its Ket env, per_replica grouping, replica count,

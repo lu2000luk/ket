@@ -15,7 +15,7 @@ defmodule Ket.Scripts.HookCatalogTest do
               flags.evaluate schedules.cron jobs.run computed.compute http.route webhooks.receive
               messaging.beforeSend journeys.node insights.transform policies.target policies.decide
               dataset.preprocess ai.onRequest.resolveAlias messaging.provider.send messaging.provider.callback
-              ui.props krm.statusChanged krm.checkChanged krm.configApplied)
+              ui.props krm.statusChanged krm.checkChanged krm.configApplied railway.deployChanged)
 
   @keyed ~w(events.trigger cohorts.entered cohorts.left ai.provider.convertRequest ai.provider.convertResponse
             ai.provider.convertStream ai.provider.convertError flags.evaluate schedules.cron jobs.run
