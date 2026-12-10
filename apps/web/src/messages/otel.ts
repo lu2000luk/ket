@@ -30,7 +30,6 @@ export const otelEn = {
   "obs.client.prometheus": "Prometheus",
   "obs.client.jaeger_ui": "Jaeger UI",
   "obs.client.curl": "curl",
-  "obs.client.prometheus": "Prometheus",
   "obs.metrics": "Metrics scrape",
   "obs.metrics_help": "Product metrics at /obs/v1/metrics for Prometheus and OpenMetrics scrapers.",
   "obs.product_series": "Product metric series",
