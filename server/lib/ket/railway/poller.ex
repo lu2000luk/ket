@@ -399,6 +399,20 @@ defmodule Ket.Railway.Poller do
     |> Enum.reduce_while({:ok, cursor}, fn svc, {:ok, cur} -> step(http(ctx, cur, svc)) end)
   end
 
+  defp stream("edge", ctx, cursor) do
+    with {:ok, cursor, counts} <- Edge.sync(ctx, cursor) do
+      series =
+        for {svc, n} <- counts,
+            s <- Mapping.edge_only(service_info(cursor, svc, nil), ctx.now, n),
+            do: s
+
+      write(ctx, cursor, series, :live)
+    end
+  end
+
+  defp stream("usage", ctx, cursor), do: Usage.stream(ctx, cursor, &write(ctx, &1, &2, :live))
+  defp stream("logs", ctx, cursor), do: Logs.stream(ctx, cursor)
+
   @doc false
   # every service instance of environment `eid`, 100 per page, at most `pages` pages
   def env_instances(ctx, eid, page_cursor, acc, pages) do
@@ -428,20 +442,6 @@ defmodule Ket.Railway.Poller do
        do: c
 
   defp next_page(_info, _pages), do: nil
-
-  defp stream("edge", ctx, cursor) do
-    with {:ok, cursor, counts} <- Edge.sync(ctx, cursor) do
-      series =
-        for {svc, n} <- counts,
-            s <- Mapping.edge_only(service_info(cursor, svc, nil), ctx.now, n),
-            do: s
-
-      write(ctx, cursor, series, :live)
-    end
-  end
-
-  defp stream("usage", ctx, cursor), do: Usage.stream(ctx, cursor, &write(ctx, &1, &2, :live))
-  defp stream("logs", ctx, cursor), do: Logs.stream(ctx, cursor)
 
   defp step({:ok, cur}), do: {:cont, {:ok, cur}}
   defp step({:error, _} = e), do: {:halt, e}
