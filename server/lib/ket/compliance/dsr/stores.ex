@@ -76,12 +76,29 @@ defmodule Ket.Compliance.DSR.Stores do
     @moduledoc """
     `ch:otel`: the person's OpenTelemetry spans, logs and trace summaries (12 §6.2, linked by `user_id` /
     `distinct_id` at ingest), and the kept request traces that named them (13 §20.1: `request_traces`; their spans
-    are Ket's `otel_spans` rows, same subject columns). Metric points hold no subject column (`otel_metrics` is
-    exempt).
+    are Ket's `otel_spans` rows, same subject columns) with their edge HTTP logs (27 §10.1: `edge_http_logs` by
+    `user_id`, and by `request_id` for the subject's request traces, erased before them). Metric points hold no
+    subject column (`otel_metrics` is exempt).
     """
     use Ket.Compliance.DSR.Store,
       name: "ch:otel",
-      tables: ~w(otel_spans otel_logs otel_traces request_traces)
+      tables: ~w(otel_spans otel_logs otel_traces request_traces edge_http_logs)
+
+    @edge "edge_http_logs"
+
+    @impl true
+    def erase(subjects, opts) do
+      with {:ok, linked} <- CH.delete_linked(@edge, subjects, opts),
+           {:ok, n} <- CH.delete(tables(), subjects, opts),
+           do: {:ok, linked + n}
+    end
+
+    @impl true
+    def verify(s, opts) do
+      with {:ok, linked} <- CH.count_linked(@edge, s, opts),
+           {:ok, n} <- CH.count(tables(), s, opts),
+           do: {:ok, linked + n}
+    end
   end
 
   defmodule AI do

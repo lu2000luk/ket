@@ -37,6 +37,9 @@ defmodule Ket.Ingest.Rows do
 
   The `krm` WAL record kind (26 §12.4, `Ket.Krm.Ingest`): `{:krm_sample, columns}` and `{:krm_series, columns}`
   entries go to `krm_samples` and `krm_series` the same way (`ts`, `first_seen`, `last_seen` in unix ms).
+
+  The `edge_http_log` WAL record kind (27 §10.1, `Ket.Railway.Edge`): `{:edge_http_log, columns}` entries go to
+  `edge_http_logs` the same way (`ts` in unix ms).
   """
 
   alias Ket.Analytics.Schema
@@ -57,6 +60,7 @@ defmodule Ket.Ingest.Rows do
           | :request_traces
           | :krm_samples
           | :krm_series
+          | :edge_http_logs
 
   @tables [
     :events,
@@ -73,7 +77,8 @@ defmodule Ket.Ingest.Rows do
     :otel_metrics,
     :request_traces,
     :krm_samples,
-    :krm_series
+    :krm_series,
+    :edge_http_logs
   ]
   @otel %{
     otel_span: :otel_spans,
@@ -81,7 +86,8 @@ defmodule Ket.Ingest.Rows do
     otel_metric: :otel_metrics,
     request_trace: :request_traces,
     krm_sample: :krm_samples,
-    krm_series: :krm_series
+    krm_series: :krm_series,
+    edge_http_log: :edge_http_logs
   }
   @otel_times ~w(ts end_ts observed_ts start_ts first_seen last_seen)a
   @trace_defaults %{
