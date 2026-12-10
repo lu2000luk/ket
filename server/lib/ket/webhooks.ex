@@ -87,7 +87,7 @@ defmodule Ket.Webhooks do
                   broadcast.run_started broadcast.winner_selected broadcast.run_completed broadcast.run_failed
                   ad_spend.sync_failed ad_spend.source_degraded ad_spend.api_version_sunsetting
                   release.deployed flag.changed script.deployed incident.firing incident.resolved
-                  ai.routing_changed)
+                  ai.routing_changed railway.deploy_changed railway.deploy_failed railway.deploy_succeeded)
 
   # org events (OD-84): sent only to org-level endpoints (`env_id` nil), `project_id`/`env_id` null in the body
   @broadcast_run_example %{
@@ -1108,6 +1108,69 @@ defmodule Ket.Webhooks do
           "segments" => %{}
         },
         payload_omitted: false
+      }
+    },
+    "railway.deploy_changed" => %{
+      description:
+        "A deployment of a tracked Railway service changed status (27 §16 idea 1, #573), from the project's " <>
+          "Railway webhook or the poller's fallback: once per deployment and status. `env_id` is the Ket env the " <>
+          "service maps to; `id` is the service id (the subject of alert incidents); `previous_status` is null when " <>
+          "Ket had not seen the deployment before.",
+      example: %{
+        id: "5d7e9f1a-2b3c-4d5e-8f60-718293a4b5c6",
+        integration_id: "int_01h455vb4pex5vsknk084sn02q",
+        service_id: "5d7e9f1a-2b3c-4d5e-8f60-718293a4b5c6",
+        service: "api",
+        deployment_id: "3f2a1c9e-0b1d-4e7f-a8c9-0d1e2f3a4b5c",
+        status: "SUCCESS",
+        previous_status: "DEPLOYING",
+        commit_sha: "3f2a1c94d0e1b2a3c4d5e6f708192a3b4c5d6e7f",
+        commit_message: "Fix checkout totals",
+        branch: "main",
+        url: "https://api-production.up.railway.app",
+        at: "2026-12-10T09:00:00Z",
+        source: "webhook"
+      }
+    },
+    "railway.deploy_failed" => %{
+      description:
+        "A deployment of a tracked Railway service failed or crashed (status FAILED or CRASHED): the " <>
+          "railway.deploy_failed alert metric fires on it; railway.deploy_succeeded resolves the incident. The " <>
+          "object is railway.deploy_changed's.",
+      example: %{
+        id: "5d7e9f1a-2b3c-4d5e-8f60-718293a4b5c6",
+        integration_id: "int_01h455vb4pex5vsknk084sn02q",
+        service_id: "5d7e9f1a-2b3c-4d5e-8f60-718293a4b5c6",
+        service: "api",
+        deployment_id: "3f2a1c9e-0b1d-4e7f-a8c9-0d1e2f3a4b5c",
+        status: "FAILED",
+        previous_status: "BUILDING",
+        commit_sha: nil,
+        commit_message: nil,
+        branch: nil,
+        url: nil,
+        at: "2026-12-10T09:00:00Z",
+        source: "poll"
+      }
+    },
+    "railway.deploy_succeeded" => %{
+      description:
+        "A deployment of a tracked Railway service reached SUCCESS; it resolves railway.deploy_failed incidents. " <>
+          "The object is railway.deploy_changed's.",
+      example: %{
+        id: "5d7e9f1a-2b3c-4d5e-8f60-718293a4b5c6",
+        integration_id: "int_01h455vb4pex5vsknk084sn02q",
+        service_id: "5d7e9f1a-2b3c-4d5e-8f60-718293a4b5c6",
+        service: "api",
+        deployment_id: "3f2a1c9e-0b1d-4e7f-a8c9-0d1e2f3a4b5c",
+        status: "SUCCESS",
+        previous_status: "DEPLOYING",
+        commit_sha: nil,
+        commit_message: nil,
+        branch: nil,
+        url: nil,
+        at: "2026-12-10T09:00:00Z",
+        source: "webhook"
       }
     },
     "webhook.test" => %{

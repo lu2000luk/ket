@@ -33,7 +33,7 @@ defmodule Ket.Otel.Import do
   Writes one page of `signal` pulled by install `inst` (`id`, `kind`) into `env_id`: `{:ok, %{"read", "written",
   "deduped", "rejected"}}` or `{:error, message}`. `opts` (after `config :ket, Ket.Otel.Import`): `:conn` (the
   insert's, default `:write`), `:read_conn` (the anti-join's, default `:read`), `:database` (default the
-  configured analytics database).
+  configured analytics database), `:source` (default `import:<kind>`; Railway's log import writes `railway`, #573).
   """
   @spec write(map(), String.t(), String.t(), map(), String.t(), keyword()) ::
           {:ok, map()} | {:error, String.t()}
@@ -51,7 +51,11 @@ defmodule Ket.Otel.Import do
 
       Otel.warn(env_id, Map.fetch!(@signals, signal), result)
 
-      marks = %{source: "import:" <> inst.kind, integration_id: Ecto.UUID.dump!(int)}
+      marks = %{
+        source: opts[:source] || "import:" <> inst.kind,
+        integration_id: Ecto.UUID.dump!(int)
+      }
+
       entries = Enum.map(result.entries, fn {k, c} -> {k, Map.merge(c, marks)} end)
       fresh = fresh(signal, {env, int}, entries, opts)
 

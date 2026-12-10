@@ -18,30 +18,44 @@ defmodule Ket.Railway do
   (`Ket.Railway.Monitors`) fed by `Ket.Railway.Poller` with the §7.2 mapping (`Ket.Railway.Mapping`); a new
   connection starts the poller and a 7-day backfill of Ket's own service at once.
 
+  **Extras** (#573, 27 §16 ideas 1–6): deploy events from the project webhook and the poller
+  (`Ket.Railway.Deploys`), usage and cost (`Ket.Railway.Usage`), log import (`Ket.Railway.Logs`), recommended
+  settings and vertical limits (`Ket.Railway.Settings`) and the "Railway tracing" `otlp` preset
+  (`tracing_preset/3`).
+
   Later rows plug in here: auto clustering (#569) reads `Env.strategy/2`, scaling (#571) extends `preflight/1`.
   """
   use Boundary,
     deps: [
+      Ket.Actor,
+      Ket.Annotations,
       Ket.Error,
       Ket.Egress,
       Ket.Integrations,
       Ket.Krm,
+      Ket.Otel,
       Ket.Repo,
+      Ket.Scripts,
       Ket.Tenancy,
+      Ket.Webhooks,
       Ket.Wire
     ],
     exports: [
       Budget,
       Client,
+      Deploys,
       Env,
       GQL,
       Kind,
+      Logs,
       Mapping,
       Monitors,
       Poller,
       Queries,
       Services,
-      TokenCheck
+      Settings,
+      TokenCheck,
+      Usage
     ]
 
   import Ecto.Query, only: [from: 2]
@@ -286,7 +300,14 @@ defmodule Ket.Railway do
       mode: to_string(boot[:railway] || :auto),
       railway:
         rw &&
-          Map.drop(rw, [:otlp_endpoint, :port, :snapshot_id, :tcp_proxy_domain, :tcp_proxy_port]),
+          Map.drop(rw, [
+            :otlp_endpoint,
+            :otlp_headers,
+            :port,
+            :snapshot_id,
+            :tcp_proxy_domain,
+            :tcp_proxy_port
+          ]),
       adaptations: Env.adaptations(),
       strategy:
         Map.merge(strategy, %{node: to_string(node()), peers: Enum.map(Node.list(), &to_string/1)}),
@@ -403,6 +424,78 @@ defmodule Ket.Railway do
     )
 
     :ok
+  end
+
+  # --- the "Railway tracing" otlp preset (27 §16 idea 4) --------------------------------------------------------------
+
+  @tracing_signals ~w(request_traces script_spans ai_spans)
+
+  @doc """
+  Creates the "Railway tracing" `otlp` install in `target` (org, project or env): Railway's OTLP receiver
+  (`OTEL_EXPORTER_OTLP_ENDPOINT`, `http/protobuf`, its `OTEL_EXPORTER_OTLP_HEADERS` as the install's headers)
+  receiving kept request traces and script and AI spans (traces only: the receiver takes no logs or metrics), so
+  Railway's trace view shows Ket's spans. `attrs`: `name` (default `railway-tracing`), `endpoint` (instead of the
+  detected one), `signals` (a subset of the traces signals). `{:ok, install, secret}` like `Integrations.create/3`,
+  or `invalid_input` (reason `no_tracing`) when Railway tracing is off and no endpoint is given.
+  """
+  @spec tracing_preset(map(), map(), String.t()) ::
+          {:ok, Integration.t(), String.t() | nil} | {:error, Error.t() | Ecto.Changeset.t()}
+  def tracing_preset(target, attrs, created_by) do
+    rw = Env.current() || %{}
+    signals = attrs[:signals] || @tracing_signals
+
+    with {:ok, endpoint} <- tracing_endpoint(attrs[:endpoint] || rw[:otlp_endpoint]),
+         :ok <- traces_only(signals -- @tracing_signals) do
+      headers = otlp_headers(rw[:otlp_headers])
+
+      Integrations.create(
+        target,
+        %{
+          kind: "otlp",
+          name: attrs[:name] || "railway-tracing",
+          config: %{
+            "endpoint" => endpoint,
+            "protocol" => "http/protobuf",
+            "signals" => signals,
+            "service_name" => rw[:service_name] || "ket"
+          },
+          credentials: if(headers == %{}, do: %{}, else: %{"headers" => headers})
+        },
+        created_by
+      )
+    end
+  end
+
+  defp tracing_endpoint(endpoint) when is_binary(endpoint), do: {:ok, endpoint}
+
+  defp tracing_endpoint(_),
+    do:
+      {:error,
+       Error.new(
+         :invalid_input,
+         "Railway tracing is off for Ket's service: turn it on (railway_settings.apply_recommended, key " <>
+           "tracing) and redeploy, or give the receiver's endpoint",
+         %{reason: "no_tracing"}
+       )}
+
+  defp traces_only([]), do: :ok
+
+  defp traces_only(bad),
+    do:
+      {:error,
+       Error.new(:invalid_input, "Railway's receiver takes traces only: #{Enum.join(bad, ", ")}")}
+
+  @doc "`OTEL_EXPORTER_OTLP_HEADERS` (`k=v,k2=v2`, values URL-encoded) as a map."
+  @spec otlp_headers(String.t() | nil) :: %{String.t() => String.t()}
+  def otlp_headers(nil), do: %{}
+
+  def otlp_headers(raw) do
+    for pair <- String.split(raw, ","),
+        [k, v] <- [String.split(pair, "=", parts: 2)],
+        k = String.trim(k),
+        k != "",
+        into: %{},
+        do: {k, v |> String.trim() |> URI.decode()}
   end
 
   @doc "Runs the token check (`Ket.Railway.TokenCheck.run/2`)."

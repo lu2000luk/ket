@@ -17,6 +17,8 @@ defmodule Ket.Railway.Mapping do
   | volume `sizeMB` | `railway.volume.size` (`By`, × 10⁶) |
   | `httpMetricsGroupedByStatus` | `railway.http.requests` (`{request}`, counter by accumulation; `http.response.status_code`) |
   | `httpDurationMetrics` | `railway.http.duration` (`ms`, gauge; `quantile` 0.5, 0.9, 0.95, 0.99) |
+  | `usage` (#573) | `railway.usage` (month to date; `railway.measurement`), `railway.cost.current` (`USD`) |
+  | `estimatedUsage` (#573) | `railway.cost.estimated` (`USD`), `railway.usage.estimated` (project series) |
 
   Every series carries `railway.project`, `railway.environment`, `railway.service` (names), `railway.service_id` and
   `railway.region`; replica series also `railway.replica_id` and `railway.deployment_id`. The service monitor gets
@@ -43,6 +45,17 @@ defmodule Ket.Railway.Mapping do
     "EPHEMERAL_DISK_USAGE_GB" => {"container.filesystem.usage", "By", "gauge", @gb, :max, %{}}
   }
   @quantiles [{"p50", "0.5"}, {"p90", "0.9"}, {"p95", "0.95"}, {"p99", "0.99"}]
+  # usage measurement → {label, unit, USD per unit} (27 §16 idea 2). Railway's published prices **[verify]**: $20 per
+  # vCPU-month, $10 per GB-month of memory, $0.05 per GB of egress, $0.15 per GB-month of volume (backups at the
+  # volume rate); usage values in vCPU-minutes, GB-minutes and GB, a month as 30 days.
+  @month_min 43_200
+  @usage %{
+    "CPU_USAGE" => {"cpu", "{cpu}.min", 20 / @month_min},
+    "MEMORY_USAGE_GB" => {"memory", "GBy.min", 10 / @month_min},
+    "NETWORK_TX_GB" => {"network_egress", "GBy", 0.05},
+    "DISK_USAGE_GB" => {"volume", "GBy.min", 0.15 / @month_min},
+    "BACKUP_USAGE_GB" => {"backup", "GBy.min", 0.15 / @month_min}
+  }
 
   @typedoc "What a series needs to know of its service: names and the service's own region."
   @type service :: %{
@@ -190,6 +203,121 @@ defmodule Ket.Railway.Mapping do
 
     Enum.reject(requests ++ durations, &(&1.points == []))
   end
+
+  @doc """
+  Series and a summary of one project's `usage` (month to date, grouped by service) and `estimatedUsage`
+  (month-end) answers at `now` (27 §16 idea 2). Tracked services (`services` by id) get `railway.usage`
+  (`railway.measurement` = cpu, memory, network_egress, volume, backup) and `railway.cost.current` (USD); the
+  project's totals (`railway.cost.current`, `railway.cost.estimated`, `railway.usage.estimated`, label
+  `railway.scope = project`) go on the service monitor `anchor` (Ket's own service first). The summary is what the
+  install's cursor keeps for `railway_usage.get` and the `railway.cost` alert metric.
+  """
+  @spec usage(map(), %{String.t() => service()}, service(), integer()) :: {[map()], map()}
+  def usage(data, services, anchor, now) do
+    rows = usage_rows(data["usage"] || [])
+    estimates = usage_estimates(data["estimatedUsage"] || [])
+    current = sum(rows, & &1.usd)
+    estimated = estimates |> Map.values() |> sum(&elem(&1, 3))
+    project = drop_nil(%{"railway.project" => anchor[:project], "railway.scope" => "project"})
+
+    totals =
+      [series(anchor.id, "railway.cost.current", "USD", project, [{now, current}])] ++
+        if(estimates == %{},
+          do: [],
+          else: [series(anchor.id, "railway.cost.estimated", "USD", project, [{now, estimated}])]
+        ) ++
+        for {_m, {label, unit, v, _usd}} <- Enum.sort(estimates),
+            do:
+              series(
+                anchor.id,
+                "railway.usage.estimated",
+                unit,
+                Map.put(project, "railway.measurement", label),
+                [{now, v}]
+              )
+
+    summary = %{
+      "current_usd" => current,
+      "estimated_usd" => if(estimates == %{}, do: nil, else: estimated),
+      "measurements" => by_measurement(rows, estimates),
+      "services" =>
+        for(
+          {sid, rs} <- Enum.group_by(rows, & &1.sid),
+          is_binary(sid),
+          into: %{},
+          do: {sid, sum(rs, & &1.usd)}
+        )
+    }
+
+    {per_service(rows, services, now) ++ totals, summary}
+  end
+
+  defp usage_rows(usage) do
+    for r <- usage,
+        {label, unit, price} <- [@usage[r["measurement"]]],
+        is_number(r["value"]),
+        do: %{
+          sid: get_in(r, ["tags", "serviceId"]),
+          measurement: r["measurement"],
+          label: label,
+          unit: unit,
+          value: r["value"] * 1.0,
+          usd: r["value"] * price
+        }
+  end
+
+  # measurement → {label, unit, estimated value, estimated USD}
+  defp usage_estimates(estimated) do
+    for e <- estimated,
+        {label, unit, price} <- [@usage[e["measurement"]]],
+        is_number(e["estimatedValue"]),
+        into: %{},
+        do:
+          {e["measurement"],
+           {label, unit, e["estimatedValue"] * 1.0, e["estimatedValue"] * price}}
+  end
+
+  # tracked services: one railway.usage series per measurement and their railway.cost.current
+  defp per_service(rows, services, now) do
+    for {sid, rs} <- Enum.group_by(rows, & &1.sid),
+        svc = is_binary(sid) && services[sid],
+        is_map(svc),
+        s <-
+          [series(sid, "railway.cost.current", "USD", base(svc, nil), [{now, sum(rs, & &1.usd)}])] ++
+            for(
+              r <- rs,
+              do:
+                series(
+                  sid,
+                  "railway.usage",
+                  r.unit,
+                  Map.put(base(svc, nil), "railway.measurement", r.label),
+                  [
+                    {now, r.value}
+                  ]
+                )
+            ),
+        do: s
+  end
+
+  defp by_measurement(rows, estimates) do
+    for {m, {label, unit, _}} <- Enum.sort(@usage),
+        # a tuple: a nil estimate must not drop the row (a comprehension filter)
+        {cur, est} = {Enum.filter(rows, &(&1.measurement == m)), estimates[m]},
+        cur != [] or est != nil,
+        do: %{
+          "measurement" => label,
+          "unit" => unit,
+          "current" => sum(cur, & &1.value),
+          "current_usd" => sum(cur, & &1.usd),
+          "estimated" => est && elem(est, 2),
+          "estimated_usd" => est && elem(est, 3)
+        }
+  end
+
+  defp sum(list, fun), do: list |> Enum.map(fun) |> Enum.sum()
+
+  defp drop_nil(map), do: for({k, v} <- map, v != nil, into: %{}, do: {k, to_string(v)})
 
   @doc "A Railway `ts` as Unix milliseconds (seconds are taken as seconds, a millisecond value is kept)."
   @spec ms(integer()) :: integer()
