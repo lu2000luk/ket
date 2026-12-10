@@ -146,6 +146,7 @@ import { Route as OrgProjectEnvSettingsGeneralRouteImport } from './routes/$org.
 import { Route as OrgProjectEnvSettingsGitRouteImport } from './routes/$org.$project.$env.settings.git'
 import { Route as OrgProjectEnvSettingsIngestRouteImport } from './routes/$org.$project.$env.settings.ingest'
 import { Route as OrgProjectEnvSettingsObservabilityRouteImport } from './routes/$org.$project.$env.settings.observability'
+import { Route as OrgProjectEnvSettingsProductMetricsRouteImport } from './routes/$org.$project.$env.settings.product-metrics'
 import { Route as OrgProjectEnvSettingsRevenueRouteImport } from './routes/$org.$project.$env.settings.revenue'
 import { Route as OrgProjectEnvSettingsWidgetsRouteImport } from './routes/$org.$project.$env.settings.widgets'
 import { Route as OrgProjectEnvSurveysIndexRouteImport } from './routes/$org.$project.$env.surveys.index'
@@ -984,6 +985,12 @@ const OrgProjectEnvSettingsObservabilityRoute =
     path: '/settings/observability',
     getParentRoute: () => OrgProjectEnvRoute,
   } as any)
+const OrgProjectEnvSettingsProductMetricsRoute =
+  OrgProjectEnvSettingsProductMetricsRouteImport.update({
+    id: '/settings/product-metrics',
+    path: '/settings/product-metrics',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
 const OrgProjectEnvSettingsRevenueRoute =
   OrgProjectEnvSettingsRevenueRouteImport.update({
     id: '/settings/revenue',
@@ -1566,6 +1573,7 @@ export interface FileRoutesByFullPath {
   '/$org/$project/$env/settings/git': typeof OrgProjectEnvSettingsGitRoute
   '/$org/$project/$env/settings/ingest': typeof OrgProjectEnvSettingsIngestRoute
   '/$org/$project/$env/settings/observability': typeof OrgProjectEnvSettingsObservabilityRoute
+  '/$org/$project/$env/settings/product-metrics': typeof OrgProjectEnvSettingsProductMetricsRoute
   '/$org/$project/$env/settings/revenue': typeof OrgProjectEnvSettingsRevenueRoute
   '/$org/$project/$env/settings/widgets': typeof OrgProjectEnvSettingsWidgetsRoute
   '/$org/$project/$env/surveys/$surveyId': typeof OrgProjectEnvSurveysSurveyIdRoute
@@ -1775,6 +1783,7 @@ export interface FileRoutesByTo {
   '/$org/$project/$env/settings/git': typeof OrgProjectEnvSettingsGitRoute
   '/$org/$project/$env/settings/ingest': typeof OrgProjectEnvSettingsIngestRoute
   '/$org/$project/$env/settings/observability': typeof OrgProjectEnvSettingsObservabilityRoute
+  '/$org/$project/$env/settings/product-metrics': typeof OrgProjectEnvSettingsProductMetricsRoute
   '/$org/$project/$env/settings/revenue': typeof OrgProjectEnvSettingsRevenueRoute
   '/$org/$project/$env/settings/widgets': typeof OrgProjectEnvSettingsWidgetsRoute
   '/$org/$project/$env/surveys/$surveyId': typeof OrgProjectEnvSurveysSurveyIdRoute
@@ -1993,6 +2002,7 @@ export interface FileRoutesById {
   '/$org/$project/$env/settings/git': typeof OrgProjectEnvSettingsGitRoute
   '/$org/$project/$env/settings/ingest': typeof OrgProjectEnvSettingsIngestRoute
   '/$org/$project/$env/settings/observability': typeof OrgProjectEnvSettingsObservabilityRoute
+  '/$org/$project/$env/settings/product-metrics': typeof OrgProjectEnvSettingsProductMetricsRoute
   '/$org/$project/$env/settings/revenue': typeof OrgProjectEnvSettingsRevenueRoute
   '/$org/$project/$env/settings/widgets': typeof OrgProjectEnvSettingsWidgetsRoute
   '/$org/$project/$env/surveys/$surveyId': typeof OrgProjectEnvSurveysSurveyIdRoute
@@ -2212,6 +2222,7 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/settings/git'
     | '/$org/$project/$env/settings/ingest'
     | '/$org/$project/$env/settings/observability'
+    | '/$org/$project/$env/settings/product-metrics'
     | '/$org/$project/$env/settings/revenue'
     | '/$org/$project/$env/settings/widgets'
     | '/$org/$project/$env/surveys/$surveyId'
@@ -2421,6 +2432,7 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/settings/git'
     | '/$org/$project/$env/settings/ingest'
     | '/$org/$project/$env/settings/observability'
+    | '/$org/$project/$env/settings/product-metrics'
     | '/$org/$project/$env/settings/revenue'
     | '/$org/$project/$env/settings/widgets'
     | '/$org/$project/$env/surveys/$surveyId'
@@ -2638,6 +2650,7 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/settings/git'
     | '/$org/$project/$env/settings/ingest'
     | '/$org/$project/$env/settings/observability'
+    | '/$org/$project/$env/settings/product-metrics'
     | '/$org/$project/$env/settings/revenue'
     | '/$org/$project/$env/settings/widgets'
     | '/$org/$project/$env/surveys/$surveyId'
@@ -3714,6 +3727,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OrgProjectEnvSettingsObservabilityRouteImport
       parentRoute: typeof OrgProjectEnvRoute
     }
+    '/$org/$project/$env/settings/product-metrics': {
+      id: '/$org/$project/$env/settings/product-metrics'
+      path: '/settings/product-metrics'
+      fullPath: '/$org/$project/$env/settings/product-metrics'
+      preLoaderRoute: typeof OrgProjectEnvSettingsProductMetricsRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
     '/$org/$project/$env/settings/revenue': {
       id: '/$org/$project/$env/settings/revenue'
       path: '/settings/revenue'
@@ -4419,6 +4439,7 @@ interface OrgProjectEnvRouteChildren {
   OrgProjectEnvSettingsGitRoute: typeof OrgProjectEnvSettingsGitRoute
   OrgProjectEnvSettingsIngestRoute: typeof OrgProjectEnvSettingsIngestRoute
   OrgProjectEnvSettingsObservabilityRoute: typeof OrgProjectEnvSettingsObservabilityRoute
+  OrgProjectEnvSettingsProductMetricsRoute: typeof OrgProjectEnvSettingsProductMetricsRoute
   OrgProjectEnvSettingsRevenueRoute: typeof OrgProjectEnvSettingsRevenueRoute
   OrgProjectEnvSettingsWidgetsRoute: typeof OrgProjectEnvSettingsWidgetsRoute
   OrgProjectEnvSurveysSurveyIdRoute: typeof OrgProjectEnvSurveysSurveyIdRoute
@@ -4589,6 +4610,8 @@ const OrgProjectEnvRouteChildren: OrgProjectEnvRouteChildren = {
   OrgProjectEnvSettingsIngestRoute: OrgProjectEnvSettingsIngestRoute,
   OrgProjectEnvSettingsObservabilityRoute:
     OrgProjectEnvSettingsObservabilityRoute,
+  OrgProjectEnvSettingsProductMetricsRoute:
+    OrgProjectEnvSettingsProductMetricsRoute,
   OrgProjectEnvSettingsRevenueRoute: OrgProjectEnvSettingsRevenueRoute,
   OrgProjectEnvSettingsWidgetsRoute: OrgProjectEnvSettingsWidgetsRoute,
   OrgProjectEnvSurveysSurveyIdRoute: OrgProjectEnvSurveysSurveyIdRoute,

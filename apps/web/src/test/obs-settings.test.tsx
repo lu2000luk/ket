@@ -13,6 +13,8 @@ const SETTINGS = {
   loki: true,
   elasticsearch: true,
   prometheus: true,
+  metrics: true,
+  product_series: 20000,
   max_range_days: 30,
   max_metrics_range_days: 400,
   max_traces: 5000,

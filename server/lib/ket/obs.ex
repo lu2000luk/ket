@@ -16,6 +16,12 @@ defmodule Ket.Obs do
   the Elasticsearch API (#404) runs the 21 §5.3.5 subset in `Ket.Obs.ES` (`Indices`, `Query`, `Lucene`, `Aggs`).
   Ops `obs.logql` and `obs.es_search`.
 
+  Product data as metrics (21 §5.4, #406): `Ket.Obs.ProductMetrics` (definitions, the guard, computation, OTLP
+  push and storage), its sources `Ket.Obs.ProductMetrics.Sources`, the scrape body
+  `Ket.Obs.ProductMetrics.Exposition` (`GET /obs/v1/metrics`) and the every-minute job
+  `Ket.Obs.Jobs.ProductMetrics`. The PromQL API reads the product metrics as `otel_metrics` rows of
+  `service_name = 'ket.product'` (history, with `store`).
+
   Seams for the rest of R-40: federated sources (#400, `federated=1`) merge into `Ket.Obs.TraceQL.search/4` and
   `Ket.Obs.LogQL.query/4`.
   """
@@ -26,9 +32,15 @@ defmodule Ket.Obs do
       Ket.Error,
       Ket.ID,
       Ket.Ingest,
+      Ket.Insights,
+      Ket.Integrations,
       Ket.Keys,
       Ket.Otel,
-      Ket.Tenancy
+      Ket.Query,
+      Ket.Repo,
+      Ket.Scripts,
+      Ket.Tenancy,
+      Ket.Types.JSON
     ],
     exports: [
       Access,
@@ -36,11 +48,16 @@ defmodule Ket.Obs do
       ES.Indices,
       ES.Lucene,
       ES.Query,
+      Jobs.ProductMetrics,
       LogQL,
       LogQL.Compile,
       LogQL.Parser,
       LogQL.Pipeline,
       LogQL.Streams,
+      ProductMetric,
+      ProductMetrics,
+      ProductMetrics.Exposition,
+      ProductMetrics.Sources,
       PromQL,
       PromQL.Compile,
       PromQL.Num,
@@ -52,4 +69,7 @@ defmodule Ket.Obs do
       TraceQL.Compile,
       TraceQL.Parser
     ]
+
+  @doc "Oban: the product metrics job, every minute (21 §5.4)."
+  def jobs, do: [crontab: [Ket.Obs.Jobs.ProductMetrics.cron()]]
 end

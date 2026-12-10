@@ -33,7 +33,7 @@ defmodule Ket.Ops.Obs.ApiSettings do
           env_id: %Schema{type: :string},
           base_path: %Schema{
             type: :string,
-            description: "the APIs' base path: /obs/v1/e/<env_id>/{tempo,jaeger,loki,es,prometheus}"
+            description: "the APIs ' base path: /obs/v1/e/<env_id>/{tempo,jaeger,loki,es,prometheus,metrics}"
           }
         },
         Map.new(Stored.keys(), fn k ->
@@ -79,11 +79,12 @@ defmodule Ket.Ops.Obs.ApiSettingsGet do
     summary: "Read an environment's observability query API settings",
     description: """
     Reads the switches and limits of the read-only query APIs that Grafana, Jaeger UI, Prometheus and other tools
-    use to read this environment's traces, logs, events and metrics: tempo, jaeger, loki, elasticsearch and
-    prometheus (on by default), max_range_days of a trace or log query (30), max_metrics_range_days of a metrics
-    query (400), max_traces per search (5000), max_lines per log query (5000), max_series (500) and max_points per
-    series (11000) of a metrics query, timeout_s per statement (30), concurrency (4 queries in flight per key) and
-    rate_per_minute per key (60). base_path is where the APIs answer for this environment.
+    use to read this environment's traces, logs, events and metrics: tempo, jaeger, loki, elasticsearch,
+    prometheus and metrics (the product metrics scrape; on by default), max_range_days of a trace or log query
+    (30), max_metrics_range_days of a metrics query (400), max_traces per search (5000), max_lines per log query
+    (5000), max_series (500) and max_points per series (11000) of a metrics query, timeout_s per statement (30),
+    concurrency (4 queries in flight per key), rate_per_minute per key (60) and product_series, the cap on the
+    series of the enabled product metrics (20000). base_path is where the APIs answer for this environment.
     """,
     permission: "analytics:read",
     scope: :environment,
@@ -134,12 +135,12 @@ defmodule Ket.Ops.Obs.ApiSettingsUpdate do
     summary: "Change an environment's observability query API settings",
     description: """
     Changes the read-only query APIs of this environment; omitted fields are kept. tempo / jaeger / loki /
-    elasticsearch / prometheus: false answers 403 on that API. Limits: max_range_days of trace and log queries
-    (1..400), max_metrics_range_days of metrics queries and remote read (1..3650), max_traces per search (1..5000),
-    max_lines per log query (1..5000), max_series (1..10000) and
-    max_points per series (100..11000) of a metrics query, timeout_s per statement (1..300), concurrency per key
-    (1..64) and rate_per_minute per key (1..6000; past it the API answers 429 with Retry-After). Applies to the
-    next request.
+    elasticsearch / prometheus / metrics: false answers 403 on that API. product_series (1..200000) caps the series
+    of enabled product metrics. Limits: max_range_days of trace and log queries (1..400), max_metrics_range_days of
+    metrics queries and remote read (1..3650), max_traces per search (1..5000), max_lines per log query (1..5000),
+    max_series (1..10000) and max_points per series (100..11000) of a metrics query, timeout_s per statement
+    (1..300), concurrency per key (1..64) and rate_per_minute per key (1..6000; past it the API answers 429 with
+    Retry-After). Applies to the next request.
     """,
     permission: "analytics:write",
     scope: :environment,
