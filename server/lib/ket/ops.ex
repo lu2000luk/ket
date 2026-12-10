@@ -447,6 +447,7 @@ defmodule Ket.Ops do
     Ket.Ops.Obs.ApiSettingsGet,
     Ket.Ops.Obs.ApiSettingsUpdate,
     Ket.Ops.Obs.ConnectSnippet,
+    Ket.Ops.Obs.PromQL,
     Ket.Ops.Obs.TraceQL,
     Ket.Ops.Krm.MonitorsList,
     Ket.Ops.Krm.MonitorsGet,

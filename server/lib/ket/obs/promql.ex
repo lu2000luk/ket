@@ -1,0 +1,461 @@
+defmodule Ket.Obs.PromQL do
+  @moduledoc """
+  PromQL over the env's OpenTelemetry metrics (21 §5.3.4): `query/4` (instant), `query_range/4`, `series/4`,
+  `labels/4`, `label_values/5`, `metadata/4` and `read/3` (remote read). The Prometheus API (`KetWeb.Obs`) and Op
+  `obs.promql` answer from them.
+
+  A query parses (`Ket.Obs.PromQL.Parser`), then each distinct selector is read once over the union of the windows
+  it is evaluated in: the metric catalog and attribute keys of the window, then the selector's points
+  (`Ket.Obs.PromQL.Compile`, the same statements on ClickHouse, DuckDB and Doris), expanded into Prometheus series
+  (`Ket.Obs.PromQL.Series`), and the expression is evaluated exactly in Elixir (`Ket.Obs.PromQL.Eval`).
+
+  `opts`: `:conn` and `:database` (as `Ket.Otel.Read`), `:mask_pii` (true: identity attributes read `[masked]` and
+  a matcher on one is `forbidden`), `:masked_keys` (more attribute keys to mask), `:timeout` (ms, per statement).
+  Results with more than `max_series` series keep the first ones (by labels) and say so in `warnings`.
+
+  Seams: product metrics (#406) keep their optional history in `otel_metrics` (scope `ket.product`), so they are
+  series here as they land; KRM series and resolution routing (#555) add a source next to `:samples`.
+  """
+
+  alias Ecto.UUID
+  alias Ket.Error
+  alias Ket.Obs.PromQL.{Compile, Eval, Parser, Series}
+  alias Ket.Obs.TraceQL
+  alias Ket.Otel.Read
+
+  @lookback 300_000
+  @max_rows 1_000_000
+  @max_list 10_000
+
+  @doc "The default lookback delta of instant selectors (ms)."
+  def lookback, do: @lookback
+
+  @doc """
+  An instant query at `params.time` (unix ms): `{:ok, %{result_type, result, warnings}}` in the Prometheus API's
+  `data` shape. `params`: `time`, `lookback` (ms), `max_series`.
+  """
+  @spec query(String.t(), String.t(), map(), keyword()) :: {:ok, map()} | {:error, Error.t()}
+  def query(env_id, q, params, opts \\ []) do
+    t = params.time
+    ctx = %{lookback: params[:lookback] || @lookback, start: t, end: t}
+
+    with {:ok, ast} <- Parser.parse(q),
+         {:ok, ed} <- ed(env_id, opts),
+         {:ok, data} <- load(ast, ed, {t, t}, ctx, opts),
+         {:ok, res} <- Eval.instant(ast, t, Map.put(ctx, :data, data)) do
+      {:ok, limit(res, params[:max_series])}
+    end
+  end
+
+  @doc """
+  A range query (`params`: `start`, `end` and `step`, ms; `lookback`, `max_series`, `max_points`): `{:ok,
+  %{result_type: "matrix", result, warnings}}`.
+  """
+  @spec query_range(String.t(), String.t(), map(), keyword()) ::
+          {:ok, map()} | {:error, Error.t()}
+  def query_range(env_id, q, params, opts \\ []) do
+    %{start: start, end: stop, step: step} = params
+    ctx = %{lookback: params[:lookback] || @lookback, start: start, end: stop}
+
+    with {:ok, ast} <- Parser.parse(q),
+         :ok <- range_type(ast),
+         :ok <- resolution(start, stop, step, params[:max_points] || 11_000),
+         {:ok, ed} <- ed(env_id, opts),
+         {:ok, data} <- load(ast, ed, {start, stop}, ctx, opts),
+         {:ok, res} <- Eval.range(ast, start, stop, step, Map.put(ctx, :data, data)) do
+      {:ok, limit(res, params[:max_series])}
+    end
+  end
+
+  defp range_type(ast) do
+    if Parser.result_type(ast) in [:scalar, :vector],
+      do: :ok,
+      else:
+        {:error,
+         Error.new(
+           :invalid_input,
+           "PromQL: a range query needs a scalar or an instant vector expression"
+         )}
+  end
+
+  defp resolution(start, stop, step, max_points) do
+    cond do
+      step <= 0 ->
+        {:error,
+         Error.new(
+           :invalid_input,
+           "zero or negative query resolution step widths are not accepted"
+         )}
+
+      stop < start ->
+        {:error, Error.new(:invalid_input, "end timestamp must not be before start time")}
+
+      div(stop - start, step) + 1 > max_points ->
+        {:error,
+         Error.new(
+           :invalid_input,
+           "exceeded maximum resolution of #{max_points} points per timeseries. Try decreasing the query " <>
+             "resolution (?step=XX)"
+         )}
+
+      true ->
+        :ok
+    end
+  end
+
+  defp limit(%{result_type: t, result: result} = res, max)
+       when t in ["vector", "matrix"] and is_integer(max) do
+    if length(result) > max,
+      do:
+        Map.merge(res, %{
+          result: Enum.take(result, max),
+          warnings: [
+            "the result has #{length(result)} series; only the first #{max} are returned"
+          ]
+        }),
+      else: Map.put(res, :warnings, [])
+  end
+
+  defp limit(res, _max), do: Map.put(res, :warnings, [])
+
+  # ---- reading the selectors ----
+
+  # the series of every selector of `ast` over the windows it is evaluated in: %{Eval.key => [series]}
+  defp load(ast, ed, {start, stop}, ctx, opts) do
+    windows =
+      ast
+      |> Parser.selectors()
+      |> Enum.map(&selector_window(&1, start, stop, ctx.lookback))
+      |> Enum.group_by(&elem(&1, 0), &elem(&1, 1))
+      |> Map.new(fn {key, ws} ->
+        {key,
+         %{
+           from: ws |> Enum.map(& &1.from) |> Enum.min(),
+           to: ws |> Enum.map(& &1.to) |> Enum.max()
+         }}
+      end)
+
+    if windows == %{} do
+      {:ok, %{}}
+    else
+      all = %{
+        from: windows |> Map.values() |> Enum.map(& &1.from) |> Enum.min(),
+        to: windows |> Map.values() |> Enum.map(& &1.to) |> Enum.max()
+      }
+
+      sels =
+        Map.new(windows, fn {{name, matchers} = key, _} ->
+          {key, %{name: name, matchers: matchers}}
+        end)
+
+      with {:ok, plans} <- plans(sels, ed, all, opts),
+           {:ok, loaded} <- all_ok(plans, &load_one(&1, ed, windows, opts)) do
+        {:ok, Map.new(loaded)}
+      end
+    end
+  end
+
+  defp load_one({key, plan}, ed, windows, opts) do
+    with {:ok, series} <- points(plan, ed, windows[key], opts), do: {:ok, {key, series}}
+  end
+
+  # `fun` over `items` while it answers {:ok, v}: {:ok, [v]} or the first error
+  defp all_ok(items, fun) do
+    items
+    |> Enum.reduce_while([], fn x, acc ->
+      case fun.(x) do
+        {:ok, v} -> {:cont, [v | acc]}
+        error -> {:halt, error}
+      end
+    end)
+    |> case do
+      l when is_list(l) -> {:ok, Enum.reverse(l)}
+      error -> error
+    end
+  end
+
+  defp selector_window(node, start, stop, lookback) do
+    {s, span} =
+      case node do
+        {:sel, s} -> {s, lookback}
+        {:range, {:sel, s}, r} -> {s, r}
+      end
+
+    {a, b} =
+      case s.at do
+        nil -> {start, stop}
+        :start -> {start, start}
+        :end -> {stop, stop}
+        ms -> {ms, ms}
+      end
+
+    {Eval.key(node), %{from: a - s.offset - span, to: b - s.offset}}
+  end
+
+  # the plan of each selector: the catalog of the window, then the attribute keys of the names they select
+  defp plans(sels, ed, window, opts) do
+    with {:ok, catalog} <- run(opts, Compile.statement(:catalog, ed, window)) do
+      families = Compile.families(catalog)
+      masked = masked(opts)
+
+      with {:ok, first} <- plan_all(sels, families, [], MapSet.new()),
+           {:ok, keys} <- keys(first, sels, ed, window, opts) do
+        plan_all(sels, families, keys, masked)
+      end
+    end
+  end
+
+  defp plan_all(sels, families, keys, masked) do
+    Enum.reduce_while(sels, {:ok, %{}}, fn {key, sel}, {:ok, acc} ->
+      case Compile.plan(sel, families, keys, masked: masked) do
+        {:ok, plan} -> {:cont, {:ok, Map.put(acc, key, plan)}}
+        error -> {:halt, error}
+      end
+    end)
+  end
+
+  # attribute keys are only needed for matchers on attribute labels
+  defp keys(plans, sels, ed, window, opts) do
+    names = plans |> Map.values() |> Enum.flat_map(& &1.names) |> Enum.uniq()
+
+    needed? =
+      Enum.any?(sels, fn {_k, sel} ->
+        Enum.any?(sel.matchers, fn {l, _, _} -> l not in ["__name__", "job", "le", "quantile"] end)
+      end)
+
+    if needed? and names != [] do
+      with {:ok, rows} <- run(opts, Compile.statement(:keys, ed, {names, window})),
+           do: {:ok, Enum.map(rows, &hd/1)}
+    else
+      {:ok, []}
+    end
+  end
+
+  defp points(%{names: []}, _ed, _window, _opts), do: {:ok, []}
+
+  defp points(plan, ed, window, opts) do
+    with {:ok, rows} <- run(opts, Compile.statement(:samples, ed, {plan, window, @max_rows + 1})) do
+      if length(rows) > @max_rows,
+        do: {:error, too_many("samples", @max_rows)},
+        else: {:ok, Series.expand(rows, plan.parts, plan.matchers, masked: masked(opts))}
+    end
+  end
+
+  defp too_many(what, n),
+    do: %{
+      Error.new(
+        :invalid_input,
+        "PromQL: the query reads more than #{n} #{what}: narrow the selectors or the range",
+        %{type: "execution"}
+      )
+      | status: 422
+    }
+
+  # ---- series, labels, label values, metadata ----
+
+  @doc """
+  The label sets of the series `matches` (selector strings) select with a point in `window` (`%{from, to}`, unix
+  ms): `{:ok, [labels]}` (at most 10 000, sorted).
+  """
+  @spec series(String.t(), [String.t()], map(), keyword()) :: {:ok, [map()]} | {:error, Error.t()}
+  def series(env_id, matches, window, opts \\ []) do
+    with {:ok, sels} <- parse_matches(matches),
+         {:ok, ed} <- ed(env_id, opts),
+         {:ok, plans} <- plans(sels, ed, window, opts),
+         {:ok, found} <- all_ok(plans, fn {_key, plan} -> newest(plan, ed, window, opts) end) do
+      labels = found |> List.flatten() |> MapSet.new(& &1.labels) |> Enum.sort_by(&Enum.sort/1)
+      {:ok, Enum.take(labels, @max_list)}
+    end
+  end
+
+  defp newest(%{names: []}, _ed, _window, _opts), do: {:ok, []}
+
+  defp newest(plan, ed, window, opts) do
+    with {:ok, rows} <- run(opts, Compile.statement(:series, ed, {plan, window, @max_list + 1})) do
+      if length(rows) > @max_list,
+        do: {:error, too_many("series", @max_list)},
+        else: {:ok, Series.expand(rows, plan.parts, plan.matchers, masked: masked(opts))}
+    end
+  end
+
+  defp parse_matches(matches) do
+    matches
+    |> Enum.uniq()
+    |> Enum.reduce_while({:ok, %{}}, fn m, {:ok, acc} ->
+      case Parser.selector(m) do
+        {:ok, {:sel, s}} -> {:cont, {:ok, Map.put(acc, {s.name, s.matchers}, s)}}
+        error -> {:halt, error}
+      end
+    end)
+  end
+
+  @doc """
+  Label names in `window`: of the series `matches` select, or with none every name (`__name__`, `job`, the
+  attribute labels, `le` and `quantile` where histograms and summaries exist). `{:ok, [name]}` sorted.
+  """
+  @spec labels(String.t(), [String.t()], map(), keyword()) ::
+          {:ok, [String.t()]} | {:error, Error.t()}
+  def labels(env_id, [], window, opts) do
+    with {:ok, ed} <- ed(env_id, opts),
+         {:ok, catalog} <- run(opts, Compile.statement(:catalog, ed, window)),
+         {:ok, keys} <- all_keys(catalog, ed, window, opts) do
+      kinds = Enum.map(catalog, &Enum.at(&1, 1))
+
+      extra =
+        Enum.filter(
+          [{"le", "histogram"}, {"le", "exp_histogram"}, {"quantile", "summary"}],
+          &(elem(&1, 1) in kinds)
+        )
+
+      names =
+        if(catalog == [], do: [], else: ["__name__", "job"]) ++
+          Enum.map(keys, &Compile.label_name/1) ++ Enum.map(extra, &elem(&1, 0))
+
+      {:ok, names |> Enum.uniq() |> Enum.sort()}
+    end
+  end
+
+  def labels(env_id, matches, window, opts) do
+    with {:ok, series} <- series(env_id, matches, window, opts) do
+      {:ok, series |> Enum.flat_map(&Map.keys/1) |> Enum.uniq() |> Enum.sort()}
+    end
+  end
+
+  defp all_keys([], _ed, _window, _opts), do: {:ok, []}
+
+  defp all_keys(catalog, ed, window, opts) do
+    names = Enum.map(catalog, &hd/1)
+
+    with {:ok, rows} <- run(opts, Compile.statement(:keys, ed, {names, window})),
+         do: {:ok, Enum.map(rows, &hd/1)}
+  end
+
+  @doc """
+  The values of `label` in `window`, of the series `matches` select (every metric with none): `{:ok, [value]}`
+  sorted. A masked attribute lists nothing.
+  """
+  @spec label_values(String.t(), String.t(), [String.t()], map(), keyword()) ::
+          {:ok, [String.t()]} | {:error, Error.t()}
+  def label_values(env_id, "__name__", [], window, opts) do
+    with {:ok, ed} <- ed(env_id, opts),
+         {:ok, catalog} <- run(opts, Compile.statement(:catalog, ed, window)) do
+      {:ok, catalog |> Compile.families() |> Enum.map(& &1.prom) |> Enum.uniq() |> Enum.sort()}
+    end
+  end
+
+  def label_values(env_id, label, matches, window, opts) do
+    matches = if matches == [], do: [~s({__name__=~".+"})], else: matches
+
+    with {:ok, series} <- series(env_id, matches, window, opts) do
+      {:ok,
+       series
+       |> Enum.map(&Map.get(&1, label))
+       |> Enum.reject(&(&1 in [nil, "", "[masked]"]))
+       |> Enum.uniq()
+       |> Enum.sort()}
+    end
+  end
+
+  @doc """
+  Metric metadata in `window` by family name (`%{name => [%{type, help, unit}]}`), optionally one `metric`, at
+  most `limit` families.
+  """
+  @spec metadata(String.t(), String.t() | nil, map(), keyword()) ::
+          {:ok, map()} | {:error, Error.t()}
+  def metadata(env_id, metric, window, opts \\ []) do
+    with {:ok, ed} <- ed(env_id, opts),
+         {:ok, catalog} <- run(opts, Compile.statement(:catalog, ed, window)) do
+      meta =
+        catalog
+        |> Compile.families()
+        |> Enum.filter(&(&1.part in [:value, :bucket, :quantile]))
+        |> Enum.map(fn f -> {family_name(f), %{type: f.type, help: "", unit: f.unit}} end)
+        |> Enum.filter(fn {name, _} -> metric in [nil, ""] or name == metric end)
+        |> Enum.uniq_by(&elem(&1, 0))
+        |> Enum.take(opts[:limit] || @max_list)
+        |> Map.new(fn {name, m} -> {name, [m]} end)
+
+      {:ok, meta}
+    end
+  end
+
+  defp family_name(%{part: :bucket, prom: p}), do: String.replace_suffix(p, "_bucket", "")
+  defp family_name(%{prom: p}), do: p
+
+  # ---- remote read ----
+
+  @doc """
+  Remote read: for each query (`%{start_ms, end_ms, matchers: [{name, op, value}]}`) the matching series with
+  their samples in `[start_ms, end_ms]`: `{:ok, [[%{labels: [{name, value}] sorted, samples: [{t_ms, value}]}]]}`.
+  More than `opts[:max_series]` series in one query is `invalid_input`.
+  """
+  @spec read(String.t(), [map()], keyword()) :: {:ok, [[map()]]} | {:error, Error.t()}
+  def read(env_id, queries, opts \\ []) do
+    with {:ok, ed} <- ed(env_id, opts), do: all_ok(queries, &read_one(&1, ed, opts))
+  end
+
+  defp read_one(q, ed, opts) do
+    window = %{from: q.start_ms - 1, to: q.end_ms}
+    sel = %{name: nil, matchers: q.matchers}
+    max = opts[:max_series] || @max_list
+
+    with :ok <- read_matchers(q.matchers),
+         {:ok, %{sel: plan}} <- plans(%{sel: sel}, ed, window, opts),
+         {:ok, series} <- points(plan, ed, window, opts) do
+      if length(series) > max,
+        do: {:error, too_many("series", max)},
+        else:
+          {:ok,
+           series
+           |> Enum.map(fn s ->
+             %{labels: Enum.sort(s.labels), samples: Tuple.to_list(s.samples)}
+           end)
+           |> Enum.sort_by(& &1.labels)}
+    end
+  end
+
+  # as Prometheus's storage: at least one matcher must select something specific
+  defp read_matchers(matchers) do
+    if Enum.any?(matchers, fn {_l, op, v} -> op in ["=", "=~"] and v not in ["", ".*"] end),
+      do: :ok,
+      else:
+        {:error,
+         Error.new(:invalid_input, "a remote read query needs a non-empty = or =~ matcher")}
+  end
+
+  # ---- plumbing ----
+
+  defp masked(opts) do
+    if opts[:mask_pii],
+      do:
+        MapSet.union(
+          MapSet.new(TraceQL.identity_keys()),
+          Keyword.get(opts, :masked_keys, MapSet.new())
+        ),
+      else: MapSet.new()
+  end
+
+  defp ed(env_id, opts) do
+    with {:ok, bin} <- Ket.ID.decode(env_id, "env"),
+         {:ok, uuid} <- UUID.load(bin),
+         {:ok, db} <- Read.database(opts) do
+      {:ok, {uuid, db}}
+    else
+      {:error, %Error{} = e} -> {:error, e}
+      _ -> {:error, Error.new(:invalid_id, "invalid environment id")}
+    end
+  end
+
+  defp run(opts, %{sql: sql, params: params}) do
+    query_opts =
+      [conn: Keyword.get(opts, :conn, :read)] ++
+        if(opts[:timeout], do: [timeout: opts[:timeout]], else: [])
+
+    case Ket.Analytics.query({sql, params}, query_opts) do
+      {:ok, %{rows: rows}} -> {:ok, rows}
+      {:error, e} -> {:error, Error.ch_unavailable(__MODULE__, e)}
+    end
+  catch
+    :exit, e -> {:error, Error.ch_unavailable(__MODULE__, {:exit, e})}
+  end
+end

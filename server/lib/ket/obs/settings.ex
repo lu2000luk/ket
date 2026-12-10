@@ -3,19 +3,18 @@ defmodule Ket.Obs.Settings do
   Per-environment settings of the query APIs (21 §5.3.1), stored in the environment's `settings` JSON under
   `"obs_api"`; Ops `obs_api.settings_get` / `obs_api.settings_update`.
 
-    * one switch per API (`tempo`, `jaeger`, `loki`, `elasticsearch`; default on): off answers 403 on that API for
-      the env
-    * limits, each in its range: `max_range_days` (a query's time range), `max_traces` (per search), `max_lines`
-      (per log query),
+    * one switch per API (`tempo`, `jaeger`, `loki`, `elasticsearch`, `prometheus`; default on): off answers 403 on
+      that API for the env
+    * limits, each in its range: `max_range_days` (a trace or log query's time range), `max_metrics_range_days` (a
+      metrics query's: PromQL ranges and remote read), `max_traces` (per search), `max_lines` (per log query),
       `max_series` and `max_points` (per metrics query and series), `timeout_s` (per statement), `concurrency`
       (queries in flight per key and node) and `rate_per_minute` (per key and node, 429 with `Retry-After`)
-
-  The Prometheus API (#405) adds its switch here.
   """
 
-  @apis ["tempo", "jaeger", "loki", "elasticsearch"]
+  @apis ["tempo", "jaeger", "loki", "elasticsearch", "prometheus"]
   @limits [
     {"max_range_days", 30, 1, 400},
+    {"max_metrics_range_days", 400, 1, 3650},
     {"max_traces", 5000, 1, 5000},
     {"max_lines", 5000, 1, 5000},
     {"max_series", 500, 1, 10_000},
