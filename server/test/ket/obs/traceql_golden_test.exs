@@ -85,6 +85,24 @@ defmodule Ket.Obs.TraceQLGoldenTest do
     assert {:ok, _} = Compile.plan(ast, masked: MapSet.new())
   end
 
+  test "metrics by() and aggregate stages on a masked key are forbidden" do
+    masked = MapSet.new(["user.email"])
+
+    for q <- [
+          "{ } | count_over_time() by (span.user.email)",
+          "{ } | max_over_time(span.user.email)",
+          "{ } | max(span.user.email) > 3",
+          "({ } | avg(span.user.email) > 1) && { }"
+        ] do
+      {:ok, ast} = Parser.parse(q)
+      assert {:error, %Ket.Error{code: :forbidden}} = Compile.plan(ast, masked: masked), q
+      assert {:ok, _} = Compile.plan(ast, masked: MapSet.new()), q
+    end
+
+    {:ok, ast} = Parser.parse("{ } | select(span.user.email)")
+    assert {:ok, _} = Compile.plan(ast, masked: masked)
+  end
+
   test "regexes are anchored and lookaround is refused" do
     assert plan(~s({ name =~ "GET.*" })).params |> Map.values() |> Enum.member?("^(?:GET.*)$")
 

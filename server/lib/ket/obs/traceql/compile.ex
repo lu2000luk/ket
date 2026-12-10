@@ -42,7 +42,8 @@ defmodule Ket.Obs.TraceQL.Compile do
     fields = Enum.reverse(acc.fields)
     masked = Keyword.get(opts, :masked, MapSet.new())
 
-    with :ok <- check_masked(conds, masked) do
+    with :ok <- check_masked(conds, masked),
+         :ok <- check_masked_fields(query, masked) do
       {sqls, st} = Enum.map_reduce(conds, %{params: %{}, n: 0}, &cond_sql/2)
 
       {:ok,
@@ -142,6 +143,27 @@ defmodule Ket.Obs.TraceQL.Compile do
       [k | _] -> {:error, Error.new(:forbidden, "TraceQL: filtering on #{k} needs pii:read")}
     end
   end
+
+  # metrics `by()`/field and aggregate stages expose or compare raw values; search `select`/`by` mask on output
+  defp check_masked_fields(query, masked) do
+    keys = for {:attr, _, k} <- value_fields(query), MapSet.member?(masked, k), do: k
+
+    case keys do
+      [] -> :ok
+      [k | _] -> {:error, Error.new(:forbidden, "TraceQL: reading #{k} needs pii:read")}
+    end
+  end
+
+  defp value_fields(q) do
+    stages = for {:agg, _, f, _, _} <- q.stages, do: f
+    metrics = if q.metrics, do: [q.metrics.field | q.metrics.by], else: []
+    sub_fields(q.expr) ++ stages ++ metrics
+  end
+
+  defp sub_fields({:sub, q}), do: value_fields(q)
+  defp sub_fields({op, a, b}) when op in [:and, :or], do: sub_fields(a) ++ sub_fields(b)
+  defp sub_fields({:struct, _, a, b}), do: sub_fields(a) ++ sub_fields(b)
+  defp sub_fields(_), do: []
 
   defp attr_keys({:cmp, _, {:attr, _, k}, _}), do: [k]
   defp attr_keys({:exists, {:attr, _, k}}), do: [k]

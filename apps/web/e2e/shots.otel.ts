@@ -431,7 +431,7 @@ export const otelOps: Record<string, Fixture> = {
 };
 
 // the query APIs page (21 §5.3, #403): settings, a client's snippets, a minted read key
-const OBS_BASE = "https://ket.acme.dev/obs/v1/e/env_production";
+const OBS_BASE = "https://ket.acme.dev/obs/v1/e/env_01jh8k2m4n6p8q0r2s4t6v8w0x";
 const obsSnippets = (input: Record<string, unknown>) => {
   const client = String(input.client);
   const tempo = {
@@ -479,8 +479,8 @@ datasources:
 };
 export const obsOps: Record<string, Fixture> = {
   "obs_api.settings_get": {
-    env_id: "env_production",
-    base_path: "/obs/v1/e/env_production",
+    env_id: "env_01jh8k2m4n6p8q0r2s4t6v8w0x",
+    base_path: "/obs/v1/e/env_01jh8k2m4n6p8q0r2s4t6v8w0x",
     tempo: true,
     jaeger: true,
     max_range_days: 30,

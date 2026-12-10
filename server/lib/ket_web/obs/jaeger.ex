@@ -148,8 +148,8 @@ defmodule KetWeb.Obs.Jaeger do
       case q["tags"] do
         t when is_binary(t) and t != "" ->
           case Jason.decode(t) do
-            {:ok, %{} = m} -> {:ok, Enum.map(m, fn {k, v} -> {k, to_string(v)} end)}
-            _ -> {:error, Error.new(:invalid_input, "malformed 'tags' parameter")}
+            {:ok, %{} = m} -> scalar_tags(m)
+            _ -> malformed_tags()
           end
 
         _ ->
@@ -158,6 +158,14 @@ defmodule KetWeb.Obs.Jaeger do
 
     with {:ok, pairs} <- pairs, do: Enum.reduce_while(pairs, {:ok, []}, &add_tag/2)
   end
+
+  defp scalar_tags(m) do
+    if Enum.all?(m, fn {_k, v} -> is_binary(v) or is_number(v) or is_boolean(v) end),
+      do: {:ok, Enum.map(m, fn {k, v} -> {k, to_string(v)} end)},
+      else: malformed_tags()
+  end
+
+  defp malformed_tags, do: {:error, Error.new(:invalid_input, "malformed 'tags' parameter")}
 
   defp add_tag({k, v}, {:ok, acc}) do
     case tag_cond(k, v) do

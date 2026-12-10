@@ -293,6 +293,11 @@ defmodule KetWeb.ObsTest do
 
       assert %{"data" => [_]} = json!(jaeger(c, "/api/traces", "service=checkout&lookback=2h"))
 
+      nested = URI.encode_www_form(~s({"http.method":{"a":1}}))
+
+      assert %{"errors" => [%{"code" => 400}]} =
+               json!(jaeger(c, "/api/traces", "service=checkout&tags=#{nested}"))
+
       assert %{"data" => []} =
                json!(jaeger(c, "/api/traces", "service=checkout&minDuration=1s&#{micros(c)}"))
 
