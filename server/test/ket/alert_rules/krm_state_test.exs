@@ -227,8 +227,14 @@ defmodule Ket.AlertRules.KrmStateTest do
   end
 
   test "the KRM rules are seeded disabled, also once into an org seeded before them", c do
+    # the Railway rules on krm.metric (27 §8.3) are their own set
     krm =
-      Repo.all(from r in Rule, where: r.org_id == ^c.org and r.seeded and like(r.metric, "krm.%"))
+      Repo.all(
+        from r in Rule,
+          where:
+            r.org_id == ^c.org and r.seeded and like(r.metric, "krm.%") and
+              not like(r.name, "Railway %")
+      )
 
     assert length(krm) == 6
     refute Enum.any?(krm, & &1.enabled)
@@ -237,13 +243,19 @@ defmodule Ket.AlertRules.KrmStateTest do
     assert %{no_data: :alert} = Enum.find(krm, &(&1.name == "Node disk almost full"))
 
     # an org seeded before #556: no marker, no KRM rules; the next tick seeds them, the one after does not
-    Repo.delete_all(from r in Rule, where: like(r.metric, "krm.%"))
+    Repo.delete_all(from r in Rule, where: like(r.metric, "krm.%") or like(r.name, "Railway %"))
     Repo.update_all(from(r in Rule, where: r.seeded), set: [enabled: false])
     org = Tenancy.get_org(c.org)
     {:ok, _} = Tenancy.update_org(org, %{settings: %{}})
     :ok = AlertRules.evaluate(@t0)
     :ok = AlertRules.evaluate(@t0)
-    assert Repo.aggregate(from(r in Rule, where: like(r.metric, "krm.%")), :count) == 6
+
+    assert Repo.aggregate(
+             from(r in Rule, where: like(r.metric, "krm.%") and not like(r.name, "Railway %")),
+             :count
+           ) == 6
+
+    assert Repo.aggregate(from(r in Rule, where: like(r.name, "Railway %")), :count) == 5
   end
 
   test "the metric checks refuse malformed KRM rules", c do

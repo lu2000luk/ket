@@ -18,6 +18,8 @@ defmodule Ket.AlertRules.Metrics do
       (`integration.failing`);
     * KRM (`Ket.AlertRules.Krm`, 26 §14): `krm.metric` over any KRM series through `Ket.Krm.Read`, and the
       monitor state metrics `krm.offline`, `krm.check`, `krm.buffer`, `krm.config` (#556);
+    * Railway (`Ket.AlertRules.Railway`, 27 §8.3, #565): `railway.deploy`, `railway.cluster`, `railway.budget` and
+      `railway.cost`;
     * event metrics (`kind: event`): types of the internal event bus (`Ket.Webhooks` events), handled by
       `Ket.AlertRules.on_event/3`, never evaluated here.
 
@@ -34,7 +36,7 @@ defmodule Ket.AlertRules.Metrics do
   """
   import Ecto.Query, only: [from: 2]
 
-  alias Ket.AlertRules.{Krm, NodeMetrics, Rule}
+  alias Ket.AlertRules.{Krm, NodeMetrics, Railway, Rule}
   alias Ket.Backups.Lifecycle
   alias Ket.Query.Prop
   alias Ket.Repo
@@ -368,7 +370,7 @@ defmodule Ket.AlertRules.Metrics do
               )
           }
 
-    analytics ++ node ++ app ++ Krm.catalog() ++ events
+    analytics ++ node ++ app ++ Krm.catalog() ++ Railway.catalog() ++ events
   end
 
   @doc "The catalog entry of `key`."
@@ -529,6 +531,7 @@ defmodule Ket.AlertRules.Metrics do
       "analytics" -> analytics(rule, raw(rule.metric), agg, envs, now, opts)
       "node" -> {:ok, node(rule, m, agg, now, opts)}
       "krm" -> Krm.values(%{rule | aggregation: agg}, envs, now, opts)
+      "railway" -> Railway.values(%{rule | aggregation: agg}, envs, now, opts)
       "appdb" -> appdb()
       source -> {:ok, local(source, rule, now)}
     end
@@ -556,7 +559,9 @@ defmodule Ket.AlertRules.Metrics do
   def zero?("event.custom", agg), do: (agg || "count") in @event_zero
 
   def zero?(key, _agg),
-    do: Enum.any?(@analytics ++ @app, &(&1.key == key and &1[:zero])) or Krm.zero?(key)
+    do:
+      Enum.any?(@analytics ++ @app, &(&1.key == key and &1[:zero])) or Krm.zero?(key) or
+        Railway.zero?(key)
 
   # -- analytics
 

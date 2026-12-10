@@ -42,6 +42,7 @@ defmodule Ket.AlertRules do
       Ket.Integrations,
       Ket.Krm,
       Ket.Query,
+      Ket.Railway,
       Ket.Repo,
       Ket.Scripts,
       Ket.Telemetry,
@@ -54,6 +55,7 @@ defmodule Ket.AlertRules do
       Krm,
       Metrics,
       NodeMetrics,
+      Railway,
       Routing,
       Rule,
       Settings,
@@ -1391,10 +1393,66 @@ defmodule Ket.AlertRules do
     }
   ]
 
-  @krm_marker "alerts_krm_seeded"
+  # 27 §8.3 (#565): the Railway rules, seeded disabled the same way (their own marker)
+  @railway_defaults [
+    %{
+      "name" => "Railway replica not clustered",
+      "metric" => "railway.cluster",
+      "op" => ">",
+      "threshold" => 0,
+      "for_s" => 120,
+      "group_by" => ["replica"],
+      "severity" => "error"
+    },
+    %{
+      "name" => "Railway deploy failed",
+      "metric" => "railway.deploy",
+      "op" => ">",
+      "threshold" => 0,
+      "group_by" => ["service"],
+      "severity" => "error"
+    },
+    %{
+      "name" => "Railway volume almost full",
+      "metric" => "krm.metric",
+      "filters" => %{"metric" => "railway.volume.utilization"},
+      "aggregation" => "max",
+      "op" => ">",
+      "threshold" => 0.85,
+      "window_s" => 900,
+      "no_data" => "keep",
+      "group_by" => ["monitor", "railway.volume"],
+      "severity" => "warning"
+    },
+    %{
+      "name" => "Railway memory near the limit",
+      "metric" => "krm.metric",
+      "filters" => %{"metric" => "railway.memory.utilization"},
+      "aggregation" => "avg",
+      "op" => ">",
+      "threshold" => 0.9,
+      "for_s" => 600,
+      "no_data" => "keep",
+      "group_by" => ["monitor"],
+      "severity" => "warning"
+    },
+    %{
+      "name" => "Railway API budget throttled",
+      "metric" => "railway.budget",
+      "op" => ">",
+      "threshold" => 0,
+      "for_s" => 900,
+      "group_by" => ["name"],
+      "severity" => "warning"
+    }
+  ]
 
-  @doc "The default rules seeded per org (12 §4.2; the KRM ones of 26 §14 disabled)."
-  def defaults, do: @defaults ++ Enum.map(@krm_defaults, &Map.put(&1, "enabled", false))
+  @krm_marker "alerts_krm_seeded"
+  @railway_marker "alerts_railway_seeded"
+
+  @doc "The default rules seeded per org (12 §4.2; the KRM ones of 26 §14 and the Railway ones of 27 §8.3 disabled)."
+  def defaults,
+    do: @defaults ++ Enum.map(@krm_defaults ++ @railway_defaults, &Map.put(&1, "enabled", false))
 
   @doc "Seeds the default rules of org `org_id` once (an org-level settings row marks it seeded)."
   @spec seed(String.t()) :: :ok
@@ -1406,7 +1464,7 @@ defmodule Ket.AlertRules do
         nil ->
           Repo.insert!(%Settings{org_id: org_id, default_routes: [], quiet_hours: nil})
           Enum.each(defaults(), &seed_rule(org_id, &1))
-          mark_krm_seeded(org_id)
+          mark_seeded(org_id, [@krm_marker, @railway_marker])
           {:ok, :seeded}
 
         _ ->
@@ -1427,12 +1485,16 @@ defmodule Ket.AlertRules do
       MapSet.new(Repo.all(from s in Settings, where: is_nil(s.project_id), select: s.org_id))
 
     for org <- Tenancy.list_orgs() do
-      cond do
-        not MapSet.member?(seeded, org.id) -> seed(org.id)
-        (org.settings || %{})[@krm_marker] != true -> seed_krm(org.id)
-        true -> :ok
-      end
+      if MapSet.member?(seeded, org.id), do: seed_extras(org), else: seed(org.id)
     end
+  end
+
+  # rule sets added after an org was seeded, once each
+  defp seed_extras(org) do
+    settings = org.settings || %{}
+    if settings[@krm_marker] != true, do: seed_krm(org.id)
+    if settings[@railway_marker] != true, do: seed_railway(org.id)
+    :ok
   end
 
   @doc "Seeds the disabled KRM rules (26 §14) of an org seeded before they existed, once."
@@ -1440,21 +1502,33 @@ defmodule Ket.AlertRules do
   def seed_krm(org_id) do
     Repo.transact_write(fn ->
       Enum.each(@krm_defaults, &seed_rule(org_id, Map.put(&1, "enabled", false)))
-      mark_krm_seeded(org_id)
+      mark_seeded(org_id, [@krm_marker])
       {:ok, :seeded}
     end)
 
     :ok
   end
 
-  defp mark_krm_seeded(org_id) do
+  @doc "Seeds the disabled Railway rules (27 §8.3) of an org seeded before they existed, once."
+  @spec seed_railway(String.t()) :: :ok
+  def seed_railway(org_id) do
+    Repo.transact_write(fn ->
+      Enum.each(@railway_defaults, &seed_rule(org_id, Map.put(&1, "enabled", false)))
+      mark_seeded(org_id, [@railway_marker])
+      {:ok, :seeded}
+    end)
+
+    :ok
+  end
+
+  defp mark_seeded(org_id, markers) do
     case Tenancy.get_org(org_id) do
       nil ->
         :ok
 
       org ->
-        {:ok, _} =
-          Tenancy.update_org(org, %{settings: Map.put(org.settings || %{}, @krm_marker, true)})
+        settings = Enum.reduce(markers, org.settings || %{}, &Map.put(&2, &1, true))
+        {:ok, _} = Tenancy.update_org(org, %{settings: settings})
     end
   end
 

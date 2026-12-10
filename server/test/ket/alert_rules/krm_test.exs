@@ -307,4 +307,45 @@ defmodule Ket.AlertRules.KrmTest do
     assert ~w(krm.offline krm.check krm.buffer krm.config) --
              Enum.map(metrics, & &1.key) == []
   end
+
+  # #565 (27 §8.3): railway.cost reads the newest railway.cost.estimated point per Railway service
+  test "railway.cost fires per service over the threshold and resolves when the estimate drops",
+       c do
+    api = monitor!(c, "rw.api", %{platform: "railway", group_key: "railway:s1"})
+    pg = monitor!(c, "rw.postgres", %{platform: "railway", group_key: "railway:s2"})
+
+    cost = fn m, svc, range, v ->
+      gauge!(c, m, "railway.cost.estimated", %{"railway.service" => svc}, range, v)
+    end
+
+    cost.(api, "api", {ago(c, 600), ago(c, 300)}, 42.0)
+    cost.(api, "api", {ago(c, 300), c.now}, 12.0)
+    cost.(pg, "postgres", {ago(c, 600), c.now}, 3.5)
+
+    rule =
+      rule!(c, %{
+        "metric" => "railway.cost",
+        "op" => ">",
+        "threshold" => 20,
+        "group_by" => ["service"]
+      })
+
+    :ok = eval(c, rule, -301)
+    assert [%{labels: %{"service" => "api"}, value: 42.0, state: :firing}] = open(rule)
+
+    only_pg =
+      rule!(c, %{
+        "metric" => "railway.cost",
+        "filters" => %{"service" => "post*"},
+        "op" => ">",
+        "threshold" => 1
+      })
+
+    :ok = eval(c, only_pg)
+    assert [%{value: 3.5}] = open(only_pg)
+
+    # the newest estimate is under the threshold
+    :ok = eval(c, rule)
+    assert open(rule) == []
+  end
 end
