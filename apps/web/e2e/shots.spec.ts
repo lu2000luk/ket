@@ -144,9 +144,15 @@ async function mock(page: Page, shot: Shot) {
           auth_methods: ["password"],
           setup_required: false,
           source_url: "https://example.com/ket",
+          ...shot.instance,
         }),
       );
-    if (url.pathname === "/api/v1/me") return route.fulfill(json(200, shot.me ?? ME));
+    if (url.pathname === "/api/v1/me")
+      return route.fulfill(
+        shot.me === null
+          ? json(401, { error: { code: "unauthenticated", message: "Sign in" } })
+          : json(200, shot.me ?? ME),
+      );
     const sse = Object.entries(shot.sse ?? {}).find(([suffix]) => url.pathname.endsWith(suffix));
     if (sse) return route.fulfill({ status: 200, contentType: "text/event-stream", body: sse[1] });
     const fixed = shot.requests?.[`${req.method()} ${url.pathname.replace(/^\/api\/v1/, "")}`];

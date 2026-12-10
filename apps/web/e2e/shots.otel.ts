@@ -1096,7 +1096,8 @@ export const OTEL_SHOTS: Shot[] = [
     route: `${p}/settings/product-metrics`,
     ops: pmOps,
     play: async (page) => {
-      await page.getByRole("button", { name: "Current values of signups" }).click();
+      await page.getByRole("button", { name: "Actions for signups" }).click();
+      await page.getByRole("menuitem", { name: "Current values" }).click();
       await page.getByText("platform=ios, country=US").waitFor();
     },
   },

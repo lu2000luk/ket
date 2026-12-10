@@ -315,6 +315,7 @@ function ConfigForm({ connector }: { connector: Connector }) {
                   <FieldLabel>{t("connectors.pool_size")}</FieldLabel>
                   <Input
                     type="number"
+                    className="w-32"
                     min={1}
                     value={pool}
                     onChange={(e) => setPool(e.target.value)}
@@ -331,6 +332,7 @@ function ConfigForm({ connector }: { connector: Connector }) {
                   <FieldLabel>{t("connectors.statement_timeout")}</FieldLabel>
                   <Input
                     type="number"
+                    className="w-32"
                     min={1}
                     value={timeout}
                     onChange={(e) => setTimeoutMs(e.target.value)}
@@ -346,6 +348,7 @@ function ConfigForm({ connector }: { connector: Connector }) {
                 <FieldLabel>{t("connectors.max_concurrency")}</FieldLabel>
                 <Input
                   type="number"
+                  className="w-32"
                   min={1}
                   value={concurrency}
                   onChange={(e) => setConcurrency(e.target.value)}

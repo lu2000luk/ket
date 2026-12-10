@@ -4,7 +4,7 @@
 // /obs/v1/metrics scrape serves) and delete.
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { Gauge, List, Pencil, Plus, Trash2 } from "lucide-react";
+import { Ellipsis, Gauge, List, Pencil, Plus } from "lucide-react";
 import { useState } from "react";
 import { Confirm } from "@/components/data/parts";
 import { type Column, DataGrid } from "@/components/data-grid";
@@ -25,6 +25,7 @@ import { Ago } from "@/components/settings/kit";
 import { EmptyState, NoAccess, QueryError } from "@/components/states";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
+import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "@/components/ui/menu";
 import { Sheet, SheetBody, SheetHeader, SheetPopup, SheetTitle } from "@/components/ui/sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
@@ -196,37 +197,45 @@ function ProductMetrics() {
       sticky: true,
       cell: (m: ProductMetric) => (
         <span className="flex justify-end gap-1">
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label={t("pm.values_named", { name: m.name })}
-            title={t("pm.values")}
-            onClick={() => setShowing(m)}
-          >
-            <List aria-hidden />
-          </Button>
           {writable && (
-            <>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label={t("pm.edit_named", { name: m.name })}
-                title={t("pm.edit")}
-                onClick={() => open(m)}
-              >
-                <Pencil aria-hidden />
-              </Button>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label={t("pm.delete_named", { name: m.name })}
-                title={t("pm.delete")}
-                onClick={() => setDeleting(m)}
-              >
-                <Trash2 aria-hidden />
-              </Button>
-            </>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label={t("pm.edit_named", { name: m.name })}
+              title={t("pm.edit")}
+              onClick={() => open(m)}
+            >
+              <Pencil aria-hidden />
+            </Button>
           )}
+          <Menu>
+            <MenuTrigger
+              render={
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={t("pm.actions_named", { name: m.name })}
+                  title={t("pm.row_actions")}
+                />
+              }
+            >
+              <Ellipsis aria-hidden />
+            </MenuTrigger>
+            <MenuPopup align="end">
+              <MenuItem onClick={() => setShowing(m)}>
+                <List aria-hidden />
+                {t("pm.values")}
+              </MenuItem>
+              {writable && (
+                <>
+                  <MenuSeparator />
+                  <MenuItem variant="destructive" onClick={() => setDeleting(m)}>
+                    {t("pm.delete")}
+                  </MenuItem>
+                </>
+              )}
+            </MenuPopup>
+          </Menu>
         </span>
       ),
     },

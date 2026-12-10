@@ -15,6 +15,7 @@ import { fmtBytes } from "@/lib/ai-obs";
 import { type MessageKey, t } from "@/lib/i18n";
 import type { LiveSeries } from "@/lib/live";
 import { type ChartSpec, STATE_TONE, unitKind } from "@/lib/nodes";
+import { cn } from "@/lib/utils";
 
 export function NodeState({ state, reason }: { state?: string | null; reason?: string | null }) {
   if (!state) return <span className="text-muted-foreground">—</span>;
@@ -134,6 +135,8 @@ export interface MetricColumn {
   metric: string;
   label: string;
   unit?: string;
+  /** shown from lg up only, so the table fits at tablet width */
+  wide?: boolean;
 }
 
 /**
@@ -155,7 +158,7 @@ export function MetricTable({
   id: string;
   label: string;
   rows: TableRow[] | undefined;
-  keys: { key: string; label: string; mono?: boolean }[];
+  keys: { key: string; label: string; mono?: boolean; wide?: boolean }[];
   metrics: MetricColumn[];
   /** catalog units by metric name */
   units?: Map<string, string>;
@@ -177,6 +180,8 @@ export function MetricTable({
       (k, i): Column<TableRow> => ({
         id: `k:${k.key}`,
         header: k.label,
+        // mono keys (paths, URLs, images) are the long ones: cap them so the metrics stay in view
+        className: cn(k.mono && "max-w-64", k.wide && "max-lg:hidden") || undefined,
         title: (r) => r.key?.[k.key] ?? String(r.labels?.[k.key] ?? ""),
         cell: (r) => {
           const v = r.key?.[k.key] ?? (r.labels?.[k.key] as string | undefined) ?? null;
@@ -197,6 +202,7 @@ export function MetricTable({
         header: m.label,
         label: m.label,
         numeric: true,
+        className: m.wide ? "max-lg:hidden" : undefined,
         defaultHidden: !known.has(m.metric) && shown.length > 6,
         title: () => m.metric,
         cell: (r) => {

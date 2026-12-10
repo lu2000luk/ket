@@ -177,11 +177,13 @@ describe("product metrics", () => {
         enabled: false,
       }),
     );
-    await user.click(await findByRole("button", { name: "Current values of signups" }));
+    await user.click(await findByRole("button", { name: "Actions for signups" }));
+    await user.click(await findByRole("menuitem", { name: "Current values" }));
     expect(await findByText("platform=ios")).toBeTruthy();
     await user.click(within(await findByRole("dialog")).getByRole("button", { name: "Close" }));
     await waitFor(() => expect(queryByRole("dialog")).toBeNull());
-    await user.click(await findByRole("button", { name: "Delete signups" }));
+    await user.click(await findByRole("button", { name: "Actions for signups" }));
+    await user.click(await findByRole("menuitem", { name: "Delete" }));
     await user.click(await findByRole("button", { name: "Delete" }));
     await waitFor(() =>
       expect(callOf(a, "product_metrics.delete")).toEqual({

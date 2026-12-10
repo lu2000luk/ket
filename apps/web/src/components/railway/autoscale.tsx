@@ -4,7 +4,7 @@
 import { MoreHorizontal, Plus, X } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { Choice } from "@/components/data/parts";
-import { type Column, DataGrid, TwoLine } from "@/components/data-grid";
+import { type Column, DataGrid, Truncate, TwoLine } from "@/components/data-grid";
 import { Ago, Section } from "@/components/settings/kit";
 import { StatusBadge, type Tone } from "@/components/status-badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -132,7 +132,13 @@ export function RailwayAutoscale({ orgId }: { orgId: string; status: Status }) {
         />
       ),
     },
-    { id: "target", header: t("rw.target"), title: target, cell: target },
+    {
+      id: "target",
+      header: t("rw.target"),
+      className: "max-w-80",
+      title: target,
+      cell: (r) => <Truncate>{target(r)}</Truncate>,
+    },
     {
       id: "bounds",
       header: t("rw.bounds"),
@@ -148,7 +154,8 @@ export function RailwayAutoscale({ orgId }: { orgId: string; status: Status }) {
     {
       id: "decision",
       header: t("rw.last_decision"),
-      className: "w-36",
+      // below lg the rule's target and bounds keep their room
+      className: "w-36 max-lg:hidden",
       cell: (r) => (
         <Decision value={(r.last_evaluation as { decision?: string } | null)?.decision} />
       ),

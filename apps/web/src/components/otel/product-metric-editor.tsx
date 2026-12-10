@@ -6,6 +6,7 @@
 import { Plus, X } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { Choice } from "@/components/data/parts";
+import { OptionalField, OptionalFields } from "@/components/optional-field";
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -21,6 +22,7 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { Switch } from "@/components/ui/switch";
+import { Textarea } from "@/components/ui/textarea";
 import { useOpMutation, useOpQuery } from "@/lib/api";
 import { formatNumber, type MessageKey, t } from "@/lib/i18n";
 import type { SavedInsight } from "@/lib/insights/types";
@@ -315,14 +317,6 @@ function MetricForm({
             {t("pm.name_help", { family: familyOf(d.name, measure?.unit ?? null) })}
           </FieldDescription>
         </Field>
-        <Field>
-          <FieldLabel>{t("pm.description")}</FieldLabel>
-          <Input
-            maxLength={500}
-            value={d.description}
-            onChange={(e) => set("description", e.target.value)}
-          />
-        </Field>
         <div className="flex flex-wrap items-end gap-4">
           <Field className="w-auto">
             <FieldLabel>{t("pm.source")}</FieldLabel>
@@ -536,6 +530,19 @@ function MetricForm({
         {d.labels.length + list(d.propLabels).length > 0 && (
           <p className="-mt-3 text-meta text-muted-foreground">{t("pm.max_series_help")}</p>
         )}
+        <OptionalFields>
+          <OptionalField label={t("pm.description")} set={d.description !== ""}>
+            <Field>
+              <FieldLabel>{t("pm.description")}</FieldLabel>
+              <Textarea
+                rows={2}
+                maxLength={500}
+                value={d.description}
+                onChange={(e) => set("description", e.target.value)}
+              />
+            </Field>
+          </OptionalField>
+        </OptionalFields>
 
         <div className="flex flex-col gap-3">
           <div>

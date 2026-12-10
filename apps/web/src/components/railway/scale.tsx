@@ -5,7 +5,7 @@
 import { Check, Minus, Plus } from "lucide-react";
 import { useState } from "react";
 import { Choice } from "@/components/data/parts";
-import { type Column, DataGrid } from "@/components/data-grid";
+import { type Column, DataGrid, Truncate } from "@/components/data-grid";
 import { Ago, ConfirmButton, Facts, Loaded, Section } from "@/components/settings/kit";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -541,7 +541,13 @@ function History({ orgId, serviceId }: { orgId: string; serviceId: string }) {
       className: "w-32",
       cell: (c) => <ChangeState state={c.state} />,
     },
-    { id: "actor", header: t("rw.actor"), cell: (c) => c.actor ?? "—" },
+    {
+      id: "actor",
+      header: t("rw.actor"),
+      // below lg the change and its time keep their room
+      className: "max-lg:hidden",
+      cell: (c) => <Truncate>{c.actor ?? "—"}</Truncate>,
+    },
     { id: "reason", header: t("rw.reason"), defaultHidden: true, cell: (c) => c.reason ?? "—" },
     {
       id: "started",

@@ -817,7 +817,6 @@ export const en = {
   "security.new": "New password",
   "security.new_help": "At least 12 characters.",
   "security.password": "Password",
-  "security.password_body": "Changing it signs out every other session.",
   "security.password_changed": "Password changed",
   "security.revoke": "Sign out",
   "security.revoke_label": "Sign out session {device}",

@@ -318,13 +318,13 @@ describe("/alerts", () => {
         { ...rule, metric: "krm.offline", aggregation: "count", threshold: 0, for_s: 120 },
         offline,
       ),
-    ).toBe("Monitor offline > 0 for 2 min");
+    ).toBe("Monitor offline for 2 min");
     expect(
       conditionText(
         { ...rule, metric: "krm.offline", aggregation: "count", threshold: 0 },
         offline,
       ),
-    ).toBe("Monitor offline > 0");
+    ).toBe("Monitor offline");
   });
 
   it("an absence rule needs no threshold and sends < 1", () => {

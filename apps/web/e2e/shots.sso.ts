@@ -167,4 +167,19 @@ export const ssoShots = (ME: Record<string, unknown>): Shot[] => [
     me: { ...ME, org_gates: { acme: "sso_required" } },
     waitFor: "Acme Inc requires single sign-on",
   },
+  ...(["login", "login-sso"] as const).map((name) => ({
+    area: "sso",
+    name,
+    route: "/login",
+    me: null,
+    instance: { auth_methods: ["password", "sso"] },
+    clicks: name === "login-sso" ? ["Continue with SSO"] : [],
+  })),
+  {
+    area: "sso",
+    name: "login-sso-error",
+    route: "/login?sso_error=sso_domain_not_allowed",
+    me: null,
+    instance: { auth_methods: ["password", "sso"] },
+  },
 ];

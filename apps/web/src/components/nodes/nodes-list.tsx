@@ -422,7 +422,8 @@ export function Labels({ labels }: { labels: Record<string, string> }) {
   const entries = Object.entries(labels).sort(([a], [b]) => a.localeCompare(b));
   if (!entries.length) return <span className="text-muted-foreground">—</span>;
   return (
-    <span className="flex min-w-0 items-center gap-1 overflow-hidden">
+    // inline: a right-aligned facts value keeps its chips on the value edge
+    <span className="inline-flex min-w-0 max-w-full items-center gap-1 overflow-hidden align-middle">
       {entries.slice(0, MAX_CHIPS).map(([k, v]) => (
         <span
           key={k}

@@ -57,8 +57,10 @@ export interface Shot {
   ops?: Record<string, Fixture>;
   /** non-Op session routes by "METHOD /path" below /api/v1 (e.g. "GET /me/sessions") */
   requests?: Record<string, unknown>;
-  /** replaces the default signed-in member (`/me`) */
+  /** replaces the default signed-in member (`/me`); null answers 401 (signed out: login) */
   me?: unknown;
+  /** fields merged into the `/instance` answer (e.g. `auth_methods`) */
+  instance?: Record<string, unknown>;
   /** waits for this text before the screenshot (default: the page's h1) */
   waitFor?: string;
   /** localStorage entries set before the app loads (sidebar pins, rail, collapsed sections) */

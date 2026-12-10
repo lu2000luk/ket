@@ -96,8 +96,8 @@ export function NodeProcesses({ monitorId }: { monitorId: string }) {
       metrics={[
         { metric: "process.cpu.utilization", label: t("nodes.cpu"), unit: "1" },
         { metric: "process.memory.usage", label: t("nodes.memory"), unit: "By" },
-        { metric: "process.thread.count", label: t("nodes.threads"), unit: "{thread}" },
-        { metric: "process.open_file_descriptor.count", label: t("nodes.fds"), unit: "{fd}" },
+        { metric: "process.thread.count", label: t("nodes.threads"), unit: "{thread}", wide: true },
+        { metric: "process.open_file_descriptor.count", label: t("nodes.fds"), unit: "{fd}", wide: true },
         { metric: "process.uptime", label: t("nodes.uptime"), unit: "s" },
       ]}
       empty={t("nodes.no_processes")}
@@ -114,12 +114,12 @@ export function NodeContainers({ monitorId }: { monitorId: string }) {
       keys={[
         { key: "container.name", label: t("nodes.container") },
         { key: "container.image.name", label: t("nodes.image"), mono: true },
-        { key: "container.runtime", label: t("nodes.runtime") },
+        { key: "container.runtime", label: t("nodes.runtime"), wide: true },
       ]}
       metrics={[
         { metric: "container.cpu.utilization", label: t("nodes.cpu"), unit: "1" },
         { metric: "container.memory.usage", label: t("nodes.memory"), unit: "By" },
-        { metric: "container.memory.limit", label: t("nodes.memory_limit"), unit: "By" },
+        { metric: "container.memory.limit", label: t("nodes.memory_limit"), unit: "By", wide: true },
         { metric: "container.restarts", label: t("nodes.restarts"), unit: "{restart}" },
       ]}
       empty={t("nodes.no_containers")}
@@ -130,7 +130,7 @@ export function NodeContainers({ monitorId }: { monitorId: string }) {
 const GPU_METRICS: MetricColumn[] = [
   { metric: "hw.gpu.utilization", label: t("nodes.utilization"), unit: "1" },
   { metric: "hw.gpu.memory.usage", label: t("nodes.memory"), unit: "By" },
-  { metric: "hw.gpu.memory.limit", label: t("nodes.memory_limit"), unit: "By" },
+  { metric: "hw.gpu.memory.limit", label: t("nodes.memory_limit"), unit: "By", wide: true },
   { metric: "hw.gpu.temperature", label: t("nodes.temperature"), unit: "Cel" },
   { metric: "hw.gpu.power", label: t("nodes.power"), unit: "W" },
 ];
@@ -218,7 +218,7 @@ export function NodeRuntimes({ monitorId }: { monitorId: string }) {
     {
       id: "pid",
       header: "PID",
-      className: "w-24",
+      className: "w-24 max-lg:hidden",
       cell: (d) => (
         <span className="font-mono text-mono">{String(d.runtime?.["process.pid"] ?? "—")}</span>
       ),
@@ -226,6 +226,7 @@ export function NodeRuntimes({ monitorId }: { monitorId: string }) {
     {
       id: "exe",
       header: t("nodes.executable"),
+      className: "max-w-80",
       title: (d) => String(d.runtime?.exe ?? ""),
       cell: (d) => (
         <Truncate title={String(d.runtime?.exe ?? "")}>
@@ -459,6 +460,7 @@ export function NodeToken({ monitorId }: { monitorId: string }) {
     {
       id: "scopes",
       header: t("nodes.scopes"),
+      className: "max-w-56 max-lg:hidden",
       cell: (k) => <Truncate>{(k.scopes ?? []).join(", ")}</Truncate>,
     },
     {
@@ -477,7 +479,7 @@ export function NodeToken({ monitorId }: { monitorId: string }) {
     {
       id: "created",
       header: t("nodes.created"),
-      className: "w-28",
+      className: "w-28 max-lg:hidden",
       cell: (k) => <Ago at={k.created_at} />,
     },
     {

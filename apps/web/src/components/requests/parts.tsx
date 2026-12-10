@@ -389,7 +389,7 @@ export function IdLookup({ open }: { open: (id: string) => void }) {
         placeholder={t("reqtrace.id_placeholder")}
         aria-label={t("reqtrace.open_id")}
         title={bad ? t("reqtrace.id_invalid") : undefined}
-        className="w-64 ps-6 font-mono"
+        className="w-72 ps-6 font-mono"
       />
     </form>
   );

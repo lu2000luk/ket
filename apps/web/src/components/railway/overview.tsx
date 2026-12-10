@@ -217,6 +217,7 @@ function UsageCost({ orgId, install }: { orgId: string; install: string }) {
       id: "est",
       header: t("rw.quantity_estimate"),
       numeric: true,
+      className: "max-lg:hidden",
       cell: (m) =>
         m.estimated == null
           ? "—"

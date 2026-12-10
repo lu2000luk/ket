@@ -85,11 +85,14 @@ export function conditionText(
   // a metric with one aggregation (a rate, a gauge) needs no prefix
   const agg = r.aggregation && (m?.aggregations?.length ?? 2) > 1 ? `${r.aggregation} ` : "";
   // monitor state metrics read the current state: no window, the delay is for_s
-  const when = STATE_METRICS.has(r.metric ?? "")
+  const state = STATE_METRICS.has(r.metric ?? "");
+  const when = state
     ? r.for_s
       ? ` ${t("oa.for_w", { w: windowLabel(r.for_s) })}`
       : ""
     : ` ${t("oa.over", { w: windowLabel(r.window_s ?? 300) })}`;
+  // "Monitor offline for 2 min", not "> 0": a state is on or off
+  if (state && r.op === ">" && r.threshold === 0) return `${title}${when}`;
   return `${agg}${title} ${r.op} ${formatValue(r.threshold, m?.unit)}${when}`;
 }
 

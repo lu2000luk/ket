@@ -192,6 +192,8 @@ export function TimeSeries({
           font: axisFont,
           grid: { show: false },
           ticks: { show: false },
+          // one 11px label row: uPlot's default 50px left a blank band under every chart
+          size: 28,
           space: (_u, _i, _min, _max, dim) => Math.max(56, dim / 7),
           ...(time && xIncrs(interval) ? { incrs: xIncrs(interval) } : {}),
           ...(time

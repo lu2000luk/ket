@@ -4,7 +4,7 @@
 import type { Schemas } from "@ket/api";
 import { Ellipsis, RefreshCw, Trash2, Unlink } from "lucide-react";
 import { useState } from "react";
-import { type Column, DataGrid } from "@/components/data-grid";
+import { type Column, DataGrid, TwoLine } from "@/components/data-grid";
 import { EmptyState, QueryError } from "@/components/states";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
@@ -76,10 +76,7 @@ export function GrafanaDashboards({
       id: "title",
       header: t("grafana.dashboard"),
       cell: (d) => (
-        <span className="flex min-w-0 flex-col">
-          <span className="truncate">{d.title}</span>
-          <span className="truncate font-mono text-muted-foreground text-xs">{d.uid}</span>
-        </span>
+        <TwoLine primary={d.title} secondary={<span className="font-mono">{d.uid}</span>} />
       ),
     },
     {
@@ -131,6 +128,7 @@ export function GrafanaDashboards({
     {
       id: "pushed",
       header: t("grafana.pushed"),
+      className: "max-lg:hidden",
       cell: (d) => (d.last_pushed_at ? <Ago at={d.last_pushed_at} /> : "—"),
     },
     {
@@ -193,6 +191,7 @@ export function GrafanaDashboards({
           paging={list}
           loading={list.isPending}
           rowKey={(d) => d.id ?? ""}
+          lines={2}
           controls={false}
           empty={<EmptyState title={t("grafana.none")} level={2} />}
         />

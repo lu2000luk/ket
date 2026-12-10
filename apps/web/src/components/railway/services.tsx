@@ -4,7 +4,7 @@
 // stretch and each service's watermark and backfill progress; recent deployments.
 import { MoreHorizontal } from "lucide-react";
 import { useState } from "react";
-import { type Column, DataGrid, TwoLine } from "@/components/data-grid";
+import { type Column, DataGrid, Truncate, TwoLine } from "@/components/data-grid";
 import { Ago, Loaded, Section, SettingsForm, useSave } from "@/components/settings/kit";
 import { StatusBadge } from "@/components/status-badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -96,7 +96,7 @@ function Services({ org, install }: { org: MeOrg; install: string }) {
     {
       id: "tracked",
       header: t("rw.tracked_col"),
-      className: "w-24",
+      className: "w-20",
       cell: (sv) => (
         <Switch
           aria-label={t("rw.track", { name: sv.name ?? sv.service_id ?? "" })}
@@ -109,7 +109,8 @@ function Services({ org, install }: { org: MeOrg; install: string }) {
     {
       id: "env",
       header: t("rw.env"),
-      cell: (sv) => (sv.tracked && sv.env_id ? (envName.get(sv.env_id) ?? sv.env_id) : "—"),
+      className: "max-w-48",
+      cell: (sv) => <Truncate>{sv.tracked && sv.env_id ? (envName.get(sv.env_id) ?? sv.env_id) : "—"}</Truncate>,
     },
     {
       id: "status",

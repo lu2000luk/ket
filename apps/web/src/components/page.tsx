@@ -467,9 +467,11 @@ export function FactsList({
               )}
             >
               {f.mono && typeof f.value === "string" && f.value !== "" ? (
+                // the copy button goes before the value, so right-aligned values share one edge
                 <CopyValue
                   value={f.value}
                   label={typeof f.label === "string" ? f.label : undefined}
+                  className="flex-row-reverse"
                 />
               ) : (
                 f.value

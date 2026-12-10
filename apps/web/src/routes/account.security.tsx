@@ -77,11 +77,7 @@ function PasswordSection() {
   }
 
   return (
-    <Section
-      title={t("security.password")}
-      description={t("security.password_body")}
-      variant="flush"
-    >
+    <Section title={t("security.password")} variant="flush">
       <form className="flex flex-col" onSubmit={submit}>
         <div className="flex max-w-md flex-col gap-5 p-4">
           <Field>

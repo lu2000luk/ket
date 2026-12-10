@@ -58,7 +58,7 @@ function connectionFields(isNew: boolean): FieldSpec[] {
       name: "default_role",
       label: t("sso.default_role"),
       kind: "select",
-      options: ROLES.map((r) => ({ value: r, label: r })),
+      options: ROLES.map((r) => ({ value: r, label: t(`role.${r}`) })),
     },
     { name: "enforced", label: t("sso.enforce"), kind: "bool", help: t("sso.enforce_help") },
     ...(isNew
@@ -177,13 +177,13 @@ function Connections({
       id: "status",
       header: t("sso.col_status"),
       cell: (c) => (
-        <span className="flex items-center gap-2">
-          <StatusBadge
-            status={c.enabled ? "enabled" : "disabled"}
-            label={c.enabled ? t("sso.enabled") : t("sso.disabled")}
-          />
-          {c.enforced && <StatusBadge status="info" label={t("sso.enforced")} />}
-        </span>
+        // one lifecycle badge per row: an enforced connection is enabled too
+        <StatusBadge
+          status={c.enabled ? "enabled" : "disabled"}
+          label={
+            c.enabled ? t(c.enforced ? "sso.enforced" : "sso.enabled") : t("sso.disabled")
+          }
+        />
       ),
     },
     {
