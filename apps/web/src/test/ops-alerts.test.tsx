@@ -311,6 +311,20 @@ describe("/alerts", () => {
         nodeMetric,
       ),
     ).toBe("max system.filesystem.utilization > 0.9 over 5 min");
+    // monitor state metrics have no window: the delay is for_s
+    const offline = { title: "Monitor offline", unit: "count", aggregations: ["count"] };
+    expect(
+      conditionText(
+        { ...rule, metric: "krm.offline", aggregation: "count", threshold: 0, for_s: 120 },
+        offline,
+      ),
+    ).toBe("Monitor offline > 0 for 2 min");
+    expect(
+      conditionText(
+        { ...rule, metric: "krm.offline", aggregation: "count", threshold: 0 },
+        offline,
+      ),
+    ).toBe("Monitor offline > 0");
   });
 
   it("an absence rule needs no threshold and sends < 1", () => {

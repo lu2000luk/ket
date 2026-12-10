@@ -68,10 +68,13 @@ export function formatValue(v: number | null | undefined, unit?: string | null):
   return unit === "%" ? `${n} %` : `${n} ${unit}`;
 }
 
+const STATE_METRICS = new Set(["krm.offline", "krm.config", "krm.buffer"]);
+
 /** "p95 Script duration > 500 ms over 5 min" or "on each export.failed". */
 export function conditionText(
   r: Pick<OpsRule, "kind" | "metric" | "aggregation" | "op" | "threshold" | "window_s"> & {
     filters?: Record<string, unknown> | null;
+    for_s?: number | null;
   },
   m?: Pick<OpsMetric, "title" | "unit" | "aggregations">,
 ): string {
@@ -81,9 +84,13 @@ export function conditionText(
   const title = typeof series === "string" ? series : (m?.title ?? r.metric ?? "");
   // a metric with one aggregation (a rate, a gauge) needs no prefix
   const agg = r.aggregation && (m?.aggregations?.length ?? 2) > 1 ? `${r.aggregation} ` : "";
-  return `${agg}${title} ${r.op} ${formatValue(r.threshold, m?.unit)} ${t("oa.over", {
-    w: windowLabel(r.window_s ?? 300),
-  })}`;
+  // monitor state metrics read the current state: no window, the delay is for_s
+  const when = STATE_METRICS.has(r.metric ?? "")
+    ? r.for_s
+      ? ` ${t("oa.for_w", { w: windowLabel(r.for_s) })}`
+      : ""
+    : ` ${t("oa.over", { w: windowLabel(r.window_s ?? 300) })}`;
+  return `${agg}${title} ${r.op} ${formatValue(r.threshold, m?.unit)}${when}`;
 }
 
 /** "service=api, env=…" of an incident's labels. */

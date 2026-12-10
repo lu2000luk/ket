@@ -287,5 +287,9 @@ defmodule Ket.Krm.StorageTest do
 
     parity(Enum.map(pts, fn [ts, v] -> [ts - c.base, v] end), :read_p95)
     assert {:error, %{code: :invalid_input}} = Read.query(c.env.id, %{q | metric: ""}, c.opts)
+
+    # a read that reaches the row cap is an error, never a silently cut series list
+    assert {:error, %{code: :invalid_input}} =
+             Read.query(c.env.id, Map.merge(q, %{step: 10, agg: "avg"}), [max_rows: 1] ++ c.opts)
   end
 end
