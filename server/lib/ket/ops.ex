@@ -75,6 +75,7 @@ defmodule Ket.Ops do
       Ket.Insights,
       Ket.Integrations,
       Ket.Keys,
+      Ket.Krm,
       Ket.Maintenance,
       Ket.Messaging,
       Ket.Messaging.Sync,
@@ -261,6 +262,12 @@ defmodule Ket.Ops do
     Ket.Ops.Admin.SettingsGet,
     Ket.Ops.Admin.SettingsUpdate,
     Ket.Ops.Railway.Connect,
+    Ket.Ops.Railway.MetricsBackfill,
+    Ket.Ops.Railway.MetricsStreams,
+    Ket.Ops.Railway.ServicesList,
+    Ket.Ops.Railway.ServicesTrack,
+    Ket.Ops.Railway.ServicesUntrack,
+    Ket.Ops.Railway.ServicesUpdate,
     Ket.Ops.Railway.Status,
     Ket.Ops.Railway.TokenCheck,
     Ket.Ops.Agent.ChangesGet,
@@ -438,6 +445,42 @@ defmodule Ket.Ops do
     Ket.Ops.ConsentConfigs.Get,
     Ket.Ops.CrashSettings.Get,
     Ket.Ops.CrashSettings.Update,
+    Ket.Ops.Krm.MonitorsList,
+    Ket.Ops.Krm.MonitorsGet,
+    Ket.Ops.Krm.MonitorsStatus,
+    Ket.Ops.Krm.MonitorsCreate,
+    Ket.Ops.Krm.MonitorsUpdate,
+    Ket.Ops.Krm.MonitorsDelete,
+    Ket.Ops.Krm.MonitorsEnable,
+    Ket.Ops.Krm.MonitorsDisable,
+    Ket.Ops.Krm.MonitorsInstallCommands,
+    Ket.Ops.Krm.MonitorsTokens,
+    Ket.Ops.Krm.MonitorsRotateToken,
+    Ket.Ops.Krm.MonitorsRevokeToken,
+    Ket.Ops.Krm.ProfilesList,
+    Ket.Ops.Krm.ProfilesGet,
+    Ket.Ops.Krm.ProfilesCreate,
+    Ket.Ops.Krm.ProfilesUpdate,
+    Ket.Ops.Krm.ProfilesDelete,
+    Ket.Ops.Krm.ProfilesReorder,
+    Ket.Ops.Krm.ConfigGet,
+    Ket.Ops.Krm.ConfigUpdate,
+    Ket.Ops.Krm.ConfigValidate,
+    Ket.Ops.Krm.ConfigVersions,
+    Ket.Ops.Krm.ConfigDiff,
+    Ket.Ops.Krm.ConfigRollback,
+    Ket.Ops.Krm.ConfigSchema,
+    Ket.Ops.Krm.SettingsGet,
+    Ket.Ops.Krm.SettingsUpdate,
+    Ket.Ops.Krm.EnrollmentList,
+    Ket.Ops.Krm.EnrollmentCreate,
+    Ket.Ops.Krm.EnrollmentRevoke,
+    Ket.Ops.Krm.RuntimesDetected,
+    Ket.Ops.Krm.Hello,
+    Ket.Ops.Krm.ConfigPoll,
+    Ket.Ops.Krm.ConfigAck,
+    Ket.Ops.Krm.StatusReport,
+    Ket.Ops.Krm.Ingest,
     Ket.Ops.OtelSettings.Get,
     Ket.Ops.OtelSettings.Update,
     Ket.Ops.Otel.LogsSearch,
@@ -1166,6 +1209,8 @@ defmodule Ket.Ops do
          do: {:ok, Keyword.delete(opts, :target)}
   end
 
+  @krm_agent_ops ~w(krm.hello krm.config_poll krm.config_ack krm.status_report krm.ingest)
+
   # models: agent and MCP tokens, and a `pat`/`sat` used on `/mcp` (07 §4.10: the same gate as `:mcp` actors)
   defguardp model?(kind, via) when kind in [:agent, :mcp] or via == :mcp
 
@@ -1182,6 +1227,10 @@ defmodule Ket.Ops do
   defp check_exposure(%Actor{kind: :share}, %{name: name})
        when name not in ["shares.view", "shares.export"],
        do: {:error, Error.new(:forbidden, "#{name} is not available to share links")}
+
+  # 26 §9.2: a KRM token is a credential for its monitor's agent API Ops only
+  defp check_exposure(%Actor{kind: :krm}, %{name: name}) when name not in @krm_agent_ops,
+    do: {:error, Error.new(:forbidden, "#{name} is not available to KRM tokens")}
 
   defp check_exposure(_actor, _op), do: :ok
 

@@ -34,6 +34,9 @@ defmodule Ket.Ingest.Rows do
 
   A `{:request_trace, columns}` entry (`Ket.Traces.Store`, 13 §17.2) goes to `request_traces` the same way (its
   spans are `{:otel_span, columns}` entries of the same WAL record).
+
+  The `krm` WAL record kind (26 §12.4, `Ket.Krm.Ingest`): `{:krm_sample, columns}` and `{:krm_series, columns}`
+  entries go to `krm_samples` and `krm_series` the same way (`ts`, `first_seen`, `last_seen` in unix ms).
   """
 
   alias Ket.Analytics.Schema
@@ -52,6 +55,8 @@ defmodule Ket.Ingest.Rows do
           | :otel_logs
           | :otel_metrics
           | :request_traces
+          | :krm_samples
+          | :krm_series
 
   @tables [
     :events,
@@ -66,15 +71,19 @@ defmodule Ket.Ingest.Rows do
     :otel_spans,
     :otel_logs,
     :otel_metrics,
-    :request_traces
+    :request_traces,
+    :krm_samples,
+    :krm_series
   ]
   @otel %{
     otel_span: :otel_spans,
     otel_log: :otel_logs,
     otel_metric: :otel_metrics,
-    request_trace: :request_traces
+    request_trace: :request_traces,
+    krm_sample: :krm_samples,
+    krm_series: :krm_series
   }
-  @otel_times ~w(ts end_ts observed_ts start_ts)a
+  @otel_times ~w(ts end_ts observed_ts start_ts first_seen last_seen)a
   @trace_defaults %{
     source: "",
     edge_kind: "",
@@ -224,8 +233,8 @@ defmodule Ket.Ingest.Rows do
         ]
   }
 
-  # 0235 / 0258: the OTel tables' and request_traces' columns as the migrations declare them (written only by
-  # `Ket.Otel` and `Ket.Traces.Store`)
+  # 0235 / 0258 / 0552: the OTel tables', request_traces' and the KRM tables' columns as the migrations declare them
+  # (written only by `Ket.Otel`, `Ket.Traces.Store` and `Ket.Krm.Ingest`)
   @columns Map.merge(
              @columns,
              Map.new(Map.values(@otel), fn t ->
@@ -322,11 +331,13 @@ defmodule Ket.Ingest.Rows do
     do: [values(:release_sessions, Map.put(columns, :env_id, env), %{})]
 
   defp rows(table, _env_id, env, {kind, %{} = columns}) when is_map_key(@otel, kind) do
-    # 0262's source and 0566's edge columns: absent from request_trace WAL records written before them
+    # 0262's / 0552's source and 0566's edge columns: absent from WAL records written before them
     columns =
-      if kind == :request_trace,
-        do: Map.merge(@trace_defaults, columns),
-        else: columns
+      case kind do
+        :request_trace -> Map.merge(@trace_defaults, columns)
+        :otel_log -> Map.put_new(columns, :source, "")
+        _ -> columns
+      end
 
     times = for k <- @otel_times, is_map_key(columns, k), into: %{}, do: {k, dt(columns[k])}
     [values(table, columns |> Map.merge(times) |> Map.put(:env_id, env), %{})]

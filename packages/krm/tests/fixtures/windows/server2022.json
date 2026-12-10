@@ -1,0 +1,168 @@
+[
+ {
+  "cpu": {
+   "times": {
+    "user": 1000,
+    "system": 500,
+    "idle": 8500
+   },
+   "core_usage": [
+    0.1,
+    0.2
+   ],
+   "logical_count": 2
+  },
+  "memory": {
+   "total": 17179869184,
+   "free": 4294967296,
+   "available": 6442450944,
+   "cached": 2147483648,
+   "swap_total": 4294967296,
+   "swap_free": 3221225472
+  },
+  "mounts": [
+   [
+    {
+     "device": "Windows",
+     "mountpoint": "C:\\",
+     "fstype": "NTFS"
+    },
+    {
+     "total": 512000000000,
+     "free": 128000000000,
+     "avail": 128000000000
+    }
+   ],
+   [
+    {
+     "device": "Data",
+     "mountpoint": "D:\\",
+     "fstype": "ReFS"
+    },
+    {
+     "total": 1000000000000,
+     "free": 900000000000,
+     "avail": 900000000000
+    }
+   ]
+  ],
+  "disk_io": [
+   {
+    "device": "Windows",
+    "read_bytes": 1000000,
+    "write_bytes": 2000000
+   }
+  ],
+  "net_io": [
+   {
+    "interface": "Ethernet",
+    "rx_bytes": 10000,
+    "tx_bytes": 5000,
+    "rx_packets": 100,
+    "tx_packets": 50,
+    "rx_errors": 0,
+    "tx_errors": 1
+   },
+   {
+    "interface": "Loopback Pseudo-Interface 1",
+    "rx_bytes": 1,
+    "tx_bytes": 1,
+    "rx_packets": 1,
+    "tx_packets": 1,
+    "rx_errors": 0,
+    "tx_errors": 0
+   }
+  ],
+  "uptime": {
+   "seconds": 86400,
+   "boot_time": 1733313600
+  },
+  "fds": {
+   "open": 85000,
+   "max": null
+  }
+ },
+ {
+  "cpu": {
+   "times": {
+    "user": 1300,
+    "system": 600,
+    "idle": 9100
+   },
+   "core_usage": [
+    0.35,
+    0.25
+   ],
+   "logical_count": 2
+  },
+  "memory": {
+   "total": 17179869184,
+   "free": 4294967296,
+   "available": 6442450944,
+   "cached": 2147483648,
+   "swap_total": 4294967296,
+   "swap_free": 3221225472
+  },
+  "mounts": [
+   [
+    {
+     "device": "Windows",
+     "mountpoint": "C:\\",
+     "fstype": "NTFS"
+    },
+    {
+     "total": 512000000000,
+     "free": 128000000000,
+     "avail": 128000000000
+    }
+   ],
+   [
+    {
+     "device": "Data",
+     "mountpoint": "D:\\",
+     "fstype": "ReFS"
+    },
+    {
+     "total": 1000000000000,
+     "free": 900000000000,
+     "avail": 900000000000
+    }
+   ]
+  ],
+  "disk_io": [
+   {
+    "device": "Windows",
+    "read_bytes": 1000000,
+    "write_bytes": 2000000
+   }
+  ],
+  "net_io": [
+   {
+    "interface": "Ethernet",
+    "rx_bytes": 20000,
+    "tx_bytes": 5000,
+    "rx_packets": 100,
+    "tx_packets": 50,
+    "rx_errors": 0,
+    "tx_errors": 1
+   },
+   {
+    "interface": "Loopback Pseudo-Interface 1",
+    "rx_bytes": 1,
+    "tx_bytes": 1,
+    "rx_packets": 1,
+    "tx_packets": 1,
+    "rx_errors": 0,
+    "tx_errors": 0
+   }
+  ],
+  "uptime": {
+   "seconds": 86400,
+   "boot_time": 1733313600
+  },
+  "fds": {
+   "open": 85000,
+   "max": null
+  }
+ }
+]

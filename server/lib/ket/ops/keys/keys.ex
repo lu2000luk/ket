@@ -193,7 +193,12 @@ defmodule Ket.Ops.Keys.Key do
     description: "an API key's metadata (01 §4.3); the token is never part of it",
     properties: %{
       id: %Schema{type: :string, description: "`key_` id"},
-      kind: %Schema{type: :string, enum: ["pk", "sk", "vk", "pat", "sat", "mcp", "agt"]},
+      kind: %Schema{
+        type: :string,
+        enum: ["pk", "sk", "vk", "pat", "sat", "mcp", "agt", "krm"],
+        description:
+          "krm: a KRM monitor token or enrollment key, managed with krm_monitors.* (26 §9.2)"
+      },
       name: %Schema{type: :string},
       description: @nstr,
       org_id: %Schema{type: :string},

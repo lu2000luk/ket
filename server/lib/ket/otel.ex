@@ -7,8 +7,9 @@ defmodule Ket.Otel do
       allowed origins, 1 MiB) → env settings `otel` (`Ket.Otel.Settings`) → Content-Encoding (gzip, deflate, zstd;
       10 MiB decompressed) → decode (application/x-protobuf or application/json) and normalize in a heap-capped
       process (`Ket.Otel.Decode`, `Ket.Otel.Normalize`: limits, user/session linking, the env's PII policy, DSR
-      suppression) → the pk rate limiter by item count → metric series caps (`Ket.Otel.Series`) → WAL pressure
-      (503 + Retry-After) → `Ket.Ingest.WAL.append/2` of `{:otel_span | :otel_log | :otel_metric, columns}` → 200
+      suppression) → the auth's `route` (a `ket_krm_` token: `Ket.Krm.Otlp`) → the pk rate limiter by item count →
+      metric series caps (`Ket.Otel.Series`) → WAL pressure (503 + Retry-After) → `Ket.Ingest.WAL.append/2` of
+      `{:otel_span | :otel_log | :otel_metric, columns}` → 200
 
   The `Ket.Ingest.Batcher`s of `otel_spans`, `otel_logs` and `otel_metrics` write the WAL records (same durability,
   backpressure and analytics-outage behaviour as events); `otel_traces` is their rollup. The answer has the
@@ -106,6 +107,7 @@ defmodule Ket.Otel do
          {:ok, data} <- decompress(req, max_bytes(auth)),
          {:ok, result} <-
            decode(signal, format, data, ctx(auth, cfg, settings, format), heap(auth)),
+         {:ok, result} <- route(auth, result),
          :ok <- rate(auth, req.ip, result.items),
          result = series(auth.env_id, result, settings),
          :ok <- append(auth.env_id, result.entries) do
@@ -128,6 +130,9 @@ defmodule Ket.Otel do
 
   defp mime(:proto), do: "application/x-protobuf"
   defp mime(:json), do: "application/json"
+
+  # a KRM agent's OTLP mode (`Ket.Krm.Otlp`) is the resource monitor's transport, not the env's OTLP receiver
+  defp enabled(_settings, %{kind: :krm}), do: :ok
 
   defp enabled(%{"enabled" => false}, _auth),
     do: {:error, Error.new(:forbidden, "the OTLP receiver is off for this environment")}
@@ -172,7 +177,7 @@ defmodule Ket.Otel do
     %{
       env_id: auth.env_id,
       format: format,
-      verified: if(auth.kind == :sk, do: 1, else: 0),
+      verified: if(auth.kind in [:sk, :krm], do: 1, else: 0),
       policy: cfg.pii_policy,
       settings: settings,
       retention: %{
@@ -228,6 +233,10 @@ defmodule Ket.Otel do
 
   defp decoded({:error, reason}),
     do: {:error, Error.new(:invalid_frame, "the body is not a valid OTLP request: #{reason}")}
+
+  # an auth's own routing of the normalized request (a KRM token: `Ket.Krm.Otlp` into the KRM tables)
+  defp route(%{route: fun}, result) when is_function(fun, 1), do: fun.(result)
+  defp route(_auth, result), do: {:ok, result}
 
   defp rate(%{kind: :pk} = auth, ip, items) do
     case RateLimit.check(auth, ip, items) do

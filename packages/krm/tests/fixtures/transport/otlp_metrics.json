@@ -1,0 +1,165 @@
+{
+  "resourceMetrics": [
+    {
+      "resource": {
+        "attributes": [
+          {
+            "key": "host.name",
+            "value": {
+              "stringValue": "web-1.fra1"
+            }
+          },
+          {
+            "key": "host.id",
+            "value": {
+              "stringValue": "5f1c0000aabbccdd"
+            }
+          },
+          {
+            "key": "os.type",
+            "value": {
+              "stringValue": "<platform>"
+            }
+          },
+          {
+            "key": "host.arch",
+            "value": {
+              "stringValue": "<platform>"
+            }
+          },
+          {
+            "key": "service.name",
+            "value": {
+              "stringValue": "krm"
+            }
+          },
+          {
+            "key": "ket.krm.monitor",
+            "value": {
+              "stringValue": "web-1"
+            }
+          },
+          {
+            "key": "dc",
+            "value": {
+              "stringValue": "fra1"
+            }
+          }
+        ],
+        "droppedAttributesCount": 0,
+        "entityRefs": []
+      },
+      "schemaUrl": "",
+      "scopeMetrics": [
+        {
+          "metrics": [
+            {
+              "description": "",
+              "gauge": {
+                "dataPoints": [
+                  {
+                    "asDouble": 512.0,
+                    "attributes": [
+                      {
+                        "key": "state",
+                        "value": {
+                          "stringValue": "used"
+                        }
+                      }
+                    ],
+                    "exemplars": [],
+                    "flags": 0,
+                    "startTimeUnixNano": "0",
+                    "timeUnixNano": "1796464800000000000"
+                  }
+                ]
+              },
+              "metadata": [],
+              "name": "system.memory.usage",
+              "unit": "By"
+            },
+            {
+              "description": "",
+              "metadata": [],
+              "name": "system.network.io",
+              "sum": {
+                "aggregationTemporality": 2,
+                "dataPoints": [
+                  {
+                    "asDouble": 123456.0,
+                    "attributes": [
+                      {
+                        "key": "direction",
+                        "value": {
+                          "stringValue": "receive"
+                        }
+                      },
+                      {
+                        "key": "interface",
+                        "value": {
+                          "stringValue": "eth0"
+                        }
+                      }
+                    ],
+                    "exemplars": [],
+                    "flags": 0,
+                    "startTimeUnixNano": "0",
+                    "timeUnixNano": "1796464800000000000"
+                  }
+                ],
+                "isMonotonic": true
+              },
+              "unit": "By"
+            },
+            {
+              "description": "",
+              "metadata": [],
+              "name": "system.memory.usage",
+              "summary": {
+                "dataPoints": [
+                  {
+                    "attributes": [
+                      {
+                        "key": "state",
+                        "value": {
+                          "stringValue": "used"
+                        }
+                      }
+                    ],
+                    "count": "10",
+                    "flags": 0,
+                    "quantileValues": [
+                      {
+                        "quantile": 0.0,
+                        "value": 500.0
+                      },
+                      {
+                        "quantile": 0.95,
+                        "value": 529.0
+                      },
+                      {
+                        "quantile": 1.0,
+                        "value": 530.0
+                      }
+                    ],
+                    "startTimeUnixNano": "0",
+                    "sum": 5125.0,
+                    "timeUnixNano": "1796464810000000000"
+                  }
+                ]
+              },
+              "unit": "By"
+            }
+          ],
+          "schemaUrl": "",
+          "scope": {
+            "attributes": [],
+            "droppedAttributesCount": 0,
+            "name": "krm",
+            "version": "<version>"
+          }
+        }
+      ]
+    }
+  ]
+}
