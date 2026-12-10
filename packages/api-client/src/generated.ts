@@ -6102,6 +6102,19 @@ export interface Schemas {
     /** signed download link, 24 h */
     url?: string;
   };
+  InsightsFrameOutput: {
+    fields: Array<{
+      name: string;
+      type: "time" | "number" | "string";
+    }>;
+    meta: {
+      rows?: number;
+      timezone?: string | null;
+      truncated?: boolean;
+    };
+    records?: Array<{ [key: string]: unknown }>;
+    rows: Array<Array<unknown>>;
+  };
   InsightsListOutput: {
     insights?: Array<Schemas["Insight"]>;
     /** pass as `after` for the next page; null on the last page */
@@ -19134,6 +19147,40 @@ export interface Ops {
     };
     output: Schemas["InsightsExportOutput"];
   };
+  /** An insight or query as a Grafana data frame */
+  "insights.frame": {
+    input: {
+      /** an insights.query input without env_id */
+      ast?: { [key: string]: unknown };
+      /** Environment id (`env_...`) */
+      env_id: string;
+      /** epoch milliseconds (Grafana's ${__from} / ${__to}) or ISO 8601 */
+      from?: number | string;
+      /** a saved insight (`ins_`) */
+      insight_id?: string;
+      /** Grafana's ${__interval_ms}: the bucket is the largest of minute..month that fits */
+      interval_ms?: number;
+      /** a KetQL query */
+      ketql?: string;
+      params?: { [key: string]: unknown };
+      /** also return the rows as objects */
+      records?: boolean;
+      shape?: "wide" | "long";
+      sql?: {
+        dialect?: "ketql" | "clickhouse" | "duckdb" | "doris";
+        params?: { [key: string]: unknown };
+        query: string;
+        variables?: { [key: string]: unknown };
+      };
+      /** IANA zone */
+      timezone?: string;
+      /** epoch milliseconds (Grafana's ${__from} / ${__to}) or ISO 8601 */
+      to?: number | string;
+      /** date_from, date_to, interval, filters, tz (and a SQL insight's other variables) */
+      variables?: { [key: string]: unknown };
+    };
+    output: Schemas["InsightsFrameOutput"];
+  };
   /** Get a saved insight */
   "insights.get": {
     input: {
@@ -25804,6 +25851,7 @@ export const routes: { readonly [N in keyof Ops]: Route } = {
   "insights.create": {"method":"POST","path":"/api/v1/projects/{project_id}/insights","pathParams":["project_id"],"query":{},"body":true,"stream":false,"page":null,"permission":"insights:write","scope":"project","risk":"write","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["confirmation_required","conflict","forbidden","internal","invalid_input","not_found","payload_too_large","rate_limited","unauthenticated"]},
   "insights.delete": {"method":"DELETE","path":"/api/v1/projects/{project_id}/insights/{id}","pathParams":["project_id","id"],"query":{},"body":false,"stream":false,"page":null,"permission":"insights:write","scope":"project","risk":"destructive","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["confirmation_required","conflict","forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
   "insights.export": {"method":"POST","path":"/api/v1/environments/{env_id}/insights/export","pathParams":["env_id"],"query":{},"body":true,"stream":false,"page":null,"permission":"insights:read","scope":"environment","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":true,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","payload_too_large","rate_limited","unauthenticated"]},
+  "insights.frame": {"method":"POST","path":"/api/v1/environments/{env_id}/insights/frame","pathParams":["env_id"],"query":{},"body":true,"stream":false,"page":null,"permission":"insights:read","scope":"environment","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","payload_too_large","rate_limited","unauthenticated"]},
   "insights.get": {"method":"GET","path":"/api/v1/projects/{project_id}/insights/{id}","pathParams":["project_id","id"],"query":{},"body":false,"stream":false,"page":null,"permission":"insights:read","scope":"project","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
   "insights.list": {"method":"GET","path":"/api/v1/projects/{project_id}/insights","pathParams":["project_id"],"query":{"after":"string","kind":"string","limit":"number","q":"string"},"body":false,"stream":false,"page":"insights","permission":"insights:read","scope":"project","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
   "insights.query": {"method":"POST","path":"/api/v1/environments/{env_id}/query","pathParams":["env_id"],"query":{},"body":true,"stream":false,"page":null,"permission":"insights:read","scope":"environment","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","payload_too_large","rate_limited","unauthenticated"]},

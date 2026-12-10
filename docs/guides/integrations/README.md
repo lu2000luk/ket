@@ -39,6 +39,7 @@ what it can provide. Ket ships these today:
 | `s3` | backup target | Bucket, prefix, region, endpoint (empty for AWS), path style, storage class, access key (credential); see [Backups](../self-hosting/backups.md#s3-and-s3-compatible-stores-s3) |
 | `r2` | backup target | Account ID, jurisdiction, bucket, prefix, R2 access key (credential); see [Backups](../self-hosting/backups.md#cloudflare-r2-r2) |
 | `hf_bucket` | backup target | Namespace, bucket, prefix, HFAK S3 key from a Hugging Face token (credential); see [Backups](../self-hosting/backups.md#hugging-face-storage-buckets-hf_bucket) |
+| `grafana` | alert source, annotation sink, notifications | Grafana URL, service-account token (credential), dashboard UID, annotated events, extra tags, forward, signature and timestamp headers, IRM webhook URL (credential); see [Grafana](grafana.md) |
 | `otlp` | telemetry sink | Endpoint, protocol, compression, headers (credential), signals, sample ratio, bridge spans, AI content, service name; see [OpenTelemetry](../opentelemetry.md#exporting-to-your-own-backend) |
 | `google_ads` | ad spend | OAuth client ID and secret, developer token, refresh token (credentials), manager account ID; see [Ad spend](../ad-spend-and-roas.md) |
 | `meta_ads` | ad spend | App ID, app secret and access token (credentials); connect with `integrations.oauth_start`; see [Ad spend](../ad-spend-and-roas.md) |

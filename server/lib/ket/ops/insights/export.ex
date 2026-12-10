@@ -232,14 +232,16 @@ defmodule Ket.Ops.Insights.Export do
 
   # ---- source and spec ----
 
-  defp source(%{insight_id: id, ast: nil, sql: nil} = input, t) when is_binary(id) do
+  @doc false
+  # the export source of an input with exactly one of insight_id, ast or sql (`insights.frame` too)
+  def source(%{insight_id: id, ast: nil, sql: nil} = input, t) when is_binary(id) do
     with {:ok, i} <- Saved.get(t.project_id, id), do: saved(i, input)
   end
 
-  defp source(%{insight_id: nil, ast: %{} = q, sql: nil} = input, _t),
+  def source(%{insight_id: nil, ast: %{} = q, sql: nil} = input, _t),
     do: ast(json(q), nil, input, %{"name" => input.title})
 
-  defp source(%{insight_id: nil, ast: nil, sql: %{} = s} = input, _t) do
+  def source(%{insight_id: nil, ast: nil, sql: %{} = s} = input, _t) do
     s = json(s)
 
     {:ok,
@@ -256,7 +258,7 @@ defmodule Ket.Ops.Insights.Export do
      }}
   end
 
-  defp source(_input, _t),
+  def source(_input, _t),
     do: invalid("give exactly one of insight_id, ast or sql")
 
   @doc false
@@ -299,14 +301,16 @@ defmodule Ket.Ops.Insights.Export do
         do: {to, vars[from]}
   end
 
-  defp sql_allowed(actor, %{"type" => "sql"}, t) do
+  @doc false
+  # a SQL source also needs sql:read (and the row policy of `Ket.Ops.SQL.Common`)
+  def sql_allowed(actor, %{"type" => "sql"}, t) do
     if Authz.can?(actor, "sql:read", t),
       do: Common.rows_allowed(actor, t),
       else:
         {:error, Error.new(:forbidden, "a SQL export needs sql:read", %{permission: "sql:read"})}
   end
 
-  defp sql_allowed(_actor, _src, _t), do: :ok
+  def sql_allowed(_actor, _src, _t), do: :ok
 
   @doc false
   # the stored export spec of a source (`shares.export` builds its own source); checks format, size and zone

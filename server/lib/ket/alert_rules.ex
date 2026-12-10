@@ -434,7 +434,12 @@ defmodule Ket.AlertRules do
       now = DateTime.utc_now()
       was_firing? = i.state == :firing
       i = update!(i, state: :resolved, resolved_at: now, acked_by: i.acked_by || by)
-      if was_firing?, do: notify(i, rule_of(i), :resolved, now)
+
+      if was_firing? do
+        notify(i, rule_of(i), :resolved, now)
+        annotate(i, :resolved)
+      end
+
       {:ok, i}
     end
   end
@@ -659,8 +664,28 @@ defmodule Ket.AlertRules do
     was = inc.flapping
     inc = update!(inc, transitions: trans, flapping: was or flapping?)
 
-    unless was, do: notify(inc, rule, transition, now)
+    unless was do
+      notify(inc, rule, transition, now)
+      annotate(inc, transition)
+    end
+
     inc
+  end
+
+  # 12 §7.4: a firing incident is a point annotation, a resolved one the region it fired over
+  defp annotate(inc, transition) do
+    at = inc.firing_at || inc.started_at
+
+    {text, until} =
+      if transition == :resolved,
+        do: {"Resolved: " <> inc.title, inc.resolved_at || DateTime.utc_now()},
+        else: {"Firing: " <> inc.title, nil}
+
+    Ket.Integrations.annotate(
+      %{org_id: inc.org_id, project_id: inc.project_id, env_id: inc.env_id},
+      "incidents",
+      %{text: text, at: at, until: until, tags: [inc.source, inc.severity]}
+    )
   end
 
   defp stable_flaps(now) do
@@ -826,7 +851,7 @@ defmodule Ket.AlertRules do
         {:ok, update!(i, value: (i.value || 1) + 1, last_eval_at: now)}
 
       nil ->
-        Repo.insert(%Incident{
+        %Incident{
           rule_id: attrs[:rule_id],
           source: attrs.source,
           integration_id: attrs[:integration_id],
@@ -844,26 +869,60 @@ defmodule Ket.AlertRules do
           started_at: now,
           firing_at: now,
           last_eval_at: now
-        })
+        }
+        |> Repo.insert()
+        |> annotated(:firing)
     end
   end
 
-  @doc "Resolves the open incidents of `source` with `dedup_key` in org `org_id`."
+  defp annotated({:ok, i} = ok, transition) do
+    annotate(i, transition)
+    ok
+  end
+
+  defp annotated(error, _transition), do: error
+
+  @doc "Resolves the open incidents of `source` with `dedup_key` in org `org_id`; how many."
   @spec resolve_external(String.t(), String.t(), String.t()) :: non_neg_integer()
-  def resolve_external(org_id, source, dedup_key) do
+  def resolve_external(org_id, source, dedup_key),
+    do: length(close_external(org_id, source, dedup_key))
+
+  @doc "`resolve_external/3` returning the incidents it resolved (an alert source forwards them, 12 §4.7)."
+  @spec close_external(String.t(), String.t(), String.t()) :: [Incident.t()]
+  def close_external(org_id, source, dedup_key) do
     now = DateTime.utc_now()
 
-    {n, _} =
-      Repo.update_all(
-        from(i in Incident,
-          where:
-            i.org_id == ^org_id and i.source == ^source and i.dedup_key == ^dedup_key and
-              i.state != :resolved
-        ),
-        set: [state: :resolved, resolved_at: now, updated_at: now]
-      )
+    for i <-
+          Repo.all(
+            from(i in Incident,
+              where:
+                i.org_id == ^org_id and i.source == ^source and i.dedup_key == ^dedup_key and
+                  i.state != :resolved
+            )
+          ) do
+      i = update!(i, state: :resolved, resolved_at: now)
+      annotate(i, :resolved)
+      i
+    end
+  end
 
-    n
+  @doc """
+  Notifies an external incident (`transition` `:firing` or `:resolved`) through its scope's default routes: an
+  alert source with `forward: true` (12 §4.7). The queued deliveries.
+  """
+  @spec forward_external(Incident.t(), :firing | :resolved) :: [Delivery.t()]
+  def forward_external(%Incident{} = inc, transition) do
+    now = DateTime.utc_now()
+    s = effective_settings(inc.org_id, inc.project_id, inc.env_id)
+    routes = Routing.effective([], s.routes, s.quiet, true)
+
+    ds =
+      for r <- routes,
+          takes?(r, inc, transition, nil),
+          do: queue(inc, r, transition, hold_status(r["quiet_hours"], inc.severity, now))
+
+    if ds != [], do: update!(inc, last_notified_at: now)
+    ds
   end
 
   # --- notifications ------------------------------------------------------------------------------------------------
