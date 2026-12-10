@@ -1,6 +1,7 @@
 -- DuckDB schema of priv/ch/migrations/0235_otel.sql (11 §6.1): tables at their final ClickHouse columns.
 -- The rollup otel_traces_mv runs in the writer (Ket.Analytics.Rollups, 11 §7.2). ai_requests.span_id and
 -- crash_occurrences.trace_id are in the CREATE TABLEs of 0005 (a DuckDB database starts at the final schema).
+-- 0397's source and integration_id are here too (#397).
 -- As built (#235): no ART index on (env_id, trace_id); trace reads are time-bounded and use the zonemaps.
 
 -- ket:sql_exposed: false
@@ -33,7 +34,9 @@ CREATE TABLE IF NOT EXISTS {database}.otel_spans
   "distinct_id"       VARCHAR DEFAULT '',
   "session_id"        UUID DEFAULT '00000000-0000-0000-0000-000000000000',
   "identity_verified" UTINYINT DEFAULT 0,
-  "retention_days"    USMALLINT DEFAULT 0
+  "retention_days"    USMALLINT DEFAULT 0,
+  "source"            VARCHAR DEFAULT 'otlp',
+  "integration_id"    UUID DEFAULT '00000000-0000-0000-0000-000000000000'
 );
 
 -- ket:sql_exposed: false
@@ -53,6 +56,7 @@ CREATE TABLE IF NOT EXISTS {database}.otel_traces
   "span_count"      UBIGINT DEFAULT 0,
   "error_count"     UBIGINT DEFAULT 0,
   "retention_days"  USMALLINT DEFAULT 0,
+  "source"          VARCHAR DEFAULT '',
   PRIMARY KEY ("env_id", "day", "trace_id", "user_id")
 );
 
@@ -80,7 +84,9 @@ CREATE TABLE IF NOT EXISTS {database}.otel_logs
   "distinct_id"       VARCHAR DEFAULT '',
   "session_id"        UUID DEFAULT '00000000-0000-0000-0000-000000000000',
   "identity_verified" UTINYINT DEFAULT 0,
-  "retention_days"    USMALLINT DEFAULT 0
+  "retention_days"    USMALLINT DEFAULT 0,
+  "source"            VARCHAR DEFAULT 'otlp',
+  "integration_id"    UUID DEFAULT '00000000-0000-0000-0000-000000000000'
 );
 
 -- ket:sql_exposed: false
@@ -115,5 +121,7 @@ CREATE TABLE IF NOT EXISTS {database}.otel_metrics
   "quantiles"           DOUBLE[] DEFAULT [],
   "quantile_values"     DOUBLE[] DEFAULT [],
   "flags"               UINTEGER DEFAULT 0,
-  "retention_days"      USMALLINT DEFAULT 0
+  "retention_days"      USMALLINT DEFAULT 0,
+  "source"              VARCHAR DEFAULT 'otlp',
+  "integration_id"      UUID DEFAULT '00000000-0000-0000-0000-000000000000'
 );

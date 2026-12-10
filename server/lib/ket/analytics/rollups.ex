@@ -192,7 +192,8 @@ defmodule Ket.Analytics.Rollups do
           root_name: {:arg_min_if, "e.name", "e.ts", "e.parent_span_id = ''"},
           span_count: {:count},
           error_count: {:count_if, "e.status_code = 2"},
-          retention_days: {:max, "e.retention_days"}
+          retention_days: {:max, "e.retention_days"},
+          source: {:max, "e.source"}
         ]
       }
     ]
