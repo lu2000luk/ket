@@ -26,6 +26,7 @@ __export(api_exports, {
   makeUser: () => makeUser,
   messaging: () => messaging,
   policies: () => policies,
+  railway: () => railway,
   resolveConfig: () => resolveConfig,
   schedules: () => schedules2,
   scratchpad: () => scratchpad,
@@ -996,6 +997,23 @@ var metrics = {
     }
   }
 };
+var railwayUtils = {
+  status: () => cur().call("railway.status", {}),
+  replicas: (q = {}) => cur().call("railway.replicas", { service: q.service }),
+  edgeLog: async (requestId) => {
+    try {
+      return await cur().call("railway_edge.http_log", { request_id: requestId });
+    } catch (e) {
+      if (e.code === "not_found") return null;
+      throw e;
+    }
+  },
+  scale: {
+    get: (q = {}) => cur().call("railway_scale.get", { service: q.service }),
+    preview: (layout, q = {}) => cur().call("railway_scale.preview", { layout, service: q.service }),
+    apply: (layout, q = {}) => cur().call("railway_scale.apply", { layout, service: q.service, reason: q.reason })
+  }
+};
 var utils = {
   trace,
   now: () => Date.now(),
@@ -1049,6 +1067,7 @@ var utils = {
   scratchpad,
   adSpend,
   metrics,
+  railway: railwayUtils,
   ext: new Proxy(
     {},
     {
@@ -1141,6 +1160,14 @@ var krm = defs(
     statusChanged: "krm.statusChanged",
     checkChanged: "krm.checkChanged",
     configApplied: "krm.configApplied"
+  }
+);
+var railway = defs(
+  {},
+  {
+    deployChanged: "railway.deployChanged",
+    replicasChanged: "railway.replicasChanged",
+    scaleApplied: "railway.scaleApplied"
   }
 );
 var ai = defs(
@@ -1593,6 +1620,7 @@ Object.assign(globalThis, {
       "crash",
       "feedback",
       "krm",
+      "railway",
       "ai",
       "flags",
       "journeys",

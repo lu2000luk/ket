@@ -872,6 +872,40 @@ describe("globals", () => {
     ]);
   });
 
+  test("railway hooks register under their family ids; utils.railway calls its bridge ops", async () => {
+    g.railway.deployChanged = () => {};
+    g.railway.replicasChanged.background = () => {};
+    g.railway.scaleApplied = () => {};
+    const m = (await entry(fake().env).e.manifest()) as G;
+    expect(m.hooks.map((h: G) => h.id).sort()).toEqual([
+      "railway.deployChanged",
+      "railway.replicasChanged.background",
+      "railway.scaleApplied",
+    ]);
+
+    const { env, seen } = fake((op) =>
+      op === "railway_edge.http_log"
+        ? { ok: false, error: { code: "not_found", message: "no log" } }
+        : op === "railway_scale.apply"
+          ? { ok: false, error: { code: "forbidden_capability", message: "railway:admin" } }
+          : { ok: true, data: op === "railway.replicas" ? [{ id: "r1" }] : { detected: true } },
+    );
+    g.feedback.submitted = async () => {
+      const st = await g.utils.railway.status();
+      const rs = await g.utils.railway.replicas({ service: "api" });
+      const log = await g.utils.railway.edgeLog("req_1");
+      const err = await g.utils.railway.scale.apply({ "us-west2": 2 }).catch((e: G) => e.code);
+      return [st.detected, rs[0].id, log, err];
+    };
+    const out = (await entry(env).e.invoke(call("feedback.submitted"))) as G;
+    expect(out.result).toEqual([true, "r1", null, "forbidden_capability"]);
+    const ops = seen.flatMap((s) => s.ops ?? [{ op: s.op, args: s.args }]);
+    expect(ops.find((o) => o.op === "railway.replicas")?.args).toEqual({ service: "api" });
+    expect(ops.find((o) => o.op === "railway_scale.apply")?.args).toMatchObject({
+      layout: { "us-west2": 2 },
+    });
+  });
+
   test("utils.app.db: sql, mongo collections, http replies gain json()/text()", async () => {
     const { env, seen } = fake((_op, args) => {
       if (args.kind_op === "get")

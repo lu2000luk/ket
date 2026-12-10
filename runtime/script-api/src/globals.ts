@@ -14,6 +14,7 @@ Object.assign(globalThis, {
       "crash",
       "feedback",
       "krm",
+      "railway",
       "ai",
       "flags",
       "journeys",

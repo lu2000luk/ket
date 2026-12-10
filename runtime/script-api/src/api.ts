@@ -874,6 +874,31 @@ const metrics = {
   },
 };
 
+// ───────── utils.railway (27 §18.1) ─────────
+type Layout = Readonly<Record<string, number>>;
+
+/** Bridge ops railway.status / railway.replicas / railway_edge.http_log / railway_scale.* (capability railway: "read";
+ *  scale.apply needs railway: "admin"). */
+const railwayUtils = {
+  status: () => cur().call("railway.status", {}),
+  replicas: (q: { service?: string } = {}) => cur().call("railway.replicas", { service: q.service }),
+  edgeLog: async (requestId: string) => {
+    try {
+      return await cur().call("railway_edge.http_log", { request_id: requestId });
+    } catch (e) {
+      if ((e as { code?: string }).code === "not_found") return null;
+      throw e;
+    }
+  },
+  scale: {
+    get: (q: { service?: string } = {}) => cur().call("railway_scale.get", { service: q.service }),
+    preview: (layout: Layout, q: { service?: string } = {}) =>
+      cur().call("railway_scale.preview", { layout, service: q.service }),
+    apply: (layout: Layout, q: { service?: string; reason?: string } = {}) =>
+      cur().call("railway_scale.apply", { layout, service: q.service, reason: q.reason }),
+  },
+};
+
 export const utils = {
   trace,
   now: () => Date.now(),
@@ -941,6 +966,7 @@ export const utils = {
   scratchpad,
   adSpend,
   metrics,
+  railway: railwayUtils,
   ext: new Proxy(
     {},
     {
@@ -1051,6 +1077,15 @@ export const krm = defs(
     statusChanged: "krm.statusChanged",
     checkChanged: "krm.checkChanged",
     configApplied: "krm.configApplied",
+  },
+);
+
+export const railway = defs(
+  {},
+  {
+    deployChanged: "railway.deployChanged",
+    replicasChanged: "railway.replicasChanged",
+    scaleApplied: "railway.scaleApplied",
   },
 );
 

@@ -112,6 +112,7 @@ declare global {
       notify?: ReadonlyArray<string> | "*";               // integrations utils.notify may send through (12 §2.5)
       adSpend?: "read" | "write";                         // utils.adSpend: read = query, write = upsert and the source's state (22 §9.4)
       metrics?: "read";                                   // utils.metrics: KRM series, PromQL and monitors (26 §15.2)
+      railway?: "read" | "admin";                         // utils.railway: read = status, replicas, edge logs, scale preview; admin = scale.apply (27 §18.1; `all` gives read)
       // No net or secrets entries: any host and any project secret are allowed (R-1, §5.5, §11).
     }
 
@@ -517,6 +518,32 @@ declare global {
       get statusChanged(): HookPoint<KrmStatusContext>; set statusChanged(h: HookSlot<KrmStatusContext>);
       get checkChanged(): HookPoint<KrmCheckContext>; set checkChanged(h: HookSlot<KrmCheckContext>);
       get configApplied(): HookPoint<KrmConfigContext>; set configApplied(h: HookSlot<KrmConfigContext>);
+    }
+
+    // ───────── Railway (27 §18.2): triggers fired after the change is saved ─────────
+    interface RailwayServiceView {
+      readonly id: string; readonly name: string | null; readonly project: string | null; readonly environment: string | null;
+      readonly own: boolean;               // Ket's own service
+    }
+    interface RailwayDeployContext extends BaseContext {
+      readonly service: RailwayServiceView; readonly deploymentId: string; readonly status: string;
+      readonly previous: string | null; readonly previousDeploymentId: string | null;
+      readonly commit: string | null; readonly author: string | null; readonly message: string | null; readonly branch: string | null;
+    }
+    interface RailwayReplicaContext extends BaseContext {
+      readonly service: RailwayServiceView;
+      readonly change: "appeared" | "status" | "retired" | "joined" | "left";
+      readonly previous: RailwayReplicaStatus | null;
+      readonly replica: Readonly<Omit<RailwayReplica, "status">> & { readonly status: RailwayReplicaStatus | null };
+    }
+    interface RailwayScaleContext extends BaseContext {
+      readonly service: RailwayServiceView; readonly source: "manual" | "autoscale";
+      readonly change: Readonly<RailwayScaleChange>;
+    }
+    interface RailwayHooksApi {
+      get deployChanged(): HookPoint<RailwayDeployContext>; set deployChanged(h: HookSlot<RailwayDeployContext>);
+      get replicasChanged(): HookPoint<RailwayReplicaContext>; set replicasChanged(h: HookSlot<RailwayReplicaContext>);
+      get scaleApplied(): HookPoint<RailwayScaleContext>; set scaleApplied(h: HookSlot<RailwayScaleContext>);
     }
 
     // ───────── AI ─────────
@@ -1511,6 +1538,31 @@ declare global {
       adSpend: AdSpendUtils;
       /** KRM series, PromQL and monitors of the env (26 §15.2); needs capabilities({ metrics: "read" }). */
       metrics: MetricsApi;
+      /** Ket on Railway (27 §18.1); needs capabilities({ railway: "read" }), scale.apply needs railway: "admin". */
+      railway: RailwayApi;
+    }
+
+    // ───────── Railway (27 §18.1); metrics are read through utils.metrics with the railway.* names ─────────
+    type RailwayReplicaStatus = "INITIALIZING" | "RUNNING" | "RESTARTING" | "CRASHED" | "EXITED" | "UNRESPONSIVE" | "STOPPED" | "REMOVING" | "REMOVED";
+    interface RailwayReplica {
+      id: string; service: string; region: string; deploymentId: string; status: RailwayReplicaStatus;
+      node: string | null; clustered: boolean | null; monitor: string;
+    }
+    interface RailwayLayout { readonly [region: string]: number }
+    interface RailwayScaleChange { id: string; state: "pending" | "applying" | "waiting" | "done" | "failed" | "rolled_back"; before: RailwayLayout; after: RailwayLayout; error: string | null }
+    interface RailwayEdgeLog {
+      requestId: string; ts: EpochMs; method: string; path: string; status: number; totalMs: number; upstreamMs: number;
+      edgeRegion: string; replicaId: string; upstreamErrors: string | null; edgeOnly: boolean;
+    }
+    interface RailwayApi {
+      status(): Promise<{ detected: boolean; connected: boolean; project: string | null; environment: string | null; service: string | null; region: string | null; strategy: string }>;
+      replicas(q?: { service?: string }): Promise<ReadonlyArray<RailwayReplica>>;
+      edgeLog(requestId: string): Promise<RailwayEdgeLog | null>;
+      scale: {
+        get(q?: { service?: string }): Promise<{ layout: RailwayLayout; max: number | null }>;
+        preview(layout: RailwayLayout, q?: { service?: string }): Promise<{ ok: boolean; refusals: ReadonlyArray<string>; warnings: ReadonlyArray<string> }>;
+        apply(layout: RailwayLayout, q?: { service?: string; reason?: string }): Promise<RailwayScaleChange>;
+      };
     }
 
     // ───────── metrics (26 §15.2) ─────────
@@ -1641,6 +1693,7 @@ declare global {
   const crash: Ket.CrashApi;
   const feedback: Ket.FeedbackApi;
   const krm: Ket.KrmApi;
+  const railway: Ket.RailwayHooksApi;
   const ai: Ket.AiApi;
   const flags: Ket.FlagsApi;
   const journeys: Ket.JourneysApi;

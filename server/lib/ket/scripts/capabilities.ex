@@ -13,7 +13,9 @@ defmodule Ket.Scripts.Capabilities do
   `insights` and `sql` take `"read"` too, so the bridge's read ops of those resources can be granted.
   As built (Milestone G, #422): `adSpend: "read" | "write"` grants `ad_spend:read` / `ad_spend:write`
   (`utils.adSpend`). As built (#554, 26 §15.2): `metrics: "read"` grants `metrics:read` (`utils.metrics`: KRM
-  series, PromQL and the monitors, each bridge op adding the Op permission it runs with).
+  series, PromQL and the monitors, each bridge op adding the Op permission it runs with). As built (#565, 27 §18.1):
+  `railway: "read" | "admin"` grants `railway:read` / `railway:admin` (`utils.railway`); `all` includes `read` only,
+  `admin` (it changes the deployment) must be named.
 
   `capabilities("all")` (R-26) is stored as `%{"all" => true}` and must stand alone: every capability at its widest
   level, including ones a later Ket version adds (`all?/1`; `Ket.Scripts.Bridge.Grants` passes every fine-grained
@@ -33,8 +35,11 @@ defmodule Ket.Scripts.Capabilities do
     "insights" => ~w(read),
     "sql" => ~w(read),
     "adSpend" => @rw,
-    "metrics" => ~w(read)
+    "metrics" => ~w(read),
+    "railway" => ~w(read admin)
   }
+  # never part of `all` (R-46: scaling changes the deployment, so it is granted by name)
+  @by_name_only ~w(railway:admin)
   @flags ~w(jobs offers journeys messaging pii)
   @ai ~w(decide complete prompts)
   @name ~r/^[A-Za-z0-9_$.:\-]{1,128}$/
@@ -52,6 +57,7 @@ defmodule Ket.Scripts.Capabilities do
     "sql" => "read",
     "adSpend" => "write",
     "metrics" => "read",
+    "railway" => "read",
     "events" => "*",
     "connectors" => %{"*" => "write"},
     "notify" => "*",
@@ -212,7 +218,7 @@ defmodule Ket.Scripts.Capabilities do
   def grants(caps) do
     if all?(caps),
       # every coarse permission the bridge knows, so an op a later version adds is covered too
-      do: Enum.sort(Enum.uniq(grant_list(@widest) ++ Catalog.capabilities())),
+      do: Enum.sort(Enum.uniq(grant_list(@widest) ++ Catalog.capabilities()) -- @by_name_only),
       else: grant_list(caps)
   end
 
