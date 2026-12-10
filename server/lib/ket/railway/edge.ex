@@ -39,7 +39,7 @@ defmodule Ket.Railway.Edge do
   alias Ket.Ingest.EnvConfig
   alias Ket.Integrations
   alias Ket.Integrations.Integration
-  alias Ket.Railway.{Budget, Client, Kind}
+  alias Ket.Railway.{Budget, Client, Env, Kind}
   alias Ket.Traces.{Settings, Store}
 
   @modes ~w(off kept errors all)
@@ -665,6 +665,10 @@ defmodule Ket.Railway.Edge do
   # --- reads and the on-demand fetch --------------------------------------------------------------------------------
 
   @doc false
+  # the stored columns `view/2` reads, in its order (shared with `Ket.Railway.EdgeList`)
+  def select_columns, do: String.trim(@columns)
+
+  @doc false
   def stored_sql(cond) do
     """
     SELECT #{String.trim(@columns)} FROM edge_http_logs
@@ -715,8 +719,27 @@ defmodule Ket.Railway.Edge do
       available: log != nil,
       http_log: log,
       spans_imported: spans,
-      fetched_at: fetched
+      fetched_at: fetched,
+      console_url: console_url(log)
     }
+
+  @doc """
+  "Open in Railway" (27 §11.1): the service of `log` in Railway's dashboard, in this node's project and environment
+  (`RAILWAY_PROJECT_ID`, `RAILWAY_ENVIRONMENT_ID`); the project when the log names no service; nil off Railway.
+  """
+  @spec console_url(map() | nil) :: String.t() | nil
+  def console_url(log) do
+    case Env.current() do
+      %{project_id: p, environment_id: e} when is_binary(p) and is_binary(e) ->
+        svc = log && log[:service_id]
+        path = if is_binary(svc), do: "/service/" <> URI.encode(svc), else: ""
+
+        "https://railway.com/project/#{URI.encode(p)}#{path}?environmentId=#{URI.encode_www_form(e)}"
+
+      _ ->
+        nil
+    end
+  end
 
   defp on_demand(env_id, t, spans, opts) do
     now = System.system_time(:millisecond)
@@ -747,7 +770,7 @@ defmodule Ket.Railway.Edge do
       sink = Keyword.get(opts, :sink, &Ket.Krm.Ingest.append/2)
 
       own =
-        Ket.Railway.Env.current()[:service_id] ||
+        Env.current()[:service_id] ||
           i.config["services"] |> List.wrap() |> List.first()
 
       cols = columns(log, match, row_ctx(env_id, own))

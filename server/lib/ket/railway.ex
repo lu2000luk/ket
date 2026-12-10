@@ -42,6 +42,7 @@ defmodule Ket.Railway do
       Budget,
       Client,
       Edge,
+      EdgeList,
       Env,
       GQL,
       Kind,

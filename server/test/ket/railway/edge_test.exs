@@ -8,14 +8,14 @@ defmodule Ket.Railway.EdgeTest do
   use Ket.AnalyticsCase, repo: true
 
   alias Ket.{Actor, IngestWALMemory, Integrations, Ops, Railway, Repo, Tenancy}
-  alias Ket.Compliance.DSR.Stores
+  alias Ket.Compliance.DSR.{CH, Stores}
   alias Ket.Compliance.Subject
   alias Ket.Ingest.Rows
   alias Ket.QueryFixture, as: F
   alias Ket.Railway.{Budget, Edge, Env, Mapping, Poller}
   alias Ket.Tenancy.{Member, Membership}
   alias Ket.Test.FakeRailway
-  alias Ket.Traces.Store
+  alias Ket.Traces.{Settings, Store}
 
   @env_fixture Path.expand("../../fixtures/railway/env/new.json", __DIR__)
   @project "8b2f6c1e-4d0a-4b7e-9a51-3f1c2d9e7a10"
@@ -378,7 +378,7 @@ defmodule Ket.Railway.EdgeTest do
       # a request Ket never saw: the instance env, no request, the env's request trace TTL
       assert o.edge_only == 1 and o.env == Store.instance_env() and o.status == 502
       assert o.request_id == "00000000-0000-0000-0000-000000000000"
-      assert o.retention_days == Ket.Traces.Settings.compiled(nil).ttl_days
+      assert o.retention_days == Settings.compiled(nil).ttl_days
     end
 
     test "all: every log of the window, edge-only where no kept trace has it; off: nothing", c do
@@ -590,6 +590,66 @@ defmodule Ket.Railway.EdgeTest do
     end
   end
 
+  # --- the list (#568) ----------------------------------------------------------------------------------------------
+
+  describe "the list (27 §11.2, #568)" do
+    test "railway_edge.list and list_instance: filters, edge only, paging; http_log_instance",
+         c do
+      [k1, k2, only] = ids(c, ["l1", "l2", "lonly"])
+      [t1, _t2] = store!(c, [trace(c.env, c.now - 2 * @min, k1), trace(c.env, c.now - @min, k2)])
+
+      put_logs(c, [
+        log(k1, 503, c.now - 2 * @min),
+        log(k2, 500, c.now - @min, %{"edgeRegion" => "europe-west4"}),
+        log(only, 502, c.now - @min, %{"upstreamErrors" => "connection refused"})
+      ])
+
+      assert {:ok, _, _} = sync(c, "errors")
+      range = %{from: iso(c.now - 5 * @min), to: iso(c.now)}
+      run = fn op, input -> Ops.run(op, c.admin, Map.merge(range, input), conn: c.conn) end
+
+      assert {:ok, %{logs: [%{edge_request_id: ^k2}, l1], next: nil}} =
+               run.("railway_edge.list", %{env_id: c.env})
+
+      assert l1.edge_request_id == k1 and l1.request_id == t1.request_id and l1.status == 503
+      refute l1.edge_only
+
+      # paged by (ts, edge id)
+      assert {:ok, %{logs: [%{edge_request_id: ^k2}], next: next}} =
+               run.("railway_edge.list", %{env_id: c.env, limit: 1})
+
+      assert {:ok, %{logs: [%{edge_request_id: ^k1}], next: nil}} =
+               run.("railway_edge.list", %{env_id: c.env, limit: 1, after: next})
+
+      assert {:ok, %{logs: [%{edge_request_id: ^k2}]}} =
+               run.("railway_edge.list", %{env_id: c.env, edge_region: "europe-west4"})
+
+      assert {:ok, %{logs: [%{edge_request_id: ^k1}]}} =
+               run.("railway_edge.list", %{env_id: c.env, status: 503, edge_only: false})
+
+      assert {:ok, %{logs: []}} = run.("railway_edge.list", %{env_id: c.env, status_class: 2})
+      assert {:ok, %{logs: []}} = run.("railway_edge.list", %{env_id: c.env, edge_only: true})
+
+      # Ket's own service's edge-only rows are env-less: the instance Ops
+      assert {:ok, %{logs: [%{edge_request_id: ^only, edge_only: true, request_id: nil}]}} =
+               run.("railway_edge.list_instance", %{org_id: c.org, edge_only: true})
+
+      assert {:ok, %{available: true, http_log: %{upstream_errors: "connection refused"}} = e} =
+               Ops.run("railway_edge.http_log_instance", c.admin, %{org_id: c.org, id: only},
+                 conn: c.conn
+               )
+
+      assert e.console_url ==
+               "https://railway.com/project/#{@project}/service/#{@service}?environmentId=#{@environment}"
+
+      assert {:error, %{code: :forbidden}} =
+               Ops.run("railway_edge.list_instance", c.viewer, %{org_id: c.org}, conn: c.conn)
+
+      assert {:error, %{code: :invalid_input}} =
+               run.("railway_edge.list", %{env_id: c.env, after: "not-a-cursor"})
+    end
+  end
+
   # --- DSR ----------------------------------------------------------------------------------------------------------
 
   test "DSR erasure removes a user's edge rows, by user and by the user's request traces", c do
@@ -601,7 +661,7 @@ defmodule Ket.Railway.EdgeTest do
     assert length(rows(c, [mine, other])) == 2
 
     subject = %Subject{env_id: c.env, user_ids: [user]}
-    assert {:ok, 1} = Ket.Compliance.DSR.CH.count_linked("edge_http_logs", subject, conn: c.conn)
+    assert {:ok, 1} = CH.count_linked("edge_http_logs", subject, conn: c.conn)
     assert {:ok, n} = Stores.Otel.erase([subject], conn: c.conn)
     assert n >= 3
     assert {:ok, 0} = Stores.Otel.verify(subject, conn: c.conn)
