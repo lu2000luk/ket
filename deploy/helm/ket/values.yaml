@@ -24,7 +24,7 @@ roles:
       size: 50Gi
       storageClass: ""
     resources: {}
-    hpa: { enabled: false, minReplicas: 2, maxReplicas: 6, targetCPUUtilizationPercentage: 70 }
+    # no HPA: scaling down would leave unflushed WAL segments on the removed pod's volume; set replicas instead
     pdb: { enabled: true, maxUnavailable: 1 }
     nodeSelector: {}
     tolerations: []

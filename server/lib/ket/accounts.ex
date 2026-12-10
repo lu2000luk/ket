@@ -16,7 +16,7 @@ defmodule Ket.Accounts do
   - Two-factor sign-in (#126, `Ket.Accounts.TwoFactor`): a member with 2FA signs in with the password plus `code`
     (TOTP) or `recovery_code` in `meta`; without either the answer is `totp_required`, a wrong one `invalid_totp`.
     Wrong codes count against the same limiter as wrong passwords (keyed `2fa:<email>`).
-  - SSO (#126, `Ket.Accounts.SSO`): `sso_login/2` opens a session for a member the IdP signed in
+  - SSO (#126, `Ket.Accounts.SSO`): `sso_login/3` opens a session for a member the IdP signed in
     (`auth_method: "sso"`, no second factor here: the IdP owns it). Password sign-in is refused with `sso_required`
     when one of the member's orgs enforces SSO (owners exempt, audited).
   - `gate/3`: whether a session may act in an org (enforced SSO, required 2FA), checked per call by the REST layer.
@@ -72,16 +72,19 @@ defmodule Ket.Accounts do
 
   def login(_email, _password, _meta), do: {:error, invalid_credentials()}
 
-  @doc "A session for a member the IdP signed in (`Ket.Accounts.SSO.finish/3`): `{:ok, token, session, member}`."
-  @spec sso_login(struct(), map()) ::
+  @doc """
+  A session for a member the IdP of `org_id`'s connection signed in (`Ket.Accounts.SSO.finish/3`):
+  `{:ok, token, session, member}`. Only `org_id` counts it as an SSO session.
+  """
+  @spec sso_login(struct(), String.t(), map()) ::
           {:ok, String.t(), Session.t(), struct()} | {:error, Error.t()}
-  def sso_login(member, meta) do
+  def sso_login(member, org_id, meta) do
     case Tenancy.enabled_member(member.id) do
       nil ->
         {:error, Error.new(:sso_no_account, "this account is disabled")}
 
       member ->
-        {token, session} = open_session(member, "sso", meta)
+        {token, session} = open_session(member, "sso", Map.put(meta, :sso_org_id, org_id))
         {:ok, token, session, member}
     end
   end
@@ -99,6 +102,7 @@ defmodule Ket.Accounts do
         ip: meta[:ip],
         user_agent: meta[:user_agent] |> to_string() |> String.slice(0, 512),
         auth_method: method,
+        sso_org_id: meta[:sso_org_id],
         sudo_at: now,
         last_seen_at: now,
         expires_at: DateTime.add(now, @ttl_s)
@@ -117,9 +121,13 @@ defmodule Ket.Accounts do
   def gate(%Session{} = s, org_id) do
     case Tenancy.enabled_member(s.member_id) do
       nil -> {:error, Error.new(:unauthenticated, "sign in first")}
-      member -> SSO.gate(member, s.auth_method, org_id)
+      # an SSO session from another org's IdP meets neither this org's enforced SSO nor its 2FA rule
+      member -> SSO.gate(member, sso_method(s, org_id), org_id)
     end
   end
+
+  defp sso_method(%Session{auth_method: "sso", sso_org_id: org_id}, org_id), do: "sso"
+  defp sso_method(_s, _org_id), do: "password"
 
   @doc "The live session and enabled member of a cookie value, or `:error`."
   @spec authenticate(String.t() | nil) :: {:ok, Session.t(), struct()} | :error

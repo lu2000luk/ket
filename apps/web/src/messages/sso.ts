@@ -76,8 +76,6 @@ export const ssoEn = {
   "sso.connections": "Connections",
   "sso.new": "New connection",
   "sso.empty": "No connections",
-  "sso.empty_body":
-    "Connect an OpenID Connect provider such as Okta, Entra ID, Google or Keycloak.",
   "sso.col_name": "Name",
   "sso.col_issuer": "Issuer",
   "sso.col_status": "Status",
@@ -88,7 +86,6 @@ export const ssoEn = {
   "sso.disabled": "Off",
   "sso.name": "Name",
   "sso.issuer": "Issuer URL",
-  "sso.issuer_help": "Its /.well-known/openid-configuration is read on each sign-in.",
   "sso.client_id": "Client ID",
   "sso.client_secret": "Client secret",
   "sso.redirect_uri": "Redirect URI to register",
@@ -138,7 +135,5 @@ export const ssoEn = {
   "domains.remove_body":
     "Sign-in no longer finds this organization's SSO from the domain, and accounts outside it cannot join through SSO.",
   "domains.empty": "No domains",
-  "domains.empty_body":
-    "A verified domain sends its emails to this organization's SSO from the sign-in page and lets existing accounts join.",
   "domains.checked_col": "Last checked",
 } as const;

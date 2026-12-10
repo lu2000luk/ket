@@ -10,13 +10,15 @@ defmodule Ket.Accounts.SSO do
   `allowed_domains` (empty: any). The client secret is a `Ket.Vault` envelope (AAD `"ket-sso:<id>"`), never
   returned. `jit_enabled` creates unknown members on first sign-in with `default_role`; `enforced` makes the org
   refuse password sign-in and password sessions of its members (`gate/3`), org owners exempt as break-glass
-  (each such sign-in is audited `auth.sso_bypass`).
+  (each such sign-in is audited `auth.sso_bypass`). An SSO session counts as SSO (and as the 2FA of
+  `require_2fa`) only in the org whose connection signed it in; other orgs treat it as a password session.
 
   Sign-in: `start/2` discovers the IdP and answers its authorization URL plus a sealed state (state, nonce, PKCE
   verifier, connection, `next`; encrypted with the secret key base, 10 min) for a short cookie; `finish/3` checks
   the state, exchanges the code, validates the ID token and finds or provisions the member:
 
-  - a member with that email in the org signs in;
+  - a member with that email in the org signs in (not an owner with 2FA through a connection with
+    `require_email_verified: false`);
   - a member with that email outside the org joins it only when the email's domain is verified for the org
     (a connection cannot take over another org's member by asserting its email);
   - no member: created when `jit_enabled`, else `sso_no_account`.
@@ -166,11 +168,11 @@ defmodule Ket.Accounts.SSO do
   defp config(current, attrs) do
     # nil = not given (an Op input struct carries every key); [] or %{} clears a list or map
     given =
+      # a `v = Map.get(...)` filter would also drop `false` (require_email_verified: false)
       for k <- @config_keys,
-          v = Map.get(attrs, k),
-          v != nil,
+          Map.get(attrs, k) != nil,
           into: %{},
-          do: {Atom.to_string(k), v}
+          do: {Atom.to_string(k), Map.get(attrs, k)}
 
     merged = Map.merge(current, given)
 
@@ -519,7 +521,7 @@ defmodule Ket.Accounts.SSO do
       member ->
         cond do
           Tenancy.membership(c.org_id, member.id) != nil ->
-            {:ok, member}
+            linkable(c, member)
 
           verified_org?(c.org_id, domain) ->
             join(c, member)
@@ -533,6 +535,20 @@ defmodule Ket.Accounts.SSO do
         end
     end
   end
+
+  # an unverified email claim must not stand in for an owner's own second factor
+  defp linkable(%{config: %{"require_email_verified" => false}} = c, member) do
+    if owner?(c.org_id, member.id) and TwoFactor.enabled?(member),
+      do:
+        {:error,
+         Error.new(
+           :sso_email_unverified,
+           "an owner with two-factor sign-in needs a connection that requires verified emails"
+         )},
+      else: {:ok, member}
+  end
+
+  defp linkable(_c, member), do: {:ok, member}
 
   defp jit(%{jit_enabled: false}, email, _claims),
     do:
@@ -671,8 +687,11 @@ defmodule Ket.Accounts.SSO do
 
   # -- helpers -----------------------------------------------------------------------------------------------------
 
+  # browsers drop tab/newline and read `\` as `/`, so `/\t/evil` would leave the site: refuse any control,
+  # space or backslash
   defp safe_next("/" <> rest = path) do
-    if String.starts_with?(rest, ["/", "\\"]) or String.contains?(path, ["\r", "\n"]),
+    if String.starts_with?(rest, "/") or path =~ ~r/[\x00-\x20\x7f\\]/ or
+         URI.parse(path).host != nil,
       do: "/",
       else: String.slice(path, 0, 2_000)
   end

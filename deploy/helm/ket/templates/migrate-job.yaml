@@ -16,8 +16,9 @@ spec:
   activeDeadlineSeconds: {{ .Values.migrations.activeDeadlineSeconds }}
   template:
     metadata:
+      # not ket.selector: the headless Service (libcluster peers, ServiceMonitor) must not pick the Job pod
       labels:
-        {{- include "ket.selector" . | nindent 8 }}
+        app.kubernetes.io/instance: {{ .Release.Name }}
         app.kubernetes.io/component: migrate
     spec:
       restartPolicy: OnFailure

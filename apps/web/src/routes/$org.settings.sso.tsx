@@ -44,7 +44,6 @@ function connectionFields(isNew: boolean): FieldSpec[] {
       required: true,
       wide: true,
       placeholder: "https://acme.okta.com",
-      help: t("sso.issuer_help"),
     },
     { name: "client_id", label: t("sso.client_id"), kind: "text", required: true },
     {
@@ -172,6 +171,7 @@ function Connections({
       id: "issuer",
       header: t("sso.col_issuer"),
       cell: (c) => <span className="truncate font-mono text-mono">{c.issuer}</span>,
+      className: "max-lg:hidden",
     },
     {
       id: "status",
@@ -207,13 +207,7 @@ function Connections({
           rowKey={(c) => c.id ?? ""}
           controls={false}
           onOpen={(c) => setOpen(c.id ?? null)}
-          empty={
-            <EmptyState
-              icon={<LockKeyhole aria-hidden />}
-              title={t("sso.empty")}
-              description={t("sso.empty_body")}
-            />
-          }
+          empty={<EmptyState icon={<LockKeyhole aria-hidden />} title={t("sso.empty")} />}
         />
       )}
       <Sheet open={open != null} onOpenChange={(o) => !o && setOpen(null)}>
@@ -222,6 +216,14 @@ function Connections({
             <SheetTitle>{current ? current.name : t("sso.new")}</SheetTitle>
           </SheetHeader>
           <SheetBody className="flex flex-col gap-6">
+            {/* registered at the IdP before it hands out the client ID asked for below */}
+            {open === "new" && (
+              <Facts
+                items={[
+                  [t("sso.redirect_uri"), `${window.location.origin}/oauth/oidc/callback`, true],
+                ]}
+              />
+            )}
             {current && (
               <>
                 <Facts
@@ -327,6 +329,7 @@ function Domains({ orgId, admin }: { orgId: string; admin: boolean }) {
       id: "checked",
       header: t("domains.checked_col"),
       cell: (d) => <Ago at={d.checked_at} />,
+      className: "max-lg:hidden",
     },
     ...(admin
       ? [
@@ -335,6 +338,7 @@ function Domains({ orgId, admin }: { orgId: string; admin: boolean }) {
             header: <span className="sr-only">{t("security.actions")}</span>,
             label: t("security.actions"),
             hideable: false,
+            sticky: true,
             className: "w-48 text-end",
             cell: (d: Domain) => (
               <span className="flex justify-end gap-2">
@@ -397,13 +401,7 @@ function Domains({ orgId, admin }: { orgId: string; admin: boolean }) {
           loading={q.isPending}
           rowKey={(d) => d.id ?? ""}
           controls={false}
-          empty={
-            <EmptyState
-              icon={<Globe aria-hidden />}
-              title={t("domains.empty")}
-              description={t("domains.empty_body")}
-            />
-          }
+          empty={<EmptyState icon={<Globe aria-hidden />} title={t("domains.empty")} />}
         />
       )}
     </Section>

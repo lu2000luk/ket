@@ -126,9 +126,9 @@ defmodule KetWeb.Session do
     conn = conn |> fetch_query_params() |> fetch_cookies()
 
     result =
-      with {:ok, member, %{next: next}} <-
+      with {:ok, member, %{next: next, connection: c}} <-
              SSO.finish(conn.query_params, conn.req_cookies[@sso_cookie], callback_url(conn)),
-           {:ok, token, _session, _member} <- Accounts.sso_login(member, meta(conn)),
+           {:ok, token, _session, _member} <- Accounts.sso_login(member, c.org_id, meta(conn)),
            do: {:ok, token, next}
 
     conn =

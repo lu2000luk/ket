@@ -32,7 +32,7 @@ helm install ket deploy/helm/ket -n ket \
 | Services | | one ClusterIP per group, `<release>-headless` for Erlang clustering (`KET_CLUSTER_STRATEGY=k8s_dns`) |
 | Ingress | | edge paths (`/i`, `/f`, `/c`, `/ofrep`, `/otlp`, ...) to the edge pods, the rest to api |
 | Job `<release>-migrate` | | `ket schema up` as a pre-install/pre-upgrade hook; pods start with `KET_AUTO_MIGRATE=false` |
-| PodDisruptionBudget, HPA | | per group (`roles.<group>.pdb`, `.hpa`) |
+| PodDisruptionBudget, HPA | | per group (`roles.<group>.pdb`, `.hpa`); no HPA for `edge`, whose removed pods would keep unflushed WAL |
 | NetworkPolicy | | HTTP from anywhere, Erlang distribution (EPMD 4369 and `cluster.distPort`) and the admin port within the release |
 | ServiceMonitor, PrometheusRule, dashboards | | `monitoring.*`; the rules and dashboards come from `files/` (filled by roadmap #125) |
 

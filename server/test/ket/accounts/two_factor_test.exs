@@ -153,6 +153,20 @@ defmodule Ket.Accounts.TwoFactorTest do
     assert 429 in statuses
   end
 
+  test "second-factor failures are capped per account across ips" do
+    fail = fn -> {:error, :invalid} end
+
+    for i <- 1..20,
+        do: assert({:error, :invalid} = Limiter.check("10.0.0.#{i}", "2fa:x@example.com", fail))
+
+    assert {:error, :rate_limited} =
+             Limiter.check("10.0.1.1", "2fa:X@example.com", fn -> {:ok, 1} end)
+
+    # password checks keep the per (ip, email) and per ip rules only
+    for i <- 1..21,
+        do: assert({:error, :invalid} = Limiter.check("10.0.2.#{i}", "x@example.com", fail))
+  end
+
   test "an enrolment token is bound to its member and setup needs sudo", c do
     h = session(login())
     {:ok, %{enrollment: e}} = TwoFactor.setup(c.member)
