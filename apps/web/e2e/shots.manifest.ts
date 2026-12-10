@@ -28,6 +28,7 @@ import { NODE_SHOTS } from "./shots.nodes";
 import { OBS_TILE_SHOTS } from "./shots.obs-tiles";
 import { OBSERVABILITY_SHOTS } from "./shots.observability";
 import { OTEL_SHOTS } from "./shots.otel";
+import { railwayShots } from "./shots.railway";
 import { reportShots } from "./shots.reports";
 import { REQUEST_SHOTS } from "./shots.requests";
 import { SCRIPT_SHOTS } from "./shots.scripts";
@@ -759,6 +760,7 @@ export const SHOTS: Shot[] = [
   ...OBS_TILE_SHOTS,
   ...LIVE_BOARD_SHOTS,
   ...NODE_SHOTS,
+  ...railwayShots(overviewOps),
   // DESIGN.md "Opinionated forms": rare fields closed as chips, then one opened
   ...[
     ["new-flag", ["New flag"]],

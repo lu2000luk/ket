@@ -119,6 +119,19 @@ export function RailwayAutoscale({ orgId }: { orgId: string; status: Status }) {
         />
       ),
     },
+    {
+      id: "enabled",
+      header: t("rw.enabled"),
+      className: "w-24",
+      cell: (r) => (
+        <Switch
+          aria-label={t("rw.enable_rule", { name: r.name ?? "" })}
+          checked={!!r.enabled}
+          disabled={update.isPending}
+          onCheckedChange={(v) => update.mutate({ org_id: orgId, name: r.name, enabled: v })}
+        />
+      ),
+    },
     { id: "target", header: t("rw.target"), title: target, cell: target },
     {
       id: "bounds",
@@ -144,20 +157,8 @@ export function RailwayAutoscale({ orgId }: { orgId: string; status: Status }) {
       id: "last",
       header: t("rw.last_action"),
       className: "w-32",
+      defaultHidden: true,
       cell: (r) => <Ago at={r.last_action_at} />,
-    },
-    {
-      id: "enabled",
-      header: t("rw.enabled"),
-      className: "w-24",
-      cell: (r) => (
-        <Switch
-          aria-label={t("rw.enable_rule", { name: r.name ?? "" })}
-          checked={!!r.enabled}
-          disabled={update.isPending}
-          onCheckedChange={(v) => update.mutate({ org_id: orgId, name: r.name, enabled: v })}
-        />
-      ),
     },
     {
       id: "actions",
@@ -396,15 +397,20 @@ function RuleForm({
               onChange={(e) => set("name", e.currentTarget.value)}
             />
           </Field>
-          <Choice
-            label={t("rw.kind")}
-            value={d.kind}
-            options={[
-              { value: "metric", label: t("rw.kind_metric") },
-              { value: "schedule", label: t("rw.kind_schedule") },
-            ]}
-            onChange={(v) => set("kind", v as Draft["kind"])}
-          />
+          <Field>
+            <FieldLabel>{t("rw.kind")}</FieldLabel>
+            <Choice
+              size="sm"
+              className="w-full"
+              label={t("rw.kind")}
+              value={d.kind}
+              options={[
+                { value: "metric", label: t("rw.kind_metric") },
+                { value: "schedule", label: t("rw.kind_schedule") },
+              ]}
+              onChange={(v) => set("kind", v as Draft["kind"])}
+            />
+          </Field>
         </div>
         {d.kind === "metric" ? (
           <>
@@ -420,18 +426,28 @@ function RuleForm({
                   onChange={(e) => set("metric", e.currentTarget.value)}
                 />
               </Field>
-              <Choice
-                label={t("rw.agg")}
-                value={d.agg}
-                options={AGGS.map((x) => ({ value: x, label: x }))}
-                onChange={(v) => set("agg", v)}
-              />
-              <Choice
-                label={t("rw.combine")}
-                value={d.combine}
-                options={COMBINES.map((x) => ({ value: x, label: x }))}
-                onChange={(v) => set("combine", v)}
-              />
+              <Field>
+                <FieldLabel>{t("rw.agg")}</FieldLabel>
+                <Choice
+                  size="sm"
+                  className="w-full"
+                  label={t("rw.agg")}
+                  value={d.agg}
+                  options={AGGS.map((x) => ({ value: x, label: x }))}
+                  onChange={(v) => set("agg", v)}
+                />
+              </Field>
+              <Field>
+                <FieldLabel>{t("rw.combine")}</FieldLabel>
+                <Choice
+                  size="sm"
+                  className="w-full"
+                  label={t("rw.combine")}
+                  value={d.combine}
+                  options={COMBINES.map((x) => ({ value: x, label: x }))}
+                  onChange={(v) => set("combine", v)}
+                />
+              </Field>
             </div>
             <div className="grid gap-4 sm:grid-cols-4">
               {num("out", t("rw.out_above"), { step: "any" })}

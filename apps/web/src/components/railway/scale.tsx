@@ -2,7 +2,7 @@
 // with writes allowed), a preview first (diff, refusals, warnings, role placement, approximate cost), then apply with
 // the warnings accepted; while a change is in flight its steps (sent, replicas running, joined the cluster) poll
 // `railway_scale.get`; the history lists every change with a rollback.
-import { Minus, Plus } from "lucide-react";
+import { Check, Minus, Plus } from "lucide-react";
 import { useState } from "react";
 import { Choice } from "@/components/data/parts";
 import { type Column, DataGrid } from "@/components/data-grid";
@@ -54,6 +54,8 @@ export function RailwayScale({ orgId, status: s }: { orgId: string; status: Stat
   const writable = (services.data?.services ?? []).filter(
     (x) => x.own || (x.tracked && x.allow_writes),
   );
+  const ownId = writable.find((x) => x.own)?.service_id ?? "";
+  // "" is Ket's own service: the Ops default to it
   const [serviceId, setServiceId] = useState("");
   const input = { org_id: orgId, ...(serviceId ? { service_id: serviceId } : {}) };
   const q = useOpQuery<ScaleView>("railway_scale.get", input, {
@@ -65,17 +67,18 @@ export function RailwayScale({ orgId, status: s }: { orgId: string; status: Stat
   return (
     <>
       {writable.length > 1 && (
-        <div className="col-span-full">
+        <Field className="col-span-full w-fit">
+          <FieldLabel>{t("rw.scale_service")}</FieldLabel>
           <Choice
             label={t("rw.scale_service")}
-            value={serviceId}
+            value={serviceId || ownId}
             options={writable.map((x) => ({
-              value: x.own ? "" : (x.service_id ?? ""),
+              value: x.service_id ?? "",
               label: x.name ?? x.service_id ?? "",
             }))}
-            onChange={setServiceId}
+            onChange={(v) => setServiceId(v === ownId ? "" : v)}
           />
-        </div>
+        </Field>
       )}
       <Loaded q={q}>
         {(v) => (
@@ -100,7 +103,7 @@ function InFlight({ change: c, own }: { change: Change; own: boolean }) {
   const steps = own ? STEPS : STEPS.filter((x) => x !== "join");
   const at = steps.indexOf(p.current);
   return (
-    <Section title={t("rw.scaling")} actions={<ChangeState state={c.state} />}>
+    <Section title={t("rw.scaling")} wide actions={<ChangeState state={c.state} />}>
       <div className="flex flex-col gap-4">
         <div className="text-sm">
           {layoutText(c.before as Layout)} →{" "}
@@ -126,6 +129,9 @@ function InFlight({ change: c, own }: { change: Change; own: boolean }) {
                     done || active ? "font-medium text-foreground" : "text-muted-foreground",
                   )}
                 >
+                  {done && (
+                    <Check className="me-1.5 inline size-3.5 text-success-foreground" aria-hidden />
+                  )}
                   {t(`rw.step.${step}`)}
                 </span>
                 {step === "deploy" && (
@@ -225,7 +231,10 @@ function Editor({
         <Facts
           items={[
             [t("rw.service"), v.service_name ?? v.service_id ?? "—"],
-            [t("rw.max_replicas", { n: formatNumber(v.max_replicas ?? 0) }), v.plan ?? "—"],
+            [
+              t("rw.plan"),
+              `${v.plan ?? "—"} · ${t("rw.max_replicas", { n: formatNumber(v.max_replicas ?? 0) })}`,
+            ],
             [t("rw.draining"), seconds(v.settings?.draining_seconds)],
             [t("rw.overlap"), seconds(v.settings?.overlap_seconds)],
             ...(v.settings?.config_as_code
@@ -333,15 +342,20 @@ function Editor({
               onChange={(e) => setReason(e.currentTarget.value)}
             />
           </Field>
-          <Choice
-            label={t("rw.path")}
-            value={path}
-            options={[
-              { value: "update", label: t("rw.path_update") },
-              { value: "staged", label: t("rw.path_staged") },
-            ]}
-            onChange={(x) => setPath(x as "update" | "staged")}
-          />
+          <Field>
+            <FieldLabel>{t("rw.path")}</FieldLabel>
+            <Choice
+              size="sm"
+              className="w-full"
+              label={t("rw.path")}
+              value={path}
+              options={[
+                { value: "update", label: t("rw.path_update") },
+                { value: "staged", label: t("rw.path_staged") },
+              ]}
+              onChange={(x) => setPath(x as "update" | "staged")}
+            />
+          </Field>
         </div>
         <div className="flex flex-wrap gap-x-6 gap-y-2">
           {lowDraining && (

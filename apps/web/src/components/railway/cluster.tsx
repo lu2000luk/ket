@@ -12,6 +12,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Disclosure } from "@/components/ui/disclosure";
+import { Field, FieldLabel } from "@/components/ui/field";
 import { JsonInspector } from "@/components/ui/json-inspector";
 import { Picker } from "@/components/ui/picker";
 import { useOpMutation, useOpQuery } from "@/lib/api";
@@ -142,6 +143,7 @@ function Replicas({ orgId }: { orgId: string }) {
           loading={q.isPending}
           rowKey={(r) => r.replica_id ?? r.node ?? ""}
           lines={2}
+          maxHeight="32rem"
           empty={t("rw.replicas_empty")}
         />
       </div>
@@ -157,6 +159,7 @@ function Troubleshooter({ orgId }: { orgId: string }) {
   return (
     <Section
       title={t("rw.troubleshoot")}
+      wide
       actions={
         <Button
           size="sm"
@@ -366,18 +369,21 @@ function RolesEditor({ orgId, view: v }: { orgId: string; view: Roles }) {
         </table>
       </div>
       <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
-        <Choice
-          label={t("rw.primary_region")}
-          value={primary}
-          options={regions.map((r) => ({
-            value: r,
-            label:
-              r === v.this_node?.region
-                ? t("rw.this_replica", { region: regionName(r) })
-                : regionName(r),
-          }))}
-          onChange={setPrimary}
-        />
+        <Field className="w-fit">
+          <FieldLabel>{t("rw.primary_region")}</FieldLabel>
+          <Choice
+            label={t("rw.primary_region")}
+            value={primary}
+            options={regions.map((r) => ({
+              value: r,
+              label:
+                r === v.this_node?.region
+                  ? t("rw.this_replica", { region: regionName(r) })
+                  : regionName(r),
+            }))}
+            onChange={setPrimary}
+          />
+        </Field>
         {/* biome-ignore lint/a11y/noLabelWithoutControl: the Checkbox renders the control */}
         <label className="flex items-center gap-2 text-sm">
           <Checkbox checked={restart} onCheckedChange={(c) => setRestart(!!c)} />

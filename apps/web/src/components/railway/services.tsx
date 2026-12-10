@@ -89,7 +89,20 @@ function Services({ org, install }: { org: MeOrg; install: string }) {
               {sv.own && <Badge variant="secondary">{t("rw.own")}</Badge>}
             </span>
           }
-          secondary={sv.monitor ?? undefined}
+          secondary={sv.monitor && sv.monitor !== sv.name ? sv.monitor : undefined}
+        />
+      ),
+    },
+    {
+      id: "tracked",
+      header: t("rw.tracked_col"),
+      className: "w-24",
+      cell: (sv) => (
+        <Switch
+          aria-label={t("rw.track", { name: sv.name ?? sv.service_id ?? "" })}
+          checked={!!sv.tracked}
+          disabled={!!sv.own || track.isPending || untrack.isPending}
+          onCheckedChange={(v) => toggle(sv, v)}
         />
       ),
     },
@@ -125,19 +138,6 @@ function Services({ org, install }: { org: MeOrg; install: string }) {
       numeric: true,
       defaultHidden: true,
       cell: (sv) => (sv.tracked ? formatNumber(sv.sample_s ?? 30) : "—"),
-    },
-    {
-      id: "tracked",
-      header: t("rw.tracked"),
-      className: "w-24",
-      cell: (sv) => (
-        <Switch
-          aria-label={t("rw.track", { name: sv.name ?? sv.service_id ?? "" })}
-          checked={!!sv.tracked}
-          disabled={!!sv.own || track.isPending || untrack.isPending}
-          onCheckedChange={(v) => toggle(sv, v)}
-        />
-      ),
     },
     {
       id: "actions",
@@ -424,7 +424,7 @@ function Streams({ orgId, install }: { orgId: string; install: string }) {
     >
       <Loaded q={q}>
         {(v) => (
-          <div className="grid gap-6 xl:grid-cols-[3fr_2fr]">
+          <div className="flex flex-col gap-4">
             <DataGrid
               id="railway-streams"
               label={t("rw.streams")}
@@ -487,6 +487,7 @@ function Deployments({ orgId, install }: { orgId: string; install: string }) {
       id: "regions",
       header: t("rw.replicas"),
       numeric: true,
+      defaultHidden: true,
       className: "w-24",
       cell: (d) => formatNumber(d.instances?.length ?? 0),
     },
