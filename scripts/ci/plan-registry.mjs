@@ -73,7 +73,8 @@ export function checkRegistry(root) {
       if (r && !resources.has(r) && !specials.has(span))
         once(`r:${r}`, `${at(m.index)}: permission resource \`${r}\` not registered in 01 §4.5`);
     }
-    for (const m of text.matchAll(/\bKET_[A-Z0-9_]*[A-Z0-9]\b/g)) {
+    // `<KET_SECRET_KEY>` is a placeholder for a value, not an env var
+    for (const m of text.matchAll(/(?<!<)\bKET_[A-Z0-9_]*[A-Z0-9]\b/g)) {
       if (!envVars.has(m[0]))
         once(`e:${m[0]}`, `${at(m.index)}: env var ${m[0]} not registered in 01 §10.4`);
     }

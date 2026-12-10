@@ -24,8 +24,8 @@ export const TOKENS = [
   ["FORMAT", /\bFORMAT\s+[A-Z][A-Za-z]+/g],
   ["SETTINGS", /\bSETTINGS\b/g],
   ["ALTER TABLE", /\bALTER\s+TABLE\b/g],
-  // not after a dot: OTel attribute keys such as "db.system.name" are not ClickHouse system tables
-  ["system.", /(?<![\w.])system\.[a-z_]+/g],
+  // not after or before a dot: OTel names such as "db.system.name" or "system.cpu.utilization" are not system tables
+  ["system.", /(?<![\w.])system\.[a-z_]+(?![\w.])/g],
 ];
 
 const OPEN = { "(": ")", "[": "]", "{": "}", "<": ">" };

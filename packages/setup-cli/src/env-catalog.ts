@@ -458,6 +458,16 @@ export const ENV_GROUPS: { group: string; vars: EnvVar[] }[] = [
         "name": "KET_SYMCACHE_MAX_BYTES",
         "def": "10737418240",
         "help": ""
+      },
+      {
+        "name": "KET_KRM_BIN",
+        "def": "/opt/ket/krm/krm",
+        "help": "the KRM self-monitor (26 §10, \"Install KRM on this node\"): the binary it runs (the image bundles it) and its local socket (default $KET_DATA_DIR/krm/krm.sock); host metrics need the krm-host override (krm-host.yml)"
+      },
+      {
+        "name": "KET_KRM_SOCKET",
+        "def": "/var/lib/ket/krm/krm.sock",
+        "help": ""
       }
     ]
   },
@@ -588,6 +598,26 @@ export const ENV_GROUPS: { group: string; vars: EnvVar[] }[] = [
         "name": "KET_TRACES_MAX_PER_S",
         "def": "200",
         "help": "kept request traces per second on this node, over all envs"
+      }
+    ]
+  },
+  {
+    "group": "Ket's own telemetry (08 §8; metrics are always on at the admin port's /metrics)",
+    "vars": [
+      {
+        "name": "KET_TELEMETRY_OTLP_ENDPOINT",
+        "def": "",
+        "help": "OTLP/HTTP base URL for Ket's own traces (e.g. http://otel-collector:4318); unset = no export. The standard OTEL_EXPORTER_OTLP_HEADERS / OTEL_EXPORTER_OTLP_COMPRESSION / OTEL_SERVICE_NAME vars apply on top"
+      },
+      {
+        "name": "KET_TELEMETRY_SAMPLE_RATIO",
+        "def": "0.01",
+        "help": "share of root requests traced (0-1); AI proxy requests under /ai/ use their own ratio"
+      },
+      {
+        "name": "KET_TELEMETRY_AI_SAMPLE_RATIO",
+        "def": "0.001",
+        "help": ""
       }
     ]
   },
