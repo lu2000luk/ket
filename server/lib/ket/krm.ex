@@ -5,7 +5,8 @@ defmodule Ket.Krm do
 
     * **Monitors** (`Ket.Krm.Monitor`, `krm_`, env level): `pending` until the first contact, then `online`,
       `degraded` (collector errors, buffer drops, a rejected config, clock skew over 30 s), `offline` (no contact
-      for `offline_after`, `Ket.Krm.Presence`) or `disabled`. State changes broadcast `{:krm_status, change}` on
+      for `offline_after`, `Ket.Krm.Presence`) or `disabled`; platform monitors (Railway, 27 §6.2) take their
+      state from the platform and may be `retired`. State changes broadcast `{:krm_status, change}` on
       `krm:env:<env_id>` and emit `[:ket, :krm, :status_changed]` (the hook families of 26 §15.3 subscribe with
       #554); a changed `machine_id_hash` marks `machine_changed_at` (nothing is blocked, R-1).
     * **Configuration** (`Ket.Krm.Config`): every change that alters a monitor's resolved config (its overrides,
@@ -127,14 +128,16 @@ defmodule Ket.Krm do
   # --- monitors ---------------------------------------------------------------------------------------------------
 
   @doc """
-  Monitors of `env_ids`, by name, paged. Opts: `state`, `label` (`key` or `key=value`), `profile_id`, `os`, `q`
-  (name, description, hostname), `limit`, `after`.
+  Monitors of `env_ids`, by name, paged. Opts: `state`, `label` (`key` or `key=value`), `profile_id`, `os`,
+  `platform`, `group_key`, `q` (name, description, hostname), `limit`, `after`.
   """
   @spec list_monitors([String.t()], keyword()) :: {:ok, Page.page()} | {:error, Error.t()}
   def list_monitors(env_ids, opts) do
     q = from(m in Monitor, where: m.env_id in ^env_ids)
     q = if opts[:state], do: from(m in q, where: m.state == ^opts[:state]), else: q
     q = if opts[:os], do: from(m in q, where: m.os == ^opts[:os]), else: q
+    q = if opts[:platform], do: from(m in q, where: m.platform == ^opts[:platform]), else: q
+    q = if opts[:group_key], do: from(m in q, where: m.group_key == ^opts[:group_key]), else: q
 
     q
     |> Page.search([:name, :description, :hostname], opts[:q])
@@ -172,12 +175,18 @@ defmodule Ket.Krm do
 
   @doc """
   Creates a monitor (`pending`) with its first config version. `attrs`: `name`, `description`, `profile_ids`,
-  `labels`, `overrides`, `lock`, `offline_after_s`, `transport_hint`.
+  `labels`, `overrides`, `lock`, `offline_after_s`, `transport_hint`; a platform's poller also sets `platform`,
+  `platform_ref` and `group_key` (27 §6.2). Retired monitors do not count toward `max_monitors`.
   """
   @spec create_monitor(map(), map(), String.t() | nil) :: {:ok, Monitor.t()} | {:error, term()}
   def create_monitor(target, attrs, author) do
     settings = settings(target.env)
-    count = Repo.aggregate(from(m in Monitor, where: m.env_id == ^target.env_id), :count)
+
+    count =
+      Repo.aggregate(
+        from(m in Monitor, where: m.env_id == ^target.env_id and m.state != "retired"),
+        :count
+      )
 
     with :ok <- cap(count, settings["max_monitors"], "monitors"),
          attrs = fold_monitor_attrs(attrs, %{}),
@@ -189,6 +198,9 @@ defmodule Ket.Krm do
              project_id: target.project_id,
              env_id: target.env_id,
              self: attrs["self"] == true,
+             platform: attrs["platform"],
+             platform_ref: attrs["platform_ref"] || %{},
+             group_key: attrs["group_key"],
              created_by: author
            }
            |> Monitor.changeset(attrs)
