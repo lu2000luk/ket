@@ -15,6 +15,8 @@ defmodule Ket.Krm.Hooks do
   alias Ket.Scripts.Dispatch
 
   @families ~w(krm.statusChanged krm.checkChanged krm.configApplied)
+  # a flapping agent must not fan out unbounded hook tasks from one status report
+  @max_checks_per_report 50
 
   @doc "The family ids."
   def families, do: @families
@@ -42,7 +44,7 @@ defmodule Ket.Krm.Hooks do
 
   @doc """
   Fires `krm.checkChanged` for every check of `new` (a status report's `inventory.checks`) whose `up` differs from
-  `old`'s; a check first seen fires only when it is down. `[map()]` of `%{"name", "kind", "up", "message"}`
+  `old`'s; a check first seen fires only when it is down. At most 50 per report; the rest are logged. `[map()]` of `%{"name", "kind", "up", "message"}`
   (`up` a boolean, or `state` `"up"`/`"down"`).
   """
   @spec checks_changed(Monitor.t(), term(), term()) :: :ok
@@ -51,8 +53,15 @@ defmodule Ket.Krm.Hooks do
 
     # a check new to the report counts as having been up, so only one that starts down fires
     changed = Enum.filter(checks(new), &(Map.get(before, &1["name"], true) != &1["up"]))
+    {fired, dropped} = Enum.split(changed, @max_checks_per_report)
 
-    for c <- changed do
+    if dropped != [],
+      do:
+        Logger.warning(
+          "krm hooks: #{length(dropped)} krm.checkChanged over the per-report cap not fired"
+        )
+
+    for c <- fired do
       fire(m.env_id, "krm.checkChanged", "#{m.id}:check:#{c["name"]}:#{c["up"]}:#{now()}", fn ->
         %{"monitor" => view(m), "check" => Map.put(c, "previous", Map.get(before, c["name"]))}
       end)
