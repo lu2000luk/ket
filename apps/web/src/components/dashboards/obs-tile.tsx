@@ -7,7 +7,7 @@ import { type FormEvent, useMemo, useState } from "react";
 import { kindIcon } from "@/components/brand-icons";
 import { DataTable } from "@/components/charts/chart-frame";
 import type { Columns } from "@/components/charts/data";
-import { fmtCompact, fmtNumber, fmtPct } from "@/components/charts/format";
+import { fmtCompact, fmtNumber, fmtPct, fmtRatio } from "@/components/charts/format";
 import { TimeSeries, type TimeSeriesMode } from "@/components/charts/time-series";
 import { Choice } from "@/components/data/parts";
 import { rangeBounds } from "@/components/filter-bar";
@@ -214,11 +214,15 @@ export function ObsTileBody({
   const live = useLiveTile(tile.id);
   const streams = live?.streams;
   const liveTick = live ? (tile.type === "node_status" ? live.statusSeq : live.tick) : 0;
+  const liveWindowS = live?.windowS;
   // biome-ignore lint/correctness/useExhaustiveDependencies: tick re-reads the clock, paramsKey stands for the params
-  const input = useMemo(
-    () => obsTileInput(tile, ctx),
-    [tile.type, tile.config, ctx.envId, ctx.range, paramsKey, tick, liveTick],
-  );
+  const input = useMemo(() => {
+    const i = obsTileInput(tile, ctx);
+    if (!liveWindowS) return i;
+    // a live board: every tile shares the streamed tiles' x-range, not the dashboard range
+    const to = Date.now();
+    return { ...i, from_ms: to - liveWindowS * 1000, to_ms: to };
+  }, [tile.type, tile.config, ctx.envId, ctx.range, paramsKey, tick, liveTick, liveWindowS]);
   const run = useOpQuery<ObsTileOut>("obs.tile", input, {
     staleTime: 0,
     refetchOnWindowFocus: false,
@@ -229,6 +233,10 @@ export function ObsTileBody({
     tile.type === "top_processes" || (tile.config as ObsConfig | undefined)?.signal === "krm";
   const names = useMonitorNames(ctx.envId, krm);
   const name = tile.title || t(`obs_tile.kind_${tile.type}` as MessageKey);
+  // semantic-convention utilization metrics are 0..1 ratios
+  const format = String((tile.config as ObsConfig | undefined)?.name ?? "").endsWith(".utilization")
+    ? fmtRatio
+    : undefined;
   if (streams) {
     if (streams.length === 0) return <ChartSkeleton height={Math.max(height - 8, 40)} />;
     return tile.type === "top_processes" ? (
@@ -244,6 +252,7 @@ export function ObsTileBody({
         height={Math.max(height - 8, 80)}
         mode={(tile.viz?.mode as MetricMode | undefined) ?? "line"}
         asTable={asTable}
+        format={format}
       />
     );
   }
@@ -281,6 +290,7 @@ export function ObsTileBody({
             height={chartPx}
             mode={(tile.viz?.mode as MetricMode | undefined) ?? "line"}
             asTable={asTable}
+            format={format}
           />
         );
       case "web_vitals":
@@ -500,12 +510,14 @@ function SeriesView({
   height,
   mode,
   asTable,
+  format,
 }: {
   series: Series[];
   name: string;
   height: number;
   mode: MetricMode;
   asTable?: boolean;
+  format?: (n: number) => string;
 }) {
   if (series.length === 0 || series.every((s) => s.points.length === 0))
     return <EmptyState variant="no-results" title={t("ext.no_series")} />;
@@ -518,7 +530,7 @@ function SeriesView({
     return (
       <div className="flex h-full flex-col justify-center gap-1">
         <span className="font-medium text-3xl tabular-nums tracking-tight">
-          {last == null ? "–" : fmtNumber(last)}
+          {last == null ? "–" : (format ?? fmtNumber)(last)}
         </span>
         <span className="truncate text-meta text-muted-foreground">{cols.labels[0]}</span>
       </div>
@@ -540,6 +552,7 @@ function SeriesView({
       label={name}
       height={Math.max(height - legendPx(series.length), 60)}
       legend={series.length > 1}
+      format={format}
     />
   );
 }
@@ -874,6 +887,38 @@ const MONITOR_PARAM = "${monitor}";
 const NODE_STATES = ["", "online", "degraded", "offline", "pending", "disabled"] as const;
 const METRIC_MODES: MetricMode[] = ["line", "area", "bar", "stacked", "value", "table"];
 
+/** The nodes of a node tile: the env's monitors or the dashboard's `${monitor}` param, `a|b` when several. */
+function MonitorPicker({
+  value,
+  names,
+  onChange,
+}: {
+  value: string;
+  names: Map<string, string>;
+  onChange: (v: string) => void;
+}) {
+  const picked = value.split("|").filter(Boolean);
+  const options = [
+    { value: MONITOR_PARAM, label: t("obs_tile.monitor_param") },
+    ...[...names].map(([id, name]) => ({ value: id, label: name })),
+    // a saved id or name the env no longer lists stays pickable
+    ...picked
+      .filter((v) => v !== MONITOR_PARAM && !names.has(v))
+      .map((v) => ({ value: v, label: v })),
+  ];
+  return (
+    <Picker
+      label={t("obs_tile.monitor")}
+      className="w-full"
+      multiple
+      options={options}
+      value={picked}
+      placeholder={t("dash.param_any")}
+      onChange={(vs) => onChange(vs.join("|"))}
+    />
+  );
+}
+
 /** Adds or edits an observability tile: what it shows, where from, its filters or query, its title. */
 export function ObsTileDialog({
   open,
@@ -953,6 +998,7 @@ function ObsForm({
   const trace = type === "trace_stats" || type === "trace_list";
   const log = type === "log_volume" || type === "log_stream";
   const node = type === "node_status" || type === "top_processes";
+  const monitorNames = useMonitorNames(envId, node);
   const krm = type === "metric" && signal === "krm";
   const langOk = trace || (type === "metric" && !krm);
   const lang = langOk && useQuery;
@@ -1250,12 +1296,7 @@ function ObsForm({
               <div className="grid grid-cols-2 gap-3">
                 <Field>
                   <FieldLabel>{t("obs_tile.monitor")}</FieldLabel>
-                  <Input
-                    value={f.monitor}
-                    onChange={(e) => set("monitor")(e.target.value)}
-                    placeholder={MONITOR_PARAM}
-                    className="font-mono"
-                  />
+                  <MonitorPicker value={f.monitor} names={monitorNames} onChange={set("monitor")} />
                 </Field>
                 {type === "node_status" ? (
                   <Field>

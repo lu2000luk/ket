@@ -105,7 +105,18 @@ defmodule Ket.Insights.Dashboards do
       greater_than_or_equal_to: 300,
       less_than_or_equal_to: 21_600
     )
+    |> validate_live_points()
     |> validate_pin()
+  end
+
+  # live_window_s / live_step: the points per series a live board holds (Op live_metrics.stream checks the same)
+  defp validate_live_points(cs) do
+    step = get_field(cs, :live_step) || 5
+    window = get_field(cs, :live_window_s) || 900
+
+    if div(window, step) > 1000,
+      do: add_error(cs, :live_window_s, "is at most 1000 times live_step"),
+      else: cs
   end
 
   # a pin shows the dashboard to everyone, a private row (or a personal view) is one member's
@@ -672,7 +683,7 @@ defmodule Ket.Insights.Dashboards do
       do: :ok,
       else:
         bad(
-          ~s(param_sources maps a param to {"kind": "krm_monitor" | "krm_label", "metric"?, "label"?, "multi"?})
+          ~s(param_sources maps a param to {"kind": "krm_monitor" | "krm_label", "metric"?, "label"?, "multi"?, "title"?})
         )
   end
 
@@ -681,8 +692,9 @@ defmodule Ket.Insights.Dashboards do
   defp param_name?(n), do: Regex.match?(~r/\A\w{1,64}\z/, n)
 
   defp param_source?(%{"kind" => kind} = src) when kind in @source_kinds do
-    map_size(Map.drop(src, ~w(kind metric label multi))) == 0 and
+    map_size(Map.drop(src, ~w(kind metric label multi title))) == 0 and
       src["multi"] in [nil, true, false] and
+      (src["title"] == nil or (is_binary(src["title"]) and String.length(src["title"]) <= 64)) and
       (kind == "krm_monitor" or (label_name?(src["metric"]) and label_name?(src["label"])))
   end
 

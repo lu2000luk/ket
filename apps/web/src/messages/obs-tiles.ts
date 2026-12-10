@@ -17,6 +17,7 @@ export const obsTilesEn = {
   "obs_tile.signal_otel": "OpenTelemetry",
   "obs_tile.signal_krm": "Nodes",
   "obs_tile.monitor": "Nodes",
+  "obs_tile.monitor_param": "Dashboard's Node param",
   "obs_tile.node_state": "State",
   "obs_tile.node_label": "Label",
   "obs_tile.node_online": "Online",

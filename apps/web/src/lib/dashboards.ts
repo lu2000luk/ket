@@ -97,6 +97,8 @@ export interface ParamSource {
   metric?: string;
   label?: string;
   multi?: boolean;
+  /** the picker's label (a template param's label); the param name otherwise */
+  title?: string;
 }
 
 export interface Dashboard {

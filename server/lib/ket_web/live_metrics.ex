@@ -23,7 +23,9 @@ defmodule KetWeb.LiveMetrics do
   - On join each subscription is backfilled over the last `window_s` through Op `obs.tile` (the same reader a
     non-live tile uses; raw points or 1 m rollups by the step), then `Ket.Live` folds new points on every node and
     this process merges the partials of all nodes. Every `step_s` it sends the buckets that changed since the
-    previous frame; a client replaces a point of the same timestamp. Buckets older than the window are dropped.
+    previous frame; a client replaces a point of the same timestamp. The client holds the history, so this process
+    keeps only the buckets of the last 120 s (late partials; older ones are dropped) and at most
+    500 groups per subscription and bucket; a frame of a tile that lost groups carries `truncated: true`.
   - Subscriptions with equal specs share one `Ket.Live` group; tiles that differ only by aggregation are drawn
     from the same partials.
 
@@ -36,6 +38,9 @@ defmodule KetWeb.LiveMetrics do
   alias KetWeb.{EventsTail, Problem}
 
   @defaults [heartbeat_ms: 25_000]
+  # late partials still merge into a bucket this young; the client keeps the rest of the window
+  @keep_ms 120_000
+  @max_groups 500
   @timers [:ket_live_frame, :ket_live_heartbeat]
 
   defp config(name),
@@ -66,7 +71,8 @@ defmodule KetWeb.LiveMetrics do
         plan: plan,
         groups: groups,
         buckets: Map.new(groups, fn {g, _tiles} -> {g, %{}} end),
-        dirty: %{}
+        dirty: %{},
+        truncated: MapSet.new()
       })
     else
       {:error, %Error{} = e} -> Problem.send(conn, e)
@@ -227,27 +233,51 @@ defmodule KetWeb.LiveMetrics do
   end
 
   defp merge(st, group, deltas) do
+    deltas = Map.reject(deltas, fn {b, _} -> b < cutoff(st) end)
+    {buckets, dropped?} = capped_merge(st.buckets[group], deltas)
+
     %{
       st
-      | buckets: Map.update!(st.buckets, group, &Agg.merge_deltas(&1, deltas)),
+      | buckets: Map.put(st.buckets, group, buckets),
         dirty:
           Map.update(
             st.dirty,
             group,
             MapSet.new(Map.keys(deltas)),
             &MapSet.union(&1, MapSet.new(Map.keys(deltas)))
-          )
+          ),
+        truncated: if(dropped?, do: MapSet.put(st.truncated, group), else: st.truncated)
     }
   end
 
-  # the changed buckets of every tile, then the buckets older than the window dropped
+  defp cutoff(st),
+    do: System.os_time(:millisecond) - min(@keep_ms, st.plan.window_s * 1000)
+
+  # Agg.merge_deltas, but a bucket takes no new group past @max_groups
+  defp capped_merge(buckets, deltas) do
+    Enum.reduce(deltas, {buckets, false}, fn {b, gs}, {acc, dropped?} ->
+      {merged, d} = Enum.reduce(gs, {Map.get(acc, b, %{}), dropped?}, &merge_group/2)
+      {Map.put(acc, b, merged), d}
+    end)
+  end
+
+  defp merge_group({g, p}, {m, dropped?}) do
+    cond do
+      is_map_key(m, g) -> {Map.update!(m, g, &Agg.merge(&1, p)), dropped?}
+      map_size(m) < @max_groups -> {Map.put(m, g, p), dropped?}
+      true -> {m, true}
+    end
+  end
+
+  # the changed buckets of every tile, then the buckets past the late-partial horizon dropped
   defp frame(st) do
     tiles =
       for {group, dirty} <- st.dirty, %{id: id, agg: agg} <- st.groups[group] do
-        %{id: id, series: Agg.series(st.buckets[group], agg, dirty)}
+        tile = %{id: id, series: Agg.series(st.buckets[group], agg, dirty)}
+        if MapSet.member?(st.truncated, group), do: Map.put(tile, :truncated, true), else: tile
       end
 
-    oldest = System.os_time(:millisecond) - st.plan.window_s * 1000
+    oldest = cutoff(st)
 
     buckets =
       Map.new(st.buckets, fn {g, bs} -> {g, Map.reject(bs, fn {b, _} -> b < oldest end)} end)
