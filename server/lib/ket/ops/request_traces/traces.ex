@@ -82,7 +82,19 @@ defmodule Ket.Ops.RequestTraces.Trace do
         enum: ~w(dashboard scripts custom_route ai_proxy other),
         description:
           "who sent it: the dashboard, a script, a script's HTTP route, the AI proxy or other"
-      }
+      },
+      edge_kind: %Schema{@str | description: "railway when it came through Railway's edge"},
+      edge_request_id: %Schema{@str | description: "the edge's request id (X-Railway-Request-Id)"},
+      edge_region: %Schema{@str | description: "the edge's region (X-Railway-Edge)"},
+      edge_queue_us: %Schema{
+        type: :integer,
+        nullable: true,
+        description:
+          "time between the edge and Ket's start (X-Request-Start); null without an edge"
+      },
+      replica_id: %Schema{@str | description: "the Railway replica that served it"},
+      replica_region: %Schema{@str | description: "that replica's region"},
+      deployment_id: %Schema{@str | description: "that replica's Railway deployment"}
     }
   })
 
@@ -165,7 +177,14 @@ defmodule Ket.Ops.RequestTraces.Trace do
           node: "ket@app-1",
           ket_version: "1.0.0",
           retention_days: 7,
-          source: "ai_proxy"
+          source: "ai_proxy",
+          edge_kind: "railway",
+          edge_request_id: "Rk3xvBq2SmyQ0aZ1L5cJtw",
+          edge_region: "us-west2",
+          edge_queue_us: 1_850,
+          replica_id: "4f6a0b1c-2d3e-4f50-8a1b-2c3d4e5f6a7b",
+          replica_region: "us-west2",
+          deployment_id: "9b8c7d6e-5f40-4a1b-9c2d-3e4f5a6b7c8d"
         },
         extra
       )
@@ -401,7 +420,18 @@ defmodule Ket.Ops.RequestTraces.Schemas do
           type: :string,
           enum: ~w(dashboard scripts custom_route ai_proxy other),
           description: "who sent it (requests stored before sources were recorded count as other)"
-        }
+        },
+        edge_kind: %Schema{type: :string, description: "railway: came through Railway's edge"},
+        edge_request_id: %Schema{type: :string, description: "the edge's request id"},
+        edge_region: %Schema{type: :string, description: "the edge's region, e.g. us-west2"},
+        min_edge_queue_ms: %Schema{
+          type: :number,
+          minimum: 0,
+          description: "waited at least this long between the edge and Ket"
+        },
+        replica_id: %Schema{type: :string, description: "the Railway replica that served it"},
+        replica_region: %Schema{type: :string},
+        deployment_id: %Schema{type: :string, description: "a Railway deployment id"}
       },
       Page.input()
     )
@@ -413,7 +443,8 @@ defmodule Ket.Ops.RequestTraces.Schemas do
       id: %Schema{
         type: :string,
         maxLength: 128,
-        description: "`req_...`, `air_...`, a 32-hex trace id or the client's x-request-id"
+        description:
+          "`req_...`, `air_...`, a 32-hex trace id, the client's x-request-id or the edge's request id"
       },
       from: %Schema{
         type: :string,
@@ -536,8 +567,8 @@ defmodule Ket.Ops.RequestTraces.List do
     error counts, keep_reason and the kinds of linked records you may open. Default range: the last 24 hours
     (from/to). Filters: type, route, method, op, status, status_class (5 = 5xx), min_duration_ms, error_code,
     has_error, model, provider, keep_reason, user_id, key_id, script_id, link_kind, source (dashboard, scripts,
-    custom_route, ai_proxy, other). ip and distinct_id are null
-    without pii:read. Open one with request_traces.get. Paged with limit (default 50) and after.
+    custom_route, ai_proxy, other), and on Railway edge_kind, edge_region, edge_request_id, min_edge_queue_ms,
+    replica_id, replica_region, deployment_id. ip and distinct_id are null without pii:read. Open one with request_traces.get. Paged with limit (default 50) and after.
     """,
     permission: "analytics:read",
     scope: :environment,
@@ -601,8 +632,9 @@ defmodule Ket.Ops.RequestTraces.Get do
     name: "request_traces.get",
     summary: "Get a request trace",
     description: """
-    Opens one kept request by id: a req_ or air_ id (from the ket-request-id header), a 32-hex trace id or the
-    client's x-request-id (those two in from/to, default the last 24 hours). Returns the summary, the span tree
+    Opens one kept request by id: a req_ or air_ id (from the ket-request-id header), a 32-hex trace id, the
+    client's x-request-id or the edge's request id (X-Railway-Request-Id) (those in from/to, default the last 24
+    hours). Returns the summary, the span tree
     (name, kind, start_us offset, duration_us, status, cached, phase: work after the response, aggregate for hot
     loops, attributes, events), the linked records you may open (AI request, script invocations, crash, agent run,
     webhook delivery, ...) with their dashboard path, and the script invocations that name the request (follow_up:
@@ -765,7 +797,8 @@ defmodule Ket.Ops.RequestTraces.GetInstance do
     name: "request_traces.get_instance",
     summary: "Get an env-less request trace",
     description: """
-    Opens one kept request that named no environment, by req_ id, 32-hex trace id or the client's x-request-id,
+    Opens one kept request that named no environment, by req_ id, 32-hex trace id, the client's x-request-id or
+    the edge's request id,
     with the output of request_traces.get (summary, span tree, links, format "tree"). Needs instance admin.
     """,
     permission: "instance:admin",

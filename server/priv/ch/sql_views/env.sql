@@ -297,7 +297,10 @@ SELECT r.request_id AS request_id, r.ts AS timestamp, r.trace_id AS trace_id, r.
   CAST(r.model, 'String') AS model, CAST(r.alias, 'String') AS alias, CAST(r.provider, 'String') AS provider,
   CAST(r.ai_cache, 'String') AS ai_cache, r.script_ids AS script_ids, r.invocation_ids AS invocation_ids,
   r.cache_hits AS cache_hits, r.links AS links, r.span_count AS span_count, r.error_count AS error_count,
-  CAST(r.keep_reason, 'String') AS keep_reason, r.partial AS partial
+  CAST(r.keep_reason, 'String') AS keep_reason, r.partial AS partial, CAST(r.edge_kind, 'String') AS edge_kind,
+  r.edge_request_id AS edge_request_id, CAST(r.edge_region, 'String') AS edge_region,
+  r.edge_queue_us AS edge_queue_us, r.replica_id AS replica_id, CAST(r.replica_region, 'String') AS replica_region,
+  r.deployment_id AS deployment_id
 FROM {database}.request_traces AS r
 LEFT JOIN ket_sql_{env_hex}.user_id_overrides AS o ON o.from_user_id = r.user_id
 WHERE r.env_id = toUUID('{env_id}');

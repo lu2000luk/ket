@@ -4667,6 +4667,13 @@
       },
       "RequestTrace": {
         "properties": {
+          "replica_id": {
+            "description": "the Railway replica that served it",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
           "source": {
             "description": "who sent it: the dashboard, a script, a script's HTTP route, the AI proxy or other",
             "enum": [
@@ -4708,7 +4715,21 @@
             "x-struct": null,
             "x-validate": null
           },
+          "edge_request_id": {
+            "description": "the edge's request id (X-Railway-Request-Id)",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
           "listener": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "edge_region": {
+            "description": "the edge's region (X-Railway-Edge)",
+            "nullable": true,
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -4913,6 +4934,20 @@
             "x-struct": null,
             "x-validate": null
           },
+          "replica_region": {
+            "description": "that replica's region",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "edge_kind": {
+            "description": "railway when it came through Railway's edge",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
           "invocation_ids": {
             "description": "`inv_...` on the request path; empty without scripts:read",
             "items": {
@@ -4926,6 +4961,20 @@
           },
           "trace_id": {
             "description": "32 hex; the caller's when it sent a traceparent",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "edge_queue_us": {
+            "description": "time between the edge and Ket's start (X-Request-Start); null without an edge",
+            "nullable": true,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "deployment_id": {
+            "description": "that replica's Railway deployment",
+            "nullable": true,
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -62362,7 +62411,7 @@
     "/api/v1/environments/{env_id}/request-traces/{id}": {
       "get": {
         "callbacks": {},
-        "description": "Opens one kept request by id: a req_ or air_ id (from the ket-request-id header), a 32-hex trace id or the\nclient's x-request-id (those two in from/to, default the last 24 hours). Returns the summary, the span tree\n(name, kind, start_us offset, duration_us, status, cached, phase: work after the response, aggregate for hot\nloops, attributes, events), the linked records you may open (AI request, script invocations, crash, agent run,\nwebhook delivery, ...) with their dashboard path, and the script invocations that name the request (follow_up:\nran after it). format \"tree\" returns a compact indented tree in tree instead of spans, to explain where the\ntime went. not_found when the request was not kept or expired.\n",
+        "description": "Opens one kept request by id: a req_ or air_ id (from the ket-request-id header), a 32-hex trace id, the\nclient's x-request-id or the edge's request id (X-Railway-Request-Id) (those in from/to, default the last 24\nhours). Returns the summary, the span tree\n(name, kind, start_us offset, duration_us, status, cached, phase: work after the response, aggregate for hot\nloops, attributes, events), the linked records you may open (AI request, script invocations, crash, agent run,\nwebhook delivery, ...) with their dashboard path, and the script invocations that name the request (follow_up:\nran after it). format \"tree\" returns a compact indented tree in tree instead of spans, to explain where the\ntime went. not_found when the request was not kept or expired.\n",
         "operationId": "request_traces.get",
         "parameters": [
           {
@@ -62378,12 +62427,12 @@
             }
           },
           {
-            "description": "`req_...`, `air_...`, a 32-hex trace id or the client's x-request-id",
+            "description": "`req_...`, `air_...`, a 32-hex trace id, the client's x-request-id or the edge's request id",
             "in": "path",
             "name": "id",
             "required": true,
             "schema": {
-              "description": "`req_...`, `air_...`, a 32-hex trace id or the client's x-request-id",
+              "description": "`req_...`, `air_...`, a 32-hex trace id, the client's x-request-id or the edge's request id",
               "maxLength": 128,
               "type": "string",
               "x-struct": null,
@@ -62475,13 +62524,16 @@
                         }
                       ],
                       "trace": {
+                        "replica_id": "4f6a0b1c-2d3e-4f50-8a1b-2c3d4e5f6a7b",
                         "source": "ai_proxy",
                         "bytes_in": 1830,
                         "region": null,
                         "ket_version": "1.0.0",
                         "ip": null,
                         "method": "POST",
+                        "edge_request_id": "Rk3xvBq2SmyQ0aZ1L5cJtw",
                         "listener": "public",
+                        "edge_region": "us-west2",
                         "asn": null,
                         "client_request_id": null,
                         "ttfb_us": 612000,
@@ -62521,10 +62573,14 @@
                         ],
                         "user_id": "usr_01h455vb4pex5vsknk084sn02q",
                         "ai_request_id": "air_01jf8x2m4kq7w3v9b5n6t0r1yz",
+                        "replica_region": "us-west2",
+                        "edge_kind": "railway",
                         "invocation_ids": [
                           "inv_01jf8x2m5c0d1e2f3g4h5j6k7m"
                         ],
                         "trace_id": "0193a1b2c3d4e5f60718293a4b5c6d7e",
+                        "edge_queue_us": 1850,
+                        "deployment_id": "9b8c7d6e-5f40-4a1b-9c2d-3e4f5a6b7c8d",
                         "retention_days": 7,
                         "provider": "anthropic",
                         "ts": "2026-11-30T10:12:03.512Z",
@@ -62548,13 +62604,16 @@
                       ],
                       "spans": [],
                       "trace": {
+                        "replica_id": "4f6a0b1c-2d3e-4f50-8a1b-2c3d4e5f6a7b",
                         "source": "ai_proxy",
                         "bytes_in": 1830,
                         "region": null,
                         "ket_version": "1.0.0",
                         "ip": null,
                         "method": "POST",
+                        "edge_request_id": "Rk3xvBq2SmyQ0aZ1L5cJtw",
                         "listener": "public",
+                        "edge_region": "us-west2",
                         "asn": null,
                         "client_request_id": null,
                         "ttfb_us": 612000,
@@ -62594,10 +62653,14 @@
                         ],
                         "user_id": "usr_01h455vb4pex5vsknk084sn02q",
                         "ai_request_id": "air_01jf8x2m4kq7w3v9b5n6t0r1yz",
+                        "replica_region": "us-west2",
+                        "edge_kind": "railway",
                         "invocation_ids": [
                           "inv_01jf8x2m5c0d1e2f3g4h5j6k7m"
                         ],
                         "trace_id": "0193a1b2c3d4e5f60718293a4b5c6d7e",
+                        "edge_queue_us": 1850,
+                        "deployment_id": "9b8c7d6e-5f40-4a1b-9c2d-3e4f5a6b7c8d",
                         "retention_days": 7,
                         "provider": "anthropic",
                         "ts": "2026-11-30T10:12:03.512Z",
@@ -91568,7 +91631,7 @@
     "/api/v1/orgs/{org_id}/admin/request-traces/{id}": {
       "get": {
         "callbacks": {},
-        "description": "Opens one kept request that named no environment, by req_ id, 32-hex trace id or the client's x-request-id,\nwith the output of request_traces.get (summary, span tree, links, format \"tree\"). Needs instance admin.\n",
+        "description": "Opens one kept request that named no environment, by req_ id, 32-hex trace id, the client's x-request-id or\nthe edge's request id,\nwith the output of request_traces.get (summary, span tree, links, format \"tree\"). Needs instance admin.\n",
         "operationId": "request_traces.get_instance",
         "parameters": [
           {
@@ -91584,12 +91647,12 @@
             }
           },
           {
-            "description": "`req_...`, `air_...`, a 32-hex trace id or the client's x-request-id",
+            "description": "`req_...`, `air_...`, a 32-hex trace id, the client's x-request-id or the edge's request id",
             "in": "path",
             "name": "id",
             "required": true,
             "schema": {
-              "description": "`req_...`, `air_...`, a 32-hex trace id or the client's x-request-id",
+              "description": "`req_...`, `air_...`, a 32-hex trace id, the client's x-request-id or the edge's request id",
               "maxLength": 128,
               "type": "string",
               "x-struct": null,
@@ -91681,13 +91744,16 @@
                         }
                       ],
                       "trace": {
+                        "replica_id": "4f6a0b1c-2d3e-4f50-8a1b-2c3d4e5f6a7b",
                         "source": "ai_proxy",
                         "bytes_in": 1830,
                         "region": null,
                         "ket_version": "1.0.0",
                         "ip": null,
                         "method": "POST",
+                        "edge_request_id": "Rk3xvBq2SmyQ0aZ1L5cJtw",
                         "listener": "public",
+                        "edge_region": "us-west2",
                         "asn": null,
                         "client_request_id": null,
                         "ttfb_us": 612000,
@@ -91727,10 +91793,14 @@
                         ],
                         "user_id": "usr_01h455vb4pex5vsknk084sn02q",
                         "ai_request_id": "air_01jf8x2m4kq7w3v9b5n6t0r1yz",
+                        "replica_region": "us-west2",
+                        "edge_kind": "railway",
                         "invocation_ids": [
                           "inv_01jf8x2m5c0d1e2f3g4h5j6k7m"
                         ],
                         "trace_id": "0193a1b2c3d4e5f60718293a4b5c6d7e",
+                        "edge_queue_us": 1850,
+                        "deployment_id": "9b8c7d6e-5f40-4a1b-9c2d-3e4f5a6b7c8d",
                         "retention_days": 7,
                         "provider": "anthropic",
                         "ts": "2026-11-30T10:12:03.512Z",
@@ -98168,7 +98238,7 @@
     "/api/v1/environments/{env_id}/request-traces": {
       "get": {
         "callbacks": {},
-        "description": "Lists the environment's kept request traces, newest first (the requests request_trace_settings kept: errors,\nslow, forced and sampled ones): type, route, status, duration_us / ttfb_us / post_us, model, user, key, span and\nerror counts, keep_reason and the kinds of linked records you may open. Default range: the last 24 hours\n(from/to). Filters: type, route, method, op, status, status_class (5 = 5xx), min_duration_ms, error_code,\nhas_error, model, provider, keep_reason, user_id, key_id, script_id, link_kind, source (dashboard, scripts,\ncustom_route, ai_proxy, other). ip and distinct_id are null\nwithout pii:read. Open one with request_traces.get. Paged with limit (default 50) and after.\n",
+        "description": "Lists the environment's kept request traces, newest first (the requests request_trace_settings kept: errors,\nslow, forced and sampled ones): type, route, status, duration_us / ttfb_us / post_us, model, user, key, span and\nerror counts, keep_reason and the kinds of linked records you may open. Default range: the last 24 hours\n(from/to). Filters: type, route, method, op, status, status_class (5 = 5xx), min_duration_ms, error_code,\nhas_error, model, provider, keep_reason, user_id, key_id, script_id, link_kind, source (dashboard, scripts,\ncustom_route, ai_proxy, other), and on Railway edge_kind, edge_region, edge_request_id, min_edge_queue_ms,\nreplica_id, replica_region, deployment_id. ip and distinct_id are null without pii:read. Open one with request_traces.get. Paged with limit (default 50) and after.\n",
         "operationId": "request_traces.list",
         "parameters": [
           {
@@ -98190,6 +98260,54 @@
             "required": false,
             "schema": {
               "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "a Railway deployment id",
+            "in": "query",
+            "name": "deployment_id",
+            "required": false,
+            "schema": {
+              "description": "a Railway deployment id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "railway: came through Railway's edge",
+            "in": "query",
+            "name": "edge_kind",
+            "required": false,
+            "schema": {
+              "description": "railway: came through Railway's edge",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "the edge's region, e.g. us-west2",
+            "in": "query",
+            "name": "edge_region",
+            "required": false,
+            "schema": {
+              "description": "the edge's region, e.g. us-west2",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "the edge's request id",
+            "in": "query",
+            "name": "edge_request_id",
+            "required": false,
+            "schema": {
+              "description": "the edge's request id",
               "type": "string",
               "x-struct": null,
               "x-validate": null
@@ -98319,6 +98437,19 @@
             }
           },
           {
+            "description": "waited at least this long between the edge and Ket",
+            "in": "query",
+            "name": "min_edge_queue_ms",
+            "required": false,
+            "schema": {
+              "description": "waited at least this long between the edge and Ket",
+              "minimum": 0,
+              "type": "number",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
             "in": "query",
             "name": "model",
             "required": false,
@@ -98341,6 +98472,28 @@
           {
             "in": "query",
             "name": "provider",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "the Railway replica that served it",
+            "in": "query",
+            "name": "replica_id",
+            "required": false,
+            "schema": {
+              "description": "the Railway replica that served it",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "replica_region",
             "required": false,
             "schema": {
               "type": "string",
@@ -98464,13 +98617,16 @@
                       "next": "MTc2NDQ5NzEyMzUxMjowMTkz",
                       "requests": [
                         {
+                          "replica_id": "4f6a0b1c-2d3e-4f50-8a1b-2c3d4e5f6a7b",
                           "source": "ai_proxy",
                           "bytes_in": 1830,
                           "region": null,
                           "ket_version": "1.0.0",
                           "ip": null,
                           "method": "POST",
+                          "edge_request_id": "Rk3xvBq2SmyQ0aZ1L5cJtw",
                           "listener": "public",
+                          "edge_region": "us-west2",
                           "asn": null,
                           "client_request_id": null,
                           "ttfb_us": 612000,
@@ -98510,10 +98666,14 @@
                           ],
                           "user_id": "usr_01h455vb4pex5vsknk084sn02q",
                           "ai_request_id": "air_01jf8x2m4kq7w3v9b5n6t0r1yz",
+                          "replica_region": "us-west2",
+                          "edge_kind": "railway",
                           "invocation_ids": [
                             "inv_01jf8x2m5c0d1e2f3g4h5j6k7m"
                           ],
                           "trace_id": "0193a1b2c3d4e5f60718293a4b5c6d7e",
+                          "edge_queue_us": 1850,
+                          "deployment_id": "9b8c7d6e-5f40-4a1b-9c2d-3e4f5a6b7c8d",
                           "retention_days": 7,
                           "provider": "anthropic",
                           "ts": "2026-11-30T10:12:03.512Z",
@@ -116342,6 +116502,54 @@
             }
           },
           {
+            "description": "a Railway deployment id",
+            "in": "query",
+            "name": "deployment_id",
+            "required": false,
+            "schema": {
+              "description": "a Railway deployment id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "railway: came through Railway's edge",
+            "in": "query",
+            "name": "edge_kind",
+            "required": false,
+            "schema": {
+              "description": "railway: came through Railway's edge",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "the edge's region, e.g. us-west2",
+            "in": "query",
+            "name": "edge_region",
+            "required": false,
+            "schema": {
+              "description": "the edge's region, e.g. us-west2",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "the edge's request id",
+            "in": "query",
+            "name": "edge_request_id",
+            "required": false,
+            "schema": {
+              "description": "the edge's request id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
             "in": "query",
             "name": "error_code",
             "required": false,
@@ -116465,6 +116673,19 @@
             }
           },
           {
+            "description": "waited at least this long between the edge and Ket",
+            "in": "query",
+            "name": "min_edge_queue_ms",
+            "required": false,
+            "schema": {
+              "description": "waited at least this long between the edge and Ket",
+              "minimum": 0,
+              "type": "number",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
             "in": "query",
             "name": "model",
             "required": false,
@@ -116487,6 +116708,28 @@
           {
             "in": "query",
             "name": "provider",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "the Railway replica that served it",
+            "in": "query",
+            "name": "replica_id",
+            "required": false,
+            "schema": {
+              "description": "the Railway replica that served it",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "replica_region",
             "required": false,
             "schema": {
               "type": "string",
@@ -116610,13 +116853,16 @@
                       "next": null,
                       "requests": [
                         {
+                          "replica_id": "4f6a0b1c-2d3e-4f50-8a1b-2c3d4e5f6a7b",
                           "source": "ai_proxy",
                           "bytes_in": 1830,
                           "region": null,
                           "ket_version": "1.0.0",
                           "ip": null,
                           "method": "POST",
+                          "edge_request_id": "Rk3xvBq2SmyQ0aZ1L5cJtw",
                           "listener": "public",
+                          "edge_region": "us-west2",
                           "asn": null,
                           "client_request_id": null,
                           "ttfb_us": 612000,
@@ -116651,8 +116897,12 @@
                           "script_ids": [],
                           "user_id": "usr_01h455vb4pex5vsknk084sn02q",
                           "ai_request_id": null,
+                          "replica_region": "us-west2",
+                          "edge_kind": "railway",
                           "invocation_ids": [],
                           "trace_id": "0193a1b2c3d4e5f60718293a4b5c6d7e",
+                          "edge_queue_us": 1850,
+                          "deployment_id": "9b8c7d6e-5f40-4a1b-9c2d-3e4f5a6b7c8d",
                           "retention_days": 7,
                           "provider": null,
                           "ts": "2026-11-30T10:12:03.512Z",

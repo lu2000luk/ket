@@ -6,10 +6,10 @@ defmodule Ket.Traces.Read do
     * `list/3`: the last kept requests of an env (the zero env id for env-less requests) in a time range (default
       the last 24 hours) on the sort key `(env_id, ts)`, newest first, with filters, paged by `(ts, request_id)`;
     * `get/3`: one request by `req_` or `air_` id (a UUIDv7: its own ±5 minutes, then the bloom filter), by
-      32-hex trace id or by the client's `x-request-id` (both in a time range, default the last 24 hours); then its
-      spans from `otel_spans` (`service_name = 'ket'`, its trace id, the request's time span, the subtree of its
-      root) and the script invocations that name the request (`script_invocations.request_id`: on the request
-      path and follow-up work);
+      32-hex trace id, by the client's `x-request-id` or by the edge's request id (in a time range, default the
+      last 24 hours); then its spans from `otel_spans` (`service_name = 'ket'`, its trace id, the request's time
+      span, the subtree of its root) and the script invocations that name the request
+      (`script_invocations.request_id`: on the request path and follow-up work);
     * `vars/1`: the 13 §16.2 variables a stored summary row still knows (for `request_trace_settings.test`).
 
   `opts`: `:conn` (default `:read`), `:mask_pii` (true: the IP and the app's user id are left out, user agents,
@@ -34,7 +34,8 @@ defmodule Ket.Traces.Read do
   op, listener, status, error_code, duration_us, ttfb_us, post_us, bytes_in, bytes_out, ip, country, region, city,
   asn, user_agent, toString(user_id), distinct_id, toString(key_id), toString(member_id), toString(ai_request_id),
   model, alias, provider, ai_cache, script_ids, invocation_ids, cache_hits, links, span_count, error_count,
-  keep_reason, partial, node, ket_version, retention_days, source
+  keep_reason, partial, node, ket_version, retention_days, source, edge_kind, edge_request_id, edge_region,
+  edge_queue_us, replica_id, replica_region, deployment_id
   """
 
   @filters [
@@ -49,7 +50,13 @@ defmodule Ket.Traces.Read do
     {:keep_reason, "keep_reason = {keep_reason:String}", "String"},
     {:user_id, "user_id = {user_id:UUID}", "UUID"},
     {:key_id, "key_id = {key_id:UUID}", "UUID"},
-    {:script_id, "has(script_ids, {script_id:UUID})", "UUID"}
+    {:script_id, "has(script_ids, {script_id:UUID})", "UUID"},
+    {:edge_kind, "edge_kind = {edge_kind:String}", "String"},
+    {:edge_request_id, "edge_request_id = {edge_request_id:String}", "String"},
+    {:edge_region, "edge_region = {edge_region:String}", "String"},
+    {:replica_id, "replica_id = {replica_id:String}", "String"},
+    {:replica_region, "replica_region = {replica_region:String}", "String"},
+    {:deployment_id, "deployment_id = {deployment_id:String}", "String"}
   ]
   @prefixes %{user_id: "usr", key_id: "key", script_id: "scr"}
   @kinds %{
@@ -65,7 +72,9 @@ defmodule Ket.Traces.Read do
   Kept requests of `env_id` (`env_...`), newest first. `filters`: `from` / `to` (DateTime, default the last 24 h),
   `type`, `route`, `method`, `op`, `status`, `status_class` (2..5), `min_duration_ms`, `error_code`, `has_error`,
   `model`, `provider`, `keep_reason`, `user_id`, `key_id`, `script_id`, `link_kind`, `source`
-  (`Ket.Traces.Vars.sources/0`; rows stored before the column count as `other`), `limit` (1..200, default 50), `after`. `{:ok, %{requests: [...], next}}`.
+  (`Ket.Traces.Vars.sources/0`; rows stored before the column count as `other`), the edge filters (27 §9.2)
+  `edge_kind`, `edge_request_id`, `edge_region`, `min_edge_queue_ms`, `replica_id`, `replica_region`,
+  `deployment_id`, `limit` (1..200, default 50), `after`. `{:ok, %{requests: [...], next}}`.
   """
   @spec list(String.t(), map(), keyword()) :: {:ok, map()} | {:error, Error.t()}
   def list(env_id, filters, opts \\ []) do
@@ -114,7 +123,13 @@ defmodule Ket.Traces.Read do
   # every optional list condition, for the dialect goldens
   def all_conds do
     for({_, clause, _} <- @filters, do: clause) ++
-      extra_conds(%{status_class: 5, min_duration_ms: 1, has_error: true, link_kind: "x"}) ++
+      extra_conds(%{
+        status_class: 5,
+        min_duration_ms: 1,
+        has_error: true,
+        link_kind: "x",
+        min_edge_queue_ms: 1
+      }) ++
       extra_conds(%{has_error: false, source: "dashboard"}) ++
       extra_conds(%{source: "other"}) ++
       [@cursor_cond]
@@ -124,6 +139,7 @@ defmodule Ket.Traces.Read do
     [
       f[:status_class] && "status >= {s_lo:UInt16} AND status < {s_hi:UInt16}",
       f[:min_duration_ms] && "duration_us >= {min_us:UInt64}",
+      f[:min_edge_queue_ms] && "edge_kind != '' AND edge_queue_us >= {min_edge_us:UInt32}",
       f[:has_error] == true && "(status >= 500 OR error_count > 0 OR error_code != '')",
       f[:has_error] == false && "status < 500 AND error_count = 0 AND error_code = ''",
       f[:link_kind] && "arrayExists(l -> startsWith(l, {link_kind:String}), links)",
@@ -138,6 +154,9 @@ defmodule Ket.Traces.Read do
     %{}
     |> put_if(f[:status_class], fn c -> %{"s_lo" => c * 100, "s_hi" => c * 100 + 100} end)
     |> put_if(f[:min_duration_ms], fn ms -> %{"min_us" => round(ms * 1000)} end)
+    |> put_if(f[:min_edge_queue_ms], fn ms ->
+      %{"min_edge_us" => min(round(ms * 1000), 900_000_000)}
+    end)
     |> put_if(f[:link_kind], fn k -> %{"link_kind" => k <> ":"} end)
     |> put_if(if(f[:source] != "other", do: f[:source]), fn s -> %{"source" => s} end)
   end
@@ -178,8 +197,8 @@ defmodule Ket.Traces.Read do
   # ---- one request ---------------------------------------------------------------------------------------------
 
   @doc """
-  One kept request of `env_id` by `id`: a `req_` or `air_` id, a 32-hex trace id or the client's `x-request-id`
-  (`opts` `:from` / `:to` bound the last two, default the last 24 hours; the newest match wins). `{:ok, %{trace,
+  One kept request of `env_id` by `id`: a `req_` or `air_` id, a 32-hex trace id, the client's `x-request-id` or the
+  edge's request id (`X-Railway-Request-Id`, 27 §9.2) (`opts` `:from` / `:to` bound the last three, default the last 24 hours; the newest match wins). `{:ok, %{trace,
   spans, invocations}}`: the summary, the spans of its root's subtree (oldest first) and the script invocations
   that name the request; `not_found` when nothing is stored.
   """
@@ -231,14 +250,16 @@ defmodule Ket.Traces.Read do
             {:ok, "trace_id = {tid:String}",
              %{"tid" => String.downcase(id), "from" => from, "to" => to}}
 
+          # the client's x-request-id, or the edge's request id (27 §9.2)
           Regex.match?(@client_id, id) ->
-            {:ok, "client_request_id = {cid:String}", %{"cid" => id, "from" => from, "to" => to}}
+            {:ok, "(client_request_id = {cid:String} OR edge_request_id = {eid:String})",
+             %{"cid" => id, "eid" => id, "from" => from, "to" => to}}
 
           true ->
             {:error,
              Error.new(
                :invalid_input,
-               "id must be a req_ or air_ id, a 32-hex trace id or a client request id"
+               "id must be a req_ or air_ id, a 32-hex trace id, a client request id or an edge request id"
              )}
         end
     end
@@ -441,7 +462,14 @@ defmodule Ket.Traces.Read do
           node,
           version,
           retention,
-          source
+          source,
+          edge_kind,
+          edge_request_id,
+          edge_region,
+          edge_queue_us,
+          replica_id,
+          replica_region,
+          deployment_id
         ],
         env_id,
         opts
@@ -493,7 +521,14 @@ defmodule Ket.Traces.Read do
       node: node,
       ket_version: version,
       retention_days: int(retention),
-      source: if(source in [nil, ""], do: "other", else: source)
+      source: if(source in [nil, ""], do: "other", else: source),
+      edge_kind: blank(edge_kind),
+      edge_request_id: blank(edge_request_id),
+      edge_region: blank(edge_region),
+      edge_queue_us: if(blank(edge_kind), do: int(edge_queue_us)),
+      replica_id: blank(replica_id),
+      replica_region: blank(replica_region),
+      deployment_id: blank(deployment_id)
     }
   end
 
@@ -542,7 +577,12 @@ defmodule Ket.Traces.Read do
       "scripts.count" => length(r.invocation_ids),
       "cache.hits" => r.cache_hits,
       "trace.span_count" => r.span_count,
-      "trace.error_count" => r.error_count
+      "trace.error_count" => r.error_count,
+      "edge.kind" => r.edge_kind,
+      "edge.region" => r.edge_region,
+      "edge.queue_ms" => r.edge_queue_us && div(r.edge_queue_us, 1000),
+      "replica.id" => r.replica_id,
+      "replica.region" => r.replica_region
     }
     |> Map.reject(fn {_, v} -> is_nil(v) end)
   end
