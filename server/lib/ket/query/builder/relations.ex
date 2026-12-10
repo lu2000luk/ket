@@ -37,6 +37,21 @@ defmodule Ket.Query.Builder.Relations do
       label: "the conversation",
       to: "ai_requests",
       key: "conversation_id"
+    },
+    # KRM series and their points (26 §15.1); a series hash is unique within the env's row policy
+    %{
+      from: "krm_series",
+      name: "samples",
+      label: "its raw samples",
+      to: "krm_samples",
+      key: "series_hash"
+    },
+    %{
+      from: "krm_series",
+      name: "rollups",
+      label: "its rollups",
+      to: "krm_rollups",
+      key: "series_hash"
     }
   ]
 

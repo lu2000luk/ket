@@ -22,7 +22,8 @@ CREATE ROW POLICY IF NOT EXISTS ket_sql_{env_hex} {on_cluster} ON {database}.eve
   {database}.user_event_counts, {database}.user_devices, {database}.group_properties, {database}.cohort_members,
   {database}.crash_occurrences, {database}.feedback, {database}.ai_requests, {database}.flag_exposures,
   {database}.heatmap_points, {database}.revenue_events, {database}.user_behavior_vectors,
-  {database}.policy_assignments, {database}.request_traces, {database}.ad_spend{dist_policy}
+  {database}.policy_assignments, {database}.request_traces, {database}.ad_spend, {database}.krm_samples,
+  {database}.krm_rollups, {database}.krm_series{dist_policy}
   USING env_id = toUUID('{env_id}') TO ket_sqld_{env_hex};
 GRANT {on_cluster} SELECT ON {database}.events TO ket_sqld_{env_hex};
 GRANT {on_cluster} SELECT ON {database}.user_id_overrides TO ket_sqld_{env_hex};
@@ -44,6 +45,9 @@ GRANT {on_cluster} SELECT ON {database}.user_behavior_vectors TO ket_sqld_{env_h
 GRANT {on_cluster} SELECT ON {database}.policy_assignments TO ket_sqld_{env_hex};
 GRANT {on_cluster} SELECT ON {database}.request_traces TO ket_sqld_{env_hex};
 GRANT {on_cluster} SELECT ON {database}.ad_spend TO ket_sqld_{env_hex};
+GRANT {on_cluster} SELECT ON {database}.krm_samples TO ket_sqld_{env_hex};
+GRANT {on_cluster} SELECT ON {database}.krm_rollups TO ket_sqld_{env_hex};
+GRANT {on_cluster} SELECT ON {database}.krm_series TO ket_sqld_{env_hex};
 GRANT {on_cluster} SELECT ON {database}.{events} TO ket_sqld_{env_hex};
 
 CREATE DATABASE IF NOT EXISTS ket_sql_{env_hex} {on_cluster} COMMENT '{version}';
@@ -319,6 +323,30 @@ SELECT s.source_id AS source_id, s.date AS date, s.campaign_id AS campaign_id, s
   s.imported_at AS imported_at
 FROM {database}.ad_spend AS s FINAL
 WHERE s.env_id = toUUID('{env_id}');
+
+-- KRM machine metrics (26 §12, §15.1): raw points, 1 m / 1 h / 1 d rollups (res in seconds; v_avg = v_sum / v_count,
+-- a counter's v_sum is its increase in the bucket) and the series catalog; labels drop `monitor` (monitor_id)
+CREATE VIEW IF NOT EXISTS ket_sql_{env_hex}.krm_samples {on_cluster} DEFINER = ket_sqld_{env_hex} SQL SECURITY DEFINER AS
+SELECT s.monitor_id AS monitor_id, CAST(s.metric, 'String') AS metric, s.series_hash AS series_hash,
+  s.ts AS timestamp, s.labels AS labels, CAST(s.kind, 'String') AS kind, s.value AS value, s.v_min AS v_min,
+  s.v_max AS v_max, s.v_p95 AS v_p95, s.v_count AS v_count
+FROM {database}.krm_samples AS s FINAL
+WHERE s.env_id = toUUID('{env_id}');
+
+CREATE VIEW IF NOT EXISTS ket_sql_{env_hex}.krm_rollups {on_cluster} DEFINER = ket_sqld_{env_hex} SQL SECURITY DEFINER AS
+SELECT r.monitor_id AS monitor_id, r.res AS res, CAST(r.metric, 'String') AS metric, r.series_hash AS series_hash,
+  r.ts AS timestamp, r.labels AS labels, CAST(r.kind, 'String') AS kind, r.v_min AS v_min, r.v_max AS v_max,
+  r.v_sum AS v_sum, r.v_count AS v_count, CASE WHEN r.v_count > 0 THEN r.v_sum / r.v_count END AS v_avg,
+  r.v_first AS v_first, r.v_last AS v_last, r.v_p95 AS v_p95, r.approx AS approx
+FROM {database}.krm_rollups AS r FINAL
+WHERE r.env_id = toUUID('{env_id}');
+
+CREATE VIEW IF NOT EXISTS ket_sql_{env_hex}.krm_series {on_cluster} DEFINER = ket_sqld_{env_hex} SQL SECURITY DEFINER AS
+SELECT c.monitor_id AS monitor_id, CAST(c.metric, 'String') AS metric, c.series_hash AS series_hash,
+  c.labels AS labels, CAST(c.kind, 'String') AS kind, CAST(c.unit, 'String') AS unit, c.first_seen AS first_seen,
+  c.last_seen AS last_seen
+FROM {database}.krm_series AS c FINAL
+WHERE c.env_id = toUUID('{env_id}');
 
 CREATE USER IF NOT EXISTS ket_sql_{env_hex} {on_cluster} IDENTIFIED WITH sha256_password BY '{password}'
   DEFAULT DATABASE ket_sql_{env_hex} SETTINGS PROFILE 'ket_sql';

@@ -13,7 +13,9 @@ defmodule Ket.Scripts.Capabilities do
   `insights` and `sql` take `"read"` too, so the bridge's read ops of those resources can be granted.
   As built (Milestone G, #422): `adSpend: "read" | "write"` grants `ad_spend:read` / `ad_spend:write`
   (`utils.adSpend`). As built (#431): `annotations: "read" | "write"` grants `annotations:read` /
-  `annotations:write` (`utils.annotations`, 22 §20).
+  `annotations:write` (`utils.annotations`, 22 §20). As built (#554, 26 §15.2): `metrics: "read"` grants
+  `metrics:read` (`utils.metrics`: KRM series, PromQL and the monitors, each bridge op adding the Op permission it
+  runs with).
 
   `capabilities("all")` (R-26) is stored as `%{"all" => true}` and must stand alone: every capability at its widest
   level, including ones a later Ket version adds (`all?/1`; `Ket.Scripts.Bridge.Grants` passes every fine-grained
@@ -33,7 +35,8 @@ defmodule Ket.Scripts.Capabilities do
     "insights" => ~w(read),
     "sql" => ~w(read),
     "adSpend" => @rw,
-    "annotations" => @rw
+    "annotations" => @rw,
+    "metrics" => ~w(read)
   }
   @flags ~w(jobs offers journeys messaging pii)
   @ai ~w(decide complete prompts)
@@ -52,6 +55,7 @@ defmodule Ket.Scripts.Capabilities do
     "sql" => "read",
     "adSpend" => "write",
     "annotations" => "write",
+    "metrics" => "read",
     "events" => "*",
     "connectors" => %{"*" => "write"},
     "notify" => "*",
