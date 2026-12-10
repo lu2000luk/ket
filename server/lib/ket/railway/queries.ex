@@ -130,6 +130,7 @@ defmodule Ket.Railway.Queries do
                          "id",
                          "status",
                          "createdAt",
+                         "meta",
                          {"instances", [], ["id", "region", "status"]}
                        ]}
                     ]}

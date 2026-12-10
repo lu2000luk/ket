@@ -25,6 +25,7 @@ defmodule Ket.Railway.Monitors do
 
   alias Ket.Krm
   alias Ket.Krm.Monitor
+  alias Ket.Railway.Hooks
   alias Ket.Repo
 
   @absent_ms 10 * 60_000
@@ -91,7 +92,10 @@ defmodule Ket.Railway.Monitors do
         "project" => svc[:project],
         "environment_id" => svc[:environment_id],
         "environment" => svc[:environment],
-        "region" => svc[:region]
+        "region" => svc[:region],
+        "own" => svc[:own] == true,
+        "deployment_id" => svc[:deployment_id],
+        "deployment_status" => svc[:deployment_status]
       }
       |> drop_nil()
 
@@ -107,7 +111,8 @@ defmodule Ket.Railway.Monitors do
   @doc """
   Brings the replica monitors of `svc` in line with Railway's `instances` (`[%{"id", "region", "status"}]` of the
   latest deployment, `deployment_id` its id) at `now` (ms): creates new ones, updates status and state, retires
-  the gone ones. Returns `%{replica_id => monitor}` of the live replicas.
+  the gone ones. Returns `%{replica_id => monitor}` of the live replicas. A replica that appears, changes status
+  or retires fires `railway.replicasChanged` (`Ket.Railway.Hooks`).
   """
   @spec sync_replicas(map(), map(), [map()], String.t() | nil, integer()) :: %{
           String.t() => Monitor.t()
@@ -124,16 +129,11 @@ defmodule Ket.Railway.Monitors do
           "status" => inst["status"],
           "region" => inst["region"],
           "deployment_id" => deployment_id,
+          "own" => svc[:own] == true,
           "last_present_ms" => now
         }
 
-        m =
-          case existing[iid] do
-            nil -> new_replica(target, svc, iid, ref, now)
-            m -> {:ok, put_ref(m, Map.merge(m.platform_ref, drop_nil(ref)))}
-          end
-
-        {iid, m}
+        {iid, upsert_replica(target, svc, existing[iid], {iid, ref}, now)}
       end
       |> Enum.flat_map(fn
         {iid, {:ok, m}} -> [{iid, follow(m, inst_status(instances, iid))}]
@@ -142,11 +142,60 @@ defmodule Ket.Railway.Monitors do
       |> Map.new()
 
     for {iid, m} <- existing, not MapSet.member?(seen, iid), m.state != "retired" do
-      if (m.platform_ref["last_present_ms"] || 0) < now - @absent_ms,
-        do: Krm.set_state(m, "retired", "not in the latest deployment")
+      if (m.platform_ref["last_present_ms"] || 0) < now - @absent_ms do
+        {:ok, m} = Krm.set_state(m, "retired", "not in the latest deployment")
+        changed(target, svc, m, "retired", m.platform_ref["status"])
+      end
     end
 
     live
+  end
+
+  @doc """
+  Whether a replica monitor of Ket's own service is in the BEAM cluster: the `clustered` the cluster strategy
+  (#569) and the node info group (#572) set on it, else whether a Ket node adopted it (`self`).
+  """
+  @spec clustered?(Monitor.t()) :: boolean()
+  def clustered?(%Monitor{platform_ref: ref} = m) do
+    case (ref || %{})["clustered"] do
+      b when is_boolean(b) -> b
+      _ -> m.self == true
+    end
+  end
+
+  # railway.replicasChanged (27 §18.2)
+  defp changed(target, svc, m, change, previous) do
+    ref = m.platform_ref || %{}
+
+    Hooks.replicas_changed(
+      target.env_id,
+      svc,
+      %{
+        id: ref["replica_id"],
+        region: ref["region"],
+        status: ref["status"],
+        deployment_id: ref["deployment_id"],
+        monitor: m.name,
+        node: if(m.self, do: m.name),
+        clustered: if(svc[:own] == true, do: clustered?(m))
+      },
+      change,
+      previous
+    )
+  end
+
+  defp upsert_replica(target, svc, nil, {iid, ref}, now) do
+    with {:ok, m} <- new_replica(target, svc, iid, ref, now) do
+      changed(target, svc, m, "appeared", nil)
+      {:ok, m}
+    end
+  end
+
+  defp upsert_replica(target, svc, m, {_iid, ref}, _now) do
+    before = m.platform_ref["status"]
+    m = put_ref(m, Map.merge(m.platform_ref, drop_nil(ref)))
+    if before != ref["status"], do: changed(target, svc, m, "status", before)
+    {:ok, m}
   end
 
   defp inst_status(instances, iid),

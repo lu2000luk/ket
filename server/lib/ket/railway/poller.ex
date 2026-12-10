@@ -43,7 +43,7 @@ defmodule Ket.Railway.Poller do
   alias Ket.Integrations
   alias Ket.Integrations.Integration
   alias Ket.Krm.{Ingest, Monitor}
-  alias Ket.Railway.{Budget, Client, Env, Kind, Mapping, Monitors}
+  alias Ket.Railway.{Budget, Client, Env, Hooks, Kind, Mapping, Monitors}
   alias Ket.Repo
 
   @streams [
@@ -403,7 +403,12 @@ defmodule Ket.Railway.Poller do
   # one tracked service against the environment's service instances
   defp instances(ctx, cursor, svc, nodes) do
     node = Enum.find(nodes, &(&1["serviceId"] == svc.id))
-    info = service_info(cursor, svc, node)
+    dep = get_in(node || %{}, ["latestDeployment"]) || %{}
+
+    info =
+      cursor
+      |> service_info(svc, node)
+      |> Map.merge(%{own: svc.own, deployment_id: dep["id"], deployment_status: dep["status"]})
 
     with %{} = target <- target(ctx, svc),
          {:ok, sm} <- Monitors.service_monitor(target, info) do
@@ -412,8 +417,6 @@ defmodule Ket.Railway.Poller do
           Monitors.service_state(sm, [], "railway: not in the environment")
 
         _ ->
-          dep = node["latestDeployment"] || %{}
-
           replicas =
             Monitors.sync_replicas(target, info, dep["instances"] || [], dep["id"], ctx.now)
 
@@ -428,14 +431,35 @@ defmodule Ket.Railway.Poller do
       "name" => info[:name],
       "region" => info[:region],
       "public" => public_domain?(node),
-      "deployment_id" => get_in(node || %{}, ["latestDeployment", "id"]),
-      "deployment_status" => get_in(node || %{}, ["latestDeployment", "status"]),
-      "replicas" => length(get_in(node || %{}, ["latestDeployment", "instances"]) || []),
+      "deployment_id" => dep["id"],
+      "deployment_status" => dep["status"],
+      "replicas" => length(dep["instances"] || []),
       "present" => node != nil
     }
 
+    deploy_changed(svc, info, dep, get_in(cursor, ["services", svc.id]))
     put_in(cursor, [Access.key("services", %{}), svc.id], entry)
   end
+
+  # railway.deployChanged (27 §18.2): the latest deployment changed id or status since the last run; the first
+  # sight of a service only records it
+  defp deploy_changed(_svc, _info, %{"id" => nil}, _prev), do: :ok
+
+  defp deploy_changed(svc, info, %{"id" => id} = dep, %{"deployment_id" => pid} = prev)
+       when is_binary(pid) do
+    if pid != id or prev["deployment_status"] != dep["status"] do
+      Hooks.deploy_changed(
+        svc.env_id,
+        info,
+        %{id: id, status: dep["status"], meta: dep["meta"]},
+        %{id: pid, status: prev["deployment_status"]}
+      )
+    end
+
+    :ok
+  end
+
+  defp deploy_changed(_svc, _info, _dep, _prev), do: :ok
 
   defp public_domain?(nil), do: false
 
@@ -654,9 +678,8 @@ defmodule Ket.Railway.Poller do
           svc = Enum.find(ctx.services, &(&1.id == sid)),
           do: svc
 
-    pending
-    |> Stream.cycle()
-    |> Enum.take(if pending == [], do: 0, else: @chunks_per_run)
+    # Stream.cycle/1 raises on an empty list
+    if(pending == [], do: [], else: pending |> Stream.cycle() |> Enum.take(@chunks_per_run))
     |> Enum.reduce_while(cursor, fn svc, cur ->
       case backfill_chunk(ctx, cur, svc) do
         {:ok, cur} -> {:cont, cur}

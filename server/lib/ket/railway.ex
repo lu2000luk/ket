@@ -18,6 +18,10 @@ defmodule Ket.Railway do
   (`Ket.Railway.Monitors`) fed by `Ket.Railway.Poller` with the §7.2 mapping (`Ket.Railway.Mapping`); a new
   connection starts the poller and a 7-day backfill of Ket's own service at once.
 
+  **Alerts, queries, scripts and Grafana** (#565, 27 §8.3–§8.4, §18): the alert metrics of `Ket.AlertRules.Railway`,
+  `job="railway"` in the PromQL API, the generated Railway Grafana dashboards, `utils.railway`
+  (`Ket.Railway.Script`) and the hook families of `Ket.Railway.Hooks`.
+
   Later rows plug in here: auto clustering (#569) reads `Env.strategy/2`, scaling (#571) extends `preflight/1`.
   """
   use Boundary,
@@ -27,6 +31,7 @@ defmodule Ket.Railway do
       Ket.Integrations,
       Ket.Krm,
       Ket.Repo,
+      Ket.Scripts,
       Ket.Tenancy,
       Ket.Wire
     ],
@@ -35,6 +40,7 @@ defmodule Ket.Railway do
       Client,
       Env,
       GQL,
+      Hooks,
       Kind,
       Mapping,
       Monitors,
