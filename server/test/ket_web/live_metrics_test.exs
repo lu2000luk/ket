@@ -136,6 +136,43 @@ defmodule KetWeb.LiveMetricsTest do
     assert [%{"points" => [[^bucket, 3.0]]}] = by["peak"]
   end
 
+  test "a frame keeps at most 500 groups per bucket and drops partials past the horizon", c do
+    query = %{
+      "step_s" => "1",
+      "window_s" => "60",
+      "subs" =>
+        subs([
+          %{id: "load", source: "krm", metric: "system.cpu.load_average.1m", by: ["monitor"]}
+        ])
+    }
+
+    s = sse(c, query, c.pat)
+    {:retry, s} = next(s, 5_000)
+    {%{"id" => "load"}, s} = event!(s, "backfill")
+
+    ts = System.os_time(:millisecond)
+
+    sample = fn i, at ->
+      {:krm_sample,
+       %{
+         metric: "system.cpu.load_average.1m",
+         ts: at,
+         value: 1.0,
+         labels: %{},
+         monitor_id: <<i::128>>
+       }}
+    end
+
+    # 501 nodes now, one 10 minutes late (older than the 60 s window)
+    Live.publish(c.env, [sample.(0, ts - 600_000) | Enum.map(1..501, &sample.(&1, ts))])
+
+    {%{"tiles" => [tile]}, _s} = event!(s, "points")
+    bucket = ts - rem(ts, 1000)
+    assert tile["truncated"] == true
+    assert length(tile["series"]) == 500
+    assert Enum.all?(tile["series"], &(&1["points"] == [[bucket, 1.0]]))
+  end
+
   test "status frames for monitor state changes", c do
     s = sse(c, %{"status" => "true", "subs" => "[]"}, c.pat)
     {:retry, s} = next(s, 5_000)
@@ -171,5 +208,11 @@ defmodule KetWeb.LiveMetricsTest do
 
     twice = subs([%{id: "x", source: "krm", metric: "a"}, %{id: "x", source: "krm", metric: "b"}])
     {{:done, 400, _}, _} = next(sse(c, %{"subs" => twice}, c.pat), 5_000)
+
+    # 6 h at 1 s would hold 21 600 points per series
+    {{:done, 400, body}, _} =
+      next(sse(c, %{"subs" => "[]", "step_s" => "1", "window_s" => "21600"}, c.pat), 5_000)
+
+    assert Jason.decode!(body)["title"] =~ "at most 1000"
   end
 end

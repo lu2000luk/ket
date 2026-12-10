@@ -97,7 +97,7 @@ const tiles = [
   m("Memory used", "system.memory.utilization", "avg"),
   m("Fullest disk", "system.filesystem.utilization", "max"),
   m("Network", "system.network.io", "rate"),
-  { type: "top_processes", w: 12, h: 4, title: "Top processes", config: { by: "cpu", limit: 8 } },
+  { type: "top_processes", w: 12, h: 3, title: "Top processes", config: { by: "cpu", limit: 8 } },
 ].map((x, i) => ({ id: `t_${i}`, ...x }));
 
 const fleet = (live: boolean) => ({
@@ -109,7 +109,7 @@ const fleet = (live: boolean) => ({
   variables: {
     range: "1h",
     params: { monitor: "" },
-    param_sources: { monitor: { kind: "krm_monitor", multi: true } },
+    param_sources: { monitor: { kind: "krm_monitor", multi: true, title: "Node" } },
   },
   live,
   live_step: 5,
@@ -186,7 +186,15 @@ const addNodeTile = (kind: string) => async (page: Page) => {
 };
 
 export const LIVE_BOARD_SHOTS: Shot[] = [
-  { area: "live-boards", name: "fleet-live", route, ops: ops(true), sse, waitFor: "beam.smp" },
+  {
+    area: "live-boards",
+    name: "fleet-live",
+    route,
+    ops: ops(true),
+    sse,
+    sseOpen: true,
+    waitFor: "beam.smp",
+  },
   { area: "live-boards", name: "fleet", route, ops: ops(false), waitFor: "postgres" },
   {
     area: "live-boards",
@@ -194,6 +202,7 @@ export const LIVE_BOARD_SHOTS: Shot[] = [
     route,
     ops: ops(true),
     sse,
+    sseOpen: true,
     waitFor: "beam.smp",
     play: async (page) => {
       await page.getByRole("button", { name: "Live", exact: true }).click();
@@ -207,7 +216,7 @@ export const LIVE_BOARD_SHOTS: Shot[] = [
     ops: ops(false),
     waitFor: "postgres",
     play: async (page) => {
-      await page.getByRole("combobox", { name: "monitor" }).click();
+      await page.getByRole("combobox", { name: "Node" }).click();
       await page.getByRole("option", { name: /db-1/ }).waitFor();
     },
   },

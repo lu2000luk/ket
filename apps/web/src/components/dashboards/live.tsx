@@ -20,6 +20,8 @@ interface LiveValue {
   statusSeq: number;
   /** bumped every 10 s for the observability tiles that do not stream */
   tick: number;
+  /** the live window: tiles that do not stream read it too, so every chart shares one x-range */
+  windowS: number;
 }
 
 const LiveContext = createContext<LiveValue | null>(null);
@@ -28,7 +30,7 @@ const LiveContext = createContext<LiveValue | null>(null);
 export function useLiveTile(tileId: string) {
   const v = useContext(LiveContext);
   if (!v) return null;
-  return { streams: v.streams(tileId), statusSeq: v.statusSeq, tick: v.tick };
+  return { streams: v.streams(tileId), statusSeq: v.statusSeq, tick: v.tick, windowS: v.windowS };
 }
 
 const NON_STREAM_MS = 10_000;
@@ -77,15 +79,18 @@ export function LiveProvider({
             },
             statusSeq: stream.statusSeq,
             tick,
+            windowS: window,
           }
         : null,
-    [live, plan, stream.series, stream.statusSeq, tick],
+    [live, plan, stream.series, stream.statusSeq, tick, window],
   );
   return <LiveContext.Provider value={value}>{children}</LiveContext.Provider>;
 }
 
 const STEPS = [1, 2, 5, 10, 15, 30, 60];
 const WINDOWS = [300, 900, 1800, 3600, 10_800, 21_600];
+/** window / step: the points a series holds (the server refuses more) */
+export const MAX_LIVE_POINTS = 1000;
 const windowLabel = (s: number) =>
   s < 3600 ? t("live_board.minutes", { n: s / 60 }) : t("live_board.hours", { n: s / 3600 });
 
@@ -162,7 +167,7 @@ export function LiveControl({
                 label={t("live_board.step")}
                 value={String(step)}
                 className="w-full"
-                options={STEPS.map((s) => ({
+                options={STEPS.filter((s) => window / s <= MAX_LIVE_POINTS).map((s) => ({
                   value: String(s),
                   label: t("live_board.seconds", { n: s }),
                 }))}
@@ -175,7 +180,10 @@ export function LiveControl({
                 label={t("live_board.window")}
                 value={String(window)}
                 className="w-full"
-                options={WINDOWS.map((s) => ({ value: String(s), label: windowLabel(s) }))}
+                options={WINDOWS.filter((w) => w / step <= MAX_LIVE_POINTS).map((s) => ({
+                  value: String(s),
+                  label: windowLabel(s),
+                }))}
                 onChange={(v) => save({ live_window_s: Number(v) })}
               />
             </Field>

@@ -10,6 +10,8 @@ defmodule Ket.Ops.LiveMetrics.Stream do
   alias OpenApiSpex.Schema
 
   @max_subs 50
+  # window_s / step_s: the points a client holds per series (Ket.Insights.Dashboards checks the same)
+  @max_buckets 1000
 
   defmodule Input do
     @moduledoc false
@@ -139,19 +141,28 @@ defmodule Ket.Ops.LiveMetrics.Stream do
   @impl true
   def run(actor, input, opts) do
     step = input.step_s || 5
+    window = input.window_s || 900
 
-    with {:ok, subs} <- subs(input.subs || [], step),
+    with :ok <- buckets(window, step),
+         {:ok, subs} <- subs(input.subs || [], step),
          :ok <- pii(actor, subs, opts[:target]) do
       {:ok,
        %{
          env_id: opts[:target].env_id,
          subs: subs,
          step_s: step,
-         window_s: input.window_s || 900,
+         window_s: window,
          status: input.status == true
        }}
     end
   end
+
+  defp buckets(window, step) when div(window, step) > @max_buckets,
+    do:
+      {:error,
+       Error.new(:invalid_input, "window_s / step_s is at most #{@max_buckets} points per series")}
+
+  defp buckets(_window, _step), do: :ok
 
   defp subs(list, _step) when length(list) > @max_subs,
     do: {:error, Error.new(:invalid_input, "at most #{@max_subs} subscriptions per stream")}

@@ -195,7 +195,9 @@ defmodule Ket.Obs.KrmTilesTest do
              run.("dashboards.create_from_template", %{"template" => "krm_node_overview"})
 
     assert d.live and d.live_step == 5 and d.live_window_s == 900
-    assert d.variables["param_sources"]["monitor"] == %{"kind" => "krm_monitor", "multi" => true}
+    # the template param's label travels as the picker's title
+    assert d.variables["param_sources"]["monitor"] ==
+             %{"kind" => "krm_monitor", "multi" => true, "title" => "Node"}
 
     assert {:ok, d} =
              run.("dashboards.set_live", %{"id" => d.id, "live" => false, "live_step" => 10})
@@ -205,6 +207,14 @@ defmodule Ket.Obs.KrmTilesTest do
 
     assert {:error, %{code: :invalid_input}} =
              run.("dashboards.set_live", %{"id" => d.id, "live" => true, "live_step" => 0})
+
+    # 6 h at 1 s: more than 1000 points per series
+    assert {:error, %{code: :invalid_input}} =
+             run.("dashboards.set_live", %{
+               "id" => d.id,
+               "live_step" => 1,
+               "live_window_s" => 21_600
+             })
 
     nodes = Enum.filter(Templates.list(), &(&1["category"] == "nodes"))
     assert length(nodes) == 14

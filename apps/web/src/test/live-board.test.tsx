@@ -307,6 +307,11 @@ describe("a live dashboard", () => {
       api.calls.filter((c) => c.name === "obs.tile").map((c) => (c.input as { type: string }).type);
     expect(types()).not.toContain("top_processes");
     expect(types().filter((x) => x === "metric")).toHaveLength(1);
+    // the rate tile reads the live window (15 min), not the dashboard's hour: one x-range per board
+    const rate = api.calls.find(
+      (c) => c.name === "obs.tile" && (c.input as { type: string }).type === "metric",
+    )?.input as { from_ms: number; to_ms: number };
+    expect(rate.to_ms - rate.from_ms).toBe(900_000);
     await r.findByRole("list", { name: "Node status" });
     const before = types().filter((x) => x === "node_status").length;
     act(() =>

@@ -124,7 +124,7 @@ function ParamPicker({
   ];
   const common = {
     id,
-    label: name,
+    label: source.title ?? name,
     size: "sm" as const,
     className: "w-52",
     options,
@@ -132,9 +132,15 @@ function ParamPicker({
   };
   return (
     <div className="flex items-center gap-2 text-sm">
-      <label htmlFor={id} className="font-mono text-mono text-muted-foreground">
-        {name}
-      </label>
+      {source.title ? (
+        <label htmlFor={id} className="text-muted-foreground">
+          {source.title}
+        </label>
+      ) : (
+        <label htmlFor={id} className="font-mono text-mono text-muted-foreground">
+          {name}
+        </label>
+      )}
       {source.multi ? (
         <Picker {...common} multiple value={picked} onChange={(vs) => onCommit(vs.join("|"))} />
       ) : (

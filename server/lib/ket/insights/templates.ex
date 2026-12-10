@@ -46,7 +46,7 @@ defmodule Ket.Insights.Templates do
     with {:ok, t} <- get(key),
          {:ok, params} <- params(t, attrs[:params] || %{}) do
       vars = Map.put(t["variables"] || %{}, "params", params)
-      sources = for p <- t["params"], p["source"], into: %{}, do: {p["name"], p["source"]}
+      sources = for p <- t["params"], p["source"], into: %{}, do: {p["name"], source(p)}
       vars = if sources == %{}, do: vars, else: Map.put(vars, "param_sources", sources)
 
       dashboard =
@@ -63,6 +63,10 @@ defmodule Ket.Insights.Templates do
       Dashboards.create(project_id, dashboard, created_by)
     end
   end
+
+  # the param's label travels as the picker's title
+  defp source(%{"label" => l, "source" => src}) when is_binary(l), do: Map.put(src, "title", l)
+  defp source(%{"source" => src}), do: src
 
   defp params(t, given) when is_map(given) do
     given = Map.new(given, fn {k, v} -> {to_string(k), v} end)

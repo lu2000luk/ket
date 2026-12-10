@@ -101,6 +101,9 @@ defmodule Ket.Live do
     end
 
     :ok
+  rescue
+    # runs after the WAL append: a restarting Ket.Live.Server (tables gone) must not fail a stored ingest
+    ArgumentError -> :ok
   end
 
   defp fold(env_id, source, metric, points) do

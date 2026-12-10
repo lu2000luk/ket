@@ -174,6 +174,11 @@ for (const shot of SHOTS) {
         // reduced motion: no enter animations caught half-way; the theme follows the OS setting ("system")
         await page.emulateMedia({ colorScheme: theme, reducedMotion: "reduce" });
         await mock(page, shot);
+        // a fulfilled body ends the stream: the end's error event (and so the reconnect state) is not shown
+        if (shot.sseOpen)
+          await page.addInitScript(() => {
+            Object.defineProperty(EventSource.prototype, "onerror", { set() {}, get: () => null });
+          });
         if (shot.storage)
           await page.addInitScript((entries) => {
             for (const [k, v] of Object.entries(entries)) localStorage.setItem(k, v);

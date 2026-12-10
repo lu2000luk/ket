@@ -62,6 +62,8 @@ export interface Shot {
   storage?: Record<string, string>;
   /** the body of an SSE route (`text/event-stream`, e.g. the live tail), keyed by path suffix */
   sse?: Record<string, string>;
+  /** the page sees its SSE streams as still open after the body ends (no reconnect state; e.g. a live board) */
+  sseOpen?: boolean;
   /** then clicks the button with this name and shoots the dialog it opens */
   click?: string;
   /** then, inside that dialog: click a control by role and name, or fill a textbox by its label */
