@@ -16,7 +16,9 @@ defmodule Ket.Ingest.Rows do
   A WAL event is the 14-tuple of `Ket.Ingest` (its last element, `identity_verified`, fills that column), or
   `{tuple, columns}` once enrichment (02 §6.5) has computed per-event columns (`received_at`, `ip`,
   `retention_days`, promoted context, `group_0..4`, `client_id`, ...): `columns` maps column atoms to values and
-  overrides the defaults below. Without it `received_at` is `ts` and `retention_days` 365.
+  overrides the defaults below. Without it `received_at` is `ts` and `retention_days` 365. `columns.event_source`
+  fills `events.source` (default `sdk`; imports write `import:<kind>`, 12 §9.3): a separate key, since
+  `consent_records` has a `source` column of its own.
 
   A `{:crash_raw, record}` entry (`Ket.Crashes.Ingest`, 06 §2.3) goes to `crash_occurrences`: its columns were
   computed at the edge; `payload` is stored as JSON text (zstd in the WAL).
@@ -106,7 +108,7 @@ defmodule Ket.Ingest.Rows do
         Enum.map(0..4, &{:"group_#{&1}", "String"}) ++
         [properties: "String", user_set: "String", identity_verified: "UInt8"] ++
         [consent: "UInt16", is_bot: "UInt8", ip: "IPv6", ts_offset_ms: "Int32"] ++
-        [received_at: @dt, retention_days: "UInt16"],
+        [received_at: @dt, retention_days: "UInt16", source: @lc],
     heatmap_points: [
       env_id: "UUID",
       ts: @dt,
@@ -343,7 +345,9 @@ defmodule Ket.Ingest.Rows do
       identity_verified: if(verified, do: 1, else: 0),
       consent: consent,
       received_at: at,
-      retention_days: @retention_days
+      retention_days: @retention_days,
+      # 0243: who collected it (`sdk`, or `import:<kind>` from `Ket.Ingest.ingest_internal/3`'s `source`)
+      source: Map.get(extra, :event_source, "sdk")
     }
 
     [values(:events, base, extra)]

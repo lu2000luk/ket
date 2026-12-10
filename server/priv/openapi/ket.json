@@ -13866,6 +13866,11 @@
             "x-struct": null,
             "x-validate": null
           },
+          "primary_source": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
           "property_allowlist": {
             "items": {
               "maxLength": 200,
@@ -76358,6 +76363,15 @@
                     "uniqueItems": true,
                     "x-struct": null,
                     "x-validate": null
+                  },
+                  "source": {
+                    "description": "which collector's events count: sdk, all, import:<kind> or an import integration `int_...`; default the environment's primary analytics source",
+                    "maxLength": 64,
+                    "nullable": true,
+                    "pattern": "^(sdk|all|import:[a-z][a-z0-9_]{0,31}|int_[0-9a-z]{26})$",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
                   }
                 },
                 "required": [
@@ -82096,6 +82110,15 @@
                     },
                     "minItems": 1,
                     "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "source": {
+                    "description": "which collector's events count (12 §9.4): sdk (Ket's SDKs), all, import:<kind> (posthog, umami, matomo) or one import integration `int_...`; default the environment's primary analytics source",
+                    "maxLength": 64,
+                    "nullable": true,
+                    "pattern": "^(sdk|all|import:[a-z][a-z0-9_]{0,31}|int_[0-9a-z]{26})$",
+                    "type": "string",
                     "x-struct": null,
                     "x-validate": null
                   },
@@ -131765,7 +131788,7 @@
     "/api/v1/environments/{env_id}/ingest/settings": {
       "get": {
         "callbacks": {},
-        "description": "The ingest settings of an environment with their defaults: store_ip (none, full, truncated), bot_policy (tag,\ndrop), the governance lists blocked_events, event_allowlist and property_allowlist (null: no allowlist),\npii_props (key => hash or drop, on top of the project's PII-tagged properties), strict_schema, and key_settings\n(per key: allowed_origins, rate, burst).\n",
+        "description": "The ingest settings of an environment with their defaults: store_ip (none, full, truncated), bot_policy (tag,\ndrop), the governance lists blocked_events, event_allowlist and property_allowlist (null: no allowlist),\npii_props (key => hash or drop, on top of the project's PII-tagged properties), strict_schema, key_settings\n(per key: allowed_origins, rate, burst) and primary_source (what insights count by default when analytics\nimports run: sdk, all, import:<kind> or an import integration).\n",
         "operationId": "ingest.get_settings",
         "parameters": [
           {
@@ -131794,6 +131817,7 @@
                       "event_allowlist": null,
                       "key_settings": {},
                       "pii_props": {},
+                      "primary_source": "sdk",
                       "property_allowlist": null,
                       "store_ip": "none",
                       "strict_schema": false
@@ -131845,7 +131869,7 @@
       },
       "patch": {
         "callbacks": {},
-        "description": "Changes how the edge treats an environment's events; omitted fields are kept, an empty allowlist removes it. store_ip: none (default), full or truncated (/24, /48). bot_policy: tag (default) or drop.\nblocked_events: names dropped at ingest. event_allowlist: when set, only these names and the $ built-ins are\nstored. property_allowlist: when set, other non-$ property keys are removed. pii_props: key => hash (HMAC-SHA256)\nor drop, in properties, set, set_once and promoted columns ($current_url also clears host, path, UTM and click\nids). strict_schema: names neither verified (events.update_definition) nor\nbuilt-in are stored marked $unverified. key_settings: per key id, allowed_origins (publishable keys: other\nbrowser origins get 403) and rate/burst (events/s), for keys of this environment; changing it needs keys:write.\nApplies within seconds on every node; stored events are not rewritten.\n",
+        "description": "Changes how the edge treats an environment's events; omitted fields are kept, an empty allowlist removes it. store_ip: none (default), full or truncated (/24, /48). bot_policy: tag (default) or drop.\nblocked_events: names dropped at ingest. event_allowlist: when set, only these names and the $ built-ins are\nstored. property_allowlist: when set, other non-$ property keys are removed. pii_props: key => hash (HMAC-SHA256)\nor drop, in properties, set, set_once and promoted columns ($current_url also clears host, path, UTM and click\nids). strict_schema: names neither verified (events.update_definition) nor\nbuilt-in are stored marked $unverified. key_settings: per key id, allowed_origins (publishable keys: other\nbrowser origins get 403) and rate/burst (events/s), for keys of this environment; changing it needs keys:write.\nprimary_source: what insights and web analytics count by default while analytics imports run (sdk\ndefault, all, import:<kind> or an import integration int_...; each insight can override it with source).\nApplies within seconds on every node; stored events are not rewritten.\n",
         "operationId": "ingest.update_settings",
         "parameters": [
           {
@@ -131960,6 +131984,14 @@
                     "x-struct": null,
                     "x-validate": null
                   },
+                  "primary_source": {
+                    "description": "what insights and web analytics count by default when imports run: sdk, all, import:<kind> or one import integration `int_...`",
+                    "maxLength": 64,
+                    "pattern": "^(sdk|all|import:[a-z][a-z0-9_]{0,31}|int_[0-9a-z]{26})$",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
                   "property_allowlist": {
                     "items": {
                       "maxLength": 200,
@@ -132012,6 +132044,7 @@
                       "pii_props": {
                         "email": "hash"
                       },
+                      "primary_source": "sdk",
                       "property_allowlist": null,
                       "store_ip": "none",
                       "strict_schema": false

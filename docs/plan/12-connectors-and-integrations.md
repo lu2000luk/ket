@@ -647,6 +647,24 @@ Where a feature is unavailable the UI says "not available for aggregate-only sou
 
 Each integration keeps a cursor per stream (`integrations.cursor`). A live sync run (`isr_`, kind `sync`) reads from the cursor minus the overlap window, writes, and advances the cursor only after the WAL ack. Backfills run as separate `backfill` runs, newest day first, resumable, cancellable, with progress (rows, days, rate-limit waits). Rate limits: one request at a time per integration, documented limits respected with headroom (Plausible 600/h shared per team key, Umami Cloud 50/15 s, PostHog 240/min analytics), `429`/`Retry-After` and Sentry-style `X-*-RateLimit-*` headers honoured. Freshness: an integration whose newest imported event is older than 3 × its target is `degraded` and feeds the `import.lag` alert metric.
 
+As built (#243, track I run): the framework is `Ket.Integrations.Imports` (ids, marking, rules, consent, `prefer_sdk`
+through `Ket.Integrations.Imports.Dedupe`, one bounded read per batch that keeps every event when it fails) on
+`Ket.Ingest.ingest_internal/3` with `source: "import:<kind>"` (WAL column `event_source`, so `consent_records.source`
+is untouched); kind `posthog` (`Ket.Integrations.Kinds.PostHog`): bearer inbound endpoint for the destination,
+backfills from an S3 batch export (JSON Lines, gzip or plain, events and persons models; newest key first, the cursor
+`backfill.below` saved after every file, so the same window resumes; Parquet/Brotli files skipped) or HogQL (keyset on
+`(timestamp, toString(uuid))`, `page_size` ≤ 50 000, 50 pages per run, one 429 waited out), and `integrations.sync_now`
+as the HogQL catch-up (no cron: the push is the live path). `events.source` is a `$source` event property (filters,
+breakdowns, KetQL, the editor views); `$source` without the `$` stays a JSON property. The primary analytics source is
+the `primary_source` ingest setting (`ingest.update_settings`: `sdk`, `all`, `import:<kind>`, `int_...`); insights and
+web analytics take `source` per query, and an env with no enabled event import counts every event (no filter), so it
+keeps its rollups. `imported_aggregates.dims` is canonical JSON text, not a Map: a Map cannot be part of a ClickHouse
+sort key or a DuckDB/Doris primary key. The 0243 migration also adds `source` to `events_dist` (cluster only).
+Seams left for later rows: Umami and Matomo adapters (#244) and Plausible (#245) add their kinds to
+`Imports.event_kinds/0` (raw) or write `imported_aggregates` (no writer ships yet: #242, #244's fallback, #245, #247
+bring theirs), the aggregate-only notice (#245), the `import.lag` alert metric and freshness `degraded`, ingest stats
+and usage split by `source`, cohorts counting the primary source, and the DSR page's link to the source's own delete.
+
 R-42: ELT sources (23 Part D) reuse this section's runs, cursors, overlap windows and insert tokens for synced tables, and the pipelines catalog (23 §6.9) shows every import next to sources and destinations.
 
 ## 10. Ops tools

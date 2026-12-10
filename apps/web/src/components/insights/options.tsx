@@ -227,6 +227,18 @@ export function CommonOptions({ q, set, vocab }: { q: InsightQuery; set: Patch; 
             onChange={(sampling) => set({ sampling })}
             className="w-28"
           />
+          <ChoiceField
+            label={t("insights.source")}
+            value={q.source ?? "default"}
+            options={[
+              { value: "default", label: t("insights.source_default") },
+              { value: "sdk", label: t("source.sdk") },
+              { value: "all", label: t("source.all") },
+              { value: "import:posthog", label: t("source.posthog") },
+            ]}
+            onChange={(v) => set({ source: v === "default" ? undefined : v })}
+            className="w-44"
+          />
           {q.kind !== "paths" && vocab.groupTypes.length > 0 && (
             <ChoiceField
               label={t("insights.aggregation")}

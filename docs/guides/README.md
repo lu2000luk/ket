@@ -10,6 +10,7 @@ Hand-written markdown guides (quickstart, identity verification, self-hosting, .
 - [Profiling a node and deciding native offloads](self-hosting/profiling.md)
 - [Connecting app databases](connectors.md)
 - [Integrations](integrations/README.md): chat apps, incident tools, env overrides, health, inbound endpoints
+- [Ket as a non-collector](ket-as-non-collector.md): PostHog imports, `events.source`, overlap, the primary analytics source
 - [Ad spend](ad-spend-and-roas.md): Google, Meta and LinkedIn Ads, uploads, sheets, script sources, API versions
 - [Alerts](alerts.md): ops alert rules, incidents, routes, quiet hours, `utils.notify`
 - [AI satisfaction estimation](ai-satisfaction.md)

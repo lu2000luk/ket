@@ -27,6 +27,7 @@ defmodule Ket.Integrations.Kinds do
     "prometheus" => DataSources.Prometheus,
     "loki" => DataSources.Loki,
     "tempo" => DataSources.Tempo,
+    "posthog" => Ket.Integrations.Kinds.PostHog,
     "s3" => BackupTargets.S3,
     "r2" => BackupTargets.R2,
     "hf_bucket" => BackupTargets.HFBucket,

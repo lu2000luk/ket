@@ -32,9 +32,11 @@ defmodule Ket.Integrations do
       Ket.Actor,
       Ket.Alerts,
       Ket.Connectors,
+      Ket.Analytics,
       Ket.Egress,
       Ket.Error,
       Ket.ID,
+      Ket.Ingest,
       Ket.ObjectStore,
       Ket.Repo,
       Ket.Secrets,
@@ -48,6 +50,7 @@ defmodule Ket.Integrations do
       AdSpend.Versions,
       Annotations,
       EnvOverride,
+      Imports,
       Integration,
       Kind,
       Kinds,
@@ -980,6 +983,23 @@ defmodule Ket.Integrations do
     |> Ecto.Changeset.change(cursor: cursor, status: status, last_error: error)
     |> Repo.update()
   end
+
+  @doc """
+  Stores `cursor` on install `id` in the middle of an import run (12 §9.6), so a run that dies or is cancelled
+  resumes from the last durable page; the run's final cursor is stored when it ends (`perform_run/1`).
+  """
+  @spec save_cursor(String.t(), map()) :: :ok
+  def save_cursor(id, cursor) when is_map(cursor) do
+    from(x in Integration, where: x.id == ^id)
+    |> Repo.update_all(set: [cursor: stringify(cursor)])
+
+    :ok
+  end
+
+  @doc "Whether an enabled install of one of `kinds` is visible from `target` (an env target: what applies there)."
+  @spec any_enabled?(target(), [String.t()]) :: boolean()
+  def any_enabled?(target, kinds),
+    do: Repo.exists?(from i in visible(target), where: i.kind in ^kinds and i.enabled == true)
 
   # --- helpers ------------------------------------------------------------------------------------------------------
 
