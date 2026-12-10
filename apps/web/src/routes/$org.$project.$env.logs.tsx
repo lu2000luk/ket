@@ -1,6 +1,6 @@
 // `/logs` (12 §6.4): the environment's OpenTelemetry log records through otel_logs.search, newest first, with body
 // search, minimum severity, service, a trace or span (`?trace_id=`, `?span_id=`, set by the trace page), attribute
-// filters (`key=value` chips), the time range and a live mode; a row opens the record's drawer. The Sources picker
+// filters (`key=value` chips; `?res=` resource attributes, e.g. a node's `ket.krm.monitor`), the time range and a live mode; a row opens the record's drawer. The Sources picker
 // (21 §4.5) adds the peers and federated integrations: rows then come from obs.query with a Source column.
 import { createFileRoute } from "@tanstack/react-router";
 import { Search, X } from "lucide-react";
@@ -35,7 +35,7 @@ export const Route = createFileRoute("/$org/$project/$env/logs")({
   component: LogsPage,
 });
 
-const KEYS = ["q", "severity", "service", "trace_id", "span_id", "attr", "user_id"];
+const KEYS = ["q", "severity", "service", "trace_id", "span_id", "attr", "res", "user_id"];
 
 /** `?attr=` as `key=value` strings (one value or a list). */
 function attrList(v: unknown): string[] {
@@ -57,6 +57,7 @@ function LogsPage() {
   }, [debounced]);
   const [attrDraft, setAttrDraft] = useState("");
   const attrs = attrList(search.attr);
+  const res = attrList(search.res);
 
   const str = (k: string) => (typeof search[k] === "string" ? (search[k] as string) : undefined);
   // live mode leaves `to` open so each refetch reads up to the server's now
@@ -65,11 +66,13 @@ function LogsPage() {
   if (q) input.q = q;
   for (const k of ["severity", "service", "trace_id", "span_id", "user_id"])
     if (str(k)) input[k] = str(k);
-  if (attrs.length > 0)
-    input.attributes = attrs.map((a) => {
+  const pairs = (list: string[]) =>
+    list.map((a) => {
       const i = a.indexOf("=");
       return { key: a.slice(0, i), value: a.slice(i + 1) };
     });
+  if (attrs.length > 0) input.attributes = pairs(attrs);
+  if (res.length > 0) input.resource = pairs(res);
 
   const src = useObsSources(env.id, "logs", can(project, "analytics:read"));
   const pages = useOpPages<{ logs: LogRecord[]; next: string | null }>("otel_logs.search", input, {
@@ -120,6 +123,10 @@ function LogsPage() {
   const dropAttr = (a: string) => {
     const rest = attrs.filter((x) => x !== a);
     set({ attr: (rest.length ? rest : undefined) as never });
+  };
+  const dropRes = (a: string) => {
+    const rest = res.filter((x) => x !== a);
+    set({ res: (rest.length ? rest : undefined) as never });
   };
 
   return (
@@ -183,6 +190,12 @@ function LogsPage() {
                 {attrs.map((a) => (
                   <ToggleChip key={a} pressed onPressedChange={() => dropAttr(a)}>
                     <span className="font-mono">{a}</span>
+                    <X aria-hidden className="size-3" />
+                  </ToggleChip>
+                ))}
+                {res.map((a) => (
+                  <ToggleChip key={`r:${a}`} pressed onPressedChange={() => dropRes(a)}>
+                    {t("otel.resource")}: <span className="font-mono">{a}</span>
                     <X aria-hidden className="size-3" />
                   </ToggleChip>
                 ))}

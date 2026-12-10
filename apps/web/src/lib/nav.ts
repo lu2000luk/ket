@@ -24,6 +24,7 @@ import {
   Code2,
   Coins,
   Contact,
+  Cpu,
   Database,
   DatabaseBackup,
   DollarSign,
@@ -301,6 +302,12 @@ const ALL_NAV: NavSection[] = [
       },
       { to: "/traces", label: "nav.traces", icon: Waypoints, perm: "analytics:read" },
       { to: "/logs", label: "nav.logs", icon: Logs, perm: "analytics:read" },
+      {
+        to: "/nodes",
+        label: "nav.nodes",
+        icon: Cpu,
+        perm: "monitors:read",
+      },
       { to: "/releases", label: "nav.releases", icon: Package, perm: "releases:read" },
       {
         to: "/debug-artifacts",
