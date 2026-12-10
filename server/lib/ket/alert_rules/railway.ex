@@ -10,7 +10,11 @@ defmodule Ket.AlertRules.Railway do
     * `railway.cluster` (env): running replicas of Ket's own service that are not in the BEAM cluster
       (`Ket.Railway.Monitors.clustered?/1`), meant with `for_s` 120;
     * `railway.budget` (any): `railway` installs whose API budget stretches the poller's streams (the cursor's
-      `throttled`, `Ket.Railway.Budget`), meant with `for_s` 900.
+      `throttled`, `Ket.Railway.Budget`), meant with `for_s` 900;
+    * `railway.cost` (env): the newest `railway.cost.estimated` point of the service and project monitors (the usage
+      stream of #573 writes it), read through `Ket.AlertRules.Krm` as a `krm.metric`; filtered or grouped by
+      `connection` / `project` it reads the month-end estimate per Railway project the usage stream keeps in each
+      install's cursor (`usage`) instead (#573), the larger one per group.
 
   Filters and group-by keys are fixed per metric; `service` matches the Railway service name (`*` globs).
   """
@@ -23,6 +27,8 @@ defmodule Ket.AlertRules.Railway do
   alias Ket.Repo
 
   @failed ~w(FAILED CRASHED)
+  @cost "railway.cost.estimated"
+  @usage_keys ~w(connection project)
 
   @catalog [
     %{
@@ -61,6 +67,18 @@ defmodule Ket.AlertRules.Railway do
       group_by: ["name"],
       zero: true,
       description: "Railway connections whose API budget slows the metrics streams down"
+    },
+    %{
+      key: "railway.cost",
+      title: "Railway estimated cost",
+      unit: "USD",
+      scope: "env",
+      aggregations: ["last", "max"],
+      default: "last",
+      filters: ["service", "connection", "project"],
+      group_by: ["service", "connection", "project"],
+      description:
+        "Railway's estimated cost of the month, per tracked service, or per connection and project"
     }
   ]
 
@@ -78,6 +96,14 @@ defmodule Ket.AlertRules.Railway do
   @doc "The rule's value per group at `now`: `{:ok, [{labels, value}]}`. `opts` as `Ket.AlertRules.Krm.values/4`."
   @spec values(Rule.t(), [map()], DateTime.t(), keyword()) ::
           {:ok, [{map(), float() | nil}]} | {:error, term()}
+  def values(%Rule{metric: "railway.cost"} = rule, envs, now, opts) do
+    keys = Map.keys(rule.filters || %{}) ++ (rule.group_by || [])
+
+    if Enum.any?(keys, &(&1 in @usage_keys)),
+      do: {:ok, usage_cost(rule)},
+      else: series_cost(rule, envs, now, opts)
+  end
+
   def values(%Rule{metric: "railway.budget"} = rule, _envs, _now, _opts) do
     rows =
       for i <- installs(rule),
@@ -99,6 +125,44 @@ defmodule Ket.AlertRules.Railway do
       end
 
     {:ok, fold(rows)}
+  end
+
+  defp series_cost(rule, envs, now, opts) do
+    service = (rule.filters || %{})["service"]
+
+    filters =
+      if service,
+        do: %{"metric" => @cost, "railway.service" => service},
+        else: %{"metric" => @cost}
+
+    krm = %{
+      rule
+      | metric: "krm.metric",
+        aggregation: rule.aggregation || "last",
+        filters: filters,
+        group_by: Enum.map(rule.group_by || [], &label_key/1)
+    }
+
+    with {:ok, rows} <- Krm.values(krm, envs, now, opts) do
+      {:ok, Enum.map(rows, fn {labels, v} -> {Map.new(labels, &group_key/1), v} end)}
+    end
+  end
+
+  # the usage stream's month-end estimate per Railway project of each install (cursor `usage`), max per group
+  defp usage_cost(rule) do
+    filters = Map.drop(rule.filters || %{}, ["service"])
+
+    rows =
+      for i <- installs(rule),
+          {pid, %{"estimated_usd" => usd} = u} <- (i.cursor || %{})["usage"] || %{},
+          is_number(usd),
+          labels = %{"connection" => i.name, "project" => u["project_name"] || pid},
+          matches?(labels, filters),
+          do: {group(rule, labels), usd * 1.0}
+
+    rows
+    |> Enum.group_by(&elem(&1, 0), &elem(&1, 1))
+    |> Enum.map(fn {labels, vs} -> {labels, Enum.max(vs)} end)
   end
 
   defp value("railway.deploy", m, filters) do

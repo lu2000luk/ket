@@ -23,8 +23,9 @@ defmodule Ket.Railway.Scale do
     deployment and region through `Ket.Cluster.NodeInfo`); `failed` when a new deployment ends `FAILED`, `CRASHED`,
     `REMOVED` or `SKIPPED`, Railway refuses the change, or after 10 minutes, with the last Railway status.
   - **Finish**: the row's state, an audit row (`railway_scale.finished`, actor `system`), a rollback that is done
-    marks the change it undid `rolled_back`, and `[:ket, :railway, :scale, :finished]` telemetry (the hook family
-    railway.scaleApplied of #565 attaches there).
+    marks the change it undid `rolled_back`, `[:ket, :railway, :scale, :finished]` telemetry and the hook
+    `railway.scaleApplied` (`Ket.Railway.Hooks`, #565) in the Ket env the service maps to (`source` `autoscale`
+    for an `railway_autoscale:` actor, else `manual`).
   - **Other services** (27 §16 idea 8, #574): a target with `own: false` (`Ket.Railway.service_target/2`, a tracked
     service with `allow_writes`) skips what only concerns Ket's own nodes: the single-node backend, storage and WAL
     checks, the 64-node cluster limit, the far-region warnings and the role placement; its change is `done` once
@@ -39,7 +40,7 @@ defmodule Ket.Railway.Scale do
   alias Ket.Integrations
   alias Ket.Integrations.Integration
   alias Ket.Railway
-  alias Ket.Railway.{Client, Kind, Roles, ScaleChange, Services}
+  alias Ket.Railway.{Client, Hooks, Kind, Poller, Roles, ScaleChange, Services}
   alias Ket.Railway.Jobs.ScaleWatch
   alias Ket.Repo
 
@@ -860,6 +861,7 @@ defmodule Ket.Railway.Scale do
     end
 
     audit(c)
+    scale_applied(c)
 
     :telemetry.execute(
       [:ket, :railway, :scale, :finished],
@@ -891,6 +893,27 @@ defmodule Ket.Railway.Scale do
           error: [nil, c.error]
         }
       })
+    end
+  end
+
+  defp scale_applied(c) do
+    with %Integration{} = i <- Repo.get(Integration, c.integration_id) do
+      env = (i.config["service_envs"] || %{})[c.service_id] || Poller.default_env(i)
+
+      source =
+        if String.starts_with?(c.actor || "", "railway_autoscale:"),
+          do: "autoscale",
+          else: "manual"
+
+      svc = %{id: c.service_id, own: Railway.own?(i.id, c.service_id)}
+      view = change_view(c)
+
+      Hooks.scale_applied(
+        env,
+        svc,
+        Map.take(view, [:id, :state, :before, :after, :error]),
+        source
+      )
     end
   end
 

@@ -1369,6 +1369,7 @@ defmodule Ket.AlertRules do
       "group_by" => ["plan"],
       "severity" => "error"
     }
+    # the shipped "Railway deploy failed" rule is the railway.deploy threshold of @railway_defaults (27 §8.3)
   ]
 
   # 26 §14: the KRM rules, seeded disabled (orgs seeded before #556 get them once, marked in the org settings)

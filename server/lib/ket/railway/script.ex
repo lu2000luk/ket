@@ -1,7 +1,8 @@
 defmodule Ket.Railway.Script do
   @moduledoc """
   The bridge handlers of `utils.railway` (27 §18.1, #565), capability `railway: "read"`: `railway.status` and
-  `railway.replicas` of the invocation's env. They read `Ket.Railway` directly because its Ops are instance-level
+  `railway.replicas` of the invocation's env, and `scale.get` / `scale.preview` over `Ket.Railway.Scale` (#571);
+  `scale.apply` needs `railway: "admin"`, refuses a layout with warnings and audits as the script. They read `Ket.Railway` directly because its Ops are instance-level
   (`instance:admin`), which a script actor never holds; the trusted-admin model (R-46) makes the read safe, and
   the token is never part of an answer. `Ket.Scripts.Bridge.Catalog` names this module at run time (the Scripts
   boundary cannot depend on this one: Railway fires hooks through it).
@@ -10,7 +11,7 @@ defmodule Ket.Railway.Script do
 
   alias Ket.Error
   alias Ket.Krm.Monitor
-  alias Ket.Railway.{Env, Monitors}
+  alias Ket.Railway.{Env, Monitors, Scale}
   alias Ket.Repo
 
   @doc "`utils.railway.status()`: detection, the connection and the cluster strategy."
@@ -60,6 +61,73 @@ defmodule Ket.Railway.Script do
       {:error, Error.new(:invalid_input, "service is a Railway service name or id")}
     end
   end
+
+  @doc "`utils.railway.scale.get({service})`: the service's replicas per region and the plan maximum."
+  @spec scale_get(map(), map()) :: {:ok, map()} | {:error, Error.t()}
+  def scale_get(_call, args) do
+    with {:ok, t} <- target(args, false),
+         {:ok, st} <- Scale.read(t) do
+      v = Scale.view(t, st)
+      {:ok, %{"layout" => v.layout, "max" => v.max_replicas}}
+    end
+  end
+
+  @doc "`utils.railway.scale.preview(layout, {service})`: the refusals and warnings, as their messages."
+  @spec scale_preview(map(), map()) :: {:ok, map()} | {:error, Error.t()}
+  def scale_preview(_call, args) do
+    with {:ok, t} <- target(args, false),
+         {:ok, p} <- Scale.preview(t, args["layout"]) do
+      {:ok,
+       %{
+         "ok" => p.ok,
+         "refusals" => Enum.map(p.refusals, & &1.message),
+         "warnings" => Enum.map(p.warnings, & &1.message)
+       }}
+    end
+  end
+
+  @doc """
+  `utils.railway.scale.apply(layout, {service, reason})`: stores the change (the watch job applies it), audited
+  with the script as actor. A layout with warnings is refused (the dashboard and `railway_scale.apply` confirm them).
+  """
+  @spec scale_apply(map(), map()) :: {:ok, map()} | {:error, Error.t()}
+  def scale_apply(call, args) do
+    reason = if is_binary(args["reason"]), do: String.slice(args["reason"], 0, 500)
+
+    with {:ok, t} <- target(args, true),
+         {:ok, c} <-
+           Scale.apply_layout(t, args["layout"], %{
+             actor: "script:#{call[:scv_id]}",
+             reason: reason
+           }) do
+      Ket.Audit.record(%{
+        org_id: call.org_id,
+        actor_kind: "script",
+        actor_id: to_string(call[:scv_id]),
+        op: "railway_scale.apply",
+        resource_type: "railway_scale",
+        resource_id: c.id,
+        changes: %{layout: [c.before, c.after], reason: [nil, reason]}
+      })
+
+      {:ok,
+       %{
+         "id" => c.id,
+         "state" => to_string(c.state),
+         "before" => c.before,
+         "after" => c.after,
+         "error" => c.error
+       }}
+    end
+  end
+
+  defp target(%{"service" => s}, write?) when is_binary(s) and byte_size(s) in 1..64,
+    do: Ket.Railway.service_target(s, write?)
+
+  defp target(%{"service" => s}, _write?) when s != nil,
+    do: {:error, Error.new(:invalid_input, "service is a Railway service id")}
+
+  defp target(_args, write?), do: Ket.Railway.service_target(nil, write?)
 
   defp replica_monitors(env_id) do
     from(m in Monitor,

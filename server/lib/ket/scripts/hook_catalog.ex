@@ -263,10 +263,11 @@ defmodule Ket.Scripts.HookCatalog do
     {47, "krm.configApplied", "krm.configApplied", :krm,
      "a KRM agent acked or rejected a config version (26 §15.3)", nil, {5_000, 30_000}, :log,
      "KrmConfigContext", nil, [], []},
-    # 27 §18.2 (#565): R-36 triggers of the Railway integration, fired after the change is saved
+    # 27 §18.2 (#565, #573): R-36 triggers of the Railway integration, fired after the change is saved
     {48, "railway.deployChanged", "railway.deployChanged", :railway,
-     "the latest deployment of a tracked Railway service changed id or status (27 §18.2)", nil,
-     {5_000, 30_000}, :log, "RailwayDeployContext", nil, [], []},
+     "a tracked Railway service's deployment changed status: Railway's notification webhook or the poller " <>
+       "(27 §16 idea 1)", "the next deploy event of the install", {5_000, 30_000}, :log,
+     "RailwayDeployContext", nil, [], []},
     {49, "railway.replicasChanged", "railway.replicasChanged", :railway,
      "a replica of a tracked Railway service appeared, changed status, retired, or joined or left the cluster (27 §18.2)",
      nil, {5_000, 30_000}, :log, "RailwayReplicaContext", nil, [], []},
