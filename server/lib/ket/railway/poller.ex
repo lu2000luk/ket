@@ -63,6 +63,7 @@ defmodule Ket.Railway.Poller do
   @retry_replica_ms 6 * 3_600_000
   @acc_keep_ms 2 * 86_400_000
   @default_sample_s 30
+  @max_instance_pages 10
   @default_keep_days 30
   @per_replica [:DEPLOYMENT_INSTANCE_ID, :REGION, :DEPLOYMENT_ID]
   @per_deployment [:DEPLOYMENT_ID, :REGION]
@@ -130,12 +131,14 @@ defmodule Ket.Railway.Poller do
            Repo.get(Integration, id),
          {:ok, inst} <- Integrations.resolved(i, nil) do
       ctx = context(i, inst, now, opts)
-      {cursor, report} = run_streams(ctx, i.cursor || %{})
+      start = i.cursor || %{}
+      {cursor, report} = run_streams(ctx, start)
 
       cursor =
         if report.stopped, do: cursor, else: run_backfill(ctx, cursor)
 
-      save(i, prune(cursor, now))
+      cursor = prune(cursor, now)
+      update_cursor(i, &merge_backfill(&1, start, cursor))
       {:ok, report}
     else
       {:error, %Error{}} = e -> e
@@ -318,12 +321,10 @@ defmodule Ket.Railway.Poller do
     ctx.services
     |> Enum.group_by(&{&1.project_id, &1.environment_id})
     |> Enum.reduce_while({:ok, cursor}, fn {{pid, eid}, svcs}, {:ok, cur} ->
-      case Client.run(ctx.conn, :instances, %{"environmentId" => eid}, ctx.copts) do
-        {:ok, data, _} ->
-          env = data["environment"] || %{}
+      case env_instances(ctx, eid, nil, [], @max_instance_pages) do
+        {:ok, env, nodes} ->
           cur = put_name(cur, "environments", eid, env["name"])
           cur = project_name(ctx, cur, pid)
-          nodes = for %{"node" => n} <- get_in(env, ["serviceInstances", "edges"]) || [], do: n
           {:cont, {:ok, Enum.reduce(svcs, cur, &instances(ctx, &2, &1, nodes))}}
 
         {:error, _} = e ->
@@ -373,6 +374,36 @@ defmodule Ket.Railway.Poller do
     |> Enum.filter(&(&1.http_metrics and public?(cursor, &1.id)))
     |> Enum.reduce_while({:ok, cursor}, fn svc, {:ok, cur} -> step(http(ctx, cur, svc)) end)
   end
+
+  @doc false
+  # every service instance of environment `eid`, 100 per page, at most `pages` pages
+  def env_instances(ctx, eid, page_cursor, acc, pages) do
+    case Client.run(
+           ctx.conn,
+           :instances,
+           %{"environmentId" => eid, "after" => page_cursor},
+           ctx.copts
+         ) do
+      {:ok, data, _} ->
+        env = data["environment"] || %{}
+        conn = env["serviceInstances"] || %{}
+        acc = acc ++ for(%{"node" => n} <- conn["edges"] || [], do: n)
+
+        case next_page(conn["pageInfo"], pages) do
+          nil -> {:ok, env, acc}
+          c -> env_instances(ctx, eid, c, acc, pages - 1)
+        end
+
+      {:error, _} = e ->
+        e
+    end
+  end
+
+  defp next_page(%{"hasNextPage" => true, "endCursor" => c}, pages)
+       when is_binary(c) and pages > 1,
+       do: c
+
+  defp next_page(_info, _pages), do: nil
 
   defp step({:ok, cur}), do: {:cont, {:ok, cur}}
   defp step({:error, _} = e), do: {:halt, e}
@@ -636,15 +667,13 @@ defmodule Ket.Railway.Poller do
          }}
       end)
 
-    cursor = Map.update(i.cursor || %{}, "backfill", entries, &Map.merge(&1, entries))
-    save(i, cursor)
+    update_cursor(i, &Map.update(&1, "backfill", entries, fn b -> Map.merge(b, entries) end))
   end
 
   @doc "Drops the backfill of `service_ids` (untracked services)."
   @spec cancel_backfill(Integration.t(), [String.t()]) :: {:ok, Integration.t()}
   def cancel_backfill(%Integration{} = i, service_ids) do
-    cursor = Map.update(i.cursor || %{}, "backfill", %{}, &Map.drop(&1, service_ids))
-    save(i, cursor)
+    update_cursor(i, &Map.update(&1, "backfill", %{}, fn b -> Map.drop(b, service_ids) end))
   end
 
   defp run_backfill(ctx, cursor) do
@@ -654,9 +683,8 @@ defmodule Ket.Railway.Poller do
           svc = Enum.find(ctx.services, &(&1.id == sid)),
           do: svc
 
-    pending
-    |> Stream.cycle()
-    |> Enum.take(if pending == [], do: 0, else: @chunks_per_run)
+    # Stream.cycle/1 raises on an empty list
+    if(pending == [], do: [], else: pending |> Stream.cycle() |> Enum.take(@chunks_per_run))
     |> Enum.reduce_while(cursor, fn svc, cur ->
       case backfill_chunk(ctx, cur, svc) do
         {:ok, cur} -> {:cont, cur}
@@ -732,7 +760,11 @@ defmodule Ket.Railway.Poller do
           _ -> nil
         end
 
-      replica || service_monitor(target, cursor, svc)
+      # a disabled monitor's data is refused, as from its agent
+      case replica || service_monitor(target, cursor, svc) do
+        %Monitor{enabled: false} -> nil
+        m -> m
+      end
     else
       _ -> nil
     end
@@ -826,8 +858,34 @@ defmodule Ket.Railway.Poller do
     cursor |> Map.put("acc", acc) |> Map.put("backfill", backfill)
   end
 
-  defp save(i, cursor) do
-    i |> Ecto.Changeset.change(cursor: cursor) |> Repo.update()
+  # read-modify-write of the stored cursor, so `backfill/4` and `cancel_backfill/2` never act on a stale copy
+  defp update_cursor(%Integration{id: id}, fun) do
+    Repo.transaction(fn ->
+      fresh = Repo.get!(Integration, id)
+
+      case fresh |> Ecto.Changeset.change(cursor: fun.(fresh.cursor || %{})) |> Repo.update() do
+        {:ok, i} -> i
+        {:error, e} -> Repo.rollback(e)
+      end
+    end)
+  end
+
+  @doc false
+  # the poll's cursor over the stored one: a backfill entry requested or cancelled while the poll ran (stored entry
+  # differs from the poll's `start`) wins over the poll's copy
+  def merge_backfill(stored, start, cursor) do
+    before = start["backfill"] || %{}
+    now = stored["backfill"] || %{}
+    ours = cursor["backfill"] || %{}
+
+    backfill =
+      for sid <- Enum.uniq(Map.keys(before) ++ Map.keys(now) ++ Map.keys(ours)),
+          b = if(now[sid] == before[sid], do: ours[sid], else: now[sid]),
+          b != nil,
+          into: %{},
+          do: {sid, b}
+
+    Map.put(cursor, "backfill", backfill)
   end
 
   # --- the streams view (`railway_metrics.streams`) ------------------------------------------------------------------

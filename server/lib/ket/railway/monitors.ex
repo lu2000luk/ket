@@ -172,7 +172,10 @@ defmodule Ket.Railway.Monitors do
     "rw." <> String.slice(slug(svc[:name] || svc.id), 0, 48) <> "." <> short
   end
 
-  # a monitor follows Railway's state unless an agent reports for it
+  # a monitor follows Railway's state unless an agent reports for it or an admin disabled it
+  defp follow(%Monitor{enabled: false} = m, status) when status not in ["REMOVING", "REMOVED"],
+    do: m
+
   defp follow(%Monitor{agent_version: v} = m, status)
        when is_binary(v) and status not in ["REMOVING", "REMOVED"],
        do: m
@@ -184,7 +187,10 @@ defmodule Ket.Railway.Monitors do
 
   @doc "Sets a service monitor's state from its live replica monitors (`online` while one runs)."
   @spec service_state(Monitor.t(), [Monitor.t()], String.t() | nil) :: {:ok, Monitor.t()}
-  def service_state(m, replicas, reason \\ nil) do
+  def service_state(m, replicas, reason \\ nil)
+  def service_state(%Monitor{enabled: false} = m, _replicas, _reason), do: {:ok, m}
+
+  def service_state(m, replicas, reason) do
     states = Enum.map(replicas, & &1.state)
 
     state =
