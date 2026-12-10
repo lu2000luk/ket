@@ -63,6 +63,7 @@ defmodule Ket.Railway do
       Client,
       Deploys,
       Edge,
+      EdgeList,
       Env,
       GQL,
       Hooks,

@@ -1,6 +1,7 @@
 defmodule Ket.Ops.RailwayEdge.Schemas do
   @moduledoc false
   # the edge of a request (27 §10, §11.1, #567): `railway_edge.http_log` and the `edge` field of `request_traces.get`
+  alias Ket.Railway.Edge
   alias OpenApiSpex.Schema
 
   @nstr %Schema{type: :string, nullable: true}
@@ -64,6 +65,11 @@ defmodule Ket.Ops.RailwayEdge.Schemas do
           format: :"date-time",
           nullable: true,
           description: "set when this call fetched the log from Railway"
+        },
+        console_url: %Schema{
+          type: :string,
+          nullable: true,
+          description: "the service in Railway's dashboard (null off Railway)"
         }
       }
     }
@@ -103,7 +109,9 @@ defmodule Ket.Ops.RailwayEdge.Schemas do
           available: true,
           http_log: http_log_example(),
           spans_imported: 0,
-          fetched_at: nil
+          fetched_at: nil,
+          console_url:
+            "https://railway.com/project/8b2f6c1e-4d0a-4b7e-9a51-3f1c2d9e7a10/service/5d7e9f1a-2b3c-4d5e-8f60-718293a4b5c6?environmentId=c3e1a9f0-7b2d-4c5e-8f16-2a9d0b4e6c71"
         },
         extra
       )
@@ -112,7 +120,7 @@ defmodule Ket.Ops.RailwayEdge.Schemas do
     do: %{
       edge_sync: %Schema{
         type: :string,
-        enum: Ket.Railway.Edge.modes(),
+        enum: Edge.modes(),
         description:
           "off; kept: the edge logs of kept requests; errors (default): also every 5xx at the edge (edge-only " <>
             "rows for requests Ket never saw); all: every HTTP log (volume)"
@@ -156,8 +164,8 @@ defmodule Ket.Ops.RailwayEdge.Schemas do
   def settings_view(i),
     do:
       i.config
-      |> Ket.Railway.Edge.settings()
-      |> Map.put(:last_sync, Ket.Railway.Edge.last_sync(i))
+      |> Edge.settings()
+      |> Map.put(:last_sync, Edge.last_sync(i))
 
   def settings_example(over \\ %{}),
     do:
@@ -183,6 +191,7 @@ defmodule Ket.Ops.RailwayEdge.HttpLog do
   @moduledoc "Op `railway_edge.http_log` (27 §10.2, §17)."
   alias Ket.Ops.RailwayEdge.Schemas
   alias Ket.Ops.RequestTraces.{Shared, Trace}
+  alias Ket.Railway.Edge
 
   defmodule Input do
     @moduledoc false
@@ -276,7 +285,7 @@ defmodule Ket.Ops.RailwayEdge.HttpLog do
           to: Shared.dt(input.to)
         ]
 
-    Ket.Railway.Edge.http_log(target.env_id, input.id, o)
+    Edge.http_log(target.env_id, input.id, o)
   end
 end
 
@@ -333,6 +342,7 @@ defmodule Ket.Ops.RailwayEdge.SettingsUpdate do
   @moduledoc "Op `railway_edge_settings.update` (27 §10.2, §17)."
   alias Ket.Ops.Railway.MetricsSchemas, as: S
   alias Ket.Ops.RailwayEdge.Schemas
+  alias Ket.Railway.Edge
 
   defmodule Input do
     @moduledoc false
@@ -381,8 +391,287 @@ defmodule Ket.Ops.RailwayEdge.SettingsUpdate do
     attrs = Map.take(input, [:edge_sync, :edge_spans, :edge_all_max_per_s])
 
     with {:ok, i} <- S.install(opts, input.id),
-         {:ok, i, changes} <- Ket.Railway.Edge.update_settings(i, attrs) do
+         {:ok, i, changes} <- Edge.update_settings(i, attrs) do
       {:ok, Schemas.settings_view(i), changes}
     end
+  end
+end
+
+defmodule Ket.Ops.RailwayEdge.ListSchemas do
+  @moduledoc false
+  # the inputs and output of railway_edge.list and railway_edge.list_instance (27 §11.2, #568)
+  alias Ket.Ops.Page
+  alias Ket.Ops.RailwayEdge.Schemas
+  alias Ket.Ops.RequestTraces.{Shared, Trace}
+  alias Ket.Railway.EdgeList
+  alias OpenApiSpex.Schema
+
+  def props(scope_key, scope_desc),
+    do:
+      Map.merge(
+        %{
+          scope_key => %Schema{type: :string, description: scope_desc},
+          from: %Schema{type: :string, format: :"date-time", description: "default 24 hours ago"},
+          to: %Schema{type: :string, format: :"date-time"},
+          edge_only: %Schema{
+            type: :boolean,
+            description: "true: only requests Ket never saw; false: only requests Ket kept"
+          },
+          status: %Schema{
+            type: :integer,
+            minimum: 100,
+            maximum: 599,
+            description: "the edge's status"
+          },
+          status_class: %Schema{
+            type: :integer,
+            minimum: 2,
+            maximum: 5,
+            description: "the edge's status class (5 = 5xx)"
+          },
+          edge_region: %Schema{type: :string, maxLength: 64},
+          replica_id: %Schema{type: :string, maxLength: 64},
+          deployment_id: %Schema{type: :string, maxLength: 64},
+          service_id: %Schema{type: :string, maxLength: 64, description: "a Railway service id"}
+        },
+        Page.input()
+      )
+
+  def output(title),
+    do: %{
+      title: title,
+      type: :object,
+      properties: %{logs: %Schema{type: :array, items: Schemas.http_log()}, next: Page.next()}
+    }
+
+  def edge_only_example,
+    do:
+      Map.merge(Schemas.http_log_example(), %{
+        edge_request_id: "Xq1Lz9TpRmKc2bN7wE4dYg",
+        request_id: nil,
+        status: 502,
+        upstream_ms: 0.0,
+        total_ms: 31.0,
+        upstream_errors: "connection refused",
+        edge_only: true
+      })
+
+  def run(actor, env_id, input, opts) do
+    mask = Trace.mask?(actor, opts[:target])
+
+    filters =
+      input
+      |> Ket.Op.params()
+      |> Map.drop([:env_id, :org_id])
+      |> Map.update(:from, nil, &Shared.dt/1)
+      |> Map.update(:to, nil, &Shared.dt/1)
+
+    EdgeList.list(
+      env_id,
+      filters,
+      Keyword.take(opts, [:conn]) ++ [mask_pii: mask]
+    )
+  end
+end
+
+defmodule Ket.Ops.RailwayEdge.List do
+  @moduledoc "Op `railway_edge.list` (27 §11.2, #568)."
+  alias Ket.Ops.RailwayEdge.{ListSchemas, Schemas}
+
+  defmodule Input do
+    @moduledoc false
+    require OpenApiSpex
+    alias Ket.Ops.RailwayEdge.ListSchemas
+
+    OpenApiSpex.schema(%{
+      title: "RailwayEdgeListInput",
+      type: :object,
+      properties: ListSchemas.props(:env_id, "Environment id (`env_...`)"),
+      required: [:env_id],
+      additionalProperties: false
+    })
+  end
+
+  defmodule Output do
+    @moduledoc false
+    require OpenApiSpex
+    alias Ket.Ops.RailwayEdge.ListSchemas
+    OpenApiSpex.schema(ListSchemas.output("RailwayEdgeListOutput"))
+  end
+
+  use Ket.Op,
+    name: "railway_edge.list",
+    summary: "List Railway's HTTP logs of an environment",
+    description: """
+    Lists the Railway edge HTTP logs stored for the environment, newest first: the status the client got from the
+    edge, total time at the edge vs upstream, edge region, replica, deployment, upstream errors, and edge_only for
+    requests Ket never saw (502s during a deploy, upstream connect errors, edge timeouts) with no request trace.
+    Default range: the last 24 hours (from/to). Filters: edge_only, status, status_class (5 = 5xx at the edge),
+    edge_region, replica_id, deployment_id, service_id. Kept requests open with request_traces.get (request_id),
+    edge-only ones with railway_edge.http_log (edge_request_id). IP and user agent need pii:read. Paged with limit
+    (default 50) and after.
+    """,
+    permission: "analytics:read",
+    scope: :environment,
+    input: Input,
+    output: Output,
+    http: {:get, "/api/v1/environments/:env_id/railway/edge"},
+    risk: :read,
+    toolset: :insights,
+    pii_output: true,
+    examples: [
+      %{
+        input: %{env_id: "env_01h455vb4pex5vsknk084sn02q", edge_only: true, limit: 2},
+        output: %{logs: [ListSchemas.edge_only_example()], next: nil},
+        note: "requests that failed at the edge and never reached the service"
+      },
+      %{
+        input: %{env_id: "env_01h455vb4pex5vsknk084sn02q", status_class: 2, limit: 1},
+        output: %{logs: [Schemas.http_log_example()], next: "MTc2NDQ5NzEyMzUxMjpSazN4"},
+        note: "the newest 2xx at the edge"
+      }
+    ]
+
+  @impl true
+  def run(actor, input, opts), do: ListSchemas.run(actor, opts[:target].env_id, input, opts)
+end
+
+defmodule Ket.Ops.RailwayEdge.ListInstance do
+  @moduledoc "Op `railway_edge.list_instance` (27 §11.2, #568): edge logs without an environment."
+  alias Ket.Ops.RailwayEdge.ListSchemas
+  alias Ket.Traces.Store
+
+  defmodule Input do
+    @moduledoc false
+    require OpenApiSpex
+    alias Ket.Ops.RailwayEdge.ListSchemas
+
+    OpenApiSpex.schema(%{
+      title: "RailwayEdgeListInstanceInput",
+      type: :object,
+      properties: ListSchemas.props(:org_id, "Organization id (`org_...`)"),
+      required: [:org_id],
+      additionalProperties: false
+    })
+  end
+
+  defmodule Output do
+    @moduledoc false
+    require OpenApiSpex
+    alias Ket.Ops.RailwayEdge.ListSchemas
+    OpenApiSpex.schema(ListSchemas.output("RailwayEdgeListInstanceOutput"))
+  end
+
+  use Ket.Op,
+    name: "railway_edge.list_instance",
+    summary: "List Railway's HTTP logs of Ket's own service",
+    description: """
+    Lists the Railway edge HTTP logs of requests to Ket's own service that named no environment: the edge-only
+    requests Ket never saw (5xx at the edge during a deploy, connect errors, timeouts) and the edge logs of kept
+    env-less requests, newest first, with the filters and fields of railway_edge.list (default range the last 24
+    hours). Needs instance admin. Paged with limit and after.
+    """,
+    permission: "instance:admin",
+    scope: :org,
+    input: Input,
+    output: Output,
+    http: {:get, "/api/v1/orgs/:org_id/admin/railway/edge"},
+    risk: :read,
+    exposure: [:rest, :mcp],
+    toolset: :projects,
+    pii_output: true,
+    examples: [
+      %{
+        input: %{org_id: "org_01h455vb4pex5vsknk084sn02q", edge_only: true, limit: 1},
+        output: %{logs: [ListSchemas.edge_only_example()], next: nil},
+        note: "the newest request that failed at the edge"
+      }
+    ]
+
+  @impl true
+  def run(actor, input, opts), do: ListSchemas.run(actor, Store.instance_env(), input, opts)
+end
+
+defmodule Ket.Ops.RailwayEdge.HttpLogInstance do
+  @moduledoc "Op `railway_edge.http_log_instance` (27 §11.2, #568)."
+  alias Ket.Ops.RailwayEdge.{ListSchemas, Schemas}
+  alias Ket.Ops.RequestTraces.{Shared, Trace}
+  alias Ket.Railway.Edge
+  alias Ket.Traces.Store
+
+  defmodule Input do
+    @moduledoc false
+    require OpenApiSpex
+    alias OpenApiSpex.Schema
+
+    OpenApiSpex.schema(%{
+      title: "RailwayEdgeHttpLogInstanceInput",
+      type: :object,
+      properties: %{
+        org_id: %Schema{type: :string, description: "Organization id (`org_...`)"},
+        id: %Schema{
+          type: :string,
+          maxLength: 128,
+          description: "the edge's request id (X-Railway-Request-Id) or Ket's `req_...`"
+        },
+        from: %Schema{
+          type: :string,
+          format: :"date-time",
+          description: "for an edge id: default 24 hours ago"
+        },
+        to: %Schema{type: :string, format: :"date-time"}
+      },
+      required: [:org_id, :id],
+      additionalProperties: false
+    })
+  end
+
+  defmodule Output do
+    @moduledoc false
+    require OpenApiSpex
+    alias Ket.Ops.RailwayEdge.Schemas
+
+    OpenApiSpex.schema(
+      Map.merge(Schemas.edge(), %{title: "RailwayEdgeHttpLogInstanceOutput", nullable: false})
+    )
+  end
+
+  use Ket.Op,
+    name: "railway_edge.http_log_instance",
+    summary: "Get Railway's HTTP log of an env-less request",
+    description: """
+    Railway's edge HTTP log of one request to Ket's own service that named no environment, by the edge's request
+    id or Ket's req_ id, with the output of railway_edge.http_log: edge status, time at the edge vs upstream,
+    region, replica, upstream errors; edge-only requests (5xx Ket never saw) are found by their edge id. Needs
+    instance admin.
+    """,
+    permission: "instance:admin",
+    scope: :org,
+    input: Input,
+    output: Output,
+    http: {:get, "/api/v1/orgs/:org_id/admin/railway/edge/:id"},
+    risk: :read,
+    exposure: [:rest, :mcp],
+    toolset: :projects,
+    pii_output: true,
+    examples: [
+      %{
+        input: %{org_id: "org_01h455vb4pex5vsknk084sn02q", id: "Xq1Lz9TpRmKc2bN7wE4dYg"},
+        output: Schemas.edge_example(%{http_log: ListSchemas.edge_only_example()}),
+        note: "a 502 during a deploy that never reached Ket"
+      }
+    ]
+
+  @impl true
+  def run(actor, input, opts) do
+    o =
+      Keyword.take(opts, [:conn, :sink, :install]) ++
+        [
+          mask_pii: Trace.mask?(actor, opts[:target]),
+          from: Shared.dt(input.from),
+          to: Shared.dt(input.to)
+        ]
+
+    Edge.http_log(Store.instance_env(), input.id, o)
   end
 end

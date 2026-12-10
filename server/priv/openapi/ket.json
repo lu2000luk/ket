@@ -25017,6 +25017,171 @@
         "x-struct": "Elixir.Ket.Ops.Git.DeployRequest",
         "x-validate": null
       },
+      "RailwayEdgeListOutput": {
+        "properties": {
+          "logs": {
+            "items": {
+              "description": "Railway's HTTP log of the request",
+              "nullable": true,
+              "properties": {
+                "deployment_id": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "downstream_proto": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "edge_only": {
+                  "description": "Ket never saw the request",
+                  "type": "boolean",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "edge_region": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "edge_request_id": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "host": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "ip": {
+                  "description": "per the env's ip_mode; null without pii:read",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "method": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "path": {
+                  "description": "query string stripped",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "replica_id": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "request_id": {
+                  "description": "Ket's `req_` (null: edge only)",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "response_details": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "rx_bytes": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "service_id": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "status": {
+                  "description": "the status the client got from the edge",
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "total_ms": {
+                  "description": "total time at the edge",
+                  "type": "number",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "ts": {
+                  "format": "date-time",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "tx_bytes": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "upstream_address": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "upstream_errors": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "upstream_ms": {
+                  "description": "time upstream (Ket)",
+                  "type": "number",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "upstream_proto": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "user_agent": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "RailwayEdgeListOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.RailwayEdge.List.Output",
+        "x-validate": null
+      },
       "CrashesSymbolizerStatusOutput": {
         "properties": {
           "nodes": {
@@ -33586,6 +33751,196 @@
         "x-struct": "Elixir.Ket.Ops.Integrations.Kinds.Output",
         "x-validate": null
       },
+      "RailwayEdgeHttpLogInstanceOutput": {
+        "description": "the edge the request came through (null: none)",
+        "nullable": false,
+        "properties": {
+          "available": {
+            "description": "false: the edge's log is not available (not indexed yet or past its retention)",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "console_url": {
+            "description": "the service in Railway's dashboard (null off Railway)",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "fetched_at": {
+            "description": "set when this call fetched the log from Railway",
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "http_log": {
+            "description": "Railway's HTTP log of the request",
+            "nullable": true,
+            "properties": {
+              "deployment_id": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "downstream_proto": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "edge_only": {
+                "description": "Ket never saw the request",
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "edge_region": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "edge_request_id": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "host": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "ip": {
+                "description": "per the env's ip_mode; null without pii:read",
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "method": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "path": {
+                "description": "query string stripped",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "replica_id": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "request_id": {
+                "description": "Ket's `req_` (null: edge only)",
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "response_details": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "rx_bytes": {
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "service_id": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "status": {
+                "description": "the status the client got from the edge",
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "total_ms": {
+                "description": "total time at the edge",
+                "type": "number",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "ts": {
+                "format": "date-time",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "tx_bytes": {
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "upstream_address": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "upstream_errors": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "upstream_ms": {
+                "description": "time upstream (Ket)",
+                "type": "number",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "upstream_proto": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "user_agent": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "source": {
+            "enum": [
+              "railway"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "spans_imported": {
+            "description": "edge spans imported by this call",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "RailwayEdgeHttpLogInstanceOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.RailwayEdge.HttpLogInstance.Output",
+        "x-validate": null
+      },
       "UiCommitResult": {
         "properties": {
           "branch": {
@@ -34915,6 +35270,13 @@
               "available": {
                 "description": "false: the edge's log is not available (not indexed yet or past its retention)",
                 "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "console_url": {
+                "description": "the service in Railway's dashboard (null off Railway)",
+                "nullable": true,
+                "type": "string",
                 "x-struct": null,
                 "x-validate": null
               },
@@ -55331,6 +55693,13 @@
                 "x-struct": null,
                 "x-validate": null
               },
+              "console_url": {
+                "description": "the service in Railway's dashboard (null off Railway)",
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
               "fetched_at": {
                 "description": "set when this call fetched the log from Railway",
                 "format": "date-time",
@@ -56276,6 +56645,13 @@
           "available": {
             "description": "false: the edge's log is not available (not indexed yet or past its retention)",
             "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "console_url": {
+            "description": "the service in Railway's dashboard (null off Railway)",
+            "nullable": true,
+            "type": "string",
             "x-struct": null,
             "x-validate": null
           },
@@ -57587,6 +57963,171 @@
         "title": "WebhooksEventTypesOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Webhooks.EventTypes.Output",
+        "x-validate": null
+      },
+      "RailwayEdgeListInstanceOutput": {
+        "properties": {
+          "logs": {
+            "items": {
+              "description": "Railway's HTTP log of the request",
+              "nullable": true,
+              "properties": {
+                "deployment_id": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "downstream_proto": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "edge_only": {
+                  "description": "Ket never saw the request",
+                  "type": "boolean",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "edge_region": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "edge_request_id": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "host": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "ip": {
+                  "description": "per the env's ip_mode; null without pii:read",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "method": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "path": {
+                  "description": "query string stripped",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "replica_id": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "request_id": {
+                  "description": "Ket's `req_` (null: edge only)",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "response_details": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "rx_bytes": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "service_id": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "status": {
+                  "description": "the status the client got from the edge",
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "total_ms": {
+                  "description": "total time at the edge",
+                  "type": "number",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "ts": {
+                  "format": "date-time",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "tx_bytes": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "upstream_address": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "upstream_errors": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "upstream_ms": {
+                  "description": "time upstream (Ket)",
+                  "type": "number",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "upstream_proto": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "user_agent": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "RailwayEdgeListInstanceOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.RailwayEdge.ListInstance.Output",
         "x-validate": null
       },
       "EventPermissionsSetOutput": {
@@ -65021,6 +65562,7 @@
                     "summary": "the edge's view of a kept request",
                     "value": {
                       "available": true,
+                      "console_url": "https://railway.com/project/8b2f6c1e-4d0a-4b7e-9a51-3f1c2d9e7a10/service/5d7e9f1a-2b3c-4d5e-8f60-718293a4b5c6?environmentId=c3e1a9f0-7b2d-4c5e-8f16-2a9d0b4e6c71",
                       "fetched_at": null,
                       "http_log": {
                         "deployment_id": "9b8c7d6e-5f40-4a1b-9c2d-3e4f5a6b7c8d",
@@ -65055,6 +65597,7 @@
                     "summary": "a 502 during a deploy that never reached Ket",
                     "value": {
                       "available": true,
+                      "console_url": "https://railway.com/project/8b2f6c1e-4d0a-4b7e-9a51-3f1c2d9e7a10/service/5d7e9f1a-2b3c-4d5e-8f60-718293a4b5c6?environmentId=c3e1a9f0-7b2d-4c5e-8f16-2a9d0b4e6c71",
                       "fetched_at": null,
                       "http_log": {
                         "deployment_id": "9b8c7d6e-5f40-4a1b-9c2d-3e4f5a6b7c8d",
@@ -70216,6 +70759,7 @@
                       "customer_parent": null,
                       "edge": {
                         "available": true,
+                        "console_url": "https://railway.com/project/8b2f6c1e-4d0a-4b7e-9a51-3f1c2d9e7a10/service/5d7e9f1a-2b3c-4d5e-8f60-718293a4b5c6?environmentId=c3e1a9f0-7b2d-4c5e-8f16-2a9d0b4e6c71",
                         "fetched_at": null,
                         "http_log": {
                           "deployment_id": "9b8c7d6e-5f40-4a1b-9c2d-3e4f5a6b7c8d",
@@ -70353,6 +70897,7 @@
                       "customer_parent": null,
                       "edge": {
                         "available": true,
+                        "console_url": "https://railway.com/project/8b2f6c1e-4d0a-4b7e-9a51-3f1c2d9e7a10/service/5d7e9f1a-2b3c-4d5e-8f60-718293a4b5c6?environmentId=c3e1a9f0-7b2d-4c5e-8f16-2a9d0b4e6c71",
                         "fetched_at": null,
                         "http_log": {
                           "deployment_id": "9b8c7d6e-5f40-4a1b-9c2d-3e4f5a6b7c8d",
@@ -102205,6 +102750,7 @@
                       "customer_parent": null,
                       "edge": {
                         "available": true,
+                        "console_url": "https://railway.com/project/8b2f6c1e-4d0a-4b7e-9a51-3f1c2d9e7a10/service/5d7e9f1a-2b3c-4d5e-8f60-718293a4b5c6?environmentId=c3e1a9f0-7b2d-4c5e-8f16-2a9d0b4e6c71",
                         "fetched_at": null,
                         "http_log": {
                           "deployment_id": "9b8c7d6e-5f40-4a1b-9c2d-3e4f5a6b7c8d",
@@ -104010,6 +104556,291 @@
         "x-ket-permission": "instance:admin",
         "x-ket-risk": "write",
         "x-ket-scope": "org"
+      }
+    },
+    "/api/v1/environments/{env_id}/railway/edge": {
+      "get": {
+        "callbacks": {},
+        "description": "Lists the Railway edge HTTP logs stored for the environment, newest first: the status the client got from the\nedge, total time at the edge vs upstream, edge region, replica, deployment, upstream errors, and edge_only for\nrequests Ket never saw (502s during a deploy, upstream connect errors, edge timeouts) with no request trace.\nDefault range: the last 24 hours (from/to). Filters: edge_only, status, status_class (5 = 5xx at the edge),\nedge_region, replica_id, deployment_id, service_id. Kept requests open with request_traces.get (request_id),\nedge-only ones with railway_edge.http_log (edge_request_id). IP and user agent need pii:read. Paged with limit\n(default 50) and after.\n",
+        "operationId": "railway_edge.list",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "deployment_id",
+            "required": false,
+            "schema": {
+              "maxLength": 64,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "true: only requests Ket never saw; false: only requests Ket kept",
+            "in": "query",
+            "name": "edge_only",
+            "required": false,
+            "schema": {
+              "description": "true: only requests Ket never saw; false: only requests Ket kept",
+              "type": "boolean",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "edge_region",
+            "required": false,
+            "schema": {
+              "maxLength": 64,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "default 24 hours ago",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "description": "default 24 hours ago",
+              "format": "date-time",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "replica_id",
+            "required": false,
+            "schema": {
+              "maxLength": 64,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "a Railway service id",
+            "in": "query",
+            "name": "service_id",
+            "required": false,
+            "schema": {
+              "description": "a Railway service id",
+              "maxLength": 64,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "the edge's status",
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "description": "the edge's status",
+              "maximum": 599,
+              "minimum": 100,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "the edge's status class (5 = 5xx)",
+            "in": "query",
+            "name": "status_class",
+            "required": false,
+            "schema": {
+              "description": "the edge's status class (5 = 5xx)",
+              "maximum": 5,
+              "minimum": 2,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "format": "date-time",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "requests that failed at the edge and never reached the service",
+                    "value": {
+                      "logs": [
+                        {
+                          "deployment_id": "9b8c7d6e-5f40-4a1b-9c2d-3e4f5a6b7c8d",
+                          "downstream_proto": "HTTP/2.0",
+                          "edge_only": true,
+                          "edge_region": "us-west2",
+                          "edge_request_id": "Xq1Lz9TpRmKc2bN7wE4dYg",
+                          "host": "ket.example.com",
+                          "ip": null,
+                          "method": "POST",
+                          "path": "/ai/v1/chat/completions",
+                          "replica_id": "4f6a0b1c-2d3e-4f50-8a1b-2c3d4e5f6a7b",
+                          "request_id": null,
+                          "response_details": null,
+                          "rx_bytes": 1830,
+                          "service_id": "5d7e9f1a-2b3c-4d5e-8f60-718293a4b5c6",
+                          "status": 502,
+                          "total_ms": 31.0,
+                          "ts": "2026-11-30T10:12:07.731Z",
+                          "tx_bytes": 9412,
+                          "upstream_address": "[fd12:3456::7]:8080",
+                          "upstream_errors": "connection refused",
+                          "upstream_ms": 0.0,
+                          "upstream_proto": "HTTP/1.1",
+                          "user_agent": "openai-node/4.77.0"
+                        }
+                      ],
+                      "next": null
+                    }
+                  },
+                  "example2": {
+                    "summary": "the newest 2xx at the edge",
+                    "value": {
+                      "logs": [
+                        {
+                          "deployment_id": "9b8c7d6e-5f40-4a1b-9c2d-3e4f5a6b7c8d",
+                          "downstream_proto": "HTTP/2.0",
+                          "edge_only": false,
+                          "edge_region": "us-west2",
+                          "edge_request_id": "Rk3xvBq2SmyQ0aZ1L5cJtw",
+                          "host": "ket.example.com",
+                          "ip": null,
+                          "method": "POST",
+                          "path": "/ai/v1/chat/completions",
+                          "replica_id": "4f6a0b1c-2d3e-4f50-8a1b-2c3d4e5f6a7b",
+                          "request_id": "req_01jf8x2m4kq7w3v9b5n6t0r1yz",
+                          "response_details": null,
+                          "rx_bytes": 1830,
+                          "service_id": "5d7e9f1a-2b3c-4d5e-8f60-718293a4b5c6",
+                          "status": 200,
+                          "total_ms": 4221.0,
+                          "ts": "2026-11-30T10:12:07.731Z",
+                          "tx_bytes": 9412,
+                          "upstream_address": "[fd12:3456::7]:8080",
+                          "upstream_errors": null,
+                          "upstream_ms": 4214.0,
+                          "upstream_proto": "HTTP/1.1",
+                          "user_agent": "openai-node/4.77.0"
+                        }
+                      ],
+                      "next": "MTc2NDQ5NzEyMzUxMjpSazN4"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/RailwayEdgeListOutput"
+                }
+              }
+            },
+            "description": "List Railway's HTTP logs of an environment"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List Railway's HTTP logs of an environment",
+        "tags": [
+          "insights"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "edge_only": true,
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "limit": 2
+            },
+            "note": "requests that failed at the edge and never reached the service"
+          },
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "limit": 1,
+              "status_class": 2
+            },
+            "note": "the newest 2xx at the edge"
+          }
+        ],
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "logs"
+        },
+        "x-ket-permission": "analytics:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
       }
     },
     "/api/v1/environments/{env_id}/export_destinations/{id}/backfill": {
@@ -138805,6 +139636,250 @@
         "x-ket-scope": "org"
       }
     },
+    "/api/v1/orgs/{org_id}/admin/railway/edge": {
+      "get": {
+        "callbacks": {},
+        "description": "Lists the Railway edge HTTP logs of requests to Ket's own service that named no environment: the edge-only\nrequests Ket never saw (5xx at the edge during a deploy, connect errors, timeouts) and the edge logs of kept\nenv-less requests, newest first, with the filters and fields of railway_edge.list (default range the last 24\nhours). Needs instance admin. Paged with limit and after.\n",
+        "operationId": "railway_edge.list_instance",
+        "parameters": [
+          {
+            "description": "Organization id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Organization id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "deployment_id",
+            "required": false,
+            "schema": {
+              "maxLength": 64,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "true: only requests Ket never saw; false: only requests Ket kept",
+            "in": "query",
+            "name": "edge_only",
+            "required": false,
+            "schema": {
+              "description": "true: only requests Ket never saw; false: only requests Ket kept",
+              "type": "boolean",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "edge_region",
+            "required": false,
+            "schema": {
+              "maxLength": 64,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "default 24 hours ago",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "description": "default 24 hours ago",
+              "format": "date-time",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "replica_id",
+            "required": false,
+            "schema": {
+              "maxLength": 64,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "a Railway service id",
+            "in": "query",
+            "name": "service_id",
+            "required": false,
+            "schema": {
+              "description": "a Railway service id",
+              "maxLength": 64,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "the edge's status",
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "description": "the edge's status",
+              "maximum": 599,
+              "minimum": 100,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "the edge's status class (5 = 5xx)",
+            "in": "query",
+            "name": "status_class",
+            "required": false,
+            "schema": {
+              "description": "the edge's status class (5 = 5xx)",
+              "maximum": 5,
+              "minimum": 2,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "format": "date-time",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "the newest request that failed at the edge",
+                    "value": {
+                      "logs": [
+                        {
+                          "deployment_id": "9b8c7d6e-5f40-4a1b-9c2d-3e4f5a6b7c8d",
+                          "downstream_proto": "HTTP/2.0",
+                          "edge_only": true,
+                          "edge_region": "us-west2",
+                          "edge_request_id": "Xq1Lz9TpRmKc2bN7wE4dYg",
+                          "host": "ket.example.com",
+                          "ip": null,
+                          "method": "POST",
+                          "path": "/ai/v1/chat/completions",
+                          "replica_id": "4f6a0b1c-2d3e-4f50-8a1b-2c3d4e5f6a7b",
+                          "request_id": null,
+                          "response_details": null,
+                          "rx_bytes": 1830,
+                          "service_id": "5d7e9f1a-2b3c-4d5e-8f60-718293a4b5c6",
+                          "status": 502,
+                          "total_ms": 31.0,
+                          "ts": "2026-11-30T10:12:07.731Z",
+                          "tx_bytes": 9412,
+                          "upstream_address": "[fd12:3456::7]:8080",
+                          "upstream_errors": "connection refused",
+                          "upstream_ms": 0.0,
+                          "upstream_proto": "HTTP/1.1",
+                          "user_agent": "openai-node/4.77.0"
+                        }
+                      ],
+                      "next": null
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/RailwayEdgeListInstanceOutput"
+                }
+              }
+            },
+            "description": "List Railway's HTTP logs of Ket's own service"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List Railway's HTTP logs of Ket's own service",
+        "tags": [
+          "projects"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "edge_only": true,
+              "limit": 1,
+              "org_id": "org_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "the newest request that failed at the edge"
+          }
+        ],
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "logs"
+        },
+        "x-ket-permission": "instance:admin",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
+      }
+    },
     "/api/v1/orgs/{org_id}/admin/health": {
       "get": {
         "callbacks": {},
@@ -149879,6 +150954,148 @@
         "x-ket-permission": "agent:read",
         "x-ket-risk": "write",
         "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/orgs/{org_id}/admin/railway/edge/{id}": {
+      "get": {
+        "callbacks": {},
+        "description": "Railway's edge HTTP log of one request to Ket's own service that named no environment, by the edge's request\nid or Ket's req_ id, with the output of railway_edge.http_log: edge status, time at the edge vs upstream,\nregion, replica, upstream errors; edge-only requests (5xx Ket never saw) are found by their edge id. Needs\ninstance admin.\n",
+        "operationId": "railway_edge.http_log_instance",
+        "parameters": [
+          {
+            "description": "Organization id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Organization id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "the edge's request id (X-Railway-Request-Id) or Ket's `req_...`",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "the edge's request id (X-Railway-Request-Id) or Ket's `req_...`",
+              "maxLength": 128,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "for an edge id: default 24 hours ago",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "description": "for an edge id: default 24 hours ago",
+              "format": "date-time",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "format": "date-time",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "a 502 during a deploy that never reached Ket",
+                    "value": {
+                      "available": true,
+                      "console_url": "https://railway.com/project/8b2f6c1e-4d0a-4b7e-9a51-3f1c2d9e7a10/service/5d7e9f1a-2b3c-4d5e-8f60-718293a4b5c6?environmentId=c3e1a9f0-7b2d-4c5e-8f16-2a9d0b4e6c71",
+                      "fetched_at": null,
+                      "http_log": {
+                        "deployment_id": "9b8c7d6e-5f40-4a1b-9c2d-3e4f5a6b7c8d",
+                        "downstream_proto": "HTTP/2.0",
+                        "edge_only": true,
+                        "edge_region": "us-west2",
+                        "edge_request_id": "Xq1Lz9TpRmKc2bN7wE4dYg",
+                        "host": "ket.example.com",
+                        "ip": null,
+                        "method": "POST",
+                        "path": "/ai/v1/chat/completions",
+                        "replica_id": "4f6a0b1c-2d3e-4f50-8a1b-2c3d4e5f6a7b",
+                        "request_id": null,
+                        "response_details": null,
+                        "rx_bytes": 1830,
+                        "service_id": "5d7e9f1a-2b3c-4d5e-8f60-718293a4b5c6",
+                        "status": 502,
+                        "total_ms": 31.0,
+                        "ts": "2026-11-30T10:12:07.731Z",
+                        "tx_bytes": 9412,
+                        "upstream_address": "[fd12:3456::7]:8080",
+                        "upstream_errors": "connection refused",
+                        "upstream_ms": 0.0,
+                        "upstream_proto": "HTTP/1.1",
+                        "user_agent": "openai-node/4.77.0"
+                      },
+                      "source": "railway",
+                      "spans_imported": 0
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/RailwayEdgeHttpLogInstanceOutput"
+                }
+              }
+            },
+            "description": "Get Railway's HTTP log of an env-less request"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Get Railway's HTTP log of an env-less request",
+        "tags": [
+          "projects"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "id": "Xq1Lz9TpRmKc2bN7wE4dYg",
+              "org_id": "org_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "a 502 during a deploy that never reached Ket"
+          }
+        ],
+        "x-ket-permission": "instance:admin",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
       }
     },
     "/api/v1/orgs/{org_id}/admin/restart": {
