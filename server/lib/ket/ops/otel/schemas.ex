@@ -131,7 +131,7 @@ defmodule Ket.Ops.Otel.Common do
     end
   end
 
-  @doc "An insight query's OpenTelemetry metric spec checked (`:ok` for any other kind): insights.create / update."
+  @doc "An insight query's OpenTelemetry or KRM metric spec checked (`:ok` for any other kind): insights.create / update."
   def check_insight(%{"kind" => "otel_metric"} = q) do
     now = DateTime.utc_now()
 
@@ -139,6 +139,9 @@ defmodule Ket.Ops.Otel.Common do
            Metrics.check(Map.merge(q, %{"from" => DateTime.add(now, -3600), "to" => now})),
          do: :ok
   end
+
+  def check_insight(%{"kind" => "krm_metric"} = q),
+    do: with({:ok, _} <- Ket.Krm.Metrics.check_insight(q), do: :ok)
 
   def check_insight(_query), do: :ok
 

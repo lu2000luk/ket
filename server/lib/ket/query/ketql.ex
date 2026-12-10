@@ -32,7 +32,7 @@ defmodule Ket.Query.KetQL do
       scope over `user_properties_latest`, `user_kv_latest`, `groups` (`:group_types`, name -> index 0..4)
     * `session.<column>`: `LEFT JOIN sessions AS __s`
     * `inCohort('coh_…' | 'name')` (names from `:cohorts`, `[%{id, name}]`)
-    * `'usr_…'`, `'ses_…'`, `'dev_…'`, `'cli_…'` compared with a UUID column -> a UUID parameter
+    * `'usr_…'`, `'ses_…'`, `'dev_…'`, `'cli_…'`, `'krm_…'` compared with a UUID column -> a UUID parameter
     * `{tz}` (15 §3.8): the viewer's or project's IANA zone, from `:variables` or else `:timezone` (else UTC), a
       bound string, so `toDayOfWeek(timestamp, 0, {tz})` works in every dialect's translation
     * `{date_from}`, `{date_to}` (ISO 8601), `{interval}`, `{filters}` from `:variables`: insight filter ASTs,
@@ -66,6 +66,9 @@ defmodule Ket.Query.KetQL do
     "policy_assignments" => [:user],
     "request_traces" => [:user],
     "ad_spend" => [],
+    "krm_samples" => [],
+    "krm_rollups" => [],
+    "krm_series" => [],
     "groups" => [],
     "user_id_overrides" => []
   }
@@ -81,8 +84,8 @@ defmodule Ket.Query.KetQL do
   }
   @tail ~w(PREWHERE WHERE GROUP HAVING WINDOW QUALIFY ORDER LIMIT OFFSET FETCH)
   @join_words ~w(LEFT RIGHT FULL INNER OUTER CROSS ANY ALL SEMI ANTI ASOF GLOBAL PASTE)
-  @uuid_cols ~w(user_id session_id device_id client_id from_user_id to_user_id)
-  @id_literal ~r/\A(usr|ses|dev|cli)_[0-9a-z]{26}\z/
+  @uuid_cols ~w(user_id session_id device_id client_id from_user_id to_user_id monitor_id)
+  @id_literal ~r/\A(usr|ses|dev|cli|krm)_[0-9a-z]{26}\z/
   @key ~r/\A[\p{L}\p{N}_$@:\/+\- .]{1,128}\z/u
   @word ~r/\A[A-Za-z_][A-Za-z0-9_]*\z/
   @prop_types ["String", "Float64", "Bool", "DateTime64(3)"]

@@ -30,10 +30,14 @@ defmodule Ket.Krm.Read do
 
   @doc """
   Series of `metric` in `env_id` over `[from, to)` (ms) at `step` seconds aggregated by `agg`. `q`: `metric`,
-  `from`, `to`, `step`, `agg` (default `avg`), `monitor_id` (optional `krm_` id), `now` (ms, default the clock),
-  `retention` (`Ket.Krm.Retention`, default the built-in one). `{:ok, %{segments, series}}`: `segments` the
-  `[%{res, from, to}]` read, `series` `[%{monitor_id, series_hash, labels, points}]` with `points` `[[ts, value]]`.
-  `opts`: `:conn`, `:database`.
+  `from`, `to`, `step`, `agg` (default `avg`), `monitor_id` (optional `krm_` id) or `monitor_ids` (a list of them),
+  `labels` (`%{key => value}`: series labels that must equal), `group_by` (label keys, `"monitor"` for the monitor;
+  `[]` merges every series into one; nil keeps one series per monitor and series hash), `group_agg` (how series of
+  a group combine per bucket: `sum`, `avg`, `min`, `max`; default by `agg`), `raw` (true: raw samples only), `now`
+  (ms, default the clock), `retention` (`Ket.Krm.Retention`, default the built-in one). `{:ok, %{segments,
+  series}}`: `segments` the `[%{res, from, to}]` read, `series` `[%{monitor_id, series_hash, labels, points}]` with
+  `points` `[[ts, value]]` (a group: `monitor_id` only when grouped by monitor, `series_hash` nil, `labels` the group
+  values, `count` the series in it). `opts`: `:conn`, `:database`.
   """
   @spec query(String.t(), map(), keyword()) :: {:ok, map()} | {:error, Error.t()}
   def query(env_id, q, opts \\ []) do
@@ -42,24 +46,85 @@ defmodule Ket.Krm.Read do
     now = q[:now] || System.os_time(:millisecond)
 
     with :ok <- check(q, agg, step),
+         :ok <- check_group(q),
          {:ok, env} <- uuid(env_id, "env"),
          {:ok, mon} <- monitor(q[:monitor_id]),
+         {:ok, mons} <- monitors(q[:monitor_ids]),
+         {:ok, labels} <- labels(q[:labels]),
          {:ok, db} <- OtelRead.database(opts) do
       segs =
-        segments(q.from, q.to, step, {now, q[:retention] || Retention.compile(nil), q.metric})
+        if q[:raw],
+          do: [{0, q.from, q.to}],
+          else:
+            segments(q.from, q.to, step, {now, q[:retention] || Retention.compile(nil), q.metric})
 
-      ctx = %{env: env, db: db, metric: q.metric, monitor: mon}
+      ctx = %{env: env, db: db, metric: q.metric, monitor: mon, monitors: mons, labels: labels}
 
       with {:ok, rows} <- read(segs, ctx, opts),
-           {:ok, gaps} <- read(segs, %{ctx | metric: Ingest.gap_metric()}, opts) do
+           {:ok, gaps} <- read(segs, %{ctx | metric: Ingest.gap_metric(), labels: []}, opts) do
         {:ok,
          %{
            segments: Enum.map(segs, fn {res, f, t} -> %{res: res, from: f, to: t} end),
-           series: series(rows, gaps, step * 1000, agg)
+           series:
+             rows
+             |> series(gaps, step * 1000, agg)
+             |> group(q[:group_by], q[:group_agg] || group_agg(agg))
          }}
       end
     end
   end
+
+  @group_aggs ~w(sum avg min max)
+
+  @doc "How `group_by` combines series per bucket (`group_agg`)."
+  def group_aggs, do: @group_aggs
+
+  # the per-bucket merge of a group's series when the caller names none: sums add, extremes keep their extreme
+  defp group_agg(agg) when agg in ~w(sum count increase rate), do: "sum"
+  defp group_agg("min"), do: "min"
+  defp group_agg(agg) when agg in ~w(max p95), do: "max"
+  defp group_agg(_agg), do: "avg"
+
+  defp check_group(q) do
+    g = q[:group_by]
+
+    cond do
+      not (is_nil(g) or (is_list(g) and length(g) <= 10 and Enum.all?(g, &label_key?/1))) ->
+        invalid("group_by is a list of at most 10 label keys")
+
+      q[:group_agg] not in [nil | @group_aggs] ->
+        invalid("group_agg is one of #{Enum.join(@group_aggs, ", ")}")
+
+      true ->
+        :ok
+    end
+  end
+
+  defp label_key?(k), do: is_binary(k) and byte_size(k) in 1..255
+
+  defp monitors(nil), do: {:ok, nil}
+  defp monitors([]), do: {:ok, nil}
+
+  defp monitors(ids) when is_list(ids) and length(ids) <= 500 do
+    Enum.reduce_while(ids, {:ok, []}, fn id, {:ok, acc} ->
+      case monitor(id) do
+        {:ok, u} -> {:cont, {:ok, acc ++ [u]}}
+        e -> {:halt, e}
+      end
+    end)
+  end
+
+  defp monitors(_ids), do: invalid("monitor_ids is a list of at most 500 krm_ ids")
+
+  defp labels(nil), do: {:ok, []}
+
+  defp labels(m) when is_map(m) and map_size(m) <= 20 do
+    if Enum.all?(m, fn {k, v} -> label_key?(to_string(k)) and is_binary(v) end),
+      do: {:ok, m |> Enum.map(fn {k, v} -> {to_string(k), v} end) |> Enum.sort()},
+      else: invalid("labels maps label keys to string values")
+  end
+
+  defp labels(_m), do: invalid("labels is an object of at most 20 label values")
 
   defp check(q, agg, step) do
     cond do
@@ -163,6 +228,8 @@ defmodule Ket.Krm.Read do
         do: {["monitor_id = {mon:UUID}" | conds], %{"mon" => ctx.monitor}},
         else: {conds, %{}}
 
+    {conds, params} = filters(ctx, conds, params)
+
     where =
       [
         "env_id = {env:UUID}",
@@ -192,6 +259,33 @@ defmodule Ket.Krm.Read do
       settings: []
     }
   end
+
+  # `monitors` (a list of UUIDs) and `labels` (`[{key, value}]`) of #554; absent keys print nothing (the #552 goldens)
+  defp filters(ctx, conds, params) do
+    {conds, params} =
+      case ctx[:monitors] do
+        [_ | _] = ms ->
+          names = for i <- 0..(length(ms) - 1), do: "{mon#{i}:UUID}"
+
+          {conds ++ ["monitor_id IN (#{Enum.join(names, ", ")})"],
+           Map.merge(params, ms |> Enum.with_index() |> Map.new(fn {m, i} -> {"mon#{i}", m} end))}
+
+        _ ->
+          {conds, params}
+      end
+
+    (ctx[:labels] || [])
+    |> Enum.with_index()
+    |> Enum.reduce({conds, params}, fn {{k, v}, i}, {cs, ps} ->
+      {cs ++ [label_expr("lk#{i}") <> " = {lv#{i}:String}"],
+       Map.merge(ps, %{"lk#{i}" => k, "lv#{i}" => v})}
+    end)
+  end
+
+  @doc false
+  # a series label's value ('' when the series has no such label), portable over the three dialects
+  def label_expr(param),
+    do: "coalesce(mapValues(labels)[indexOf(mapKeys(labels), {#{param}:String})], '')"
 
   defp row(0, [mon, hash, labels, ts, value, mn, mx, p95, count]) do
     v = num(value)
@@ -296,4 +390,37 @@ defmodule Ket.Krm.Read do
   end
 
   defp monitor_id(uuid), do: Ket.ID.encode("krm", Ecto.UUID.dump!(uuid))
+
+  # group_by (#554): series with equal group values merge per bucket by `how`; a bucket where every member has no
+  # value (a gap) stays nil
+  defp group(series, nil, _how), do: series
+
+  defp group(series, keys, how) do
+    series
+    |> Enum.group_by(fn s -> Map.new(keys, &{&1, group_value(s, &1)}) end)
+    |> Enum.sort_by(fn {g, _} -> Enum.map(keys, &g[&1]) end)
+    |> Enum.map(fn {g, members} ->
+      %{
+        monitor_id: if("monitor" in keys, do: g["monitor"]),
+        series_hash: nil,
+        labels: Map.delete(g, "monitor"),
+        count: length(members),
+        points:
+          members
+          |> Enum.flat_map(& &1.points)
+          |> Enum.group_by(&hd/1, &List.last/1)
+          |> Enum.sort()
+          |> Enum.map(fn {ts, vs} -> [ts, merge(how, Enum.reject(vs, &is_nil/1))] end)
+      }
+    end)
+  end
+
+  defp group_value(s, "monitor"), do: s.monitor_id
+  defp group_value(s, key), do: Map.get(s.labels, key, "")
+
+  defp merge(_how, []), do: nil
+  defp merge("sum", vs), do: Enum.sum(vs)
+  defp merge("min", vs), do: Enum.min(vs)
+  defp merge("max", vs), do: Enum.max(vs)
+  defp merge("avg", vs), do: Enum.sum(vs) / length(vs)
 end

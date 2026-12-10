@@ -34,7 +34,7 @@ defmodule Ket.Scripts.Scratch do
   @rate {1, 60}
   @kinds ~w(user event flag cohort insight crash session dataset)
   # bridge capabilities that are named differently as permissions (01 §4.5)
-  @as_perm %{"kv" => "users", "policies" => "experiments"}
+  @as_perm %{"kv" => "users", "policies" => "experiments", "metrics" => "analytics"}
   # ops without a catalog capability that a scratch run gates on the caller's permission
   @extra ~w(connectors:read connectors:write secrets:read)
 
@@ -180,8 +180,8 @@ defmodule Ket.Scripts.Scratch do
 
   @doc """
   The bridge capabilities of a scratch run of `actor` in `target` (03 §22): each capability of the bridge catalog
-  (plus `connectors:read|write` and `secrets:read`) whose permission the actor holds there (`kv:*` and `policies:*`
-  are checked as `users:*` and `experiments:*`).
+  (plus `connectors:read|write` and `secrets:read`) whose permission the actor holds there (`kv:*`, `policies:*`
+  and `metrics:*` are checked as `users:*`, `experiments:*` and `analytics:*`).
   """
   @spec ceiling(Actor.t(), map()) :: [String.t()]
   def ceiling(actor, target) do

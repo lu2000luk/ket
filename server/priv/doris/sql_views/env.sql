@@ -278,6 +278,29 @@ SELECT s.source_id AS source_id, s.`date` AS `date`, s.campaign_id AS campaign_i
 FROM {database}.ad_spend AS s
 WHERE s.env_id = '{env_id}';
 
+-- KRM machine metrics (26 §12, §15.1): raw points, 1 m / 1 h / 1 d rollups (res in seconds; v_avg = v_sum / v_count,
+-- a counter's v_sum is its increase in the bucket) and the series catalog (unique key: the newest row)
+CREATE VIEW IF NOT EXISTS ket_sql_{env_hex}.krm_samples AS
+SELECT s.monitor_id AS monitor_id, s.metric AS metric, s.series_hash AS series_hash, s.ts AS `timestamp`,
+  s.labels AS labels, s.kind AS kind, s.value AS value, s.v_min AS v_min, s.v_max AS v_max, s.v_p95 AS v_p95,
+  s.v_count AS v_count
+FROM {database}.krm_samples AS s
+WHERE s.env_id = '{env_id}';
+
+CREATE VIEW IF NOT EXISTS ket_sql_{env_hex}.krm_rollups AS
+SELECT r.monitor_id AS monitor_id, r.res AS res, r.metric AS metric, r.series_hash AS series_hash,
+  r.ts AS `timestamp`, r.labels AS labels, r.kind AS kind, r.v_min AS v_min, r.v_max AS v_max, r.v_sum AS v_sum,
+  r.v_count AS v_count, CASE WHEN r.v_count > 0 THEN r.v_sum / r.v_count END AS v_avg, r.v_first AS v_first,
+  r.v_last AS v_last, r.v_p95 AS v_p95, r.approx AS approx
+FROM {database}.krm_rollups AS r
+WHERE r.env_id = '{env_id}';
+
+CREATE VIEW IF NOT EXISTS ket_sql_{env_hex}.krm_series AS
+SELECT c.monitor_id AS monitor_id, c.metric AS metric, c.series_hash AS series_hash, c.labels AS labels,
+  c.kind AS kind, c.unit AS unit, c.first_seen AS first_seen, c.last_seen AS last_seen
+FROM {database}.krm_series AS c
+WHERE c.env_id = '{env_id}';
+
 -- per-user caps (02 §10.7.4 item 6, §12.2): Doris user properties cannot be raised by a session, unlike SET
 CREATE USER IF NOT EXISTS 'ket_sql_{env_hex}'@'%' IDENTIFIED BY '{password}';
 -- a changed KET_SECRET_KEY_BASE takes effect on the next setup
@@ -339,6 +362,12 @@ CREATE ROW POLICY IF NOT EXISTS ket_sql_{env_hex} ON {database}.request_traces A
   USING (env_id = '{env_id}');
 CREATE ROW POLICY IF NOT EXISTS ket_sql_{env_hex} ON {database}.ad_spend AS RESTRICTIVE TO ket_sql_{env_hex}
   USING (env_id = '{env_id}');
+CREATE ROW POLICY IF NOT EXISTS ket_sql_{env_hex} ON {database}.krm_samples AS RESTRICTIVE TO ket_sql_{env_hex}
+  USING (env_id = '{env_id}');
+CREATE ROW POLICY IF NOT EXISTS ket_sql_{env_hex} ON {database}.krm_rollups AS RESTRICTIVE TO ket_sql_{env_hex}
+  USING (env_id = '{env_id}');
+CREATE ROW POLICY IF NOT EXISTS ket_sql_{env_hex} ON {database}.krm_series AS RESTRICTIVE TO ket_sql_{env_hex}
+  USING (env_id = '{env_id}');
 CREATE ROW POLICY IF NOT EXISTS ket_sqlx_{env_hex} ON {database}.events AS RESTRICTIVE TO ket_sqlx_{env_hex}
   USING (env_id = '{env_id}');
 CREATE ROW POLICY IF NOT EXISTS ket_sqlx_{env_hex} ON {database}.user_overrides_map AS RESTRICTIVE TO ket_sqlx_{env_hex}
@@ -378,4 +407,10 @@ CREATE ROW POLICY IF NOT EXISTS ket_sqlx_{env_hex} ON {database}.policy_assignme
 CREATE ROW POLICY IF NOT EXISTS ket_sqlx_{env_hex} ON {database}.request_traces AS RESTRICTIVE TO ket_sqlx_{env_hex}
   USING (env_id = '{env_id}');
 CREATE ROW POLICY IF NOT EXISTS ket_sqlx_{env_hex} ON {database}.ad_spend AS RESTRICTIVE TO ket_sqlx_{env_hex}
+  USING (env_id = '{env_id}');
+CREATE ROW POLICY IF NOT EXISTS ket_sqlx_{env_hex} ON {database}.krm_samples AS RESTRICTIVE TO ket_sqlx_{env_hex}
+  USING (env_id = '{env_id}');
+CREATE ROW POLICY IF NOT EXISTS ket_sqlx_{env_hex} ON {database}.krm_rollups AS RESTRICTIVE TO ket_sqlx_{env_hex}
+  USING (env_id = '{env_id}');
+CREATE ROW POLICY IF NOT EXISTS ket_sqlx_{env_hex} ON {database}.krm_series AS RESTRICTIVE TO ket_sqlx_{env_hex}
   USING (env_id = '{env_id}');
