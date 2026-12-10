@@ -22,6 +22,7 @@ __export(api_exports, {
   insights: () => insights,
   jobs: () => jobs,
   journeys: () => journeys,
+  krm: () => krm,
   makeUser: () => makeUser,
   messaging: () => messaging,
   policies: () => policies,
@@ -977,6 +978,68 @@ var annotations = {
     await cur().call("annotations.delete", { id });
   }
 };
+var monitor = (m) => ({
+  id: m.id,
+  name: m.name,
+  state: m.state,
+  lastSeenAt: epoch(m.last_seen_at),
+  version: m.agent_version ?? null,
+  os: m.os ?? null,
+  arch: m.arch ?? null,
+  labels: m.labels ?? {}
+});
+var metrics = {
+  query: async (q) => {
+    const r = await cur().call("krm_metrics.query", {
+      metric: q.metric,
+      monitors: q.monitors,
+      labels: q.labels,
+      aggregation: q.aggregation,
+      group_by: q.groupBy,
+      from: iso(q.since),
+      to: iso(q.until),
+      step_s: q.stepMs === void 0 ? void 0 : Math.max(1, Math.round(q.stepMs / 1e3))
+    });
+    return r.series.map((s) => ({
+      metric: q.metric,
+      monitor: s.monitor ?? "",
+      labels: s.labels,
+      points: s.points.filter((p) => p[1] !== null).map(([ts, value]) => ({ ts, value }))
+    }));
+  },
+  latest: async (q) => (await cur().call("krm_metrics.latest", { metric: q.metric, monitors: q.monitors, labels: q.labels })).points.map((p) => ({
+    metric: p.metric,
+    monitor: p.monitor ?? "",
+    labels: p.labels,
+    ts: p.ts,
+    value: p.value
+  })),
+  promql: (query, o = {}) => cur().call(
+    "obs.promql",
+    o.since === void 0 ? { kind: "query", query, time: iso(o.at) } : {
+      kind: "query_range",
+      query,
+      start: iso(o.since),
+      end: iso(o.until),
+      step_s: o.stepMs === void 0 ? void 0 : o.stepMs / 1e3
+    }
+  ),
+  monitors: {
+    list: async (q = {}) => (await cur().call("krm_monitors.list", {
+      state: q.state,
+      label: q.label,
+      limit: 200
+    })).monitors.map(monitor),
+    get: async (name) => {
+      try {
+        return monitor(await cur().call("krm_monitors.get", { monitor: name }));
+      } catch (e) {
+        if (e.code === "not_found") return null;
+        throw e;
+      }
+    }
+  }
+};
 var utils = {
   trace,
   now: () => Date.now(),
@@ -1030,6 +1093,7 @@ var utils = {
   scratchpad,
   adSpend,
   annotations,
+  metrics,
   ext: new Proxy(
     {},
     {
@@ -1115,6 +1179,14 @@ var crash = defs(
 var feedback = defs(
   {},
   { submitted: "feedback.submitted", surveyResponse: "feedback.surveyResponse" }
+);
+var krm = defs(
+  {},
+  {
+    statusChanged: "krm.statusChanged",
+    checkChanged: "krm.checkChanged",
+    configApplied: "krm.configApplied"
+  }
 );
 var ai = defs(
   {
@@ -1565,6 +1637,7 @@ Object.assign(globalThis, {
       "insights",
       "crash",
       "feedback",
+      "krm",
       "ai",
       "flags",
       "journeys",

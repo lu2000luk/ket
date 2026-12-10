@@ -22,7 +22,7 @@ Runs a saved insight in this environment and returns its result: an insight AST 
 insight as sql.query does (as the environment's ClickHouse user; it also needs sql:read), with its declared
 params (`params` overrides their defaults) and dashboard `variables`, an `otel_metric` insight as
 otel_metrics.query does (it also needs analytics:read) over `variables` date_from/date_to (default the last 24
-hours), an `ad_spend` insight as ad_spend.query does (it also needs ad_spend:read; default its range, else 30
+hours), a `krm_metric` insight as krm_metrics.query does (same permission and window), an `ad_spend` insight as ad_spend.query does (it also needs ad_spend:read; default its range, else 30
 days). Cached like the direct calls.
 
 ## Parameters

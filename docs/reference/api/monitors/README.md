@@ -20,6 +20,19 @@
 | [`krm_enrollment.create`](krm_enrollment.create.md) | `POST /api/v1/environments/{env_id}/krm-enrollment-keys` | Create a KRM enrollment key |
 | [`krm_enrollment.list`](krm_enrollment.list.md) | `GET /api/v1/environments/{env_id}/krm-enrollment-keys` | List KRM enrollment keys |
 | [`krm_enrollment.revoke`](krm_enrollment.revoke.md) | `DELETE /api/v1/environments/{env_id}/krm-enrollment-keys/{key_id}` | Revoke a KRM enrollment key |
+| [`krm_instance_settings.get`](krm_instance_settings.get.md) | `GET /api/v1/orgs/{org_id}/admin/krm` | Instance KRM settings |
+| [`krm_instance_settings.update`](krm_instance_settings.update.md) | `PATCH /api/v1/orgs/{org_id}/admin/krm` | Change the instance KRM settings |
+| [`krm_metrics.catalog`](krm_metrics.catalog.md) | `GET /api/v1/environments/{env_id}/krm-metrics/catalog` | List the metrics KRM agents collect |
+| [`krm_metrics.checks`](krm_metrics.checks.md) | `GET /api/v1/environments/{env_id}/krm-metrics/checks` | List the health check results KRM agents report |
+| [`krm_metrics.containers`](krm_metrics.containers.md) | `GET /api/v1/environments/{env_id}/krm-metrics/containers` | List the containers KRM agents report |
+| [`krm_metrics.labels`](krm_metrics.labels.md) | `GET /api/v1/environments/{env_id}/krm-metrics/labels` | List KRM label keys or values |
+| [`krm_metrics.latest`](krm_metrics.latest.md) | `POST /api/v1/environments/{env_id}/krm-metrics/latest` | Get the newest value of KRM series |
+| [`krm_metrics.names`](krm_metrics.names.md) | `GET /api/v1/environments/{env_id}/krm-metrics/names` | List the KRM metrics an environment received |
+| [`krm_metrics.preset`](krm_metrics.preset.md) | `POST /api/v1/environments/{env_id}/krm-metrics/preset` | Start a query builder query over KRM metrics |
+| [`krm_metrics.processes`](krm_metrics.processes.md) | `GET /api/v1/environments/{env_id}/krm-metrics/processes` | List the processes KRM agents report |
+| [`krm_metrics.query`](krm_metrics.query.md) | `POST /api/v1/environments/{env_id}/krm-metrics/query` | Query KRM metric series |
+| [`krm_metrics.runtimes`](krm_metrics.runtimes.md) | `GET /api/v1/environments/{env_id}/krm-metrics/runtimes` | List the language runtimes KRM agents measure |
+| [`krm_metrics.series`](krm_metrics.series.md) | `GET /api/v1/environments/{env_id}/krm-metrics/series` | List KRM series |
 | [`krm_monitors.create`](krm_monitors.create.md) | `POST /api/v1/environments/{env_id}/krm-monitors` | Create a KRM monitor |
 | [`krm_monitors.delete`](krm_monitors.delete.md) | `DELETE /api/v1/environments/{env_id}/krm-monitors/{monitor}` | Delete a KRM monitor |
 | [`krm_monitors.disable`](krm_monitors.disable.md) | `POST /api/v1/environments/{env_id}/krm-monitors/{monitor}/disable` | Disable a KRM monitor |
@@ -39,5 +52,8 @@
 | [`krm_profiles.reorder`](krm_profiles.reorder.md) | `POST /api/v1/environments/{env_id}/krm-profiles/reorder` | Reorder KRM config profiles |
 | [`krm_profiles.update`](krm_profiles.update.md) | `PATCH /api/v1/environments/{env_id}/krm-profiles/{profile}` | Change a KRM config profile |
 | [`krm_runtimes.detected`](krm_runtimes.detected.md) | `GET /api/v1/environments/{env_id}/krm-runtimes` | List language runtimes KRM agents detected |
+| [`krm_self.disable`](krm_self.disable.md) | `POST /api/v1/orgs/{org_id}/admin/krm/self/disable` | Stop KRM on this node |
+| [`krm_self.enable`](krm_self.enable.md) | `POST /api/v1/orgs/{org_id}/admin/krm/self/enable` | Install KRM on this node |
+| [`krm_self.get`](krm_self.get.md) | `GET /api/v1/orgs/{org_id}/admin/krm/self` | The KRM self-monitor of each Ket node |
 | [`krm_settings.get`](krm_settings.get.md) | `GET /api/v1/environments/{env_id}/krm-settings` | Get an environment's KRM settings |
 | [`krm_settings.update`](krm_settings.update.md) | `PATCH /api/v1/environments/{env_id}/krm-settings` | Change an environment's KRM settings |

@@ -31,7 +31,7 @@ masked. Answers are cached for the environment's federation_cache_s. obs.sources
 | Name | In | Type | Required | Description |
 |---|---|---|---|---|
 | `env_id` | path | string | yes | Environment id (`env_...`) |
-| `query` | body | object |  | the shape's fields: trace_get {trace_id}; trace_search {service, span_name, status, min_duration_ms, max_duration_ms, attributes, limit}; log_search {services, min_severity, max_severity, contains, regex, trace_id, attributes, limit, direction}; metric_range {name, matchers, aggregation, by, step_s}; labels {signal, name}; all take from_ms / to_ms (unix ms, default the last hour) |
+| `query` | body | object |  | the shape's fields: trace_get {trace_id}; trace_search {service, span_name, status, min_duration_ms, max_duration_ms, attributes, limit, order: latest\|slowest}; log_search {services, min_severity, max_severity, contains, regex, trace_id, attributes, limit, direction}; metric_range {name, matchers, aggregation, by, step_s}; labels {signal, name}; all take from_ms / to_ms (unix ms, default the last hour) |
 | `shape` | body | "trace_get" \| "trace_search" \| "log_search" \| "metric_range" \| "labels" | yes |  |
 | `sources` | body | string[] |  | source names from obs.sources (default: all) |
 | `timeout_ms` | body | integer |  | per-source deadline (default 10000) |

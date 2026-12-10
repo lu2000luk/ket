@@ -109,6 +109,7 @@ interface Capabilities {
   notify?: ReadonlyArray<string> | "*";               // integrations utils.notify may send through (12 §2.5)
   adSpend?: "read" | "write";                         // utils.adSpend: read = query, write = upsert and the source's state (22 §9.4)
   annotations?: "read" | "write";                     // utils.annotations: read = list, write = create/update/delete (22 §20)
+  metrics?: "read";                                   // utils.metrics: KRM series, PromQL and monitors (26 §15.2)
   // No net or secrets entries: any host and any project secret are allowed (R-1, §5.5, §11).
 }
 ```

@@ -15,6 +15,7 @@
 | [`cohorts`](globals.md#cohorts) | [`Ket.CohortsApi`](events.md#cohortsapi) |
 | [`crash`](globals.md#crash) | [`Ket.CrashApi`](crash.md#crashapi) |
 | [`feedback`](globals.md#feedback) | [`Ket.FeedbackApi`](feedback.md#feedbackapi) |
+| [`krm`](globals.md#krm) | [`Ket.KrmApi`](krm.md#krmapi) |
 | [`ai`](globals.md#ai) | [`Ket.AiApi`](custom-apitype-conversion.md#aiapi) |
 | [`flags`](globals.md#flags) | [`Ket.FlagsApi`](flags.md#flagsapi) |
 | [`journeys`](globals.md#journeys) | [`Ket.JourneysApi`](journeys-messaging.md#journeysapi) |
@@ -47,6 +48,7 @@
 | [Events](events.md) | `KetEvent`, `EventContext`, `TriggerOptions`, `TransformContext`, `TransformResult`, `EventsApi`, `UserLifecycleContext`, `MergeContext`, `UserDeletedContext`, `UsersApi`, `SessionContext`, `SessionsApi`, `CohortContext`, `CohortsApi` |
 | [Crash](crash.md) | `StackFrame`, `CrashException`, `CrashContext`, `Priority`, `BeforeGroupContext`, `CrashApi` |
 | [Feedback](feedback.md) | `FeedbackContext`, `SurveyContext`, `FeedbackApi` |
+| [KRM: triggers fired after the change commits, never on ingest](krm.md) | `KrmMonitorView`, `KrmStatusContext`, `KrmCheckContext`, `KrmConfigContext`, `KrmApi` |
 | [AI](ai.md) | `AiContentPart`, `AiMessage`, `ReasoningEffort`, `Usage`, `UsageWindows`, `AiLogMode`, `Conversation`, `AiRequest`, `AiRequestContext`, `BeforeSendContext`, `AiErrorContext`, `AiResponseContext`, `ConversationContext`, `ResolveAliasContext`, `SatisfactionContext`, `BudgetContext`, `ModelPick`, `FetchCacheOptions`, `AliasResolution`, `EvalScoreContext`, `EvalScore`, `DatasetEntry`, `DatasetPreprocessContext`, `AiModelKind`, `AiClientFormat` |
 | [custom apiType conversion: the provider's attached script converts both directions](custom-apitype-conversion.md) | `AiProviderOperation`, `AiPayload`, `AiUsageReport`, `AiUpstreamRequest`, `AiClientResponse`, `AiStreamEvent`, `AiStreamResult`, `AiErrorVerdict`, `AiProviderContext`, `AiUpstreamResponse`, `AiProviderResponseContext`, `AiProviderStreamContext`, `AiProviderHooks`, `AiPromptResult`, `AiApi` |
 | [Flags](flags.md) | `FlagVal`, `FlagKey`, `FlagResult`, `FlagContext`, `UserFlags`, `UserOffers`, `FlagHandle`, `FlagStatePatch`, `ScheduledChange`, `ScheduledChangeHandle`, `GuardResult`, `RolloutBp`, `RolloutStep`, `BusinessHours`, `RolloutPlanSpec`, `RolloutGuard`, `RolloutPlan`, `RolloutHandle`, `FlagsApi` |
@@ -61,6 +63,7 @@
 | [smartDecide](smartdecide.md) | `DecideBase` |
 | [utils.trace](utils-trace.md) | `TraceAttrs`, `TraceUtils` |
 | [utils](utils.md) | `Utils` |
+| [metrics](metrics.md) | `MetricPoint`, `MetricSeries`, `MetricsQuery`, `Monitor`, `MetricsApi` |
 | [ad spend](ad-spend.md) | `AdSpendRow`, `AdSpendGoal`, `AdSpendReportQuery`, `AdSpendReport`, `AdSpendFix`, `AdSpendDiagnosis`, `AdSpendUtils` |
 | [annotations](annotations.md) | `Annotation`, `AnnotationsUtils` |
 | [scratchpad](scratchpad.md) | `ScratchKind`, `ScratchContext`, `ScratchpadUtils`, `KetError` |

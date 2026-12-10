@@ -52,5 +52,7 @@ interface Utils {
   adSpend: AdSpendUtils;
   /** Chart annotations of the script's project (22 §20); needs capabilities({ annotations: "read" | "write" }). */
   annotations: AnnotationsUtils;
+  /** KRM series, PromQL and monitors of the env (26 §15.2); needs capabilities({ metrics: "read" }). */
+  metrics: MetricsApi;
 }
 ```

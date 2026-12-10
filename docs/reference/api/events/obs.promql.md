@@ -18,15 +18,17 @@ POST /api/v1/environments/{env_id}/obs/promql
 | Confirmation | never |
 | MCP tool | [`obs_promql`](../../mcp/events.md#obs_promql) |
 
-Runs PromQL over the environment's OpenTelemetry metrics. Names follow the OTel to Prometheus rules (. as _,
-unit suffix, _total on counters; histograms as _bucket with le, _sum, _count); job is the service, point
-attributes are labels. kind query (instant, at time) or query_range (start, end, step_s) answer like the
+Runs PromQL over the environment's OpenTelemetry and KRM node metrics. Names follow the OTel to Prometheus
+rules (. as _, unit suffix, _total on counters; histograms as _bucket with le, _sum, _count); job is the service,
+point attributes are labels. KRM series have job="krm", monitor and instance (the monitor name) and their
+labels; they are read at the rollup resolution matching step. kind query (instant, at time) or query_range (start, end, step_s) answer like the
 Prometheus API's data. Supported: selectors with = != =~ !~, offset, @; rate irate increase delta idelta resets
 changes deriv, *_over_time; sum avg min max count stddev stdvar group topk bottomk quantile count_values with
 by/without; arithmetic and comparisons (bool), on/ignoring one-to-one matching, and or unless;
 histogram_quantile, abs ceil floor round clamp* sqrt exp ln, time vector scalar label_join label_replace sort*
 absent. Subqueries, predict_linear, holt_winters, group_left/right and native histogram functions are
-invalid_input naming them. kind series, labels, label_values (match selectors), metadata, read (remote read).
+invalid_input naming them. kind series, labels, label_values (match selectors), metadata, read (remote read),
+exemplars (empty), format_query.
 
 ## Parameters
 
@@ -34,14 +36,14 @@ invalid_input naming them. kind series, labels, label_values (match selectors), 
 |---|---|---|---|---|
 | `env_id` | path | string | yes | Environment id (`env_...`) |
 | `end` | body | string (date-time) |  | default now |
-| `kind` | body | "query" \| "query_range" \| "series" \| "labels" \| "label_values" \| "metadata" \| "read" |  | default query |
+| `kind` | body | string |  | default query |
 | `label` | body | string |  | label_values: the label |
 | `limit` | body | integer |  | metadata: families |
 | `lookback_s` | body | number |  | instant selectors' lookback, default 300 |
 | `match` | body | string[] |  | series selectors (series, labels, label_values) |
 | `metric` | body | string |  | metadata: one metric |
 | `queries` | body | object[] |  | read: remote read queries |
-| `query` | body | string |  | PromQL (query, query_range) |
+| `query` | body | string |  | PromQL (query, query_range, exemplars, format_query) |
 | `start` | body | string (date-time) |  | default end - 1 h |
 | `step_s` | body | number |  | query_range: default ~ 1/100 of the range |
 | `time` | body | string (date-time) |  | query: default now |

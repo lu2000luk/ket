@@ -234,6 +234,20 @@ Create a dashboard. Permission `insights:write`, risk write · REST: [`dashboard
 | `tiles` | object[] |  |  |
 | `variables` | object |  | dashboard-level variables every tile gets: "range" (e.g. "7d"), "date_from"/"date_to" (dates), "interval" (minute..year), "filters" (list), "params" (SQL insight params by name)  |
 
+### `dashboards_create_from_template`
+
+Create a dashboard from a template. Permission `insights:write`, risk write · REST: [`dashboards.create_from_template`](../api/insights/dashboards.create_from_template.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `icon` | object \| null |  | sets the icon; null removes it. emoji: value = one emoji. icon: value = a Lucide icon name (kebab case), color? = brand, success, warning, destructive, info, chart-1, chart-2, chart-3, chart-4, chart-5, chart-6, chart-7, chart-8, chart-9, chart-10. image: data = a base64 PNG, WebP or SVG (at most 256 KB; SVGs are sanitized), or value = an image icon already uploaded.  |
+| `name` | string |  | the dashboard's name (default: the template's) |
+| `params` | object |  | values of the template's params by name (default: the template's defaults) |
+| `private` | boolean |  | true: only the caller (a member) lists and opens it; false: the whole project (15 §5.1) |
+| `project_id` | string | yes | Project id (`prj_...`) |
+| `template` | string | yes | a dashboards.templates key |
+
 ### `dashboards_delete`
 
 Delete a dashboard. Permission `insights:write`, risk destructive (destructive) · REST: [`dashboards.delete`](../api/insights/dashboards.delete.md).
@@ -336,6 +350,14 @@ Run a dashboard action. Permission `jobs:write`, risk write · REST: [`dashboard
 | `id` | string | yes | `dsh_` id |
 | `params` | object |  | the tile's params by name; a missing one takes its default |
 | `tile_id` | string | yes | the action tile's `id` |
+
+### `dashboards_templates`
+
+List the dashboard templates. Permission `insights:read`, risk read (read-only, idempotent) · REST: [`dashboards.templates`](../api/insights/dashboards.templates.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `project_id` | string | yes | Project id (`prj_...`) |
 
 ### `dashboards_update`
 

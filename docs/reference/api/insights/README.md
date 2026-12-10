@@ -21,6 +21,7 @@
 | [`campaigns.report`](campaigns.report.md) | `POST /api/v1/environments/{env_id}/campaigns-report` | Campaigns report |
 | [`dashboards.add_tile`](dashboards.add_tile.md) | `POST /api/v1/projects/{project_id}/dashboards/{id}/tiles` | Add a tile to a dashboard |
 | [`dashboards.create`](dashboards.create.md) | `POST /api/v1/projects/{project_id}/dashboards` | Create a dashboard |
+| [`dashboards.create_from_template`](dashboards.create_from_template.md) | `POST /api/v1/projects/{project_id}/dashboards/templates` | Create a dashboard from a template |
 | [`dashboards.delete`](dashboards.delete.md) | `DELETE /api/v1/projects/{project_id}/dashboards/{id}` | Delete a dashboard |
 | [`dashboards.export`](dashboards.export.md) | `POST /api/v1/environments/{env_id}/dashboards/{id}/export` | Export a dashboard as a file |
 | [`dashboards.get`](dashboards.get.md) | `GET /api/v1/projects/{project_id}/dashboards/{id}` | Get a dashboard |
@@ -29,6 +30,7 @@
 | [`dashboards.remove_tile`](dashboards.remove_tile.md) | `DELETE /api/v1/projects/{project_id}/dashboards/{id}/tiles/{tile_id}` | Remove a tile from a dashboard |
 | [`dashboards.run`](dashboards.run.md) | `POST /api/v1/environments/{env_id}/dashboards/{id}/run` | Run a dashboard's tiles |
 | [`dashboards.run_action`](dashboards.run_action.md) | `POST /api/v1/environments/{env_id}/dashboards/{id}/tiles/{tile_id}/run` | Run a dashboard action |
+| [`dashboards.templates`](dashboards.templates.md) | `GET /api/v1/projects/{project_id}/dashboards/templates` | List the dashboard templates |
 | [`dashboards.update`](dashboards.update.md) | `PATCH /api/v1/projects/{project_id}/dashboards/{id}` | Update a dashboard |
 | [`dashboards.variables_update`](dashboards.variables_update.md) | `PUT /api/v1/projects/{project_id}/dashboards/{id}/variables` | Set a dashboard's variables |
 | [`dashboards.view`](dashboards.view.md) | `GET /api/v1/projects/{project_id}/views/{view_key}` | Get a view's layout |

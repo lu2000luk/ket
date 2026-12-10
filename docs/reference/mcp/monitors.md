@@ -96,6 +96,160 @@ Revoke a KRM enrollment key. Permission `monitors:admin`, risk destructive (dest
 | `env_id` | string | yes | Environment id (`env_...`) |
 | `key_id` | string | yes | `key_...` |
 
+### `krm_instance_settings_get`
+
+Instance KRM settings. Permission `instance:admin`, risk read (read-only, idempotent) · REST: [`krm_instance_settings.get`](../api/monitors/krm_instance_settings.get.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
+
+### `krm_instance_settings_update`
+
+Change the instance KRM settings. Permission `instance:admin`, risk write (idempotent) · REST: [`krm_instance_settings.update`](../api/monitors/krm_instance_settings.update.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
+| `public_downloads` | boolean |  |  |
+| `self_env_id` | string \| null |  | null: the first production environment |
+
+### `krm_metrics_catalog`
+
+List the metrics KRM agents collect. Permission `analytics:read`, risk read (read-only, idempotent) · REST: [`krm_metrics.catalog`](../api/monitors/krm_metrics.catalog.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `collector` | string |  | only this collector's metrics |
+| `env_id` | string | yes | Environment id (`env_...`) |
+
+### `krm_metrics_checks`
+
+List the health check results KRM agents report. Permission `analytics:read`, risk read (read-only, idempotent) · REST: [`krm_metrics.checks`](../api/monitors/krm_metrics.checks.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `limit` | integer |  | rows (default 200) |
+| `lookback_s` | integer |  | how far back the newest point may be, seconds (default 300) |
+| `monitors` | string[] |  | monitors by `krm_` id, name or glob (`web-*`); default every monitor |
+
+### `krm_metrics_containers`
+
+List the containers KRM agents report. Permission `analytics:read`, risk read (read-only, idempotent) · REST: [`krm_metrics.containers`](../api/monitors/krm_metrics.containers.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `limit` | integer |  | rows (default 200) |
+| `lookback_s` | integer |  | how far back the newest point may be, seconds (default 300) |
+| `monitors` | string[] |  | monitors by `krm_` id, name or glob (`web-*`); default every monitor |
+
+### `krm_metrics_labels`
+
+List KRM label keys or values. Permission `analytics:read`, risk read (read-only, idempotent) · REST: [`krm_metrics.labels`](../api/monitors/krm_metrics.labels.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `label` | string |  | list this label's values instead of keys |
+| `metric` | string |  | only this metric's series |
+| `monitors` | string[] |  | monitors by `krm_` id, name or glob (`web-*`); default every monitor |
+| `q` | string |  | values: case-insensitive text in the value |
+| `since` | string (date-time) |  | seen since (default 7 days ago) |
+
+### `krm_metrics_latest`
+
+Get the newest value of KRM series. Permission `analytics:read`, risk read (read-only, idempotent) · REST: [`krm_metrics.latest`](../api/monitors/krm_metrics.latest.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `labels` | object |  | series labels that must equal these values (≤ 20) |
+| `lookback_s` | integer |  | how far back the newest point may be, seconds (default 300) |
+| `metric` | string | yes |  |
+| `monitors` | string[] |  | monitors by `krm_` id, name or glob (`web-*`); default every monitor |
+
+### `krm_metrics_names`
+
+List the KRM metrics an environment received. Permission `analytics:read`, risk read (read-only, idempotent) · REST: [`krm_metrics.names`](../api/monitors/krm_metrics.names.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `monitors` | string[] |  | monitors by `krm_` id, name or glob (`web-*`); default every monitor |
+| `q` | string |  | case-insensitive text in the name |
+| `since` | string (date-time) |  | seen since (default 7 days ago) |
+
+### `krm_metrics_preset`
+
+Start a query builder query over KRM metrics. Permission `analytics:read`, risk read (read-only, idempotent) · REST: [`krm_metrics.preset`](../api/monitors/krm_metrics.preset.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `hours` | integer |  | window (default 24) |
+| `metric` | string | yes |  |
+| `monitors` | string[] |  | monitors by `krm_` id, name or glob (`web-*`); default every monitor |
+| `resolution` | "raw" \| "1m" \| "1h" \| "1d" |  | raw samples or a rollup (default 1m) |
+| `unit` | "minute" \| "hour" \| "day" \| "week" \| "month" |  | bucket (default by the resolution) |
+
+### `krm_metrics_processes`
+
+List the processes KRM agents report. Permission `analytics:read`, risk read (read-only, idempotent) · REST: [`krm_metrics.processes`](../api/monitors/krm_metrics.processes.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `limit` | integer |  | rows (default 200) |
+| `lookback_s` | integer |  | how far back the newest point may be, seconds (default 300) |
+| `monitors` | string[] |  | monitors by `krm_` id, name or glob (`web-*`); default every monitor |
+
+### `krm_metrics_query`
+
+Query KRM metric series. Permission `analytics:read`, risk read (read-only, idempotent) · REST: [`krm_metrics.query`](../api/monitors/krm_metrics.query.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `aggregation` | string |  | per bucket (default avg) |
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `format` | "series" \| "trends" |  | series (default) or the insights trends shape |
+| `from` | string (date-time) |  | default an hour ago |
+| `group_agg` | "sum" \| "avg" \| "min" \| "max" |  | how a group's series combine per bucket (default by aggregation) |
+| `group_by` | string[] |  | label keys (monitor = the monitor): one series per value set; [] merges every series |
+| `interval` | "minute" \| "hour" \| "day" |  | trends: the bucket size instead of step_s |
+| `labels` | object |  | series labels that must equal these values (≤ 20) |
+| `metric` | string | yes |  |
+| `monitors` | string[] |  | monitors by `krm_` id, name or glob (`web-*`); default every monitor |
+| `step_s` | integer |  | bucket size in seconds (default ~1/120 of the window, at least 60) |
+| `to` | string (date-time) |  | default now |
+
+### `krm_metrics_runtimes`
+
+List the language runtimes KRM agents measure. Permission `analytics:read`, risk read (read-only, idempotent) · REST: [`krm_metrics.runtimes`](../api/monitors/krm_metrics.runtimes.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `limit` | integer |  | rows (default 200) |
+| `lookback_s` | integer |  | how far back the newest point may be, seconds (default 300) |
+| `monitors` | string[] |  | monitors by `krm_` id, name or glob (`web-*`); default every monitor |
+
+### `krm_metrics_series`
+
+List KRM series. Permission `analytics:read`, risk read (read-only, idempotent) · REST: [`krm_metrics.series`](../api/monitors/krm_metrics.series.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `after` | string |  | `next` of the previous page |
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `labels` | object |  | series labels that must equal these values (≤ 20) |
+| `limit` | integer |  | page size (default 50) |
+| `metric` | string |  | only this metric |
+| `monitors` | string[] |  | monitors by `krm_` id, name or glob (`web-*`); default every monitor |
+| `since` | string (date-time) |  | seen since (default 7 days ago) |
+
 ### `krm_monitors_create`
 
 Create a KRM monitor. Permission `monitors:write`, risk write · REST: [`krm_monitors.create`](../api/monitors/krm_monitors.create.md).
@@ -301,6 +455,35 @@ List language runtimes KRM agents detected. Permission `monitors:read`, risk rea
 |---|---|---|---|
 | `env_id` | string | yes | Environment id (`env_...`) |
 | `monitor` | string |  | only this monitor (`krm_` id or name) |
+
+### `krm_self_disable`
+
+Stop KRM on this node. Permission `instance:admin`, risk write (idempotent) · REST: [`krm_self.disable`](../api/monitors/krm_self.disable.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `node` | string |  | only this Ket node (its Erlang node name); omitted: every node |
+| `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
+
+### `krm_self_enable`
+
+Install KRM on this node. Permission `instance:admin`, risk write (idempotent) · REST: [`krm_self.enable`](../api/monitors/krm_self.enable.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `env_id` | string |  | the environment the self-monitors write into (default: the one chosen before, else the first production environment) |
+| `node` | string |  | only this Ket node (its Erlang node name); omitted: every node |
+| `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
+
+### `krm_self_get`
+
+The KRM self-monitor of each Ket node. Permission `instance:admin`, risk read (read-only, idempotent) · REST: [`krm_self.get`](../api/monitors/krm_self.get.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
 
 ### `krm_settings_get`
 
