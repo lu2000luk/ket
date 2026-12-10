@@ -10,7 +10,7 @@ defmodule Ket.Integrations.ObsKindsTest do
 
   alias Ket.{Integrations, Ops, Repo}
   alias Ket.Integrations.{Integration, Kinds, Obs, Run}
-  alias Ket.Integrations.Obs.{Loki, Otlp, Prometheus}
+  alias Ket.Integrations.Obs.{Common, Loki, Otlp, Prometheus}
   alias Ket.Obs.Query
   alias Ket.Test.{ConnectorsFixture, FakeObs}
 
@@ -45,6 +45,24 @@ defmodule Ket.Integrations.ObsKindsTest do
 
       send(self(), {:page, sig, token, items})
       {:ok, %{"read" => length(items), "written" => length(items)}}
+    end
+  end
+
+  defmodule MultiKind do
+    @moduledoc false
+    # a kind pulling all three signals, one non-full page per window
+    def matrix, do: %{"pull" => Obs.row(["traces", "logs", "metrics"])}
+
+    def pull(_inst, req, _opts),
+      do: {:ok, %{full: false, newest_ms: req.to_ms, count: 1, request: req.signal}}
+  end
+
+  defmodule BusySink do
+    @moduledoc false
+    # every page reads more than the whole run budget
+    def write(_inst, _env_id, sig, _req, _token) do
+      send(self(), {:busy, sig})
+      {:ok, %{"read" => 1000, "written" => 1000}}
     end
   end
 
@@ -229,6 +247,34 @@ defmodule Ket.Integrations.ObsKindsTest do
       assert spans |> Enum.map(& &1["trace_id"]) |> Enum.uniq() |> length() == 4
     end
 
+    test "a signal that spends its budget share does not starve the next ones", c do
+      x = install(c, "tempo")
+      config = x.inst.config |> Map.delete("pull_signals") |> Map.put("max_items_per_min", 100)
+      inst = %{x.inst | config: config}
+
+      assert {:ok, st, cursor} =
+               Obs.sync(MultiKind, inst, %{kind: :sync, params: %{}, cursor: %{}},
+                 now: c.now,
+                 sink: BusySink
+               )
+
+      for sig <- ~w(traces logs metrics) do
+        assert_received {:busy, ^sig}
+        assert cursor["pull"][sig]["to"] == c.now, sig
+      end
+
+      assert st["read"] == 3000
+    end
+
+    test "a cursor older than the pull range counts the skipped gap", c do
+      x = install(c, "tempo")
+      last = c.now - 30 * 60 * @min
+      cursor = %{"pull" => %{"traces" => %{"to" => last}}}
+      assert {:ok, st, cursor} = sync(x, %{cursor: cursor}, c.now)
+      assert st["skipped_ms"] == c.now - 86_400_000 - last
+      assert cursor["pull"]["traces"]["to"] == c.now
+    end
+
     test "a 429 stops the pull without moving the cursor", c do
       x = install(c, "tempo")
       FakeObs.rate_limit(c.f, 1)
@@ -388,6 +434,14 @@ defmodule Ket.Integrations.ObsKindsTest do
       end
     end
 
+    test "tempo refuses attribute keys TraceQL cannot express and escapes services for RE2", c do
+      x = install(c, "tempo", %{"services" => ["checkout api"]})
+      {:ok, bad} = Query.new("trace_search", %{"attributes" => [["http.status code", "500"]]})
+      assert {:error, m} = x.mod.query(x.inst, bad, [])
+      assert m =~ "not a Tempo tag"
+      assert Common.re2_alternation(["a b#", "x.y(z)"]) == ~S"a b#|x\.y\(z\)"
+    end
+
     defp tag("tempo"), do: "resource.service.name"
     defp tag(_), do: "service.name"
 
@@ -405,6 +459,15 @@ defmodule Ket.Integrations.ObsKindsTest do
       assert {:ok, %{"logs" => [log], "partial" => false}} = x.mod.query(x.inst, q, [])
       assert log["body"] == "served items 4" and log["severity_text"] == "error"
       assert Loki.logql(q) == ~s({service_name=~".+"} |= "items 4")
+
+      # services escape only RE2 metacharacters (RE2 refuses `\ `)
+      {:ok, svc} = Query.new("log_search", %{"services" => ["checkout api", "a.b"]})
+      assert Loki.logql(svc) == ~S({service_name=~"checkout api|a\\.b"})
+
+      # an attribute key LogQL cannot express is refused, not dropped
+      {:ok, bad} = Query.new("log_search", %{"attributes" => %{"status code" => "500"}})
+      assert {:error, m} = x.mod.query(x.inst, bad, [])
+      assert m =~ "not a Loki label name"
 
       {:ok, labels} = Query.new("labels", %{"signal" => "logs", "name" => "service_name"})
       assert {:ok, %{"values" => ["web"]}} = x.mod.query(x.inst, labels, [])

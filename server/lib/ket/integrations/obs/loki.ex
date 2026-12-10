@@ -162,6 +162,24 @@ defmodule Ket.Integrations.Obs.Loki do
   # --- normalized queries -------------------------------------------------------------------------------------------
 
   def query(inst, %Query.LogSearch{} = q, _opts) do
+    case Enum.find(q.attributes, fn {k, _} -> not (String.replace(k, ".", "_") =~ @label) end) do
+      nil -> log_search(inst, q)
+      {k, _} -> {:error, "attribute #{inspect(k)} is not a Loki label name"}
+    end
+  end
+
+  def query(inst, %Query.Labels{signal: "logs", name: nil} = q, _opts),
+    do: values(inst, "loki/api/v1/labels", q, "names")
+
+  def query(inst, %Query.Labels{signal: "logs", name: name} = q, _opts) do
+    if name =~ @label,
+      do: values(inst, "loki/api/v1/label/#{name}/values", q, "values"),
+      else: {:error, "name must be a Loki label name"}
+  end
+
+  def query(_inst, q, _opts), do: Common.unsupported("loki", q)
+
+  defp log_search(inst, q) do
     params = %{
       "query" => logql(q),
       "start" => q.from_ms * 1_000_000,
@@ -192,17 +210,6 @@ defmodule Ket.Integrations.Obs.Loki do
         {:error, "the reply is not a Loki streams result"}
     end
   end
-
-  def query(inst, %Query.Labels{signal: "logs", name: nil} = q, _opts),
-    do: values(inst, "loki/api/v1/labels", q, "names")
-
-  def query(inst, %Query.Labels{signal: "logs", name: name} = q, _opts) do
-    if name =~ @label,
-      do: values(inst, "loki/api/v1/label/#{name}/values", q, "values"),
-      else: {:error, "name must be a Loki label name"}
-  end
-
-  def query(_inst, q, _opts), do: Common.unsupported("loki", q)
 
   defp values(inst, path, q, key) do
     params = %{"start" => q.from_ms * 1_000_000, "end" => q.to_ms * 1_000_000}
@@ -243,7 +250,7 @@ defmodule Ket.Integrations.Obs.Loki do
           ~s({service_name=~".+"})
 
         svcs ->
-          "{service_name=~#{Common.quote_string(Enum.map_join(svcs, "|", &Regex.escape/1))}}"
+          "{service_name=~#{Common.quote_string(Common.re2_alternation(svcs))}}"
       end
 
     pipeline =

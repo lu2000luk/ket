@@ -77,7 +77,7 @@ defmodule Ket.Integrations.Obs.Tempo do
         "{}"
 
       svcs ->
-        "{ resource.service.name =~ #{Common.quote_string(Enum.map_join(svcs, "|", &Regex.escape/1))} }"
+        "{ resource.service.name =~ #{Common.quote_string(Common.re2_alternation(svcs))} }"
     end
   end
 
@@ -129,6 +129,40 @@ defmodule Ket.Integrations.Obs.Tempo do
   end
 
   def query(inst, %Query.TraceSearch{} = q, _opts) do
+    case Enum.find(q.attributes, fn {k, _} -> not (k =~ @tag) end) do
+      nil -> trace_search(inst, q)
+      {k, _} -> {:error, "attribute #{inspect(k)} is not a Tempo tag like http.status_code"}
+    end
+  end
+
+  def query(inst, %Query.Labels{signal: "traces", name: nil}, _opts) do
+    case Common.get(inst, "api/v2/search/tags") do
+      {:ok, %{"scopes" => scopes}} ->
+        names = for s <- List.wrap(scopes), t <- List.wrap(s["tags"]), do: scoped(s["name"], t)
+        {:ok, %{"names" => Enum.uniq(names)}}
+
+      _ ->
+        {:ok, %{"names" => []}}
+    end
+  end
+
+  def query(inst, %Query.Labels{signal: "traces", name: name}, _opts) do
+    if name =~ @tag do
+      case Common.get(inst, "api/v2/search/tag/#{name}/values") do
+        {:ok, %{"tagValues" => vs}} ->
+          {:ok, %{"values" => Enum.map(List.wrap(vs), & &1["value"])}}
+
+        _ ->
+          {:ok, %{"values" => []}}
+      end
+    else
+      {:error, "name must be a Tempo tag like resource.service.name"}
+    end
+  end
+
+  def query(_inst, q, _opts), do: Common.unsupported("tempo", q)
+
+  defp trace_search(inst, q) do
     params = %{
       "q" => traceql(q),
       "start" => div(q.from_ms, 1000),
@@ -163,33 +197,6 @@ defmodule Ket.Integrations.Obs.Tempo do
         {:error, m}
     end
   end
-
-  def query(inst, %Query.Labels{signal: "traces", name: nil}, _opts) do
-    case Common.get(inst, "api/v2/search/tags") do
-      {:ok, %{"scopes" => scopes}} ->
-        names = for s <- List.wrap(scopes), t <- List.wrap(s["tags"]), do: scoped(s["name"], t)
-        {:ok, %{"names" => Enum.uniq(names)}}
-
-      _ ->
-        {:ok, %{"names" => []}}
-    end
-  end
-
-  def query(inst, %Query.Labels{signal: "traces", name: name}, _opts) do
-    if name =~ @tag do
-      case Common.get(inst, "api/v2/search/tag/#{name}/values") do
-        {:ok, %{"tagValues" => vs}} ->
-          {:ok, %{"values" => Enum.map(List.wrap(vs), & &1["value"])}}
-
-        _ ->
-          {:ok, %{"values" => []}}
-      end
-    else
-      {:error, "name must be a Tempo tag like resource.service.name"}
-    end
-  end
-
-  def query(_inst, q, _opts), do: Common.unsupported("tempo", q)
 
   defp scoped(scope, tag) when scope in ["resource", "span", "event", "link", "instrumentation"],
     do: scope <> "." <> tag
