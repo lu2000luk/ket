@@ -536,6 +536,17 @@ Check a Railway API token: kind, reach, permissions. Permission `instance:admin`
 | `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
 | `project_id` | string |  | the Railway project the token must reach (default: the one Ket runs in) |
 
+### `railway_limits_update`
+
+Set the vCPU and memory limits of Ket's Railway service. Permission `instance:admin`, risk write · REST: [`railway_limits.update`](../api/projects/railway_limits.update.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `memory_gb` | number |  | memory per replica in GB |
+| `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
+| `vcpus` | number |  | vCPUs per replica |
+
 ### `railway_replicas_list`
 
 Ket's replicas and their cluster state. Permission `monitors:read`, risk read (read-only, idempotent) · REST: [`railway_replicas.list`](../api/projects/railway_replicas.list.md).
@@ -628,6 +639,25 @@ Roll back a Railway scale change. Permission `instance:admin`, risk write · RES
 | `path` | "update" \| "staged" |  | update (default): serviceInstanceUpdate; staged: one environment patch commit, which deploys |
 | `reason` | string |  |  |
 | `set_draining` | boolean |  | also raise the service's draining time to 30 s in the same change |
+
+### `railway_settings_apply_recommended`
+
+Apply the recommended Railway settings to Ket's service. Permission `instance:admin`, risk write · REST: [`railway_settings.apply_recommended`](../api/projects/railway_settings.apply_recommended.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `keys` | "healthcheck_path" \| "draining_seconds" \| "overlap_seconds" \| "restart_policy" \| "sleep" \| "tracing"[] |  | the settings to apply (default every failing one) |
+| `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
+
+### `railway_settings_check`
+
+Check Ket's Railway deploy settings. Permission `instance:admin`, risk read (read-only, idempotent) · REST: [`railway_settings.check`](../api/projects/railway_settings.check.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
+| `service_id` | string |  | a tracked service (default Ket's own) |
 
 ### `registries_archive`
 

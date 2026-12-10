@@ -61,6 +61,7 @@
 | [`railway.connect`](railway.connect.md) | `POST /api/v1/orgs/{org_id}/admin/railway/connect` | Connect Ket to Railway with an API token |
 | [`railway.status`](railway.status.md) | `GET /api/v1/orgs/{org_id}/admin/railway` | Railway detection, adaptations, cluster and connection |
 | [`railway.token_check`](railway.token_check.md) | `POST /api/v1/orgs/{org_id}/admin/railway/token-check` | Check a Railway API token: kind, reach, permissions |
+| [`railway_limits.update`](railway_limits.update.md) | `POST /api/v1/orgs/{org_id}/admin/railway/limits` | Set the vCPU and memory limits of Ket's Railway service |
 | [`railway_replicas.list`](railway_replicas.list.md) | `GET /api/v1/orgs/{org_id}/admin/railway/replicas` | Ket's replicas and their cluster state |
 | [`railway_roles.get`](railway_roles.get.md) | `GET /api/v1/orgs/{org_id}/admin/railway/roles` | Railway region roles and the primary region |
 | [`railway_roles.update`](railway_roles.update.md) | `PATCH /api/v1/orgs/{org_id}/admin/railway/roles` | Set Railway region roles and the primary region |
@@ -69,6 +70,8 @@
 | [`railway_scale.get`](railway_scale.get.md) | `GET /api/v1/orgs/{org_id}/admin/railway/scale` | Replicas and regions of Ket's Railway service |
 | [`railway_scale.preview`](railway_scale.preview.md) | `POST /api/v1/orgs/{org_id}/admin/railway/scale/preview` | Preview a replica layout for Ket's Railway service |
 | [`railway_scale.rollback`](railway_scale.rollback.md) | `POST /api/v1/orgs/{org_id}/admin/railway/scale/changes/{id}/rollback` | Roll back a Railway scale change |
+| [`railway_settings.apply_recommended`](railway_settings.apply_recommended.md) | `POST /api/v1/orgs/{org_id}/admin/railway/settings/apply` | Apply the recommended Railway settings to Ket's service |
+| [`railway_settings.check`](railway_settings.check.md) | `GET /api/v1/orgs/{org_id}/admin/railway/settings` | Check Ket's Railway deploy settings |
 | [`registries.archive`](registries.archive.md) | `DELETE /api/v1/projects/{project_id}/registries` | Archive a custom registry entry |
 | [`registries.list`](registries.list.md) | `GET /api/v1/projects/{project_id}/registries` | List a project's registry entries |
 | [`registries.upsert`](registries.upsert.md) | `PUT /api/v1/projects/{project_id}/registries` | Add or update a registry entry |

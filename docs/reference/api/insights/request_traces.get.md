@@ -24,8 +24,9 @@ hours). Returns the summary, the span tree
 (name, kind, start_us offset, duration_us, status, cached, phase: work after the response, aggregate for hot
 loops, attributes, events), the linked records you may open (AI request, script invocations, crash, agent run,
 webhook delivery, ...) with their dashboard path, and the script invocations that name the request (follow_up:
-ran after it). format "tree" returns a compact indented tree in tree instead of spans, to explain where the
-time went. not_found when the request was not kept or expired.
+ran after it), and edge: Railway's HTTP log when it came through Railway's edge (edge status, region, replica,
+time at the edge vs upstream; fetched once when not stored). format "tree" returns a compact indented tree in
+tree instead of spans, to explain where the time went. not_found when the request was not kept or expired.
 
 ## Parameters
 
@@ -53,6 +54,37 @@ Response `200`:
 ```json
 {
   "customer_parent": null,
+  "edge": {
+    "available": true,
+    "fetched_at": null,
+    "http_log": {
+      "deployment_id": "9b8c7d6e-5f40-4a1b-9c2d-3e4f5a6b7c8d",
+      "downstream_proto": "HTTP/2.0",
+      "edge_only": false,
+      "edge_region": "us-west2",
+      "edge_request_id": "Rk3xvBq2SmyQ0aZ1L5cJtw",
+      "host": "ket.example.com",
+      "ip": null,
+      "method": "POST",
+      "path": "/ai/v1/chat/completions",
+      "replica_id": "4f6a0b1c-2d3e-4f50-8a1b-2c3d4e5f6a7b",
+      "request_id": "req_01jf8x2m4kq7w3v9b5n6t0r1yz",
+      "response_details": null,
+      "rx_bytes": 1830,
+      "service_id": "5d7e9f1a-2b3c-4d5e-8f60-718293a4b5c6",
+      "status": 200,
+      "total_ms": 4221.0,
+      "ts": "2026-11-30T10:12:07.731Z",
+      "tx_bytes": 9412,
+      "upstream_address": "[fd12:3456::7]:8080",
+      "upstream_errors": null,
+      "upstream_ms": 4214.0,
+      "upstream_proto": "HTTP/1.1",
+      "user_agent": "openai-node/4.77.0"
+    },
+    "source": "railway",
+    "spans_imported": 0
+  },
   "invocations": [],
   "links": [
     {

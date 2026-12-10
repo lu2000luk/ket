@@ -20,6 +20,15 @@
 | [`alert_rules.update`](alert_rules.update.md) | `PATCH /api/v1/orgs/{org_id}/alert-rules/{id}` | Update an alert rule |
 | [`alert_settings.get`](alert_settings.get.md) | `GET /api/v1/orgs/{org_id}/alert-settings` | Get alert settings |
 | [`alert_settings.update`](alert_settings.update.md) | `PATCH /api/v1/orgs/{org_id}/alert-settings` | Update alert settings |
+| [`grafana_dashboards.delete`](grafana_dashboards.delete.md) | `DELETE /api/v1/environments/{env_id}/grafana_dashboards/{id}` | Delete a generated Grafana dashboard |
+| [`grafana_dashboards.detach`](grafana_dashboards.detach.md) | `POST /api/v1/environments/{env_id}/grafana_dashboards/{id}/detach` | Stop syncing a generated Grafana dashboard |
+| [`grafana_dashboards.generate`](grafana_dashboards.generate.md) | `POST /api/v1/environments/{env_id}/grafana_dashboards/generate` | Generate Grafana dashboards and push them |
+| [`grafana_dashboards.get`](grafana_dashboards.get.md) | `GET /api/v1/environments/{env_id}/grafana_dashboards/{id}` | Get a generated Grafana dashboard |
+| [`grafana_dashboards.list`](grafana_dashboards.list.md) | `GET /api/v1/environments/{env_id}/grafana_dashboards` | List the generated Grafana dashboards |
+| [`grafana_dashboards.preview`](grafana_dashboards.preview.md) | `GET /api/v1/environments/{env_id}/grafana_dashboards/preview` | Preview the Grafana dashboards Ket would generate |
+| [`grafana_dashboards.provision_datasources`](grafana_dashboards.provision_datasources.md) | `POST /api/v1/environments/{env_id}/grafana_dashboards/datasources` | Create Ket's data sources in Grafana |
+| [`grafana_dashboards.sync`](grafana_dashboards.sync.md) | `POST /api/v1/environments/{env_id}/grafana_dashboards/sync` | Sync the generated Grafana dashboards now |
+| [`grafana_dashboards.update`](grafana_dashboards.update.md) | `PATCH /api/v1/environments/{env_id}/grafana_dashboards/{id}` | Set a generated Grafana dashboard's drift policy |
 | [`integration_runs.list`](integration_runs.list.md) | `GET /api/v1/orgs/{org_id}/integrations/{id}/runs` | List an integration's runs |
 | [`integrations.backfill`](integrations.backfill.md) | `POST /api/v1/orgs/{org_id}/integrations/{id}/backfill` | Backfill an integration's history |
 | [`integrations.cancel_run`](integrations.cancel_run.md) | `POST /api/v1/orgs/{org_id}/integrations/runs/{run_id}/cancel` | Cancel an integration run |
@@ -40,3 +49,5 @@
 | [`integrations.update`](integrations.update.md) | `PATCH /api/v1/orgs/{org_id}/integrations/{id}` | Update an integration |
 | [`obs.import_trace`](obs.import_trace.md) | `POST /api/v1/environments/{env_id}/obs/import_trace` | Import a federated trace |
 | [`obs.push_guide`](obs.push_guide.md) | `POST /api/v1/environments/{env_id}/obs/push_guide` | Get the push guide of an observability kind |
+| [`railway_events.register`](railway_events.register.md) | `POST /api/v1/orgs/{org_id}/integrations/{id}/railway/events` | Have Railway send deploy events to Ket |
+| [`railway_tracing.preset`](railway_tracing.preset.md) | `POST /api/v1/orgs/{org_id}/integrations/railway-tracing` | Export Ket's traces to Railway's trace view |

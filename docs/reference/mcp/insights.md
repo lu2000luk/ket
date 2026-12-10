@@ -855,6 +855,17 @@ Landing pages report. Permission `insights:read`, risk read (read-only, idempote
 | `limit` | integer \| null |  | rows (default 50) |
 | `refresh` | boolean \| null |  | Skip the result cache read and store the new result (default false) |
 
+### `railway_edge_http_log`
+
+Get Railway's HTTP log of a request. Permission `analytics:read`, risk read (read-only, idempotent) · REST: [`railway_edge.http_log`](../api/insights/railway_edge.http_log.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `from` | string (date-time) |  | for an edge id: default 24 hours ago |
+| `id` | string | yes | the edge's request id (X-Railway-Request-Id) or Ket's `req_...` |
+| `to` | string (date-time) |  |  |
+
 ### `report_runs_get`
 
 Get a report run with its frozen results. Permission `insights:read`, risk read (read-only, idempotent) · REST: [`report_runs.get`](../api/insights/report_runs.get.md).

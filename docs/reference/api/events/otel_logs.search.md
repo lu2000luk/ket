@@ -22,7 +22,8 @@ POST /api/v1/environments/{env_id}/otel/logs/search
 Searches the log records the environment received over OTLP (POST /otlp/v1/logs), newest first (default 100, at
 most 500 per page; pass `next` as `after`). Window from/to (default the last hour). Filters: severity (minimum:
 trace, debug, info, warn, error, fatal), service, q (case-insensitive text in the body), trace_id and span_id
-(a trace's logs), user_id (`usr_`) and attributes (`[{key, value}]`, all must equal). Each record: time,
+(a trace's logs), user_id (`usr_`), attributes and resource (record and resource attributes, `[{key, value}]`,
+all must equal; a KRM node's logs: service krm, resource ket.krm.monitor). Each record: time,
 severity, body, event name, service, trace and span ids, attributes and resource attributes; distinct_id is null
 without pii:read.
 
@@ -36,6 +37,7 @@ without pii:read.
 | `from` | body | string (date-time) |  | record time >= from (default 1 h ago) |
 | `limit` | body | integer |  | default 100 |
 | `q` | body | string |  | case-insensitive text in the body |
+| `resource` | body | object[] |  | resource attributes that must equal these values (e.g. ket.krm.monitor) |
 | `service` | body | string |  |  |
 | `severity` | body | "trace" \| "debug" \| "info" \| "warn" \| "error" \| "fatal" |  | minimum severity |
 | `span_id` | body | string |  |  |

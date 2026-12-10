@@ -1546,6 +1546,62 @@
         "x-struct": "Elixir.Ket.Ops.Audit.Export.Output",
         "x-validate": null
       },
+      "GrafanaDashboardsProvisionOutput": {
+        "properties": {
+          "datasources": {
+            "items": {
+              "properties": {
+                "action": {
+                  "enum": [
+                    "created",
+                    "updated"
+                  ],
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "name": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "type": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "uid": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "key_id": {
+            "description": "the read key minted for them (never shown)",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "url": {
+            "description": "Ket's query API base the data sources use",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "GrafanaDashboardsProvisionOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.GrafanaDashboards.ProvisionDatasources.Output",
+        "x-validate": null
+      },
       "EnvironmentIdentity": {
         "properties": {
           "id": {
@@ -2598,6 +2654,12 @@
           "services": {
             "items": {
               "properties": {
+                "build_logs": {
+                  "description": "build logs imported too",
+                  "type": "boolean",
+                  "x-struct": null,
+                  "x-validate": null
+                },
                 "deployment_status": {
                   "nullable": true,
                   "type": "string",
@@ -2617,6 +2679,12 @@
                   "x-validate": null
                 },
                 "http_metrics": {
+                  "type": "boolean",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "logs": {
+                  "description": "deploy logs imported into otel_logs",
                   "type": "boolean",
                   "x-struct": null,
                   "x-validate": null
@@ -3663,6 +3731,67 @@
         "x-struct": "Elixir.Ket.Ops.Members.Remove.Output",
         "x-validate": null
       },
+      "GrafanaDashboardsSyncOutput": {
+        "properties": {
+          "results": {
+            "items": {
+              "properties": {
+                "action": {
+                  "description": "what the sync did",
+                  "enum": [
+                    "pushed",
+                    "copied",
+                    "unchanged",
+                    "throttled",
+                    "detached",
+                    "skipped",
+                    "error"
+                  ],
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "error": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "id": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "key": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "state": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "uid": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "GrafanaDashboardsSyncOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.GrafanaDashboards.Sync.Output",
+        "x-validate": null
+      },
       "AiEvaluator": {
         "description": "an evaluator (04 §15.3)",
         "properties": {
@@ -4707,6 +4836,31 @@
         "title": "IntegrationRunsListOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Integrations.Runs.Output",
+        "x-validate": null
+      },
+      "RailwayLimitsUpdateOutput": {
+        "properties": {
+          "memory_gb": {
+            "nullable": true,
+            "type": "number",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "service_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "vcpus": {
+            "nullable": true,
+            "type": "number",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "RailwayLimitsUpdateOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Railway.LimitsUpdate.Output",
         "x-validate": null
       },
       "GitRepo": {
@@ -10731,6 +10885,91 @@
         "title": "ExperimentsListOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Experiments.List.Output",
+        "x-validate": null
+      },
+      "RailwaySettingsCheckOutput": {
+        "properties": {
+          "checks": {
+            "items": {
+              "properties": {
+                "applicable": {
+                  "description": "false: shown only (railway_settings.apply_recommended cannot change it)",
+                  "type": "boolean",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "current": {
+                  "description": "Railway's value",
+                  "nullable": true,
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "field": {
+                  "description": "the Railway setting",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "key": {
+                  "enum": [
+                    "healthcheck_path",
+                    "draining_seconds",
+                    "overlap_seconds",
+                    "restart_policy",
+                    "sleep",
+                    "tracing",
+                    "volume"
+                  ],
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "ok": {
+                  "type": "boolean",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "recommended": {
+                  "nullable": true,
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "config_as_code": {
+            "description": "a railway.json / railway.toml overrides these on the next deploy",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "replicas": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "service": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "service_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "RailwaySettingsCheckOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Railway.SettingsCheck.Output",
         "x-validate": null
       },
       "AgentModelView": {
@@ -21587,6 +21826,84 @@
         "x-struct": "Elixir.Ket.Ops.ScriptDeadLetters.Discard.Output",
         "x-validate": null
       },
+      "RailwayEdgeSettingsUpdateOutput": {
+        "properties": {
+          "edge_all_max_per_s": {
+            "description": "all mode: logs per second of a sync window kept at most (default 500)",
+            "maximum": 500,
+            "minimum": 1,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "edge_spans": {
+            "description": "import Railway's edge and service spans of kept requests when Railway tracing is on",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "edge_sync": {
+            "description": "off; kept: the edge logs of kept requests; errors (default): also every 5xx at the edge (edge-only rows for requests Ket never saw); all: every HTTP log (volume)",
+            "enum": [
+              "off",
+              "kept",
+              "errors",
+              "all"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "last_sync": {
+            "nullable": true,
+            "properties": {
+              "at": {
+                "format": "date-time",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "edge_only": {
+                "description": "of them, edge-only rows",
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "sampled": {
+                "description": "all mode: the window passed the cap",
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "spans_imported": {
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "stored": {
+                "description": "HTTP logs stored by the last run",
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "tracing": {
+                "description": "Railway tracing records edge spans of Ket's service",
+                "nullable": true,
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "RailwayEdgeSettingsUpdateOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.RailwayEdge.SettingsUpdate.Output",
+        "x-validate": null
+      },
       "IncomingWebhook": {
         "properties": {
           "allowed_cidrs": {
@@ -21895,6 +22212,29 @@
         "x-struct": "Elixir.Ket.Ops.Exports.List.Output",
         "x-validate": null
       },
+      "GrafanaDashboardsListOutput": {
+        "properties": {
+          "dashboards": {
+            "items": {
+              "$ref": "#/components/schemas/GrafanaDashboard"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "GrafanaDashboardsListOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.GrafanaDashboards.List.Output",
+        "x-validate": null
+      },
       "AdSpendQueryOutput": {
         "properties": {
           "rows": {
@@ -22033,6 +22373,83 @@
         "title": "BehaviorVector",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.BehaviorSpaces.Vector",
+        "x-validate": null
+      },
+      "GrafanaDashboardsGenerateOutput": {
+        "properties": {
+          "created": {
+            "description": "dashboards added",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "metrics_created": {
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "results": {
+            "items": {
+              "properties": {
+                "action": {
+                  "description": "what the sync did",
+                  "enum": [
+                    "pushed",
+                    "copied",
+                    "unchanged",
+                    "throttled",
+                    "detached",
+                    "skipped",
+                    "error"
+                  ],
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "error": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "id": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "key": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "state": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "uid": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "GrafanaDashboardsGenerateOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.GrafanaDashboards.Generate.Output",
         "x-validate": null
       },
       "AiCatalogListOutput": {
@@ -22962,6 +23379,115 @@
         "title": "PoliciesAssignmentOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Policies.Assignment.Output",
+        "x-validate": null
+      },
+      "RailwaySettingsApplyOutput": {
+        "properties": {
+          "applied": {
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "before": {
+            "properties": {
+              "checks": {
+                "items": {
+                  "properties": {
+                    "applicable": {
+                      "description": "false: shown only (railway_settings.apply_recommended cannot change it)",
+                      "type": "boolean",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "current": {
+                      "description": "Railway's value",
+                      "nullable": true,
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "field": {
+                      "description": "the Railway setting",
+                      "nullable": true,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "key": {
+                      "enum": [
+                        "healthcheck_path",
+                        "draining_seconds",
+                        "overlap_seconds",
+                        "restart_policy",
+                        "sleep",
+                        "tracing",
+                        "volume"
+                      ],
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "ok": {
+                      "type": "boolean",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "recommended": {
+                      "nullable": true,
+                      "x-struct": null,
+                      "x-validate": null
+                    }
+                  },
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "type": "array",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "config_as_code": {
+                "description": "a railway.json / railway.toml overrides these on the next deploy",
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "replicas": {
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "service": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "service_id": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "input": {
+            "additionalProperties": true,
+            "description": "the serviceInstanceUpdate input sent (empty: nothing to change)",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "RailwaySettingsApplyOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Railway.SettingsApply.Output",
         "x-validate": null
       },
       "IntegrationsTestOutput": {
@@ -32689,6 +33215,12 @@
       },
       "RailwayServicesUpdateOutput": {
         "properties": {
+          "build_logs": {
+            "description": "build logs imported too",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
           "deployment_status": {
             "nullable": true,
             "type": "string",
@@ -32708,6 +33240,12 @@
             "x-validate": null
           },
           "http_metrics": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "logs": {
+            "description": "deploy logs imported into otel_logs",
             "type": "boolean",
             "x-struct": null,
             "x-validate": null
@@ -34362,6 +34900,188 @@
               },
               "status": {
                 "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "edge": {
+            "description": "the edge the request came through (null: none)",
+            "nullable": true,
+            "properties": {
+              "available": {
+                "description": "false: the edge's log is not available (not indexed yet or past its retention)",
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "fetched_at": {
+                "description": "set when this call fetched the log from Railway",
+                "format": "date-time",
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "http_log": {
+                "description": "Railway's HTTP log of the request",
+                "nullable": true,
+                "properties": {
+                  "deployment_id": {
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "downstream_proto": {
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "edge_only": {
+                    "description": "Ket never saw the request",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "edge_region": {
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "edge_request_id": {
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "host": {
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "ip": {
+                    "description": "per the env's ip_mode; null without pii:read",
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "method": {
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "path": {
+                    "description": "query string stripped",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "replica_id": {
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "request_id": {
+                    "description": "Ket's `req_` (null: edge only)",
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "response_details": {
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "rx_bytes": {
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "service_id": {
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "status": {
+                    "description": "the status the client got from the edge",
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "total_ms": {
+                    "description": "total time at the edge",
+                    "type": "number",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "ts": {
+                    "format": "date-time",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "tx_bytes": {
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "upstream_address": {
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "upstream_errors": {
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "upstream_ms": {
+                    "description": "time upstream (Ket)",
+                    "type": "number",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "upstream_proto": {
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "user_agent": {
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "source": {
+                "enum": [
+                  "railway"
+                ],
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "spans_imported": {
+                "description": "edge spans imported by this call",
+                "type": "integer",
                 "x-struct": null,
                 "x-validate": null
               }
@@ -37504,6 +38224,12 @@
       },
       "RailwayServicesTrackOutput": {
         "properties": {
+          "build_logs": {
+            "description": "build logs imported too",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
           "deployment_status": {
             "nullable": true,
             "type": "string",
@@ -37523,6 +38249,12 @@
             "x-validate": null
           },
           "http_metrics": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "logs": {
+            "description": "deploy logs imported into otel_logs",
             "type": "boolean",
             "x-struct": null,
             "x-validate": null
@@ -42482,7 +43214,9 @@
                     "ket_metrics",
                     "service_metrics",
                     "volumes",
-                    "http"
+                    "http",
+                    "usage",
+                    "logs"
                   ],
                   "type": "string",
                   "x-struct": null,
@@ -42519,6 +43253,139 @@
         "title": "RailwayMetricsStreamsOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Railway.MetricsStreams.Output",
+        "x-validate": null
+      },
+      "RailwayUsageGetOutput": {
+        "properties": {
+          "projects": {
+            "items": {
+              "properties": {
+                "current_usd": {
+                  "description": "this month so far, from Ket's price table",
+                  "nullable": true,
+                  "type": "number",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "estimated_usd": {
+                  "description": "Railway's month-end estimate, priced",
+                  "nullable": true,
+                  "type": "number",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "measurements": {
+                  "items": {
+                    "properties": {
+                      "current": {
+                        "nullable": true,
+                        "type": "number",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "current_usd": {
+                        "nullable": true,
+                        "type": "number",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "estimated": {
+                        "nullable": true,
+                        "type": "number",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "estimated_usd": {
+                        "nullable": true,
+                        "type": "number",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "measurement": {
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "unit": {
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "type": "array",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "period_start": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "project": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "project_id": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "read_at": {
+                  "format": "date-time",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "services": {
+                  "items": {
+                    "properties": {
+                      "current_usd": {
+                        "nullable": true,
+                        "type": "number",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "service": {
+                        "nullable": true,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "service_id": {
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "type": "array",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "RailwayUsageGetOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Railway.UsageGet.Output",
         "x-validate": null
       },
       "ExportDestinationsListOutput": {
@@ -46246,6 +47113,137 @@
         "x-struct": "Elixir.Ket.Ops.Reports.Runs.List.Output",
         "x-validate": null
       },
+      "GrafanaDashboardsPreviewOutput": {
+        "properties": {
+          "dashboards": {
+            "items": {
+              "properties": {
+                "exists": {
+                  "type": "boolean",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "key": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "state": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "title": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "uid": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "env_cap": {
+            "description": "the env cap (obs_api product_series)",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "env_series": {
+            "description": "series the enabled product metrics may export now",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "product_metrics": {
+            "items": {
+              "properties": {
+                "description": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "estimate": {
+                  "description": "series it may export at most",
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "exists": {
+                  "type": "boolean",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "family": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "interval_s": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "labels": {
+                  "items": {
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "type": "array",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "max_series": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "measure": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "name": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "source": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "store": {
+                  "type": "boolean",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "GrafanaDashboardsPreviewOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.GrafanaDashboards.Preview.Output",
+        "x-validate": null
+      },
       "DigestSettings": {
         "properties": {
           "channels": {
@@ -47354,6 +48352,163 @@
         "x-struct": "Elixir.Ket.Ops.Groups.PropertyDefinitions.Output",
         "x-validate": null
       },
+      "RailwayDeploymentsListOutput": {
+        "properties": {
+          "deployments": {
+            "items": {
+              "properties": {
+                "author": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "branch": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "can_rollback": {
+                  "type": "boolean",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "commit_message": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "commit_sha": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "created_at": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "events": {
+                  "description": "the deployment's steps (events: true)",
+                  "items": {
+                    "properties": {
+                      "completed_at": {
+                        "nullable": true,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "created_at": {
+                        "nullable": true,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "step": {
+                        "nullable": true,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "nullable": true,
+                  "type": "array",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "id": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "instances": {
+                  "items": {
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "region": {
+                        "nullable": true,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "status": {
+                        "nullable": true,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "type": "array",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "service": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "service_id": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "status": {
+                  "description": "BUILDING, DEPLOYING, SUCCESS, FAILED, CRASHED, REMOVED, SLEEPING ...",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "status_updated_at": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "url": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "RailwayDeploymentsListOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Railway.DeploymentsList.Output",
+        "x-validate": null
+      },
       "AiProvidersListOutput": {
         "properties": {
           "next": {
@@ -48017,6 +49172,36 @@
         "title": "RevenueWhere",
         "type": "object",
         "x-struct": "Elixir.Ket.Revenue.Query.Where",
+        "x-validate": null
+      },
+      "RailwayEventsRegisterOutput": {
+        "properties": {
+          "event_types": {
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "rule_id": {
+            "description": "Railway's notification rule",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "url": {
+            "description": "the install's inbound endpoint Railway posts to",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "RailwayEventsRegisterOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Railway.EventsRegister.Output",
         "x-validate": null
       },
       "FlagsValidateExpressionOutput": {
@@ -54136,6 +55321,188 @@
             "x-struct": null,
             "x-validate": null
           },
+          "edge": {
+            "description": "the edge the request came through (null: none)",
+            "nullable": true,
+            "properties": {
+              "available": {
+                "description": "false: the edge's log is not available (not indexed yet or past its retention)",
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "fetched_at": {
+                "description": "set when this call fetched the log from Railway",
+                "format": "date-time",
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "http_log": {
+                "description": "Railway's HTTP log of the request",
+                "nullable": true,
+                "properties": {
+                  "deployment_id": {
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "downstream_proto": {
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "edge_only": {
+                    "description": "Ket never saw the request",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "edge_region": {
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "edge_request_id": {
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "host": {
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "ip": {
+                    "description": "per the env's ip_mode; null without pii:read",
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "method": {
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "path": {
+                    "description": "query string stripped",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "replica_id": {
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "request_id": {
+                    "description": "Ket's `req_` (null: edge only)",
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "response_details": {
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "rx_bytes": {
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "service_id": {
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "status": {
+                    "description": "the status the client got from the edge",
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "total_ms": {
+                    "description": "total time at the edge",
+                    "type": "number",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "ts": {
+                    "format": "date-time",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "tx_bytes": {
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "upstream_address": {
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "upstream_errors": {
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "upstream_ms": {
+                    "description": "time upstream (Ket)",
+                    "type": "number",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "upstream_proto": {
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "user_agent": {
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "source": {
+                "enum": [
+                  "railway"
+                ],
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "spans_imported": {
+                "description": "edge spans imported by this call",
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
           "invocations": {
             "description": "script invocations naming the request: on its path and follow-up work",
             "items": {
@@ -54900,6 +56267,189 @@
         "title": "ScriptHandlersReloadOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.ScriptHandlers.Reload.Output",
+        "x-validate": null
+      },
+      "RailwayEdgeHttpLogOutput": {
+        "description": "the edge the request came through (null: none)",
+        "nullable": false,
+        "properties": {
+          "available": {
+            "description": "false: the edge's log is not available (not indexed yet or past its retention)",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "fetched_at": {
+            "description": "set when this call fetched the log from Railway",
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "http_log": {
+            "description": "Railway's HTTP log of the request",
+            "nullable": true,
+            "properties": {
+              "deployment_id": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "downstream_proto": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "edge_only": {
+                "description": "Ket never saw the request",
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "edge_region": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "edge_request_id": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "host": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "ip": {
+                "description": "per the env's ip_mode; null without pii:read",
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "method": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "path": {
+                "description": "query string stripped",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "replica_id": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "request_id": {
+                "description": "Ket's `req_` (null: edge only)",
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "response_details": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "rx_bytes": {
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "service_id": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "status": {
+                "description": "the status the client got from the edge",
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "total_ms": {
+                "description": "total time at the edge",
+                "type": "number",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "ts": {
+                "format": "date-time",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "tx_bytes": {
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "upstream_address": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "upstream_errors": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "upstream_ms": {
+                "description": "time upstream (Ket)",
+                "type": "number",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "upstream_proto": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "user_agent": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "source": {
+            "enum": [
+              "railway"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "spans_imported": {
+            "description": "edge spans imported by this call",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "RailwayEdgeHttpLogOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.RailwayEdge.HttpLog.Output",
         "x-validate": null
       },
       "AiRoutingRule": {
@@ -55817,6 +57367,218 @@
         "title": "CrashIssueDetail",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Issues.IssueDetail",
+        "x-validate": null
+      },
+      "RailwayEdgeSettingsGetOutput": {
+        "properties": {
+          "edge_all_max_per_s": {
+            "description": "all mode: logs per second of a sync window kept at most (default 500)",
+            "maximum": 500,
+            "minimum": 1,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "edge_spans": {
+            "description": "import Railway's edge and service spans of kept requests when Railway tracing is on",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "edge_sync": {
+            "description": "off; kept: the edge logs of kept requests; errors (default): also every 5xx at the edge (edge-only rows for requests Ket never saw); all: every HTTP log (volume)",
+            "enum": [
+              "off",
+              "kept",
+              "errors",
+              "all"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "last_sync": {
+            "nullable": true,
+            "properties": {
+              "at": {
+                "format": "date-time",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "edge_only": {
+                "description": "of them, edge-only rows",
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "sampled": {
+                "description": "all mode: the window passed the cap",
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "spans_imported": {
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "stored": {
+                "description": "HTTP logs stored by the last run",
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "tracing": {
+                "description": "Railway tracing records edge spans of Ket's service",
+                "nullable": true,
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "RailwayEdgeSettingsGetOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.RailwayEdge.SettingsGet.Output",
+        "x-validate": null
+      },
+      "GrafanaDashboard": {
+        "properties": {
+          "checked_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "created_by": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "drift": {
+            "additionalProperties": true,
+            "description": "the last drift: detected_at, pushed_version, grafana_version, resolution (overwritten, kept, copied), original_uid, changes [{path, ket, grafana}]",
+            "nullable": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "env_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "folder_uid": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "grafana_version": {
+            "nullable": true,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "description": "`gfd_` id",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "inserted_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "integration_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "key": {
+            "description": "fleet, node, containers, gpus, runtime-<name>, requests, logs, ai, scripts, ket-self",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "last_error": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "last_pushed_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "last_pushed_version": {
+            "nullable": true,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "policy": {
+            "enum": [
+              "overwrite",
+              "keep_theirs",
+              "copy"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "state": {
+            "enum": [
+              "pending",
+              "synced",
+              "drifted",
+              "detached",
+              "error"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "title": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "uid": {
+            "description": "where Ket pushes it (<uid>-ket after a copy)",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "url": {
+            "description": "the path in Grafana",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "GrafanaDashboard",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.GrafanaDashboards.View",
         "x-validate": null
       },
       "WebhooksEventTypesOutput": {
@@ -57888,6 +59650,119 @@
         ],
         "x-ket-permission": "messaging:read",
         "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/environments/{env_id}/grafana_dashboards/datasources": {
+      "post": {
+        "callbacks": {},
+        "description": "Creates or updates, through the Grafana API of a grafana install, the environment's Ket Prometheus, Ket Loki\nand Ket Tempo data sources (uids ket-prom-<env>, ket-loki-<env>, ket-tempo-<env>) pointing at Ket's query\nAPIs, linked trace to logs and trace to metrics, with a newly minted read key (a service account token with\nanalytics:read on the env and the obs surface only) that only Grafana sees; the install's previous key for the\nenv is revoked. The Grafana token needs Admin.\n",
+        "operationId": "grafana_dashboards.provision_datasources",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "integration": {
+                    "description": "the grafana install (name or `int_` id) with the dashboard_sink capability",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "integration"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.GrafanaDashboards.ProvisionDatasources.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "first provisioning",
+                    "value": {
+                      "datasources": [
+                        {
+                          "action": "created",
+                          "name": "Ket Prometheus app/prod",
+                          "type": "prometheus",
+                          "uid": "ket-prom-env_01h455vb4pex5vsknk084sn02q"
+                        }
+                      ],
+                      "key_id": "key_01h455vb4pex5vsknk084sn02q",
+                      "url": "https://ket.example.com/obs/v1/e/env_01h455vb4pex5vsknk084sn02q"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/GrafanaDashboardsProvisionOutput"
+                }
+              }
+            },
+            "description": "Create Ket's data sources in Grafana"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Create Ket's data sources in Grafana",
+        "tags": [
+          "integrations"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "integration": "grafana"
+            },
+            "note": "first provisioning"
+          }
+        ],
+        "x-ket-idempotent": true,
+        "x-ket-permission": "integrations:write",
+        "x-ket-risk": "write",
         "x-ket-scope": "environment"
       }
     },
@@ -63081,6 +64956,188 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/environments/{env_id}/railway/edge/{id}": {
+      "get": {
+        "callbacks": {},
+        "description": "Railway's edge HTTP log of one request, by the edge's request id (X-Railway-Request-Id) or Ket's req_ id: the\nstatus the client got from the edge, total time at the edge vs upstream, edge region, replica, deployment,\nupstream address and errors, protocols and bytes. A kept request whose log is not stored yet is fetched from\nRailway once (a miss is not asked again for a minute); edge-only requests (5xx Ket never saw) are found by their\nedge id. available false: not indexed yet or past Railway's log retention. IP and user agent need pii:read.\n",
+        "operationId": "railway_edge.http_log",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "the edge's request id (X-Railway-Request-Id) or Ket's `req_...`",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "the edge's request id (X-Railway-Request-Id) or Ket's `req_...`",
+              "maxLength": 128,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "for an edge id: default 24 hours ago",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "description": "for an edge id: default 24 hours ago",
+              "format": "date-time",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "format": "date-time",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "the edge's view of a kept request",
+                    "value": {
+                      "available": true,
+                      "fetched_at": null,
+                      "http_log": {
+                        "deployment_id": "9b8c7d6e-5f40-4a1b-9c2d-3e4f5a6b7c8d",
+                        "downstream_proto": "HTTP/2.0",
+                        "edge_only": false,
+                        "edge_region": "us-west2",
+                        "edge_request_id": "Rk3xvBq2SmyQ0aZ1L5cJtw",
+                        "host": "ket.example.com",
+                        "ip": null,
+                        "method": "POST",
+                        "path": "/ai/v1/chat/completions",
+                        "replica_id": "4f6a0b1c-2d3e-4f50-8a1b-2c3d4e5f6a7b",
+                        "request_id": "req_01jf8x2m4kq7w3v9b5n6t0r1yz",
+                        "response_details": null,
+                        "rx_bytes": 1830,
+                        "service_id": "5d7e9f1a-2b3c-4d5e-8f60-718293a4b5c6",
+                        "status": 200,
+                        "total_ms": 4221.0,
+                        "ts": "2026-11-30T10:12:07.731Z",
+                        "tx_bytes": 9412,
+                        "upstream_address": "[fd12:3456::7]:8080",
+                        "upstream_errors": null,
+                        "upstream_ms": 4214.0,
+                        "upstream_proto": "HTTP/1.1",
+                        "user_agent": "openai-node/4.77.0"
+                      },
+                      "source": "railway",
+                      "spans_imported": 0
+                    }
+                  },
+                  "example2": {
+                    "summary": "a 502 during a deploy that never reached Ket",
+                    "value": {
+                      "available": true,
+                      "fetched_at": null,
+                      "http_log": {
+                        "deployment_id": "9b8c7d6e-5f40-4a1b-9c2d-3e4f5a6b7c8d",
+                        "downstream_proto": "HTTP/2.0",
+                        "edge_only": true,
+                        "edge_region": "us-west2",
+                        "edge_request_id": "Xq1Lz9TpRmKc2bN7wE4dYg",
+                        "host": "ket.example.com",
+                        "ip": null,
+                        "method": "POST",
+                        "path": "/ai/v1/chat/completions",
+                        "replica_id": "4f6a0b1c-2d3e-4f50-8a1b-2c3d4e5f6a7b",
+                        "request_id": null,
+                        "response_details": null,
+                        "rx_bytes": 1830,
+                        "service_id": "5d7e9f1a-2b3c-4d5e-8f60-718293a4b5c6",
+                        "status": 502,
+                        "total_ms": 31.0,
+                        "ts": "2026-11-30T10:12:07.731Z",
+                        "tx_bytes": 9412,
+                        "upstream_address": "[fd12:3456::7]:8080",
+                        "upstream_errors": "connection refused",
+                        "upstream_ms": 0.0,
+                        "upstream_proto": "HTTP/1.1",
+                        "user_agent": "openai-node/4.77.0"
+                      },
+                      "source": "railway",
+                      "spans_imported": 0
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/RailwayEdgeHttpLogOutput"
+                }
+              }
+            },
+            "description": "Get Railway's HTTP log of a request"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Get Railway's HTTP log of a request",
+        "tags": [
+          "insights"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "req_01jf8x2m4kq7w3v9b5n6t0r1yz"
+            },
+            "note": "the edge's view of a kept request"
+          },
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "Xq1Lz9TpRmKc2bN7wE4dYg"
+            },
+            "note": "a 502 during a deploy that never reached Ket"
+          }
+        ],
+        "x-ket-permission": "analytics:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/environments/{env_id}/export_destinations/{id}": {
       "delete": {
         "callbacks": {},
@@ -66517,6 +68574,163 @@
         "x-ket-scope": "project"
       }
     },
+    "/api/v1/environments/{env_id}/grafana_dashboards": {
+      "get": {
+        "callbacks": {},
+        "description": "Lists the Grafana dashboards Ket generated for this environment and keeps in sync, by key, paged with\nlimit/after, optionally of one grafana install or in one state: synced, drifted (edited in Grafana; with the\ncopy policy Ket now pushes to <uid>-ket), detached (no more pushes), pending or error (last_error). drift holds\nthe changed paths of the last edit found in Grafana.\n",
+        "operationId": "grafana_dashboards.list",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "only this install's (name or `int_` id)",
+            "in": "query",
+            "name": "integration",
+            "required": false,
+            "schema": {
+              "description": "only this install's (name or `int_` id)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "in": "query",
+            "name": "state",
+            "required": false,
+            "schema": {
+              "enum": [
+                "pending",
+                "synced",
+                "drifted",
+                "detached",
+                "error"
+              ],
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "one dashboard",
+                    "value": {
+                      "dashboards": [
+                        {
+                          "checked_at": "2026-12-10T11:11:00Z",
+                          "created_by": "member:mem_01h455vb4pex5vsknk084sn02q",
+                          "drift": null,
+                          "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                          "folder_uid": "ket",
+                          "grafana_version": 3,
+                          "id": "gfd_01h455vb4pex5vsknk084sn02q",
+                          "inserted_at": "2026-12-09T10:00:00Z",
+                          "integration_id": "int_01h455vb4pex5vsknk084sn02q",
+                          "key": "fleet",
+                          "last_error": null,
+                          "last_pushed_at": "2026-12-10T10:00:00Z",
+                          "last_pushed_version": 3,
+                          "policy": "overwrite",
+                          "state": "synced",
+                          "title": "Ket · Nodes: fleet",
+                          "uid": "ket-3f2a9c1d0e-fleet",
+                          "updated_at": "2026-12-10T11:11:00Z",
+                          "url": "/d/ket-3f2a9c1d0e-fleet/ket-nodes-fleet"
+                        }
+                      ],
+                      "next": null
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/GrafanaDashboardsListOutput"
+                }
+              }
+            },
+            "description": "List the generated Grafana dashboards"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List the generated Grafana dashboards",
+        "tags": [
+          "integrations"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "one dashboard"
+          }
+        ],
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "dashboards"
+        },
+        "x-ket-permission": "integrations:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/environments/{env_id}/dsr/{id}/download": {
       "get": {
         "callbacks": {},
@@ -67922,7 +70136,7 @@
     "/api/v1/environments/{env_id}/request-traces/{id}": {
       "get": {
         "callbacks": {},
-        "description": "Opens one kept request by id: a req_ or air_ id (from the ket-request-id header), a 32-hex trace id, the\nclient's x-request-id or the edge's request id (X-Railway-Request-Id) (those in from/to, default the last 24\nhours). Returns the summary, the span tree\n(name, kind, start_us offset, duration_us, status, cached, phase: work after the response, aggregate for hot\nloops, attributes, events), the linked records you may open (AI request, script invocations, crash, agent run,\nwebhook delivery, ...) with their dashboard path, and the script invocations that name the request (follow_up:\nran after it). format \"tree\" returns a compact indented tree in tree instead of spans, to explain where the\ntime went. not_found when the request was not kept or expired.\n",
+        "description": "Opens one kept request by id: a req_ or air_ id (from the ket-request-id header), a 32-hex trace id, the\nclient's x-request-id or the edge's request id (X-Railway-Request-Id) (those in from/to, default the last 24\nhours). Returns the summary, the span tree\n(name, kind, start_us offset, duration_us, status, cached, phase: work after the response, aggregate for hot\nloops, attributes, events), the linked records you may open (AI request, script invocations, crash, agent run,\nwebhook delivery, ...) with their dashboard path, and the script invocations that name the request (follow_up:\nran after it), and edge: Railway's HTTP log when it came through Railway's edge (edge status, region, replica,\ntime at the edge vs upstream; fetched once when not stored). format \"tree\" returns a compact indented tree in\ntree instead of spans, to explain where the time went. not_found when the request was not kept or expired.\n",
         "operationId": "request_traces.get",
         "parameters": [
           {
@@ -68000,6 +70214,37 @@
                     "summary": "a kept AI request",
                     "value": {
                       "customer_parent": null,
+                      "edge": {
+                        "available": true,
+                        "fetched_at": null,
+                        "http_log": {
+                          "deployment_id": "9b8c7d6e-5f40-4a1b-9c2d-3e4f5a6b7c8d",
+                          "downstream_proto": "HTTP/2.0",
+                          "edge_only": false,
+                          "edge_region": "us-west2",
+                          "edge_request_id": "Rk3xvBq2SmyQ0aZ1L5cJtw",
+                          "host": "ket.example.com",
+                          "ip": null,
+                          "method": "POST",
+                          "path": "/ai/v1/chat/completions",
+                          "replica_id": "4f6a0b1c-2d3e-4f50-8a1b-2c3d4e5f6a7b",
+                          "request_id": "req_01jf8x2m4kq7w3v9b5n6t0r1yz",
+                          "response_details": null,
+                          "rx_bytes": 1830,
+                          "service_id": "5d7e9f1a-2b3c-4d5e-8f60-718293a4b5c6",
+                          "status": 200,
+                          "total_ms": 4221.0,
+                          "ts": "2026-11-30T10:12:07.731Z",
+                          "tx_bytes": 9412,
+                          "upstream_address": "[fd12:3456::7]:8080",
+                          "upstream_errors": null,
+                          "upstream_ms": 4214.0,
+                          "upstream_proto": "HTTP/1.1",
+                          "user_agent": "openai-node/4.77.0"
+                        },
+                        "source": "railway",
+                        "spans_imported": 0
+                      },
                       "invocations": [],
                       "links": [
                         {
@@ -68106,6 +70351,37 @@
                     "summary": "the same request as a tree",
                     "value": {
                       "customer_parent": null,
+                      "edge": {
+                        "available": true,
+                        "fetched_at": null,
+                        "http_log": {
+                          "deployment_id": "9b8c7d6e-5f40-4a1b-9c2d-3e4f5a6b7c8d",
+                          "downstream_proto": "HTTP/2.0",
+                          "edge_only": false,
+                          "edge_region": "us-west2",
+                          "edge_request_id": "Rk3xvBq2SmyQ0aZ1L5cJtw",
+                          "host": "ket.example.com",
+                          "ip": null,
+                          "method": "POST",
+                          "path": "/ai/v1/chat/completions",
+                          "replica_id": "4f6a0b1c-2d3e-4f50-8a1b-2c3d4e5f6a7b",
+                          "request_id": "req_01jf8x2m4kq7w3v9b5n6t0r1yz",
+                          "response_details": null,
+                          "rx_bytes": 1830,
+                          "service_id": "5d7e9f1a-2b3c-4d5e-8f60-718293a4b5c6",
+                          "status": 200,
+                          "total_ms": 4221.0,
+                          "ts": "2026-11-30T10:12:07.731Z",
+                          "tx_bytes": 9412,
+                          "upstream_address": "[fd12:3456::7]:8080",
+                          "upstream_errors": null,
+                          "upstream_ms": 4214.0,
+                          "upstream_proto": "HTTP/1.1",
+                          "user_agent": "openai-node/4.77.0"
+                        },
+                        "source": "railway",
+                        "spans_imported": 0
+                      },
                       "invocations": [],
                       "links": [
                         {
@@ -68180,7 +70456,7 @@
                         "route": "/ai/v1/chat/completions",
                         "bytes_out": 9412
                       },
-                      "tree": "POST /ai/v1/chat/completions 4215.10ms @0.00ms\n  ai.route 1.20ms @0.40ms [cached]\n  ai.upstream 4190.00ms @2.10ms [-> ai_request air_01jf8x2m4kq7w3v9b5n6t0r1yz]"
+                      "tree": "edge us-west2 200 4221.00ms (upstream 4214.00ms)\nPOST /ai/v1/chat/completions 4215.10ms @0.00ms\n  ai.route 1.20ms @0.40ms [cached]\n  ai.upstream 4190.00ms @2.10ms [-> ai_request air_01jf8x2m4kq7w3v9b5n6t0r1yz]"
                     }
                   }
                 },
@@ -82771,7 +85047,7 @@
       },
       "patch": {
         "callbacks": {},
-        "description": "Changes how a tracked Railway service is read: env_id (the Ket env receiving its metrics; new points go there,\nstored ones stay), sample_s (Railway's sample rate, 10..300 s), http_metrics, volumes, measurements (the\nRailway measurements stored), project_id / environment_id. Absent fields keep their value. not_found when the\nservice is not tracked (railway_services.track).\n",
+        "description": "Changes how a tracked Railway service is read: env_id (the Ket env receiving its metrics; new points go there,\nstored ones stay), sample_s (Railway's sample rate, 10..300 s), http_metrics, volumes, measurements (the\nRailway measurements stored), logs / build_logs (import its deploy / build logs into otel_logs with source\nrailway, read with otel_logs.search), project_id / environment_id. Absent fields keep their value. not_found\nwhen the service is not tracked (railway_services.track).\n",
         "operationId": "railway_services.update",
         "parameters": [
           {
@@ -82818,6 +85094,12 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "build_logs": {
+                    "description": "import its build logs too (default false)",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
                   "env_id": {
                     "description": "the Ket env (`env_...`) that receives the service's metrics",
                     "type": "string",
@@ -82833,6 +85115,12 @@
                   },
                   "http_metrics": {
                     "description": "read HTTP request counts and duration quantiles when it has a public domain (default true)",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "logs": {
+                    "description": "import its deploy logs into otel_logs with source railway (default false: log volume)",
                     "type": "boolean",
                     "x-struct": null,
                     "x-validate": null
@@ -82895,10 +85183,12 @@
                   "example1": {
                     "summary": "sample Ket's own service every minute",
                     "value": {
+                      "build_logs": false,
                       "deployment_status": "SUCCESS",
                       "env_id": "env_01h455vb4pex5vsknk084sn02r",
                       "environment_id": "c3e1a9f0-7b2d-4c5e-8f16-2a9d0b4e6c71",
                       "http_metrics": true,
+                      "logs": false,
                       "measurements": [
                         "CPU_LIMIT",
                         "CPU_USAGE",
@@ -88936,6 +91226,124 @@
           }
         ],
         "x-ket-permission": "messaging:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/environments/{env_id}/grafana_dashboards/preview": {
+      "get": {
+        "callbacks": {},
+        "description": "Lists the Grafana dashboards grafana_dashboards.generate creates for this environment on a grafana install\n(fleet, node, containers, gpus, one per language runtime in use, requests, logs, ai, scripts, ket-self) with\ntheir uids and whether they exist, and the product metrics the ai and scripts dashboards read: each with its\nexported family, whether it exists and its series estimate, against the env's product series cap.\n",
+        "operationId": "grafana_dashboards.preview",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "the grafana install (name or `int_` id) with the dashboard_sink capability",
+            "in": "query",
+            "name": "integration",
+            "required": true,
+            "schema": {
+              "description": "the grafana install (name or `int_` id) with the dashboard_sink capability",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "before the first generate",
+                    "value": {
+                      "dashboards": [
+                        {
+                          "exists": false,
+                          "key": "fleet",
+                          "state": null,
+                          "title": "Ket · Nodes: fleet",
+                          "uid": "ket-3f2a9c1d0e-fleet"
+                        }
+                      ],
+                      "env_cap": 20000,
+                      "env_series": 0,
+                      "product_metrics": [
+                        {
+                          "description": "For the Ket Grafana dashboards",
+                          "estimate": 201,
+                          "exists": false,
+                          "family": "ket_ai_requests",
+                          "interval_s": 60,
+                          "labels": [
+                            "model",
+                            "provider",
+                            "alias",
+                            "status_class"
+                          ],
+                          "max_series": 200,
+                          "measure": "requests",
+                          "name": "ai_requests",
+                          "source": "ai",
+                          "store": true
+                        }
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/GrafanaDashboardsPreviewOutput"
+                }
+              }
+            },
+            "description": "Preview the Grafana dashboards Ket would generate"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Preview the Grafana dashboards Ket would generate",
+        "tags": [
+          "integrations"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "integration": "grafana"
+            },
+            "note": "before the first generate"
+          }
+        ],
+        "x-ket-permission": "integrations:read",
         "x-ket-risk": "read",
         "x-ket-scope": "environment"
       }
@@ -99717,7 +102125,7 @@
     "/api/v1/orgs/{org_id}/admin/request-traces/{id}": {
       "get": {
         "callbacks": {},
-        "description": "Opens one kept request that named no environment, by req_ id, 32-hex trace id, the client's x-request-id or\nthe edge's request id,\nwith the output of request_traces.get (summary, span tree, links, format \"tree\"). Needs instance admin.\n",
+        "description": "Opens one kept request that named no environment, by req_ id, 32-hex trace id, the client's x-request-id or\nthe edge's request id,\nwith the output of request_traces.get (summary, span tree, links, edge, format \"tree\"). Needs instance admin.\n",
         "operationId": "request_traces.get_instance",
         "parameters": [
           {
@@ -99795,6 +102203,37 @@
                     "summary": "one env-less request",
                     "value": {
                       "customer_parent": null,
+                      "edge": {
+                        "available": true,
+                        "fetched_at": null,
+                        "http_log": {
+                          "deployment_id": "9b8c7d6e-5f40-4a1b-9c2d-3e4f5a6b7c8d",
+                          "downstream_proto": "HTTP/2.0",
+                          "edge_only": false,
+                          "edge_region": "us-west2",
+                          "edge_request_id": "Rk3xvBq2SmyQ0aZ1L5cJtw",
+                          "host": "ket.example.com",
+                          "ip": null,
+                          "method": "POST",
+                          "path": "/ai/v1/chat/completions",
+                          "replica_id": "4f6a0b1c-2d3e-4f50-8a1b-2c3d4e5f6a7b",
+                          "request_id": "req_01jf8x2m4kq7w3v9b5n6t0r1yz",
+                          "response_details": null,
+                          "rx_bytes": 1830,
+                          "service_id": "5d7e9f1a-2b3c-4d5e-8f60-718293a4b5c6",
+                          "status": 200,
+                          "total_ms": 4221.0,
+                          "ts": "2026-11-30T10:12:07.731Z",
+                          "tx_bytes": 9412,
+                          "upstream_address": "[fd12:3456::7]:8080",
+                          "upstream_errors": null,
+                          "upstream_ms": 4214.0,
+                          "upstream_proto": "HTTP/1.1",
+                          "user_agent": "openai-node/4.77.0"
+                        },
+                        "source": "railway",
+                        "spans_imported": 0
+                      },
                       "invocations": [],
                       "links": [
                         {
@@ -107228,6 +109667,156 @@
         "x-ket-permission": "ai:write",
         "x-ket-risk": "write",
         "x-ket-scope": "project"
+      }
+    },
+    "/api/v1/orgs/{org_id}/integrations/{id}/railway/usage": {
+      "get": {
+        "callbacks": {},
+        "description": "The Railway usage of each project a railway install reads (hourly, the usage stream): this month's CPU, memory,\negress, volume and backup usage so far and Railway's month-end estimate, priced with Ket's table of Railway's\nlist prices (current_usd, estimated_usd; plan credits and discounts are not applied), and the cost per tracked\nservice. The same numbers are KRM series (railway.usage, railway.cost.current, railway.cost.estimated) and the\nrailway.cost alert metric. refresh: true reads Railway now.\n",
+        "operationId": "railway_usage.get",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "the railway install (`int_...` or name); railway.status names the instance connection",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "the railway install (`int_...` or name); railway.status names the instance connection",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "an environment (`env_...`) of the project (implies project scope): its own installs, and the env's override when updating a project install",
+            "in": "query",
+            "name": "env_id",
+            "required": false,
+            "schema": {
+              "description": "an environment (`env_...`) of the project (implies project scope): its own installs, and the env's override when updating a project install",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "Project id (`prj_...`): project scope (the project's installs plus the org's); absent = org scope",
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "description": "Project id (`prj_...`): project scope (the project's installs plus the org's); absent = org scope",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "read Railway now instead of the last hourly read",
+            "in": "query",
+            "name": "refresh",
+            "required": false,
+            "schema": {
+              "description": "read Railway now instead of the last hourly read",
+              "type": "boolean",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "a small project ten days into the month",
+                    "value": {
+                      "projects": [
+                        {
+                          "current_usd": 6.12,
+                          "estimated_usd": 19.4,
+                          "measurements": [
+                            {
+                              "current": 9850.0,
+                              "current_usd": 4.56,
+                              "estimated": 3.01e4,
+                              "estimated_usd": 13.94,
+                              "measurement": "CPU_USAGE",
+                              "unit": "vCPU-minutes"
+                            }
+                          ],
+                          "period_start": "2026-12-01T00:00:00Z",
+                          "project": "shop",
+                          "project_id": "8b2f6c1e-4d0a-4b7e-9a51-3f1c2d9e7a10",
+                          "read_at": "2026-12-10T10:00:00Z",
+                          "services": [
+                            {
+                              "current_usd": 4.98,
+                              "service": "ket",
+                              "service_id": "5d7e9f1a-2b3c-4d5e-8f60-718293a4b5c6"
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/RailwayUsageGetOutput"
+                }
+              }
+            },
+            "description": "Railway usage and cost of this month"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Railway usage and cost of this month",
+        "tags": [
+          "monitors"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "id": "railway",
+              "org_id": "org_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "a small project ten days into the month"
+          }
+        ],
+        "x-ket-permission": "monitors:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
       }
     },
     "/api/v1/projects/{project_id}/script-types": {
@@ -118764,6 +121353,177 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/orgs/{org_id}/integrations/railway-tracing": {
+      "post": {
+        "callbacks": {},
+        "description": "Creates the \"Railway tracing\" otlp install (name railway-tracing) at the scope's level: Railway's OTLP receiver\n(the OTEL_EXPORTER_OTLP_ENDPOINT Railway gives Ket's service when tracing is on, http/protobuf, with its\nOTEL_EXPORTER_OTLP_HEADERS as the install's headers) receiving kept request traces and script and AI spans, so\nRailway's trace view shows them next to its edge spans. Railway's receiver takes traces only. invalid_input\n(reason no_tracing) when Railway tracing is off and no endpoint is given: turn it on with\nrailway_settings.apply_recommended (key tracing) and redeploy. Check it with integrations.test.\n",
+        "operationId": "railway_tracing.preset",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "endpoint": {
+                    "description": "the receiver's OTLP endpoint (default Railway's OTEL_EXPORTER_OTLP_ENDPOINT)",
+                    "maxLength": 2048,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "env_id": {
+                    "description": "an environment (`env_...`) of the project (implies project scope): its own installs, and the env's override when updating a project install",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "name": {
+                    "description": "install name (default railway-tracing)",
+                    "maxLength": 63,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "project_id": {
+                    "description": "Project id (`prj_...`): project scope (the project's installs plus the org's); absent = org scope",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "signals": {
+                    "description": "what to export (default all three)",
+                    "items": {
+                      "enum": [
+                        "request_traces",
+                        "script_spans",
+                        "ai_spans"
+                      ],
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Railway.TracingPreset.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "on a Railway service with tracing on",
+                    "value": {
+                      "config": {
+                        "endpoint": "http://otel-collector.railway.internal:4318",
+                        "protocol": "http/protobuf",
+                        "service_name": "ket",
+                        "signals": [
+                          "request_traces",
+                          "script_spans",
+                          "ai_spans"
+                        ]
+                      },
+                      "created_by": "member:mem_01h455vb4pex5vsknk084sn02q",
+                      "credential_keys": [
+                        "headers"
+                      ],
+                      "enabled": true,
+                      "env_id": null,
+                      "env_overrides": [],
+                      "failures": 0,
+                      "id": "int_01h455vb4pex5vsknk084sn02q",
+                      "inbound": null,
+                      "inbound_secret": null,
+                      "inserted_at": "2026-12-01T10:00:00Z",
+                      "kind": "otlp",
+                      "last_check_at": "2026-12-01T10:05:00Z",
+                      "last_error": null,
+                      "last_run": null,
+                      "name": "railway-tracing",
+                      "org_id": "org_01h455vb4pex5vsknk084sn02q",
+                      "overridden_by": null,
+                      "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                      "provides": [
+                        "notification_channel"
+                      ],
+                      "scope": "project",
+                      "status": "unknown",
+                      "updated_at": "2026-12-01T10:00:00Z"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/Integration"
+                }
+              }
+            },
+            "description": "Export Ket's traces to Railway's trace view"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Export Ket's traces to Railway's trace view",
+        "tags": [
+          "integrations"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "org_id": "org_01h455vb4pex5vsknk084sn02q",
+              "project_id": "prj_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "on a Railway service with tracing on"
+          }
+        ],
+        "x-ket-permission": "integrations:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "org"
+      }
+    },
     "/api/v1/environments/{env_id}/agent/runs/{run_id}/events": {
       "get": {
         "callbacks": {},
@@ -120537,6 +123297,380 @@
         ],
         "x-ket-permission": "flags:read",
         "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/environments/{env_id}/grafana_dashboards/{id}": {
+      "delete": {
+        "callbacks": {},
+        "description": "Removes a generated Grafana dashboard: from Grafana (already gone is fine) and from Ket, or with\nkeep_in_grafana only from Ket. A later grafana_dashboards.generate adds it again.\n",
+        "operationId": "grafana_dashboards.delete",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`gfd_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`gfd_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "true: only forget it in Ket and leave the dashboard in Grafana",
+            "in": "query",
+            "name": "keep_in_grafana",
+            "required": false,
+            "schema": {
+              "description": "true: only forget it in Ket and leave the dashboard in Grafana",
+              "type": "boolean",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "removed from Grafana and Ket",
+                    "value": {
+                      "checked_at": "2026-12-10T11:11:00Z",
+                      "created_by": "member:mem_01h455vb4pex5vsknk084sn02q",
+                      "drift": null,
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "folder_uid": "ket",
+                      "grafana_version": 3,
+                      "id": "gfd_01h455vb4pex5vsknk084sn02q",
+                      "inserted_at": "2026-12-09T10:00:00Z",
+                      "integration_id": "int_01h455vb4pex5vsknk084sn02q",
+                      "key": "fleet",
+                      "last_error": null,
+                      "last_pushed_at": "2026-12-10T10:00:00Z",
+                      "last_pushed_version": 3,
+                      "policy": "overwrite",
+                      "state": "synced",
+                      "title": "Ket · Nodes: fleet",
+                      "uid": "ket-3f2a9c1d0e-fleet",
+                      "updated_at": "2026-12-10T11:11:00Z",
+                      "url": "/d/ket-3f2a9c1d0e-fleet/ket-nodes-fleet"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/GrafanaDashboard"
+                }
+              }
+            },
+            "description": "Delete a generated Grafana dashboard"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Delete a generated Grafana dashboard",
+        "tags": [
+          "integrations"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "gfd_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "removed from Grafana and Ket"
+          }
+        ],
+        "x-ket-permission": "integrations:write",
+        "x-ket-risk": "destructive",
+        "x-ket-scope": "environment"
+      },
+      "get": {
+        "callbacks": {},
+        "description": "One generated Grafana dashboard of this environment: key, uid, folder, state, drift policy, the versions Ket\npushed and Grafana last had, and the last drift with its changed paths (path, ket, grafana).\n",
+        "operationId": "grafana_dashboards.get",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`gfd_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`gfd_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "edited in Grafana; Ket pushes to a copy",
+                    "value": {
+                      "checked_at": "2026-12-10T11:11:00Z",
+                      "created_by": "member:mem_01h455vb4pex5vsknk084sn02q",
+                      "drift": {
+                        "changes": [
+                          {
+                            "grafana": "1m",
+                            "ket": "10s",
+                            "path": "refresh"
+                          }
+                        ],
+                        "detected_at": "2026-12-10T11:11:00Z",
+                        "grafana_version": 4,
+                        "original_uid": "ket-3f2a9c1d0e-fleet",
+                        "pushed_version": 3,
+                        "resolution": "copied"
+                      },
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "folder_uid": "ket",
+                      "grafana_version": 3,
+                      "id": "gfd_01h455vb4pex5vsknk084sn02q",
+                      "inserted_at": "2026-12-09T10:00:00Z",
+                      "integration_id": "int_01h455vb4pex5vsknk084sn02q",
+                      "key": "fleet",
+                      "last_error": null,
+                      "last_pushed_at": "2026-12-10T10:00:00Z",
+                      "last_pushed_version": 3,
+                      "policy": "copy",
+                      "state": "drifted",
+                      "title": "Ket · Nodes: fleet",
+                      "uid": "ket-3f2a9c1d0e-fleet-ket",
+                      "updated_at": "2026-12-10T11:11:00Z",
+                      "url": "/d/ket-3f2a9c1d0e-fleet/ket-nodes-fleet"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/GrafanaDashboard"
+                }
+              }
+            },
+            "description": "Get a generated Grafana dashboard"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Get a generated Grafana dashboard",
+        "tags": [
+          "integrations"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "gfd_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "edited in Grafana; Ket pushes to a copy"
+          }
+        ],
+        "x-ket-permission": "integrations:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      },
+      "patch": {
+        "callbacks": {},
+        "description": "Sets what happens when a generated Grafana dashboard was edited in Grafana: overwrite (push Ket's version;\nGrafana's history keeps the edit), keep_theirs (detach it) or copy (push Ket's version to <uid>-ket and leave\ntheirs). Setting overwrite or copy on a detached dashboard attaches it again for the next sync.\n",
+        "operationId": "grafana_dashboards.update",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`gfd_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`gfd_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "policy": {
+                    "enum": [
+                      "overwrite",
+                      "keep_theirs",
+                      "copy"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "policy"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.GrafanaDashboards.Update.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "keep edits made in Grafana",
+                    "value": {
+                      "checked_at": "2026-12-10T11:11:00Z",
+                      "created_by": "member:mem_01h455vb4pex5vsknk084sn02q",
+                      "drift": null,
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "folder_uid": "ket",
+                      "grafana_version": 3,
+                      "id": "gfd_01h455vb4pex5vsknk084sn02q",
+                      "inserted_at": "2026-12-09T10:00:00Z",
+                      "integration_id": "int_01h455vb4pex5vsknk084sn02q",
+                      "key": "fleet",
+                      "last_error": null,
+                      "last_pushed_at": "2026-12-10T10:00:00Z",
+                      "last_pushed_version": 3,
+                      "policy": "copy",
+                      "state": "synced",
+                      "title": "Ket · Nodes: fleet",
+                      "uid": "ket-3f2a9c1d0e-fleet",
+                      "updated_at": "2026-12-10T11:11:00Z",
+                      "url": "/d/ket-3f2a9c1d0e-fleet/ket-nodes-fleet"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/GrafanaDashboard"
+                }
+              }
+            },
+            "description": "Set a generated Grafana dashboard's drift policy"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Set a generated Grafana dashboard's drift policy",
+        "tags": [
+          "integrations"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "gfd_01h455vb4pex5vsknk084sn02q",
+              "policy": "copy"
+            },
+            "note": "keep edits made in Grafana"
+          }
+        ],
+        "x-ket-idempotent": true,
+        "x-ket-permission": "integrations:write",
+        "x-ket-risk": "write",
         "x-ket-scope": "environment"
       }
     },
@@ -126693,10 +129827,12 @@
                       "reachable": true,
                       "services": [
                         {
+                          "build_logs": false,
                           "deployment_status": "SUCCESS",
                           "env_id": "env_01h455vb4pex5vsknk084sn02r",
                           "environment_id": "c3e1a9f0-7b2d-4c5e-8f16-2a9d0b4e6c71",
                           "http_metrics": true,
+                          "logs": false,
                           "measurements": [
                             "CPU_LIMIT",
                             "CPU_USAGE",
@@ -126721,10 +129857,12 @@
                           "volumes": true
                         },
                         {
+                          "build_logs": false,
                           "deployment_status": null,
                           "env_id": null,
                           "environment_id": "c3e1a9f0-7b2d-4c5e-8f16-2a9d0b4e6c71",
                           "http_metrics": true,
+                          "logs": false,
                           "measurements": [
                             "CPU_LIMIT",
                             "CPU_USAGE",
@@ -126844,6 +129982,12 @@
                     "x-struct": null,
                     "x-validate": null
                   },
+                  "build_logs": {
+                    "description": "import its build logs too (default false)",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
                   "env_id": {
                     "description": "the Ket env (`env_...`) that receives the service's metrics",
                     "type": "string",
@@ -126859,6 +130003,12 @@
                   },
                   "http_metrics": {
                     "description": "read HTTP request counts and duration quantiles when it has a public domain (default true)",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "logs": {
+                    "description": "import its deploy logs into otel_logs with source railway (default false: log volume)",
                     "type": "boolean",
                     "x-struct": null,
                     "x-validate": null
@@ -126931,10 +130081,12 @@
                   "example1": {
                     "summary": "track the project's Postgres",
                     "value": {
+                      "build_logs": false,
                       "deployment_status": null,
                       "env_id": "env_01h455vb4pex5vsknk084sn02r",
                       "environment_id": "c3e1a9f0-7b2d-4c5e-8f16-2a9d0b4e6c71",
                       "http_metrics": true,
+                      "logs": false,
                       "measurements": [
                         "CPU_LIMIT",
                         "CPU_USAGE",
@@ -131798,6 +134950,142 @@
         ],
         "x-ket-idempotent": true,
         "x-ket-permission": "compliance:admin",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/environments/{env_id}/grafana_dashboards/generate": {
+      "post": {
+        "callbacks": {},
+        "description": "Adds the generated Grafana dashboards of this environment to a grafana install (all, or keys) and pushes them\ninto the install's folder (created when missing): fleet, node, containers, gpus, runtimes in use, requests,\nlogs, ai, scripts, ket-self, over the Ket data sources (run grafana_dashboards.provision_datasources first).\nWith create_metrics the missing product metrics of the ai and scripts dashboards are created, within the\nenv's series cap. Existing dashboards are synced. At most 50 per install.\n",
+        "operationId": "grafana_dashboards.generate",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "create_metrics": {
+                    "description": "also create the missing product metrics the ai and scripts dashboards read",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "integration": {
+                    "description": "the grafana install (name or `int_` id) with the dashboard_sink capability",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "keys": {
+                    "description": "only these dashboards (keys from grafana_dashboards.preview); default all",
+                    "items": {
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 50,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "integration"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.GrafanaDashboards.Generate.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "the first generate",
+                    "value": {
+                      "created": 10,
+                      "metrics_created": [
+                        "ai_requests",
+                        "script_invocations"
+                      ],
+                      "results": [
+                        {
+                          "action": "pushed",
+                          "error": null,
+                          "id": "gfd_01h455vb4pex5vsknk084sn02q",
+                          "key": "fleet",
+                          "state": "synced",
+                          "uid": "ket-3f2a9c1d0e-fleet"
+                        }
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/GrafanaDashboardsGenerateOutput"
+                }
+              }
+            },
+            "description": "Generate Grafana dashboards and push them"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Generate Grafana dashboards and push them",
+        "tags": [
+          "integrations"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "create_metrics": true,
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "integration": "grafana"
+            },
+            "note": "the first generate"
+          }
+        ],
+        "x-ket-permission": "integrations:write",
         "x-ket-risk": "write",
         "x-ket-scope": "environment"
       }
@@ -139817,6 +143105,308 @@
           }
         ],
         "x-ket-permission": "ai:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/orgs/{org_id}/integrations/{id}/railway/deployments": {
+      "get": {
+        "callbacks": {},
+        "description": "Lists the deployments of a railway install's tracked services (or one service_id), newest first, live from\nRailway, paged with limit/after (Railway's cursor): status, times, the commit (sha, message, author, branch),\nthe URL, whether it can be rolled back and its replicas. events: true adds each deployment's steps. Deploy\nstatus changes also arrive as annotations, the railway.deploy_changed webhook event and the\nrailway.deployChanged hook (railway_events.register).\n",
+        "operationId": "railway_deployments.list",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "the railway install (`int_...` or name); railway.status names the instance connection",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "the railway install (`int_...` or name); railway.status names the instance connection",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "an environment (`env_...`) of the project (implies project scope): its own installs, and the env's override when updating a project install",
+            "in": "query",
+            "name": "env_id",
+            "required": false,
+            "schema": {
+              "description": "an environment (`env_...`) of the project (implies project scope): its own installs, and the env's override when updating a project install",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "add each deployment's steps (one more Railway request per deployment)",
+            "in": "query",
+            "name": "events",
+            "required": false,
+            "schema": {
+              "description": "add each deployment's steps (one more Railway request per deployment)",
+              "type": "boolean",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "Project id (`prj_...`): project scope (the project's installs plus the org's); absent = org scope",
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "description": "Project id (`prj_...`): project scope (the project's installs plus the org's); absent = org scope",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "one tracked service (default: every tracked service)",
+            "in": "query",
+            "name": "service_id",
+            "required": false,
+            "schema": {
+              "description": "one tracked service (default: every tracked service)",
+              "maxLength": 64,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "the latest deploy",
+                    "value": {
+                      "deployments": [
+                        {
+                          "author": "lu",
+                          "branch": "main",
+                          "can_rollback": true,
+                          "commit_message": "Bump the poller budget",
+                          "commit_sha": "9f3c2a1b7e6d5c4b3a291807f6e5d4c3b2a19087",
+                          "created_at": "2026-12-10T09:58:00Z",
+                          "events": null,
+                          "id": "d1e2f3a4-b5c6-4d7e-8f90-a1b2c3d4e5f6",
+                          "instances": [
+                            {
+                              "id": "r-1",
+                              "region": "europe-west4-drams3a",
+                              "status": "RUNNING"
+                            }
+                          ],
+                          "service": "ket",
+                          "service_id": "5d7e9f1a-2b3c-4d5e-8f60-718293a4b5c6",
+                          "status": "SUCCESS",
+                          "status_updated_at": "2026-12-10T10:01:12Z",
+                          "url": "ket-production.up.railway.app"
+                        }
+                      ],
+                      "next": "YXJyYXljb25uZWN0aW9uOjA="
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/RailwayDeploymentsListOutput"
+                }
+              }
+            },
+            "description": "List the deployments of tracked Railway services"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List the deployments of tracked Railway services",
+        "tags": [
+          "monitors"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "id": "railway",
+              "limit": 1,
+              "org_id": "org_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "the latest deploy"
+          }
+        ],
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "deployments"
+        },
+        "x-ket-permission": "monitors:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
+      }
+    },
+    "/api/v1/environments/{env_id}/grafana_dashboards/{id}/detach": {
+      "post": {
+        "callbacks": {},
+        "description": "Detaches a generated Grafana dashboard: Ket stops pushing it and the copy in Grafana stays as it is. Attach it\nagain with grafana_dashboards.sync (id) or by setting its policy to overwrite or copy.\n",
+        "operationId": "grafana_dashboards.detach",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`gfd_` id",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "`gfd_` id",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "hand it over to Grafana",
+                    "value": {
+                      "checked_at": "2026-12-10T11:11:00Z",
+                      "created_by": "member:mem_01h455vb4pex5vsknk084sn02q",
+                      "drift": null,
+                      "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "folder_uid": "ket",
+                      "grafana_version": 3,
+                      "id": "gfd_01h455vb4pex5vsknk084sn02q",
+                      "inserted_at": "2026-12-09T10:00:00Z",
+                      "integration_id": "int_01h455vb4pex5vsknk084sn02q",
+                      "key": "fleet",
+                      "last_error": null,
+                      "last_pushed_at": "2026-12-10T10:00:00Z",
+                      "last_pushed_version": 3,
+                      "policy": "overwrite",
+                      "state": "detached",
+                      "title": "Ket · Nodes: fleet",
+                      "uid": "ket-3f2a9c1d0e-fleet",
+                      "updated_at": "2026-12-10T11:11:00Z",
+                      "url": "/d/ket-3f2a9c1d0e-fleet/ket-nodes-fleet"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/GrafanaDashboard"
+                }
+              }
+            },
+            "description": "Stop syncing a generated Grafana dashboard"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Stop syncing a generated Grafana dashboard",
+        "tags": [
+          "integrations"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "id": "gfd_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "hand it over to Grafana"
+          }
+        ],
+        "x-ket-idempotent": true,
+        "x-ket-permission": "integrations:write",
         "x-ket-risk": "write",
         "x-ket-scope": "environment"
       }
@@ -153371,6 +156961,122 @@
         "x-ket-permission": "scripts:admin",
         "x-ket-risk": "egress",
         "x-ket-scope": "project"
+      }
+    },
+    "/api/v1/environments/{env_id}/grafana_dashboards/sync": {
+      "post": {
+        "callbacks": {},
+        "description": "Regenerates the environment's Grafana dashboards of a grafana install (integration) or one dashboard (id)\nand pushes those that changed, as the hourly sync does. A dashboard edited in Grafana since Ket's last push is\nhandled by its policy: overwrite pushes, keep_theirs detaches, copy pushes to <uid>-ket. Syncing one detached\ndashboard by id attaches it again. Each result says what happened (pushed, copied, unchanged, detached,\nskipped, error).\n",
+        "operationId": "grafana_dashboards.sync",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "id": {
+                    "description": "only this dashboard (`gfd_`); also re-attaches a detached one",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "integration": {
+                    "description": "the grafana install (name or `int_` id) with the dashboard_sink capability",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.GrafanaDashboards.Sync.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "nothing changed",
+                    "value": {
+                      "results": [
+                        {
+                          "action": "unchanged",
+                          "error": null,
+                          "id": "gfd_01h455vb4pex5vsknk084sn02q",
+                          "key": "fleet",
+                          "state": "synced",
+                          "uid": "ket-3f2a9c1d0e-fleet"
+                        }
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/GrafanaDashboardsSyncOutput"
+                }
+              }
+            },
+            "description": "Sync the generated Grafana dashboards now"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Sync the generated Grafana dashboards now",
+        "tags": [
+          "integrations"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "integration": "grafana"
+            },
+            "note": "nothing changed"
+          }
+        ],
+        "x-ket-idempotent": true,
+        "x-ket-permission": "integrations:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
       }
     },
     "/p/v1/u/{token}": {
@@ -168997,6 +172703,123 @@
         "x-ket-scope": "project"
       }
     },
+    "/api/v1/orgs/{org_id}/admin/railway/settings": {
+      "get": {
+        "callbacks": {},
+        "description": "Compares the Railway settings of Ket's own service (or a tracked service_id) with what replicas and zero-downtime\ndeploys need: healthcheck_path /_health/ready, draining_seconds ≥ 30, overlap_seconds ≥ 20, restart_policy\nALWAYS, sleep off, tracing on, and no volume while replicas > 1 (shown only). Each check has Railway's current\nvalue, the recommended one and ok. config_as_code: a railway.json or railway.toml overrides them on the next\ndeploy. Fix them with railway_settings.apply_recommended. Needs instance admin and the Railway connection.\n",
+        "operationId": "railway_settings.check",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`) the call is audited under",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`) the call is audited under",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "a tracked service (default Ket's own)",
+            "in": "query",
+            "name": "service_id",
+            "required": false,
+            "schema": {
+              "description": "a tracked service (default Ket's own)",
+              "maxLength": 64,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "two replicas without a readiness check",
+                    "value": {
+                      "checks": [
+                        {
+                          "applicable": true,
+                          "current": null,
+                          "field": "healthcheckPath",
+                          "key": "healthcheck_path",
+                          "ok": false,
+                          "recommended": "/_health/ready"
+                        },
+                        {
+                          "applicable": true,
+                          "current": 30,
+                          "field": "drainingSeconds",
+                          "key": "draining_seconds",
+                          "ok": true,
+                          "recommended": 30
+                        },
+                        {
+                          "applicable": false,
+                          "current": null,
+                          "field": null,
+                          "key": "volume",
+                          "ok": true,
+                          "recommended": null
+                        }
+                      ],
+                      "config_as_code": false,
+                      "replicas": 2,
+                      "service": "ket",
+                      "service_id": "5d7e9f1a-2b3c-4d5e-8f60-718293a4b5c6"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/RailwaySettingsCheckOutput"
+                }
+              }
+            },
+            "description": "Check Ket's Railway deploy settings"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Check Ket's Railway deploy settings",
+        "tags": [
+          "projects"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "org_id": "org_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "two replicas without a readiness check"
+          }
+        ],
+        "x-ket-permission": "instance:admin",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
+      }
+    },
     "/api/v1/orgs/{org_id}/alert-incidents/{id}/ack": {
       "post": {
         "callbacks": {},
@@ -170004,6 +173827,156 @@
         "x-ket-permission": "offers:read",
         "x-ket-risk": "read",
         "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/orgs/{org_id}/admin/railway/settings/apply": {
+      "post": {
+        "callbacks": {},
+        "description": "Applies the recommended Railway settings (railway_settings.check) to Ket's own service in one\nserviceInstanceUpdate: keys (default every failing one) among healthcheck_path, draining_seconds,\noverlap_seconds, restart_policy, sleep and tracing. Nothing is sent when all pass. Railway uses them from the\nnext deploy; a railway.json or railway.toml (config_as_code) overrides them. Answers the keys applied, the input\nsent and the settings before. Needs instance admin and the Railway connection (its token must reach Ket's\nservice with write access).\n",
+        "operationId": "railway_settings.apply_recommended",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`) the call is audited under",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`) the call is audited under",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "keys": {
+                    "description": "the settings to apply (default every failing one)",
+                    "items": {
+                      "enum": [
+                        "healthcheck_path",
+                        "draining_seconds",
+                        "overlap_seconds",
+                        "restart_policy",
+                        "sleep",
+                        "tracing"
+                      ],
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 6,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Railway.SettingsApply.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "add the readiness check",
+                    "value": {
+                      "applied": [
+                        "healthcheck_path"
+                      ],
+                      "before": {
+                        "checks": [
+                          {
+                            "applicable": true,
+                            "current": null,
+                            "field": "healthcheckPath",
+                            "key": "healthcheck_path",
+                            "ok": false,
+                            "recommended": "/_health/ready"
+                          },
+                          {
+                            "applicable": true,
+                            "current": 30,
+                            "field": "drainingSeconds",
+                            "key": "draining_seconds",
+                            "ok": true,
+                            "recommended": 30
+                          },
+                          {
+                            "applicable": false,
+                            "current": null,
+                            "field": null,
+                            "key": "volume",
+                            "ok": true,
+                            "recommended": null
+                          }
+                        ],
+                        "config_as_code": false,
+                        "replicas": 2,
+                        "service": "ket",
+                        "service_id": "5d7e9f1a-2b3c-4d5e-8f60-718293a4b5c6"
+                      },
+                      "input": {
+                        "healthcheckPath": "/_health/ready"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/RailwaySettingsApplyOutput"
+                }
+              }
+            },
+            "description": "Apply the recommended Railway settings to Ket's service"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Apply the recommended Railway settings to Ket's service",
+        "tags": [
+          "projects"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "org_id": "org_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "add the readiness check"
+          }
+        ],
+        "x-ket-permission": "instance:admin",
+        "x-ket-risk": "write",
+        "x-ket-scope": "org"
       }
     },
     "/api/v1/projects/{project_id}/secrets/{name}": {
@@ -181081,6 +185054,119 @@
         "x-ket-permission": "scripts:write",
         "x-ket-risk": "destructive",
         "x-ket-scope": "project"
+      }
+    },
+    "/api/v1/orgs/{org_id}/admin/railway/limits": {
+      "post": {
+        "callbacks": {},
+        "description": "Sets the vertical limits of Ket's own Railway service per replica with serviceInstanceLimitsUpdate: vcpus,\nmemory_gb, or both (at least one); an absent one keeps its value. Railway applies them on the next deploy and\nbills what replicas use up to the limit; the replica count is not changed here. Needs instance admin and\nthe Railway connection with write access to Ket's service.\n",
+        "operationId": "railway_limits.update",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`) the call is audited under",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`) the call is audited under",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "memory_gb": {
+                    "description": "memory per replica in GB",
+                    "maximum": 256,
+                    "minimum": 0.1,
+                    "type": "number",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "vcpus": {
+                    "description": "vCPUs per replica",
+                    "maximum": 64,
+                    "minimum": 0.1,
+                    "type": "number",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Railway.LimitsUpdate.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "a larger replica",
+                    "value": {
+                      "memory_gb": 4,
+                      "service_id": "5d7e9f1a-2b3c-4d5e-8f60-718293a4b5c6",
+                      "vcpus": 2
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/RailwayLimitsUpdateOutput"
+                }
+              }
+            },
+            "description": "Set the vCPU and memory limits of Ket's Railway service"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Set the vCPU and memory limits of Ket's Railway service",
+        "tags": [
+          "projects"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "memory_gb": 4,
+              "org_id": "org_01h455vb4pex5vsknk084sn02q",
+              "vcpus": 2
+            },
+            "note": "a larger replica"
+          }
+        ],
+        "x-ket-permission": "instance:admin",
+        "x-ket-risk": "write",
+        "x-ket-scope": "org"
       }
     },
     "/api/v1/orgs/{org_id}/alert-settings": {
@@ -193987,9 +198073,284 @@
             "note": "sign-ups per platform as a counter"
           }
         ],
-        "x-ket-permission": "instance:admin",
+        "x-ket-permission": "analytics:write",
         "x-ket-risk": "write",
         "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/orgs/{org_id}/integrations/{id}/railway/edge": {
+      "get": {
+        "callbacks": {},
+        "description": "How a railway install reads Railway's edge HTTP logs each minute: edge_sync (off; kept: logs of kept requests;\nerrors, the default: also every 5xx at the edge, stored as edge-only rows when Ket never saw the request; all:\nevery log, capped by edge_all_max_per_s), edge_spans (import Railway's edge spans when Railway tracing is on),\nand the last run: logs stored, edge-only rows, spans imported, whether the window was cut, tracing state.\n",
+        "operationId": "railway_edge_settings.get",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "the railway install (`int_...` or name); railway.status names the instance connection",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "the railway install (`int_...` or name); railway.status names the instance connection",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "an environment (`env_...`) of the project (implies project scope): its own installs, and the env's override when updating a project install",
+            "in": "query",
+            "name": "env_id",
+            "required": false,
+            "schema": {
+              "description": "an environment (`env_...`) of the project (implies project scope): its own installs, and the env's override when updating a project install",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "Project id (`prj_...`): project scope (the project's installs plus the org's); absent = org scope",
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "description": "Project id (`prj_...`): project scope (the project's installs plus the org's); absent = org scope",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "the default mode",
+                    "value": {
+                      "edge_all_max_per_s": 500,
+                      "edge_spans": true,
+                      "edge_sync": "errors",
+                      "last_sync": {
+                        "at": "2026-12-10T10:00:00Z",
+                        "edge_only": 3,
+                        "sampled": false,
+                        "spans_imported": 12,
+                        "stored": 42,
+                        "tracing": true
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/RailwayEdgeSettingsGetOutput"
+                }
+              }
+            },
+            "description": "Get a Railway install's edge sync settings"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Get a Railway install's edge sync settings",
+        "tags": [
+          "monitors"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "id": "railway",
+              "org_id": "org_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "the default mode"
+          }
+        ],
+        "x-ket-permission": "analytics:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
+      },
+      "patch": {
+        "callbacks": {},
+        "description": "Changes how a railway install reads Railway's edge HTTP logs: edge_sync off, kept, errors (default) or all (every\nlog of Ket's service and the tracked public services: high volume, capped by edge_all_max_per_s), edge_spans,\nedge_all_max_per_s (1..500). Absent fields keep their value. The next minute's sync uses them; stored rows stay\nuntil their retention.\n",
+        "operationId": "railway_edge_settings.update",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "the railway install (`int_...` or name); railway.status names the instance connection",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "the railway install (`int_...` or name); railway.status names the instance connection",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "edge_all_max_per_s": {
+                    "description": "all mode: logs per second of a sync window kept at most (default 500)",
+                    "maximum": 500,
+                    "minimum": 1,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "edge_spans": {
+                    "description": "import Railway's edge and service spans of kept requests when Railway tracing is on",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "edge_sync": {
+                    "description": "off; kept: the edge logs of kept requests; errors (default): also every 5xx at the edge (edge-only rows for requests Ket never saw); all: every HTTP log (volume)",
+                    "enum": [
+                      "off",
+                      "kept",
+                      "errors",
+                      "all"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "env_id": {
+                    "description": "an environment (`env_...`) of the project (implies project scope): its own installs, and the env's override when updating a project install",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "project_id": {
+                    "description": "Project id (`prj_...`): project scope (the project's installs plus the org's); absent = org scope",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.RailwayEdge.SettingsUpdate.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "only the logs of kept requests",
+                    "value": {
+                      "edge_all_max_per_s": 500,
+                      "edge_spans": true,
+                      "edge_sync": "kept",
+                      "last_sync": {
+                        "at": "2026-12-10T10:00:00Z",
+                        "edge_only": 3,
+                        "sampled": false,
+                        "spans_imported": 12,
+                        "stored": 42,
+                        "tracing": true
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/RailwayEdgeSettingsUpdateOutput"
+                }
+              }
+            },
+            "description": "Change a Railway install's edge sync settings"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Change a Railway install's edge sync settings",
+        "tags": [
+          "monitors"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "edge_sync": "kept",
+              "id": "railway",
+              "org_id": "org_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "only the logs of kept requests"
+          }
+        ],
+        "x-ket-permission": "instance:admin",
+        "x-ket-risk": "write",
+        "x-ket-scope": "org"
       }
     },
     "/api/v1/environments/{env_id}/ai/resolve": {
@@ -204199,6 +208560,135 @@
         ],
         "x-ket-idempotent": true,
         "x-ket-permission": "instance:admin",
+        "x-ket-risk": "write",
+        "x-ket-scope": "org"
+      }
+    },
+    "/api/v1/orgs/{org_id}/integrations/{id}/railway/events": {
+      "post": {
+        "callbacks": {},
+        "description": "Creates a Railway notification rule (notificationRuleCreate) that posts the project's deployment events to the\nrailway install's inbound endpoint (created when missing), authenticated with the endpoint's secret as a\nBearer header; Ket keeps the rule id. Each deploy status change becomes an annotation, the\nrailway.deploy_changed webhook event (railway.deploy_failed / railway.deploy_succeeded too), the\nrailway.deploy_failed alert event and the railway.deployChanged hook. Without a rule the poller sees status\nchanges within a minute. Needs a workspace or account token that knows its workspace.\n",
+        "operationId": "railway_events.register",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "the railway install (`int_...` or name); railway.status names the instance connection",
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "description": "the railway install (`int_...` or name); railway.status names the instance connection",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "env_id": {
+                    "description": "an environment (`env_...`) of the project (implies project scope): its own installs, and the env's override when updating a project install",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "project_id": {
+                    "description": "Project id (`prj_...`): project scope (the project's installs plus the org's); absent = org scope",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Railway.EventsRegister.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "deploy events for the connected project",
+                    "value": {
+                      "event_types": [
+                        "Deployment.queued",
+                        "Deployment.building",
+                        "Deployment.deploying",
+                        "Deployment.deployed",
+                        "Deployment.failed",
+                        "Deployment.crashed",
+                        "Deployment.removed",
+                        "Deployment.slept"
+                      ],
+                      "rule_id": "7a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
+                      "url": "https://ket.example.com/i/v1/hooks/whk_01jfx2q8e4b0c6d9a7f3k5m1n2"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/RailwayEventsRegisterOutput"
+                }
+              }
+            },
+            "description": "Have Railway send deploy events to Ket"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Have Railway send deploy events to Ket",
+        "tags": [
+          "integrations"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "id": "railway",
+              "org_id": "org_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "deploy events for the connected project"
+          }
+        ],
+        "x-ket-permission": "integrations:admin",
         "x-ket-risk": "write",
         "x-ket-scope": "org"
       }
@@ -222803,7 +227293,7 @@
     "/api/v1/orgs/{org_id}/integrations/{id}/railway/streams": {
       "get": {
         "callbacks": {},
-        "description": "How a railway install reads Railway: each stream (instances, ket_metrics, service_metrics, volumes, http) with\nits priority, interval, the stretch the API budget gives it (throttled when any stream is stretched: the\nbackground share of the token's hourly limit would be passed), effective interval, requests per run, last run\nand last error; the token's budget; and per tracked service its Ket env, per_replica grouping, replica count,\nthe watermark up to which metrics are stored and a running backfill with its progress.\n",
+        "description": "How a railway install reads Railway: each stream (instances, ket_metrics, service_metrics, volumes, http, usage,\nlogs) with\nits priority, interval, the stretch the API budget gives it (throttled when any stream is stretched: the\nbackground share of the token's hourly limit would be passed), effective interval, requests per run, last run\nand last error; the token's budget; and per tracked service its Ket env, per_replica grouping, replica count,\nthe watermark up to which metrics are stored and a running backfill with its progress.\n",
         "operationId": "railway_metrics.streams",
         "parameters": [
           {

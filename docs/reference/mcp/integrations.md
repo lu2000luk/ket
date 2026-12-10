@@ -237,6 +237,101 @@ Update alert settings. Permission `alerts:write`, risk write · REST: [`alert_se
 | `project_id` | string |  | Project id (`prj_...`): project scope; absent = org scope (instance rules) |
 | `quiet_hours` | object \| null |  | a recurring window: from/to HH:MM in tz (from > to spans midnight), days mon..sun; suppress drops notifications, defer sends one summary when it ends; except_severity (default [critical]) goes through |
 
+### `grafana_dashboards_delete`
+
+Delete a generated Grafana dashboard. Permission `integrations:write`, risk destructive (destructive) · REST: [`grafana_dashboards.delete`](../api/integrations/grafana_dashboards.delete.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `id` | string | yes | `gfd_` id |
+| `keep_in_grafana` | boolean |  | true: only forget it in Ket and leave the dashboard in Grafana |
+
+### `grafana_dashboards_detach`
+
+Stop syncing a generated Grafana dashboard. Permission `integrations:write`, risk write (idempotent) · REST: [`grafana_dashboards.detach`](../api/integrations/grafana_dashboards.detach.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `id` | string | yes | `gfd_` id |
+
+### `grafana_dashboards_generate`
+
+Generate Grafana dashboards and push them. Permission `integrations:write`, risk write · REST: [`grafana_dashboards.generate`](../api/integrations/grafana_dashboards.generate.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `create_metrics` | boolean |  | also create the missing product metrics the ai and scripts dashboards read |
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `integration` | string | yes | the grafana install (name or `int_` id) with the dashboard_sink capability |
+| `keys` | string[] |  | only these dashboards (keys from grafana_dashboards.preview); default all |
+
+### `grafana_dashboards_get`
+
+Get a generated Grafana dashboard. Permission `integrations:read`, risk read (read-only, idempotent) · REST: [`grafana_dashboards.get`](../api/integrations/grafana_dashboards.get.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `id` | string | yes | `gfd_` id |
+
+### `grafana_dashboards_list`
+
+List the generated Grafana dashboards. Permission `integrations:read`, risk read (read-only, idempotent) · REST: [`grafana_dashboards.list`](../api/integrations/grafana_dashboards.list.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `after` | string |  | `next` of the previous page |
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `integration` | string |  | only this install's (name or `int_` id) |
+| `limit` | integer |  | page size (default 50) |
+| `state` | "pending" \| "synced" \| "drifted" \| "detached" \| "error" |  |  |
+
+### `grafana_dashboards_preview`
+
+Preview the Grafana dashboards Ket would generate. Permission `integrations:read`, risk read (read-only, idempotent) · REST: [`grafana_dashboards.preview`](../api/integrations/grafana_dashboards.preview.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `integration` | string | yes | the grafana install (name or `int_` id) with the dashboard_sink capability |
+
+### `grafana_dashboards_provision_datasources`
+
+Create Ket's data sources in Grafana. Permission `integrations:write`, risk write (idempotent) · REST: [`grafana_dashboards.provision_datasources`](../api/integrations/grafana_dashboards.provision_datasources.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `integration` | string | yes | the grafana install (name or `int_` id) with the dashboard_sink capability |
+
+### `grafana_dashboards_sync`
+
+Sync the generated Grafana dashboards now. Permission `integrations:write`, risk write (idempotent) · REST: [`grafana_dashboards.sync`](../api/integrations/grafana_dashboards.sync.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `id` | string |  | only this dashboard (`gfd_`); also re-attaches a detached one |
+| `integration` | string |  | the grafana install (name or `int_` id) with the dashboard_sink capability |
+
+### `grafana_dashboards_update`
+
+Set a generated Grafana dashboard's drift policy. Permission `integrations:write`, risk write (idempotent) · REST: [`grafana_dashboards.update`](../api/integrations/grafana_dashboards.update.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `id` | string | yes | `gfd_` id |
+| `policy` | "overwrite" \| "keep_theirs" \| "copy" | yes |  |
+
 ### `integration_runs_list`
 
 List an integration's runs. Permission `integrations:read`, risk read (read-only, idempotent) · REST: [`integration_runs.list`](../api/integrations/integration_runs.list.md).
@@ -497,3 +592,29 @@ Get the push guide of an observability kind. Permission `integrations:read`, ris
 | `kind` | string |  | an observability kind (jaeger, zipkin, tempo, loki, prometheus), without an install |
 | `mint_key` | boolean |  | mint an ingest-only secret key (surfaces: sdk) for the guide instead of a placeholder; needs keys:write |
 | `signals` | "traces" \| "logs" \| "metrics"[] |  | default: every signal the kind receives |
+
+### `railway_events_register`
+
+Have Railway send deploy events to Ket. Permission `integrations:admin`, risk write · REST: [`railway_events.register`](../api/integrations/railway_events.register.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `env_id` | string |  | an environment (`env_...`) of the project (implies project scope): its own installs, and the env's override when updating a project install |
+| `id` | string | yes | the railway install (`int_...` or name); railway.status names the instance connection |
+| `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
+| `project_id` | string |  | Project id (`prj_...`): project scope (the project's installs plus the org's); absent = org scope |
+
+### `railway_tracing_preset`
+
+Export Ket's traces to Railway's trace view. Permission `integrations:write`, risk write · REST: [`railway_tracing.preset`](../api/integrations/railway_tracing.preset.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `endpoint` | string |  | the receiver's OTLP endpoint (default Railway's OTEL_EXPORTER_OTLP_ENDPOINT) |
+| `env_id` | string |  | an environment (`env_...`) of the project (implies project scope): its own installs, and the env's override when updating a project install |
+| `name` | string |  | install name (default railway-tracing) |
+| `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
+| `project_id` | string |  | Project id (`prj_...`): project scope (the project's installs plus the org's); absent = org scope |
+| `signals` | "request_traces" \| "script_spans" \| "ai_spans"[] |  | what to export (default all three) |

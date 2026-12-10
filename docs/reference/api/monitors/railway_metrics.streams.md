@@ -18,7 +18,8 @@ GET /api/v1/orgs/{org_id}/integrations/{id}/railway/streams
 | Confirmation | never |
 | MCP tool | [`railway_metrics_streams`](../../mcp/monitors.md#railway_metrics_streams) |
 
-How a railway install reads Railway: each stream (instances, ket_metrics, service_metrics, volumes, http) with
+How a railway install reads Railway: each stream (instances, ket_metrics, service_metrics, volumes, http, usage,
+logs) with
 its priority, interval, the stretch the API budget gives it (throttled when any stream is stretched: the
 background share of the token's hourly limit would be passed), effective interval, requests per run, last run
 and last error; the token's budget; and per tracked service its Ket env, per_replica grouping, replica count,

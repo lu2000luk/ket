@@ -203,3 +203,11 @@ const ui: Ket.UiApi;
 ```
 
 Type: [`Ket.UiApi`](ui-kit.md#uiapi).
+
+### `railway`
+
+```ts
+const railway: Ket.RailwayHooksApi;
+```
+
+Type: [`Ket.RailwayHooksApi`](railway.md#railwayhooksapi).

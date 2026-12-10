@@ -56,10 +56,12 @@ Response `200`:
   "reachable": true,
   "services": [
     {
+      "build_logs": false,
       "deployment_status": "SUCCESS",
       "env_id": "env_01h455vb4pex5vsknk084sn02r",
       "environment_id": "c3e1a9f0-7b2d-4c5e-8f16-2a9d0b4e6c71",
       "http_metrics": true,
+      "logs": false,
       "measurements": [
         "CPU_LIMIT",
         "CPU_USAGE",
@@ -84,10 +86,12 @@ Response `200`:
       "volumes": true
     },
     {
+      "build_logs": false,
       "deployment_status": null,
       "env_id": null,
       "environment_id": "c3e1a9f0-7b2d-4c5e-8f16-2a9d0b4e6c71",
       "http_metrics": true,
+      "logs": false,
       "measurements": [
         "CPU_LIMIT",
         "CPU_USAGE",

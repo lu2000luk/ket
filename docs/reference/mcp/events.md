@@ -348,6 +348,7 @@ Search OpenTelemetry logs. Permission `analytics:read`, risk read (read-only, id
 | `from` | string (date-time) |  | record time >= from (default 1 h ago) |
 | `limit` | integer |  | default 100 |
 | `q` | string |  | case-insensitive text in the body |
+| `resource` | object[] |  | resource attributes that must equal these values (e.g. ket.krm.monitor) |
 | `service` | string |  |  |
 | `severity` | "trace" \| "debug" \| "info" \| "warn" \| "error" \| "fatal" |  | minimum severity |
 | `span_id` | string |  |  |

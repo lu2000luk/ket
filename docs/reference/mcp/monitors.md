@@ -509,6 +509,47 @@ Change an environment's KRM settings. Permission `monitors:admin`, risk write (i
 | `max_series_per_env` | integer |  |  |
 | `offline_after_s` | integer \| null |  |  |
 
+### `railway_deployments_list`
+
+List the deployments of tracked Railway services. Permission `monitors:read`, risk read (read-only, idempotent) · REST: [`railway_deployments.list`](../api/monitors/railway_deployments.list.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `after` | string |  | `next` of the previous page |
+| `env_id` | string |  | an environment (`env_...`) of the project (implies project scope): its own installs, and the env's override when updating a project install |
+| `events` | boolean |  | add each deployment's steps (one more Railway request per deployment) |
+| `id` | string | yes | the railway install (`int_...` or name); railway.status names the instance connection |
+| `limit` | integer |  | page size (default 50) |
+| `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
+| `project_id` | string |  | Project id (`prj_...`): project scope (the project's installs plus the org's); absent = org scope |
+| `service_id` | string |  | one tracked service (default: every tracked service) |
+
+### `railway_edge_settings_get`
+
+Get a Railway install's edge sync settings. Permission `analytics:read`, risk read (read-only, idempotent) · REST: [`railway_edge_settings.get`](../api/monitors/railway_edge_settings.get.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `env_id` | string |  | an environment (`env_...`) of the project (implies project scope): its own installs, and the env's override when updating a project install |
+| `id` | string | yes | the railway install (`int_...` or name); railway.status names the instance connection |
+| `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
+| `project_id` | string |  | Project id (`prj_...`): project scope (the project's installs plus the org's); absent = org scope |
+
+### `railway_edge_settings_update`
+
+Change a Railway install's edge sync settings. Permission `instance:admin`, risk write · REST: [`railway_edge_settings.update`](../api/monitors/railway_edge_settings.update.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `edge_all_max_per_s` | integer |  | all mode: logs per second of a sync window kept at most (default 500) |
+| `edge_spans` | boolean |  | import Railway's edge and service spans of kept requests when Railway tracing is on |
+| `edge_sync` | "off" \| "kept" \| "errors" \| "all" |  | off; kept: the edge logs of kept requests; errors (default): also every 5xx at the edge (edge-only rows for requests Ket never saw); all: every HTTP log (volume) |
+| `env_id` | string |  | an environment (`env_...`) of the project (implies project scope): its own installs, and the env's override when updating a project install |
+| `id` | string | yes | the railway install (`int_...` or name); railway.status names the instance connection |
+| `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
+| `project_id` | string |  | Project id (`prj_...`): project scope (the project's installs plus the org's); absent = org scope |
+
 ### `railway_metrics_backfill`
 
 Read Railway's metric history into KRM. Permission `monitors:write`, risk write · REST: [`railway_metrics.backfill`](../api/monitors/railway_metrics.backfill.md).
@@ -554,11 +595,13 @@ Track a Railway service's metrics. Permission `monitors:write`, risk write · RE
 | Argument | Type | Required | Description |
 |---|---|---|---|
 | `backfill_days` | integer |  | days of Railway's metric history to read back (default 7; 0 = none) |
+| `build_logs` | boolean |  | import its build logs too (default false) |
 | `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
 | `env_id` | string |  | the Ket env (`env_...`) that receives the service's metrics |
 | `environment_id` | string |  | Railway environment of the service when not the install's |
 | `http_metrics` | boolean |  | read HTTP request counts and duration quantiles when it has a public domain (default true) |
 | `id` | string | yes | the railway install (`int_...` or name); railway.status names the instance connection |
+| `logs` | boolean |  | import its deploy logs into otel_logs with source railway (default false: log volume) |
 | `measurements` | "CPU_LIMIT" \| "CPU_USAGE" \| "EPHEMERAL_DISK_USAGE_GB" \| "MEMORY_LIMIT_GB" \| "MEMORY_USAGE_GB" \| "NETWORK_RX_GB" \| "NETWORK_TX_GB"[] |  | the Railway measurements to store (default all) |
 | `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
 | `project_id` | string |  | Railway project of the service when not the install's (workspace or account token) |
@@ -585,14 +628,28 @@ Change a tracked Railway service's settings. Permission `monitors:write`, risk w
 
 | Argument | Type | Required | Description |
 |---|---|---|---|
+| `build_logs` | boolean |  | import its build logs too (default false) |
 | `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
 | `env_id` | string |  | the Ket env (`env_...`) that receives the service's metrics |
 | `environment_id` | string |  | Railway environment of the service when not the install's |
 | `http_metrics` | boolean |  | read HTTP request counts and duration quantiles when it has a public domain (default true) |
 | `id` | string | yes | the railway install (`int_...` or name); railway.status names the instance connection |
+| `logs` | boolean |  | import its deploy logs into otel_logs with source railway (default false: log volume) |
 | `measurements` | "CPU_LIMIT" \| "CPU_USAGE" \| "EPHEMERAL_DISK_USAGE_GB" \| "MEMORY_LIMIT_GB" \| "MEMORY_USAGE_GB" \| "NETWORK_RX_GB" \| "NETWORK_TX_GB"[] |  | the Railway measurements to store (default all) |
 | `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
 | `project_id` | string |  | Railway project of the service when not the install's (workspace or account token) |
 | `sample_s` | integer |  | Railway's sampleRateSeconds for live metrics (default 30) |
 | `service_id` | string | yes | a Railway service id |
 | `volumes` | boolean |  | read its volume and backup usage (default true) |
+
+### `railway_usage_get`
+
+Railway usage and cost of this month. Permission `monitors:read`, risk read (read-only, idempotent) · REST: [`railway_usage.get`](../api/monitors/railway_usage.get.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `env_id` | string |  | an environment (`env_...`) of the project (implies project scope): its own installs, and the env's override when updating a project install |
+| `id` | string | yes | the railway install (`int_...` or name); railway.status names the instance connection |
+| `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
+| `project_id` | string |  | Project id (`prj_...`): project scope (the project's installs plus the org's); absent = org scope |
+| `refresh` | boolean |  | read Railway now instead of the last hourly read |

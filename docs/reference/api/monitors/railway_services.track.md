@@ -32,9 +32,11 @@ background. Tracking a tracked service changes its settings. At most 50 per inst
 | `org_id` | path | string | yes | Org id (`org_...`) |
 | `id` | path | string | yes | the railway install (`int_...` or name); railway.status names the instance connection |
 | `backfill_days` | body | integer |  | days of Railway's metric history to read back (default 7; 0 = none) |
+| `build_logs` | body | boolean |  | import its build logs too (default false) |
 | `env_id` | body | string |  | the Ket env (`env_...`) that receives the service's metrics |
 | `environment_id` | body | string |  | Railway environment of the service when not the install's |
 | `http_metrics` | body | boolean |  | read HTTP request counts and duration quantiles when it has a public domain (default true) |
+| `logs` | body | boolean |  | import its deploy logs into otel_logs with source railway (default false: log volume) |
 | `measurements` | body | "CPU_LIMIT" \| "CPU_USAGE" \| "EPHEMERAL_DISK_USAGE_GB" \| "MEMORY_LIMIT_GB" \| "MEMORY_USAGE_GB" \| "NETWORK_RX_GB" \| "NETWORK_TX_GB"[] |  | the Railway measurements to store (default all) |
 | `project_id` | body | string |  | Railway project of the service when not the install's (workspace or account token) |
 | `sample_s` | body | integer |  | Railway's sampleRateSeconds for live metrics (default 30) |
@@ -58,10 +60,12 @@ Response `200`:
 
 ```json
 {
+  "build_logs": false,
   "deployment_status": null,
   "env_id": "env_01h455vb4pex5vsknk084sn02r",
   "environment_id": "c3e1a9f0-7b2d-4c5e-8f16-2a9d0b4e6c71",
   "http_metrics": true,
+  "logs": false,
   "measurements": [
     "CPU_LIMIT",
     "CPU_USAGE",
