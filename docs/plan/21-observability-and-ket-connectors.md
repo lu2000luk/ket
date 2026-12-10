@@ -191,6 +191,33 @@ As built (Milestone H, #397): the contract is `Ket.Integrations.Obs` (`matrix/0`
 - **Dashboard tiles** (§7): every trace, log and metric tile has a source picker.
 - **Request-trace links** (13 §15.5): the `customer_trace` link of a kept request trace resolves through federation, so a Ket request trace whose `traceparent` came from a customer backend links to the customer's spans wherever they are stored. The request detail shows the customer's parent span inline when federation returns it.
 
+**As built (#400).**
+- `Ket.Obs.Federation` is its own boundary. It runs a Task.Supervisor fan-out with `Task.yield_many` under the deadline. A timed-out source reports `timeout` and a failed one reports `error`.
+- Results are cached in Cachex `:ket_obs_federation`, keyed by (env, query, sources) and masked after the read, and only when every source answered `ok`. The TTL is the otel settings limit `federation_cache_s` (default 30, 0..600). That limit is in the `otel_settings` Op, not a separate `federation.cache_s`.
+- At most 8 sources and 10,000 merged items. `trace_search` rows carry `sources` (every holder), and `labels` answers are a union.
+- `local` (`Ket.Obs.Federation.Local`) reads `Ket.Otel.Read`/`Metrics`. It marks itself `partial` for filters its tables cannot express: attribute filters, a non-error status, regex, non-`=` matchers and limits above the local caps.
+- Masking uses the env's PII policy for callers without `pii:read`. It applies to every source, local included, and covers names, status messages, bodies and attributes.
+- Peers are a seam only. `config :ket, Ket.Obs.Federation, peers: Mod` (behaviour `Ket.Obs.Federation.Peers`) lists them. The Ket-to-Ket connector (#411) fills it, and the tests use a fake peer.
+- Ops:
+  - `obs.query` (`analytics:read`, `timeout_ms` 100..60000).
+  - `obs.sources` (each source has `type`, `kind`, `signals`, `status` and `importable`, plus `max_sources`).
+  - [added] `obs.import_trace {trace_id, source}` (`integrations:write`) copies one trace from a federated install into `otel_spans` through `Ket.Otel.Import`, with a per-trace token. A repeat run dedupes.
+  - [added] `otel_traces.get {federated: true}` merges the missing trace or missing parents (local wins on `span_id`). Each span then carries `source`, the output carries `sources[]`, and a trace no source has stays `not_found`.
+- `request_traces.get` returns `customer_parent` (the root span's parent from a federated `trace_get`, ±1 h, 3 s), or nil when nothing answers.
+- The dashboard has:
+  - a Sources picker and a Source column on `/traces` and `/logs` (federated rows come from `obs.query` with no paging; the `/traces` histogram stays local);
+  - a partial notice;
+  - the trace header's source statuses;
+  - span source chips and a Source fact in the span drawer;
+  - an "Import trace" button or menu;
+  - "Called from" on the request detail.
+- Not built here:
+  - tile source pickers (#410);
+  - `utils.obs` (#413);
+  - the dashboard Federation tab (#414);
+  - the §14 DSR "data not held by Ket" list;
+  - docs (#415).
+
 ## 5. Provide
 
 ### 5.1 Export of request traces

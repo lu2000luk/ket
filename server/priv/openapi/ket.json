@@ -1574,6 +1574,45 @@
         "x-struct": "Elixir.Ket.Ops.Otel.AttributeFilter",
         "x-validate": null
       },
+      "ObsQueryOutput": {
+        "properties": {
+          "cached": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "partial": {
+            "description": "a source failed, timed out or applied a filter it cannot express",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "result": {
+            "additionalProperties": true,
+            "description": "spans, traces, logs, series, names or values by shape; every item carries `source`",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "shape": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/ObsSourceStatus"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ObsQueryOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Obs.Query.Output",
+        "x-validate": null
+      },
       "RequestTraceVariables": {
         "properties": {
           "variables": {
@@ -4378,6 +4417,47 @@
         "title": "GitRepo",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Git.Schemas.RepoInfo",
+        "x-validate": null
+      },
+      "ObsImportTraceOutput": {
+        "properties": {
+          "deduped": {
+            "description": "spans this integration had already imported",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "read": {
+            "description": "spans the source returned",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "rejected": {
+            "description": "spans over the receiver's limits",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "source": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "trace_id": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "written": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ObsImportTraceOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Obs.ImportTrace.Output",
         "x-validate": null
       },
       "InsightsListOutput": {
@@ -10633,6 +10713,13 @@
             "x-struct": null,
             "x-validate": null
           },
+          "source": {
+            "description": "with federated: local, a peer or the integration it came from",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
           "span_id": {
             "type": "string",
             "x-struct": null,
@@ -11709,6 +11796,94 @@
         "title": "LinksStatsOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Links.Stats.Output",
+        "x-validate": null
+      },
+      "ObsSourcesOutput": {
+        "properties": {
+          "max_sources": {
+            "description": "the most sources one query asks",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "sources": {
+            "items": {
+              "properties": {
+                "error": {
+                  "description": "the last check's error",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "importable": {
+                  "description": "obs.import_trace can copy a trace from it",
+                  "type": "boolean",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "integration_id": {
+                  "description": "`int_` id",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "kind": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "name": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "signals": {
+                  "description": "the signals it answers",
+                  "items": {
+                    "enum": [
+                      "traces",
+                      "logs",
+                      "metrics"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "type": "array",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "status": {
+                  "description": "health: ok, degraded, failing or unknown",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "type": {
+                  "enum": [
+                    "local",
+                    "peer",
+                    "integration"
+                  ],
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ObsSourcesOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Obs.Sources.Output",
         "x-validate": null
       },
       "DocsScriptApiOutput": {
@@ -28607,6 +28782,11 @@
             "x-struct": null,
             "x-validate": null
           },
+          "federation_cache_s": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
           "max_attribute_value_bytes": {
             "type": "integer",
             "x-struct": null,
@@ -31543,6 +31723,69 @@
         "x-struct": "Elixir.Ket.Ops.Backups.Download.Output",
         "x-validate": null
       },
+      "ObsSourceStatus": {
+        "properties": {
+          "error": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "items": {
+            "description": "spans, traces, logs or series it answered",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "kind": {
+            "description": "ket, or the integration kind",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "name": {
+            "description": "local, a peer or an integration name",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "partial": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "status": {
+            "enum": [
+              "ok",
+              "error",
+              "timeout",
+              "skipped"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "took_ms": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "type": {
+            "enum": [
+              "local",
+              "peer",
+              "integration"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "ObsSourceStatus",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Obs.Common.SourceStatus",
+        "x-validate": null
+      },
       "ActionProposal": {
         "properties": {
           "actor_key_id": {
@@ -32108,6 +32351,62 @@
       },
       "RequestTracesGetInstanceOutput": {
         "properties": {
+          "customer_parent": {
+            "description": "the customer's span this request was called from (its traceparent), from Ket's spans or a federated source; null when the request had no inbound parent or no source has it",
+            "nullable": true,
+            "properties": {
+              "attributes": {
+                "type": "object",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "duration_us": {
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "kind": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "name": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "service": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "source": {
+                "description": "local, a peer or an integration name",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "span_id": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "start_us": {
+                "description": "from the request's start (negative: before it)",
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "status": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
           "invocations": {
             "description": "script invocations naming the request: on its path and follow-up work",
             "items": {
@@ -49714,6 +50013,62 @@
       },
       "RequestTracesGetOutput": {
         "properties": {
+          "customer_parent": {
+            "description": "the customer's span this request was called from (its traceparent), from Ket's spans or a federated source; null when the request had no inbound parent or no source has it",
+            "nullable": true,
+            "properties": {
+              "attributes": {
+                "type": "object",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "duration_us": {
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "kind": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "name": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "service": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "source": {
+                "description": "local, a peer or an integration name",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "span_id": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "start_us": {
+                "description": "from the request's start (negative: before it)",
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "status": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
           "invocations": {
             "description": "script invocations naming the request: on its path and follow-up work",
             "items": {
@@ -50175,6 +50530,16 @@
             "x-struct": null,
             "x-validate": null
           },
+          "sources": {
+            "description": "with federated: every source asked and how it answered (null otherwise)",
+            "items": {
+              "$ref": "#/components/schemas/ObsSourceStatus"
+            },
+            "nullable": true,
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
           "span_count": {
             "type": "integer",
             "x-struct": null,
@@ -50192,6 +50557,12 @@
           "start": {
             "format": "date-time",
             "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "start_ns": {
+            "description": "the first span's start, unix nanoseconds",
+            "type": "integer",
             "x-struct": null,
             "x-validate": null
           },
@@ -59292,7 +59663,7 @@
     "/api/v1/environments/{env_id}/otel/traces/{trace_id}": {
       "get": {
         "callbacks": {},
-        "description": "Returns one trace the environment received over OTLP: start, duration, span and error counts, services and its\nspans in start order (at most 5000; `truncated` past that), each with parent, name, kind, status, service,\noffset_ns from the trace start, duration_ns, attributes, resource attributes, events and links. Also the AI proxy\nrequests (`air_` ids, for ai:read) and crash occurrences (for crashes:read) whose trace id matches. Optional\nfrom/to bound the read. Without pii:read distinct_id is null and PII in crash messages is masked. `not_found`\nwhen no span has that trace id.\n",
+        "description": "Returns one trace the environment received over OTLP: start, duration, span and error counts, services and its\nspans in start order (at most 5000; `truncated` past that), each with parent, name, kind, status, service,\noffset_ns from the trace start, duration_ns, attributes, resource attributes, events and links. Also the AI proxy\nrequests (`air_` ids, for ai:read) and crash occurrences (for crashes:read) whose trace id matches. Optional\nfrom/to bound the read. federated: true also asks the federated sources (Tempo, Jaeger, peers, ...) when the\ntrace is missing here or has spans whose parent is missing, merges their spans into one tree (span source) and\nlists the sources asked. Without pii:read distinct_id is null and PII in crash messages and federated spans is\nmasked. `not_found` when no source has that trace id.\n",
         "operationId": "otel_traces.get",
         "parameters": [
           {
@@ -59317,6 +59688,18 @@
               "maxLength": 32,
               "minLength": 32,
               "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "also ask the federated sources (obs.sources) when the trace is not here or a span's parent is missing, and merge their spans in (each span's source says where it came from)",
+            "in": "query",
+            "name": "federated",
+            "required": false,
+            "schema": {
+              "description": "also ask the federated sources (obs.sources) when the trace is not here or a span's parent is missing, and merge their spans in (each span's source says where it came from)",
+              "type": "boolean",
               "x-struct": null,
               "x-validate": null
             }
@@ -63393,6 +63776,7 @@
                   "example1": {
                     "summary": "a kept AI request",
                     "value": {
+                      "customer_parent": null,
                       "invocations": [],
                       "links": [
                         {
@@ -63498,6 +63882,7 @@
                   "example2": {
                     "summary": "the same request as a tree",
                     "value": {
+                      "customer_parent": null,
                       "invocations": [],
                       "links": [
                         {
@@ -92731,6 +93116,7 @@
                   "example1": {
                     "summary": "one env-less request",
                     "value": {
+                      "customer_parent": null,
                       "invocations": [],
                       "links": [
                         {
@@ -103541,6 +103927,109 @@
         ]
       }
     },
+    "/api/v1/environments/{env_id}/obs/sources": {
+      "get": {
+        "callbacks": {},
+        "description": "Lists the sources obs.query asks in this environment, in merge order: local (Ket's own traces, logs and\nmetrics), Ket peers, then every enabled observability integration whose provides include otel_federated\n(Tempo, Jaeger, Zipkin, Loki, Prometheus, ...), each with the signals it answers, its health and whether a\ntrace can be imported from it (obs.import_trace).\n",
+        "operationId": "obs.sources",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "Ket and one Tempo",
+                    "value": {
+                      "max_sources": 8,
+                      "sources": [
+                        {
+                          "error": null,
+                          "importable": false,
+                          "integration_id": null,
+                          "kind": "ket",
+                          "name": "local",
+                          "signals": [
+                            "traces",
+                            "logs",
+                            "metrics"
+                          ],
+                          "status": "ok",
+                          "type": "local"
+                        },
+                        {
+                          "error": null,
+                          "importable": true,
+                          "integration_id": "int_01h455vb4pex5vsknk084sn02q",
+                          "kind": "tempo",
+                          "name": "tempo",
+                          "signals": [
+                            "traces"
+                          ],
+                          "status": "ok",
+                          "type": "integration"
+                        }
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ObsSourcesOutput"
+                }
+              }
+            },
+            "description": "List the federated observability sources"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List the federated observability sources",
+        "tags": [
+          "events"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "Ket and one Tempo"
+          }
+        ],
+        "x-ket-permission": "analytics:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/orgs/{org_id}/keys/{key_id}/audit": {
       "get": {
         "callbacks": {},
@@ -110926,6 +111415,198 @@
         ],
         "x-ket-permission": "messaging:write",
         "x-ket-risk": "egress",
+        "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/environments/{env_id}/obs/query": {
+      "post": {
+        "callbacks": {},
+        "description": "Runs one normalized query (trace_get, trace_search, log_search, metric_range, labels) on Ket's own telemetry\n(source local) and every federated observability integration (Tempo, Jaeger, Zipkin, Loki, Prometheus, ...)\nof the environment at once, without copying. Each source answers in parallel under timeout_ms; one that fails\nor times out is listed in sources with its status and the others still answer (partial). Results are merged:\na trace's spans by span id into one tree, searches by time and deduped, metric series kept apart with the\nlabel ket_source; every item carries source. Without pii:read, span names, attributes and log bodies are\nmasked. Answers are cached for the environment's federation_cache_s. obs.sources lists the sources.\n",
+        "operationId": "obs.query",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "query": {
+                    "additionalProperties": true,
+                    "description": "the shape's fields: trace_get {trace_id}; trace_search {service, span_name, status, min_duration_ms, max_duration_ms, attributes, limit}; log_search {services, min_severity, max_severity, contains, regex, trace_id, attributes, limit, direction}; metric_range {name, matchers, aggregation, by, step_s}; labels {signal, name}; all take from_ms / to_ms (unix ms, default the last hour)",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "shape": {
+                    "enum": [
+                      "trace_get",
+                      "trace_search",
+                      "log_search",
+                      "metric_range",
+                      "labels"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "sources": {
+                    "description": "source names from obs.sources (default: all)",
+                    "items": {
+                      "maxLength": 64,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 32,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "timeout_ms": {
+                    "description": "per-source deadline (default 10000)",
+                    "maximum": 60000,
+                    "minimum": 100,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "shape"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Obs.Query.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "a trace split between Ket and Tempo",
+                    "value": {
+                      "cached": false,
+                      "partial": false,
+                      "result": {
+                        "spans": [
+                          {
+                            "attributes": {},
+                            "duration_ns": 300000000,
+                            "kind": "server",
+                            "name": "GET /checkout",
+                            "parent_span_id": null,
+                            "service": "web",
+                            "source": "tempo",
+                            "span_id": "eee19b7ec3c1b173",
+                            "start_ns": 1795000000000000000,
+                            "status": "ok",
+                            "trace_id": "5b8efff798038103d269b633813fc60c"
+                          },
+                          {
+                            "attributes": {},
+                            "duration_ns": 250000000,
+                            "kind": "server",
+                            "name": "POST /cart/checkout",
+                            "parent_span_id": "eee19b7ec3c1b173",
+                            "service": "checkout",
+                            "source": "local",
+                            "span_id": "eee19b7ec3c1b174",
+                            "start_ns": 1795000000010000000,
+                            "status": "ok",
+                            "trace_id": "5b8efff798038103d269b633813fc60c"
+                          }
+                        ]
+                      },
+                      "shape": "trace_get",
+                      "sources": [
+                        {
+                          "error": null,
+                          "items": 1,
+                          "kind": "ket",
+                          "name": "local",
+                          "partial": false,
+                          "status": "ok",
+                          "took_ms": 42,
+                          "type": "local"
+                        },
+                        {
+                          "error": null,
+                          "items": 1,
+                          "kind": "tempo",
+                          "name": "tempo",
+                          "partial": false,
+                          "status": "ok",
+                          "took_ms": 42,
+                          "type": "integration"
+                        }
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ObsQueryOutput"
+                }
+              }
+            },
+            "description": "Query traces, logs and metrics across federated sources"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Query traces, logs and metrics across federated sources",
+        "tags": [
+          "events"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "query": {
+                "trace_id": "5b8efff798038103d269b633813fc60c"
+              },
+              "shape": "trace_get"
+            },
+            "note": "a trace split between Ket and Tempo"
+          }
+        ],
+        "x-ket-permission": "analytics:read",
+        "x-ket-risk": "read",
         "x-ket-scope": "environment"
       }
     },
@@ -179242,7 +179923,7 @@
     "/api/v1/environments/{env_id}/otel-settings": {
       "get": {
         "callbacks": {},
-        "description": "Reads how the edge's OTLP/HTTP receiver (POST /otlp/v1/traces, /logs, /metrics; protobuf or JSON) treats this\nenvironment: enabled, accept_publishable_keys (publishable keys may send traces and logs, never metrics) and\nthe limits with their defaults: max_items per request (10000), max_attributes per item (128),\nmax_attribute_value_bytes (4096), max_log_body_bytes (65536), max_span_events (128), max_span_links (128) and\nmax_series_per_metric (10000). Items over a limit are rejected and counted in the OTLP partial_success answer.\n",
+        "description": "Reads how the edge's OTLP/HTTP receiver (POST /otlp/v1/traces, /logs, /metrics; protobuf or JSON) treats this\nenvironment: enabled, accept_publishable_keys (publishable keys may send traces and logs, never metrics) and\nthe limits with their defaults: max_items per request (10000), max_attributes per item (128),\nmax_attribute_value_bytes (4096), max_log_body_bytes (65536), max_span_events (128), max_span_links (128) and\nmax_series_per_metric (10000), plus federation_cache_s (30: seconds a federated obs.query answer is cached).\nItems over a limit are rejected and counted in the OTLP partial_success answer.\n",
         "operationId": "otel_settings.get",
         "parameters": [
           {
@@ -179270,6 +179951,7 @@
                       "enabled": true,
                       "endpoint": "/otlp",
                       "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "federation_cache_s": 30,
                       "max_attribute_value_bytes": 4096,
                       "max_attributes": 128,
                       "max_items": 10000,
@@ -179325,7 +180007,7 @@
       },
       "patch": {
         "callbacks": {},
-        "description": "Changes how the edge's OTLP/HTTP receiver treats this environment; omitted fields are kept. enabled: false\nrefuses every OTLP request (403). accept_publishable_keys: false limits traces and logs to secret keys. Limits:\nmax_items per request (1..50000), max_attributes per item (1..1024), max_attribute_value_bytes (64..65536),\nmax_log_body_bytes (256..1048576), max_span_events and max_span_links (0..1024), max_series_per_metric\n(1..1000000; new series past it are rejected with the ingestion warning otel_series_limit). Applies within\nseconds on every edge node; stored telemetry is not rewritten.\n",
+        "description": "Changes how the edge's OTLP/HTTP receiver treats this environment; omitted fields are kept. enabled: false\nrefuses every OTLP request (403). accept_publishable_keys: false limits traces and logs to secret keys. Limits:\nmax_items per request (1..50000), max_attributes per item (1..1024), max_attribute_value_bytes (64..65536),\nmax_log_body_bytes (256..1048576), max_span_events and max_span_links (0..1024), max_series_per_metric\n(1..1000000; new series past it are rejected with the ingestion warning otel_series_limit),\nfederation_cache_s (0..600 seconds a federated obs.query answer is cached; 0 off). Applies within seconds on\nevery edge node; stored telemetry is not rewritten.\n",
         "operationId": "otel_settings.update",
         "parameters": [
           {
@@ -179356,6 +180038,14 @@
                   "enabled": {
                     "description": "false answers 403 to every OTLP request",
                     "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "federation_cache_s": {
+                    "description": "default 30",
+                    "maximum": 600,
+                    "minimum": 0,
+                    "type": "integer",
                     "x-struct": null,
                     "x-validate": null
                   },
@@ -179436,6 +180126,7 @@
                       "enabled": true,
                       "endpoint": "/otlp",
                       "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "federation_cache_s": 30,
                       "max_attribute_value_bytes": 4096,
                       "max_attributes": 128,
                       "max_items": 10000,
@@ -190254,6 +190945,123 @@
           }
         ],
         "x-ket-permission": "ai:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/environments/{env_id}/obs/import_trace": {
+      "post": {
+        "callbacks": {},
+        "description": "Copies one trace from a federated observability integration (Tempo, Jaeger, Zipkin, ...) into this\nenvironment's span store, marked source import:<kind>, through the same normalization, linking and PII policy\nas pushed spans. A second import of the same trace writes nothing (deduped). Afterwards the trace opens\nlocally even when the vendor's retention drops it. not_found when the source has no such trace.\n",
+        "operationId": "obs.import_trace",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "source": {
+                    "description": "the integration to read it from (an obs.sources name with importable true)",
+                    "maxLength": 64,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "trace_id": {
+                    "pattern": "^[0-9a-fA-F]{1,32}$",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "trace_id",
+                  "source"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Obs.ImportTrace.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "four spans copied from Tempo",
+                    "value": {
+                      "deduped": 0,
+                      "read": 4,
+                      "rejected": 0,
+                      "source": "tempo",
+                      "trace_id": "5b8efff798038103d269b633813fc60c",
+                      "written": 4
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ObsImportTraceOutput"
+                }
+              }
+            },
+            "description": "Import a federated trace"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Import a federated trace",
+        "tags": [
+          "integrations"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "source": "tempo",
+              "trace_id": "5b8efff798038103d269b633813fc60c"
+            },
+            "note": "four spans copied from Tempo"
+          }
+        ],
+        "x-ket-permission": "integrations:write",
         "x-ket-risk": "write",
         "x-ket-scope": "environment"
       }

@@ -312,6 +312,8 @@ export function kindIcon(value: string): ReactNode {
     prometheus: Flame,
     loki: ScrollText,
     tempo: Waypoints,
+    jaeger: Waypoints,
+    zipkin: Waypoints,
     cap: ShieldCheck,
     // ops alert channels (12 §4.3)
     ntfy: Bell,

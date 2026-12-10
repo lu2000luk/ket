@@ -6,6 +6,7 @@ import { useState } from "react";
 import { Ago, Mono, useBounds } from "@/components/ai-obs/parts";
 import { type Column, DataGrid, type GridPaging, TwoLine } from "@/components/data-grid";
 import { AttributesSection } from "@/components/otel/attributes";
+import { SourceChip } from "@/components/otel/sources";
 import { FactsList } from "@/components/page";
 import { EmptyState } from "@/components/states";
 import { StatusBadge } from "@/components/status-badge";
@@ -25,6 +26,7 @@ import { formatDateTime, formatNumber, t } from "@/lib/i18n";
 import {
   fmtDuration,
   type LogRecord,
+  type ObsSource,
   severityTone,
   type TraceSummary,
   type TracesPage,
@@ -103,6 +105,7 @@ export function TracesGrid({
   empty,
   toolbar,
   showUser = true,
+  sources,
 }: {
   id: string;
   rows: TraceSummary[] | undefined;
@@ -111,6 +114,8 @@ export function TracesGrid({
   empty: React.ReactNode;
   toolbar?: React.ReactNode;
   showUser?: boolean;
+  /** federated rows: a Source column (the sources give each chip its logo) */
+  sources?: ObsSource[];
 }) {
   const params = useParams({ strict: false }) as EnvParams;
   const navigate = useNavigate();
@@ -175,6 +180,7 @@ export function TracesGrid({
       title: (r) => r.trace_id,
       defaultHidden: true,
     },
+    ...(sources ? [sourceColumn<TraceSummary>(sources)] : []),
     {
       id: "start",
       header: t("otel.start"),
@@ -204,6 +210,23 @@ export function TracesGrid({
   );
 }
 
+/** The Source column of federated rows. */
+function sourceColumn<R extends { source?: string }>(sources: ObsSource[]): Column<R> {
+  const kinds = new Map(sources.map((s) => [s.name, s.kind]));
+  return {
+    id: "source",
+    header: t("otel.source"),
+    cell: (r) =>
+      r.source ? (
+        <SourceChip name={r.source} kind={r.source === "local" ? undefined : kinds.get(r.source)} />
+      ) : (
+        <span className="text-muted-foreground">—</span>
+      ),
+    title: (r) => r.source,
+    className: "w-32",
+  };
+}
+
 /** Log records in a grid; a row opens the log drawer. */
 export function LogsGrid({
   id,
@@ -214,6 +237,7 @@ export function LogsGrid({
   toolbar,
   maxHeight,
   showTrace = true,
+  sources,
 }: {
   id: string;
   rows: LogRecord[] | undefined;
@@ -223,6 +247,8 @@ export function LogsGrid({
   toolbar?: React.ReactNode;
   maxHeight?: string;
   showTrace?: boolean;
+  /** federated rows: a Source column */
+  sources?: ObsSource[];
 }) {
   const [open, setOpen] = useState<number | null>(null);
   const columns: Column<LogRecord>[] = [
@@ -288,6 +314,7 @@ export function LogsGrid({
           } satisfies Column<LogRecord>,
         ]
       : []),
+    ...(sources ? [sourceColumn<LogRecord>(sources)] : []),
   ];
   const list = rows ?? [];
   const index = (r: LogRecord) => list.indexOf(r);

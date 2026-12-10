@@ -58,7 +58,12 @@ defmodule Ket.Ops.Otel.Span do
       links: %Schema{type: :array, items: %Schema{type: :object}},
       user_id: %Schema{type: :string, nullable: true},
       distinct_id: %Schema{type: :string, nullable: true, description: "null without pii:read"},
-      session_id: %Schema{type: :string, nullable: true}
+      session_id: %Schema{type: :string, nullable: true},
+      source: %Schema{
+        type: :string,
+        nullable: true,
+        description: "with federated: local, a peer or the integration it came from"
+      }
     }
   })
 end
