@@ -1,7 +1,8 @@
 defmodule Ket.Cluster.NodeInfo do
   @moduledoc """
   This node's facts in the cluster's `:pg` scope (27 §15): `replica_id`, `region` and `deployment_id` (Railway's
-  `RAILWAY_REPLICA_ID`, `RAILWAY_REPLICA_REGION`, `RAILWAY_DEPLOYMENT_ID`; nil elsewhere) and `roles`. The facts are
+  `RAILWAY_REPLICA_ID`, `RAILWAY_REPLICA_REGION`, `RAILWAY_DEPLOYMENT_ID`; nil elsewhere), `roles`, `hostname` and
+  `started_ms` (the VM's start, for the replica match by start time, `Ket.Railway.Monitors.match/2`). The facts are
   the group name itself (`{:ket_node_info, info}`), so `all/0` maps every connected node to its replica with one ETS
   read and no call. A node that goes away leaves its group with its process.
   """
@@ -13,7 +14,9 @@ defmodule Ket.Cluster.NodeInfo do
           replica_id: String.t() | nil,
           region: String.t() | nil,
           deployment_id: String.t() | nil,
-          roles: [String.t()]
+          roles: [String.t()],
+          hostname: String.t(),
+          started_ms: integer()
         }
 
   def start_link(info), do: GenServer.start_link(__MODULE__, info, name: __MODULE__)
@@ -25,7 +28,9 @@ defmodule Ket.Cluster.NodeInfo do
       replica_id: val(env["RAILWAY_REPLICA_ID"]),
       region: val(env["RAILWAY_REPLICA_REGION"]),
       deployment_id: val(env["RAILWAY_DEPLOYMENT_ID"]),
-      roles: Enum.map(boot[:roles] || [], &to_string/1)
+      roles: Enum.map(boot[:roles] || [], &to_string/1),
+      hostname: hostname(),
+      started_ms: System.system_time(:millisecond) - elem(:erlang.statistics(:wall_clock), 0)
     }
   end
 
@@ -42,6 +47,11 @@ defmodule Ket.Cluster.NodeInfo do
   def init(info) do
     :ok = :pg.join(@scope, {:ket_node_info, info}, self())
     {:ok, info}
+  end
+
+  defp hostname do
+    {:ok, h} = :inet.gethostname()
+    to_string(h)
   end
 
   defp val(nil), do: nil

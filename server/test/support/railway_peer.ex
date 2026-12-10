@@ -61,6 +61,17 @@ defmodule Ket.RailwayPeer do
   def heartbeats(_basename), do: :persistent_term.get({__MODULE__, :beats}, [])
   def to_node(ip), do: Map.fetch!(:persistent_term.get({__MODULE__, :book}, %{}), ip)
 
+  @doc "Publishes `info` in the node info `:pg` group of this node (27 §15), unlinked like `start/1`."
+  def node_info(info) do
+    case :pg.start(Ket.Cluster) do
+      {:ok, _} -> :ok
+      {:error, {:already_started, _}} -> :ok
+    end
+
+    {:ok, _} = GenServer.start(Ket.Cluster.NodeInfo, info, name: Ket.Cluster.NodeInfo)
+    :ok
+  end
+
   @doc "The other nodes this node is connected to, sorted (visible ones only)."
   def peers, do: Enum.sort(Node.list())
 end

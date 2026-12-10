@@ -135,30 +135,56 @@ defmodule Ket.Krm.Self do
 
   @doc """
   The self-monitor `name` in `env`, created with the `ket-self` profile when missing; an existing monitor of that
-  name (a Railway replica monitor, 27 §15) is adopted and marked `self`. A disabled one is enabled again.
+  name (a Railway replica monitor the poller already adopted, 27 §15) is adopted and marked `self`. Without one,
+  the Railway replica monitor of this node's `replica_id` (`RAILWAY_REPLICA_ID`, created by the poller while KRM
+  was off here) is renamed to `name` and adopted, so one Nodes row carries both. A disabled one is enabled again.
   """
-  @spec ensure_monitor(map(), String.t()) :: {:ok, Monitor.t()} | {:error, term()}
-  def ensure_monitor(env, name) do
+  @spec ensure_monitor(map(), String.t(), String.t() | nil) ::
+          {:ok, Monitor.t()} | {:error, term()}
+  def ensure_monitor(env, name, replica_id \\ replica_id()) do
     target = target(env)
 
     case Ket.Krm.get_monitor(target, name) do
       {:ok, m} ->
-        with {:ok, m} <- m |> Ecto.Changeset.change(self: true) |> Repo.update(),
-             do: Ket.Krm.set_enabled(m, true)
+        adopt(m, %{})
 
       {:error, _} ->
-        with {:ok, p} <- ensure_profile(target) do
-          Ket.Krm.create_monitor(
-            target,
-            %{
-              name: name,
-              self: true,
-              description: "Ket node #{node()}",
-              profile_ids: [p.id]
-            },
-            nil
-          )
+        case replica_monitor(env.id, replica_id) do
+          %Monitor{} = m -> adopt(m, %{name: name})
+          nil -> create_self(target, name)
         end
+    end
+  end
+
+  defp adopt(m, changes) do
+    with {:ok, m} <-
+           m |> Monitor.changeset(changes) |> Ecto.Changeset.change(self: true) |> Repo.update(),
+         do: Ket.Krm.set_enabled(m, true)
+  end
+
+  # the Railway replica monitor of this node (platform_ref.replica_id), when the poller made one
+  defp replica_monitor(_env_id, nil), do: nil
+
+  defp replica_monitor(env_id, replica_id) do
+    from(m in Monitor, where: m.env_id == ^env_id and m.platform == "railway" and not m.self)
+    |> Repo.all()
+    |> Enum.find(&((&1.platform_ref || %{})["replica_id"] == replica_id))
+  end
+
+  defp replica_id do
+    case System.get_env("RAILWAY_REPLICA_ID") do
+      nil -> nil
+      v -> if String.trim(v) == "", do: nil, else: String.trim(v)
+    end
+  end
+
+  defp create_self(target, name) do
+    with {:ok, p} <- ensure_profile(target) do
+      Ket.Krm.create_monitor(
+        target,
+        %{name: name, self: true, description: "Ket node #{node()}", profile_ids: [p.id]},
+        nil
+      )
     end
   end
 

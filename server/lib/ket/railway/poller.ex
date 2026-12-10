@@ -121,8 +121,8 @@ defmodule Ket.Railway.Poller do
 
   @doc """
   Runs install `id`'s due streams and backfill at `now` (ms) and saves its cursor. `opts`: `sink` (`fn env_id,
-  entries -> :ok | {:error, e}`), `nodes` (Ket's replicas for self-monitor adoption, default `Monitors.local_nodes/0`),
-  `force` (run every stream). `{:ok, %{ran: [stream], errors: %{stream => message}, stopped}}`.
+  entries -> :ok | {:error, e}`), `nodes` (Ket's replicas for self-monitor adoption, default
+  `Monitors.cluster_nodes/0`: every node of the cluster), `force` (run every stream). `{:ok, %{ran: [stream], errors: %{stream => message}, stopped}}`.
   """
   @spec poll(String.t(), integer(), keyword()) :: {:ok, map()} | {:error, Error.t()}
   def poll(id, now, opts \\ []) do
@@ -150,21 +150,9 @@ defmodule Ket.Railway.Poller do
     settings = cfg["service_settings"] || %{}
 
     services =
-      for sid <- Enum.uniq(cfg["services"] || []), is_binary(sid) do
-        s = if is_map(settings[sid]), do: settings[sid], else: %{}
-
-        %{
-          id: sid,
-          own: sid == own,
-          env_id: (cfg["service_envs"] || %{})[sid] || default_env(i),
-          project_id: s["project_id"] || cfg["project_id"],
-          environment_id: s["environment_id"] || cfg["environment_id"],
-          sample_s: sample_s(s["sample_s"]),
-          http_metrics: s["http_metrics"] != false,
-          volumes: s["volumes"] != false,
-          measurements: s["measurements"]
-        }
-      end
+      for sid <- Enum.uniq(cfg["services"] || []),
+          is_binary(sid),
+          do: service_ctx(i, cfg, sid, sid == own, settings[sid])
 
     %{
       install: i,
@@ -173,9 +161,25 @@ defmodule Ket.Railway.Poller do
       services: services,
       now: now,
       sink: Keyword.get(opts, :sink, &Ingest.append/2),
-      nodes: Keyword.get_lazy(opts, :nodes, &Monitors.local_nodes/0),
+      nodes: Keyword.get_lazy(opts, :nodes, &Monitors.cluster_nodes/0),
       force: Keyword.get(opts, :force, false),
       targets: %{}
+    }
+  end
+
+  defp service_ctx(i, cfg, sid, own, s) do
+    s = if is_map(s), do: s, else: %{}
+
+    %{
+      id: sid,
+      own: own,
+      env_id: (cfg["service_envs"] || %{})[sid] || default_env(i),
+      project_id: s["project_id"] || cfg["project_id"],
+      environment_id: s["environment_id"] || cfg["environment_id"],
+      sample_s: sample_s(s["sample_s"]),
+      http_metrics: s["http_metrics"] != false,
+      volumes: s["volumes"] != false,
+      measurements: s["measurements"]
     }
   end
 
@@ -261,26 +265,26 @@ defmodule Ket.Railway.Poller do
     report = %{ran: [], errors: %{}, stopped: false}
 
     Enum.reduce_while(specs, {cursor, report}, fn s, {cur, rep} ->
-      if due?(ctx, cur, s) do
-        case safe(fn -> stream(s.name, ctx, cur) end) do
-          {:ok, cur} ->
-            {:cont, {mark(cur, s.name, ctx.now, nil), %{rep | ran: rep.ran ++ [s.name]}}}
-
-          {:error, %Error{code: :rate_limited} = e} ->
-            {:halt,
-             {mark(cur, s.name, nil, e.message),
-              %{rep | errors: Map.put(rep.errors, s.name, e.message), stopped: true}}}
-
-          {:error, e} ->
-            msg = message(e)
-
-            {:cont,
-             {mark(cur, s.name, ctx.now, msg), %{rep | errors: Map.put(rep.errors, s.name, msg)}}}
-        end
-      else
-        {:cont, {cur, rep}}
-      end
+      if due?(ctx, cur, s), do: run_stream(ctx, s, cur, rep), else: {:cont, {cur, rep}}
     end)
+  end
+
+  defp run_stream(ctx, s, cur, rep) do
+    case safe(fn -> stream(s.name, ctx, cur) end) do
+      {:ok, cur} ->
+        {:cont, {mark(cur, s.name, ctx.now, nil), %{rep | ran: rep.ran ++ [s.name]}}}
+
+      {:error, %Error{code: :rate_limited} = e} ->
+        {:halt,
+         {mark(cur, s.name, nil, e.message),
+          %{rep | errors: Map.put(rep.errors, s.name, e.message), stopped: true}}}
+
+      {:error, e} ->
+        msg = message(e)
+
+        {:cont,
+         {mark(cur, s.name, ctx.now, msg), %{rep | errors: Map.put(rep.errors, s.name, msg)}}}
+    end
   end
 
   defp due?(%{force: true}, _cursor, _s), do: true
@@ -318,17 +322,7 @@ defmodule Ket.Railway.Poller do
     ctx.services
     |> Enum.group_by(&{&1.project_id, &1.environment_id})
     |> Enum.reduce_while({:ok, cursor}, fn {{pid, eid}, svcs}, {:ok, cur} ->
-      case Client.run(ctx.conn, :instances, %{"environmentId" => eid}, ctx.copts) do
-        {:ok, data, _} ->
-          env = data["environment"] || %{}
-          cur = put_name(cur, "environments", eid, env["name"])
-          cur = project_name(ctx, cur, pid)
-          nodes = for %{"node" => n} <- get_in(env, ["serviceInstances", "edges"]) || [], do: n
-          {:cont, {:ok, Enum.reduce(svcs, cur, &instances(ctx, &2, &1, nodes))}}
-
-        {:error, _} = e ->
-          {:halt, e}
-      end
+      env_instances(ctx, cur, pid, eid, svcs)
     end)
   end
 
@@ -354,17 +348,7 @@ defmodule Ket.Railway.Poller do
     |> Enum.filter(& &1.volumes)
     |> Enum.group_by(&{&1.project_id, &1.environment_id})
     |> Enum.reduce_while({:ok, cursor}, fn {{_pid, eid}, svcs}, {:ok, cur} ->
-      case Client.run(ctx.conn, :volumes, %{"environmentId" => eid}, ctx.copts) do
-        {:ok, data, _} ->
-          vis =
-            for %{"node" => n} <- get_in(data, ["environment", "volumeInstances", "edges"]) || [],
-                do: n
-
-          step(volumes(ctx, cur, svcs, vis))
-
-        {:error, _} = e ->
-          {:halt, e}
-      end
+      env_volumes(ctx, cur, eid, svcs)
     end)
   end
 
@@ -372,6 +356,34 @@ defmodule Ket.Railway.Poller do
     ctx.services
     |> Enum.filter(&(&1.http_metrics and public?(cursor, &1.id)))
     |> Enum.reduce_while({:ok, cursor}, fn svc, {:ok, cur} -> step(http(ctx, cur, svc)) end)
+  end
+
+  defp env_instances(ctx, cur, pid, eid, svcs) do
+    case Client.run(ctx.conn, :instances, %{"environmentId" => eid}, ctx.copts) do
+      {:ok, data, _} ->
+        env = data["environment"] || %{}
+        cur = put_name(cur, "environments", eid, env["name"])
+        cur = project_name(ctx, cur, pid)
+        nodes = for %{"node" => n} <- get_in(env, ["serviceInstances", "edges"]) || [], do: n
+        {:cont, {:ok, Enum.reduce(svcs, cur, &instances(ctx, &2, &1, nodes))}}
+
+      {:error, _} = e ->
+        {:halt, e}
+    end
+  end
+
+  defp env_volumes(ctx, cur, eid, svcs) do
+    case Client.run(ctx.conn, :volumes, %{"environmentId" => eid}, ctx.copts) do
+      {:ok, data, _} ->
+        vis =
+          for %{"node" => n} <- get_in(data, ["environment", "volumeInstances", "edges"]) || [],
+              do: n
+
+        step(volumes(ctx, cur, svcs, vis))
+
+      {:error, _} = e ->
+        {:halt, e}
+    end
   end
 
   defp step({:ok, cur}), do: {:cont, {:ok, cur}}
@@ -406,35 +418,35 @@ defmodule Ket.Railway.Poller do
     info = service_info(cursor, svc, node)
 
     with %{} = target <- target(ctx, svc),
-         {:ok, sm} <- Monitors.service_monitor(target, info) do
-      case node do
-        nil ->
-          Monitors.service_state(sm, [], "railway: not in the environment")
+         {:ok, sm} <- Monitors.service_monitor(target, info),
+         do: sync_service(ctx, target, svc, info, sm, node)
 
-        _ ->
-          dep = node["latestDeployment"] || %{}
-
-          replicas =
-            Monitors.sync_replicas(target, info, dep["instances"] || [], dep["id"], ctx.now)
-
-          replicas =
-            if svc.own, do: Monitors.adopt(target, info, ctx.nodes, replicas), else: replicas
-
-          Monitors.service_state(sm, Map.values(replicas))
-      end
-    end
+    dep = (node || %{})["latestDeployment"] || %{}
 
     entry = %{
       "name" => info[:name],
       "region" => info[:region],
       "public" => public_domain?(node),
-      "deployment_id" => get_in(node || %{}, ["latestDeployment", "id"]),
-      "deployment_status" => get_in(node || %{}, ["latestDeployment", "status"]),
-      "replicas" => length(get_in(node || %{}, ["latestDeployment", "instances"]) || []),
+      "deployment_id" => dep["id"],
+      "deployment_status" => dep["status"],
+      "replicas" => length(dep["instances"] || []),
       "present" => node != nil
     }
 
     put_in(cursor, [Access.key("services", %{}), svc.id], entry)
+  end
+
+  defp sync_service(_ctx, _target, _svc, _info, sm, nil),
+    do: Monitors.service_state(sm, [], "railway: not in the environment")
+
+  defp sync_service(ctx, target, svc, info, sm, node) do
+    dep = node["latestDeployment"] || %{}
+    replicas = Monitors.sync_replicas(target, info, dep["instances"] || [], dep["id"], ctx.now)
+
+    replicas =
+      if svc.own, do: Monitors.adopt(target, info, ctx.nodes, replicas), else: replicas
+
+    Monitors.service_state(sm, Map.values(replicas))
   end
 
   defp public_domain?(nil), do: false
@@ -513,19 +525,22 @@ defmodule Ket.Railway.Poller do
     per = Enum.all?(svcs, &per_replica?(ctx, cursor, &1.id))
     by = extra ++ if(per, do: @per_replica, else: @per_deployment)
 
-    with {:ok, results} <- query(ctx, :metrics, Map.put(vars, "groupBy", by)) do
-      cond do
-        per and results != [] and not Mapping.per_replica?(results) ->
-          cursor = Enum.reduce(svcs, cursor, &set_per_replica(&2, &1.id, false, ctx.now))
-          q = query(ctx, :metrics, Map.put(vars, "groupBy", extra ++ @per_deployment))
-          with {:ok, results} <- q, do: {:ok, results, cursor}
+    with {:ok, results} <- query(ctx, :metrics, Map.put(vars, "groupBy", by)),
+         do: regroup(ctx, cursor, svcs, vars, extra, per, results)
+  end
 
-        per ->
-          {:ok, results, Enum.reduce(svcs, cursor, &set_per_replica(&2, &1.id, true, ctx.now))}
+  defp regroup(ctx, cursor, svcs, vars, extra, per, results) do
+    cond do
+      per and results != [] and not Mapping.per_replica?(results) ->
+        cursor = Enum.reduce(svcs, cursor, &set_per_replica(&2, &1.id, false, ctx.now))
+        q = query(ctx, :metrics, Map.put(vars, "groupBy", extra ++ @per_deployment))
+        with {:ok, results} <- q, do: {:ok, results, cursor}
 
-        true ->
-          {:ok, results, cursor}
-      end
+      per ->
+        {:ok, results, Enum.reduce(svcs, cursor, &set_per_replica(&2, &1.id, true, ctx.now))}
+
+      true ->
+        {:ok, results, cursor}
     end
   end
 
@@ -654,9 +669,8 @@ defmodule Ket.Railway.Poller do
           svc = Enum.find(ctx.services, &(&1.id == sid)),
           do: svc
 
-    pending
-    |> Stream.cycle()
-    |> Enum.take(if pending == [], do: 0, else: @chunks_per_run)
+    # Stream.cycle/1 raises on an empty list
+    if(pending == [], do: [], else: pending |> Stream.cycle() |> Enum.take(@chunks_per_run))
     |> Enum.reduce_while(cursor, fn svc, cur ->
       case backfill_chunk(ctx, cur, svc) do
         {:ok, cur} -> {:cont, cur}
@@ -860,36 +874,38 @@ defmodule Ket.Railway.Poller do
         remaining: rate.remaining,
         share: Keyword.get(ctx.copts, :share)
       },
-      streams:
-        for s <- specs do
-          last = get_in(cursor, ["streams", s.name]) || %{}
+      streams: Enum.map(specs, &stream_view(&1, cursor)),
+      services: Enum.map(ctx.services, &service_view(&1, cursor))
+    }
+  end
 
-          %{
-            name: s.name,
-            priority: s.priority,
-            every_s: s.every_s,
-            stretch: s.stretch,
-            effective_s: s.every_s * s.stretch,
-            calls: s.calls,
-            last_run_at: iso_or_nil(last["at"]),
-            error: last["error"]
-          }
-        end,
-      services:
-        for svc <- ctx.services do
-          seen = get_in(cursor, ["services", svc.id]) || %{}
-          pr = get_in(cursor, ["per_replica", svc.id])
+  defp stream_view(s, cursor) do
+    last = get_in(cursor, ["streams", s.name]) || %{}
 
-          %{
-            service_id: svc.id,
-            name: seen["name"],
-            env_id: svc.env_id,
-            per_replica: if(is_map(pr), do: pr["ok"], else: nil),
-            replicas: seen["replicas"],
-            watermark: iso_or_nil(get_in(cursor, ["wm", "metrics:" <> svc.id])),
-            backfill: backfill_view(get_in(cursor, ["backfill", svc.id]))
-          }
-        end
+    %{
+      name: s.name,
+      priority: s.priority,
+      every_s: s.every_s,
+      stretch: s.stretch,
+      effective_s: s.every_s * s.stretch,
+      calls: s.calls,
+      last_run_at: iso_or_nil(last["at"]),
+      error: last["error"]
+    }
+  end
+
+  defp service_view(svc, cursor) do
+    seen = get_in(cursor, ["services", svc.id]) || %{}
+    pr = get_in(cursor, ["per_replica", svc.id])
+
+    %{
+      service_id: svc.id,
+      name: seen["name"],
+      env_id: svc.env_id,
+      per_replica: if(is_map(pr), do: pr["ok"], else: nil),
+      replicas: seen["replicas"],
+      watermark: iso_or_nil(get_in(cursor, ["wm", "metrics:" <> svc.id])),
+      backfill: backfill_view(get_in(cursor, ["backfill", svc.id]))
     }
   end
 

@@ -22,6 +22,7 @@ defmodule Ket.Railway do
   """
   use Boundary,
     deps: [
+      Ket.Cluster,
       Ket.Error,
       Ket.Egress,
       Ket.Integrations,

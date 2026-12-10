@@ -143,12 +143,19 @@ defmodule Ket.Krm do
 
   @doc """
   Monitors of `env_ids`, by name, paged. Opts: `state`, `label` (`key` or `key=value`), `profile_id`, `os`,
-  `platform`, `group_key`, `q` (name, description, hostname), `limit`, `after`.
+  `platform`, `group_key`, `hide_retired` (no `retired` rows unless `state` asks), `q` (name, description,
+  hostname), `limit`, `after`.
   """
   @spec list_monitors([String.t()], keyword()) :: {:ok, Page.page()} | {:error, Error.t()}
   def list_monitors(env_ids, opts) do
     q = from(m in Monitor, where: m.env_id in ^env_ids)
     q = if opts[:state], do: from(m in q, where: m.state == ^opts[:state]), else: q
+
+    q =
+      if opts[:hide_retired] == true and is_nil(opts[:state]),
+        do: from(m in q, where: m.state != "retired"),
+        else: q
+
     q = if opts[:os], do: from(m in q, where: m.os == ^opts[:os]), else: q
     q = if opts[:platform], do: from(m in q, where: m.platform == ^opts[:platform]), else: q
     q = if opts[:group_key], do: from(m in q, where: m.group_key == ^opts[:group_key]), else: q

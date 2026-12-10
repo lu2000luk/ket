@@ -57,6 +57,7 @@ case result do
       adaptations: railway_adapted ++ Ket.Railway.Env.boot_adaptations(railway, env, boot),
       api_url: boot[:railway_api_url],
       bootstrap_token: boot[:railway_token]
+
     # Ket's own traces (08 §8.2): exported only when KET_TELEMETRY_OTLP_ENDPOINT is set
     {otel, otel_exporter} = Ket.Telemetry.Otel.config(boot)
     config :opentelemetry, otel
