@@ -48,9 +48,10 @@ export const rolesText = (roles: string[]) =>
 
 export interface NodeRow {
   m: Monitor;
-  /** machine (agent or self-monitor off Railway), a Railway service's sum row, or one of its replicas */
-  kind: "machine" | "service" | "replica";
-  /** service rows: the replicas listed under it */
+  /** machine (agent or self-monitor off Railway), a Railway service's sum row, one of its replicas, or the
+   * "Show n more" row of a collapsed service (`m` is the group's first monitor) */
+  kind: "machine" | "service" | "replica" | "more";
+  /** service rows: the replicas listed under it; "more" rows: the replicas folded away */
   replicas?: number;
   /** service rows: the regions its replicas run in, sorted */
   regions?: string[];
@@ -58,12 +59,16 @@ export interface NodeRow {
   group: "" | "machines" | "railway";
 }
 
+/** A service with more replicas than this lists only the first ones until it is opened. */
+export const REPLICAS_SHOWN = 8;
+
 /**
  * The rows in display order: machines as listed, then each Railway service (by name) with its sum row first and
  * its replicas after it (Ket's own `ket@` replicas first, then by name). A replica whose service row is not in the
- * loaded pages still lists under a group of its own.
+ * loaded pages still lists under a group of its own. A service with more than REPLICAS_SHOWN replicas shows the
+ * first ones and a "more" row unless its `group_key` is in `open`.
  */
-export function nodeRows(monitors: Monitor[]): NodeRow[] {
+export function nodeRows(monitors: Monitor[], open: ReadonlySet<string> = new Set()): NodeRow[] {
   const machines = monitors.filter((m) => !isRailway(m) || !m.group_key);
   const groups = new Map<string, Monitor[]>();
   for (const m of monitors)
@@ -87,7 +92,16 @@ export function nodeRows(monitors: Monitor[]): NodeRow[] {
     const regions = [...new Set(reps.map(rwRegion).filter((r): r is string => !!r))].sort();
     if (service)
       out.push({ m: service, kind: "service", replicas: reps.length, regions, group: "railway" });
-    for (const m of reps) out.push({ m, kind: "replica", group: "railway" });
+    const folded = reps.length > REPLICAS_SHOWN && !open.has(ms[0].group_key ?? "");
+    for (const m of folded ? reps.slice(0, REPLICAS_SHOWN) : reps)
+      out.push({ m, kind: "replica", group: "railway" });
+    if (folded)
+      out.push({
+        m: ms[0],
+        kind: "more",
+        replicas: reps.length - REPLICAS_SHOWN,
+        group: "railway",
+      });
   }
   return out;
 }

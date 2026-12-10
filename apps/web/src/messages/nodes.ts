@@ -59,6 +59,7 @@ export const nodesEn = {
   "nodes.group_railway": "Railway",
   "nodes.rw_replicas": "{n} replicas",
   "nodes.rw_replicas_one": "1 replica",
+  "nodes.rw_show_more": "Show {n} more",
   "nodes.rw_region": "Region",
   "nodes.rw_regions": "{n} regions",
   "nodes.rw_node": "Erlang node",

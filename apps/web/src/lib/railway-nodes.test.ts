@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import type { Monitor } from "@/lib/nodes";
 import {
   nodeRows,
+  REPLICAS_SHOWN,
   type Replica,
   ratioByMonitor,
   regionName,
@@ -52,6 +53,24 @@ describe("nodeRows", () => {
       ["rw.postgres", "service", 1, "railway"],
       ["rw.postgres.9a8b7c6d", "replica", null, "railway"],
     ]);
+  });
+
+  it("folds a service past REPLICAS_SHOWN replicas into a 'more' row until it is opened", () => {
+    const ms = [
+      rw("s1", "rw.ket", { kind: "service", service: "ket" }),
+      ...Array.from({ length: 11 }, (_, i) => rw(`r${i}`, `rw.ket.${i}`, { kind: "replica" })),
+    ];
+    const folded = nodeRows(ms);
+    expect(folded.map((r) => r.kind)).toEqual([
+      "service",
+      ...Array(REPLICAS_SHOWN).fill("replica"),
+      "more",
+    ]);
+    expect(folded.at(-1)?.replicas).toBe(11 - REPLICAS_SHOWN);
+    expect(folded[0].replicas).toBe(11);
+    const opened = nodeRows(ms, new Set(["railway:s1"]));
+    expect(opened.filter((r) => r.kind === "replica")).toHaveLength(11);
+    expect(opened.some((r) => r.kind === "more")).toBe(false);
   });
 
   it("still lists replicas whose service row is on a later page", () => {
