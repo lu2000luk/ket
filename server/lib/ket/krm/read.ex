@@ -33,7 +33,7 @@ defmodule Ket.Krm.Read do
   `from`, `to`, `step`, `agg` (default `avg`), `monitor_id` (optional `krm_` id), `now` (ms, default the clock),
   `retention` (`Ket.Krm.Retention`, default the built-in one). `{:ok, %{segments, series}}`: `segments` the
   `[%{res, from, to}]` read, `series` `[%{monitor_id, series_hash, labels, points}]` with `points` `[[ts, value]]`.
-  `opts`: `:conn`, `:database`.
+  `opts`: `:conn`, `:database`, `:max_rows` (a segment reaching it is an error; default 1,000,000).
   """
   @spec query(String.t(), map(), keyword()) :: {:ok, map()} | {:error, Error.t()}
   def query(env_id, q, opts \\ []) do
@@ -182,10 +182,19 @@ defmodule Ket.Krm.Read do
   end
 
   defp read(segs, ctx, opts) do
+    max = Keyword.get(opts, :max_rows, @max_rows)
+
     Enum.reduce_while(segs, {:ok, []}, fn {res, f, t}, {:ok, acc} ->
       case OtelRead.run(opts, statement(res, {f, t}, ctx)) do
-        {:ok, rows} -> {:cont, {:ok, acc ++ Enum.map(rows, &row(res, &1))}}
-        e -> {:halt, e}
+        # a cut read would drop the last monitors' series: an error keeps the alert state instead
+        {:ok, rows} when length(rows) >= max ->
+          {:halt, invalid("too many rows: narrow the range, step or monitors")}
+
+        {:ok, rows} ->
+          {:cont, {:ok, acc ++ Enum.map(rows, &row(res, &1))}}
+
+        e ->
+          {:halt, e}
       end
     end)
   end

@@ -22,6 +22,7 @@ export const opsAlertsEn = {
   "oa.window_n": "{n} min",
   "oa.window_h": "{n} h",
   "oa.over": "over {w}",
+  "oa.for_w": "for {w}",
   "oa.severity": "Severity",
   "oa.severity_critical": "Critical",
   "oa.severity_error": "Error",

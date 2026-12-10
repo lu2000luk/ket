@@ -246,8 +246,7 @@ const METRICS = [
   metric("jobs.backlog", "Job backlog", "oban", { scope: "instance", group_by: ["queue"] }),
   metric("integration.failing", "Failing integrations", "integrations", { scope: "any" }),
   metric("krm.metric", "Node metric", "krm", {
-    description:
-      "Any metric a resource monitor sends (filter metric, required; any series label filters and groups)",
+    description: "Any metric your nodes send",
     unit: "",
     aggregations: ["avg", "min", "max", "p95", "last", "sum", "increase", "rate"],
     default: "avg",

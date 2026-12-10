@@ -43,8 +43,7 @@ defmodule Ket.AlertRules.Krm do
       default: "avg",
       filters: ["metric", "monitor", "profile"],
       group_by: ["monitor"],
-      description:
-        "Any metric a resource monitor sends (filter metric, required; any series label filters and groups)"
+      description: "Any metric your nodes send"
     },
     %{
       key: "krm.offline",
@@ -77,8 +76,7 @@ defmodule Ket.AlertRules.Krm do
       default: "max",
       filters: ["measure", "monitor", "profile"],
       group_by: ["monitor"],
-      description:
-        "Offline buffer of reachable monitors: dropping (1 while batches drop), or measure oldest_age_s or bytes"
+      description: "Data your nodes could not send yet"
     },
     %{
       key: "krm.config",
@@ -282,7 +280,9 @@ defmodule Ket.AlertRules.Krm do
     envs
     |> Enum.filter(&MapSet.member?(env_ids, &1.id))
     |> Enum.reduce_while({:ok, []}, fn env, {:ok, acc} ->
-      case read(rule, env.id, {from, to}, opts) do
+      ids = for m <- monitors, m.env_id == env.id, do: m.id
+
+      case read(rule, {env.id, ids}, {from, to}, opts) do
         {:ok, series} -> {:cont, {:ok, acc ++ series_rows(rule, series, by_id, to)}}
         e -> {:halt, e}
       end
@@ -293,24 +293,44 @@ defmodule Ket.AlertRules.Krm do
     end
   end
 
-  defp read(rule, env_id, {from, to}, opts) do
+  defp read(rule, {env_id, monitor_ids}, {from, to}, opts) do
     {metric, agg} =
       case rule.metric do
         "krm.check" -> {"krm.check.up", "last"}
         _ -> {rule.filters["metric"], read_agg(rule.aggregation)}
       end
 
-    # small steps keep about one point per bucket (raw below 60 s), so the window's aggregate is exact
-    step = max(1, ceil((to - from) / 1000 / 10_000))
+    # about 60 buckets per window: raw below 60 s, rollups for long windows (exact for min, max and increase)
+    step = max(1, ceil(rule.window_s / 60))
 
-    case Read.query(
-           env_id,
-           %{metric: metric, from: from, to: to, step: step, agg: agg, now: to},
-           opts
-         ) do
+    # only the matched monitors and the exact label filters are read (Read takes them from #554 on); globs stay in
+    # series_rows/4
+    q = %{
+      metric: metric,
+      from: from,
+      to: to,
+      step: step,
+      agg: agg,
+      now: to,
+      monitor_ids: if(length(monitor_ids) <= 500, do: monitor_ids),
+      labels: exact_labels(rule)
+    }
+
+    case Read.query(env_id, q, opts) do
       {:ok, %{series: series}} -> {:ok, Enum.map(series, &Map.put(&1, :step_ms, step * 1000))}
       e -> e
     end
+  end
+
+  defp exact_labels(%Rule{filters: f}) do
+    f =
+      for {k, v} <- label_filters(f || %{}),
+          is_binary(v),
+          not String.contains?(v, "*"),
+          into: %{},
+          do: {k, v}
+
+    if map_size(f) in 1..20, do: f
   end
 
   defp read_agg(agg) when agg in ~w(increase rate), do: "increase"

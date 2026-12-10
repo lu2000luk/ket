@@ -59,6 +59,7 @@ import {
   windowLabel,
 } from "@/lib/ops-alerts";
 import { errorMessage, toast } from "@/lib/toast";
+import { useDebounced } from "@/lib/use-debounced";
 import { cn } from "@/lib/utils";
 
 export function OpsAlerts({ scope, writable }: { scope: AlertScope; writable: boolean }) {
@@ -360,7 +361,9 @@ const BUFFER_MEASURES = ["dropping", "oldest_age_s", "bytes"];
 type KrmCatalog = { metrics?: string[]; labels?: { key?: string; values?: string[] }[] };
 
 /** The KRM pickers (`alert_rules.metrics` with `krm` / `krm_metric`): metric names, label keys and their values. */
-function useKrmCatalog(scope: AlertScope, metric: string, on: boolean) {
+function useKrmCatalog(scope: AlertScope, typed: string, on: boolean) {
+  // one catalog query once typing stops, not one per keystroke
+  const metric = useDebounced(typed);
   const q = useOpQuery<{ krm?: KrmCatalog }>(
     "alert_rules.metrics",
     { ...scope, kind: "threshold", krm: true, ...(metric ? { krm_metric: metric } : {}) },
