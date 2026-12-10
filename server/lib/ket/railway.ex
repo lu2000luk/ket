@@ -18,21 +18,30 @@ defmodule Ket.Railway do
   (`Ket.Railway.Monitors`) fed by `Ket.Railway.Poller` with the §7.2 mapping (`Ket.Railway.Mapping`); a new
   connection starts the poller and a 7-day backfill of Ket's own service at once.
 
+  **Edge** (#567, 27 §10): `Ket.Railway.Edge` stores Railway's HTTP logs in `edge_http_logs` (the poller's `edge`
+  stream and the on-demand fetch of `request_traces.get`) and imports Railway's edge spans.
+
   Later rows plug in here: auto clustering (#569) reads `Env.strategy/2`, scaling (#571) extends `preflight/1`.
   """
   use Boundary,
     deps: [
+      Ket.Analytics,
+      Ket.Compliance,
       Ket.Error,
       Ket.Egress,
+      Ket.ID,
+      Ket.Ingest,
       Ket.Integrations,
       Ket.Krm,
       Ket.Repo,
       Ket.Tenancy,
+      Ket.Traces,
       Ket.Wire
     ],
     exports: [
       Budget,
       Client,
+      Edge,
       Env,
       GQL,
       Kind,
@@ -248,7 +257,15 @@ defmodule Ket.Railway do
        )}
     else
       # tracked services and settings the admin chose stay; the token, its kind and scope are replaced
-      keep = Map.take(i.config, ["services", "service_envs", "edge_sync", "budget_share"])
+      keep =
+        Map.take(i.config, [
+          "services",
+          "service_envs",
+          "edge_sync",
+          "edge_spans",
+          "edge_all_max_per_s",
+          "budget_share"
+        ])
 
       config =
         Map.merge(config, keep, fn

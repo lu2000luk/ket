@@ -2,7 +2,7 @@ defmodule Ket.Railway.Queries do
   @moduledoc """
   Every GraphQL operation Ket sends to Railway (27 §25), as `Ket.Railway.GQL` data, by name. The schema guard test
   validates each one against the snapshot and the health check fingerprints them, so a later row adds its
-  operations here (#564 metrics and instances, #567 HTTP logs, #571 scale, …) and they are covered at once.
+  operations here (#564 metrics and instances, #567 HTTP logs and traces, #571 scale, …) and they are covered at once.
   The metrics streams of #564 use `instances`, `metrics`, `volumes`, `volume_metrics` and `http_metrics`.
 
   The probes of the token check (27 §5.2 step 3) are cheap reads: one per `can` entry, a "Not Authorized" answer
@@ -266,6 +266,103 @@ defmodule Ket.Railway.Queries do
              endDate: {:var, "endDate"},
              stepSeconds: {:var, "stepSeconds"}
            ], [{"samples", [], ["ts", "p50", "p90", "p95", "p99"]}]}
+        ]
+      },
+      # 27 §10.2 edge enrichment (#567): HTTP logs of one deployment, by an `@requestId:` OR filter (kept traces), an
+      # `@httpStatus:>=500` filter (edge-only errors) or none (the `all` mode), in a window or around an anchor
+      http_logs: %{
+        op: :query,
+        name: "KetHttpLogs",
+        vars: [
+          {"deploymentId", "String!"},
+          {"filter", "String"},
+          {"limit", "Int"},
+          {"anchorDate", "String"},
+          {"afterDate", "String"},
+          {"beforeDate", "String"},
+          {"beforeLimit", "Int"},
+          {"afterLimit", "Int"}
+        ],
+        select: [
+          {"httpLogs",
+           [
+             deploymentId: {:var, "deploymentId"},
+             filter: {:var, "filter"},
+             limit: {:var, "limit"},
+             anchorDate: {:var, "anchorDate"},
+             afterDate: {:var, "afterDate"},
+             beforeDate: {:var, "beforeDate"},
+             beforeLimit: {:var, "beforeLimit"},
+             afterLimit: {:var, "afterLimit"}
+           ],
+           ~w(requestId timestamp method path host httpStatus totalDuration upstreamRqDuration edgeRegion
+              upstreamAddress upstreamErrors upstreamProto downstreamProto srcIp clientUa rxBytes txBytes
+              responseDetails deploymentId deploymentInstanceId)}
+        ]
+      },
+      # 27 §10.3: whether Railway tracing sees edge spans of a service
+      tracing_status: %{
+        op: :query,
+        name: "KetTracingStatus",
+        vars: [{"environmentId", "String!"}],
+        select: [
+          {"tracingStatus", [environmentId: {:var, "environmentId"}],
+           ["serviceId", "lastEdgeSpanAt", "lastServiceSpanAt"]}
+        ]
+      },
+      # 27 §10.3: the traces of a service in a window (which kept traces Railway also has, with an edge span)
+      traces: %{
+        op: :query,
+        name: "KetTraces",
+        vars: [
+          {"environmentId", "String!"},
+          {"serviceId", "String"},
+          {"startDate", "String"},
+          {"endDate", "String"},
+          {"limit", "Int"}
+        ],
+        select: [
+          {"traces",
+           [
+             environmentId: {:var, "environmentId"},
+             serviceId: {:var, "serviceId"},
+             startDate: {:var, "startDate"},
+             endDate: {:var, "endDate"},
+             limit: {:var, "limit"}
+           ], ["traceId", "hasEdge", "startedAt"]}
+        ]
+      },
+      # 27 §10.3: the spans of one trace (edge spans and spans of services Railway auto-instruments)
+      trace: %{
+        op: :query,
+        name: "KetTrace",
+        vars: [{"environmentId", "String!"}, {"traceId", "String!"}, {"maxSpans", "Int"}],
+        select: [
+          {"trace",
+           [
+             environmentId: {:var, "environmentId"},
+             traceId: {:var, "traceId"},
+             maxSpans: {:var, "maxSpans"}
+           ],
+           [
+             "traceId",
+             "spanId",
+             "parentSpanId",
+             "name",
+             "kind",
+             "component",
+             "startedAt",
+             "durationMs",
+             "statusCode",
+             "statusMessage",
+             "spanAttributes",
+             "resourceAttributes",
+             {"events", [], ["name", "timestamp", "attributes"]},
+             "serviceId",
+             "serviceName",
+             "deploymentId",
+             "deploymentInstanceId"
+           ]}
         ]
       },
       probe_usage: %{
