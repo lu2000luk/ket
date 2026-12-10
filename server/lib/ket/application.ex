@@ -38,6 +38,7 @@ defmodule Ket.Application do
       Ket.Jobs,
       Ket.Keys,
       Ket.Krm,
+      Ket.Live,
       Ket.Maintenance,
       Ket.Messaging,
       Ket.Messaging.Sync,
@@ -247,7 +248,9 @@ defmodule Ket.Application do
       [
         KetWeb.Edge.ComputedStream,
         # every node: edge nodes publish the live tail, api nodes hold the viewers (02 §6.9)
-        Ket.Ingest.Tail
+        Ket.Ingest.Tail,
+        # every node: ingest folds live board points, api nodes hold the streams (26 §16.1)
+        Ket.Live
       ] ++
       if(OtlpExport.enabled?(), do: [OtlpExport], else: []) ++
       Ket.Agent.child_specs() ++

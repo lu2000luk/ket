@@ -44,13 +44,28 @@ defmodule Ket.Ops.Dashboards.Templates do
                   properties: %{
                     name: %Schema{type: :string},
                     label: %Schema{type: :string},
-                    default: %Schema{type: :string}
+                    default: %Schema{type: :string},
+                    source: %Schema{
+                      type: :object,
+                      additionalProperties: true,
+                      description:
+                        "where the param's values come from: {kind: krm_monitor | krm_label, metric?, " <>
+                          "label?, multi?}"
+                    }
                   }
                 },
                 description:
                   "values dashboards.create_from_template takes; tiles read them as ${name}"
               },
               variables: Dashboard.variables_schema(),
+              live: %Schema{
+                type: :object,
+                nullable: true,
+                additionalProperties: false,
+                properties: %{step: %Schema{type: :integer}, window_s: %Schema{type: :integer}},
+                description:
+                  "a live board: its dashboards are created live with this step and window"
+              },
               tiles: %Schema{type: :array, items: Dashboard.tile_schema()}
             }
           }
@@ -64,9 +79,11 @@ defmodule Ket.Ops.Dashboards.Templates do
     summary: "List the dashboard templates",
     description: """
     Lists the dashboard templates Ket ships (Service overview, Web performance, Mobile performance, Logs
-    overview, Ket request traces, AI latency and cost, Collector forwarding health): key, name, description,
-    category, params (with defaults), the dashboard variables and the tiles, mostly trace, log, metric and web
-    vitals tiles. dashboards.create_from_template makes a dashboard of one.
+    overview, Ket request traces, AI latency and cost, Collector forwarding health, and the node boards: Fleet,
+    Node overview, Containers, GPUs, one per language runtime, Health checks, Ket self): key, name,
+    description, category, params (with defaults and, for node boards, where their values come from: monitors
+    or label values), the dashboard variables, live (node boards stream) and the tiles.
+    dashboards.create_from_template makes a dashboard of one.
     """,
     permission: "insights:read",
     scope: :project,
@@ -116,6 +133,7 @@ defmodule Ket.Ops.Dashboards.Templates do
       params:
         Enum.map(t["params"], &Map.new(&1, fn {k, v} -> {String.to_existing_atom(k), v} end)),
       variables: t["variables"] || %{},
+      live: t["live"] && %{step: t["live"]["step"], window_s: t["live"]["window_s"]},
       tiles: t["tiles"]
     }
 end

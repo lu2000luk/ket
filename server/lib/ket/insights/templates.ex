@@ -1,9 +1,11 @@
 defmodule Ket.Insights.Templates do
   @moduledoc """
   Shipped dashboard templates (21 §7, #410): `priv/dashboard_templates/<key>.json`, each `{name, description,
-  category, params: [{name, label, default}], variables, tiles}`. `create/4` makes a normal dashboard of one: its
-  tiles as shipped (checked like any dashboard's) and its `params` in the dashboard's `variables.params`, which the
-  tiles' `${param}` placeholders read when they run, so a template's service or page stays editable afterwards.
+  category, params: [{name, label, default, source?}], variables, live?, tiles}`. `create/4` makes a normal
+  dashboard of one: its tiles as shipped (checked like any dashboard's) and its `params` in the dashboard's
+  `variables.params`, which the tiles' `${param}` placeholders read when they run, so a template's service or page
+  stays editable afterwards. The KRM boards (26 §16.3, #558, category `nodes`) add a param `source` (kept in
+  `variables.param_sources`: `$monitor` and `$label` variables) and `live: {step, window_s}` (created live).
   """
 
   alias Ket.Error
@@ -44,6 +46,8 @@ defmodule Ket.Insights.Templates do
     with {:ok, t} <- get(key),
          {:ok, params} <- params(t, attrs[:params] || %{}) do
       vars = Map.put(t["variables"] || %{}, "params", params)
+      sources = for p <- t["params"], p["source"], into: %{}, do: {p["name"], p["source"]}
+      vars = if sources == %{}, do: vars, else: Map.put(vars, "param_sources", sources)
 
       dashboard =
         attrs
@@ -54,6 +58,7 @@ defmodule Ket.Insights.Templates do
           tiles: t["tiles"],
           variables: vars
         })
+        |> Map.merge(live(t["live"]))
 
       Dashboards.create(project_id, dashboard, created_by)
     end
@@ -82,6 +87,11 @@ defmodule Ket.Insights.Templates do
   defp value(v) when is_binary(v), do: String.slice(v, 0, 1024)
   defp value(v) when is_number(v) or is_boolean(v), do: to_string(v)
   defp value(_v), do: ""
+
+  defp live(%{"step" => step, "window_s" => window}),
+    do: %{live: true, live_step: step, live_window_s: window}
+
+  defp live(_), do: %{}
 
   defp blank(s) when is_binary(s), do: if(String.trim(s) == "", do: nil, else: s)
   defp blank(_), do: nil

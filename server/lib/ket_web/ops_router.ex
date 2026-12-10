@@ -30,7 +30,8 @@ defmodule KetWeb.OpsRouter do
   Op catalog for UI gating and the command palette: name, summary, permission, scope, risk, confirm, dry_run,
   sensitive, method and path; public like the document), `POST /api/v1/batch`
   (≤ 50 `{name, input}` calls, each authorized and audited on its own, non-atomic, results in order, one
-  rate-limit token per call). `events.tail` streams through `KetWeb.EventsTail`, and `scripts.scratch_stream` through
+  rate-limit token per call). `events.tail` streams through `KetWeb.EventsTail`, `live_metrics.stream` through
+  `KetWeb.LiveMetrics`, and `scripts.scratch_stream` through
   `KetWeb.ScratchStream` and `ai_playground.stream` through `KetWeb.PlaygroundStream` when the request accepts
   `text/event-stream`.
 
@@ -47,7 +48,17 @@ defmodule KetWeb.OpsRouter do
 
   alias Ket.{Accounts, Error, Idempotency, Ingest, Keys, Ops, Tenancy}
   alias Ket.Insights.Shares
-  alias KetWeb.{EventsTail, PlaygroundStream, Problem, RequestId, ScratchStream, Session}
+
+  alias KetWeb.{
+    EventsTail,
+    LiveMetrics,
+    PlaygroundStream,
+    Problem,
+    RequestId,
+    ScratchStream,
+    Session
+  }
+
   alias KetWeb.Plugs.ClientIP
 
   @max_body 8 * 1024 * 1024
@@ -138,11 +149,13 @@ defmodule KetWeb.OpsRouter do
   defp route(%{method: "POST", path_info: ["api", "v1", "batch"]} = conn, rid),
     do: serve(conn, rid, &batch_cost/1, &batch_mode/3)
 
+  @env_streams %{"events.tail" => EventsTail, "live_metrics.stream" => LiveMetrics}
+
   defp route(conn, rid) do
     case match(conn.method, conn.path_info) do
-      # the stream authenticates and re-checks on its own heartbeat
-      {:ok, "events.tail", %{"env_id" => env_id}} ->
-        EventsTail.call(conn, env_id, rid)
+      # the stream authenticates and re-checks on its own heartbeat (live boards too, 26 §16.1)
+      {:ok, name, %{"env_id" => env_id}} when is_map_key(@env_streams, name) ->
+        Map.fetch!(@env_streams, name).call(conn, env_id, rid)
 
       # 03 §22, 04 §15.2: SSE for an EventSource, the Op's JSON answer otherwise
       {:ok, name, params} when name in ["scripts.scratch_stream", "ai_playground.stream"] ->

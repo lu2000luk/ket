@@ -1,0 +1,267 @@
+{
+  "name": "Ket self",
+  "description": "The BEAM, ingest, databases and workerd of Ket's own nodes",
+  "category": "nodes",
+  "params": [
+    {
+      "name": "monitor",
+      "label": "Node",
+      "default": "",
+      "source": {
+        "kind": "krm_monitor",
+        "multi": true
+      }
+    }
+  ],
+  "variables": {
+    "range": "1h"
+  },
+  "live": {
+    "step": 5,
+    "window_s": 900
+  },
+  "tiles": [
+    {
+      "type": "node_status",
+      "title": "Ket nodes",
+      "config": {
+        "monitor": "${monitor}"
+      },
+      "w": 12,
+      "h": 2
+    },
+    {
+      "type": "metric",
+      "title": "Scheduler utilization",
+      "config": {
+        "signal": "krm",
+        "name": "beam.scheduler.utilization",
+        "aggregation": "avg",
+        "by": [
+          "monitor"
+        ],
+        "matchers": [
+          [
+            "monitor",
+            "=~",
+            "${monitor}"
+          ]
+        ]
+      },
+      "w": 6,
+      "h": 3
+    },
+    {
+      "type": "metric",
+      "title": "Run queue",
+      "config": {
+        "signal": "krm",
+        "name": "beam.run_queue.length",
+        "aggregation": "max",
+        "by": [
+          "monitor"
+        ],
+        "matchers": [
+          [
+            "monitor",
+            "=~",
+            "${monitor}"
+          ]
+        ]
+      },
+      "w": 6,
+      "h": 3
+    },
+    {
+      "type": "metric",
+      "title": "BEAM memory",
+      "config": {
+        "signal": "krm",
+        "name": "beam.memory",
+        "aggregation": "avg",
+        "by": [
+          "monitor",
+          "type"
+        ],
+        "matchers": [
+          [
+            "monitor",
+            "=~",
+            "${monitor}"
+          ]
+        ]
+      },
+      "w": 6,
+      "h": 3
+    },
+    {
+      "type": "metric",
+      "title": "Processes",
+      "config": {
+        "signal": "krm",
+        "name": "beam.process.count",
+        "aggregation": "last",
+        "by": [
+          "monitor"
+        ],
+        "matchers": [
+          [
+            "monitor",
+            "=~",
+            "${monitor}"
+          ]
+        ]
+      },
+      "w": 6,
+      "h": 3
+    },
+    {
+      "type": "metric",
+      "title": "WAL fill",
+      "config": {
+        "signal": "krm",
+        "name": "ket.wal.fill",
+        "aggregation": "max",
+        "by": [
+          "monitor"
+        ],
+        "matchers": [
+          [
+            "monitor",
+            "=~",
+            "${monitor}"
+          ]
+        ]
+      },
+      "w": 6,
+      "h": 3
+    },
+    {
+      "type": "metric",
+      "title": "Batcher queue",
+      "config": {
+        "signal": "krm",
+        "name": "ket.batcher.queue_depth",
+        "aggregation": "max",
+        "by": [
+          "monitor",
+          "table"
+        ],
+        "matchers": [
+          [
+            "monitor",
+            "=~",
+            "${monitor}"
+          ]
+        ]
+      },
+      "w": 6,
+      "h": 3
+    },
+    {
+      "type": "metric",
+      "title": "Oban backlog",
+      "config": {
+        "signal": "krm",
+        "name": "ket.oban.backlog",
+        "aggregation": "max",
+        "by": [
+          "queue"
+        ],
+        "matchers": [
+          [
+            "monitor",
+            "=~",
+            "${monitor}"
+          ]
+        ]
+      },
+      "w": 6,
+      "h": 3
+    },
+    {
+      "type": "metric",
+      "title": "HTTP requests p95",
+      "config": {
+        "signal": "krm",
+        "name": "ket.http.duration",
+        "aggregation": "p95",
+        "by": [
+          "listener"
+        ],
+        "matchers": [
+          [
+            "monitor",
+            "=~",
+            "${monitor}"
+          ]
+        ]
+      },
+      "w": 6,
+      "h": 3
+    },
+    {
+      "type": "metric",
+      "title": "App DB connections",
+      "config": {
+        "signal": "krm",
+        "name": "ket.app_db.connections.used",
+        "aggregation": "max",
+        "by": [
+          "monitor"
+        ],
+        "matchers": [
+          [
+            "monitor",
+            "=~",
+            "${monitor}"
+          ]
+        ]
+      },
+      "w": 6,
+      "h": 3
+    },
+    {
+      "type": "metric",
+      "title": "Analytics memory",
+      "config": {
+        "signal": "krm",
+        "name": "ket.analytics.memory",
+        "aggregation": "max",
+        "by": [
+          "monitor"
+        ],
+        "matchers": [
+          [
+            "monitor",
+            "=~",
+            "${monitor}"
+          ]
+        ]
+      },
+      "w": 6,
+      "h": 3
+    },
+    {
+      "type": "metric",
+      "title": "workerd isolates",
+      "config": {
+        "signal": "krm",
+        "name": "ket.workerd.isolates",
+        "aggregation": "last",
+        "by": [
+          "monitor"
+        ],
+        "matchers": [
+          [
+            "monitor",
+            "=~",
+            "${monitor}"
+          ]
+        ]
+      },
+      "w": 6,
+      "h": 3
+    }
+  ]
+}

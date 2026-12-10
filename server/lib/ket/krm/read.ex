@@ -265,6 +265,45 @@ defmodule Ket.Krm.Read do
     end)
   end
 
+  @doc """
+  The values of label `label` of `metric` in `env_id` from the series catalog (`krm_series`, no scan of samples),
+  sorted, at most 1000 (live board `$label` variables, 26 §16.2). `monitor` is the `krm_` id. `opts`: `:conn`,
+  `:database`.
+  """
+  @spec label_values(String.t(), String.t(), String.t(), keyword()) ::
+          {:ok, [String.t()]} | {:error, Error.t()}
+  def label_values(env_id, metric, label, opts \\ []) do
+    with {:ok, env} <- uuid(env_id, "env"),
+         {:ok, db} <- OtelRead.database(opts),
+         {:ok, rows} <- OtelRead.run(opts, labels_statement(%{env: env, db: db, metric: metric})) do
+      values =
+        rows
+        |> Enum.map(&label_value(label, &1))
+        |> Enum.filter(&(is_binary(&1) and &1 != ""))
+        |> Enum.uniq()
+        |> Enum.sort()
+        |> Enum.take(1000)
+
+      {:ok, values}
+    end
+  end
+
+  defp label_value("monitor", [_labels, mon]), do: monitor_id(mon)
+  defp label_value(label, [labels, _mon]), do: Jason.decode!(labels)[label]
+
+  @doc false
+  # the catalog rows of a metric; public for the goldens
+  def labels_statement(ctx) do
+    sql = """
+    SELECT toJSONString(labels), toString(monitor_id)
+    FROM #{Ket.Analytics.dialect().final("#{ctx.db}.krm_series")}
+    WHERE env_id = {env:UUID} AND metric = {metric:String}
+    LIMIT 20000
+    """
+
+    %{sql: sql, params: %{"env" => ctx.env, "metric" => ctx.metric}, settings: []}
+  end
+
   @doc false
   # one segment's statement (`res` 0 raw samples, else rollups of that res); public for the goldens
   def statement(res, {from, to}, ctx) do

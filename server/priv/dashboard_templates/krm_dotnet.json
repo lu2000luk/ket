@@ -1,0 +1,198 @@
+{
+  "name": ".NET",
+  "description": "GC, heap, thread pool and exceptions of .NET targets",
+  "category": "nodes",
+  "params": [
+    {
+      "name": "monitor",
+      "label": "Node",
+      "default": "",
+      "source": {
+        "kind": "krm_monitor",
+        "multi": true
+      }
+    },
+    {
+      "name": "target",
+      "label": "Target",
+      "default": "",
+      "source": {
+        "kind": "krm_label",
+        "metric": "dotnet.gc.collections",
+        "label": "target",
+        "multi": true
+      }
+    }
+  ],
+  "variables": {
+    "range": "1h"
+  },
+  "live": {
+    "step": 5,
+    "window_s": 900
+  },
+  "tiles": [
+    {
+      "type": "metric",
+      "title": "GC collections",
+      "config": {
+        "signal": "krm",
+        "name": "dotnet.gc.collections",
+        "aggregation": "rate",
+        "by": [
+          "target",
+          "dotnet.gc.heap.generation"
+        ],
+        "matchers": [
+          [
+            "monitor",
+            "=~",
+            "${monitor}"
+          ],
+          [
+            "target",
+            "=~",
+            "${target}"
+          ]
+        ]
+      },
+      "w": 6,
+      "h": 3
+    },
+    {
+      "type": "metric",
+      "title": "GC heap size",
+      "config": {
+        "signal": "krm",
+        "name": "dotnet.gc.last_collection.heap.size",
+        "aggregation": "avg",
+        "by": [
+          "target",
+          "dotnet.gc.heap.generation"
+        ],
+        "matchers": [
+          [
+            "monitor",
+            "=~",
+            "${monitor}"
+          ],
+          [
+            "target",
+            "=~",
+            "${target}"
+          ]
+        ]
+      },
+      "w": 6,
+      "h": 3
+    },
+    {
+      "type": "metric",
+      "title": "Thread pool threads",
+      "config": {
+        "signal": "krm",
+        "name": "dotnet.thread_pool.thread.count",
+        "aggregation": "avg",
+        "by": [
+          "monitor",
+          "target"
+        ],
+        "matchers": [
+          [
+            "monitor",
+            "=~",
+            "${monitor}"
+          ],
+          [
+            "target",
+            "=~",
+            "${target}"
+          ]
+        ]
+      },
+      "w": 6,
+      "h": 3
+    },
+    {
+      "type": "metric",
+      "title": "Thread pool queue",
+      "config": {
+        "signal": "krm",
+        "name": "dotnet.thread_pool.queue.length",
+        "aggregation": "avg",
+        "by": [
+          "monitor",
+          "target"
+        ],
+        "matchers": [
+          [
+            "monitor",
+            "=~",
+            "${monitor}"
+          ],
+          [
+            "target",
+            "=~",
+            "${target}"
+          ]
+        ]
+      },
+      "w": 6,
+      "h": 3
+    },
+    {
+      "type": "metric",
+      "title": "Exceptions",
+      "config": {
+        "signal": "krm",
+        "name": "dotnet.exceptions",
+        "aggregation": "rate",
+        "by": [
+          "monitor",
+          "target"
+        ],
+        "matchers": [
+          [
+            "monitor",
+            "=~",
+            "${monitor}"
+          ],
+          [
+            "target",
+            "=~",
+            "${target}"
+          ]
+        ]
+      },
+      "w": 6,
+      "h": 3
+    },
+    {
+      "type": "metric",
+      "title": "Working set",
+      "config": {
+        "signal": "krm",
+        "name": "dotnet.process.memory.working_set",
+        "aggregation": "avg",
+        "by": [
+          "monitor",
+          "target"
+        ],
+        "matchers": [
+          [
+            "monitor",
+            "=~",
+            "${monitor}"
+          ],
+          [
+            "target",
+            "=~",
+            "${target}"
+          ]
+        ]
+      },
+      "w": 6,
+      "h": 3
+    }
+  ]
+}

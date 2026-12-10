@@ -28,6 +28,7 @@ defmodule Ket.Otel do
       Ket.Ingest,
       Ket.Integrations,
       Ket.Keys,
+      Ket.Live,
       Ket.Tenancy,
       Ket.Trace
     ],
@@ -306,7 +307,8 @@ defmodule Ket.Otel do
          Error.new(:unavailable, "ingest is shedding load", %{retry_after: @retry_after_pressure})}
 
       WAL.append(env_id, entries) == :ok ->
-        :ok
+        # live boards (26 §16.1): metric points, also OTLP-mode KRM samples
+        Ket.Live.publish(env_id, entries)
 
       true ->
         {:error,

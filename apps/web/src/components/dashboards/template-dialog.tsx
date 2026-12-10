@@ -3,11 +3,16 @@
 import {
   Activity,
   Bot,
+  Box,
+  Code,
+  Cpu,
   FileText,
   Gauge,
+  HeartPulse,
   type LucideIcon,
   Network,
   ScrollText,
+  Server,
   Smartphone,
   Waypoints,
 } from "lucide-react";
@@ -48,7 +53,15 @@ const ICONS: Record<string, LucideIcon> = {
   ket_request_traces: Network,
   ai_latency_cost: Bot,
   collector_forwarding: Waypoints,
+  krm_fleet: Server,
+  krm_node_overview: Server,
+  krm_containers: Box,
+  krm_gpus: Cpu,
+  krm_checks: HeartPulse,
+  krm_ket_self: Activity,
 };
+// the per-runtime node boards (krm_jvm, krm_nodejs, …)
+const iconOf = (key: string) => ICONS[key] ?? (key.startsWith("krm_") ? Code : FileText);
 
 export function TemplateDialog({
   open,
@@ -118,7 +131,7 @@ function TemplateForm({
         ) : (
           <div role="radiogroup" aria-label={t("tpl.templates")} className="flex flex-col gap-1">
             {templates.map((x) => {
-              const Icon = ICONS[x.key] ?? FileText;
+              const Icon = iconOf(x.key);
               const on = picked?.key === x.key;
               return (
                 // biome-ignore lint/a11y/useSemanticElements: a card-sized radio with a description

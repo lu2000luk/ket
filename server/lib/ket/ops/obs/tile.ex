@@ -16,7 +16,16 @@ defmodule Ket.Ops.Obs.Tile do
         env_id: %Schema{type: :string, description: "Environment id (`env_...`)"},
         type: %Schema{
           type: :string,
-          enum: ["trace_stats", "trace_list", "log_volume", "log_stream", "metric", "web_vitals"]
+          enum: [
+            "trace_stats",
+            "trace_list",
+            "log_volume",
+            "log_stream",
+            "metric",
+            "web_vitals",
+            "node_status",
+            "top_processes"
+          ]
         },
         config: %Schema{
           type: :object,
@@ -26,7 +35,9 @@ defmodule Ket.Ops.Obs.Tile do
               "span_name, status, min_duration_ms, max_duration_ms, breakdown (none, service, span_name, " <>
               "source), order (latest, slowest), limit, or traceql; log_volume/log_stream: service, " <>
               "min_severity, contains, breakdown (severity, service, source, none), limit; metric: name, " <>
-              "matchers, aggregation, by, or promql; web_vitals: page, device, country"
+              "matchers, aggregation, by, or promql, signal (otel, or krm for node metrics); web_vitals: " <>
+              "page, device, country; node_status: monitor, state, label; top_processes: monitor, by " <>
+              "(cpu, memory), limit"
         },
         from_ms: %Schema{
           type: :integer,
@@ -74,7 +85,8 @@ defmodule Ket.Ops.Obs.Tile do
             "trace_stats: groups [{key, source, sampled, points [[t_ms, count, errors, p50, p95, p99]]}] and " <>
               "totals, or series (TraceQL); trace_list: traces; log_volume: groups [{key, source, sampled, " <>
               "points [[t_ms, count]]}]; log_stream: logs; metric: series [{labels, points [[t_ms, value]]}]; " <>
-              "web_vitals: vitals [{name, p75, count, good, poor, rating}]"
+              "web_vitals: vitals [{name, p75, count, good, poor, rating}]; node_status: monitors [{id, " <>
+              "name, state, last_seen_at, ...}]; top_processes: processes [{monitor, pid, name, cpu, memory}]"
         },
         sources: %Schema{type: :array, items: Common.SourceStatus},
         partial: %Schema{type: :boolean},
@@ -90,10 +102,11 @@ defmodule Ket.Ops.Obs.Tile do
     Answers one trace, log, metric or web vitals tile of a dashboard over a time range: trace_stats (rate,
     errors and p50/p95/p99 latency per bucket, by a breakdown, or a TraceQL metrics query), trace_list (latest
     or slowest traces, or a TraceQL search), log_volume (log counts per bucket by severity, service or source),
-    log_stream (latest log lines), metric (an OTel metric by name with matchers, or PromQL) and web_vitals (p75
-    of LCP, INP, CLS, FCP and TTFB with ratings). source picks Ket's own data (local), one federated source or
-    all; aggregates are exact on local data and sampled from federated searches (sampled: true). ${name} in the
-    config is filled from params. Without pii:read names, bodies and attributes are masked.
+    log_stream (latest log lines), metric (an OTel metric by name with matchers, or PromQL; signal krm: a node
+    metric of KRM monitors), web_vitals (p75 of LCP, INP, CLS, FCP and TTFB with ratings), node_status (KRM
+    monitors with state and last seen) and top_processes (the busiest processes of the nodes). source picks
+    Ket's own data (local), one federated source or all; aggregates are exact on local data and sampled from
+    federated searches (sampled: true). ${name} in the config is filled from params. Without pii:read names, bodies and attributes are masked.
     """,
     permission: "analytics:read",
     scope: :environment,

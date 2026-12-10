@@ -1,12 +1,12 @@
 defmodule Ket.Insights.ObsTiles do
   @moduledoc """
   The observability tile kinds of a dashboard (21 §7, #410): `trace_stats`, `trace_list`, `log_volume`,
-  `log_stream`, `metric` and `web_vitals`. A tile of one of these types holds its query in `config`; Op `obs.tile`
+  `log_stream`, `metric` and `web_vitals`, plus the KRM kinds `node_status` and `top_processes` (26 §16.2, #558). A tile of one of these types holds its query in `config`; Op `obs.tile`
   (`Ket.Obs.Tiles`) answers it under the dashboard's time range. This module is the closed config schema, checked
   when a dashboard is saved.
 
-  Every kind but `web_vitals` takes `source`: `"all"` (default: Ket's own data plus every federated source of the
-  env), `"local"` or one source name of `obs.sources`. String values may hold `${param}` placeholders, filled from
+  Every kind but `web_vitals`, `node_status` and `top_processes` takes `source`: `"all"` (default: Ket's own data
+  plus every federated source of the env), `"local"` or one source name of `obs.sources`. String values may hold `${param}` placeholders, filled from
   the dashboard's `variables.params` when the tile runs (an empty value drops that filter).
 
   | Kind | Config |
@@ -15,8 +15,13 @@ defmodule Ket.Insights.ObsTiles do
   | `trace_list` | the same filters, `order` (`latest`, `slowest`), `limit` (1..100), or `traceql` (a search) |
   | `log_volume` | `service`, `min_severity` (1..24), `contains`, `breakdown` (`severity`, `service`, `source`, `none`) |
   | `log_stream` | `service`, `min_severity`, `contains`, `limit` (1..500) |
-  | `metric` | `name`, `matchers` (`[label, op, value]`), `aggregation` (`sum`, `avg`, `min`, `max`, `count`), `by` (labels), or `promql` (Ket's data) |
+  | `metric` | `name`, `matchers` (`[label, op, value]`), `aggregation` (`sum`, `avg`, `min`, `max`, `count`), `by` (labels), or `promql` (Ket's data); `signal: "krm"` reads KRM node metrics (`Ket.Krm.Read`, label `monitor` is the `krm_` id) and also takes `last`, `p95`, and `rate` and `increase` for counters |
   | `web_vitals` | `page` (URL path), `device`, `country` (ISO code) |
+  | `node_status` | `monitor` (`krm_` ids or names, `a\|b`), `state`, `label` (`key` or `key=value`): the env's KRM monitors with state and last seen (26 §16.2) |
+  | `top_processes` | `monitor`, `by` (`cpu`, `memory`), `limit` (1..50): the latest KRM process points (26 §16.2) |
+
+  `metric` (with a name, not PromQL, and not `rate` or `increase`), `node_status` and `top_processes` tiles stream on
+  a live dashboard (`live_metrics.stream`, 26 §16); the others refresh there at their normal interval.
   """
 
   alias Ket.Error
@@ -65,13 +70,30 @@ defmodule Ket.Insights.ObsTiles do
     "metric" => %{
       config: %{
         "source" => @source,
+        "signal" => {:enum, ~w(otel krm)},
         "name" => {:str, 256},
         "matchers" => :matchers,
-        "aggregation" => {:enum, ~w(sum avg min max count)},
+        "aggregation" => {:enum, ~w(sum avg min max count last p95 rate increase)},
         "by" => {:strings, 10},
         "promql" => {:str, @max_query}
       },
       size: {6, 3}
+    },
+    "node_status" => %{
+      config: %{
+        "monitor" => {:str, 16_384},
+        "state" => {:enum, ~w(pending online degraded offline disabled)},
+        "label" => {:str, 512}
+      },
+      size: {12, 2}
+    },
+    "top_processes" => %{
+      config: %{
+        "monitor" => {:str, 16_384},
+        "by" => {:enum, ~w(cpu memory)},
+        "limit" => {:int, 1, 50}
+      },
+      size: {6, 4}
     },
     "web_vitals" => %{
       config: %{"page" => {:str, 1024}, "device" => {:str, 64}, "country" => {:str, 64}},
@@ -104,10 +126,22 @@ defmodule Ket.Insights.ObsTiles do
   def check(_type, _config), do: bad("tile type is one of #{Enum.join(@types, ", ")}")
 
   defp needs("metric", c) do
+    krm? = c["signal"] == "krm"
+
     case {present?(c["name"]), present?(c["promql"])} do
-      {true, true} -> bad("a metric tile has a metric name or a PromQL query, not both")
-      {false, false} -> bad("a metric tile needs config.name (a metric) or config.promql")
-      _ -> :ok
+      {true, true} ->
+        bad("a metric tile has a metric name or a PromQL query, not both")
+
+      {false, false} ->
+        bad("a metric tile needs config.name (a metric) or config.promql")
+
+      {_, true} when krm? ->
+        bad("a node metric tile has a metric name, not a PromQL query")
+
+      _ ->
+        if not krm? and c["aggregation"] in ~w(last p95 rate increase),
+          do: bad("last, p95, rate and increase are node metric aggregations (signal krm)"),
+          else: :ok
     end
   end
 

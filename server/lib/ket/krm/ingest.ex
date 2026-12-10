@@ -520,7 +520,8 @@ defmodule Ket.Krm.Ingest do
          Error.new(:unavailable, "ingest is shedding load", %{retry_after: @retry_pressure})}
 
       WAL.append(env_id, entries) == :ok ->
-        :ok
+        # live boards (26 §16.1)
+        Ket.Live.publish(env_id, entries)
 
       true ->
         {:error, Error.new(:unavailable, "ingest is unavailable", %{retry_after: @retry_wal})}
