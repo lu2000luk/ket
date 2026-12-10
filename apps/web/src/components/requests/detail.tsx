@@ -32,6 +32,7 @@ import {
 } from "@/lib/requests";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
+import { RequestExportMenu } from "./export-menu";
 import { cachedStyle, categoryFill, ERROR_FILL, Flamegraph } from "./flamegraph";
 import { FollowUp, keepLabel, LinkChips, notKept, RequestSpanDrawer } from "./parts";
 
@@ -143,6 +144,7 @@ export function RequestDetailPage({
   base,
   listHref,
   userHref,
+  exportScope,
 }: {
   op: Extract<OpName, "request_traces.get" | "request_traces.get_instance">;
   input: Record<string, unknown>;
@@ -151,6 +153,8 @@ export function RequestDetailPage({
   base: string | null;
   listHref: string;
   userHref: ((userId: string) => string) | null;
+  /** the env's ids for the Export menu (env pages only: env-less requests are not exported) */
+  exportScope?: { org_id: string; project_id: string; env_id: string; canSend: boolean };
 }) {
   const api = useApi();
   const [view, setView] = useUrlFilter("view");
@@ -277,6 +281,15 @@ export function RequestDetailPage({
             <span>{keepLabel(tr.keep_reason)}</span>
             <Ago iso={tr.ts} />
           </>
+        }
+        actions={
+          exportScope && (
+            <RequestExportMenu
+              scope={exportScope}
+              id={tr.request_id}
+              canSend={exportScope.canSend}
+            />
+          )
         }
         overflow={
           <MenuItem onClick={() => void copyTree()}>

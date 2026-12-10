@@ -123,6 +123,28 @@ defmodule Ket.Integrations.Kinds.Otlp do
   @spec signals(map()) :: [String.t()]
   def signals(install), do: install.config["signals"] || @default_signals
 
+  @doc """
+  The `signals` setting of a `telemetry_sink` install that exports Ket's own data: the choices among those that
+  travel on `otel` signals (`traces`, `logs`), default the ones it can carry of script spans, AI spans, script logs
+  and kept request traces (21 §5.1). The observability kinds merge it into their settings.
+  """
+  @spec signals_property([String.t()]) :: map() | nil
+  def signals_property(otel) do
+    choices =
+      Enum.filter(@signals, fn s ->
+        if s in ~w(script_logs crash_logs), do: "logs" in otel, else: "traces" in otel
+      end)
+
+    if choices != [],
+      do: %{
+        "type" => "array",
+        "title" => "Ket data sent",
+        "items" => %{"type" => "string", "enum" => choices},
+        "maxItems" => length(choices),
+        "default" => Enum.filter(@default_signals, &(&1 in choices))
+      }
+  end
+
   @impl true
   def test(install, _opts) do
     now = System.os_time(:nanosecond)
@@ -216,11 +238,15 @@ defmodule Ket.Integrations.Kinds.Otlp do
 
   defp encode("http/json", _signal, req), do: {"application/json", Jason.encode_to_iodata!(req)}
 
-  defp encode(_protobuf, signal, req) do
+  defp encode(_protobuf, signal, req), do: {"application/x-protobuf", protobuf(signal, req)}
+
+  @doc "An OTLP/JSON export request of `signal` (`traces` or `logs`) as its `http/protobuf` body."
+  @spec protobuf(String.t(), map()) :: binary()
+  def protobuf(signal, req) do
     {mod, msg} = Map.fetch!(@mods, signal)
     # loaded first: `proto/1` maps keys to the field atoms the module defines
     Code.ensure_loaded!(mod)
-    {"application/x-protobuf", mod.encode_msg(proto(req), msg)}
+    mod.encode_msg(proto(req), msg)
   end
 
   defp compress("none", body), do: {[], body}

@@ -19,7 +19,9 @@ defmodule Ket.Otel.Export do
   Each install has a buffer, flushed every `flush_ms` (1 s) or at `batch` (512) items by a task (one in flight per
   install). A flush posts traces and logs; on a retryable answer (429, 502, 503, 504, transport errors) it waits the
   `Retry-After` delay (capped at `max_retry_after_ms`, 30 s; exponential from 1 s without one) and tries again, up to
-  `attempts` (3) in all, then drops. Drops are counted with telemetry `[:ket, :otlp, :export, :dropped]` (`%{items}`,
+  `attempts` (3) in all, then drops. Every resource carries `service.instance.id` and `deployment.environment.name`
+  (21 §5.1). `destinations/1` and `deliver/3` send one request to an install now (`request_traces.export`).
+  Drops are counted with telemetry `[:ket, :otlp, :export, :dropped]` (`%{items}`,
   `%{signal, reason}`: `retries_exhausted`, `rejected`, `buffer_full`, `overload`, `removed`, `invalid` (a record
   that cannot be built)), metric
   `ket_otlp_export_dropped_total`; telemetry is lossy by design, the source rows stay in Ket. Past `max_buffer`
@@ -244,13 +246,69 @@ defmodule Ket.Otel.Export do
          %{org_id: org_id} <- Ket.Tenancy.get_project(project_id) do
       target = %{org_id: org_id, project_id: project_id, env_id: env_id}
       base = dashboard(env_id, project_id, org_id)
+      resource = resource(env_id)
 
       for %{row: r, overridden_by: nil} <- Ket.Integrations.list(target),
           r.enabled and "telemetry_sink" in r.provides and exporter(r.kind) != nil,
           {:ok, inst} <- [Ket.Integrations.resolved(r, env_id)],
-          do: Map.put(inst, :dashboard, base)
+          do: Map.merge(inst, %{dashboard: base, resource: resource})
     else
       _ -> []
+    end
+  end
+
+  @doc """
+  The resource attributes of Ket's exported data in `env_id` (21 §5.1): `service.instance.id` (this node) and
+  `deployment.environment.name` (the env's slug).
+  """
+  @spec resource(String.t()) :: map()
+  def resource(env_id) do
+    env = Ket.Tenancy.get_environment(env_id)
+
+    Map.reject(
+      %{
+        "service.instance.id" => to_string(node()),
+        "deployment.environment.name" => env && env.slug
+      },
+      fn {_k, v} -> is_nil(v) end
+    )
+  end
+
+  @doc """
+  The enabled `telemetry_sink` installs that resolve in `env_id` and that Ket can export to (an `otlp` install or an
+  observability kind), resolved with their credentials and `:dashboard` / `:resource` (as the exporter keeps them).
+  `request_traces.export` sends to one of them.
+  """
+  @spec destinations(String.t()) :: [map()]
+  def destinations(env_id), do: targets(env_id)
+
+  @doc """
+  Sends an OTLP/JSON export request of `signal` to `inst` (one of `destinations/1`) now, in its wire format, without
+  the buffer: `:ok`, or `{:error, message}` (also when the install does not export the signal). Retryable answers
+  are retried as a flush would, up to the configured attempts.
+  """
+  @spec deliver(map(), String.t(), map()) :: :ok | {:error, String.t()}
+  def deliver(inst, signal, req), do: deliver_attempt(inst, signal, req, 1)
+
+  defp deliver_attempt(inst, signal, req, i) do
+    attempts = config([], :attempts)
+
+    case send_request(exporter(inst.kind), inst, signal, req) do
+      :ok ->
+        :ok
+
+      :skip ->
+        {:error, "#{inst.name} does not receive #{signal}"}
+
+      {:retry, after_ms} when i < attempts ->
+        config([], :sleep).(min(after_ms || 1000 * Integer.pow(2, i - 1), 5_000))
+        deliver_attempt(inst, signal, req, i + 1)
+
+      {:retry, _} ->
+        {:error, "#{inst.name} is unavailable"}
+
+      {:error, msg} ->
+        {:error, msg}
     end
   end
 
@@ -264,8 +322,9 @@ defmodule Ket.Otel.Export do
     end
   end
 
-  # the env's dashboard URL (`KET_PUBLIC_URL/<org>/<project>/<env>`), for `ket.link.url` (13 §15.5); nil without one
-  defp dashboard(env_id, project_id, org_id) do
+  @doc "The env's dashboard URL (`KET_PUBLIC_URL/<org>/<project>/<env>`), for `ket.link.url` (13 §15.5); nil without one."
+  @spec dashboard(String.t(), String.t(), String.t()) :: String.t() | nil
+  def dashboard(env_id, project_id, org_id) do
     with base when is_binary(base) <- Application.get_env(:ket, :boot, [])[:public_url],
          %{slug: env} <- Ket.Tenancy.get_environment(env_id),
          %{slug: prj} <- Ket.Tenancy.get_project(project_id),
@@ -401,7 +460,9 @@ defmodule Ket.Otel.Export do
   defp post(_inst, _signal, [], _attempts, _opts), do: :ok
 
   defp post(inst, signal, items, attempts, opts) do
-    req = Build.request(signal, items, inst.config["service_name"] || "ket")
+    req =
+      Build.request(signal, items, inst.config["service_name"] || "ket", inst[:resource] || %{})
+
     attempt(inst, signal, req, length(items), 1, attempts, opts)
   end
 

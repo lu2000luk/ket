@@ -541,6 +541,7 @@ defmodule Ket.Ops do
     Ket.Ops.Dashboards.Views,
     Ket.Ops.Dashboards.ViewSave,
     Ket.Ops.Dashboards.Widgets,
+    Ket.Ops.RequestTraces.Export,
     Ket.Ops.RequestTraces.Get,
     Ket.Ops.RequestTraces.GetInstance,
     Ket.Ops.RequestTraces.InstanceGet,

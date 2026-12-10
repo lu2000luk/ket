@@ -8,7 +8,7 @@ defmodule Ket.Integrations.Obs.Otlp do
   Normalized items (string keys):
     * span: `trace_id`, `span_id`, `parent_span_id` (hex), `name`, `kind` (0..5), `status_code` (0..2),
       `status_message`, `service`, `start_ns`, `end_ns`, `attributes`, `resource` (maps of scalars), `events`
-      (`[%{"time_ns", "name", "attributes"}]`)
+      (`[%{"time_ns", "name", "attributes"}]`), optional `links` (`[%{"trace_id", "span_id", "attributes"}]`)
     * log: `time_ns`, `service`, `severity_number`, `severity_text`, `body`, `trace_id`, `span_id`, `attributes`,
       `resource`
     * point: `name`, `service`, `labels`, `unit`, `ts_ms`, `value` (a gauge point)
@@ -37,9 +37,14 @@ defmodule Ket.Integrations.Obs.Otlp do
 
   def kind_number(_), do: 0
 
-  @doc "An OTLP/JSON export request of `signal` from normalized items."
-  @spec request(String.t(), [map()]) :: map()
-  def request("traces", spans) do
+  @doc """
+  An OTLP/JSON export request of `signal` from normalized items; `scope` names the instrumentation scope of traces
+  (`ket.import` for pulled items, `ket` for Ket's own spans).
+  """
+  @spec request(String.t(), [map()], String.t()) :: map()
+  def request(signal, items, scope \\ "ket.import")
+
+  def request("traces", spans, scope) do
     %{
       "resourceSpans" =>
         for {{service, resource}, group} <-
@@ -49,14 +54,14 @@ defmodule Ket.Integrations.Obs.Otlp do
               "attributes" => kv(Map.put(resource, "service.name", service || "unknown_service"))
             },
             "scopeSpans" => [
-              %{"scope" => %{"name" => "ket.import"}, "spans" => Enum.map(group, &span/1)}
+              %{"scope" => %{"name" => scope}, "spans" => Enum.map(group, &span/1)}
             ]
           }
         end
     }
   end
 
-  def request("logs", records) do
+  def request("logs", records, _scope) do
     %{
       "resourceLogs" =>
         for {{service, resource}, group} <-
@@ -73,7 +78,7 @@ defmodule Ket.Integrations.Obs.Otlp do
     }
   end
 
-  def request("metrics", points) do
+  def request("metrics", points, _scope) do
     %{
       "resourceMetrics" =>
         for {service, group} <- Enum.group_by(points, & &1["service"]) do
@@ -126,7 +131,25 @@ defmodule Ket.Integrations.Obs.Otlp do
         ),
       "status" => %{"code" => either(s["status_code"], 0), "message" => text(s["status_message"])}
     }
+    |> put_links(s["links"])
   end
+
+  defp put_links(span, [_ | _] = links),
+    do:
+      Map.put(
+        span,
+        "links",
+        for(
+          l <- links,
+          do: %{
+            "traceId" => l["trace_id"],
+            "spanId" => l["span_id"],
+            "attributes" => kv(map(l["attributes"]))
+          }
+        )
+      )
+
+  defp put_links(span, _links), do: span
 
   defp log(r) do
     %{
