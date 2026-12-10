@@ -35,7 +35,7 @@ const CATEGORY_COLOR: Record<SpanCategory, string> = {
   cache: "var(--chart-7)",
   queue: "var(--chart-2)",
   hooks: "var(--chart-4)",
-  edge: "var(--chart-3)",
+  edge: "var(--chart-10)",
 };
 
 /** A box's left edge and width: never narrower than MIN_PX, never past the right edge. */

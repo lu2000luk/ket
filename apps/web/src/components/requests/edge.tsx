@@ -212,7 +212,8 @@ export function EdgeSection({
               <span title={log.host}>{log.host}</span>
             </Fact>
           )}
-          {edgeId && (
+          {/* an edge-only page shows the id in its header */}
+          {edgeId && trace && (
             <Fact label={t("reqtrace.edge.request_id")}>
               <CopyValue value={edgeId} label={t("reqtrace.edge.request_id")} />
             </Fact>
@@ -354,7 +355,7 @@ export function EdgeLogsGrid({
     {
       id: "region",
       header: t("reqtrace.edge.region"),
-      className: "w-32",
+      className: "hidden w-32 lg:table-cell",
       title: (r) => r.edge_region ?? undefined,
       cell: (r) => (r.edge_region ? <span className="truncate">{r.edge_region}</span> : dash),
     },

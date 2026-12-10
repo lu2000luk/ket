@@ -39,8 +39,9 @@ defmodule Ket.Railway.Edge do
   alias Ket.Ingest.EnvConfig
   alias Ket.Integrations
   alias Ket.Integrations.Integration
+  alias Ket.Krm.Ingest
   alias Ket.Railway.{Budget, Client, Env, Kind}
-  alias Ket.Traces.{Settings, Store}
+  alias Ket.Traces.{Read, Settings, Store}
 
   @modes ~w(off kept errors all)
   @default_mode "errors"
@@ -767,7 +768,7 @@ defmodule Ket.Railway.Edge do
         ts: ts
       }
 
-      sink = Keyword.get(opts, :sink, &Ket.Krm.Ingest.append/2)
+      sink = Keyword.get(opts, :sink, &Ingest.append/2)
 
       own =
         Env.current()[:service_id] ||
@@ -903,7 +904,7 @@ defmodule Ket.Railway.Edge do
   @spec http_log(String.t(), String.t(), keyword()) :: {:ok, map()} | {:error, Error.t()}
   def http_log(env_id, id, opts) do
     with {:ok, nil} <- stored(env_id, id, opts),
-         {:ok, %{trace: t, spans: spans}} <- Ket.Traces.Read.get(env_id, id, opts) do
+         {:ok, %{trace: t, spans: spans}} <- Read.get(env_id, id, opts) do
       case for_trace(env_id, t, spans, opts) do
         nil -> {:error, Error.new(:not_found, "request #{id} did not come through an edge")}
         e -> {:ok, e}

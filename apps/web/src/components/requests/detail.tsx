@@ -58,7 +58,9 @@ function Legend({ spans }: { spans: RequestTraceDetail["spans"] }) {
         <span
           aria-hidden
           className={sw}
-          style={{ background: categoryFill([...present][0] ?? "ket", true) }}
+          style={{
+            background: categoryFill(present.has("ket") ? "ket" : ([...present][0] ?? "ket"), true),
+          }}
         />
         {t("reqtrace.critical_path")}
       </span>
@@ -130,7 +132,8 @@ export function RequestDetailPage({
   const own = useMemo(() => (d ? ketSpans(d.spans) : []), [d]);
   const wf = useMemo(() => (d ? waterfallSpans(d) : { spans: [], offsetUs: 0 }), [d]);
   const shown = waterfallView ? wf.spans : own;
-  const critical = useMemo(() => criticalPath(shown), [shown]);
+  // Ket's critical path in both views: the edge bars wrap it, they are not on it
+  const critical = useMemo(() => criticalPath(own), [own]);
   const linked = useMemo(
     () => new Set(shown.filter((s) => spanLink(s, d?.links ?? [])).map((s) => s.span_id)),
     [shown, d],
