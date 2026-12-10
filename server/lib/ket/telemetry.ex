@@ -17,21 +17,23 @@ defmodule Ket.Telemetry do
 
   @name :ket_metrics
 
-  @doc "Peep and, on a `jobs` node with an app DB, the Oban depth poller."
-  def child_specs(boot) do
-    poller =
-      if :jobs in Keyword.get(boot, :roles, []) and boot[:app_db_url],
-        do: [
-          {:telemetry_poller,
-           name: :ket_oban_poller, period: 10_000, measurements: [{__MODULE__, :oban_depth, []}]}
-        ],
-        else: []
-
+  @doc "Peep and the node stats poller (the Oban depth poller is `poller_specs/1`, started once the roles are known)."
+  def child_specs(_boot) do
     node =
       {:telemetry_poller,
        name: :ket_node_poller, period: 15_000, measurements: [{__MODULE__, :node_stats, []}]}
 
-    [{Peep, name: @name, metrics: metrics()}, node] ++ poller
+    [{Peep, name: @name, metrics: metrics()}, node]
+  end
+
+  @doc "The Oban depth poller on a `jobs` node with an app DB (after the roles are known, 27 §13)."
+  def poller_specs(boot) do
+    if :jobs in Keyword.get(boot, :roles, []) and boot[:app_db_url],
+      do: [
+        {:telemetry_poller,
+         name: :ket_oban_poller, period: 10_000, measurements: [{__MODULE__, :oban_depth, []}]}
+      ],
+      else: []
   end
 
   @doc "Attaches the trace instrumentation when `KET_TELEMETRY_OTLP_ENDPOINT` is set (`Ket.Telemetry.Otel`)."
