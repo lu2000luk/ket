@@ -259,6 +259,7 @@ defmodule Ket.Ops do
     Ket.Ops.Admin.AnalyticsInfo,
     Ket.Ops.Admin.Config,
     Ket.Ops.Admin.Health,
+    Ket.Ops.Railway.ReplicasList,
     Ket.Ops.Admin.ProxyGet,
     Ket.Ops.Admin.ProxyRefresh,
     Ket.Ops.Admin.ProxyUpdate,

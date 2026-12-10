@@ -6,10 +6,11 @@ defmodule Ket.Config do
   config/runtime.exs stores under `config :ket, :boot`. Errors are one line
   naming the var, what was expected and what was given.
   """
-  use Boundary, deps: [Ket.Repo, Ket.Vault], exports: [Instance]
+  use Boundary, deps: [Ket.Cluster, Ket.Repo, Ket.Vault], exports: [Instance]
 
   require Logger
 
+  alias Ket.Cluster.Railway
   alias Ket.Vault.KMS
 
   @roles ~w(edge api query ai scripts jobs state)a
@@ -51,8 +52,9 @@ defmodule Ket.Config do
     auto_migrate: [type: :boolean, default: true],
     stop_on_role_failure: [type: :boolean, default: true],
     drain_delay_ms: [type: :non_neg_integer, default: 5_000],
-    cluster_strategy: [type: {:in, [:none, :gossip, :k8s_dns, :epmd]}, default: :none],
+    cluster_strategy: [type: {:in, [:none, :gossip, :k8s_dns, :epmd, :railway]}, default: :none],
     cluster_query: [type: {:or, [:string, nil]}],
+    dist_port: [type: {:or, [:pos_integer, nil]}],
     workerd_bin: [type: :string, default: "workerd"],
     workerd_procs: [type: :pos_integer, default: 1],
     workerd_memory_max: [type: :pos_integer, default: 1_073_741_824],
@@ -179,9 +181,11 @@ defmodule Ket.Config do
     # rolling upgrades (08 §6): on SIGTERM readiness drops and ingest answers 503 for this long before the stop
     {:drain_delay_ms, "KET_DRAIN_DELAY_MS", :non_neg_int, false},
     # libcluster (01 §7.1): none, gossip, k8s_dns (KET_CLUSTER_QUERY = the headless service), epmd (KET_CLUSTER_QUERY =
-    # comma-separated node names)
+    # comma-separated node names), railway (27 §12; chosen when unset on Railway and the backends allow several nodes)
     {:cluster_strategy, "KET_CLUSTER_STRATEGY", :cluster_strategy, false},
     {:cluster_query, "KET_CLUSTER_QUERY", :string, false},
+    # fixed Erlang distribution listen port (27 §12.3): read by bin/ket-entry before the VM starts (9100 on Railway)
+    {:dist_port, "KET_DIST_PORT", :pos_int, false},
     # scripts runtime (03 §3.1): binary path or name on PATH, processes, cgroup memory.max in bytes
     {:workerd_bin, "KET_WORKERD_BIN", :string, false},
     {:workerd_procs, "KET_WORKERD_PROCS", :pos_int, false},
@@ -391,6 +395,7 @@ defmodule Ket.Config do
 
     with {:ok, parsed} <- parse_vars(data_dir_defaults(env), prod?),
          {:ok, config} <- validate(parsed),
+         config = auto_cluster(config, env),
          :ok <- distinct_ports(config),
          :ok <- single_node(config) do
       {:ok,
@@ -602,9 +607,41 @@ defmodule Ket.Config do
     end
   end
 
-  # one node owns a DuckDB file (11 §5): no ClickHouse cluster, no split roles (a second node would need the file)
-  defp single_node(config) do
+  @doc "Why `config` runs on one node only (a local SQLite app DB or DuckDB, 27 §12.1), or nil."
+  @spec single_node_reason(keyword) :: String.t() | nil
+  def single_node_reason(config) do
     cond do
+      match?("file:" <> _, config[:app_db_url]) -> "the app DB is a local SQLite file"
+      config[:analytics_db] == :duckdb -> "the analytics backend is DuckDB"
+      true -> nil
+    end
+  end
+
+  # 27 §12.1: on Railway an unset KET_CLUSTER_STRATEGY is `railway` when the backends allow several nodes, else `none`
+  # with the reason in `cluster_strategy_note` (logged at boot, shown by railway_replicas.list)
+  defp auto_cluster(config, env) do
+    cond do
+      not blank?(env["KET_CLUSTER_STRATEGY"]) or not Railway.detected?(env) ->
+        config
+
+      reason = single_node_reason(config) ->
+        Keyword.put(config, :cluster_strategy_note, "clustering is off: #{reason}")
+
+      true ->
+        Keyword.put(config, :cluster_strategy, :railway)
+    end
+  end
+
+  # one node owns a DuckDB file or a local SQLite file (11 §5, 27 §12.1): no cluster strategy; DuckDB also refuses a
+  # ClickHouse cluster and split roles (a second node would need the file)
+  defp single_node(config) do
+    reason = single_node_reason(config)
+
+    cond do
+      reason != nil and config[:cluster_strategy] != :none ->
+        {:error,
+         "KET_CLUSTER_STRATEGY: #{config[:cluster_strategy]} joins several nodes, but #{reason} (one node only)"}
+
       config[:analytics_db] != :duckdb ->
         :ok
 
@@ -886,10 +923,10 @@ defmodule Ket.Config do
     end
   end
 
-  defp parse(:cluster_strategy, raw) when raw in ~w(none gossip k8s_dns epmd),
+  defp parse(:cluster_strategy, raw) when raw in ~w(none gossip k8s_dns epmd railway),
     do: {:ok, String.to_existing_atom(raw)}
 
-  defp parse(:cluster_strategy, _raw), do: {:error, "none, gossip, k8s_dns or epmd"}
+  defp parse(:cluster_strategy, _raw), do: {:error, "none, gossip, k8s_dns, epmd or railway"}
 
   # sidecar (k8s, 01 §10.2): see the Helm chart's README (deploy/helm/ket)
   defp parse(:workerd_mode, "process"), do: {:ok, :process}
