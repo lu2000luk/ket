@@ -25,7 +25,7 @@ import {
   type TraceEdge,
 } from "@/lib/requests";
 import { cn } from "@/lib/utils";
-import { categoryFill } from "./flamegraph";
+import { categoryColor } from "./flamegraph";
 import { Fact } from "./parts";
 
 const dash = <span className="text-muted-foreground">—</span>;
@@ -57,13 +57,13 @@ function Timings({ log, trace }: { log: EdgeHttpLog; trace: RequestTrace | null 
       key: "edge",
       label: t("reqtrace.edge.at_edge"),
       us: log.total_ms * 1000,
-      fill: categoryFill("edge", true),
+      fill: categoryColor("edge"),
     },
     {
       key: "upstream",
       label: t("reqtrace.edge.upstream"),
       us: log.upstream_ms * 1000,
-      fill: categoryFill("edge", false),
+      fill: `color-mix(in oklch, ${categoryColor("edge")} 60%, var(--card))`,
     },
     ...(trace
       ? [
@@ -71,7 +71,7 @@ function Timings({ log, trace }: { log: EdgeHttpLog; trace: RequestTrace | null 
             key: "ket",
             label: t("reqtrace.edge.ket"),
             us: trace.duration_us,
-            fill: categoryFill("ket", true),
+            fill: categoryColor("ket"),
           },
         ]
       : []),
@@ -81,7 +81,7 @@ function Timings({ log, trace }: { log: EdgeHttpLog; trace: RequestTrace | null 
             key: "queue",
             label: t("reqtrace.edge.queue"),
             us: trace.edge_queue_us,
-            fill: categoryFill("queue", true),
+            fill: categoryColor("queue"),
           },
         ]
       : []),
@@ -158,12 +158,8 @@ export function EdgeSection({
           {log && (
             <Fact label={t("reqtrace.edge.status")}>
               <span className="inline-flex items-center gap-2" data-edge-status={log.status}>
+                {/* a mismatch is stated once, in the alert above */}
                 <StatusBadge tone={statusTone(log.status)} label={String(log.status)} />
-                {mismatch && trace && (
-                  <span className="text-meta text-muted-foreground">
-                    {t("reqtrace.edge.ket_status", { status: String(trace.status) })}
-                  </span>
-                )}
               </span>
             </Fact>
           )}
@@ -292,6 +288,7 @@ export function EdgeLogsGrid({
   empty,
   toolbar,
   detailBase,
+  edgeOnly,
 }: {
   rows: EdgeHttpLog[] | undefined;
   loading: boolean;
@@ -299,6 +296,8 @@ export function EdgeLogsGrid({
   empty: ReactNode;
   toolbar?: ReactNode;
   detailBase: string;
+  /** the list is filtered to edge-only: the chip on every row would say nothing */
+  edgeOnly?: boolean;
 }) {
   const navigate = useNavigate();
   const href = (l: EdgeHttpLog) =>
@@ -315,7 +314,7 @@ export function EdgeLogsGrid({
           <span className="truncate">
             <span className="text-muted-foreground">{r.method}</span> {r.path}
           </span>
-          {r.edge_only && edgeOnlyChip}
+          {r.edge_only && !edgeOnly && edgeOnlyChip}
         </span>
       ),
     },
@@ -362,7 +361,7 @@ export function EdgeLogsGrid({
     {
       id: "replica",
       header: t("reqtrace.edge.replica"),
-      className: "hidden w-28 lg:table-cell",
+      className: "hidden w-28 xl:table-cell",
       cell: (r) => (r.replica_id ? <ReplicaChip id={r.replica_id} /> : dash),
     },
     {

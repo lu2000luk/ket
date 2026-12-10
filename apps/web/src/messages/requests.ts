@@ -100,7 +100,6 @@ export const requestsEn = {
   "reqtrace.edge.logs": "Edge logs",
   "reqtrace.edge.none_match": "No edge logs match these filters",
   "reqtrace.edge.status": "Edge status",
-  "reqtrace.edge.ket_status": "Ket answered {status}",
   "reqtrace.edge.mismatch": "The client got {edge} from the edge; Ket answered {ket}.",
   "reqtrace.edge.at_edge": "At the edge",
   "reqtrace.edge.upstream": "Upstream",

@@ -261,7 +261,12 @@ export function Waterfall({ trace, decor }: { trace: Trace; decor?: WaterfallDec
                   <span
                     className={cn(
                       "absolute top-1/2 -translate-y-1/2 whitespace-nowrap px-1.5 text-micro tabular-nums",
-                      side === "inside" ? "text-white" : "text-muted-foreground",
+                      side !== "inside"
+                        ? "text-muted-foreground"
+                        : // a decor fill is a tint on the card: ink reads on it, white does not
+                          decor?.color
+                          ? "text-foreground"
+                          : "text-white",
                     )}
                     style={
                       side === "after"

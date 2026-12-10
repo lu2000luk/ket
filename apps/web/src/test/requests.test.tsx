@@ -339,6 +339,18 @@ describe("Railway's edge (27 §11, #568)", () => {
     expect(only.api.calls.some((c) => c.name === "request_traces.list")).toBe(false);
   });
 
+  it("drops the trace-only filters on entering edge mode, and no per-row Edge only chip", async () => {
+    const r = renderRoute(`${BASE}/requests?errors=1&type=api&edge_only=1&edge_region=us-west2`, {
+      api: edgeApi(),
+    });
+    const grid = await r.findByRole("table", { name: t("reqtrace.edge.logs") });
+    await waitFor(() =>
+      expect(r.router.state.location.search).toEqual({ edge_only: 1, edge_region: "us-west2" }),
+    );
+    await waitFor(() => expect(within(grid).getAllByRole("row").length).toBeGreaterThan(1));
+    expect(within(grid).queryByText(t("reqtrace.edge.only"))).toBeNull();
+  });
+
   it("hides the edge filters when nothing came through an edge", async () => {
     const r = renderRoute(`${BASE}/requests`, { api: api() });
     await r.findByRole("table", { name: t("reqtrace.title") });
