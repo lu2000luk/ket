@@ -103,8 +103,13 @@ defmodule Ket.Krm.Otlp do
 
     entries =
       Enum.map(result.entries, fn
-        {:otel_log, c} -> {:otel_log, Map.put(c, :source, "krm")}
-        e -> e
+        {:otel_log, c} ->
+          {:otel_log,
+           %{c | resource_attrs: with_monitor(c.resource_attrs, m.name)}
+           |> Map.put(:source, "krm")}
+
+        e ->
+          e
       end)
 
     {:ok, %{result | entries: entries}}
@@ -175,6 +180,10 @@ defmodule Ket.Krm.Otlp do
   end
 
   defp series(_m, _entry), do: :other
+
+  # the Loki API's `ket_krm_monitor` label (26 §15.4): the resource names the monitor unless the agent already did
+  defp with_monitor(json, name),
+    do: json |> resource() |> Map.put_new("ket.krm.monitor", name) |> Jason.encode!()
 
   defp resource(json) when is_binary(json) do
     case Jason.decode(json) do

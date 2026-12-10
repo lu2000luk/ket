@@ -143,6 +143,20 @@ defmodule Ket.Krm do
     |> Page.list(&[&1.name, &1.id], opts[:limit], opts[:after])
   end
 
+  @doc """
+  The names of an env's monitors by monitor UUID (the analytics tables' `monitor_id`): the PromQL `monitor` and
+  `instance` labels (26 §15.4).
+  """
+  @spec monitor_names(String.t()) :: %{String.t() => String.t()}
+  def monitor_names(env_id) do
+    from(m in Monitor, where: m.env_id == ^env_id, select: {m.id, m.name})
+    |> Repo.all()
+    |> Map.new(fn {id, name} ->
+      {:ok, bin} = Ket.ID.decode(id, "krm")
+      {Ecto.UUID.load!(bin), name}
+    end)
+  end
+
   defp label_match?(_m, nil), do: true
 
   defp label_match?(m, label) do

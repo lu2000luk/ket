@@ -13,13 +13,15 @@ defmodule Ket.Obs.PromQL do
   a matcher on one is `forbidden`), `:masked_keys` (more attribute keys to mask), `:timeout` (ms, per statement).
   Results with more than `max_series` series keep the first ones (by labels) and say so in `warnings`.
 
-  Seams: product metrics (#406) keep their optional history in `otel_metrics` (scope `ket.product`), so they are
-  series here as they land; KRM series and resolution routing (#555) add a source next to `:samples`.
+  KRM series (26 §15.4, #555) are a second source read by `Ket.Obs.PromQL.Krm` for every selector, endpoint and
+  remote read (`job="krm"`, `monitor` and `instance` labels, resolution routing by the query step); a query may mix
+  both sources. Product metrics (#406) keep their optional history in `otel_metrics` (scope `ket.product`), so
+  they are series here as they land.
   """
 
   alias Ecto.UUID
   alias Ket.Error
-  alias Ket.Obs.PromQL.{Compile, Eval, Parser, Series}
+  alias Ket.Obs.PromQL.{Compile, Eval, Krm, Parser, Series}
   alias Ket.Obs.TraceQL
   alias Ket.Otel.Read
 
@@ -37,12 +39,12 @@ defmodule Ket.Obs.PromQL do
   @spec query(String.t(), String.t(), map(), keyword()) :: {:ok, map()} | {:error, Error.t()}
   def query(env_id, q, params, opts \\ []) do
     t = params.time
-    ctx = %{lookback: params[:lookback] || @lookback, start: t, end: t}
+    ctx = %{lookback: params[:lookback] || @lookback, start: t, end: t, step: 0}
 
     with {:ok, ast} <- Parser.parse(q),
          {:ok, ed} <- ed(env_id, opts),
-         {:ok, data} <- load(ast, ed, {t, t}, ctx, opts),
-         {:ok, res} <- Eval.instant(ast, t, Map.put(ctx, :data, data)) do
+         {:ok, data, lb} <- load(ast, ed, {t, t}, ctx, opts),
+         {:ok, res} <- Eval.instant(ast, t, %{ctx | lookback: lb} |> Map.put(:data, data)) do
       {:ok, limit(res, params[:max_series])}
     end
   end
@@ -55,14 +57,15 @@ defmodule Ket.Obs.PromQL do
           {:ok, map()} | {:error, Error.t()}
   def query_range(env_id, q, params, opts \\ []) do
     %{start: start, end: stop, step: step} = params
-    ctx = %{lookback: params[:lookback] || @lookback, start: start, end: stop}
+    ctx = %{lookback: params[:lookback] || @lookback, start: start, end: stop, step: step}
 
     with {:ok, ast} <- Parser.parse(q),
          :ok <- range_type(ast),
          :ok <- resolution(start, stop, step, params[:max_points] || 11_000),
          {:ok, ed} <- ed(env_id, opts),
-         {:ok, data} <- load(ast, ed, {start, stop}, ctx, opts),
-         {:ok, res} <- Eval.range(ast, start, stop, step, Map.put(ctx, :data, data)) do
+         {:ok, data, lb} <- load(ast, ed, {start, stop}, ctx, opts),
+         {:ok, res} <-
+           Eval.range(ast, start, stop, step, %{ctx | lookback: lb} |> Map.put(:data, data)) do
       {:ok, limit(res, params[:max_series])}
     end
   end
@@ -120,7 +123,8 @@ defmodule Ket.Obs.PromQL do
 
   # ---- reading the selectors ----
 
-  # the series of every selector of `ast` over the windows it is evaluated in: %{Eval.key => [series]}
+  # the series of every selector of `ast` over the windows it is evaluated in: {:ok, %{Eval.key => [series]},
+  # lookback} (KRM rollups widen the lookback to their bucket)
   defp load(ast, ed, {start, stop}, ctx, opts) do
     windows =
       ast
@@ -136,7 +140,7 @@ defmodule Ket.Obs.PromQL do
       end)
 
     if windows == %{} do
-      {:ok, %{}}
+      {:ok, %{}, ctx.lookback}
     else
       all = %{
         from: windows |> Map.values() |> Enum.map(& &1.from) |> Enum.min(),
@@ -149,11 +153,14 @@ defmodule Ket.Obs.PromQL do
         end)
 
       with {:ok, plans} <- plans(sels, ed, all, opts),
-           {:ok, loaded} <- all_ok(plans, &load_one(&1, ed, windows, opts)) do
-        {:ok, Map.new(loaded)}
+           {:ok, loaded} <- all_ok(plans, &load_one(&1, ed, windows, opts)),
+           {:ok, krm, lb} <- Krm.load(sels, windows, ed, ctx.step, opts) do
+        {:ok, Map.merge(Map.new(loaded), krm, &both/3), max(ctx.lookback, lb)}
       end
     end
   end
+
+  defp both(_key, otel, krm), do: otel ++ krm
 
   defp load_one({key, plan}, ed, windows, opts) do
     with {:ok, series} <- points(plan, ed, windows[key], opts), do: {:ok, {key, series}}
@@ -262,8 +269,16 @@ defmodule Ket.Obs.PromQL do
     with {:ok, sels} <- parse_matches(matches),
          {:ok, ed} <- ed(env_id, opts),
          {:ok, plans} <- plans(sels, ed, window, opts),
-         {:ok, found} <- all_ok(plans, fn {_key, plan} -> newest(plan, ed, window, opts) end) do
-      labels = found |> List.flatten() |> MapSet.new(& &1.labels) |> Enum.sort_by(&Enum.sort/1)
+         {:ok, found} <- all_ok(plans, fn {_key, plan} -> newest(plan, ed, window, opts) end),
+         {:ok, krm} <- Krm.series(sels, ed, window, @max_list, opts) do
+      labels =
+        found
+        |> List.flatten()
+        |> Enum.map(& &1.labels)
+        |> Enum.concat(krm)
+        |> MapSet.new()
+        |> Enum.sort_by(&Enum.sort/1)
+
       {:ok, Enum.take(labels, @max_list)}
     end
   end
@@ -298,7 +313,8 @@ defmodule Ket.Obs.PromQL do
   def labels(env_id, [], window, opts) do
     with {:ok, ed} <- ed(env_id, opts),
          {:ok, catalog} <- run(opts, Compile.statement(:catalog, ed, window)),
-         {:ok, keys} <- all_keys(catalog, ed, window, opts) do
+         {:ok, keys} <- all_keys(catalog, ed, window, opts),
+         {:ok, krm} <- Krm.label_names(ed, window, opts) do
       kinds = Enum.map(catalog, &Enum.at(&1, 1))
 
       extra =
@@ -309,7 +325,7 @@ defmodule Ket.Obs.PromQL do
 
       names =
         if(catalog == [], do: [], else: ["__name__", "job"]) ++
-          Enum.map(keys, &Compile.label_name/1) ++ Enum.map(extra, &elem(&1, 0))
+          Enum.map(keys, &Compile.label_name/1) ++ Enum.map(extra, &elem(&1, 0)) ++ krm
 
       {:ok, names |> Enum.uniq() |> Enum.sort()}
     end
@@ -338,8 +354,10 @@ defmodule Ket.Obs.PromQL do
           {:ok, [String.t()]} | {:error, Error.t()}
   def label_values(env_id, "__name__", [], window, opts) do
     with {:ok, ed} <- ed(env_id, opts),
-         {:ok, catalog} <- run(opts, Compile.statement(:catalog, ed, window)) do
-      {:ok, catalog |> Compile.families() |> Enum.map(& &1.prom) |> Enum.uniq() |> Enum.sort()}
+         {:ok, catalog} <- run(opts, Compile.statement(:catalog, ed, window)),
+         {:ok, krm} <- Krm.families(ed, window, opts) do
+      {:ok,
+       (Compile.families(catalog) ++ krm) |> Enum.map(& &1.prom) |> Enum.uniq() |> Enum.sort()}
     end
   end
 
@@ -358,18 +376,20 @@ defmodule Ket.Obs.PromQL do
 
   @doc """
   Metric metadata in `window` by family name (`%{name => [%{type, help, unit}]}`), optionally one `metric`, at
-  most `limit` families.
+  most `limit` families. KRM metrics' HELP comes from the agent's catalog.
   """
   @spec metadata(String.t(), String.t() | nil, map(), keyword()) ::
           {:ok, map()} | {:error, Error.t()}
   def metadata(env_id, metric, window, opts \\ []) do
     with {:ok, ed} <- ed(env_id, opts),
-         {:ok, catalog} <- run(opts, Compile.statement(:catalog, ed, window)) do
+         {:ok, catalog} <- run(opts, Compile.statement(:catalog, ed, window)),
+         {:ok, krm} <- Krm.families(ed, window, opts) do
       meta =
-        catalog
-        |> Compile.families()
+        (Compile.families(catalog) ++ krm)
         |> Enum.filter(&(&1.part in [:value, :bucket, :quantile]))
-        |> Enum.map(fn f -> {family_name(f), %{type: f.type, help: "", unit: f.unit}} end)
+        |> Enum.map(fn f ->
+          {family_name(f), %{type: f.type, help: Map.get(f, :help, ""), unit: f.unit}}
+        end)
         |> Enum.filter(fn {name, _} -> metric in [nil, ""] or name == metric end)
         |> Enum.uniq_by(&elem(&1, 0))
         |> Enum.take(opts[:limit] || @max_list)
@@ -401,7 +421,10 @@ defmodule Ket.Obs.PromQL do
 
     with :ok <- read_matchers(q.matchers),
          {:ok, %{sel: plan}} <- plans(%{sel: sel}, ed, window, opts),
-         {:ok, series} <- points(plan, ed, window, opts) do
+         {:ok, otel} <- points(plan, ed, window, opts),
+         {:ok, %{sel: krm}, _lb} <- Krm.load(%{sel: sel}, %{sel: window}, ed, 0, opts) do
+      series = otel ++ krm
+
       if length(series) > max,
         do: {:error, too_many("series", max)},
         else:
@@ -446,7 +469,9 @@ defmodule Ket.Obs.PromQL do
     end
   end
 
-  defp run(opts, %{sql: sql, params: params}) do
+  @doc false
+  # one statement with the caller's conn and timeout (also `Ket.Obs.PromQL.Krm`'s)
+  def run(opts, %{sql: sql, params: params}) do
     query_opts =
       [conn: Keyword.get(opts, :conn, :read)] ++
         if(opts[:timeout], do: [timeout: opts[:timeout]], else: [])

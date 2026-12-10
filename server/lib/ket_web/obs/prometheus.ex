@@ -3,7 +3,8 @@ defmodule KetWeb.Obs.Prometheus do
   The Prometheus HTTP API over Ket's metrics (21 §5.3.4), base `/obs/v1/prometheus`, as Grafana's Prometheus data
   source and Prometheus clients call it: `GET|POST /api/v1/query`, `/api/v1/query_range`, `/api/v1/series`,
   `/api/v1/labels`, `/api/v1/label/{name}/values`, `/api/v1/metadata`, `/api/v1/status/buildinfo`, `/-/ready`,
-  `/-/healthy`, and `POST /api/v1/read` (remote read: a snappy protobuf `ReadRequest`, answered as `SAMPLES` or,
+  `/-/healthy`, `/api/v1/query_exemplars` (always empty) and `/api/v1/format_query` (26 §15.4), and
+  `POST /api/v1/read` (remote read: a snappy protobuf `ReadRequest`, answered as `SAMPLES` or,
   when the client accepts it, `STREAMED_XOR_CHUNKS`). Form bodies (`application/x-www-form-urlencoded`) count like
   query parameters; times are unix seconds or RFC 3339, durations seconds or `15s`/`1m`. Answers are
   `{"status":"success","data":…}` (with `warnings` when the result was cut), errors
@@ -159,6 +160,31 @@ defmodule KetWeb.Obs.Prometheus do
 
     case Obs.promql(conn, ctx, input) do
       {:ok, res} -> success(conn, res.metadata)
+      {:error, e} -> error(conn, e)
+    end
+  end
+
+  defp route(conn, ["api", "v1", "query_exemplars"], p, ctx) do
+    with :ok <- required(p, ["query"]),
+         {:ok, input} <- times(p, ["start", "end"]),
+         {:ok, res} <-
+           Obs.promql(
+             conn,
+             ctx,
+             Map.merge(input, %{"kind" => "exemplars", "query" => single(p["query"])})
+           ) do
+      success(conn, res.exemplars)
+    else
+      {:error, e} -> error(conn, e)
+    end
+  end
+
+  defp route(conn, ["api", "v1", "format_query"], p, ctx) do
+    with :ok <- required(p, ["query"]),
+         {:ok, res} <-
+           Obs.promql(conn, ctx, %{"kind" => "format_query", "query" => single(p["query"])}) do
+      success(conn, res.formatted)
+    else
       {:error, e} -> error(conn, e)
     end
   end

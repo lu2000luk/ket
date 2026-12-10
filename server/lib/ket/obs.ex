@@ -8,7 +8,8 @@ defmodule Ket.Obs do
   switches and limits `Ket.Obs.Settings`, the client setup snippets `Ket.Obs.Snippets`. PromQL (the 21 §5.3.4
   subset) parses in `Ket.Obs.PromQL.Parser`, its selectors compile to statements in `Ket.Obs.PromQL.Compile`, the
   rows become Prometheus series in `Ket.Obs.PromQL.Series` and `Ket.Obs.PromQL.Eval` evaluates it exactly;
-  `Ket.Obs.PromQL` runs it and `Ket.Obs.RemoteRead` is the remote read wire format. Each request is one Op call
+  `Ket.Obs.PromQL` runs it over `otel_metrics` and KRM's tables (`Ket.Obs.PromQL.Krm`, 26 §15.4) and
+  `Ket.Obs.RemoteRead` is the remote read wire format. Each request is one Op call
   (`obs.traceql`, `obs.promql`), so the dashboard, MCP and scripts run the same languages.
 
   The Loki API (#404) runs LogQL (the 21 §5.3.3 subset) in `Ket.Obs.LogQL` (`Parser`, `Compile` and `Streams` for
@@ -27,6 +28,7 @@ defmodule Ket.Obs do
       Ket.ID,
       Ket.Ingest,
       Ket.Keys,
+      Ket.Krm,
       Ket.Otel,
       Ket.Tenancy
     ],
@@ -43,6 +45,7 @@ defmodule Ket.Obs do
       LogQL.Streams,
       PromQL,
       PromQL.Compile,
+      PromQL.Krm,
       PromQL.Num,
       PromQL.Parser,
       RemoteRead,
