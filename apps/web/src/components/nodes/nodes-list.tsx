@@ -171,6 +171,8 @@ export function NodesList() {
     {
       id: "labels",
       header: t("nodes.labels"),
+      // below 2xl the live columns and Last seen keep their room (the label filter still works)
+      className: "hidden 2xl:table-cell",
       title: (m) =>
         Object.entries(m.labels ?? {})
           .map(([k, v]) => `${k}=${v}`)
@@ -180,7 +182,7 @@ export function NodesList() {
     {
       id: "os",
       header: t("nodes.os"),
-      className: "w-24",
+      className: "hidden w-24 xl:table-cell",
       // the arch on hover: the column stays narrow beside the live columns
       title: (m) => osText(m) || undefined,
       cell: (m) => <Truncate>{m.os ? (OS_LABEL[m.os] ?? m.os) : "—"}</Truncate>,
@@ -188,7 +190,7 @@ export function NodesList() {
     {
       id: "version",
       header: t("nodes.version"),
-      className: "w-20",
+      className: "hidden w-20 xl:table-cell",
       cell: (m) =>
         m.agent_version ? (
           <span

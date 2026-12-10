@@ -212,7 +212,16 @@ export function TimeSeries({
           ticks: { show: false },
           space: (_u, _i, _min, _max, dim) => Math.max(32, dim / 4),
           values: (_u, vals) => vals.map((v) => fmtRef.current(v)),
-          size: 56,
+          // at least 56px, wider when a tick label (e.g. "176.6 KB/s") would be clipped at the left edge
+          size: (u, values, i) => {
+            const longest = (values ?? []).reduce((a, v) => (v.length > a.length ? v : a), "");
+            if (!longest || !u.ctx) return 56;
+            // at runtime uPlot keeps the axis font as [css font scaled by pxRatio, size]
+            const font = (u.axes[i] as { font?: unknown }).font;
+            if (Array.isArray(font)) u.ctx.font = String(font[0]);
+            const w = u.ctx.measureText(longest).width / (window.devicePixelRatio || 1);
+            return Math.max(56, Math.ceil(w + 13));
+          },
         },
       ],
       series: [

@@ -94,3 +94,44 @@ describe("OpenTelemetry setup prompt", () => {
     expect(await r.findByText(t("otel.prompt_copied"))).toBeTruthy();
   });
 });
+
+describe("logs resource filter", () => {
+  it("keeps the read on Ket's own logs while ?res= is set, even with a federated source picked", async () => {
+    const m = me({
+      orgs: [org("acme", [project("app", [env("production", "production")], ["analytics:read"])])],
+    });
+    const src = (name: string, type: "local" | "integration") => ({
+      name,
+      type,
+      kind: type === "local" ? "ket" : "loki",
+      signals: ["logs"],
+      status: "ok",
+      error: null,
+      integration_id: null,
+      importable: false,
+    });
+    const api = mockApi({
+      requests: signedIn(m),
+      ops: {
+        "obs.sources": () => ({ sources: [src("local", "local"), src("loki", "integration")] }),
+        "otel_logs.search": () => ({ logs: [], next: null }),
+        "obs.query": () => ({ result: { logs: [] }, sources: [] }),
+      },
+    });
+    const r = renderRoute("/acme/app/production/logs?sources=loki&res=ket.krm.monitor%3Dkrm_1", {
+      api,
+    });
+    expect(await r.findByText("ket.krm.monitor=krm_1")).toBeTruthy();
+    await waitFor(() =>
+      expect(
+        api.calls.some(
+          (c) =>
+            c.name === "otel_logs.search" &&
+            JSON.stringify((c.input as { resource?: unknown }).resource) ===
+              JSON.stringify([{ key: "ket.krm.monitor", value: "krm_1" }]),
+        ),
+      ).toBe(true),
+    );
+    expect(api.calls.some((c) => c.name === "obs.query")).toBe(false);
+  });
+});

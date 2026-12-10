@@ -75,8 +75,11 @@ function LogsPage() {
   if (res.length > 0) input.resource = pairs(res);
 
   const src = useObsSources(env.id, "logs", can(project, "analytics:read"));
+  // resource, span and user filters have no federated log_search form: keep the read on Ket's own logs
+  const localOnly = res.length > 0 || !!str("span_id") || !!str("user_id");
+  const federated = src.federated && !localOnly;
   const pages = useOpPages<{ logs: LogRecord[]; next: string | null }>("otel_logs.search", input, {
-    enabled: can(project, "analytics:read") && !src.federated,
+    enabled: can(project, "analytics:read") && !federated,
     staleTime: live ? 0 : 15_000,
     refetchInterval: live ? 5000 : false,
   });
@@ -85,14 +88,14 @@ function LogsPage() {
     "log_search",
     toLogSearch(input),
     src.picked,
-    { enabled: src.federated, live },
+    { enabled: federated, live },
   );
   if (!can(project, "analytics:read")) return <NoAccess />;
 
-  const rows = src.federated
+  const rows = federated
     ? fed.data?.result.logs.map(fedLogRow)
     : pages.data?.pages.flatMap((p) => p.logs);
-  const failed = src.federated ? fed : pages;
+  const failed = federated ? fed : pages;
   const services = [
     ...new Set([
       ...(rows ?? []).map((r) => r.service),
@@ -139,16 +142,16 @@ function LogsPage() {
         <QueryError error={failed.error} retry={() => failed.refetch()} className="" />
       ) : (
         <>
-          {src.federated && <PartialNotice result={fed.data} />}
+          {federated && <PartialNotice result={fed.data} />}
           <LogsGrid
             id="otel-logs"
             rows={rows}
-            loading={src.federated ? fed.isPending : pages.isPending}
-            paging={src.federated ? undefined : pages}
-            sources={src.federated ? src.available : undefined}
+            loading={federated ? fed.isPending : pages.isPending}
+            paging={federated ? undefined : pages}
+            sources={federated ? src.available : undefined}
             toolbar={
               <FilterBar filters={filters} end={<TimeRangePicker fallback="1h" />}>
-                <SourcesPicker available={src.available} picked={src.picked} />
+                {!localOnly && <SourcesPicker available={src.available} picked={src.picked} />}
                 <div className="relative">
                   <Search
                     aria-hidden

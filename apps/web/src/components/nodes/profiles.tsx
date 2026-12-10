@@ -61,12 +61,19 @@ export function ProfilesPage() {
     {
       id: "position",
       header: "#",
-      className: "w-12",
+      // the grid widens its first column for a name: this one holds a digit
+      className: "w-10 min-w-0 max-w-none",
       cell: (p) => (
         <span className="text-muted-foreground tabular-nums">{(p.position ?? 0) + 1}</span>
       ),
     },
-    { id: "name", header: t("nodes.name"), cell: (p) => <Truncate>{p.name}</Truncate> },
+    {
+      id: "name",
+      header: t("nodes.name"),
+      // takes the free width the grid would give its first column
+      className: "w-full min-w-48 max-w-0",
+      cell: (p) => <Truncate>{p.name}</Truncate>,
+    },
     {
       id: "description",
       header: t("nodes.description"),
