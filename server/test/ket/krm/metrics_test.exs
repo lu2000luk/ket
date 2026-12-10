@@ -180,6 +180,10 @@ defmodule Ket.Krm.MetricsTest do
     assert {:error, %{code: :invalid_input}} =
              Metrics.series(c.env.id, %{after: "not a cursor"}, c.opts)
 
+    # a non-positive limit falls back to the default page instead of a SQL error or a tail slice
+    assert {:ok, %{series: [_, _, _], next: nil}} =
+             Metrics.series(c.env.id, %{metric: @cpu, limit: -5}, c.opts)
+
     parity(Enum.map(names, &{&1.metric, &1.series}), :names)
   end
 

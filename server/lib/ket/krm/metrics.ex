@@ -258,7 +258,7 @@ defmodule Ket.Krm.Metrics do
   """
   @spec series(String.t(), map(), keyword()) :: {:ok, map()} | {:error, Error.t()}
   def series(env_id, f, opts \\ []) do
-    limit = min(f[:limit] || 100, 1000)
+    limit = if is_integer(f[:limit]) and f[:limit] > 0, do: min(f[:limit], 1000), else: 100
 
     with {:ok, ed} <- ed(env_id, opts),
          {:ok, mons} <- uuids(f[:monitor_ids]),
@@ -335,7 +335,10 @@ defmodule Ket.Krm.Metrics do
            ) do
       names = names_of(env_id)
       out = shape(rows, keys, names)
-      {:ok, %{rows: Enum.take(out, limit), truncated: length(out) > limit}}
+
+      # the SQL keeps one row per series; at the cap some series (and so whole metrics) are missing
+      truncated = length(out) > limit or length(rows) >= @max_rows
+      {:ok, %{rows: Enum.take(out, limit), truncated: truncated}}
     else
       :error -> {:error, Error.new(:invalid_input, "kind is one of #{Enum.join(tables(), ", ")}")}
       e -> e
@@ -344,10 +347,9 @@ defmodule Ket.Krm.Metrics do
 
   defp shape(rows, keys, names) do
     rows
-    # the newest point of each series (rows come ordered by series and time)
+    # one row per series: its newest point
     |> Enum.group_by(fn [metric, mon, hash | _] -> {metric, mon, hash} end)
-    |> Enum.map(fn {{metric, mon, _hash}, points} ->
-      [_, _, _, labels, ts, value] = List.last(points)
+    |> Enum.map(fn {{metric, mon, _hash}, [[_, _, _, labels, ts, value]]} ->
       {metric, monitor_id(mon), decode(labels), Rollup.int(ts), Rollup.num(value)}
     end)
     |> Enum.group_by(fn {_m, id, labels, _ts, _v} -> {id, Map.new(keys, &{&1, labels[&1]})} end)
@@ -683,10 +685,10 @@ defmodule Ket.Krm.Metrics do
            toUnixTimestamp64Milli(first_seen), toUnixTimestamp64Milli(last_seen)
     FROM #{Analytics.dialect().final("#{db}.krm_series")}
     WHERE #{where(conds)}
-    ORDER BY monitor_id, series_hash LIMIT #{f[:limit] || 101}
+    ORDER BY monitor_id, series_hash LIMIT {limit:UInt32}
     """
 
-    stmt(sql, Map.merge(params, %{"env" => env}))
+    stmt(sql, Map.merge(params, %{"env" => env, "limit" => f[:limit] || 101}))
   end
 
   def statement(:table, {env, db}, f) do
@@ -699,10 +701,12 @@ defmodule Ket.Krm.Metrics do
       end
 
     sql = """
-    SELECT metric, toString(monitor_id), toString(series_hash), toJSONString(labels), toUnixTimestamp64Milli(ts), value
+    SELECT metric, toString(monitor_id), toString(series_hash), argMax(toJSONString(labels), ts),
+           toUnixTimestamp64Milli(max(ts)), argMax(value, ts)
     FROM #{Analytics.dialect().final("#{db}.krm_samples")}
     WHERE #{where(["ts >= fromUnixTimestamp64Milli({since:Int64}, 'UTC')", match | conds])}
-    ORDER BY metric, monitor_id, series_hash, ts
+    GROUP BY metric, monitor_id, series_hash
+    ORDER BY metric, monitor_id, series_hash
     LIMIT #{@max_rows}
     """
 
