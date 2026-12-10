@@ -114,6 +114,12 @@ const spans = SEEDS.map(([id, parent, name, start, end, x = {}]) => {
         "db.query.text": "SELECT tier FROM accounts WHERE id = ?",
         "db.response.returned_rows": 1,
       }),
+      // the shard owner of the profile is another replica (27 §15)
+      ...(id === "s10" && {
+        "ket.node": "ket@10.250.0.7",
+        "ket.replica_id": "0f1e2d3c-4b5a-4968-8776-655443322110",
+        "ket.replica_region": "us-west2",
+      }),
       ...(id === "s26" && { "gen_ai.request.model": "claude-sonnet-4-5", "ket.attempt": 1 }),
       ...(id === "s27" && { "server.address": "api.anthropic.com", "net.reused": false }),
       ...(x.aggregate ? { "ket.bytes": 48_211 } : {}),

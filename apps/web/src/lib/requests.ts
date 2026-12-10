@@ -586,3 +586,18 @@ export function normalizeId(raw: string): string {
   const v = raw.trim();
   return idKind(v) === "client" ? v : v.toLowerCase();
 }
+
+/**
+ * The other node a span ran on (a shard owner call recorded with `ket.node`, its replica and region, 27 §15), or
+ * null for a span of the request's own node.
+ */
+export function remoteNode(
+  span: Pick<ReqSpan, "attributes">,
+  ownNode: string | null | undefined,
+): { node: string; replica: string | null; region: string | null } | null {
+  const a = span.attributes ?? {};
+  const node = typeof a["ket.node"] === "string" ? a["ket.node"] : null;
+  if (!node || node === ownNode) return null;
+  const str = (v: unknown) => (typeof v === "string" && v !== "" ? v : null);
+  return { node, replica: str(a["ket.replica_id"]), region: str(a["ket.replica_region"]) };
+}

@@ -24,8 +24,9 @@ defmodule Ket.Trace do
   `start` and `end` (ns since the root's start), `status` (`:ok | :error`), `message`, `attrs` (string keys),
   `events` (`%{name, at, attrs}`, oldest first).
   """
-  use Boundary, deps: [], exports: [Edge, Links]
+  use Boundary, deps: [Ket.Cluster], exports: [Edge, Links]
 
+  alias Ket.Cluster.NodeInfo
   alias Ket.Trace.Links
 
   @key :ket_trace
@@ -649,8 +650,32 @@ defmodule Ket.Trace do
     after
       t = Process.get(@key)
       if prev, do: Process.put(@key, prev), else: Process.delete(@key)
-      send(owner, {:ket_spans, ref, finished_spans(t, now(t))})
+      send(owner, {:ket_spans, ref, on_node(owner, finished_spans(t, now(t)))})
     end
+  end
+
+  @doc false
+  # a child on another node (a shard owner call, 13 §13.2): its spans name that node and its replica and region
+  # (`Ket.Cluster.NodeInfo`, 27 §15), so the waterfall labels them; attributes the span set itself win
+  def on_node(owner, spans) when node(owner) == node(), do: spans
+
+  def on_node(_owner, spans) do
+    info = NodeInfo.all()[node()] || %{}
+
+    attrs =
+      for {k, v} <- [
+            {"ket.node", to_string(node())},
+            {"ket.replica_id", info[:replica_id]},
+            {"ket.replica_region", info[:region]}
+          ],
+          v != nil,
+          into: %{},
+          do: {k, v}
+
+    Enum.map(spans, fn
+      %{attrs: a} = s when is_map(a) -> %{s | attrs: Map.merge(attrs, a)}
+      s -> s
+    end)
   end
 
   @doc "Adds spans another process recorded (a reply's spans) to this trace, under the caps."

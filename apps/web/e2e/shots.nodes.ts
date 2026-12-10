@@ -774,6 +774,157 @@ export const SELF_OPS = {
   },
 };
 
+// ---- Railway (27 §15, #572): Ket's service with three replicas in two regions, Postgres, a retired replica hidden ----
+
+const RW_ALL = ["edge", "api", "query", "ai", "scripts", "jobs", "state"];
+const REGIONS = ["europe-west4-drams3a", "us-west2", "us-east4-eqdc4a", "asia-southeast1-eqsg3a"];
+const rwMonitor = (
+  id: string,
+  name: string,
+  svc: [id: string, name: string],
+  ref: Record<string, unknown>,
+  extra: Record<string, unknown> = {},
+) => ({
+  ...monitor([id, name, "online", "", "", {}], 0),
+  os: null,
+  arch: null,
+  agent_version: null,
+  update_available: false,
+  hostname: null,
+  profile_ids: [],
+  description: null,
+  last_seen_at: ago(0.5),
+  platform: "railway",
+  group_key: `railway:${svc[0]}`,
+  platform_ref: { service_id: svc[0], service: svc[1], ...ref },
+  ...extra,
+});
+const KET_SVC: [string, string] = ["5c1f0e2a-ket", "ket"];
+const PG_SVC: [string, string] = ["8d2e1f3b-pg", "Postgres"];
+const rid = (i: number) =>
+  `${(0x0f1e2d3c + i * 7919).toString(16).padStart(8, "0")}-4b5a-4968-8776-6554433221${String(i).padStart(2, "0")}`;
+const KET_REPLICAS = [
+  { host: "7f3c2a1b9e0d", region: REGIONS[0], node: "ket@10.250.0.4", state: "clustered" },
+  { host: "c41d7e0a5b62", region: REGIONS[0], node: "ket@10.250.0.5", state: "clustered" },
+  { host: "e9a03b6f1c84", region: REGIONS[1], node: "ket@10.250.1.9", state: "joining" },
+];
+const rwKet = (n: number, worst = false) =>
+  Array.from({ length: n }, (_, i) => {
+    const r = KET_REPLICAS[i] ?? {
+      host: `r${i}`,
+      region: REGIONS[i % 4],
+      node: `ket@fd12:${(i * 37).toString(16)}::${i}`,
+      state: i % 2 ? "not_clustered" : "clustered",
+    };
+    const adopted = worst ? i % 2 === 0 : true;
+    return rwMonitor(
+      `krm_01m9rw0ket${String(i).padStart(3, "0")}a03g08c5d`,
+      adopted ? `ket@${r.host}` : `rw.ket.${rid(i).slice(0, 8)}`,
+      KET_SVC,
+      {
+        kind: "replica",
+        replica_id: rid(i),
+        region: r.region,
+        status: r.state === "joining" ? "INITIALIZING" : i === 5 ? "CRASHED" : "RUNNING",
+        deployment_id: "9a8b7c6d-5e4f-4a3b-9c2d-1e0f9a8b7c6d",
+        first_seen_ms: NOW - (r.state === "joining" ? 20_000 : 3 * 3_600_000),
+        ...(adopted && { node: r.node, roles: i < 2 ? RW_ALL : ["edge", "api", "ai", "scripts"] }),
+      },
+      {
+        self: adopted,
+        state: r.state === "joining" ? "pending" : i === 5 ? "degraded" : "online",
+      },
+    );
+  });
+const rwReplicaItems = (n: number, worst = false) =>
+  rwKet(n, worst).map((m, i) => {
+    const ref = m.platform_ref as Record<string, unknown>;
+    const r = KET_REPLICAS[i];
+    const state = r?.state ?? (i % 2 ? "not_clustered" : "clustered");
+    const node = (ref.node as string | undefined) ?? null;
+    return {
+      node: state === "clustered" || r ? (node ?? `ket@10.250.2.${i}`) : node,
+      address: node?.split("@")[1] ?? null,
+      hostname: r?.host ?? null,
+      replica_id: ref.replica_id,
+      region: ref.region,
+      deployment_id: ref.deployment_id,
+      roles: (ref.roles as string[] | undefined) ?? [],
+      state,
+      self: i === 0,
+      via: state === "clustered" ? [] : ["railway"],
+      first_seen_at: ref.first_seen_ms,
+      error: state === "not_clustered" ? "connect timeout (epmd unreachable on :4369)" : null,
+      monitor_id: m.id,
+      monitor_name: m.name,
+      railway_status: ref.status,
+    };
+  });
+const rwMonitors = (n: number, worst = false) => [
+  ...MONITORS.slice(0, worst ? 3 : 2),
+  rwMonitor(
+    "krm_01m9rw0ketsvc0a03g08c5d",
+    worst ? "rw.ket-production-eu-primary-cluster-with-a-long-name" : "rw.ket",
+    worst
+      ? [KET_SVC[0], "ket-production-eu-primary-cluster-with-a-very-long-service-name"]
+      : KET_SVC,
+    {
+      kind: "service",
+    },
+  ),
+  ...rwKet(n, worst),
+  rwMonitor("krm_01m9rw0pgsvc00a03g08c5d", "rw.postgres", PG_SVC, { kind: "service" }),
+  rwMonitor("krm_01m9rw0pgrep00a03g08c5d", "rw.postgres.3b9f0c1e", PG_SVC, {
+    kind: "replica",
+    replica_id: "3b9f0c1e-77aa-4c1d-9e0f-1a2b3c4d5e6f",
+    region: REGIONS[0],
+    status: "RUNNING",
+    deployment_id: "1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f",
+    first_seen_ms: NOW - 9 * 86_400_000,
+  }),
+];
+const rwSeries = (ids: string[], base: number, spread: number) =>
+  ids.map((id, k) => ({
+    labels: { monitor: id },
+    points: Array.from({ length: 60 }, (_, i) => [
+      NOW - (59 - i) * 15_000,
+      Math.round(Math.max(0.01, base + wave(i, k) * spread) * 1000) / 1000,
+    ]),
+  }));
+const rwSse = (monitors: { id: string; platform?: string }[]) => {
+  const ids = monitors.filter((m) => m.platform === "railway").map((m) => m.id);
+  return {
+    "/live/metrics": stream([
+      frame("cpu", series(NODES.slice(0, 3), 0.22, 0.09, true)),
+      frame("mem", series(NODES.slice(0, 3), 0.48, 0.08)),
+      frame("disk", series(NODES.slice(0, 3), 0.41, 0.11)),
+      frame("rw_cpu", rwSeries(ids, 0.9, 0.4)),
+      frame(
+        "rw_cpu_limit",
+        rwSeries(ids, 8, 0).map((s) => ({ ...s, points: s.points.map(([t]) => [t, 8]) })),
+      ),
+      frame("rw_mem", rwSeries(ids, 2.6e9, 4e8)),
+      frame(
+        "rw_mem_limit",
+        rwSeries(ids, 8e9, 0).map((s) => ({ ...s, points: s.points.map(([t]) => [t, 8e9]) })),
+      ),
+    ]),
+  };
+};
+const RW_LIST = rwMonitors(3);
+// break-ui: 42 replicas of Ket in 4 regions, half of them not in the cluster, a very long service name
+const RW_WORST = rwMonitors(42, true);
+const rwOps = (monitors: typeof RW_LIST, items: unknown[]) => ({
+  ...ops(monitors as typeof MONITORS),
+  "railway_replicas.list": {
+    strategy: "railway",
+    strategy_note: null,
+    polled_at: NOW,
+    items,
+    next: null,
+  },
+});
+
 const node = (tab: string) => `${BASE}/nodes/${ID}${tab}`;
 const shot = (name: string, route: string, extra: Partial<Shot> = {}): Shot => ({
   area: AREA,
@@ -792,6 +943,16 @@ export const NODE_SHOTS: Shot[] = [
   shot("list-org", `${BASE}/nodes?all=1`, { sse: LIST_SSE, waitFor: "build-mac" }),
   shot("list-worst", `${BASE}/nodes`, { ops: ops(WORST), sse: LIST_SSE, waitFor: "build-mac" }),
   shot("list-empty", `${BASE}/nodes`, { ops: ops([]), waitFor: "No nodes yet" }),
+  shot("list-railway", `${BASE}/nodes`, {
+    ops: rwOps(RW_LIST, rwReplicaItems(3)),
+    sse: rwSse(RW_LIST),
+    waitFor: "ket@10.250.0.4",
+  }),
+  shot("list-railway-worst", `${BASE}/nodes`, {
+    ops: rwOps(RW_WORST, rwReplicaItems(42, true)),
+    sse: rwSse(RW_WORST),
+    waitFor: "ket@10.250.0.4",
+  }),
   shot("overview", node(""), { sse: NODE_SSE, waitFor: "CPU per core" }),
   shot("processes", node("/processes"), { waitFor: "beam.smp" }),
   shot("containers", node("/containers"), { waitFor: "clickhouse" }),
