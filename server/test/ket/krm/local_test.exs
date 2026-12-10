@@ -248,6 +248,47 @@ defmodule Ket.Krm.LocalTest do
     assert Enum.any?(names, &String.starts_with?(&1, "ket.app_db."))
   end
 
+  test "a KET_KRM_SOCKET parent keeps its mode; a non-socket file at the path is refused, not removed",
+       c do
+    pub = Path.join(c.dir, "pub")
+    File.mkdir_p!(pub)
+    File.chmod!(pub, 0o755)
+    sock = Path.join(pub, "k.sock")
+    start_local(c, bin: Path.join(c.dir, "missing"), socket: sock)
+
+    {:ok, view} = run("krm_self.enable", c.owner, c)
+    assert node_view(view).socket == sock
+    assert (File.stat!(sock).mode &&& 0o777) == 0o600
+    assert (File.stat!(pub).mode &&& 0o777) == 0o755
+    # the temporary bind directory is gone
+    assert File.ls!(pub) == ["k.sock"]
+
+    {:ok, _} = run("krm_self.disable", c.owner, c)
+    File.write!(sock, "keep")
+
+    {:ok, view} = run("krm_self.enable", c.owner, c)
+    assert %{state: "error", reason: reason, socket: nil} = node_view(view)
+    assert reason =~ "not a socket"
+    assert File.read!(sock) == "keep"
+  end
+
+  test "the self-report stops writing once an admin disables the monitor", c do
+    start_local(c, bin: Path.join(c.dir, "missing"), report_ms: 50)
+    {:ok, _} = run("krm_self.enable", c.owner, c)
+    eventually(fn -> Local.status().reported_at end)
+
+    {:ok, _} = Ket.Krm.set_enabled(self_monitor!(c.env.id), false)
+    eventually(fn -> Local.status().state == "error" end)
+    assert Local.status().reason =~ "disabled"
+
+    IngestWALMemory.reset()
+    at = Local.status().reported_at
+    # two more report periods: nothing written, no new report
+    Process.sleep(150)
+    assert IngestWALMemory.appended() == []
+    assert Local.status().reported_at == at
+  end
+
   test "instance settings and node overrides: the environment moves, unknown nodes and envs are refused",
        c do
     start_local(c, bin: Path.join(c.dir, "missing"))

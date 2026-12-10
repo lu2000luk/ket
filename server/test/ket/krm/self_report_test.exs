@@ -88,7 +88,8 @@ defmodule Ket.Krm.SelfReportTest do
 
   test "report writes the samples under the monitor through the KRM write path", %{env: env} do
     {:ok, m} = Self.ensure_monitor(env, "ket@report-test")
-    {:ok, _state} = SelfReport.report(m, SelfReport.init(), app_db: true)
+    {:ok, _state, fresh} = SelfReport.report(m, SelfReport.init(), app_db: true)
+    assert fresh.state == "online"
     {:ok, mid} = Ket.ID.decode(m.id, "krm")
 
     entries = for {env_id, es} <- IngestWALMemory.appended(), env_id == env.id, e <- es, do: e
@@ -148,5 +149,18 @@ defmodule Ket.Krm.SelfReportTest do
            ]
 
     assert Doris.health_rows(%Result{}, %Result{}) == []
+  end
+
+  test "report refuses a disabled or deleted monitor and writes nothing", %{env: env} do
+    {:ok, m} = Self.ensure_monitor(env, "ket@gone-test")
+    {:ok, _} = Ket.Krm.set_enabled(m, false)
+    assert {:error, %{code: :forbidden}} = SelfReport.report(m, SelfReport.init(), app_db: false)
+
+    {:ok, _} = Ket.Krm.delete_monitor(Repo.get!(Ket.Krm.Monitor, m.id))
+
+    assert {:error, %{code: :unauthenticated}} =
+             SelfReport.report(m, SelfReport.init(), app_db: false)
+
+    assert IngestWALMemory.appended() == []
   end
 end

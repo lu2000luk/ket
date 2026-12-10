@@ -47,14 +47,20 @@ defmodule Ket.Krm.SelfReport do
     {points, %{sched: sched_state, hist: hist}}
   end
 
-  @doc "Collects and writes one report for monitor `m`: `{:ok, state}` or `{:error, Ket.Error}` (WAL pressure)."
-  @spec report(Monitor.t(), map(), keyword()) :: {:ok, map()} | {:error, Ket.Error.t()}
-  def report(%Monitor{} = m, prev, opts \\ []) do
-    {points, state} = collect(prev, opts)
+  @doc """
+  Collects and writes one report for monitor `m`, re-read first: `{:ok, state, monitor}` (the fresh row) or
+  `{:error, Ket.Error}` (the monitor was deleted or disabled, as for an agent request; WAL pressure).
+  """
+  @spec report(Monitor.t(), map(), keyword()) ::
+          {:ok, map(), Monitor.t()} | {:error, Ket.Error.t()}
+  def report(%Monitor{id: id}, prev, opts \\ []) do
+    with {:ok, m} <- Ket.Krm.agent_monitor(%{monitor_id: id}) do
+      {points, state} = collect(prev, opts)
 
-    with :ok <- write(m, points) do
-      _ = Ket.Krm.contact(m)
-      {:ok, state}
+      with :ok <- write(m, points) do
+        {:ok, m} = Ket.Krm.contact(m)
+        {:ok, state, m}
+      end
     end
   end
 
