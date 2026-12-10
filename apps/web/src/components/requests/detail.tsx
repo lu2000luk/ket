@@ -19,11 +19,14 @@ import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmente
 import { type OpName, useApi, useOpQuery } from "@/lib/api";
 import { formatNumber, t } from "@/lib/i18n";
 import type { Trace } from "@/lib/otel";
+import { regionName } from "@/lib/railway-nodes";
 import {
   asOtelSpans,
   criticalPath,
   fmtUs,
+  type ReqSpan,
   type RequestTraceDetail,
+  remoteNode,
   responseEnd,
   SPAN_CATEGORIES,
   spanCategory,
@@ -240,6 +243,7 @@ export function RequestDetailPage({
               {t("reqtrace.cached")}
             </span>
           )}
+          {r && <NodeChip span={r} own={tr.node} />}
         </>
       );
     },
@@ -442,5 +446,24 @@ export function RequestDetailPage({
         }
       />
     </Page>
+  );
+}
+
+/** The replica and region of a span that ran on another node (a shard owner call); nothing for the own node. */
+function NodeChip({ span, own }: { span: ReqSpan; own: string | null | undefined }) {
+  const at = remoteNode(span, own);
+  if (!at) return null;
+  const label = at.region
+    ? [regionName(at.region), at.replica?.slice(0, 8)].filter(Boolean).join(" · ")
+    : at.node;
+  return (
+    <span
+      title={t("reqtrace.ran_on", {
+        node: [at.node, at.replica, at.region].filter(Boolean).join(" · "),
+      })}
+      className="min-w-0 max-w-48 shrink truncate rounded-sm bg-muted px-1 font-mono text-micro text-muted-foreground"
+    >
+      {label}
+    </span>
   );
 }

@@ -52,6 +52,23 @@ export const nodesEn = {
   "nodes.state_offline": "Offline",
   "nodes.state_pending": "Pending",
   "nodes.state_disabled": "Disabled",
+  "nodes.state_retired": "Retired",
+
+  // Railway services and replicas (27 §15)
+  "nodes.group_machines": "Machines",
+  "nodes.group_railway": "Railway",
+  "nodes.rw_replicas": "{n} replicas",
+  "nodes.rw_replicas_one": "1 replica",
+  "nodes.rw_region": "Region",
+  "nodes.rw_node": "Erlang node",
+  "nodes.rw_roles": "Roles",
+  "nodes.rw_cluster": "Cluster",
+  "nodes.rw_cluster_clustered": "Clustered",
+  "nodes.rw_cluster_joining": "Joining",
+  "nodes.rw_cluster_not_clustered": "Not clustered",
+  "nodes.rw_status": "Instance",
+  "nodes.rw_deployment": "Deployment {id}",
+  "nodes.rw_started": "started {ago}",
 
   "nodes.collector_ok": "OK",
   "nodes.collector_slow": "Slow",

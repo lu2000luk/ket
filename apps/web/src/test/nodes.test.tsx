@@ -279,3 +279,127 @@ describe("add node wizard", () => {
     expect(await findByText(/ket_krm_enroll_secret/)).toBeTruthy();
   });
 });
+
+// #572: Railway services as groups with their replicas (27 §15)
+describe("Railway on the Nodes page", () => {
+  const rw = (id: string, name: string, ref: Record<string, unknown>, extra = {}) => ({
+    ...MONITOR,
+    id,
+    name,
+    os: null,
+    arch: null,
+    agent_version: null,
+    labels: {},
+    platform: "railway",
+    group_key: "railway:svc_ket",
+    platform_ref: { service_id: "svc_ket", service: "ket", ...ref },
+    ...extra,
+  });
+  const MONITORS = [
+    MONITOR,
+    rw("krm_s", "rw.ket", { kind: "service" }),
+    rw(
+      "krm_r1",
+      "ket@7f3c2a1b",
+      {
+        kind: "replica",
+        replica_id: "rep-1",
+        region: "europe-west4-drams3a",
+        status: "RUNNING",
+        deployment_id: "9a8b7c6d5e4f",
+      },
+      { self: true },
+    ),
+    rw("krm_r2", "rw.ket.0f1e2d3c", {
+      kind: "replica",
+      replica_id: "rep-2",
+      region: "us-west2",
+      status: "INITIALIZING",
+    }),
+  ];
+  const REPLICAS = {
+    strategy: "railway",
+    strategy_note: null,
+    polled_at: Date.now(),
+    next: null,
+    items: [
+      {
+        node: "ket@10.250.0.4",
+        address: "10.250.0.4",
+        hostname: "7f3c2a1b",
+        replica_id: "rep-1",
+        region: "europe-west4-drams3a",
+        deployment_id: "9a8b7c6d5e4f",
+        roles: ["edge", "api", "query", "ai", "scripts", "jobs", "state"],
+        state: "clustered",
+        self: true,
+        via: [],
+        first_seen_at: null,
+        error: null,
+        monitor_id: "krm_r1",
+        monitor_name: "ket@7f3c2a1b",
+        railway_status: "RUNNING",
+      },
+      {
+        node: null,
+        address: null,
+        hostname: null,
+        replica_id: "rep-2",
+        region: "us-west2",
+        deployment_id: null,
+        roles: [],
+        state: "joining",
+        self: false,
+        via: ["railway"],
+        first_seen_at: Date.now(),
+        error: null,
+        monitor_id: "krm_r2",
+        monitor_name: "rw.ket.0f1e2d3c",
+        railway_status: "INITIALIZING",
+      },
+    ],
+  };
+
+  it("groups a service's sum row and replicas with region, node, roles, cluster and Railway status", async () => {
+    const a = api({
+      "krm_monitors.list": () => ({ monitors: MONITORS, next: null }),
+      "railway_replicas.list": () => REPLICAS,
+    });
+    const { findByText, getByText } = renderRoute(`${BASE}/nodes`, { api: a });
+    expect(await findByText("2 replicas")).toBeTruthy();
+    expect(getByText("Machines")).toBeTruthy();
+    expect(getByText("Railway")).toBeTruthy();
+    expect(await findByText("ket@10.250.0.4")).toBeTruthy();
+    expect(getByText("Amsterdam")).toBeTruthy();
+    expect(getByText("California")).toBeTruthy();
+    expect(getByText("all")).toBeTruthy();
+    expect(getByText("Clustered")).toBeTruthy();
+    expect(getByText("Joining")).toBeTruthy();
+    expect(getByText("Running")).toBeTruthy();
+    expect(getByText("Initializing")).toBeTruthy();
+    expect(callOf(a, "krm_monitors.list")).toMatchObject({ hide_retired: true });
+    expect(callOf(a, "railway_replicas.list")).toMatchObject({ org_id: expect.any(String) });
+  });
+
+  it("lists retired replicas when the state filter asks for them", async () => {
+    const a = api({
+      "krm_monitors.list": () => ({
+        monitors: [rw("krm_r3", "rw.ket.dead0001", { kind: "replica" }, { state: "retired" })],
+        next: null,
+      }),
+      "railway_replicas.list": () => ({ ...REPLICAS, items: [] }),
+    });
+    const { findAllByText, findByText } = renderRoute(`${BASE}/nodes?state=retired`, { api: a });
+    expect(await findByText("rw.ket.dead0001")).toBeTruthy();
+    expect((await findAllByText("Retired")).length).toBeGreaterThan(0);
+    expect(callOf(a, "krm_monitors.list")).toMatchObject({ state: "retired" });
+  });
+
+  it("does not ask for replicas without Railway rows", async () => {
+    const a = api({ "krm_monitors.list": () => ({ monitors: [MONITOR], next: null }) });
+    const { findByText, queryByText } = renderRoute(`${BASE}/nodes`, { api: a });
+    expect(await findByText("web-1")).toBeTruthy();
+    expect(queryByText("Machines")).toBeNull();
+    expect(a.calls.some((c) => c.name === "railway_replicas.list")).toBe(false);
+  });
+});

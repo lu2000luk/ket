@@ -67,6 +67,7 @@ export const requestsEn = {
   "reqtrace.after_response": "After response",
   "reqtrace.cache": "Cache",
   "reqtrace.cached": "Cached",
+  "reqtrace.ran_on": "Ran on {node}",
   "reqtrace.error": "Error",
   "reqtrace.save_expression": "Save expression",
   "reqtrace.follow_up": "Follow-up work",

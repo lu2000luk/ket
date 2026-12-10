@@ -10,7 +10,7 @@ export type MonitorStatus = Out<"krm_monitors.status">;
 export type KrmConfig = Out<"krm_config.get">;
 export type Profile = NonNullable<Out<"krm_profiles.list">["profiles"]>[number];
 
-export const STATES = ["online", "degraded", "offline", "pending", "disabled"] as const;
+export const STATES = ["online", "degraded", "offline", "pending", "disabled", "retired"] as const;
 export type NodeState = (typeof STATES)[number];
 export const STATE_TONE: Record<string, Tone> = {
   online: "success",
@@ -18,6 +18,7 @@ export const STATE_TONE: Record<string, Tone> = {
   offline: "error",
   pending: "info",
   disabled: "neutral",
+  retired: "neutral",
 };
 
 export const OS_LABEL: Record<string, string> = {
