@@ -242,8 +242,14 @@ impl Buffer {
 
     /// Records the last seq handed out so seqs continue after a restart with an empty buffer.
     pub fn note_seq(&mut self, seq: u64) -> io::Result<()> {
-        self.last_seq = self.last_seq.max(seq);
-        fs::write(self.dir.join(SEQ_FILE), self.last_seq.to_string())
+        if seq < self.last_seq {
+            return Ok(());
+        }
+        self.last_seq = seq;
+        // write + rename: a crash never leaves an empty seq file
+        let tmp = self.dir.join(format!("{SEQ_FILE}.tmp"));
+        fs::write(&tmp, seq.to_string())?;
+        fs::rename(tmp, self.dir.join(SEQ_FILE))
     }
 
     pub fn oldest_created_ms(&self) -> Option<i64> {
@@ -305,7 +311,12 @@ impl Buffer {
         rec.extend_from_slice(&created_ms.to_le_bytes());
         rec.extend_from_slice(&points.to_le_bytes());
         rec.extend_from_slice(&payload);
-        w.write_all(&rec)?;
+        if let Err(e) = w.write_all(&rec) {
+            // a torn record must not sit in front of later ones: cut it off and start the next push in a new segment
+            let _ = w.set_len(seg.size);
+            self.writer = None;
+            return Err(e);
+        }
         seg.records.push_back(RecordMeta {
             offset: seg.size,
             len: payload.len() as u32,
@@ -571,6 +582,22 @@ mod tests {
         b.ack_front().unwrap();
         assert_eq!(b.push(5, 0, 5, &body(5)).unwrap(), Push::Stored, "room again after acks");
         assert_eq!(drain(&mut b), vec![3, 4, 5]);
+        fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn failed_write_does_not_corrupt_later_records() {
+        let d = tmp("failwrite");
+        let (mut b, _) = Buffer::open(&d, limits(1 << 20, 1 << 20, BufferPolicy::DropOldest)).unwrap();
+        b.push(1, 0, 1, &body(1)).unwrap();
+        // a read-only handle makes the next write fail like a full disk
+        let seg = b.segments.back().unwrap().path.clone();
+        b.writer = Some(File::open(&seg).unwrap());
+        assert!(b.push(2, 0, 1, &body(2)).is_err());
+        b.push(3, 0, 1, &body(3)).unwrap();
+        assert_eq!(b.dropped_batches, 0);
+        assert_eq!(drain(&mut b), vec![1, 3]);
+        assert_eq!(b.dropped_batches, 0, "no record lost to a bad offset");
         fs::remove_dir_all(&d).unwrap();
     }
 

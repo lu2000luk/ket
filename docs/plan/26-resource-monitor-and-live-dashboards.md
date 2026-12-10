@@ -349,7 +349,7 @@ Off by default. When on, KRM listens on `127.0.0.1:4318` (HTTP) and optionally `
 - **Order.** While the buffer holds batches, live batches go through it too, unless `buffer.live_first` is on. Resends are spaced `flush_interval / buffer.resend_rate` apart, at least 100 ms. Under `block`, the shipper stops reading the points channel, so the collectors wait on it. A held batch that still does not fit at shutdown is lost and logged.
 - **Agent API (the #551 routes).**
   - The hello sends the fields of `krm.hello`. `machine_id_hash` is a SipHash of `/etc/machine-id` (or the dbus id, or FreeBSD `hostid`), else of the host name. `boot_id` is the Linux `boot_id`, else the boot time.
-  - An enrollment's token goes to `token_file`, else to `token` next to `buffer_dir`. That saved token wins over an inline `token`.
+  - An enrollment's token goes to `token_file`, else to `token` next to `buffer_dir`. That saved token wins over an inline `token`. The file is created with mode `0600` on Unix; on Windows its inherited ACL is replaced by SYSTEM, Administrators and the owner (`icacls /inheritance:r`), since `C:\ProgramData` lets Users read new files.
   - A clock offset of 1 s or more shifts timestamps.
   - The long-poll wait comes from the hello (`poll_wait_s`).
   - A refused version is acked with `ok: false` and the error, and is not asked for again. Acks are sent once.
@@ -358,7 +358,7 @@ Off by default. When on, KRM listens on `127.0.0.1:4318` (HTTP) and optionally `
 - **Live apply.** The collectors restart in place only when the parts they use change. On a restart, open aggregation windows close early, and rates and CPU shares skip one interval. Transport, compression and buffer changes go to the shipper without touching the collectors: the sender is rebuilt, and the buffer limits apply from the next segment. Batches carry the version the shipper took after flushing the previous config's points.
 - **OTLP.**
   - To Ket the paths are `/otlp/v1/{metrics,logs}` with the monitor token. To a collector they are `<otlp.endpoint>/v1/{metrics,logs}` with `otlp.headers`. gRPC goes to the endpoint URL itself and does not work over a socket or pipe.
-  - With `delta` temporality, a counter's first point only sets the base.
+  - With `delta` temporality, a counter's first point only sets the base. The base moves only when a batch is delivered, so a buffered batch resent later converts to the same deltas; a point older than the delivered base (a resend after newer live batches) has no delta, its increase is already in theirs.
   - The `summary` sum is value × count, which is exact when `avg` is one of the stats. `gauges` writes one metric per stat: `<name>`, `.min`, `.max`, `.p95` and `.count`.
 - **Local and TLS.**
   - The socket and the pipe use reqwest's `unix_socket` and `windows_named_pipe` (`\\.\pipe\<name>`), with `http://localhost` URLs and no token.
