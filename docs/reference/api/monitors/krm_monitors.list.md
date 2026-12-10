@@ -24,7 +24,9 @@ limit/after. With env_id: that environment's; without: every environment of the 
 Filters: state (pending = never connected, online, degraded = collector errors, buffer drops, a rejected config
 or clock skew > 30 s, offline = silent past offline_after, disabled, retired = a platform replica that is gone),
 os, label (`key` or `key=value`), profile_id, platform (railway: monitors fed by Railway, no agent), group_key,
-q (name, description, hostname). Each row has its agent version, update_available, config_version
+q (name, description, hostname), hide_retired (leave out replicas that are gone). Railway rows carry
+platform_ref (service, replica id, region, deployment, Railway status; on Ket's replicas the Erlang node and
+roles) and group_key (a service and its replicas). Each row has its agent version, update_available, config_version
 and applied_version. Live collector states and the inventory: krm_monitors.status.
 
 ## Parameters
@@ -35,6 +37,7 @@ and applied_version. Live collector states and the inventory: krm_monitors.statu
 | `after` | query | string |  | `next` of the previous page |
 | `env_id` | query | string |  | only this environment; omitted: every one the caller reads |
 | `group_key` | query | string |  | one platform group, e.g. `railway:<service id>` (a service and its replicas) |
+| `hide_retired` | query | boolean |  | leave out retired platform replicas (the Nodes page default); ignored with state |
 | `label` | query | string |  | `key` (has the label) or `key=value` |
 | `limit` | query | integer |  | page size (default 50) |
 | `os` | query | string |  | linux, macos, windows or freebsd |

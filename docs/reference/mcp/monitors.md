@@ -328,6 +328,7 @@ List KRM monitors (hosts reporting metrics). Permission `monitors:read`, risk re
 | `after` | string |  | `next` of the previous page |
 | `env_id` | string |  | only this environment; omitted: every one the caller reads |
 | `group_key` | string |  | one platform group, e.g. `railway:<service id>` (a service and its replicas) |
+| `hide_retired` | boolean |  | leave out retired platform replicas (the Nodes page default); ignored with state |
 | `label` | string |  | `key` (has the label) or `key=value` |
 | `limit` | integer |  | page size (default 50) |
 | `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
@@ -594,6 +595,7 @@ Track a Railway service's metrics. Permission `monitors:write`, risk write · RE
 
 | Argument | Type | Required | Description |
 |---|---|---|---|
+| `allow_writes` | boolean |  | let Ket scale the service and change its settings and limits (default false; needs integrations:admin) |
 | `backfill_days` | integer |  | days of Railway's metric history to read back (default 7; 0 = none) |
 | `build_logs` | boolean |  | import its build logs too (default false) |
 | `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
@@ -628,6 +630,7 @@ Change a tracked Railway service's settings. Permission `monitors:write`, risk w
 
 | Argument | Type | Required | Description |
 |---|---|---|---|
+| `allow_writes` | boolean |  | let Ket scale the service and change its settings and limits (default false; needs integrations:admin) |
 | `build_logs` | boolean |  | import its build logs too (default false) |
 | `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
 | `env_id` | string |  | the Ket env (`env_...`) that receives the service's metrics |

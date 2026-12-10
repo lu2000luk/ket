@@ -56,6 +56,7 @@ Response `200`:
   "reachable": true,
   "services": [
     {
+      "allow_writes": false,
       "build_logs": false,
       "deployment_status": "SUCCESS",
       "env_id": "env_01h455vb4pex5vsknk084sn02r",
@@ -86,6 +87,7 @@ Response `200`:
       "volumes": true
     },
     {
+      "allow_writes": false,
       "build_logs": false,
       "deployment_status": null,
       "env_id": null,

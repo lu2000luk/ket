@@ -22,8 +22,8 @@ Applies the recommended Railway settings (railway_settings.check) to Ket's own s
 serviceInstanceUpdate: keys (default every failing one) among healthcheck_path, draining_seconds,
 overlap_seconds, restart_policy, sleep and tracing. Nothing is sent when all pass. Railway uses them from the
 next deploy; a railway.json or railway.toml (config_as_code) overrides them. Answers the keys applied, the input
-sent and the settings before. Needs instance admin and the Railway connection (its token must reach Ket's
-service with write access).
+sent and the settings before. service_id applies them to another tracked service with allow_writes. Needs
+instance admin and the Railway connection (its token must reach the service with write access).
 
 ## Parameters
 
@@ -31,6 +31,7 @@ service with write access).
 |---|---|---|---|---|
 | `org_id` | path | string | yes | Org id (`org_...`) the call is audited under |
 | `keys` | body | "healthcheck_path" \| "draining_seconds" \| "overlap_seconds" \| "restart_policy" \| "sleep" \| "tracing"[] |  | the settings to apply (default every failing one) |
+| `service_id` | body | string |  | a tracked Railway service of the instance connection with allow_writes (default Ket's own service) |
 
 ## Example
 

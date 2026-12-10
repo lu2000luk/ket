@@ -1784,6 +1784,262 @@
         "x-struct": "Elixir.Ket.Ops.Messaging.ChannelsTest.Output",
         "x-validate": null
       },
+      "RailwayAutoscaleUpdateOutput": {
+        "properties": {
+          "cooldown_s": {
+            "description": "seconds between two actions (default 600)",
+            "maximum": 86400,
+            "minimum": 300,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "created_by": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "enabled": {
+            "description": "acts only when true (default false)",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "for_s": {
+            "description": "seconds every point must cross the threshold (default 300)",
+            "maximum": 3600,
+            "minimum": 60,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "inserted_at": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "kind": {
+            "enum": [
+              "metric",
+              "schedule"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "last_action_at": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "last_change_id": {
+            "description": "its last `rsc_` change",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "last_evaluation": {
+            "additionalProperties": true,
+            "description": "decision (scale_out, scale_in, schedule, hold, no_data, cooldown, in_flight, refused, error), value, at",
+            "nullable": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "max": {
+            "nullable": true,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "metric": {
+            "description": "metric rules: the series read every minute",
+            "nullable": true,
+            "properties": {
+              "agg": {
+                "description": "per-minute aggregation of krm_metrics.query (default avg)",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "combine": {
+                "description": "across the matching series (default avg)",
+                "enum": [
+                  "avg",
+                  "max",
+                  "min",
+                  "sum"
+                ],
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "labels": {
+                "additionalProperties": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "description": "series label filters",
+                "type": "object",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "metric": {
+                "description": "a KRM or Railway metric name",
+                "maxLength": 200,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "monitor_id": {
+                "description": "a krm_ monitor (default the service's Railway monitor)",
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "min": {
+            "description": "replicas per region (default 1)",
+            "maximum": 64,
+            "minimum": 1,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "name": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "regions": {
+            "description": "Railway regions it scales (empty: the service's regions now)",
+            "items": {
+              "maxLength": 63,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "maxItems": 16,
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "scale_in_below": {
+            "nullable": true,
+            "type": "number",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "scale_out_above": {
+            "nullable": true,
+            "type": "number",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "schedule": {
+            "description": "schedule rules: the replicas per region by time of day",
+            "nullable": true,
+            "properties": {
+              "default": {
+                "description": "replicas outside the windows",
+                "maximum": 64,
+                "minimum": 1,
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "timezone": {
+                "description": "IANA time zone (default Etc/UTC)",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "windows": {
+                "items": {
+                  "properties": {
+                    "days": {
+                      "description": "1 = Monday (default every day)",
+                      "items": {
+                        "maximum": 7,
+                        "minimum": 1,
+                        "type": "integer",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "type": "array",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "from": {
+                      "description": "HH:MM",
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "replicas": {
+                      "maximum": 64,
+                      "minimum": 1,
+                      "type": "integer",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "to": {
+                      "description": "HH:MM; before from wraps past midnight",
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    }
+                  },
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "maxItems": 20,
+                "type": "array",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "service_id": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "step": {
+            "description": "replicas per action (default 1)",
+            "maximum": 16,
+            "minimum": 1,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "updated_at": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "RailwayAutoscaleUpdateOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Railway.AutoscaleUpdate.Output",
+        "x-validate": null
+      },
       "UsersTimelineOutput": {
         "properties": {
           "events": {
@@ -2654,6 +2910,12 @@
           "services": {
             "items": {
               "properties": {
+                "allow_writes": {
+                  "description": "Ket may scale it and change its settings and limits",
+                  "type": "boolean",
+                  "x-struct": null,
+                  "x-validate": null
+                },
                 "build_logs": {
                   "description": "build logs imported too",
                   "type": "boolean",
@@ -3711,6 +3973,30 @@
         "title": "IngestListWarningsOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Ingest.ListWarnings.Output",
+        "x-validate": null
+      },
+      "RailwayOAuthStartOutput": {
+        "properties": {
+          "expires_at": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "state": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "url": {
+            "description": "send the browser here",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "RailwayOAuthStartOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Railway.OAuthStart.Output",
         "x-validate": null
       },
       "MembersRemoveOutput": {
@@ -6335,6 +6621,24 @@
         "title": "AdCampaignMap",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.AdSpend.RoasSchemas.MapView",
+        "x-validate": null
+      },
+      "RailwayAutoscaleDeleteOutput": {
+        "properties": {
+          "deleted": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "name": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "RailwayAutoscaleDeleteOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Railway.AutoscaleDelete.Output",
         "x-validate": null
       },
       "InsightsSummarizeOutput": {
@@ -9634,6 +9938,48 @@
         "x-struct": "Elixir.Ket.Ops.AI.Evaluators.List.Output",
         "x-validate": null
       },
+      "RailwayOAuthUpdateOutput": {
+        "properties": {
+          "client_id": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "configured": {
+            "description": "an OAuth app is registered",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "redirect_uri": {
+            "description": "register this callback with the Railway OAuth app",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "scopes": {
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "updated_at": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "RailwayOAuthUpdateOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Railway.OAuthUpdate.Output",
+        "x-validate": null
+      },
       "AiProvidersPresetsOutput": {
         "properties": {
           "presets": {
@@ -11301,6 +11647,281 @@
         "x-struct": "Elixir.Ket.Ops.Integrations.OauthStart.Output",
         "x-validate": null
       },
+      "RailwayAutoscaleListOutput": {
+        "properties": {
+          "items": {
+            "items": {
+              "properties": {
+                "cooldown_s": {
+                  "description": "seconds between two actions (default 600)",
+                  "maximum": 86400,
+                  "minimum": 300,
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "created_by": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "enabled": {
+                  "description": "acts only when true (default false)",
+                  "type": "boolean",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "for_s": {
+                  "description": "seconds every point must cross the threshold (default 300)",
+                  "maximum": 3600,
+                  "minimum": 60,
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "inserted_at": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "kind": {
+                  "enum": [
+                    "metric",
+                    "schedule"
+                  ],
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "last_action_at": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "last_change_id": {
+                  "description": "its last `rsc_` change",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "last_evaluation": {
+                  "additionalProperties": true,
+                  "description": "decision (scale_out, scale_in, schedule, hold, no_data, cooldown, in_flight, refused, error), value, at",
+                  "nullable": true,
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "max": {
+                  "nullable": true,
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "metric": {
+                  "description": "metric rules: the series read every minute",
+                  "nullable": true,
+                  "properties": {
+                    "agg": {
+                      "description": "per-minute aggregation of krm_metrics.query (default avg)",
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "combine": {
+                      "description": "across the matching series (default avg)",
+                      "enum": [
+                        "avg",
+                        "max",
+                        "min",
+                        "sum"
+                      ],
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "labels": {
+                      "additionalProperties": {
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "description": "series label filters",
+                      "type": "object",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "metric": {
+                      "description": "a KRM or Railway metric name",
+                      "maxLength": 200,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "monitor_id": {
+                      "description": "a krm_ monitor (default the service's Railway monitor)",
+                      "nullable": true,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    }
+                  },
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "min": {
+                  "description": "replicas per region (default 1)",
+                  "maximum": 64,
+                  "minimum": 1,
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "name": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "regions": {
+                  "description": "Railway regions it scales (empty: the service's regions now)",
+                  "items": {
+                    "maxLength": 63,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "maxItems": 16,
+                  "type": "array",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "scale_in_below": {
+                  "nullable": true,
+                  "type": "number",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "scale_out_above": {
+                  "nullable": true,
+                  "type": "number",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "schedule": {
+                  "description": "schedule rules: the replicas per region by time of day",
+                  "nullable": true,
+                  "properties": {
+                    "default": {
+                      "description": "replicas outside the windows",
+                      "maximum": 64,
+                      "minimum": 1,
+                      "type": "integer",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "timezone": {
+                      "description": "IANA time zone (default Etc/UTC)",
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "windows": {
+                      "items": {
+                        "properties": {
+                          "days": {
+                            "description": "1 = Monday (default every day)",
+                            "items": {
+                              "maximum": 7,
+                              "minimum": 1,
+                              "type": "integer",
+                              "x-struct": null,
+                              "x-validate": null
+                            },
+                            "type": "array",
+                            "x-struct": null,
+                            "x-validate": null
+                          },
+                          "from": {
+                            "description": "HH:MM",
+                            "type": "string",
+                            "x-struct": null,
+                            "x-validate": null
+                          },
+                          "replicas": {
+                            "maximum": 64,
+                            "minimum": 1,
+                            "type": "integer",
+                            "x-struct": null,
+                            "x-validate": null
+                          },
+                          "to": {
+                            "description": "HH:MM; before from wraps past midnight",
+                            "type": "string",
+                            "x-struct": null,
+                            "x-validate": null
+                          }
+                        },
+                        "type": "object",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "maxItems": 20,
+                      "type": "array",
+                      "x-struct": null,
+                      "x-validate": null
+                    }
+                  },
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "service_id": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "step": {
+                  "description": "replicas per action (default 1)",
+                  "maximum": 16,
+                  "minimum": 1,
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "updated_at": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "RailwayAutoscaleListOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Railway.AutoscaleList.Output",
+        "x-validate": null
+      },
       "ExperimentMetric": {
         "properties": {
           "created_at": {
@@ -12431,6 +13052,262 @@
         "title": "ExportDestination",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.ExportDestinations.Destination",
+        "x-validate": null
+      },
+      "RailwayAutoscaleGetOutput": {
+        "properties": {
+          "cooldown_s": {
+            "description": "seconds between two actions (default 600)",
+            "maximum": 86400,
+            "minimum": 300,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "created_by": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "enabled": {
+            "description": "acts only when true (default false)",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "for_s": {
+            "description": "seconds every point must cross the threshold (default 300)",
+            "maximum": 3600,
+            "minimum": 60,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "inserted_at": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "kind": {
+            "enum": [
+              "metric",
+              "schedule"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "last_action_at": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "last_change_id": {
+            "description": "its last `rsc_` change",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "last_evaluation": {
+            "additionalProperties": true,
+            "description": "decision (scale_out, scale_in, schedule, hold, no_data, cooldown, in_flight, refused, error), value, at",
+            "nullable": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "max": {
+            "nullable": true,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "metric": {
+            "description": "metric rules: the series read every minute",
+            "nullable": true,
+            "properties": {
+              "agg": {
+                "description": "per-minute aggregation of krm_metrics.query (default avg)",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "combine": {
+                "description": "across the matching series (default avg)",
+                "enum": [
+                  "avg",
+                  "max",
+                  "min",
+                  "sum"
+                ],
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "labels": {
+                "additionalProperties": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "description": "series label filters",
+                "type": "object",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "metric": {
+                "description": "a KRM or Railway metric name",
+                "maxLength": 200,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "monitor_id": {
+                "description": "a krm_ monitor (default the service's Railway monitor)",
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "min": {
+            "description": "replicas per region (default 1)",
+            "maximum": 64,
+            "minimum": 1,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "name": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "regions": {
+            "description": "Railway regions it scales (empty: the service's regions now)",
+            "items": {
+              "maxLength": 63,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "maxItems": 16,
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "scale_in_below": {
+            "nullable": true,
+            "type": "number",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "scale_out_above": {
+            "nullable": true,
+            "type": "number",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "schedule": {
+            "description": "schedule rules: the replicas per region by time of day",
+            "nullable": true,
+            "properties": {
+              "default": {
+                "description": "replicas outside the windows",
+                "maximum": 64,
+                "minimum": 1,
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "timezone": {
+                "description": "IANA time zone (default Etc/UTC)",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "windows": {
+                "items": {
+                  "properties": {
+                    "days": {
+                      "description": "1 = Monday (default every day)",
+                      "items": {
+                        "maximum": 7,
+                        "minimum": 1,
+                        "type": "integer",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "type": "array",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "from": {
+                      "description": "HH:MM",
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "replicas": {
+                      "maximum": 64,
+                      "minimum": 1,
+                      "type": "integer",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "to": {
+                      "description": "HH:MM; before from wraps past midnight",
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    }
+                  },
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "maxItems": 20,
+                "type": "array",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "service_id": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "step": {
+            "description": "replicas per action (default 1)",
+            "maximum": 16,
+            "minimum": 1,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "updated_at": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "RailwayAutoscaleGetOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Railway.AutoscaleGet.Output",
         "x-validate": null
       },
       "AiBudgetsListOutput": {
@@ -16911,6 +17788,297 @@
         "x-struct": "Elixir.Ket.Ops.Messaging.TemplatesList.Output",
         "x-validate": null
       },
+      "RailwayOAuthCompleteOutput": {
+        "properties": {
+          "check": {
+            "properties": {
+              "can": {
+                "description": "one probe query each: what the token can read (scale: it can read Ket's service instance)",
+                "properties": {
+                  "deployments": {
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "http_logs": {
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "metrics": {
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "scale": {
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "traces": {
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "usage": {
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "environment_id": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "guidance": {
+                "description": "what this token kind reaches",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "kind": {
+                "enum": [
+                  "project",
+                  "workspace",
+                  "account"
+                ],
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "project_id": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "project_name": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "projects_visible": {
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "rate_limit": {
+                "description": "the token's hourly API budget from Railway's rate-limit headers (null until a call answered)",
+                "nullable": true,
+                "properties": {
+                  "limit": {
+                    "nullable": true,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "paused_until": {
+                    "description": "after a 429, every call waits until then",
+                    "format": "date-time",
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "remaining": {
+                    "nullable": true,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "reset_at": {
+                    "format": "date-time",
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "throttled": {
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "workspaces": {
+                "items": {
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "name": {
+                      "nullable": true,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    }
+                  },
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "type": "array",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "connection": {
+            "description": "the instance connection (the `railway` integration install Ket uses for its own service)",
+            "nullable": true,
+            "properties": {
+              "edge_sync": {
+                "enum": [
+                  "off",
+                  "kept",
+                  "errors",
+                  "all"
+                ],
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "environment_id": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "id": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "last_check_at": {
+                "format": "date-time",
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "last_error": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "name": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "org_id": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "project_id": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "rate_limit": {
+                "description": "the token's hourly API budget from Railway's rate-limit headers (null until a call answered)",
+                "nullable": true,
+                "properties": {
+                  "limit": {
+                    "nullable": true,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "paused_until": {
+                    "description": "after a 429, every call waits until then",
+                    "format": "date-time",
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "remaining": {
+                    "nullable": true,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "reset_at": {
+                    "format": "date-time",
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "throttled": {
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "services": {
+                "description": "tracked Railway service ids",
+                "items": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "type": "array",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "status": {
+                "enum": [
+                  "unknown",
+                  "ok",
+                  "degraded",
+                  "failing",
+                  "disabled"
+                ],
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "token_kind": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "token_set": {
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "RailwayOAuthCompleteOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Railway.OAuthComplete.Output",
+        "x-validate": null
+      },
       "RevenueQueryOutput": {
         "properties": {
           "breakdown": {
@@ -18784,6 +19952,48 @@
         "title": "BehaviorSpacesModelsOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.BehaviorSpaces.Models.Output",
+        "x-validate": null
+      },
+      "RailwayOAuthGetOutput": {
+        "properties": {
+          "client_id": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "configured": {
+            "description": "an OAuth app is registered",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "redirect_uri": {
+            "description": "register this callback with the Railway OAuth app",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "scopes": {
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "updated_at": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "RailwayOAuthGetOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Railway.OAuthGet.Output",
         "x-validate": null
       },
       "OAuthGrantsListOutput": {
@@ -27648,6 +28858,12 @@
             "x-struct": null,
             "x-validate": null
           },
+          "own": {
+            "description": "Ket's own service",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
           "plan": {
             "description": "Railway plan (free, trial, hobby, pro)",
             "nullable": true,
@@ -27688,6 +28904,8 @@
             "items": {
               "properties": {
                 "clustered": {
+                  "description": "joined Ket's cluster (null for other services)",
+                  "nullable": true,
                   "type": "boolean",
                   "x-struct": null,
                   "x-validate": null
@@ -31315,6 +32533,94 @@
         "x-struct": "Elixir.Ket.Ops.Annotations.SettingsView",
         "x-validate": null
       },
+      "RailwayAutoscaleEvaluateOutput": {
+        "properties": {
+          "actions": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "final": {
+            "additionalProperties": {
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "last_action_at": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "layout": {
+            "additionalProperties": {
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "name": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "steps": {
+            "items": {
+              "properties": {
+                "acted": {
+                  "type": "boolean",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "at": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "decision": {
+                  "description": "scale_out, scale_in, schedule, no_data or cooldown",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "layout": {
+                  "additionalProperties": {
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "value": {
+                  "nullable": true,
+                  "type": "number",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "RailwayAutoscaleEvaluateOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Railway.AutoscaleEvaluate.Output",
+        "x-validate": null
+      },
       "ObsPromqlOutput": {
         "properties": {
           "data": {
@@ -33380,6 +34686,12 @@
       },
       "RailwayServicesUpdateOutput": {
         "properties": {
+          "allow_writes": {
+            "description": "Ket may scale it and change its settings and limits",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
           "build_logs": {
             "description": "build logs imported too",
             "type": "boolean",
@@ -36000,6 +37312,262 @@
         "x-struct": "Elixir.Ket.Ops.Releases.Deploys.Output",
         "x-validate": null
       },
+      "RailwayAutoscaleCreateOutput": {
+        "properties": {
+          "cooldown_s": {
+            "description": "seconds between two actions (default 600)",
+            "maximum": 86400,
+            "minimum": 300,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "created_by": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "enabled": {
+            "description": "acts only when true (default false)",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "for_s": {
+            "description": "seconds every point must cross the threshold (default 300)",
+            "maximum": 3600,
+            "minimum": 60,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "inserted_at": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "kind": {
+            "enum": [
+              "metric",
+              "schedule"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "last_action_at": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "last_change_id": {
+            "description": "its last `rsc_` change",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "last_evaluation": {
+            "additionalProperties": true,
+            "description": "decision (scale_out, scale_in, schedule, hold, no_data, cooldown, in_flight, refused, error), value, at",
+            "nullable": true,
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "max": {
+            "nullable": true,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "metric": {
+            "description": "metric rules: the series read every minute",
+            "nullable": true,
+            "properties": {
+              "agg": {
+                "description": "per-minute aggregation of krm_metrics.query (default avg)",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "combine": {
+                "description": "across the matching series (default avg)",
+                "enum": [
+                  "avg",
+                  "max",
+                  "min",
+                  "sum"
+                ],
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "labels": {
+                "additionalProperties": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "description": "series label filters",
+                "type": "object",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "metric": {
+                "description": "a KRM or Railway metric name",
+                "maxLength": 200,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "monitor_id": {
+                "description": "a krm_ monitor (default the service's Railway monitor)",
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "min": {
+            "description": "replicas per region (default 1)",
+            "maximum": 64,
+            "minimum": 1,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "name": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "regions": {
+            "description": "Railway regions it scales (empty: the service's regions now)",
+            "items": {
+              "maxLength": 63,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "maxItems": 16,
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "scale_in_below": {
+            "nullable": true,
+            "type": "number",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "scale_out_above": {
+            "nullable": true,
+            "type": "number",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "schedule": {
+            "description": "schedule rules: the replicas per region by time of day",
+            "nullable": true,
+            "properties": {
+              "default": {
+                "description": "replicas outside the windows",
+                "maximum": 64,
+                "minimum": 1,
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "timezone": {
+                "description": "IANA time zone (default Etc/UTC)",
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "windows": {
+                "items": {
+                  "properties": {
+                    "days": {
+                      "description": "1 = Monday (default every day)",
+                      "items": {
+                        "maximum": 7,
+                        "minimum": 1,
+                        "type": "integer",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "type": "array",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "from": {
+                      "description": "HH:MM",
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "replicas": {
+                      "maximum": 64,
+                      "minimum": 1,
+                      "type": "integer",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "to": {
+                      "description": "HH:MM; before from wraps past midnight",
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    }
+                  },
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "maxItems": 20,
+                "type": "array",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "service_id": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "step": {
+            "description": "replicas per action (default 1)",
+            "maximum": 16,
+            "minimum": 1,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "updated_at": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "RailwayAutoscaleCreateOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Railway.AutoscaleCreate.Output",
+        "x-validate": null
+      },
       "Digest": {
         "properties": {
           "delivered": {
@@ -36892,6 +38460,187 @@
         "title": "OtelLogRecord",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Otel.LogRecord",
+        "x-validate": null
+      },
+      "RailwayClusterDiagnoseOutput": {
+        "properties": {
+          "api_error": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "checks": {
+            "items": {
+              "properties": {
+                "check": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "detail": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "status": {
+                  "enum": [
+                    "ok",
+                    "warn",
+                    "error",
+                    "info"
+                  ],
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "connected": {
+            "description": "Ket is connected to Railway",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "peers": {
+            "items": {
+              "properties": {
+                "address": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "error": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "node": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "via": {
+                  "items": {
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "type": "array",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "polled_at": {
+            "description": "the strategy's last poll (ms)",
+            "nullable": true,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "replicas": {
+            "items": {
+              "properties": {
+                "clustered": {
+                  "nullable": true,
+                  "type": "boolean",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "dns_logs": {
+                  "items": {
+                    "additionalProperties": true,
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "nullable": true,
+                  "type": "array",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "flow_logs": {
+                  "items": {
+                    "additionalProperties": true,
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "nullable": true,
+                  "type": "array",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "id": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "logs_error": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "node": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "region": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "status": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "strategy": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "strategy_note": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "RailwayClusterDiagnoseOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Railway.ClusterDiagnose.Output",
         "x-validate": null
       },
       "DashboardsViewsOutput": {
@@ -38293,8 +40042,35 @@
                   "x-struct": null,
                   "x-validate": null
                 },
+                "hostname": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "monitor_id": {
+                  "description": "the replica's KRM monitor (`krm_`) on the Nodes page",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "monitor_name": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
                 "node": {
-                  "description": "Erlang node",
+                  "description": "Erlang node; null for a Railway replica no node answers for",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "railway_status": {
+                  "description": "Railway's instance status (RUNNING, INITIALIZING, CRASHED, ...)",
+                  "nullable": true,
                   "type": "string",
                   "x-struct": null,
                   "x-validate": null
@@ -38339,11 +40115,12 @@
                   "x-validate": null
                 },
                 "via": {
-                  "description": "how the strategy found it (empty: connected otherwise)",
+                  "description": "how it was found: the strategy's DNS or heartbeats, or Railway's instance list (empty: connected otherwise)",
                   "items": {
                     "enum": [
                       "dns",
-                      "heartbeat"
+                      "heartbeat",
+                      "railway"
                     ],
                     "type": "string",
                     "x-struct": null,
@@ -38586,6 +40363,12 @@
       },
       "RailwayServicesTrackOutput": {
         "properties": {
+          "allow_writes": {
+            "description": "Ket may scale it and change its settings and limits",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
           "build_logs": {
             "description": "build logs imported too",
             "type": "boolean",
@@ -67788,6 +69571,143 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/orgs/{org_id}/admin/railway/cluster/diagnose": {
+      "get": {
+        "callbacks": {},
+        "description": "Why Ket's replicas on Railway do not cluster: the checks of ket doctor on this node (Railway detected, cluster\nstrategy, private DNS answering for the service, the distribution and EPMD ports of each replica, the cluster\ncookie, single-node backends with several replicas), the strategy's last poll (peers, how they were found,\nconnection errors), and Ket's replicas with their Railway status and cluster state. For each running but\nunclustered replica (or replica_id) it reads Railway's dnsQueryLogs and networkFlowLogs (the newest 50: the\nnames resolved and their answers, the flows refused or dropped); logs_error says why they are missing.\nconnected is false without the Railway connection (the local checks still run). Needs instance admin.\n",
+        "operationId": "railway_cluster.diagnose",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`) the call is audited under",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`) the call is audited under",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "read the DNS and network flow logs of this replica (default the unclustered ones)",
+            "in": "query",
+            "name": "replica_id",
+            "required": false,
+            "schema": {
+              "description": "read the DNS and network flow logs of this replica (default the unclustered ones)",
+              "maxLength": 64,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "the distribution port is closed on one replica",
+                    "value": {
+                      "api_error": null,
+                      "checks": [
+                        {
+                          "check": "private DNS",
+                          "detail": "ket.railway.internal answers 2 addresses",
+                          "status": "ok"
+                        },
+                        {
+                          "check": "replica ports",
+                          "detail": "[fd12:3456:789a::4]:9100 refused",
+                          "status": "error"
+                        }
+                      ],
+                      "connected": true,
+                      "peers": [
+                        {
+                          "address": "fd12:3456:789a::4",
+                          "error": "econnrefused",
+                          "node": "ket@fd12:3456:789a::4",
+                          "via": [
+                            "dns"
+                          ]
+                        }
+                      ],
+                      "polled_at": 1765274700000,
+                      "replicas": [
+                        {
+                          "clustered": false,
+                          "dns_logs": [
+                            {
+                              "name": "ket.railway.internal.",
+                              "rcode": "NOERROR",
+                              "type": "AAAA"
+                            }
+                          ],
+                          "flow_logs": [
+                            {
+                              "drop_cause": "connection refused",
+                              "dst": "fd12:3456:789a::4:9100"
+                            }
+                          ],
+                          "id": "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+                          "logs_error": null,
+                          "node": null,
+                          "region": "europe-west4-drams3a",
+                          "status": "RUNNING"
+                        }
+                      ],
+                      "strategy": "railway",
+                      "strategy_note": null
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/RailwayClusterDiagnoseOutput"
+                }
+              }
+            },
+            "description": "Diagnose Ket's cluster on Railway"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Diagnose Ket's cluster on Railway",
+        "tags": [
+          "projects"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "org_id": "org_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "the distribution port is closed on one replica"
+          }
+        ],
+        "x-ket-permission": "instance:admin",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
+      }
+    },
     "/api/v1/projects/{project_id}/dashboards/{id}/tiles": {
       "post": {
         "callbacks": {},
@@ -72111,7 +74031,7 @@
     "/api/v1/orgs/{org_id}/admin/railway/scale/preview": {
       "post": {
         "callbacks": {},
-        "description": "Checks a new layout (replicas per Railway region) for Ket's own service without changing anything: the diff\nper region, the total against the plan's maximum, refusals (no change, zero replicas, a change in flight, over\nthe plan or 64 nodes, a volume or a single-node backend (local SQLite app DB, DuckDB, file:// storage) with\nmore than one replica, replicas set in config as code unless force, a region the project lacks) and warnings\nthat apply needs accept_warnings for (serverless sleeping, draining under 30 s unless set_draining, jobs or\nquery outside the primary region, the WAL on ephemeral disk), the roles each region runs and an approximate\nmonthly cost change. conflict when Ket is not on Railway or not connected. Needs instance admin.\n",
+        "description": "Checks a new layout (replicas per Railway region) for Ket's own service without changing anything: the diff\nper region, the total against the plan's maximum, refusals (no change, zero replicas, a change in flight, over\nthe plan or 64 nodes, a volume or a single-node backend (local SQLite app DB, DuckDB, file:// storage) with\nmore than one replica, replicas set in config as code unless force, a region the project lacks) and warnings\nthat apply needs accept_warnings for (serverless sleeping, draining under 30 s unless set_draining, jobs or\nquery outside the primary region, the WAL on ephemeral disk), the roles each region runs and an approximate\nmonthly cost change. service_id checks another tracked service with allow_writes (Railway's own limits only).\nconflict when Ket is not on Railway or not connected. Needs instance admin.\n",
         "operationId": "railway_scale.preview",
         "parameters": [
           {
@@ -72159,6 +74079,13 @@
                       "update",
                       "staged"
                     ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "service_id": {
+                    "description": "a tracked Railway service of the instance connection with allow_writes (default Ket's own service)",
+                    "maxLength": 64,
                     "type": "string",
                     "x-struct": null,
                     "x-validate": null
@@ -77192,6 +79119,221 @@
         "x-ket-permission": "flags:read",
         "x-ket-risk": "read",
         "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/orgs/{org_id}/admin/railway/oauth": {
+      "get": {
+        "callbacks": {},
+        "description": "The Railway OAuth app registered for Sign in with Railway: whether one is configured, its client_id, the scopes\nasked and the redirect_uri to register with Railway (KET_PUBLIC_URL + /oauth/railway/callback). The client\nsecret is never returned. Needs instance admin.\n",
+        "operationId": "railway_oauth.get",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`) the call is audited under",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`) the call is audited under",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "set up",
+                    "value": {
+                      "client_id": "rw_oauth_3f0c9e2a",
+                      "configured": true,
+                      "redirect_uri": "https://ket.example.com/oauth/railway/callback",
+                      "scopes": [
+                        "openid",
+                        "email",
+                        "offline_access",
+                        "workspace:viewer",
+                        "project:member"
+                      ],
+                      "updated_at": "2026-12-09T09:00:00Z"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/RailwayOAuthGetOutput"
+                }
+              }
+            },
+            "description": "Show the Sign in with Railway app"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Show the Sign in with Railway app",
+        "tags": [
+          "projects"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "org_id": "org_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "set up"
+          }
+        ],
+        "x-ket-permission": "instance:admin",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
+      },
+      "put": {
+        "callbacks": {},
+        "description": "Registers the Railway OAuth app that lets admins connect Ket with Sign in with Railway instead of pasting a\ntoken: client_id, client_secret (sealed with the vault key, never returned) and scopes (default openid email\noffline_access workspace:viewer project:member; offline_access gives the refresh token Ket renews access tokens\nwith). client_id null removes the app (existing connections keep working until their token expires). Register\nredirect_uri from railway_oauth.get with Railway. Needs instance admin; audited without the secret.\n",
+        "operationId": "railway_oauth.update",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`) the call is audited under",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`) the call is audited under",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "client_id": {
+                    "description": "the Railway OAuth app's client id (null removes the app)",
+                    "maxLength": 256,
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "client_secret": {
+                    "description": "required with a new client_id; absent keeps the stored one",
+                    "maxLength": 2048,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "scopes": {
+                    "description": "Railway scopes, openid included",
+                    "items": {
+                      "maxLength": 64,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 20,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Railway.OAuthUpdate.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "the app registered in Railway's settings",
+                    "value": {
+                      "client_id": "rw_oauth_3f0c9e2a",
+                      "configured": true,
+                      "redirect_uri": "https://ket.example.com/oauth/railway/callback",
+                      "scopes": [
+                        "openid",
+                        "email",
+                        "offline_access",
+                        "workspace:viewer",
+                        "project:member"
+                      ],
+                      "updated_at": "2026-12-09T09:00:00Z"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/RailwayOAuthUpdateOutput"
+                }
+              }
+            },
+            "description": "Register the Sign in with Railway app"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Register the Sign in with Railway app",
+        "tags": [
+          "projects"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "client_id": "rw_oauth_3f0c9e2a",
+              "client_secret": "rw_secret_6b1d4e7fa8c90d1e",
+              "org_id": "org_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "the app registered in Railway's settings"
+          }
+        ],
+        "x-ket-permission": "instance:admin",
+        "x-ket-risk": "write",
+        "x-ket-scope": "org"
       }
     },
     "/api/v1/environments/{env_id}/scheduled-changes/{id}": {
@@ -84266,6 +86408,165 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/orgs/{org_id}/admin/railway/oauth/complete": {
+      "post": {
+        "callbacks": {},
+        "description": "Finishes a Sign in with Railway started by the same admin (railway_oauth.start): takes the state once, exchanges\nRailway's code for tokens, checks the access token like railway.token_check and stores it as the instance's\nRailway connection (as railway.connect: a rotation when one exists), with its refresh token in the vault; Ket\nrenews the access token before it expires. not_found for an unknown, used or expired state; forbidden when\nanother admin started it. Needs instance admin; audited without the code or tokens.\n",
+        "operationId": "railway_oauth.complete",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`) the call is audited under",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`) the call is audited under",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "code": {
+                    "maxLength": 2048,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "state": {
+                    "maxLength": 128,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "state",
+                  "code"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Railway.OAuthComplete.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "the callback after Railway's consent screen",
+                    "value": {
+                      "check": {
+                        "can": {
+                          "deployments": true,
+                          "http_logs": true,
+                          "metrics": true,
+                          "scale": true,
+                          "traces": true,
+                          "usage": false
+                        },
+                        "environment_id": "c3e1a9f0-7b2d-4c5e-8f16-2a9d0b4e6c71",
+                        "guidance": "Reaches one environment of one project: Ket's own service and the other services of that environment, with scaling. The least privilege Ket needs.",
+                        "kind": "project",
+                        "project_id": "8b2f6c1e-4d0a-4b7e-9a51-3f1c2d9e7a10",
+                        "project_name": "shop",
+                        "projects_visible": 1,
+                        "rate_limit": {
+                          "limit": 1000,
+                          "remaining": 992,
+                          "reset_at": "2026-12-09T11:00:00Z"
+                        },
+                        "workspaces": [
+                          {
+                            "id": "f0a1b2c3-d4e5-4f60-8a9b-0c1d2e3f4a5b",
+                            "name": null
+                          }
+                        ]
+                      },
+                      "connection": {
+                        "edge_sync": "errors",
+                        "environment_id": "c3e1a9f0-7b2d-4c5e-8f16-2a9d0b4e6c71",
+                        "id": "int_01jfx2q8e4b0c6d9a7f3k5m1n2",
+                        "last_check_at": "2026-12-09T10:05:00Z",
+                        "last_error": null,
+                        "name": "railway",
+                        "org_id": "org_01h455vb4pex5vsknk084sn02q",
+                        "project_id": "8b2f6c1e-4d0a-4b7e-9a51-3f1c2d9e7a10",
+                        "rate_limit": {
+                          "limit": 1000,
+                          "paused_until": null,
+                          "remaining": 940,
+                          "reset_at": "2026-12-09T11:00:00Z",
+                          "throttled": false
+                        },
+                        "services": [
+                          "5d7e9f1a-2b3c-4d5e-8f60-718293a4b5c6"
+                        ],
+                        "status": "ok",
+                        "token_kind": "project",
+                        "token_set": true
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/RailwayOAuthCompleteOutput"
+                }
+              }
+            },
+            "description": "Finish Sign in with Railway"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Finish Sign in with Railway",
+        "tags": [
+          "projects"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "code": "c0de-6b1d-4e7f",
+              "org_id": "org_01h455vb4pex5vsknk084sn02q",
+              "state": "q7v9w4b6n5t0r1yaq7v9w4b6n5t0r1ya"
+            },
+            "note": "the callback after Railway's consent screen"
+          }
+        ],
+        "x-ket-permission": "instance:admin",
+        "x-ket-risk": "write",
+        "x-ket-scope": "org"
+      }
+    },
     "/api/v1/environments/{env_id}/ai/catalog": {
       "get": {
         "callbacks": {},
@@ -85592,7 +87893,7 @@
       },
       "patch": {
         "callbacks": {},
-        "description": "Changes how a tracked Railway service is read: env_id (the Ket env receiving its metrics; new points go there,\nstored ones stay), sample_s (Railway's sample rate, 10..300 s), http_metrics, volumes, measurements (the\nRailway measurements stored), logs / build_logs (import its deploy / build logs into otel_logs with source\nrailway, read with otel_logs.search), project_id / environment_id. Absent fields keep their value. not_found\nwhen the service is not tracked (railway_services.track).\n",
+        "description": "Changes how a tracked Railway service is read: env_id (the Ket env receiving its metrics; new points go there,\nstored ones stay), sample_s (Railway's sample rate, 10..300 s), http_metrics, volumes, measurements (the\nRailway measurements stored), logs / build_logs (import its deploy / build logs into otel_logs with source\nrailway, read with otel_logs.search), allow_writes (Ket may scale it and change its settings and limits through\nrailway_scale.*, railway_settings.apply_recommended, railway_limits.update and autoscale; needs\nintegrations:admin), project_id / environment_id. Absent fields keep their value. not_found\nwhen the service is not tracked (railway_services.track).\n",
         "operationId": "railway_services.update",
         "parameters": [
           {
@@ -85639,6 +87940,12 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "allow_writes": {
+                    "description": "let Ket scale the service and change its settings and limits (default false; needs integrations:admin)",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
                   "build_logs": {
                     "description": "import its build logs too (default false)",
                     "type": "boolean",
@@ -85728,6 +88035,7 @@
                   "example1": {
                     "summary": "sample Ket's own service every minute",
                     "value": {
+                      "allow_writes": false,
                       "build_logs": false,
                       "deployment_status": "SUCCESS",
                       "env_id": "env_01h455vb4pex5vsknk084sn02r",
@@ -118322,6 +120630,107 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/orgs/{org_id}/admin/railway/oauth/start": {
+      "post": {
+        "callbacks": {},
+        "description": "Starts Sign in with Railway for the calling admin: answers Railway's authorization URL (PKCE S256, a state good\nfor 10 minutes, prompt=consent for the refresh token). Send the browser there; Railway returns it to\n/oauth/railway/callback, which finishes with railway_oauth.complete and stores the connection like\nrailway.connect (env_id receives Ket's own metrics). conflict not_configured until railway_oauth.update\nregistered the app. Needs instance admin.\n",
+        "operationId": "railway_oauth.start",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`) the call is audited under",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`) the call is audited under",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "env_id": {
+                    "description": "the Ket env (`env_...`) that receives Ket's own Railway metrics",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Railway.OAuthStart.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "the connect banner's Sign in with Railway button",
+                    "value": {
+                      "expires_at": "2026-12-09T10:10:00.000Z",
+                      "state": "q7v9w4b6n5t0r1yaq7v9w4b6n5t0r1ya",
+                      "url": "https://backboard.railway.com/oauth/auth?response_type=code&client_id=rw_oauth_3f0c9e2a"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/RailwayOAuthStartOutput"
+                }
+              }
+            },
+            "description": "Start Sign in with Railway"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Start Sign in with Railway",
+        "tags": [
+          "projects"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02r",
+              "org_id": "org_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "the connect banner's Sign in with Railway button"
+          }
+        ],
+        "x-ket-permission": "instance:admin",
+        "x-ket-risk": "write",
+        "x-ket-scope": "org"
+      }
+    },
     "/api/v1/environments/{env_id}/ai/satisfaction/estimates": {
       "get": {
         "callbacks": {},
@@ -123672,6 +126081,143 @@
         "x-ket-permission": "config:write",
         "x-ket-risk": "write",
         "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/orgs/{org_id}/admin/railway/autoscale/{name}/evaluate": {
+      "post": {
+        "callbacks": {},
+        "description": "Replays an autoscale rule (enabled or not) minute by minute over the last hour from the service's layout now\n(or layout), with its thresholds, schedule, bounds and cooldown, and sends nothing to Railway. Answers the\nminutes whose decision is not a plain hold (scale_out, scale_in, schedule, no_data, cooldown) with the value read and the layout\nafter, the number of actions and the final layout: check a rule before enabling it. Railway's preflight\n(railway_scale.preview) is not replayed. not_found for an unknown name. Needs instance admin.\n",
+        "operationId": "railway_autoscale.evaluate",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`) the call is audited under",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`) the call is audited under",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "the rule's name",
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "description": "the rule's name",
+              "maxLength": 63,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "layout": {
+                    "additionalProperties": {
+                      "maximum": 64,
+                      "minimum": 0,
+                      "type": "integer",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "description": "region → replicas to start from (default what Railway reports now)",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Railway.AutoscaleEvaluate.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "one scale-out in the last hour",
+                    "value": {
+                      "actions": 1,
+                      "final": {
+                        "europe-west4-drams3a": 3
+                      },
+                      "last_action_at": "2026-12-09T10:12:00.000Z",
+                      "layout": {
+                        "europe-west4-drams3a": 2
+                      },
+                      "name": "cpu",
+                      "steps": [
+                        {
+                          "acted": true,
+                          "at": "2026-12-09T10:12:00.000Z",
+                          "decision": "scale_out",
+                          "layout": {
+                            "europe-west4-drams3a": 3
+                          },
+                          "value": 0.91
+                        }
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/RailwayAutoscaleEvaluateOutput"
+                }
+              }
+            },
+            "description": "Dry-run a Railway autoscale rule over the last hour"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Dry-run a Railway autoscale rule over the last hour",
+        "tags": [
+          "projects"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "name": "cpu",
+              "org_id": "org_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "one scale-out in the last hour"
+          }
+        ],
+        "x-ket-permission": "instance:admin",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
       }
     },
     "/api/v1/projects/{project_id}/ui-kit/starters": {
@@ -130658,6 +133204,7 @@
                       "reachable": true,
                       "services": [
                         {
+                          "allow_writes": false,
                           "build_logs": false,
                           "deployment_status": "SUCCESS",
                           "env_id": "env_01h455vb4pex5vsknk084sn02r",
@@ -130688,6 +133235,7 @@
                           "volumes": true
                         },
                         {
+                          "allow_writes": false,
                           "build_logs": false,
                           "deployment_status": null,
                           "env_id": null,
@@ -130771,7 +133319,7 @@
       },
       "post": {
         "callbacks": {},
-        "description": "Tracks a Railway service of a railway install (e.g. the app's Postgres or the customer's app): its CPU, memory,\nnetwork, ephemeral disk, volume, backup and HTTP metrics are stored as KRM metrics under a service monitor\nrw.<service> and one monitor per replica, in env_id (default the install's env, else the first production env).\nSettings: sample_s, http_metrics, volumes, measurements; project_id / environment_id for a service outside the\ninstall's project (workspace or account token). Reads backfill_days (default 7, at most 30) of history in the\nbackground. Tracking a tracked service changes its settings. At most 50 per install.\n",
+        "description": "Tracks a Railway service of a railway install (e.g. the app's Postgres or the customer's app): its CPU, memory,\nnetwork, ephemeral disk, volume, backup and HTTP metrics are stored as KRM metrics under a service monitor\nrw.<service> and one monitor per replica, in env_id (default the install's env, else the first production env).\nSettings: sample_s, http_metrics, volumes, measurements, allow_writes (Ket may scale it and change its settings\nand limits; needs integrations:admin); project_id / environment_id for a service outside the install's project\n(workspace or account token). Reads backfill_days (default 7, at most 30) of history in the\nbackground. Tracking a tracked service changes its settings. At most 50 per install.\n",
         "operationId": "railway_services.track",
         "parameters": [
           {
@@ -130805,6 +133353,12 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "allow_writes": {
+                    "description": "let Ket scale the service and change its settings and limits (default false; needs integrations:admin)",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
                   "backfill_days": {
                     "description": "days of Railway's metric history to read back (default 7; 0 = none)",
                     "maximum": 30,
@@ -130912,6 +133466,7 @@
                   "example1": {
                     "summary": "track the project's Postgres",
                     "value": {
+                      "allow_writes": false,
                       "build_logs": false,
                       "deployment_status": null,
                       "env_id": "env_01h455vb4pex5vsknk084sn02r",
@@ -145116,7 +147671,7 @@
     "/api/v1/orgs/{org_id}/krm-monitors": {
       "get": {
         "callbacks": {},
-        "description": "Lists KetResourceMonitor monitors (one per host, container or VM running the KRM agent) by name, paged with\nlimit/after. With env_id: that environment's; without: every environment of the org the caller may read.\nFilters: state (pending = never connected, online, degraded = collector errors, buffer drops, a rejected config\nor clock skew > 30 s, offline = silent past offline_after, disabled, retired = a platform replica that is gone),\nos, label (`key` or `key=value`), profile_id, platform (railway: monitors fed by Railway, no agent), group_key,\nq (name, description, hostname). Each row has its agent version, update_available, config_version\nand applied_version. Live collector states and the inventory: krm_monitors.status.\n",
+        "description": "Lists KetResourceMonitor monitors (one per host, container or VM running the KRM agent) by name, paged with\nlimit/after. With env_id: that environment's; without: every environment of the org the caller may read.\nFilters: state (pending = never connected, online, degraded = collector errors, buffer drops, a rejected config\nor clock skew > 30 s, offline = silent past offline_after, disabled, retired = a platform replica that is gone),\nos, label (`key` or `key=value`), profile_id, platform (railway: monitors fed by Railway, no agent), group_key,\nq (name, description, hostname), hide_retired (leave out replicas that are gone). Railway rows carry\nplatform_ref (service, replica id, region, deployment, Railway status; on Ket's replicas the Erlang node and\nroles) and group_key (a service and its replicas). Each row has its agent version, update_available, config_version\nand applied_version. Live collector states and the inventory: krm_monitors.status.\n",
         "operationId": "krm_monitors.list",
         "parameters": [
           {
@@ -145163,6 +147718,18 @@
             "schema": {
               "description": "one platform group, e.g. `railway:<service id>` (a service and its replicas)",
               "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "leave out retired platform replicas (the Nodes page default); ignored with state",
+            "in": "query",
+            "name": "hide_retired",
+            "required": false,
+            "schema": {
+              "description": "leave out retired platform replicas (the Nodes page default); ignored with state",
+              "type": "boolean",
               "x-struct": null,
               "x-validate": null
             }
@@ -149862,6 +152429,559 @@
         "x-ket-permission": "insights:write",
         "x-ket-risk": "write",
         "x-ket-scope": "project"
+      }
+    },
+    "/api/v1/orgs/{org_id}/admin/railway/autoscale/{name}": {
+      "delete": {
+        "callbacks": {},
+        "description": "Deletes an autoscale rule of the instance's Railway connection; its rsc_ scale changes stay in\nrailway_scale.changes and the replicas stay as they are. not_found for an unknown name. Needs instance admin;\naudited.\n",
+        "operationId": "railway_autoscale.delete",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`) the call is audited under",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`) the call is audited under",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "the rule's name",
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "description": "the rule's name",
+              "maxLength": 63,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "drop the rule",
+                    "value": {
+                      "deleted": true,
+                      "name": "cpu"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/RailwayAutoscaleDeleteOutput"
+                }
+              }
+            },
+            "description": "Delete a Railway autoscale rule"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Delete a Railway autoscale rule",
+        "tags": [
+          "projects"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "name": "cpu",
+              "org_id": "org_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "drop the rule"
+          }
+        ],
+        "x-ket-permission": "instance:admin",
+        "x-ket-risk": "write",
+        "x-ket-scope": "org"
+      },
+      "get": {
+        "callbacks": {},
+        "description": "One autoscale rule of the instance's Railway connection by name (see railway_autoscale.list): its kind, metric\nand thresholds or schedule, bounds, cooldown, regions, whether it is enabled, its last evaluation (decision,\nvalue, the reason it held) and its last rsc_ change. not_found for an unknown name; conflict when Ket is not\nconnected to Railway. Needs instance admin.\n",
+        "operationId": "railway_autoscale.get",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`) the call is audited under",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`) the call is audited under",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "the rule's name",
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "description": "the rule's name",
+              "maxLength": 63,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "the CPU rule",
+                    "value": {
+                      "cooldown_s": 600,
+                      "created_by": "mem_01h455vb4pex5vsknk084sn02s",
+                      "enabled": true,
+                      "for_s": 300,
+                      "inserted_at": "2026-12-09T09:00:00.000000Z",
+                      "kind": "metric",
+                      "last_action_at": "2026-12-09T10:05:00.000000Z",
+                      "last_change_id": "rsc_01jf3k8m2xq7v9w4b6n5t0r1ya",
+                      "last_evaluation": {
+                        "at": "2026-12-09T10:20:00.000Z",
+                        "decision": "hold",
+                        "value": 0.52
+                      },
+                      "max": 4,
+                      "metric": {
+                        "agg": "avg",
+                        "combine": "avg",
+                        "labels": {},
+                        "metric": "railway.cpu",
+                        "monitor_id": null
+                      },
+                      "min": 1,
+                      "name": "cpu",
+                      "regions": [],
+                      "scale_in_below": 0.3,
+                      "scale_out_above": 0.8,
+                      "schedule": null,
+                      "service_id": null,
+                      "step": 1,
+                      "updated_at": "2026-12-09T09:00:00.000000Z"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/RailwayAutoscaleGetOutput"
+                }
+              }
+            },
+            "description": "Get a Railway autoscale rule"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Get a Railway autoscale rule",
+        "tags": [
+          "projects"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "name": "cpu",
+              "org_id": "org_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "the CPU rule"
+          }
+        ],
+        "x-ket-permission": "instance:admin",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
+      },
+      "patch": {
+        "callbacks": {},
+        "description": "Changes an autoscale rule of the instance's Railway connection (fields as railway_autoscale.create; absent ones\nkeep their value, null clears service_id, max and the thresholds): enable or disable it, move its thresholds,\nbounds, cooldown, schedule or regions. The whole rule is checked again. not_found for an unknown name. Needs\ninstance admin; audited with each field's old and new value.\n",
+        "operationId": "railway_autoscale.update",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`) the call is audited under",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`) the call is audited under",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "the rule's name",
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "description": "the rule's name",
+              "maxLength": 63,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "cooldown_s": {
+                    "description": "seconds between two actions (default 600)",
+                    "maximum": 86400,
+                    "minimum": 300,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "enabled": {
+                    "description": "acts only when true (default false)",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "for_s": {
+                    "description": "seconds every point must cross the threshold (default 300)",
+                    "maximum": 3600,
+                    "minimum": 60,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "kind": {
+                    "enum": [
+                      "metric",
+                      "schedule"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "max": {
+                    "description": "replicas per region",
+                    "maximum": 64,
+                    "minimum": 1,
+                    "nullable": true,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "metric": {
+                    "description": "metric rules: the series read every minute",
+                    "nullable": true,
+                    "properties": {
+                      "agg": {
+                        "description": "per-minute aggregation of krm_metrics.query (default avg)",
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "combine": {
+                        "description": "across the matching series (default avg)",
+                        "enum": [
+                          "avg",
+                          "max",
+                          "min",
+                          "sum"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "labels": {
+                        "additionalProperties": {
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "description": "series label filters",
+                        "type": "object",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "metric": {
+                        "description": "a KRM or Railway metric name",
+                        "maxLength": 200,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "monitor_id": {
+                        "description": "a krm_ monitor (default the service's Railway monitor)",
+                        "nullable": true,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "min": {
+                    "description": "replicas per region (default 1)",
+                    "maximum": 64,
+                    "minimum": 1,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "regions": {
+                    "description": "Railway regions it scales (empty: the service's regions now)",
+                    "items": {
+                      "maxLength": 63,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 16,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "scale_in_below": {
+                    "nullable": true,
+                    "type": "number",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "scale_out_above": {
+                    "nullable": true,
+                    "type": "number",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "schedule": {
+                    "description": "schedule rules: the replicas per region by time of day",
+                    "nullable": true,
+                    "properties": {
+                      "default": {
+                        "description": "replicas outside the windows",
+                        "maximum": 64,
+                        "minimum": 1,
+                        "type": "integer",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "timezone": {
+                        "description": "IANA time zone (default Etc/UTC)",
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "windows": {
+                        "items": {
+                          "properties": {
+                            "days": {
+                              "description": "1 = Monday (default every day)",
+                              "items": {
+                                "maximum": 7,
+                                "minimum": 1,
+                                "type": "integer",
+                                "x-struct": null,
+                                "x-validate": null
+                              },
+                              "type": "array",
+                              "x-struct": null,
+                              "x-validate": null
+                            },
+                            "from": {
+                              "description": "HH:MM",
+                              "type": "string",
+                              "x-struct": null,
+                              "x-validate": null
+                            },
+                            "replicas": {
+                              "maximum": 64,
+                              "minimum": 1,
+                              "type": "integer",
+                              "x-struct": null,
+                              "x-validate": null
+                            },
+                            "to": {
+                              "description": "HH:MM; before from wraps past midnight",
+                              "type": "string",
+                              "x-struct": null,
+                              "x-validate": null
+                            }
+                          },
+                          "type": "object",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "maxItems": 20,
+                        "type": "array",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "service_id": {
+                    "description": "a tracked service with allow_writes (null: Ket's own service)",
+                    "maxLength": 64,
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "step": {
+                    "description": "replicas per action (default 1)",
+                    "maximum": 16,
+                    "minimum": 1,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Railway.AutoscaleUpdate.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "allow six replicas, act at most every 15 minutes",
+                    "value": {
+                      "cooldown_s": 900,
+                      "created_by": "mem_01h455vb4pex5vsknk084sn02s",
+                      "enabled": true,
+                      "for_s": 300,
+                      "inserted_at": "2026-12-09T09:00:00.000000Z",
+                      "kind": "metric",
+                      "last_action_at": "2026-12-09T10:05:00.000000Z",
+                      "last_change_id": "rsc_01jf3k8m2xq7v9w4b6n5t0r1ya",
+                      "last_evaluation": {
+                        "at": "2026-12-09T10:20:00.000Z",
+                        "decision": "hold",
+                        "value": 0.52
+                      },
+                      "max": 6,
+                      "metric": {
+                        "agg": "avg",
+                        "combine": "avg",
+                        "labels": {},
+                        "metric": "railway.cpu",
+                        "monitor_id": null
+                      },
+                      "min": 1,
+                      "name": "cpu",
+                      "regions": [],
+                      "scale_in_below": 0.3,
+                      "scale_out_above": 0.8,
+                      "schedule": null,
+                      "service_id": null,
+                      "step": 1,
+                      "updated_at": "2026-12-09T09:00:00.000000Z"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/RailwayAutoscaleUpdateOutput"
+                }
+              }
+            },
+            "description": "Change a Railway autoscale rule"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Change a Railway autoscale rule",
+        "tags": [
+          "projects"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "cooldown_s": 900,
+              "max": 6,
+              "name": "cpu",
+              "org_id": "org_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "allow six replicas, act at most every 15 minutes"
+          }
+        ],
+        "x-ket-permission": "instance:admin",
+        "x-ket-risk": "write",
+        "x-ket-scope": "org"
       }
     },
     "/api/v1/environments/{env_id}/crash-alert-rules/{id}/test": {
@@ -172282,7 +175402,7 @@
     "/api/v1/orgs/{org_id}/admin/railway/scale/changes": {
       "get": {
         "callbacks": {},
-        "description": "The scale changes of the instance's Railway connection, newest first: before and after layouts, state\n(pending, applying, waiting, done, failed, rolled_back), who and why, the path, the deployment watched, the\nlast watch status (deployment status, running and clustered replicas per region), the error of a failed one,\nthe warnings accepted and rollback_of for rollbacks. Filter by state; paged with limit/after. Empty when Ket\nis not connected to Railway. Needs instance admin.\n",
+        "description": "The scale changes of the instance's Railway connection, newest first: before and after layouts, state\n(pending, applying, waiting, done, failed, rolled_back), who and why, the path, the deployment watched, the\nlast watch status (deployment status, running and clustered replicas per region), the error of a failed one,\nthe warnings accepted and rollback_of for rollbacks (autoscale actions have actor railway_autoscale:<rule>).\nFilter by state or service_id; paged with limit/after. Empty when Ket\nis not connected to Railway. Needs instance admin.\n",
         "operationId": "railway_scale.changes",
         "parameters": [
           {
@@ -172319,6 +175439,19 @@
               "maximum": 200,
               "minimum": 1,
               "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "only this Railway service",
+            "in": "query",
+            "name": "service_id",
+            "required": false,
+            "schema": {
+              "description": "only this Railway service",
+              "maxLength": 64,
+              "type": "string",
               "x-struct": null,
               "x-validate": null
             }
@@ -175049,7 +178182,7 @@
     "/api/v1/orgs/{org_id}/admin/railway/settings/apply": {
       "post": {
         "callbacks": {},
-        "description": "Applies the recommended Railway settings (railway_settings.check) to Ket's own service in one\nserviceInstanceUpdate: keys (default every failing one) among healthcheck_path, draining_seconds,\noverlap_seconds, restart_policy, sleep and tracing. Nothing is sent when all pass. Railway uses them from the\nnext deploy; a railway.json or railway.toml (config_as_code) overrides them. Answers the keys applied, the input\nsent and the settings before. Needs instance admin and the Railway connection (its token must reach Ket's\nservice with write access).\n",
+        "description": "Applies the recommended Railway settings (railway_settings.check) to Ket's own service in one\nserviceInstanceUpdate: keys (default every failing one) among healthcheck_path, draining_seconds,\noverlap_seconds, restart_policy, sleep and tracing. Nothing is sent when all pass. Railway uses them from the\nnext deploy; a railway.json or railway.toml (config_as_code) overrides them. Answers the keys applied, the input\nsent and the settings before. service_id applies them to another tracked service with allow_writes. Needs\ninstance admin and the Railway connection (its token must reach the service with write access).\n",
         "operationId": "railway_settings.apply_recommended",
         "parameters": [
           {
@@ -175088,6 +178221,13 @@
                     },
                     "maxItems": 6,
                     "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "service_id": {
+                    "description": "a tracked Railway service of the instance connection with allow_writes (default Ket's own service)",
+                    "maxLength": 64,
+                    "type": "string",
                     "x-struct": null,
                     "x-validate": null
                   }
@@ -184579,6 +187719,13 @@
                     "x-struct": null,
                     "x-validate": null
                   },
+                  "service_id": {
+                    "description": "a tracked Railway service of the instance connection with allow_writes (default Ket's own service)",
+                    "maxLength": 64,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
                   "set_draining": {
                     "description": "also raise the service's draining time to 30 s in the same change",
                     "type": "boolean",
@@ -185150,7 +188297,7 @@
     "/api/v1/orgs/{org_id}/admin/railway/replicas": {
       "get": {
         "callbacks": {},
-        "description": "The nodes of this Ket cluster and the replicas the railway cluster strategy found over Railway private\nnetworking (DNS of RAILWAY_PRIVATE_DOMAIN and recent node heartbeats), sorted by node. Each has its Erlang node,\nprivate address, Railway replica id, region and deployment, roles and cluster state: clustered (connected),\njoining (found less than 60 s ago) or not_clustered (found earlier but not connected; error has the last\nconnect error). strategy is the effective KET_CLUSTER_STRATEGY; strategy_note says why clustering is off on\nRailway (a local SQLite app DB or DuckDB run on one node only). Paged with limit/after.\n",
+        "description": "The nodes of this Ket cluster and the replicas the railway cluster strategy found over Railway private\nnetworking (DNS of RAILWAY_PRIVATE_DOMAIN and recent node heartbeats), sorted by node. Each has its Erlang node,\nprivate address, Railway replica id, region and deployment, roles and cluster state: clustered (connected),\njoining (found less than 60 s ago) or not_clustered (found earlier but not connected; error has the last\nconnect error). Merged with Railway's instance list as last polled: monitor_id/monitor_name name the replica's\nKRM monitor (Nodes page), railway_status its instance status, and a running replica no node answers for is\nlisted with node null and via [\"railway\"]. strategy is the effective KET_CLUSTER_STRATEGY; strategy_note says\nwhy clustering is off on Railway (a local SQLite app DB or DuckDB run on one node only). Paged with limit/after\n(pass next as after).\n",
         "operationId": "railway_replicas.list",
         "parameters": [
           {
@@ -185206,7 +188353,11 @@
                           "deployment_id": "9a8b7c6d-5e4f-4a3b-9c2d-1e0f9a8b7c6d",
                           "error": null,
                           "first_seen_at": null,
+                          "hostname": "7f3c2a1b9e0d",
+                          "monitor_id": "krm_01h455vb4pex5vsknk084sn02r",
+                          "monitor_name": "ket@7f3c2a1b9e0d",
                           "node": "ket@10.250.0.4",
+                          "railway_status": "RUNNING",
                           "region": "europe-west4-drams3a",
                           "replica_id": "0f1e2d3c-4b5a-4968-8776-655443322110",
                           "roles": [
@@ -185227,7 +188378,11 @@
                           "deployment_id": null,
                           "error": "unreachable",
                           "first_seen_at": 1765299990000,
+                          "hostname": null,
+                          "monitor_id": null,
+                          "monitor_name": null,
                           "node": "ket@10.250.0.7",
+                          "railway_status": null,
                           "region": null,
                           "replica_id": null,
                           "roles": [],
@@ -186276,7 +189431,7 @@
     "/api/v1/orgs/{org_id}/admin/railway/limits": {
       "post": {
         "callbacks": {},
-        "description": "Sets the vertical limits of Ket's own Railway service per replica with serviceInstanceLimitsUpdate: vcpus,\nmemory_gb, or both (at least one); an absent one keeps its value. Railway applies them on the next deploy and\nbills what replicas use up to the limit; the replica count is not changed here. Needs instance admin and\nthe Railway connection with write access to Ket's service.\n",
+        "description": "Sets the vertical limits of Ket's own Railway service per replica with serviceInstanceLimitsUpdate: vcpus,\nmemory_gb, or both (at least one); an absent one keeps its value. Railway applies them on the next deploy and\nbills what replicas use up to the limit; the replica count is not changed here. service_id sets them on another\ntracked service with allow_writes. Needs instance admin and the Railway connection with write access.\n",
         "operationId": "railway_limits.update",
         "parameters": [
           {
@@ -186303,6 +189458,13 @@
                     "maximum": 256,
                     "minimum": 0.1,
                     "type": "number",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "service_id": {
+                    "description": "a tracked Railway service of the instance connection with allow_writes (default Ket's own service)",
+                    "maxLength": 64,
+                    "type": "string",
                     "x-struct": null,
                     "x-validate": null
                   },
@@ -188314,6 +191476,515 @@
         "x-ket-permission": "experiments:write",
         "x-ket-risk": "write",
         "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/orgs/{org_id}/admin/railway/autoscale": {
+      "get": {
+        "callbacks": {},
+        "description": "The autoscale rules of the instance's Railway connection, by name, paged with limit/after: Ket-driven\nhorizontal scaling of Ket's own service or of a tracked service with allow_writes. A metric rule scales out\n(or in) by step replicas per region when every minute of the last for_s seconds of a KRM or Railway metric is\nabove scale_out_above (or below scale_in_below); a schedule rule sets the replicas of the time window in force.\nEach has its bounds (min, max), cooldown_s, regions, its last evaluation and its last rsc_ change. Empty when\nKet is not connected to Railway. Needs instance admin.\n",
+        "operationId": "railway_autoscale.list",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`) the call is audited under",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`) the call is audited under",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "`next` of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "`next` of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "one CPU rule",
+                    "value": {
+                      "items": [
+                        {
+                          "cooldown_s": 600,
+                          "created_by": "mem_01h455vb4pex5vsknk084sn02s",
+                          "enabled": true,
+                          "for_s": 300,
+                          "inserted_at": "2026-12-09T09:00:00.000000Z",
+                          "kind": "metric",
+                          "last_action_at": "2026-12-09T10:05:00.000000Z",
+                          "last_change_id": "rsc_01jf3k8m2xq7v9w4b6n5t0r1ya",
+                          "last_evaluation": {
+                            "at": "2026-12-09T10:20:00.000Z",
+                            "decision": "hold",
+                            "value": 0.52
+                          },
+                          "max": 4,
+                          "metric": {
+                            "agg": "avg",
+                            "combine": "avg",
+                            "labels": {},
+                            "metric": "railway.cpu",
+                            "monitor_id": null
+                          },
+                          "min": 1,
+                          "name": "cpu",
+                          "regions": [],
+                          "scale_in_below": 0.3,
+                          "scale_out_above": 0.8,
+                          "schedule": null,
+                          "service_id": null,
+                          "step": 1,
+                          "updated_at": "2026-12-09T09:00:00.000000Z"
+                        }
+                      ],
+                      "next": null
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/RailwayAutoscaleListOutput"
+                }
+              }
+            },
+            "description": "List the Railway autoscale rules"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List the Railway autoscale rules",
+        "tags": [
+          "projects"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "limit": 20,
+              "org_id": "org_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "one CPU rule"
+          }
+        ],
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "items"
+        },
+        "x-ket-permission": "instance:admin",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
+      },
+      "post": {
+        "callbacks": {},
+        "description": "Adds an autoscale rule (at most 20) to the instance's Railway connection, off until enabled. kind metric:\nmetric {metric, agg, combine, monitor_id, labels} and scale_out_above and/or scale_in_below, held for for_s\n(60..3600, default 300). kind schedule: schedule {timezone, default, windows [{days, from, to, replicas}]}.\nBounds per region: min (default 1) and max (at most 64); step (default 1) replicas per action; cooldown_s\n(300..86400, default 600) between actions; regions (empty: the service's regions). Actions go through the scale\npath (railway_scale.apply's preflight, an rsc_ change, audit actor railway_autoscale:<name>). service_id\ntargets a tracked service whose allow_writes is on (conflict writes_off otherwise). invalid_input for a bad\nrule, conflict for a taken name. Needs instance admin; audited.\n",
+        "operationId": "railway_autoscale.create",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`) the call is audited under",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`) the call is audited under",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "cooldown_s": {
+                    "description": "seconds between two actions (default 600)",
+                    "maximum": 86400,
+                    "minimum": 300,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "enabled": {
+                    "description": "acts only when true (default false)",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "for_s": {
+                    "description": "seconds every point must cross the threshold (default 300)",
+                    "maximum": 3600,
+                    "minimum": 60,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "kind": {
+                    "enum": [
+                      "metric",
+                      "schedule"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "max": {
+                    "description": "replicas per region",
+                    "maximum": 64,
+                    "minimum": 1,
+                    "nullable": true,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "metric": {
+                    "description": "metric rules: the series read every minute",
+                    "nullable": true,
+                    "properties": {
+                      "agg": {
+                        "description": "per-minute aggregation of krm_metrics.query (default avg)",
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "combine": {
+                        "description": "across the matching series (default avg)",
+                        "enum": [
+                          "avg",
+                          "max",
+                          "min",
+                          "sum"
+                        ],
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "labels": {
+                        "additionalProperties": {
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "description": "series label filters",
+                        "type": "object",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "metric": {
+                        "description": "a KRM or Railway metric name",
+                        "maxLength": 200,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "monitor_id": {
+                        "description": "a krm_ monitor (default the service's Railway monitor)",
+                        "nullable": true,
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "min": {
+                    "description": "replicas per region (default 1)",
+                    "maximum": 64,
+                    "minimum": 1,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "name": {
+                    "description": "the rule's name",
+                    "maxLength": 63,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "regions": {
+                    "description": "Railway regions it scales (empty: the service's regions now)",
+                    "items": {
+                      "maxLength": 63,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 16,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "scale_in_below": {
+                    "nullable": true,
+                    "type": "number",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "scale_out_above": {
+                    "nullable": true,
+                    "type": "number",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "schedule": {
+                    "description": "schedule rules: the replicas per region by time of day",
+                    "nullable": true,
+                    "properties": {
+                      "default": {
+                        "description": "replicas outside the windows",
+                        "maximum": 64,
+                        "minimum": 1,
+                        "type": "integer",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "timezone": {
+                        "description": "IANA time zone (default Etc/UTC)",
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "windows": {
+                        "items": {
+                          "properties": {
+                            "days": {
+                              "description": "1 = Monday (default every day)",
+                              "items": {
+                                "maximum": 7,
+                                "minimum": 1,
+                                "type": "integer",
+                                "x-struct": null,
+                                "x-validate": null
+                              },
+                              "type": "array",
+                              "x-struct": null,
+                              "x-validate": null
+                            },
+                            "from": {
+                              "description": "HH:MM",
+                              "type": "string",
+                              "x-struct": null,
+                              "x-validate": null
+                            },
+                            "replicas": {
+                              "maximum": 64,
+                              "minimum": 1,
+                              "type": "integer",
+                              "x-struct": null,
+                              "x-validate": null
+                            },
+                            "to": {
+                              "description": "HH:MM; before from wraps past midnight",
+                              "type": "string",
+                              "x-struct": null,
+                              "x-validate": null
+                            }
+                          },
+                          "type": "object",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "maxItems": 20,
+                        "type": "array",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "service_id": {
+                    "description": "a tracked service with allow_writes (null: Ket's own service)",
+                    "maxLength": 64,
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "step": {
+                    "description": "replicas per action (default 1)",
+                    "maximum": 16,
+                    "minimum": 1,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "name",
+                  "kind"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Railway.AutoscaleCreate.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "4 replicas on weekdays 08:00-20:00 in Rome, else 2",
+                    "value": {
+                      "cooldown_s": 600,
+                      "created_by": "mem_01h455vb4pex5vsknk084sn02s",
+                      "enabled": true,
+                      "for_s": 300,
+                      "inserted_at": "2026-12-09T09:00:00.000000Z",
+                      "kind": "schedule",
+                      "last_action_at": null,
+                      "last_change_id": null,
+                      "last_evaluation": null,
+                      "max": 4,
+                      "metric": null,
+                      "min": 1,
+                      "name": "office-hours",
+                      "regions": [],
+                      "scale_in_below": null,
+                      "scale_out_above": null,
+                      "schedule": {
+                        "default": 2,
+                        "timezone": "Europe/Rome",
+                        "windows": [
+                          {
+                            "days": [
+                              1,
+                              2,
+                              3,
+                              4,
+                              5
+                            ],
+                            "from": "08:00",
+                            "replicas": 4,
+                            "to": "20:00"
+                          }
+                        ]
+                      },
+                      "service_id": null,
+                      "step": 1,
+                      "updated_at": "2026-12-09T09:00:00.000000Z"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/RailwayAutoscaleCreateOutput"
+                }
+              }
+            },
+            "description": "Create a Railway autoscale rule"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Create a Railway autoscale rule",
+        "tags": [
+          "projects"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "enabled": true,
+              "kind": "schedule",
+              "max": 4,
+              "name": "office-hours",
+              "org_id": "org_01h455vb4pex5vsknk084sn02q",
+              "schedule": {
+                "default": 2,
+                "timezone": "Europe/Rome",
+                "windows": [
+                  {
+                    "days": [
+                      1,
+                      2,
+                      3,
+                      4,
+                      5
+                    ],
+                    "from": "08:00",
+                    "replicas": 4,
+                    "to": "20:00"
+                  }
+                ]
+              }
+            },
+            "note": "4 replicas on weekdays 08:00-20:00 in Rome, else 2"
+          }
+        ],
+        "x-ket-permission": "instance:admin",
+        "x-ket-risk": "write",
+        "x-ket-scope": "org"
       }
     },
     "/api/v1/environments/{env_id}/audience_syncs/{id}": {
@@ -221563,16 +225234,29 @@
     "/api/v1/orgs/{org_id}/admin/railway/scale": {
       "get": {
         "callbacks": {},
-        "description": "Ket's own Railway service as the Scale view shows it, read through the instance's Railway connection: layout\n(replicas per region from the service settings), running (RUNNING replicas per region of the latest\ndeployment), every replica with its Railway status, the Ket node running it and whether it is clustered, the\nlatest deployment, the regions of the project, the plan and its replica maximum, the scale change in flight\nand the settings the preflight reads (sleeping, draining and overlap seconds, config as code, volume).\nconflict when Ket is not on Railway or not connected. Needs instance admin.\n",
+        "description": "Ket's own Railway service as the Scale view shows it, read through the instance's Railway connection: layout\n(replicas per region from the service settings), running (RUNNING replicas per region of the latest\ndeployment), every replica with its Railway status, the Ket node running it and whether it is clustered, the\nlatest deployment, the regions of the project, the plan and its replica maximum, the scale change in flight\nand the settings the preflight reads (sleeping, draining and overlap seconds, config as code, volume).\nservice_id reads another tracked service instead (own false, no cluster state). conflict when Ket is not on\nRailway or not connected. Needs instance admin.\n",
         "operationId": "railway_scale.get",
         "parameters": [
           {
-            "description": "Org id (`org_...`) the call is audited under",
+            "description": "Org id (`org_...`)",
             "in": "path",
             "name": "org_id",
             "required": true,
             "schema": {
-              "description": "Org id (`org_...`) the call is audited under",
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "a tracked Railway service of the instance connection (default Ket's own service)",
+            "in": "query",
+            "name": "service_id",
+            "required": false,
+            "schema": {
+              "description": "a tracked Railway service of the instance connection (default Ket's own service)",
+              "maxLength": 64,
               "type": "string",
               "x-struct": null,
               "x-validate": null
@@ -221598,6 +225282,7 @@
                         "europe-west4-drams3a": 2
                       },
                       "max_replicas": 42,
+                      "own": true,
                       "plan": "pro",
                       "regions": [
                         {
@@ -221687,7 +225372,7 @@
       },
       "post": {
         "callbacks": {},
-        "description": "Applies a new layout (replicas per Railway region) to Ket's own service through the Railway API after the\nchecks of railway_scale.preview: refused (conflict, details.refusals) while the preview has refusals, and\n(details.warnings, reason confirm_warnings) while it has warnings unless accept_warnings is true. Stores a\nscale change (rsc_) in state pending and returns it; a background job sends it (serviceInstanceUpdate, or one\nstaged patch commit with path staged) and watches the deployment: done only when every new replica runs and\njoined Ket's cluster, failed when the deployment fails, Railway refuses or 10 minutes pass. Follow it with\nrailway_scale.changes. One change per service at a time. Needs instance admin; audited.\n",
+        "description": "Applies a new layout (replicas per Railway region) to Ket's own service through the Railway API after the\nchecks of railway_scale.preview: refused (conflict, details.refusals) while the preview has refusals, and\n(details.warnings, reason confirm_warnings) while it has warnings unless accept_warnings is true. Stores a\nscale change (rsc_) in state pending and returns it; a background job sends it (serviceInstanceUpdate, or one\nstaged patch commit with path staged) and watches the deployment: done only when every new replica runs and\njoined Ket's cluster, failed when the deployment fails, Railway refuses or 10 minutes pass. Follow it with\nrailway_scale.changes. One change per service at a time. service_id scales another tracked service whose\nallow_writes is on (done once its replicas run). Needs instance admin; audited.\n",
         "operationId": "railway_scale.apply",
         "parameters": [
           {
@@ -221748,6 +225433,13 @@
                   "reason": {
                     "description": "why, for the history",
                     "maxLength": 500,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "service_id": {
+                    "description": "a tracked Railway service of the instance connection with allow_writes (default Ket's own service)",
+                    "maxLength": 64,
                     "type": "string",
                     "x-struct": null,
                     "x-validate": null

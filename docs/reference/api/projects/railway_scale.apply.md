@@ -24,7 +24,8 @@ checks of railway_scale.preview: refused (conflict, details.refusals) while the 
 scale change (rsc_) in state pending and returns it; a background job sends it (serviceInstanceUpdate, or one
 staged patch commit with path staged) and watches the deployment: done only when every new replica runs and
 joined Ket's cluster, failed when the deployment fails, Railway refuses or 10 minutes pass. Follow it with
-railway_scale.changes. One change per service at a time. Needs instance admin; audited.
+railway_scale.changes. One change per service at a time. service_id scales another tracked service whose
+allow_writes is on (done once its replicas run). Needs instance admin; audited.
 
 ## Parameters
 
@@ -36,6 +37,7 @@ railway_scale.changes. One change per service at a time. Needs instance admin; a
 | `layout` | body | object | yes | replicas per Railway region, e.g. {"europe-west4-drams3a": 2, "us-west2": 1}; a region left out or 0 runs no replicas |
 | `path` | body | "update" \| "staged" |  | update (default): serviceInstanceUpdate; staged: one environment patch commit, which deploys |
 | `reason` | body | string |  | why, for the history |
+| `service_id` | body | string |  | a tracked Railway service of the instance connection with allow_writes (default Ket's own service) |
 | `set_draining` | body | boolean |  | also raise the service's draining time to 30 s in the same change |
 
 ## Example

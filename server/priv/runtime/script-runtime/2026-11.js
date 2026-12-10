@@ -1570,7 +1570,6 @@ var computed = {
 };
 var http = { route: (spec) => defs({}, { handle: `http.route:${spec}` }) };
 var ui = { item: (path) => defs({}, { props: `ui.props:${path}` }) };
-var railway = defs({}, { deployChanged: "railway.deployChanged" });
 var webhooks = {
   incoming: (name) => defs({}, { receive: `webhooks.receive:${name}` })
 };
@@ -1679,8 +1678,7 @@ Object.assign(globalThis, {
       "policies",
       "http",
       "webhooks",
-      "ui",
-      "railway"
+      "ui"
     ].map((k) => [k, rest[k]])
   ),
   utils: utils2,

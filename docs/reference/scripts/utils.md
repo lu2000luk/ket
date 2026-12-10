@@ -54,5 +54,7 @@ interface Utils {
   annotations: AnnotationsUtils;
   /** KRM series, PromQL and monitors of the env (26 §15.2); needs capabilities({ metrics: "read" }). */
   metrics: MetricsApi;
+  /** Ket on Railway (27 §18.1); needs capabilities({ railway: "read" }), scale.apply needs railway: "admin". */
+  railway: RailwayApi;
 }
 ```

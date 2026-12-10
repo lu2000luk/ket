@@ -16,6 +16,7 @@
 | [`crash`](globals.md#crash) | [`Ket.CrashApi`](crash.md#crashapi) |
 | [`feedback`](globals.md#feedback) | [`Ket.FeedbackApi`](feedback.md#feedbackapi) |
 | [`krm`](globals.md#krm) | [`Ket.KrmApi`](krm.md#krmapi) |
+| [`railway`](globals.md#railway) | [`Ket.RailwayHooksApi`](railway.md#railwayhooksapi) |
 | [`ai`](globals.md#ai) | [`Ket.AiApi`](custom-apitype-conversion.md#aiapi) |
 | [`flags`](globals.md#flags) | [`Ket.FlagsApi`](flags.md#flagsapi) |
 | [`journeys`](globals.md#journeys) | [`Ket.JourneysApi`](journeys-messaging.md#journeysapi) |
@@ -32,7 +33,6 @@
 | [`policies`](globals.md#policies) | [`Ket.PoliciesApi`](behavior-policies-insight-transforms.md#policiesapi) |
 | [`insights`](globals.md#insights) | [`Ket.InsightsApi`](behavior-policies-insight-transforms.md#insightsapi) |
 | [`ui`](globals.md#ui) | [`Ket.UiApi`](ui-kit.md#uiapi) |
-| [`railway`](globals.md#railway) | [`Ket.RailwayHooksApi`](railway.md#railwayhooksapi) |
 
 ## Types
 
@@ -50,13 +50,13 @@
 | [Crash](crash.md) | `StackFrame`, `CrashException`, `CrashContext`, `Priority`, `BeforeGroupContext`, `CrashApi` |
 | [Feedback](feedback.md) | `FeedbackContext`, `SurveyContext`, `FeedbackApi` |
 | [KRM: triggers fired after the change commits, never on ingest](krm.md) | `KrmMonitorView`, `KrmStatusContext`, `KrmCheckContext`, `KrmConfigContext`, `KrmApi` |
+| [Railway: triggers fired after the change is saved](railway.md) | `RailwayServiceView`, `RailwayDeployContext`, `RailwayReplicaContext`, `RailwayScaleContext`, `RailwayHooksApi` |
 | [AI](ai.md) | `AiContentPart`, `AiMessage`, `ReasoningEffort`, `Usage`, `UsageWindows`, `AiLogMode`, `Conversation`, `AiRequest`, `AiRequestContext`, `BeforeSendContext`, `AiErrorContext`, `AiResponseContext`, `ConversationContext`, `ResolveAliasContext`, `SatisfactionContext`, `BudgetContext`, `ModelPick`, `FetchCacheOptions`, `AliasResolution`, `EvalScoreContext`, `EvalScore`, `DatasetEntry`, `DatasetPreprocessContext`, `AiModelKind`, `AiClientFormat` |
 | [custom apiType conversion: the provider's attached script converts both directions](custom-apitype-conversion.md) | `AiProviderOperation`, `AiPayload`, `AiUsageReport`, `AiUpstreamRequest`, `AiClientResponse`, `AiStreamEvent`, `AiStreamResult`, `AiErrorVerdict`, `AiProviderContext`, `AiUpstreamResponse`, `AiProviderResponseContext`, `AiProviderStreamContext`, `AiProviderHooks`, `AiPromptResult`, `AiApi` |
 | [Flags](flags.md) | `FlagVal`, `FlagKey`, `FlagResult`, `FlagContext`, `UserFlags`, `UserOffers`, `FlagHandle`, `FlagStatePatch`, `ScheduledChange`, `ScheduledChangeHandle`, `GuardResult`, `RolloutBp`, `RolloutStep`, `BusinessHours`, `RolloutPlanSpec`, `RolloutGuard`, `RolloutPlan`, `RolloutHandle`, `FlagsApi` |
 | [Journeys & messaging](journeys-messaging.md) | `JourneyNodeDef`, `JourneyNodeContext`, `JourneyNodeResult`, `JourneysApi`, `MessageChannel`, `MessageBeforeSendContext`, `MessagingProviderDef`, `ProviderConnection`, `EmailAddress`, `ProviderSendContext`, `ProviderSendResult`, `ProviderCallbackContext`, `ProviderCallbackResult`, `MessagingProviderHooks`, `MessagingApi` |
 | [Schedules, jobs, computed, http, webhooks](schedules-jobs-computed-http-webhooks.md) | `ScheduleContext`, `SchedulesApi`, `JobContext`, `JobsApi`, `CompVal`, `ComputeContext`, `ComputedApi`, `HttpMethod`, `HttpContext`, `HttpApi`, `IncomingWebhookContext`, `WebhooksApi` |
 | [UI Kit](ui-kit.md) | `UiPropsContext`, `UiPropsResult`, `UiApi` |
-| [Railway](railway.md) | `RailwayDeployContext`, `RailwayHooksApi` |
 | [Experiments](experiments.md) | `ExperimentStatus`, `Experiment`, `ExperimentVariantResult`, `ExperimentResult`, `ExperimentBanner`, `ExperimentReadout`, `SufficientStats`, `ExperimentComputeInput`, `ExperimentPowerInput`, `ExperimentPower`, `StoredExperimentResult`, `ExperimentsApi` |
 | [Behavior, policies, insight transforms](behavior-policies-insight-transforms.md) | `BehaviorVector`, `BehaviorCluster`, `BehaviorApi`, `PolicyAssignment`, `PolicyAssignmentRow`, `PolicyExplain`, `PolicyAssignRun`, `PolicyPatch`, `PolicyTargetContext`, `PolicyTargetResult`, `PolicyDecideContext`, `PolicyModel`, `PolicyResults`, `PolicyHandle`, `PoliciesApi`, `InsightTable`, `InsightBlock`, `InsightTransformResult`, `InsightTransformContext`, `InsightExportFormat`, `InsightRunOptions`, `InsightExportOptions`, `InsightsApi` |
 | [Connectors (utils.app.db)](connectors.md) | `QueryOptions`, `SqlResult`, `SqlClient`, `RedisClient`, `MongoSort`, `MongoCollection`, `MongoClient`, `HttpResult`, `HttpRequestOptions`, `HttpConnectorClient`, `ObsTime`, `PromSeries`, `PromResult`, `PrometheusClient`, `LokiLogs`, `LokiOptions`, `LokiClient`, `TempoSpan`, `TempoTrace`, `TempoClient`, `ConnectorClient` |
@@ -65,6 +65,7 @@
 | [smartDecide](smartdecide.md) | `DecideBase` |
 | [utils.trace](utils-trace.md) | `TraceAttrs`, `TraceUtils` |
 | [utils](utils.md) | `Utils` |
+| [Railway; metrics are read through utils.metrics with the railway.* names](railway-metrics-are-read-through-utils-metrics-with-the-railway-names.md) | `RailwayReplicaStatus`, `RailwayReplica`, `RailwayLayout`, `RailwayScaleChange`, `RailwayEdgeLog`, `RailwayApi` |
 | [metrics](metrics.md) | `MetricPoint`, `MetricSeries`, `MetricsQuery`, `Monitor`, `MetricsApi` |
 | [ad spend](ad-spend.md) | `AdSpendRow`, `AdSpendGoal`, `AdSpendReportQuery`, `AdSpendReport`, `AdSpendFix`, `AdSpendDiagnosis`, `AdSpendUtils` |
 | [annotations](annotations.md) | `Annotation`, `AnnotationsUtils` |

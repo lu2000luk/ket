@@ -22,7 +22,8 @@ GET /api/v1/orgs/{org_id}/admin/railway/scale/changes
 The scale changes of the instance's Railway connection, newest first: before and after layouts, state
 (pending, applying, waiting, done, failed, rolled_back), who and why, the path, the deployment watched, the
 last watch status (deployment status, running and clustered replicas per region), the error of a failed one,
-the warnings accepted and rollback_of for rollbacks. Filter by state; paged with limit/after. Empty when Ket
+the warnings accepted and rollback_of for rollbacks (autoscale actions have actor railway_autoscale:<rule>).
+Filter by state or service_id; paged with limit/after. Empty when Ket
 is not connected to Railway. Needs instance admin.
 
 ## Parameters
@@ -32,6 +33,7 @@ is not connected to Railway. Needs instance admin.
 | `org_id` | path | string | yes | Org id (`org_...`) |
 | `after` | query | string |  | `next` of the previous page |
 | `limit` | query | integer |  | page size (default 50) |
+| `service_id` | query | string |  | only this Railway service |
 | `state` | query | "pending" \| "applying" \| "waiting" \| "done" \| "failed" \| "rolled_back" |  |  |
 
 ## Example

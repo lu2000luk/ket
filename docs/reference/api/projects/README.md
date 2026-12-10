@@ -61,7 +61,20 @@
 | [`railway.connect`](railway.connect.md) | `POST /api/v1/orgs/{org_id}/admin/railway/connect` | Connect Ket to Railway with an API token |
 | [`railway.status`](railway.status.md) | `GET /api/v1/orgs/{org_id}/admin/railway` | Railway detection, adaptations, cluster and connection |
 | [`railway.token_check`](railway.token_check.md) | `POST /api/v1/orgs/{org_id}/admin/railway/token-check` | Check a Railway API token: kind, reach, permissions |
+| [`railway_autoscale.create`](railway_autoscale.create.md) | `POST /api/v1/orgs/{org_id}/admin/railway/autoscale` | Create a Railway autoscale rule |
+| [`railway_autoscale.delete`](railway_autoscale.delete.md) | `DELETE /api/v1/orgs/{org_id}/admin/railway/autoscale/{name}` | Delete a Railway autoscale rule |
+| [`railway_autoscale.evaluate`](railway_autoscale.evaluate.md) | `POST /api/v1/orgs/{org_id}/admin/railway/autoscale/{name}/evaluate` | Dry-run a Railway autoscale rule over the last hour |
+| [`railway_autoscale.get`](railway_autoscale.get.md) | `GET /api/v1/orgs/{org_id}/admin/railway/autoscale/{name}` | Get a Railway autoscale rule |
+| [`railway_autoscale.list`](railway_autoscale.list.md) | `GET /api/v1/orgs/{org_id}/admin/railway/autoscale` | List the Railway autoscale rules |
+| [`railway_autoscale.update`](railway_autoscale.update.md) | `PATCH /api/v1/orgs/{org_id}/admin/railway/autoscale/{name}` | Change a Railway autoscale rule |
+| [`railway_cluster.diagnose`](railway_cluster.diagnose.md) | `GET /api/v1/orgs/{org_id}/admin/railway/cluster/diagnose` | Diagnose Ket's cluster on Railway |
+| [`railway_edge.http_log_instance`](railway_edge.http_log_instance.md) | `GET /api/v1/orgs/{org_id}/admin/railway/edge/{id}` | Get Railway's HTTP log of an env-less request |
+| [`railway_edge.list_instance`](railway_edge.list_instance.md) | `GET /api/v1/orgs/{org_id}/admin/railway/edge` | List Railway's HTTP logs of Ket's own service |
 | [`railway_limits.update`](railway_limits.update.md) | `POST /api/v1/orgs/{org_id}/admin/railway/limits` | Set the vCPU and memory limits of Ket's Railway service |
+| [`railway_oauth.complete`](railway_oauth.complete.md) | `POST /api/v1/orgs/{org_id}/admin/railway/oauth/complete` | Finish Sign in with Railway |
+| [`railway_oauth.get`](railway_oauth.get.md) | `GET /api/v1/orgs/{org_id}/admin/railway/oauth` | Show the Sign in with Railway app |
+| [`railway_oauth.start`](railway_oauth.start.md) | `POST /api/v1/orgs/{org_id}/admin/railway/oauth/start` | Start Sign in with Railway |
+| [`railway_oauth.update`](railway_oauth.update.md) | `PUT /api/v1/orgs/{org_id}/admin/railway/oauth` | Register the Sign in with Railway app |
 | [`railway_replicas.list`](railway_replicas.list.md) | `GET /api/v1/orgs/{org_id}/admin/railway/replicas` | Ket's replicas and their cluster state |
 | [`railway_roles.get`](railway_roles.get.md) | `GET /api/v1/orgs/{org_id}/admin/railway/roles` | Railway region roles and the primary region |
 | [`railway_roles.update`](railway_roles.update.md) | `PATCH /api/v1/orgs/{org_id}/admin/railway/roles` | Set Railway region roles and the primary region |

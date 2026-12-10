@@ -24,7 +24,8 @@ the plan or 64 nodes, a volume or a single-node backend (local SQLite app DB, Du
 more than one replica, replicas set in config as code unless force, a region the project lacks) and warnings
 that apply needs accept_warnings for (serverless sleeping, draining under 30 s unless set_draining, jobs or
 query outside the primary region, the WAL on ephemeral disk), the roles each region runs and an approximate
-monthly cost change. conflict when Ket is not on Railway or not connected. Needs instance admin.
+monthly cost change. service_id checks another tracked service with allow_writes (Railway's own limits only).
+conflict when Ket is not on Railway or not connected. Needs instance admin.
 
 ## Parameters
 
@@ -34,6 +35,7 @@ monthly cost change. conflict when Ket is not on Railway or not connected. Needs
 | `force` | body | boolean |  | apply anyway when the replicas are set in config as code (the next deploy may undo it) |
 | `layout` | body | object | yes | replicas per Railway region, e.g. {"europe-west4-drams3a": 2, "us-west2": 1}; a region left out or 0 runs no replicas |
 | `path` | body | "update" \| "staged" |  | update (default): serviceInstanceUpdate; staged: one environment patch commit, which deploys |
+| `service_id` | body | string |  | a tracked Railway service of the instance connection with allow_writes (default Ket's own service) |
 | `set_draining` | body | boolean |  | also raise the service's draining time to 30 s in the same change |
 
 ## Example

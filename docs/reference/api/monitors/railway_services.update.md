@@ -21,7 +21,9 @@ PATCH /api/v1/orgs/{org_id}/integrations/{id}/railway/services/{service_id}
 Changes how a tracked Railway service is read: env_id (the Ket env receiving its metrics; new points go there,
 stored ones stay), sample_s (Railway's sample rate, 10..300 s), http_metrics, volumes, measurements (the
 Railway measurements stored), logs / build_logs (import its deploy / build logs into otel_logs with source
-railway, read with otel_logs.search), project_id / environment_id. Absent fields keep their value. not_found
+railway, read with otel_logs.search), allow_writes (Ket may scale it and change its settings and limits through
+railway_scale.*, railway_settings.apply_recommended, railway_limits.update and autoscale; needs
+integrations:admin), project_id / environment_id. Absent fields keep their value. not_found
 when the service is not tracked (railway_services.track).
 
 ## Parameters
@@ -31,6 +33,7 @@ when the service is not tracked (railway_services.track).
 | `org_id` | path | string | yes | Org id (`org_...`) |
 | `id` | path | string | yes | the railway install (`int_...` or name); railway.status names the instance connection |
 | `service_id` | path | string | yes | a Railway service id |
+| `allow_writes` | body | boolean |  | let Ket scale the service and change its settings and limits (default false; needs integrations:admin) |
 | `build_logs` | body | boolean |  | import its build logs too (default false) |
 | `env_id` | body | string |  | the Ket env (`env_...`) that receives the service's metrics |
 | `environment_id` | body | string |  | Railway environment of the service when not the install's |
@@ -58,6 +61,7 @@ Response `200`:
 
 ```json
 {
+  "allow_writes": false,
   "build_logs": false,
   "deployment_status": "SUCCESS",
   "env_id": "env_01h455vb4pex5vsknk084sn02r",

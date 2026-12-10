@@ -34,6 +34,7 @@ pending. Needs instance admin; audited.
 | `force` | body | boolean |  | apply anyway when the replicas are set in config as code (the next deploy may undo it) |
 | `path` | body | "update" \| "staged" |  | update (default): serviceInstanceUpdate; staged: one environment patch commit, which deploys |
 | `reason` | body | string |  |  |
+| `service_id` | body | string |  | a tracked Railway service of the instance connection with allow_writes (default Ket's own service) |
 | `set_draining` | body | boolean |  | also raise the service's draining time to 30 s in the same change |
 
 ## Example

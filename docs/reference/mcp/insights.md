@@ -866,6 +866,25 @@ Get Railway's HTTP log of a request. Permission `analytics:read`, risk read (rea
 | `id` | string | yes | the edge's request id (X-Railway-Request-Id) or Ket's `req_...` |
 | `to` | string (date-time) |  |  |
 
+### `railway_edge_list`
+
+List Railway's HTTP logs of an environment. Permission `analytics:read`, risk read (read-only, idempotent) · REST: [`railway_edge.list`](../api/insights/railway_edge.list.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `after` | string |  | `next` of the previous page |
+| `deployment_id` | string |  |  |
+| `edge_only` | boolean |  | true: only requests Ket never saw; false: only requests Ket kept |
+| `edge_region` | string |  |  |
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `from` | string (date-time) |  | default 24 hours ago |
+| `limit` | integer |  | page size (default 50) |
+| `replica_id` | string |  |  |
+| `service_id` | string |  | a Railway service id |
+| `status` | integer |  | the edge's status |
+| `status_class` | integer |  | the edge's status class (5 = 5xx) |
+| `to` | string (date-time) |  |  |
+
 ### `report_runs_get`
 
 Get a report run with its frozen results. Permission `insights:read`, risk read (read-only, idempotent) · REST: [`report_runs.get`](../api/insights/report_runs.get.md).

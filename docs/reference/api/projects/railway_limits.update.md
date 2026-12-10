@@ -20,8 +20,8 @@ POST /api/v1/orgs/{org_id}/admin/railway/limits
 
 Sets the vertical limits of Ket's own Railway service per replica with serviceInstanceLimitsUpdate: vcpus,
 memory_gb, or both (at least one); an absent one keeps its value. Railway applies them on the next deploy and
-bills what replicas use up to the limit; the replica count is not changed here. Needs instance admin and
-the Railway connection with write access to Ket's service.
+bills what replicas use up to the limit; the replica count is not changed here. service_id sets them on another
+tracked service with allow_writes. Needs instance admin and the Railway connection with write access.
 
 ## Parameters
 
@@ -29,6 +29,7 @@ the Railway connection with write access to Ket's service.
 |---|---|---|---|---|
 | `org_id` | path | string | yes | Org id (`org_...`) the call is audited under |
 | `memory_gb` | body | number |  | memory per replica in GB |
+| `service_id` | body | string |  | a tracked Railway service of the instance connection with allow_writes (default Ket's own service) |
 | `vcpus` | body | number |  | vCPUs per replica |
 
 ## Example

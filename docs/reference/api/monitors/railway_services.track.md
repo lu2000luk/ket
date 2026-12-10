@@ -21,8 +21,9 @@ POST /api/v1/orgs/{org_id}/integrations/{id}/railway/services
 Tracks a Railway service of a railway install (e.g. the app's Postgres or the customer's app): its CPU, memory,
 network, ephemeral disk, volume, backup and HTTP metrics are stored as KRM metrics under a service monitor
 rw.<service> and one monitor per replica, in env_id (default the install's env, else the first production env).
-Settings: sample_s, http_metrics, volumes, measurements; project_id / environment_id for a service outside the
-install's project (workspace or account token). Reads backfill_days (default 7, at most 30) of history in the
+Settings: sample_s, http_metrics, volumes, measurements, allow_writes (Ket may scale it and change its settings
+and limits; needs integrations:admin); project_id / environment_id for a service outside the install's project
+(workspace or account token). Reads backfill_days (default 7, at most 30) of history in the
 background. Tracking a tracked service changes its settings. At most 50 per install.
 
 ## Parameters
@@ -31,6 +32,7 @@ background. Tracking a tracked service changes its settings. At most 50 per inst
 |---|---|---|---|---|
 | `org_id` | path | string | yes | Org id (`org_...`) |
 | `id` | path | string | yes | the railway install (`int_...` or name); railway.status names the instance connection |
+| `allow_writes` | body | boolean |  | let Ket scale the service and change its settings and limits (default false; needs integrations:admin) |
 | `backfill_days` | body | integer |  | days of Railway's metric history to read back (default 7; 0 = none) |
 | `build_logs` | body | boolean |  | import its build logs too (default false) |
 | `env_id` | body | string |  | the Ket env (`env_...`) that receives the service's metrics |
@@ -60,6 +62,7 @@ Response `200`:
 
 ```json
 {
+  "allow_writes": false,
   "build_logs": false,
   "deployment_status": null,
   "env_id": "env_01h455vb4pex5vsknk084sn02r",

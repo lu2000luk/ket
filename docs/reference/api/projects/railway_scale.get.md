@@ -23,13 +23,15 @@ Ket's own Railway service as the Scale view shows it, read through the instance'
 deployment), every replica with its Railway status, the Ket node running it and whether it is clustered, the
 latest deployment, the regions of the project, the plan and its replica maximum, the scale change in flight
 and the settings the preflight reads (sleeping, draining and overlap seconds, config as code, volume).
-conflict when Ket is not on Railway or not connected. Needs instance admin.
+service_id reads another tracked service instead (own false, no cluster state). conflict when Ket is not on
+Railway or not connected. Needs instance admin.
 
 ## Parameters
 
 | Name | In | Type | Required | Description |
 |---|---|---|---|---|
-| `org_id` | path | string | yes | Org id (`org_...`) the call is audited under |
+| `org_id` | path | string | yes | Org id (`org_...`) |
+| `service_id` | query | string |  | a tracked Railway service of the instance connection (default Ket's own service) |
 
 ## Example
 
@@ -56,6 +58,7 @@ Response `200`:
     "europe-west4-drams3a": 2
   },
   "max_replicas": 42,
+  "own": true,
   "plan": "pro",
   "regions": [
     {

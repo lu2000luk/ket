@@ -536,6 +536,130 @@ Check a Railway API token: kind, reach, permissions. Permission `instance:admin`
 | `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
 | `project_id` | string |  | the Railway project the token must reach (default: the one Ket runs in) |
 
+### `railway_autoscale_create`
+
+Create a Railway autoscale rule. Permission `instance:admin`, risk write · REST: [`railway_autoscale.create`](../api/projects/railway_autoscale.create.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `cooldown_s` | integer |  | seconds between two actions (default 600) |
+| `enabled` | boolean |  | acts only when true (default false) |
+| `for_s` | integer |  | seconds every point must cross the threshold (default 300) |
+| `kind` | "metric" \| "schedule" | yes |  |
+| `max` | integer \| null |  | replicas per region |
+| `metric` | object \| null |  | metric rules: the series read every minute |
+| `min` | integer |  | replicas per region (default 1) |
+| `name` | string | yes | the rule's name |
+| `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
+| `regions` | string[] |  | Railway regions it scales (empty: the service's regions now) |
+| `scale_in_below` | number \| null |  |  |
+| `scale_out_above` | number \| null |  |  |
+| `schedule` | object \| null |  | schedule rules: the replicas per region by time of day |
+| `service_id` | string \| null |  | a tracked service with allow_writes (null: Ket's own service) |
+| `step` | integer |  | replicas per action (default 1) |
+
+### `railway_autoscale_delete`
+
+Delete a Railway autoscale rule. Permission `instance:admin`, risk write · REST: [`railway_autoscale.delete`](../api/projects/railway_autoscale.delete.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `name` | string | yes | the rule's name |
+| `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
+
+### `railway_autoscale_evaluate`
+
+Dry-run a Railway autoscale rule over the last hour. Permission `instance:admin`, risk read (read-only, idempotent) · REST: [`railway_autoscale.evaluate`](../api/projects/railway_autoscale.evaluate.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `layout` | object |  | region → replicas to start from (default what Railway reports now) |
+| `name` | string | yes | the rule's name |
+| `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
+
+### `railway_autoscale_get`
+
+Get a Railway autoscale rule. Permission `instance:admin`, risk read (read-only, idempotent) · REST: [`railway_autoscale.get`](../api/projects/railway_autoscale.get.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `name` | string | yes | the rule's name |
+| `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
+
+### `railway_autoscale_list`
+
+List the Railway autoscale rules. Permission `instance:admin`, risk read (read-only, idempotent) · REST: [`railway_autoscale.list`](../api/projects/railway_autoscale.list.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `after` | string |  | `next` of the previous page |
+| `limit` | integer |  | page size (default 50) |
+| `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
+
+### `railway_autoscale_update`
+
+Change a Railway autoscale rule. Permission `instance:admin`, risk write · REST: [`railway_autoscale.update`](../api/projects/railway_autoscale.update.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `cooldown_s` | integer |  | seconds between two actions (default 600) |
+| `enabled` | boolean |  | acts only when true (default false) |
+| `for_s` | integer |  | seconds every point must cross the threshold (default 300) |
+| `kind` | "metric" \| "schedule" |  |  |
+| `max` | integer \| null |  | replicas per region |
+| `metric` | object \| null |  | metric rules: the series read every minute |
+| `min` | integer |  | replicas per region (default 1) |
+| `name` | string | yes | the rule's name |
+| `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
+| `regions` | string[] |  | Railway regions it scales (empty: the service's regions now) |
+| `scale_in_below` | number \| null |  |  |
+| `scale_out_above` | number \| null |  |  |
+| `schedule` | object \| null |  | schedule rules: the replicas per region by time of day |
+| `service_id` | string \| null |  | a tracked service with allow_writes (null: Ket's own service) |
+| `step` | integer |  | replicas per action (default 1) |
+
+### `railway_cluster_diagnose`
+
+Diagnose Ket's cluster on Railway. Permission `instance:admin`, risk read (read-only, idempotent) · REST: [`railway_cluster.diagnose`](../api/projects/railway_cluster.diagnose.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
+| `replica_id` | string |  | read the DNS and network flow logs of this replica (default the unclustered ones) |
+
+### `railway_edge_http_log_instance`
+
+Get Railway's HTTP log of an env-less request. Permission `instance:admin`, risk read (read-only, idempotent) · REST: [`railway_edge.http_log_instance`](../api/projects/railway_edge.http_log_instance.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `from` | string (date-time) |  | for an edge id: default 24 hours ago |
+| `id` | string | yes | the edge's request id (X-Railway-Request-Id) or Ket's `req_...` |
+| `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
+| `to` | string (date-time) |  |  |
+
+### `railway_edge_list_instance`
+
+List Railway's HTTP logs of Ket's own service. Permission `instance:admin`, risk read (read-only, idempotent) · REST: [`railway_edge.list_instance`](../api/projects/railway_edge.list_instance.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `after` | string |  | `next` of the previous page |
+| `deployment_id` | string |  |  |
+| `edge_only` | boolean |  | true: only requests Ket never saw; false: only requests Ket kept |
+| `edge_region` | string |  |  |
+| `from` | string (date-time) |  | default 24 hours ago |
+| `limit` | integer |  | page size (default 50) |
+| `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
+| `replica_id` | string |  |  |
+| `service_id` | string |  | a Railway service id |
+| `status` | integer |  | the edge's status |
+| `status_class` | integer |  | the edge's status class (5 = 5xx) |
+| `to` | string (date-time) |  |  |
+
 ### `railway_limits_update`
 
 Set the vCPU and memory limits of Ket's Railway service. Permission `instance:admin`, risk write · REST: [`railway_limits.update`](../api/projects/railway_limits.update.md).
@@ -545,7 +669,16 @@ Set the vCPU and memory limits of Ket's Railway service. Permission `instance:ad
 | `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
 | `memory_gb` | number |  | memory per replica in GB |
 | `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
+| `service_id` | string |  | a tracked Railway service of the instance connection with allow_writes (default Ket's own service) |
 | `vcpus` | number |  | vCPUs per replica |
+
+### `railway_oauth_get`
+
+Show the Sign in with Railway app. Permission `instance:admin`, risk read (read-only, idempotent) · REST: [`railway_oauth.get`](../api/projects/railway_oauth.get.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
 
 ### `railway_replicas_list`
 
@@ -592,6 +725,7 @@ Change the replicas and regions of Ket's Railway service. Permission `instance:a
 | `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
 | `path` | "update" \| "staged" |  | update (default): serviceInstanceUpdate; staged: one environment patch commit, which deploys |
 | `reason` | string |  | why, for the history |
+| `service_id` | string |  | a tracked Railway service of the instance connection with allow_writes (default Ket's own service) |
 | `set_draining` | boolean |  | also raise the service's draining time to 30 s in the same change |
 
 ### `railway_scale_changes`
@@ -603,6 +737,7 @@ History of Railway scale changes. Permission `instance:admin`, risk read (read-o
 | `after` | string |  | `next` of the previous page |
 | `limit` | integer |  | page size (default 50) |
 | `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
+| `service_id` | string |  | only this Railway service |
 | `state` | "pending" \| "applying" \| "waiting" \| "done" \| "failed" \| "rolled_back" |  |  |
 
 ### `railway_scale_get`
@@ -612,6 +747,7 @@ Replicas and regions of Ket's Railway service. Permission `instance:admin`, risk
 | Argument | Type | Required | Description |
 |---|---|---|---|
 | `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
+| `service_id` | string |  | a tracked Railway service of the instance connection (default Ket's own service) |
 
 ### `railway_scale_preview`
 
@@ -623,6 +759,7 @@ Preview a replica layout for Ket's Railway service. Permission `instance:admin`,
 | `layout` | object | yes | replicas per Railway region, e.g. {"europe-west4-drams3a": 2, "us-west2": 1}; a region left out or 0 runs no replicas |
 | `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
 | `path` | "update" \| "staged" |  | update (default): serviceInstanceUpdate; staged: one environment patch commit, which deploys |
+| `service_id` | string |  | a tracked Railway service of the instance connection with allow_writes (default Ket's own service) |
 | `set_draining` | boolean |  | also raise the service's draining time to 30 s in the same change |
 
 ### `railway_scale_rollback`
@@ -638,6 +775,7 @@ Roll back a Railway scale change. Permission `instance:admin`, risk write · RES
 | `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
 | `path` | "update" \| "staged" |  | update (default): serviceInstanceUpdate; staged: one environment patch commit, which deploys |
 | `reason` | string |  |  |
+| `service_id` | string |  | a tracked Railway service of the instance connection with allow_writes (default Ket's own service) |
 | `set_draining` | boolean |  | also raise the service's draining time to 30 s in the same change |
 
 ### `railway_settings_apply_recommended`
@@ -649,6 +787,7 @@ Apply the recommended Railway settings to Ket's service. Permission `instance:ad
 | `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
 | `keys` | "healthcheck_path" \| "draining_seconds" \| "overlap_seconds" \| "restart_policy" \| "sleep" \| "tracing"[] |  | the settings to apply (default every failing one) |
 | `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
+| `service_id` | string |  | a tracked Railway service of the instance connection with allow_writes (default Ket's own service) |
 
 ### `railway_settings_check`
 

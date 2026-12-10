@@ -23,8 +23,11 @@ The nodes of this Ket cluster and the replicas the railway cluster strategy foun
 networking (DNS of RAILWAY_PRIVATE_DOMAIN and recent node heartbeats), sorted by node. Each has its Erlang node,
 private address, Railway replica id, region and deployment, roles and cluster state: clustered (connected),
 joining (found less than 60 s ago) or not_clustered (found earlier but not connected; error has the last
-connect error). strategy is the effective KET_CLUSTER_STRATEGY; strategy_note says why clustering is off on
-Railway (a local SQLite app DB or DuckDB run on one node only). Paged with limit/after.
+connect error). Merged with Railway's instance list as last polled: monitor_id/monitor_name name the replica's
+KRM monitor (Nodes page), railway_status its instance status, and a running replica no node answers for is
+listed with node null and via ["railway"]. strategy is the effective KET_CLUSTER_STRATEGY; strategy_note says
+why clustering is off on Railway (a local SQLite app DB or DuckDB run on one node only). Paged with limit/after
+(pass next as after).
 
 ## Parameters
 
@@ -54,7 +57,11 @@ Response `200`:
       "deployment_id": "9a8b7c6d-5e4f-4a3b-9c2d-1e0f9a8b7c6d",
       "error": null,
       "first_seen_at": null,
+      "hostname": "7f3c2a1b9e0d",
+      "monitor_id": "krm_01h455vb4pex5vsknk084sn02r",
+      "monitor_name": "ket@7f3c2a1b9e0d",
       "node": "ket@10.250.0.4",
+      "railway_status": "RUNNING",
       "region": "europe-west4-drams3a",
       "replica_id": "0f1e2d3c-4b5a-4968-8776-655443322110",
       "roles": [
@@ -75,7 +82,11 @@ Response `200`:
       "deployment_id": null,
       "error": "unreachable",
       "first_seen_at": 1765299990000,
+      "hostname": null,
+      "monitor_id": null,
+      "monitor_name": null,
       "node": "ket@10.250.0.7",
+      "railway_status": null,
       "region": null,
       "replica_id": null,
       "roles": [],
