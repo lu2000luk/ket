@@ -1,0 +1,66 @@
+# krm service install (windows)
+# warning: --cap applies to systemd only; ignored for windows
+install /tmp/krm -> C:\Program Files\krm\krm.exe
+mkdir C:\ProgramData\krm (0750)
+write C:\ProgramData\krm\krm.toml (0640)
+  | name = "web-1"
+  | endpoint = "https://ket.example.com"
+  | token_file = 'C:\ProgramData\krm\token'
+write C:\ProgramData\krm\token (0600)
+  | <secret>
+scm create krm
+  | display_name = KetResourceMonitor (krm)
+  | description = Measures this machine and sends the data to Ket
+  | executable = C:\Program Files\krm\krm.exe
+  | arguments = --config C:\ProgramData\krm\krm.toml run --windows-service
+  | account = NT SERVICE\krm
+  | start = auto
+  | error_control = normal
+  | failure_actions = restart/5s, restart/5s, restart/5s
+  | failure_reset = 86400s
+  | failure_actions_on_non_crash = true
+  | sid_type = unrestricted
+run icacls C:\ProgramData\krm /inheritance:r /grant:r *S-1-5-18:(OI)(CI)F *S-1-5-32-544:(OI)(CI)F "NT SERVICE\krm:(OI)(CI)M"
+scm start krm
+
+# krm service install (windows)
+# warning: --cap applies to systemd only; ignored for windows
+install /tmp/krm -> C:\Program Files\krm\krm.exe
+mkdir C:\ProgramData\krm (0750)
+write C:\ProgramData\krm\krm.toml (0640)
+  | name = "web-1"
+  | endpoint = "https://ket.example.com"
+  | token = "ket_krm_enroll_key_abcd"
+scm create krm
+  | display_name = KetResourceMonitor (krm)
+  | description = Measures this machine and sends the data to Ket
+  | executable = C:\Program Files\krm\krm.exe
+  | arguments = --config C:\ProgramData\krm\krm.toml run --windows-service
+  | account = NT SERVICE\krm
+  | start = auto
+  | error_control = normal
+  | failure_actions = restart/5s, restart/5s, restart/5s
+  | failure_reset = 86400s
+  | failure_actions_on_non_crash = true
+  | sid_type = unrestricted
+run icacls C:\ProgramData\krm /inheritance:r /grant:r *S-1-5-18:(OI)(CI)F *S-1-5-32-544:(OI)(CI)F "NT SERVICE\krm:(OI)(CI)M"
+scm start krm
+
+# krm service uninstall (windows)
+scm stop krm (wait up to 30 s)
+scm delete krm
+remove C:\ProgramData\krm\krm.toml
+remove C:\ProgramData\krm
+
+# krm service status (windows)
+scm status krm
+
+# krm service start (windows)
+scm start krm
+
+# krm service stop (windows)
+scm stop krm (wait up to 30 s)
+
+# krm service restart (windows)
+scm stop krm (wait up to 30 s)
+scm start krm
