@@ -14,12 +14,35 @@ defmodule Ket.Railway do
   connection on a `jobs` node's boot when none exists (in the oldest org; it waits for the first org of a fresh
   install), and ignored once one exists. The value is never logged.
 
-  Later rows plug in here: the poller and backfill (#564) start from `connect/4`'s connection, auto clustering
-  (#569) reads `Env.strategy/2`, scaling (#571) extends `preflight/1`.
+  **Metrics** (#564, 27 Part B): tracked services (`Ket.Railway.Services`) become KRM monitors
+  (`Ket.Railway.Monitors`) fed by `Ket.Railway.Poller` with the §7.2 mapping (`Ket.Railway.Mapping`); a new
+  connection starts the poller and a 7-day backfill of Ket's own service at once.
+
+  Later rows plug in here: auto clustering (#569) reads `Env.strategy/2`, scaling (#571) extends `preflight/1`.
   """
   use Boundary,
-    deps: [Ket.Error, Ket.Egress, Ket.Integrations, Ket.Repo, Ket.Tenancy],
-    exports: [Budget, Client, Env, GQL, Kind, Queries, TokenCheck]
+    deps: [
+      Ket.Error,
+      Ket.Egress,
+      Ket.Integrations,
+      Ket.Krm,
+      Ket.Repo,
+      Ket.Tenancy,
+      Ket.Wire
+    ],
+    exports: [
+      Budget,
+      Client,
+      Env,
+      GQL,
+      Kind,
+      Mapping,
+      Monitors,
+      Poller,
+      Queries,
+      Services,
+      TokenCheck
+    ]
 
   import Ecto.Query, only: [from: 2]
 
@@ -28,10 +51,14 @@ defmodule Ket.Railway do
   alias Ket.Error
   alias Ket.Integrations
   alias Ket.Integrations.Integration
-  alias Ket.Railway.{Budget, Env, TokenCheck}
+  alias Ket.Railway.{Budget, Env, Poller, TokenCheck}
 
   @connection_key "railway.connection_id"
   @bootstrap_retry_ms 60_000
+  @first_backfill_days 7
+
+  @doc "This context's `Ket.Jobs` contribution: the metrics poller each minute (queue `integrations`)."
+  def jobs, do: [crontab: [Poller.cron()]]
 
   @doc "Supervised children: the budget table, then the boot step (adaptation log, `KET_RAILWAY_TOKEN` bootstrap)."
   @spec child_specs(keyword()) :: [Supervisor.child_spec() | module()]
@@ -187,6 +214,17 @@ defmodule Ket.Railway do
            ) do
       old = setting(@connection_key)
       put_setting(@connection_key, i.id)
+
+      # 27 §5.2 step 5: the poller starts and the first backfill of the tracked services is queued
+      {:ok, i} =
+        Poller.backfill(
+          i,
+          config["services"],
+          @first_backfill_days,
+          System.system_time(:millisecond)
+        )
+
+      Poller.enqueue(i.id)
 
       {:ok, i,
        %{

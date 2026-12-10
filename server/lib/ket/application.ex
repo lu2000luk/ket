@@ -230,7 +230,8 @@ defmodule Ket.Application do
       Ket.Growth.jobs(),
       MessagingSync.jobs(),
       Ket.AdSpend.jobs(),
-      Ket.Krm.jobs()
+      Ket.Krm.jobs(),
+      Ket.Railway.jobs()
     ]
 
   # tests exercise the plug directly; the listener would collide on the fixed port
