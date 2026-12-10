@@ -543,6 +543,33 @@ defmodule Ket.Railway.ScaleTest do
              ] = calls(c, "KetEnvironmentPatchCommit")
     end
 
+    test "one open change per service: the index refuses a concurrent second; a stale one is failed",
+         c do
+      connect(c)
+      assert {:ok, out} = apply_change(c, %{@eu => 3})
+      row = Repo.get!(ScaleChange, out.id)
+
+      # what a concurrent apply that passed the in_flight check would insert
+      assert_raise Ecto.ConstraintError, fn ->
+        Repo.insert!(%ScaleChange{
+          integration_id: row.integration_id,
+          service_id: row.service_id,
+          environment_id: row.environment_id,
+          before: row.before,
+          after: row.after,
+          actor: row.actor,
+          state: :waiting
+        })
+      end
+
+      old = DateTime.add(DateTime.utc_now(), -1200, :second)
+      Repo.update_all(from(r in ScaleChange, where: r.id == ^out.id), set: [inserted_at: old])
+
+      assert {:ok, next} = apply_change(c, %{@eu => 3})
+      assert next.id != out.id
+      assert %ScaleChange{state: :failed, error: "watch lost"} = Repo.get!(ScaleChange, out.id)
+    end
+
     test "the watch job snoozes until the change is finished", c do
       connect(c)
       assert {:ok, out} = apply_change(c, %{@eu => 3})

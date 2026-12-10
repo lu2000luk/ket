@@ -429,29 +429,55 @@ defmodule Ket.Railway.Scale do
          })}
 
       true ->
+        expire_stale(t)
         insert(t, p, attrs)
     end
   end
 
-  defp insert(t, p, attrs) do
-    row =
-      Repo.insert!(%ScaleChange{
-        integration_id: t.install.id,
-        service_id: t.service_id,
-        environment_id: t.environment_id,
-        before: p.before,
-        after: p.after,
-        set_draining: p.set_draining,
-        actor: attrs.actor,
-        reason: attrs[:reason],
-        path: Map.fetch!(%{"update" => :update, "staged" => :staged}, p.path),
-        base_deployment_id: p.deployment_id,
-        rollback_of: attrs[:rollback_of],
-        warnings: Enum.map(p.warnings, &Map.take(&1, [:check, :region, :message]))
-      })
+  # open rows older than the stale limit lost their watch; failing them frees the one-open-change index
+  defp expire_stale(t) do
+    since = DateTime.add(DateTime.utc_now(), -@stale_ms, :millisecond)
 
-    {:ok, _} = Oban.insert(ScaleWatch.new(%{"change_id" => row.id}))
-    {:ok, row}
+    Repo.update_all(
+      from(c in ScaleChange,
+        where:
+          c.integration_id == ^t.install.id and c.service_id == ^t.service_id and
+            c.state in ^ScaleChange.open_states() and c.inserted_at <= ^since
+      ),
+      set: [state: :failed, error: "watch lost", finished_at: DateTime.utc_now()]
+    )
+  end
+
+  defp insert(t, p, attrs) do
+    %ScaleChange{
+      integration_id: t.install.id,
+      service_id: t.service_id,
+      environment_id: t.environment_id,
+      before: p.before,
+      after: p.after,
+      set_draining: p.set_draining,
+      actor: attrs.actor,
+      reason: attrs[:reason],
+      path: Map.fetch!(%{"update" => :update, "staged" => :staged}, p.path),
+      base_deployment_id: p.deployment_id,
+      rollback_of: attrs[:rollback_of],
+      warnings: Enum.map(p.warnings, &Map.take(&1, [:check, :region, :message]))
+    }
+    |> Ecto.Changeset.change()
+    |> Ecto.Changeset.unique_constraint(:service_id, name: :railway_scale_changes_open_index)
+    |> Repo.insert()
+    |> case do
+      {:ok, row} ->
+        {:ok, _} = Oban.insert(ScaleWatch.new(%{"change_id" => row.id}))
+        {:ok, row}
+
+      # a concurrent apply stored its change first
+      {:error, _} ->
+        {:error,
+         Error.new(:conflict, "Another change of this service is still open", %{
+           reason: "in_flight"
+         })}
+    end
   end
 
   @doc "Preview and store a change in one transaction (`preview/3`, `create/3`): the path autoscale (#574) takes."
@@ -589,7 +615,8 @@ defmodule Ket.Railway.Scale do
   end
 
   defp send_change(c, now) do
-    # a resend after a crash mid-call is harmless: the update sets the same values
+    # a resend after a crash mid-call is harmless for :update (same values); for :staged it can commit the patch
+    # twice, which redeploys once more to the same layout
     c = update!(c, state: :applying, started_at: c.started_at || at(now))
 
     with {:ok, t} <- target_for(c),
