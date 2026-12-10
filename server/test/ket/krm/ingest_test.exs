@@ -381,8 +381,11 @@ defmodule Ket.Krm.IngestTest do
     body = Jason.encode!(json_batch([], %{"logs" => logs}))
     assert json(ingest(ctx.token, body, "application/json"))["logs"] == 1
 
-    assert [%{source: "krm", body: "oom-killer invoked", service_name: "krm"}] =
+    assert [%{source: "krm", body: "oom-killer invoked", service_name: "krm"} = log] =
              for({:otel_log, c} <- entries(), do: c)
+
+    # the Loki API's ket_krm_monitor label (#555)
+    assert Jason.decode!(log.resource_attrs)["ket.krm.monitor"] == ctx.monitor.name
 
     IngestWALMemory.reset()
     no_logs = scoped!(ctx, "nolog-1", ["ingest"])

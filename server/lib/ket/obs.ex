@@ -9,7 +9,7 @@ defmodule Ket.Obs do
   `Ket.Obs.Settings`, the client setup snippets `Ket.Obs.Snippets`. PromQL (the 21 §5.3.4 subset) parses in
   `Ket.Obs.PromQL.Parser`, its selectors compile to statements in `Ket.Obs.PromQL.Compile`, the rows become
   Prometheus series in `Ket.Obs.PromQL.Series` and `Ket.Obs.PromQL.Eval` evaluates it exactly; `Ket.Obs.PromQL`
-  runs it and `Ket.Obs.RemoteRead` is the remote read wire format. Each request is one Op call (`obs.traceql`,
+  runs it over `otel_metrics` and KRM's tables (`Ket.Obs.PromQL.Krm`, 26 §15.4) and `Ket.Obs.RemoteRead` is the remote read wire format. Each request is one Op call (`obs.traceql`,
   `obs.promql`), so the dashboard, MCP and scripts run the same languages.
 
   The normalized queries (`Ket.Obs.Query`, 21 §3.2, #397, its own boundary) are the contract between the
@@ -40,6 +40,7 @@ defmodule Ket.Obs do
       Ket.Insights,
       Ket.Integrations,
       Ket.Keys,
+      Ket.Krm,
       Ket.Otel,
       Ket.Query,
       Ket.Repo,
@@ -60,6 +61,7 @@ defmodule Ket.Obs do
       LogQL.Streams,
       PromQL,
       PromQL.Compile,
+      PromQL.Krm,
       PromQL.Num,
       PromQL.Parser,
       RemoteRead,

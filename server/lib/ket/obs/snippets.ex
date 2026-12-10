@@ -1,7 +1,8 @@
 defmodule Ket.Obs.Snippets do
   @moduledoc """
   Setup snippets for the clients that read Ket through the query APIs (21 §5.3, `obs_api.connect_snippet`):
-  `grafana` (data source provisioning YAML for Tempo, Jaeger, Loki, Elasticsearch and Prometheus), `prometheus` (a
+  `grafana` (data source provisioning YAML for Tempo, Jaeger, Loki, Elasticsearch and Prometheus, with the uids
+  of 26 §17.1, trace-to-logs and trace-to-metrics links and the KRM labels noted), `prometheus` (a
   `remote_read` block for a Prometheus server and a scrape job for the product metrics, 21 §5.4), `jaeger_ui` (an
   nginx site serving the Jaeger UI build with its `/api/` proxied to Ket) and `curl`. Every snippet uses the path
   form `/obs/v1/e/<env_id>/…`, so any key kind works, and the placeholder `$KET_OBS_KEY` for the key (Grafana
@@ -42,6 +43,15 @@ defmodule Ket.Obs.Snippets do
                 filters: []
               nodeGraph:
                 enabled: false
+              tracesToLogsV2:
+                datasourceUid: ket-loki-#{env_id}
+                filterByTraceID: true
+                spanStartTimeShift: "-5m"
+                spanEndTimeShift: "5m"
+              tracesToMetrics:
+                datasourceUid: ket-prom-#{env_id}
+              serviceMap:
+                datasourceUid: ket-prom-#{env_id}
             secureJsonData:
               httpHeaderValue1: Bearer $KET_OBS_KEY
           - name: Ket Jaeger
@@ -61,6 +71,12 @@ defmodule Ket.Obs.Snippets do
             jsonData:
               httpHeaderName1: Authorization
               maxLines: 1000
+              derivedFields:
+                - name: TraceID
+                  matcherType: label
+                  matcherRegex: trace_id
+                  datasourceUid: ket-tempo-#{env_id}
+                  url: "$${__value.raw}"
             secureJsonData:
               httpHeaderValue1: Bearer $KET_OBS_KEY
           - name: Ket Elasticsearch logs
@@ -88,8 +104,10 @@ defmodule Ket.Obs.Snippets do
               logMessageField: event
             secureJsonData:
               httpHeaderValue1: Bearer $KET_OBS_KEY
+          # KRM node metrics are in Ket Prometheus with job="krm" and instance = monitor = the monitor's name;
+          # KRM logs are in Ket Loki with source="krm" and ket_krm_monitor
           - name: Ket Prometheus
-            uid: ket-prometheus-#{env_id}
+            uid: ket-prom-#{env_id}
             type: prometheus
             access: proxy
             url: #{base}/prometheus

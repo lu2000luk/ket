@@ -1,6 +1,6 @@
 defmodule Ket.Ops.Obs.PromQL do
   @moduledoc """
-  Op `obs.promql` (21 §5.3.4): PromQL over the environment's OpenTelemetry metrics. The Prometheus API under
+  Op `obs.promql` (21 §5.3.4, 26 §15.4): PromQL over the environment's OpenTelemetry and KRM metrics. The Prometheus API under
   `/obs/v1/` (`KetWeb.Obs`) makes one call per request, remote read included; REST, MCP and scripts call it
   directly.
   """
@@ -10,7 +10,7 @@ defmodule Ket.Ops.Obs.PromQL do
   alias Ket.Obs.PromQL.Num
   alias OpenApiSpex.Schema
 
-  @kinds ~w(query query_range series labels label_values metadata read)
+  @kinds ~w(query query_range series labels label_values metadata read exemplars format_query)
 
   defmodule Input do
     @moduledoc false
@@ -33,13 +33,23 @@ defmodule Ket.Ops.Obs.PromQL do
         env_id: %Schema{type: :string, description: "Environment id (`env_...`)"},
         kind: %Schema{
           type: :string,
-          enum: ["query", "query_range", "series", "labels", "label_values", "metadata", "read"],
+          enum: [
+            "query",
+            "query_range",
+            "series",
+            "labels",
+            "label_values",
+            "metadata",
+            "read",
+            "exemplars",
+            "format_query"
+          ],
           description: "default query"
         },
         query: %Schema{
           type: :string,
           maxLength: 16_384,
-          description: "PromQL (query, query_range)"
+          description: "PromQL (query, query_range, exemplars, format_query)"
         },
         time: %Schema{type: :string, format: :"date-time", description: "query: default now"},
         start: %Schema{type: :string, format: :"date-time", description: "default end - 1 h"},
@@ -126,6 +136,13 @@ defmodule Ket.Ops.Obs.PromQL do
           nullable: true,
           description: "metadata: family => [{type, help, unit}]"
         },
+        exemplars: %Schema{
+          type: :array,
+          nullable: true,
+          items: %Schema{type: :object},
+          description: "exemplars: always empty (Ket stores none)"
+        },
+        formatted: %Schema{type: :string, nullable: true, description: "format_query: the query"},
         results: %Schema{
           type: :array,
           nullable: true,
@@ -158,15 +175,17 @@ defmodule Ket.Ops.Obs.PromQL do
     name: "obs.promql",
     summary: "Query metrics with PromQL",
     description: """
-    Runs PromQL over the environment's OpenTelemetry metrics. Names follow the OTel to Prometheus rules (. as _,
-    unit suffix, _total on counters; histograms as _bucket with le, _sum, _count); job is the service, point
-    attributes are labels. kind query (instant, at time) or query_range (start, end, step_s) answer like the
+    Runs PromQL over the environment's OpenTelemetry and KRM node metrics. Names follow the OTel to Prometheus
+    rules (. as _, unit suffix, _total on counters; histograms as _bucket with le, _sum, _count); job is the service,
+    point attributes are labels. KRM series have job="krm", monitor and instance (the monitor name) and their
+    labels; they are read at the rollup resolution matching step. kind query (instant, at time) or query_range (start, end, step_s) answer like the
     Prometheus API's data. Supported: selectors with = != =~ !~, offset, @; rate irate increase delta idelta resets
     changes deriv, *_over_time; sum avg min max count stddev stdvar group topk bottomk quantile count_values with
     by/without; arithmetic and comparisons (bool), on/ignoring one-to-one matching, and or unless;
     histogram_quantile, abs ceil floor round clamp* sqrt exp ln, time vector scalar label_join label_replace sort*
     absent. Subqueries, predict_linear, holt_winters, group_left/right and native histogram functions are
-    invalid_input naming them. kind series, labels, label_values (match selectors), metadata, read (remote read).
+    invalid_input naming them. kind series, labels, label_values (match selectors), metadata, read (remote read),
+    exemplars (empty), format_query.
     """,
     permission: "analytics:read",
     scope: :environment,
@@ -333,6 +352,19 @@ defmodule Ket.Ops.Obs.PromQL do
            end)
        }}
     end
+  end
+
+  defp run("exemplars", _env_id, input, _ctx, _q_opts) do
+    with {:ok, q} <- need(input.query, "query"),
+         {:ok, _ast} <- PromQL.Parser.parse(q),
+         do: {:ok, %{kind: "exemplars", exemplars: []}}
+  end
+
+  # shortcut: echoes the trimmed query once it parses; print the AST when a formatter is needed
+  defp run("format_query", _env_id, input, _ctx, _q_opts) do
+    with {:ok, q} <- need(input.query, "query"),
+         {:ok, _ast} <- PromQL.Parser.parse(q),
+         do: {:ok, %{kind: "format_query", formatted: String.trim(q)}}
   end
 
   defp read_queries(nil, _settings),

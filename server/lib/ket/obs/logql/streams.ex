@@ -3,7 +3,8 @@ defmodule Ket.Obs.LogQL.Streams do
   The three log stream sources of the Loki API (21 §5.3.3) and how a stored row becomes a log entry:
 
     * `:logs`, `otel_logs`: labels `service_name`, `severity_text`, `level` (the severity name), `trace_id`,
-      `event_name` and every resource and log attribute with characters outside `[A-Za-z0-9_]` as `_` (log
+      `event_name`, `source` (`krm` for KRM's logs, 26 §15.4, which also carry `ket_krm_monitor` and `host_name`)
+      and every resource and log attribute with characters outside `[A-Za-z0-9_]` as `_` (log
       attributes win over resource attributes); the line is the body
     * `:events` (`{__ket__="events"}`), product events: labels `event`, `source` (the `$source` property), `lib`,
       `os`, `browser`, `device_type`, `country_code`; the line is JSON of `event`, `distinct_id` and `properties`
@@ -20,7 +21,7 @@ defmodule Ket.Obs.LogQL.Streams do
   alias Ket.Otel.Read
 
   @masked "[masked]"
-  @logs_base ~w(service_name severity_text level trace_id event_name)
+  @logs_base ~w(service_name severity_text level trace_id event_name source)
   @events_labels ~w(event source lib os browser device_type country_code)
   @requests_labels ~w(type method route status source error_code model provider node)
 
@@ -42,7 +43,7 @@ defmodule Ket.Obs.LogQL.Streams do
   @spec material(atom()) :: [String.t()]
   def material(:logs),
     do:
-      ~w(service_name severity_number severity_text trace_id event_name resource_attrs attrs body)
+      ~w(service_name severity_number severity_text trace_id event_name source resource_attrs attrs body)
 
   def material(:events),
     do:
@@ -82,7 +83,7 @@ defmodule Ket.Obs.LogQL.Streams do
 
   @doc "The columns that name a stream (the label sources of `material/1`): the GROUP BY of a counting query."
   @spec stream_columns(atom()) :: [String.t()]
-  def stream_columns(:logs), do: Enum.take(material(:logs), 7)
+  def stream_columns(:logs), do: Enum.take(material(:logs), 8)
   def stream_columns(:events), do: Enum.take(material(:events), 7)
   def stream_columns(:requests), do: Enum.take(material(:requests), 9)
 
@@ -94,6 +95,7 @@ defmodule Ket.Obs.LogQL.Streams do
   def label_sql(:logs, "level"), do: level_sql()
   def label_sql(:logs, "trace_id"), do: "trace_id"
   def label_sql(:logs, "event_name"), do: "event_name"
+  def label_sql(:logs, "source"), do: "source"
 
   def label_sql(:logs, "severity_text"),
     do: Ket.Analytics.dialect().if_("severity_text != ''", "severity_text", level_sql())
@@ -156,7 +158,7 @@ defmodule Ket.Obs.LogQL.Streams do
   @spec labels(atom(), list(), MapSet.t()) :: map()
   def labels(source, cols, masked), do: source |> decode(cols, masked) |> elem(0)
 
-  defp decode(:logs, [svc, sev, sev_text, tid, event | rest], masked) do
+  defp decode(:logs, [svc, sev, sev_text, tid, event, source | rest], masked) do
     {res, attrs, body} =
       case rest do
         [res, attrs, body] -> {res, attrs, body}
@@ -170,7 +172,8 @@ defmodule Ket.Obs.LogQL.Streams do
       "severity_text" => if(sev_text in ["", nil], do: level, else: sev_text),
       "level" => level,
       "trace_id" => tid,
-      "event_name" => event
+      "event_name" => event,
+      "source" => source
     }
 
     attrs = Map.merge(attr_labels(res, masked), attr_labels(attrs, masked))
