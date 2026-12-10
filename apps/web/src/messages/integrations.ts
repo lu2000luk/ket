@@ -117,6 +117,8 @@ export const integrationsEn = {
   "integrations.cap.artifact_source": "Artifacts",
   "integrations.cap.git_source": "Git source",
   "integrations.cap.survey_source": "Surveys",
+  "integrations.cap.ad_spend": "Ad spend",
+  "integrations.cap.dashboard_sink": "Dashboards",
   "webhooks.scheme.bearer": "Bearer token",
   "webhooks.scheme.grafana": "Grafana",
   "webhooks.scheme.cap": "Cap",
