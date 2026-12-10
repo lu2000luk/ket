@@ -37,6 +37,7 @@ defmodule Ket.Application do
       Ket.Integrations,
       Ket.Jobs,
       Ket.Keys,
+      Ket.Krm,
       Ket.Maintenance,
       Ket.Messaging,
       Ket.Messaging.Sync,
@@ -155,6 +156,7 @@ defmodule Ket.Application do
     # alert node metrics: every node publishes and keeps every node's (12 §4.2)
     # per-env OTLP export: scripts, the AI proxy and the crash pipeline report on any node (12 §6.3)
     # the analytics side of the delivery log, batched per node (05 §2.4)
+    # KRM agent contact times per node, flushed every 15 s with the offline sweep (26 §9.1)
     [
       {Phoenix.PubSub, name: Ket.PubSub},
       # request trace settings cache, expression error counters and write budgets (13 §16)
@@ -188,6 +190,7 @@ defmodule Ket.Application do
       # reads `config :ket, :boot` at init: the stored instance settings are merged by then
       {Ket.Scripts.ElixirHooks, load: boot[:app_db_url] != nil}
     ] ++
+      Ket.Krm.child_specs(load: boot[:app_db_url] != nil) ++
       Ket.Scripts.child_specs() ++
       Ket.Git.child_specs() ++
       [

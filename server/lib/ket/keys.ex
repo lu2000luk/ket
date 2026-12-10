@@ -300,12 +300,15 @@ defmodule Ket.Keys do
   @doc """
   The key rows of `org_id` (metadata, never a token), newest first, `limit`/`after` paged (01 §9.4). Opts: `kind`,
   `env_id`, `member_id` (the member a pat/mcp/agt acts for), `revoked` (include revoked keys, default false),
-  `kinds` (default every kind but `mcr`).
+  `kinds` (default every kind but `mcr` and `krm`).
   """
   @spec list(String.t(), keyword()) :: {:ok, {[Key.t()], String.t() | nil}} | {:error, term()}
   def list(org_id, opts \\ []) do
     kinds =
-      if opts[:kind], do: [opts[:kind]], else: opts[:kinds] || List.delete(Key.kinds(), :mcr)
+      if opts[:kind],
+        do: [opts[:kind]],
+        # KRM monitor tokens and enrollment keys are managed with their monitors (`Ket.Krm`, 26 §9.2)
+        else: opts[:kinds] || Key.kinds() -- [:mcr, :krm]
 
     q = from(k in Key, where: k.org_id == ^org_id and k.kind in ^kinds)
     q = if opts[:env_id], do: from(k in q, where: k.env_id == ^opts[:env_id]), else: q
@@ -373,7 +376,7 @@ defmodule Ket.Keys do
       old
       |> Map.take(
         [:kind, :org_id, :env_id, :client_id, :member_id, :name, :description, :scopes] ++
-          [:grants, :ip_allow, :surfaces, :expires_at]
+          [:grants, :ip_allow, :surfaces, :expires_at, :monitor_id, :krm_enroll]
       )
       |> Map.merge(%{
         family_id: old.family_id || old.id,
