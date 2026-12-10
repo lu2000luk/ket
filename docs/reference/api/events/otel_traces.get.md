@@ -22,8 +22,10 @@ Returns one trace the environment received over OTLP: start, duration, span and 
 spans in start order (at most 5000; `truncated` past that), each with parent, name, kind, status, service,
 offset_ns from the trace start, duration_ns, attributes, resource attributes, events and links. Also the AI proxy
 requests (`air_` ids, for ai:read) and crash occurrences (for crashes:read) whose trace id matches. Optional
-from/to bound the read. Without pii:read distinct_id is null and PII in crash messages is masked. `not_found`
-when no span has that trace id.
+from/to bound the read. federated: true also asks the federated sources (Tempo, Jaeger, peers, ...) when the
+trace is missing here or has spans whose parent is missing, merges their spans into one tree (span source) and
+lists the sources asked. Without pii:read distinct_id is null and PII in crash messages and federated spans is
+masked. `not_found` when no source has that trace id.
 
 ## Parameters
 
@@ -31,6 +33,7 @@ when no span has that trace id.
 |---|---|---|---|---|
 | `env_id` | path | string | yes | Environment id (`env_...`) |
 | `trace_id` | path | string | yes | 32 hex characters |
+| `federated` | query | boolean |  | also ask the federated sources (obs.sources) when the trace is not here or a span's parent is missing, and merge their spans in (each span's source says where it came from) |
 | `from` | query | string (date-time) |  | optional: spans that started >= from |
 | `to` | query | string (date-time) |  | optional: spans that started < to |
 

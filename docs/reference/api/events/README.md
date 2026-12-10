@@ -23,6 +23,8 @@
 | [`obs.es_search`](obs.es_search.md) | `POST /api/v1/environments/{env_id}/obs/es_search` | Search Ket's data with the Elasticsearch query DSL |
 | [`obs.logql`](obs.logql.md) | `POST /api/v1/environments/{env_id}/obs/logql` | Query logs with LogQL |
 | [`obs.promql`](obs.promql.md) | `POST /api/v1/environments/{env_id}/obs/promql` | Query metrics with PromQL |
+| [`obs.query`](obs.query.md) | `POST /api/v1/environments/{env_id}/obs/query` | Query traces, logs and metrics across federated sources |
+| [`obs.sources`](obs.sources.md) | `GET /api/v1/environments/{env_id}/obs/sources` | List the federated observability sources |
 | [`obs.traceql`](obs.traceql.md) | `POST /api/v1/environments/{env_id}/obs/traceql` | Query traces with TraceQL |
 | [`obs_api.connect_snippet`](obs_api.connect_snippet.md) | `GET /api/v1/environments/{env_id}/obs/connect_snippet` | Get setup snippets for Grafana, Jaeger UI, Prometheus or curl |
 | [`obs_api.settings_get`](obs_api.settings_get.md) | `GET /api/v1/environments/{env_id}/obs/api_settings` | Read an environment's observability query API settings |

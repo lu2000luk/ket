@@ -62,6 +62,8 @@
 | [`railway.status`](railway.status.md) | `GET /api/v1/orgs/{org_id}/admin/railway` | Railway detection, adaptations, cluster and connection |
 | [`railway.token_check`](railway.token_check.md) | `POST /api/v1/orgs/{org_id}/admin/railway/token-check` | Check a Railway API token: kind, reach, permissions |
 | [`railway_replicas.list`](railway_replicas.list.md) | `GET /api/v1/orgs/{org_id}/admin/railway/replicas` | Ket's replicas and their cluster state |
+| [`railway_roles.get`](railway_roles.get.md) | `GET /api/v1/orgs/{org_id}/admin/railway/roles` | Railway region roles and the primary region |
+| [`railway_roles.update`](railway_roles.update.md) | `PATCH /api/v1/orgs/{org_id}/admin/railway/roles` | Set Railway region roles and the primary region |
 | [`registries.archive`](registries.archive.md) | `DELETE /api/v1/projects/{project_id}/registries` | Archive a custom registry entry |
 | [`registries.list`](registries.list.md) | `GET /api/v1/projects/{project_id}/registries` | List a project's registry entries |
 | [`registries.upsert`](registries.upsert.md) | `PUT /api/v1/projects/{project_id}/registries` | Add or update a registry entry |

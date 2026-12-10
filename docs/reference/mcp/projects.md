@@ -546,6 +546,28 @@ Ket's replicas and their cluster state. Permission `monitors:read`, risk read (r
 | `limit` | integer |  | page size (default 50) |
 | `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
 
+### `railway_roles_get`
+
+Railway region roles and the primary region. Permission `instance:admin`, risk read (read-only, idempotent) · REST: [`railway_roles.get`](../api/projects/railway_roles.get.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
+
+### `railway_roles_update`
+
+Set Railway region roles and the primary region. Permission `instance:admin`, risk write · REST: [`railway_roles.update`](../api/projects/railway_roles.update.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
+| `preset` | "edge" |  | edge: map every region outside the primary one to edge,api,ai,scripts |
+| `preset_regions` | string[] |  | the regions the preset maps (default: every listed region) |
+| `primary_region` | string \| null |  | the region the app DB lives in; null goes back to the default |
+| `region_roles` | object |  | merged into the mapping: Railway region → KET_ROLES value (all, or a comma list of edge, api, query, ai, scripts, jobs, state); null or an empty string removes the region (it runs all) |
+| `restart` | boolean |  | restart replicas now: restarts the latest deployment of Ket's service through the Railway connection so every replica starts with its new roles (default false: they apply on the next start) |
+
 ### `registries_archive`
 
 Archive a custom registry entry. Permission `projects:write`, risk write (idempotent) · REST: [`registries.archive`](../api/projects/registries.archive.md).

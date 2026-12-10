@@ -20,19 +20,19 @@ Ops are MCP tools: see the [MCP reference](../mcp/README.md). The machine-readab
 | [crashes](crashes/README.md) | 42 |  |
 | [docs](docs/README.md) | 3 |  |
 | [edge](edge/README.md) | 43 | SDK and app endpoints (01 §2.3) |
-| [events](events/README.md) | 37 |  |
+| [events](events/README.md) | 39 |  |
 | [experiments](experiments/README.md) | 52 |  |
 | [exports](exports/README.md) | 18 |  |
 | [feedback](feedback/README.md) | 22 |  |
 | [flags](flags/README.md) | 42 |  |
-| [insights](insights/README.md) | 96 |  |
-| [integrations](integrations/README.md) | 34 |  |
+| [insights](insights/README.md) | 97 |  |
+| [integrations](integrations/README.md) | 35 |  |
 | [keys](keys/README.md) | 14 |  |
 | [messaging](messaging/README.md) | 112 |  |
 | [meta](meta/README.md) | 7 |  |
-| [monitors](monitors/README.md) | 35 |  |
+| [monitors](monitors/README.md) | 36 |  |
 | [offers](offers/README.md) | 10 |  |
-| [projects](projects/README.md) | 78 |  |
+| [projects](projects/README.md) | 80 |  |
 | [revenue](revenue/README.md) | 11 |  |
 | [scripts](scripts/README.md) | 102 |  |
 | [ui_kit](ui_kit/README.md) | 23 |  |

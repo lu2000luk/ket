@@ -470,6 +470,17 @@ Update an integration. Permission `integrations:write`, risk write · REST: [`in
 | `provides` | string[] |  |  |
 | `reset_override` | boolean |  | drop env_id's override of a project install |
 
+### `obs_import_trace`
+
+Import a federated trace. Permission `integrations:write`, risk write · REST: [`obs.import_trace`](../api/integrations/obs.import_trace.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `source` | string | yes | the integration to read it from (an obs.sources name with importable true) |
+| `trace_id` | string | yes |  |
+
 ### `obs_push_guide`
 
 Get the push guide of an observability kind. Permission `integrations:read`, risk write · REST: [`obs.push_guide`](../api/integrations/obs.push_guide.md).

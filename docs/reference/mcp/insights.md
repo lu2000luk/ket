@@ -979,6 +979,20 @@ List request trace expression variables. Permission `analytics:read`, risk read 
 |---|---|---|---|
 | `env_id` | string | yes | Environment id (`env_...`) |
 
+### `request_traces_export`
+
+Export a request trace. Permission `analytics:read`, risk read (read-only, idempotent) · REST: [`request_traces.export`](../api/insights/request_traces.export.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `destination` | string |  | `int_...` of an export integration (telemetry_sink) of the environment: send there instead |
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `format` | "otlp_json" \| "otlp_proto" \| "zipkin_json" \| "jaeger_json" |  | the file's format (default otlp_json); ignored with a destination |
+| `from` | string (date-time) |  | for a trace or client id: default 24 hours ago |
+| `id` | string | yes | `req_...`, `air_...`, a 32-hex trace id or the client's x-request-id |
+| `include_federated` | boolean |  | add the customer's spans of the same trace that Ket stores |
+| `to` | string (date-time) |  |  |
+
 ### `request_traces_get`
 
 Get a request trace. Permission `analytics:read`, risk read (read-only, idempotent) · REST: [`request_traces.get`](../api/insights/request_traces.get.md).

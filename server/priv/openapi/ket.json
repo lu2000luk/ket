@@ -2238,6 +2238,45 @@
         "x-struct": "Elixir.Ket.Ops.AI.Templating",
         "x-validate": null
       },
+      "KrmIngestOutput": {
+        "properties": {
+          "accepted": {
+            "description": "points stored",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "config_version": {
+            "description": "the monitor's current `krv_`",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "duplicate": {
+            "description": "the batch was already accepted",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "logs": {
+            "description": "ResourceLogs passed to otel_logs",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "series_refused": {
+            "description": "series over max_series or max_series_per_env",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "KrmIngestOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Krm.Ingest.Output",
+        "x-validate": null
+      },
       "ProductMetricsListOutput": {
         "properties": {
           "metrics": {
@@ -30020,6 +30059,291 @@
         "x-struct": "Elixir.Ket.Ops.Surveys.Wire",
         "x-validate": null
       },
+      "RailwayRolesUpdateOutput": {
+        "properties": {
+          "nodes": {
+            "items": {
+              "properties": {
+                "expected_roles": {
+                  "description": "the roles a restart would give it (null when KET_ROLES or no region decides)",
+                  "items": {
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "nullable": true,
+                  "type": "array",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "node": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "region": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "replica_id": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "restart_needed": {
+                  "type": "boolean",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "roles": {
+                  "items": {
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "type": "array",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "roles_source": {
+                  "description": "env: KET_ROLES; region: railway.region_roles; default: all",
+                  "enum": [
+                    "env",
+                    "region",
+                    "default"
+                  ],
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "self": {
+                  "type": "boolean",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "placement": {
+            "description": "every Railway region (and any other mapped or running one) with the roles it gets",
+            "items": {
+              "properties": {
+                "mapped": {
+                  "type": "boolean",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "nodes": {
+                  "description": "Ket nodes running there now",
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "primary": {
+                  "type": "boolean",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "region": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "roles": {
+                  "items": {
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "type": "array",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "presets": {
+            "items": {
+              "properties": {
+                "description": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "id": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "regions": {
+                  "description": "the regions it would map",
+                  "items": {
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "type": "array",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "roles": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "primary_region": {
+            "description": "where the app DB lives (railway.primary_region)",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "primary_region_source": {
+            "description": "setting: stored; this_node: not stored, this replica's region",
+            "enum": [
+              "setting",
+              "this_node"
+            ],
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "region_roles": {
+            "additionalProperties": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "description": "railway.region_roles: Railway region → KET_ROLES value (unmapped regions run all)",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "restart": {
+            "description": "the restart sent after the change committed (null when not asked)",
+            "nullable": true,
+            "properties": {
+              "deployment_id": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "state": {
+                "enum": [
+                  "requested"
+                ],
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "this_node": {
+            "properties": {
+              "node": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "region": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "roles": {
+                "items": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "type": "array",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "source": {
+                "enum": [
+                  "env",
+                  "region",
+                  "default"
+                ],
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "warnings": {
+            "description": "regions outside the primary one that run jobs or query",
+            "items": {
+              "properties": {
+                "message": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "region": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "roles": {
+                  "items": {
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "type": "array",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "RailwayRolesUpdateOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Railway.RolesUpdate.Output",
+        "x-validate": null
+      },
       "UiKitStatsOutput": {
         "properties": {
           "rows": {
@@ -40758,6 +41082,269 @@
         "title": "Journey",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Messaging.JourneyView",
+        "x-validate": null
+      },
+      "RailwayRolesGetOutput": {
+        "properties": {
+          "nodes": {
+            "items": {
+              "properties": {
+                "expected_roles": {
+                  "description": "the roles a restart would give it (null when KET_ROLES or no region decides)",
+                  "items": {
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "nullable": true,
+                  "type": "array",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "node": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "region": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "replica_id": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "restart_needed": {
+                  "type": "boolean",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "roles": {
+                  "items": {
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "type": "array",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "roles_source": {
+                  "description": "env: KET_ROLES; region: railway.region_roles; default: all",
+                  "enum": [
+                    "env",
+                    "region",
+                    "default"
+                  ],
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "self": {
+                  "type": "boolean",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "placement": {
+            "description": "every Railway region (and any other mapped or running one) with the roles it gets",
+            "items": {
+              "properties": {
+                "mapped": {
+                  "type": "boolean",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "nodes": {
+                  "description": "Ket nodes running there now",
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "primary": {
+                  "type": "boolean",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "region": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "roles": {
+                  "items": {
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "type": "array",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "presets": {
+            "items": {
+              "properties": {
+                "description": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "id": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "regions": {
+                  "description": "the regions it would map",
+                  "items": {
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "type": "array",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "roles": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "primary_region": {
+            "description": "where the app DB lives (railway.primary_region)",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "primary_region_source": {
+            "description": "setting: stored; this_node: not stored, this replica's region",
+            "enum": [
+              "setting",
+              "this_node"
+            ],
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "region_roles": {
+            "additionalProperties": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "description": "railway.region_roles: Railway region → KET_ROLES value (unmapped regions run all)",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "this_node": {
+            "properties": {
+              "node": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "region": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "roles": {
+                "items": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "type": "array",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "source": {
+                "enum": [
+                  "env",
+                  "region",
+                  "default"
+                ],
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "warnings": {
+            "description": "regions outside the primary one that run jobs or query",
+            "items": {
+              "properties": {
+                "message": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "region": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "roles": {
+                  "items": {
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "type": "array",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "RailwayRolesGetOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Railway.RolesGet.Output",
         "x-validate": null
       },
       "GitRemote": {
@@ -124436,6 +125023,458 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/orgs/{org_id}/admin/railway/roles": {
+      "get": {
+        "callbacks": {},
+        "description": "Which Ket roles each Railway region runs when Ket's replicas span regions: region_roles (railway.region_roles,\nregion → KET_ROLES value; a region not in it runs all), the primary region where the app DB lives (stored, or\nthis replica's region until set), placement (every region with its roles, whether it is mapped or primary,\nand how many Ket nodes run there), the nodes with their roles, how they got them (env: KET_ROLES, region: the\nmapping, default: all) and whether a restart would change them, this node, the edge preset\n(edge,api,ai,scripts for regions outside the primary one) and warnings for regions outside the primary one that\nrun jobs or query against a far-away database. Read at each replica's start. Needs instance admin.\n",
+        "operationId": "railway_roles.get",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`) the call is audited under",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`) the call is audited under",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "replicas in two regions, nothing mapped yet: us-west2 runs jobs and query far from the database",
+                    "value": {
+                      "nodes": [
+                        {
+                          "expected_roles": [
+                            "edge",
+                            "api",
+                            "query",
+                            "ai",
+                            "scripts",
+                            "jobs"
+                          ],
+                          "node": "ket@10.250.0.4",
+                          "region": "europe-west4-drams3a",
+                          "replica_id": "0f1e2d3c-4b5a-4968-8776-655443322110",
+                          "restart_needed": false,
+                          "roles": [
+                            "edge",
+                            "api",
+                            "query",
+                            "ai",
+                            "scripts",
+                            "jobs",
+                            "state"
+                          ],
+                          "roles_source": "default",
+                          "self": true
+                        },
+                        {
+                          "expected_roles": [
+                            "edge",
+                            "api",
+                            "query",
+                            "ai",
+                            "scripts",
+                            "jobs"
+                          ],
+                          "node": "ket@10.250.1.9",
+                          "region": "us-west2",
+                          "replica_id": "7c6b5a49-3827-4165-9483-726150493827",
+                          "restart_needed": false,
+                          "roles": [
+                            "edge",
+                            "api",
+                            "query",
+                            "ai",
+                            "scripts",
+                            "jobs",
+                            "state"
+                          ],
+                          "roles_source": "default",
+                          "self": false
+                        }
+                      ],
+                      "placement": [
+                        {
+                          "mapped": false,
+                          "nodes": 2,
+                          "primary": false,
+                          "region": "us-west2",
+                          "roles": [
+                            "edge",
+                            "api",
+                            "query",
+                            "ai",
+                            "scripts",
+                            "jobs"
+                          ]
+                        },
+                        {
+                          "mapped": false,
+                          "nodes": 2,
+                          "primary": true,
+                          "region": "europe-west4-drams3a",
+                          "roles": [
+                            "edge",
+                            "api",
+                            "query",
+                            "ai",
+                            "scripts",
+                            "jobs"
+                          ]
+                        }
+                      ],
+                      "presets": [
+                        {
+                          "description": "outside the primary region: the hot paths, no jobs or query",
+                          "id": "edge",
+                          "regions": [
+                            "us-west2",
+                            "us-east4-eqdc4a",
+                            "asia-southeast1-eqsg3a"
+                          ],
+                          "roles": "edge,api,ai,scripts"
+                        }
+                      ],
+                      "primary_region": "europe-west4-drams3a",
+                      "primary_region_source": "setting",
+                      "region_roles": {},
+                      "this_node": {
+                        "node": "ket@10.250.0.4",
+                        "region": "europe-west4-drams3a",
+                        "roles": [
+                          "edge",
+                          "api",
+                          "query",
+                          "ai",
+                          "scripts",
+                          "jobs",
+                          "state"
+                        ],
+                        "source": "default"
+                      },
+                      "warnings": [
+                        {
+                          "message": "us-west2 runs query and jobs outside the primary region europe-west4-drams3a, so they reach the app DB across regions; the edge preset (edge,api,ai,scripts) keeps the hot paths there",
+                          "region": "us-west2",
+                          "roles": [
+                            "query",
+                            "jobs"
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/RailwayRolesGetOutput"
+                }
+              }
+            },
+            "description": "Railway region roles and the primary region"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Railway region roles and the primary region",
+        "tags": [
+          "projects"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "org_id": "org_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "replicas in two regions, nothing mapped yet: us-west2 runs jobs and query far from the database"
+          }
+        ],
+        "x-ket-permission": "instance:admin",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
+      },
+      "patch": {
+        "callbacks": {},
+        "description": "Changes which Ket roles each Railway region runs. region_roles is merged into the mapping (region → KET_ROLES\nvalue: all, or a comma list of edge, api, query, ai, scripts, jobs, state; null removes a region, which then\nruns all); primary_region sets where the app DB lives (null: back to the default). preset edge maps every\nregion outside the primary one (or preset_regions) to edge,api,ai,scripts, the hot paths that need no nearby\ndatabase. Roles apply when each replica starts; restart true restarts Ket's latest deployment through the\nRailway connection right after the change (conflict when not on Railway or not connected). Returns the new\nview with far-region warnings. Nodes with KET_ROLES set keep theirs. Needs instance admin; audited.\n",
+        "operationId": "railway_roles.update",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`) the change is audited under",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`) the change is audited under",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "preset": {
+                    "description": "edge: map every region outside the primary one to edge,api,ai,scripts",
+                    "enum": [
+                      "edge"
+                    ],
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "preset_regions": {
+                    "description": "the regions the preset maps (default: every listed region)",
+                    "items": {
+                      "maxLength": 64,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 32,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "primary_region": {
+                    "description": "the region the app DB lives in; null goes back to the default",
+                    "maxLength": 64,
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "region_roles": {
+                    "additionalProperties": {
+                      "maxLength": 128,
+                      "nullable": true,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "description": "merged into the mapping: Railway region → KET_ROLES value (all, or a comma list of edge, api, query, ai, scripts, jobs, state); null or an empty string removes the region (it runs all)",
+                    "maxProperties": 32,
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "restart": {
+                    "description": "restart replicas now: restarts the latest deployment of Ket's service through the Railway connection so every replica starts with its new roles (default false: they apply on the next start)",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Railway.RolesUpdate.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "the edge preset outside Europe, replicas restarted",
+                    "value": {
+                      "nodes": [
+                        {
+                          "expected_roles": [
+                            "edge",
+                            "api",
+                            "query",
+                            "ai",
+                            "scripts",
+                            "jobs"
+                          ],
+                          "node": "ket@10.250.0.4",
+                          "region": "europe-west4-drams3a",
+                          "replica_id": "0f1e2d3c-4b5a-4968-8776-655443322110",
+                          "restart_needed": false,
+                          "roles": [
+                            "edge",
+                            "api",
+                            "query",
+                            "ai",
+                            "scripts",
+                            "jobs",
+                            "state"
+                          ],
+                          "roles_source": "default",
+                          "self": true
+                        },
+                        {
+                          "expected_roles": [
+                            "edge",
+                            "api",
+                            "ai",
+                            "scripts"
+                          ],
+                          "node": "ket@10.250.1.9",
+                          "region": "us-west2",
+                          "replica_id": "7c6b5a49-3827-4165-9483-726150493827",
+                          "restart_needed": true,
+                          "roles": [
+                            "edge",
+                            "api",
+                            "query",
+                            "ai",
+                            "scripts",
+                            "jobs",
+                            "state"
+                          ],
+                          "roles_source": "default",
+                          "self": false
+                        }
+                      ],
+                      "placement": [
+                        {
+                          "mapped": true,
+                          "nodes": 2,
+                          "primary": false,
+                          "region": "us-west2",
+                          "roles": [
+                            "edge",
+                            "api",
+                            "ai",
+                            "scripts"
+                          ]
+                        },
+                        {
+                          "mapped": false,
+                          "nodes": 2,
+                          "primary": true,
+                          "region": "europe-west4-drams3a",
+                          "roles": [
+                            "edge",
+                            "api",
+                            "query",
+                            "ai",
+                            "scripts",
+                            "jobs"
+                          ]
+                        }
+                      ],
+                      "presets": [
+                        {
+                          "description": "outside the primary region: the hot paths, no jobs or query",
+                          "id": "edge",
+                          "regions": [
+                            "us-west2",
+                            "us-east4-eqdc4a",
+                            "asia-southeast1-eqsg3a"
+                          ],
+                          "roles": "edge,api,ai,scripts"
+                        }
+                      ],
+                      "primary_region": "europe-west4-drams3a",
+                      "primary_region_source": "setting",
+                      "region_roles": {
+                        "us-west2": "edge,api,ai,scripts"
+                      },
+                      "restart": {
+                        "deployment_id": "9a8b7c6d-5e4f-4a3b-9c2d-1e0f9a8b7c6d",
+                        "state": "requested"
+                      },
+                      "this_node": {
+                        "node": "ket@10.250.0.4",
+                        "region": "europe-west4-drams3a",
+                        "roles": [
+                          "edge",
+                          "api",
+                          "query",
+                          "ai",
+                          "scripts",
+                          "jobs",
+                          "state"
+                        ],
+                        "source": "default"
+                      },
+                      "warnings": []
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/RailwayRolesUpdateOutput"
+                }
+              }
+            },
+            "description": "Set Railway region roles and the primary region"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Set Railway region roles and the primary region",
+        "tags": [
+          "projects"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "org_id": "org_01h455vb4pex5vsknk084sn02q",
+              "preset": "edge",
+              "primary_region": "europe-west4-drams3a",
+              "restart": true
+            },
+            "note": "the edge preset outside Europe, replicas restarted"
+          }
+        ],
+        "x-ket-permission": "instance:admin",
+        "x-ket-risk": "write",
+        "x-ket-scope": "org"
+      }
+    },
     "/api/v1/environments/{env_id}/krm-monitors/{monitor}/config/diff": {
       "get": {
         "callbacks": {},
@@ -159957,6 +160996,12 @@
                     "type": "array",
                     "x-struct": null,
                     "x-validate": null
+                  },
+                  "transport": {
+                    "description": "mode, state, last_error, last_success (shown on the monitor)",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
                   }
                 },
                 "type": "object",
@@ -184404,6 +185449,191 @@
         "x-ket-permission": "members:admin",
         "x-ket-risk": "write",
         "x-ket-scope": "org"
+      }
+    },
+    "/api/v1/environments/{env_id}/krm/agent/ingest": {
+      "post": {
+        "callbacks": {},
+        "description": "The KRM agent's metric batch (POST /krm/v1/ingest with its ket_krm_ token and scope ingest; not for members or\nmodels): a krm.v1 Batch as application/x-krm-batch+protobuf or as JSON (proto JSON mapping), zstd or gzip\nContent-Encoding, ≤ 8 MiB decoded and ≤ 50 000 points. A batch_id already accepted in the last 15 minutes\nanswers duplicate: true; new series past max_series (per monitor) or max_series_per_env are refused and\ncounted. Over 10 batches/s per monitor is 429, ingest backpressure 503 with Retry-After. Points land in\nkrm_samples (rolled up to 1 m, 1 h and 1 d), logs in otel_logs with source krm (scope logs). Not audited.\n",
+        "operationId": "krm.ingest",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "batch_id": {
+                    "description": "16 bytes: base64, hex or a UUID (dedupe key)",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "config_version": {
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "defs": {
+                    "items": {
+                      "description": "ref, name, kind (gauge | counter | histogram), unit, labels, hash",
+                      "type": "object",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "logs": {
+                    "items": {
+                      "description": "OTLP ResourceLogs (JSON)",
+                      "type": "object",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "part": {
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "parts": {
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "points": {
+                    "items": {
+                      "description": "ref, ts_ms, value; min, max, count, p95 for an aggregated point",
+                      "type": "object",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "sent_at_ms": {
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "seq": {
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "stats": {
+                    "description": "the agent's buffer and collection counters",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Krm.Ingest.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "one point",
+                    "value": {
+                      "accepted": 1,
+                      "config_version": "krv_01h455vb4pex5vsknk084sn03r",
+                      "duplicate": false,
+                      "logs": 0,
+                      "series_refused": 0
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/KrmIngestOutput"
+                }
+              }
+            },
+            "description": "KRM agent batch ingest"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "KRM agent batch ingest",
+        "tags": [
+          "monitors"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "batch_id": "0f6f2c2e-7d41-4c55-9a0b-3d7c1b2a9e10",
+              "defs": [
+                {
+                  "kind": "gauge",
+                  "labels": {
+                    "cpu": "total"
+                  },
+                  "name": "container.cpu.utilization",
+                  "ref": 1,
+                  "unit": "1"
+                }
+              ],
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "points": [
+                {
+                  "ref": 1,
+                  "ts_ms": 1796464800000,
+                  "value": 0.42
+                }
+              ],
+              "seq": 42
+            },
+            "note": "one point"
+          }
+        ],
+        "x-ket-permission": "monitors:write",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
       }
     },
     "/api/v1/environments/{env_id}/product_metrics": {

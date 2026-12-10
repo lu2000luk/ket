@@ -23,8 +23,9 @@ Changes how the edge's OTLP/HTTP receiver treats this environment; omitted field
 refuses every OTLP request (403). accept_publishable_keys: false limits traces and logs to secret keys. Limits:
 max_items per request (1..50000), max_attributes per item (1..1024), max_attribute_value_bytes (64..65536),
 max_log_body_bytes (256..1048576), max_span_events and max_span_links (0..1024), max_series_per_metric
-(1..1000000; new series past it are rejected with the ingestion warning otel_series_limit). Applies within
-seconds on every edge node; stored telemetry is not rewritten.
+(1..1000000; new series past it are rejected with the ingestion warning otel_series_limit),
+federation_cache_s (0..600 seconds a federated obs.query answer is cached; 0 off). Applies within seconds on
+every edge node; stored telemetry is not rewritten.
 
 ## Parameters
 
@@ -33,6 +34,7 @@ seconds on every edge node; stored telemetry is not rewritten.
 | `env_id` | path | string | yes | Environment id (`env_...`) |
 | `accept_publishable_keys` | body | boolean |  | false limits OTLP traces and logs to secret keys |
 | `enabled` | body | boolean |  | false answers 403 to every OTLP request |
+| `federation_cache_s` | body | integer |  | default 30 |
 | `max_attribute_value_bytes` | body | integer |  | default 4096 |
 | `max_attributes` | body | integer |  | default 128 |
 | `max_items` | body | integer |  | default 10000 |
@@ -60,6 +62,7 @@ Response `200`:
   "enabled": true,
   "endpoint": "/otlp",
   "env_id": "env_01h455vb4pex5vsknk084sn02q",
+  "federation_cache_s": 30,
   "max_attribute_value_bytes": 4096,
   "max_attributes": 128,
   "max_items": 10000,

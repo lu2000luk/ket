@@ -8,6 +8,7 @@
 | [`krm.config_ack`](krm.config_ack.md) | `POST /api/v1/environments/{env_id}/krm/agent/config/ack` | KRM agent config ack |
 | [`krm.config_poll`](krm.config_poll.md) | `GET /api/v1/environments/{env_id}/krm/agent/config` | KRM agent config long poll |
 | [`krm.hello`](krm.hello.md) | `POST /api/v1/environments/{env_id}/krm/agent/hello` | KRM agent hello |
+| [`krm.ingest`](krm.ingest.md) | `POST /api/v1/environments/{env_id}/krm/agent/ingest` | KRM agent batch ingest |
 | [`krm.status_report`](krm.status_report.md) | `POST /api/v1/environments/{env_id}/krm/agent/status` | KRM agent status report |
 | [`krm_config.diff`](krm_config.diff.md) | `GET /api/v1/environments/{env_id}/krm-monitors/{monitor}/config/diff` | Diff two config versions of a KRM monitor |
 | [`krm_config.get`](krm_config.get.md) | `GET /api/v1/environments/{env_id}/krm-monitors/{monitor}/config` | Get a KRM monitor's configuration with sources |

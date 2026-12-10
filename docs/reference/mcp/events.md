@@ -239,6 +239,26 @@ Query metrics with PromQL. Permission `analytics:read`, risk read (read-only, id
 | `step_s` | number |  | query_range: default ~ 1/100 of the range |
 | `time` | string (date-time) |  | query: default now |
 
+### `obs_query`
+
+Query traces, logs and metrics across federated sources. Permission `analytics:read`, risk read (read-only, idempotent) · REST: [`obs.query`](../api/events/obs.query.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `query` | object |  | the shape's fields: trace_get {trace_id}; trace_search {service, span_name, status, min_duration_ms, max_duration_ms, attributes, limit}; log_search {services, min_severity, max_severity, contains, regex, trace_id, attributes, limit, direction}; metric_range {name, matchers, aggregation, by, step_s}; labels {signal, name}; all take from_ms / to_ms (unix ms, default the last hour) |
+| `shape` | "trace_get" \| "trace_search" \| "log_search" \| "metric_range" \| "labels" | yes |  |
+| `sources` | string[] |  | source names from obs.sources (default: all) |
+| `timeout_ms` | integer |  | per-source deadline (default 10000) |
+
+### `obs_sources`
+
+List the federated observability sources. Permission `analytics:read`, risk read (read-only, idempotent) · REST: [`obs.sources`](../api/events/obs.sources.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `env_id` | string | yes | Environment id (`env_...`) |
+
 ### `obs_traceql`
 
 Query traces with TraceQL. Permission `analytics:read`, risk read (read-only, idempotent) · REST: [`obs.traceql`](../api/events/obs.traceql.md).
@@ -363,6 +383,7 @@ Change an environment's OpenTelemetry (OTLP) receiver settings. Permission `even
 | `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
 | `enabled` | boolean |  | false answers 403 to every OTLP request |
 | `env_id` | string | yes | Environment id (`env_...`) |
+| `federation_cache_s` | integer |  | default 30 |
 | `max_attribute_value_bytes` | integer |  | default 4096 |
 | `max_attributes` | integer |  | default 128 |
 | `max_items` | integer |  | default 10000 |
@@ -378,6 +399,7 @@ Get an OpenTelemetry trace with its spans. Permission `analytics:read`, risk rea
 | Argument | Type | Required | Description |
 |---|---|---|---|
 | `env_id` | string | yes | Environment id (`env_...`) |
+| `federated` | boolean |  | also ask the federated sources (obs.sources) when the trace is not here or a span's parent is missing, and merge their spans in (each span's source says where it came from) |
 | `from` | string (date-time) |  | optional: spans that started >= from |
 | `to` | string (date-time) |  | optional: spans that started < to |
 | `trace_id` | string | yes | 32 hex characters |

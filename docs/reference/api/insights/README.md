@@ -82,6 +82,7 @@
 | [`request_trace_settings.test`](request_trace_settings.test.md) | `POST /api/v1/environments/{env_id}/request-traces/test` | Test a request trace expression |
 | [`request_trace_settings.update`](request_trace_settings.update.md) | `PATCH /api/v1/environments/{env_id}/request-traces/settings` | Change request trace settings |
 | [`request_trace_settings.variables`](request_trace_settings.variables.md) | `GET /api/v1/environments/{env_id}/request-traces/variables` | List request trace expression variables |
+| [`request_traces.export`](request_traces.export.md) | `POST /api/v1/environments/{env_id}/request-traces/{id}/export` | Export a request trace |
 | [`request_traces.get`](request_traces.get.md) | `GET /api/v1/environments/{env_id}/request-traces/{id}` | Get a request trace |
 | [`request_traces.list`](request_traces.list.md) | `GET /api/v1/environments/{env_id}/request-traces` | List kept request traces |
 | [`shares.create`](shares.create.md) | `POST /api/v1/environments/{env_id}/shares` | Create a public link or embed |
