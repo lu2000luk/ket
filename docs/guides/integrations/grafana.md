@@ -19,11 +19,11 @@ Alerts from Ket to Grafana IRM use the [`grafana_irm` kind](README.md#kinds) (or
 2. Create a read-only API key in Ket with `insights:read` on the project (KetQL and SQL panels also need
    `sql:read` and `pii:read`; without `pii:read`, values of PII-tagged properties are masked). Restrict it to
    Grafana's address with an IP allowlist.
-3. Provision the data source with [`deploy/grafana/provisioning/ket-infinity.yaml`](../../../deploy/grafana/provisioning/ket-infinity.yaml)
+3. Provision the data source with [`deploy/grafana-examples/ket-infinity.yaml`](../../../deploy/grafana-examples/ket-infinity.yaml)
    (set `KET_URL` and `KET_API_KEY` in Grafana's environment), or add an Infinity data source by hand with
    "Bearer token" auth and your Ket URL in "Allowed hosts".
-4. Optional: [`ket-dashboards.yaml`](../../../deploy/grafana/provisioning/ket-dashboards.yaml) provisions the
-   example dashboard [`ket-product.json`](../../../deploy/grafana/dashboards/ket-product.json) (events per hour,
+4. Optional: [`ket-dashboards.yaml`](../../../deploy/grafana-examples/ket-dashboards.yaml) provisions the
+   example dashboard [`ket-product.json`](../../../deploy/grafana-examples/ket-product.json) (events per hour,
    top events, a saved insight; set the Ket URL, environment and insight variables at the top).
 
 A panel query is a URL query with the **backend** parser, method `POST` to
