@@ -104,6 +104,29 @@ const RULES = [
     severity: "error",
     routes: [route("ops-slack")],
   }),
+  rule("alr_node_disk", {
+    name: "Node disk almost full",
+    metric: "krm.metric",
+    aggregation: "max",
+    threshold: 0.9,
+    for_s: 600,
+    no_data: "alert",
+    filters: { metric: "system.filesystem.utilization", role: "db" },
+    group_by: ["monitor", "mountpoint"],
+    severity: "critical",
+    routes: [route("ops-pagerduty", { min_severity: "critical" })],
+  }),
+  rule("alr_offline", {
+    name: "Monitor offline",
+    metric: "krm.offline",
+    aggregation: "count",
+    threshold: 0,
+    for_s: 120,
+    resolve_after: 1,
+    group_by: ["monitor"],
+    severity: "error",
+    routes: [route("ops-slack")],
+  }),
   rule("alr_quarantine", {
     name: "Script quarantined",
     kind: "event",
@@ -243,6 +266,32 @@ const METRICS = [
     default: "last",
     filters: ["connector", "query"],
   }),
+  metric("krm.metric", "Node metric", "krm", {
+    description:
+      "Any metric a resource monitor sends (filter metric, required; any series label filters and groups)",
+    unit: "",
+    aggregations: ["avg", "min", "max", "p95", "last", "sum", "increase", "rate"],
+    default: "avg",
+    filters: ["metric", "monitor", "profile"],
+    group_by: ["monitor"],
+    any_label: true,
+  }),
+  metric("krm.offline", "Monitor offline", "krm", {
+    description: "Resource monitors that stopped reporting",
+    aggregations: ["count"],
+    default: "count",
+    filters: ["monitor", "profile"],
+    group_by: ["monitor"],
+    any_label: true,
+  }),
+  metric("krm.check", "Health check down", "krm", {
+    description: "Health checks run from the nodes that are down: how many, or their share (0..1)",
+    aggregations: ["count", "ratio"],
+    default: "count",
+    filters: ["check", "kind", "monitor", "profile"],
+    group_by: ["check", "kind", "monitor"],
+    any_label: true,
+  }),
   metric("script.quarantined", "Script quarantined", "events", {
     kind: "event",
     aggregations: [],
@@ -268,6 +317,59 @@ const PREVIEW = {
       {
         labels: { script: "checkout-v3" },
         value: [0.4, 0.6, 0.5, 0.9, 0.7, 1.1, 0.8, 1, 1.3, 0.9, 1.1, 1.4, 1.2][k],
+      },
+    ],
+  })),
+};
+
+const KRM = {
+  metrics: [
+    "krm.check.up",
+    "system.cpu.utilization",
+    "system.filesystem.utilization",
+    "system.memory.utilization",
+    "system.network.io",
+  ],
+  labels: [
+    { key: "monitor", values: ["db-1", "db-2", "web-1", "web-2", "web-3"] },
+    { key: "host.name", values: ["db-1.internal", "db-2.internal", "web-1.internal"] },
+    { key: "mountpoint", values: ["/", "/boot", "/var/lib/postgresql"] },
+    { key: "role", values: ["db", "web"] },
+  ],
+};
+
+const KRM_PREVIEW = {
+  metric: "krm.metric",
+  aggregation: "max",
+  groups: [
+    {
+      labels: { monitor: "db-1", mountpoint: "/var/lib/postgresql" },
+      value: 0.93,
+      condition: true,
+      state: "pending",
+    },
+    {
+      labels: { monitor: "db-2", mountpoint: "/var/lib/postgresql" },
+      value: 0.71,
+      condition: false,
+      state: "ok",
+    },
+    { labels: { monitor: "db-1", mountpoint: "/" }, value: 0.42, condition: false, state: "ok" },
+  ],
+  series: Array.from({ length: 13 }, (_, k) => ({
+    at: ago((12 - k) * 5),
+    groups: [
+      {
+        labels: { monitor: "db-1", mountpoint: "/var/lib/postgresql" },
+        value: [0.84, 0.85, 0.85, 0.86, 0.87, 0.87, 0.88, 0.89, 0.9, 0.9, 0.91, 0.92, 0.93][k],
+      },
+      {
+        labels: { monitor: "db-2", mountpoint: "/var/lib/postgresql" },
+        value: [0.66, 0.66, 0.67, 0.67, 0.68, 0.68, 0.69, 0.69, 0.7, 0.7, 0.7, 0.71, 0.71][k],
+      },
+      {
+        labels: { monitor: "db-1", mountpoint: "/" },
+        value: [0.41, 0.41, 0.41, 0.42, 0.42, 0.42, 0.42, 0.42, 0.42, 0.42, 0.42, 0.42, 0.42][k],
       },
     ],
   })),
@@ -402,10 +504,14 @@ const SETTINGS = {
 
 const ops = (rules: unknown[], filtered = INCIDENTS) => ({
   "alert_rules.list": { rules, next: null },
-  "alert_rules.metrics": { metrics: METRICS },
+  "alert_rules.metrics": (input: Record<string, unknown>) => ({
+    metrics: METRICS,
+    ...(input.krm ? { krm: KRM } : {}),
+  }),
   "alert_rules.get": (input: Record<string, unknown>) =>
     (rules as { id?: string }[]).find((r) => r.id === input.id) ?? rules[0],
-  "alert_rules.test": PREVIEW,
+  "alert_rules.test": (input: Record<string, unknown>) =>
+    input.id === "alr_node_disk" || input.metric === "krm.metric" ? KRM_PREVIEW : PREVIEW,
   "alert_incidents.list": (input: Record<string, unknown>) => ({
     incidents: filtered.filter((i) => !input.state || i.state === input.state),
     next: null,
@@ -450,6 +556,15 @@ export const ALERT_SHOTS: Shot[] = [
     widths: WIDTHS,
   },
   { name: "new-rule", area: AREA, route: BASE, ops: ops(RULES), click: "New rule", widths: WIDTHS },
+  {
+    name: "krm-rule-sheet",
+    area: AREA,
+    route: BASE,
+    ops: ops(RULES),
+    click: "Edit Node disk almost full",
+    steps: [{ click: "Preview" }],
+    widths: WIDTHS,
+  },
   {
     name: "incidents",
     area: AREA,

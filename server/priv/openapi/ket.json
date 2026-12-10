@@ -39264,6 +39264,51 @@
       },
       "AlertRulesMetricsOutput": {
         "properties": {
+          "krm": {
+            "description": "with krm or krm_metric: the scope's KRM metric names and the metric's labels",
+            "properties": {
+              "labels": {
+                "items": {
+                  "properties": {
+                    "key": {
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "values": {
+                      "items": {
+                        "type": "string",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "type": "array",
+                      "x-struct": null,
+                      "x-validate": null
+                    }
+                  },
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "type": "array",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "metrics": {
+                "items": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "type": "array",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
           "metrics": {
             "items": {
               "properties": {
@@ -39274,6 +39319,12 @@
                     "x-validate": null
                   },
                   "type": "array",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "any_label": {
+                  "description": "KRM metrics: filters and group_by also take any label",
+                  "type": "boolean",
                   "x-struct": null,
                   "x-validate": null
                 },
@@ -49594,7 +49645,7 @@
           },
           "filters": {
             "additionalProperties": true,
-            "description": "the metric's filters: value or list of values; * globs (script: \"checkout-*\"); event.custom: event (required), property (numeric, for sum/avg/min/max/p95), prop.<key> (a property value); event rules: subject",
+            "description": "the metric's filters: value or list of values; * globs (script: \"checkout-*\"); event.custom: event (required), property (numeric, for sum/avg/min/max/p95), prop.<key> (a property value); krm.*: monitor, profile, any label; krm.metric: metric (required); krm.buffer: measure; event rules: subject",
             "type": "object",
             "x-struct": null,
             "x-validate": null
@@ -49660,7 +49711,7 @@
             "x-validate": null
           },
           "no_data": {
-            "description": "what a window without data counts as (default keep)",
+            "description": "what a window without data counts as (default keep; krm.metric: alert, kept while the monitor is offline)",
             "enum": [
               "keep",
               "ok",
@@ -58228,7 +58279,7 @@
                   },
                   "filters": {
                     "additionalProperties": true,
-                    "description": "the metric's filters: value or list of values; * globs (script: \"checkout-*\"); event.custom: event (required), property (numeric, for sum/avg/min/max/p95), prop.<key> (a property value); event rules: subject",
+                    "description": "the metric's filters: value or list of values; * globs (script: \"checkout-*\"); event.custom: event (required), property (numeric, for sum/avg/min/max/p95), prop.<key> (a property value); krm.*: monitor, profile, any label; krm.metric: metric (required); krm.buffer: measure; event rules: subject",
                     "type": "object",
                     "x-struct": null,
                     "x-validate": null
@@ -58275,7 +58326,7 @@
                     "x-validate": null
                   },
                   "no_data": {
-                    "description": "what a window without data counts as (default keep)",
+                    "description": "what a window without data counts as (default keep; krm.metric: alert, kept while the monitor is offline)",
                     "enum": [
                       "keep",
                       "ok",
@@ -74106,7 +74157,7 @@
                   },
                   "filters": {
                     "additionalProperties": true,
-                    "description": "the metric's filters: value or list of values; * globs (script: \"checkout-*\"); event.custom: event (required), property (numeric, for sum/avg/min/max/p95), prop.<key> (a property value); event rules: subject",
+                    "description": "the metric's filters: value or list of values; * globs (script: \"checkout-*\"); event.custom: event (required), property (numeric, for sum/avg/min/max/p95), prop.<key> (a property value); krm.*: monitor, profile, any label; krm.metric: metric (required); krm.buffer: measure; event rules: subject",
                     "type": "object",
                     "x-struct": null,
                     "x-validate": null
@@ -74153,7 +74204,7 @@
                     "x-validate": null
                   },
                   "no_data": {
-                    "description": "what a window without data counts as (default keep)",
+                    "description": "what a window without data counts as (default keep; krm.metric: alert, kept while the monitor is offline)",
                     "enum": [
                       "keep",
                       "ok",
@@ -81934,7 +81985,7 @@
     "/api/v1/orgs/{org_id}/alert-rules/metrics": {
       "get": {
         "callbacks": {},
-        "description": "The metric catalog of ops alert rules: threshold metrics (analytics: script duration, errors, error rate,\ntimeouts, AI error rate, latency, spend, ingest warnings, event.custom over the env's own events, per\nenvironment; node: WAL fill, flush lag, free\ndisk, readiness, analytics insert errors, script runtime restarts, memory; app: job backlog, oldest job age,\napp DB size, failing integrations) with their unit, aggregations, filters and group-by keys, and event metrics\n(export.failed, connector.failing, script.quarantined ...) with the event that resolves them. Instance metrics\nonly fit org rules.\n",
+        "description": "The metric catalog of ops alert rules: threshold metrics (analytics: script duration, errors, error rate,\ntimeouts, AI error rate, latency, spend, ingest warnings, event.custom over the env's own events, per\nenvironment; node: WAL fill, flush lag, free\ndisk, readiness, analytics insert errors, script runtime restarts, memory; app: job backlog, oldest job age,\napp DB size, failing integrations) with their unit, aggregations, filters and group-by keys, and event metrics\n(export.failed, connector.failing, script.quarantined ...) with the event that resolves them. Instance metrics\nonly fit org rules. KRM (resource monitors): krm.metric over any node metric (filter metric; any series label\nfilters and groups), krm.offline, krm.check, krm.buffer, krm.config. krm: true adds the metric names the\nscope's monitors sent, krm_metric its label keys and values (project_id/env_id narrow the scope).\n",
         "operationId": "alert_rules.metrics",
         "parameters": [
           {
@@ -81950,6 +82001,18 @@
             }
           },
           {
+            "description": "an environment (`env_...`) of the project",
+            "in": "query",
+            "name": "env_id",
+            "required": false,
+            "schema": {
+              "description": "an environment (`env_...`) of the project",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
             "in": "query",
             "name": "kind",
             "required": false,
@@ -81958,6 +82021,43 @@
                 "threshold",
                 "event"
               ],
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "also list the KRM metric names the scope's monitors sent (krm.metric pickers)",
+            "in": "query",
+            "name": "krm",
+            "required": false,
+            "schema": {
+              "description": "also list the KRM metric names the scope's monitors sent (krm.metric pickers)",
+              "type": "boolean",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "also list this KRM metric's label keys and values (implies krm)",
+            "in": "query",
+            "name": "krm_metric",
+            "required": false,
+            "schema": {
+              "description": "also list this KRM metric's label keys and values (implies krm)",
+              "maxLength": 200,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "Project id (`prj_...`): project scope; absent = org scope (instance rules)",
+            "in": "query",
+            "name": "project_id",
+            "required": false,
+            "schema": {
+              "description": "Project id (`prj_...`): project scope; absent = org scope (instance rules)",
               "type": "string",
               "x-struct": null,
               "x-validate": null
@@ -81997,6 +82097,64 @@
                           "source": "analytics",
                           "title": "Script error rate",
                           "unit": "%"
+                        }
+                      ]
+                    }
+                  },
+                  "example2": {
+                    "summary": "KRM pickers of a node metric rule",
+                    "value": {
+                      "krm": {
+                        "labels": [
+                          {
+                            "key": "monitor",
+                            "values": [
+                              "db-1",
+                              "web-1"
+                            ]
+                          },
+                          {
+                            "key": "mountpoint",
+                            "values": [
+                              "/",
+                              "/data"
+                            ]
+                          }
+                        ],
+                        "metrics": [
+                          "system.cpu.utilization",
+                          "system.filesystem.utilization"
+                        ]
+                      },
+                      "metrics": [
+                        {
+                          "aggregations": [
+                            "avg",
+                            "min",
+                            "max",
+                            "p95",
+                            "last",
+                            "sum",
+                            "increase",
+                            "rate"
+                          ],
+                          "any_label": true,
+                          "default": "avg",
+                          "description": "Any metric a resource monitor sends (filter metric, required; any series label filters and groups)",
+                          "filters": [
+                            "metric",
+                            "monitor",
+                            "profile"
+                          ],
+                          "group_by": [
+                            "monitor"
+                          ],
+                          "key": "krm.metric",
+                          "kind": "threshold",
+                          "scope": "env",
+                          "source": "krm",
+                          "title": "Node metric",
+                          "unit": ""
                         }
                       ]
                     }
@@ -82040,6 +82198,15 @@
               "org_id": "org_01h455vb4pex5vsknk084sn02q"
             },
             "note": "threshold metrics"
+          },
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "kind": "threshold",
+              "krm_metric": "system.filesystem.utilization",
+              "org_id": "org_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "KRM pickers of a node metric rule"
           }
         ],
         "x-ket-permission": "alerts:read",
@@ -186779,7 +186946,7 @@
                   },
                   "filters": {
                     "additionalProperties": true,
-                    "description": "the metric's filters: value or list of values; * globs (script: \"checkout-*\"); event.custom: event (required), property (numeric, for sum/avg/min/max/p95), prop.<key> (a property value); event rules: subject",
+                    "description": "the metric's filters: value or list of values; * globs (script: \"checkout-*\"); event.custom: event (required), property (numeric, for sum/avg/min/max/p95), prop.<key> (a property value); krm.*: monitor, profile, any label; krm.metric: metric (required); krm.buffer: measure; event rules: subject",
                     "type": "object",
                     "x-struct": null,
                     "x-validate": null
@@ -186833,7 +187000,7 @@
                     "x-validate": null
                   },
                   "no_data": {
-                    "description": "what a window without data counts as (default keep)",
+                    "description": "what a window without data counts as (default keep; krm.metric: alert, kept while the monitor is offline)",
                     "enum": [
                       "keep",
                       "ok",

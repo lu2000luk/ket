@@ -2185,7 +2185,7 @@ export interface Schemas {
     created_by?: string | null;
     enabled?: boolean;
     env_id?: string | null;
-    /** the metric's filters: value or list of values; * globs (script: "checkout-*"); event.custom: event (required), property (numeric, for sum/avg/min/max/p95), prop.<key> (a property value); event rules: subject */
+    /** the metric's filters: value or list of values; * globs (script: "checkout-*"); event.custom: event (required), property (numeric, for sum/avg/min/max/p95), prop.<key> (a property value); krm.*: monitor, profile, any label; krm.metric: metric (required); krm.buffer: measure; event rules: subject */
     filters?: { [key: string]: unknown };
     /** pending this long before firing (default 0: fire at once) */
     for_s?: number;
@@ -2200,7 +2200,7 @@ export interface Schemas {
     metric?: string;
     muted_until?: string | null;
     name?: string;
-    /** what a window without data counts as (default keep) */
+    /** what a window without data counts as (default keep; krm.metric: alert, kept while the monitor is offline) */
     no_data?: "keep" | "ok" | "alert";
     op?: string | null;
     org_id?: string;
@@ -2244,8 +2244,18 @@ export interface Schemas {
     rules?: Array<Schemas["AlertRule"]>;
   };
   AlertRulesMetricsOutput: {
+    /** with krm or krm_metric: the scope's KRM metric names and the metric's labels */
+    krm?: {
+      labels?: Array<{
+        key?: string;
+        values?: Array<string>;
+      }>;
+      metrics?: Array<string>;
+    };
     metrics?: Array<{
       aggregations?: Array<string>;
+      /** KRM metrics: filters and group_by also take any label */
+      any_label?: boolean;
       default?: string | null;
       description?: string;
       filters?: Array<string>;
@@ -14515,7 +14525,7 @@ export interface Ops {
       enabled?: boolean;
       /** an environment (`env_...`) of the project */
       env_id?: string;
-      /** the metric's filters: value or list of values; * globs (script: "checkout-*"); event.custom: event (required), property (numeric, for sum/avg/min/max/p95), prop.<key> (a property value); event rules: subject */
+      /** the metric's filters: value or list of values; * globs (script: "checkout-*"); event.custom: event (required), property (numeric, for sum/avg/min/max/p95), prop.<key> (a property value); krm.*: monitor, profile, any label; krm.metric: metric (required); krm.buffer: measure; event rules: subject */
       filters?: { [key: string]: unknown };
       /** pending this long before firing (default 0: fire at once) */
       for_s?: number;
@@ -14526,7 +14536,7 @@ export interface Ops {
       /** a key of alert_rules.metrics */
       metric: string;
       name: string;
-      /** what a window without data counts as (default keep) */
+      /** what a window without data counts as (default keep; krm.metric: alert, kept while the monitor is offline) */
       no_data?: "keep" | "ok" | "alert";
       op?: ">" | ">=" | "<" | "<=" | "==" | "!=";
       /** Org id (`org_...`) */
@@ -14613,9 +14623,17 @@ export interface Ops {
   /** List alert metrics */
   "alert_rules.metrics": {
     input: {
+      /** an environment (`env_...`) of the project */
+      env_id?: string;
       kind?: "threshold" | "event";
+      /** also list the KRM metric names the scope's monitors sent (krm.metric pickers) */
+      krm?: boolean;
+      /** also list this KRM metric's label keys and values (implies krm) */
+      krm_metric?: string;
       /** Org id (`org_...`) */
       org_id: string;
+      /** Project id (`prj_...`): project scope; absent = org scope (instance rules) */
+      project_id?: string;
     };
     output: Schemas["AlertRulesMetricsOutput"];
   };
@@ -14643,7 +14661,7 @@ export interface Ops {
       enabled?: boolean;
       /** an environment (`env_...`) of the project */
       env_id?: string;
-      /** the metric's filters: value or list of values; * globs (script: "checkout-*"); event.custom: event (required), property (numeric, for sum/avg/min/max/p95), prop.<key> (a property value); event rules: subject */
+      /** the metric's filters: value or list of values; * globs (script: "checkout-*"); event.custom: event (required), property (numeric, for sum/avg/min/max/p95), prop.<key> (a property value); krm.*: monitor, profile, any label; krm.metric: metric (required); krm.buffer: measure; event rules: subject */
       filters?: { [key: string]: unknown };
       /** pending this long before firing (default 0: fire at once) */
       for_s?: number;
@@ -14657,7 +14675,7 @@ export interface Ops {
       metric?: string;
       /** default: preview */
       name?: string;
-      /** what a window without data counts as (default keep) */
+      /** what a window without data counts as (default keep; krm.metric: alert, kept while the monitor is offline) */
       no_data?: "keep" | "ok" | "alert";
       op?: ">" | ">=" | "<" | "<=" | "==" | "!=";
       /** Org id (`org_...`) */
@@ -14705,7 +14723,7 @@ export interface Ops {
       enabled?: boolean;
       /** an environment (`env_...`) of the project */
       env_id?: string;
-      /** the metric's filters: value or list of values; * globs (script: "checkout-*"); event.custom: event (required), property (numeric, for sum/avg/min/max/p95), prop.<key> (a property value); event rules: subject */
+      /** the metric's filters: value or list of values; * globs (script: "checkout-*"); event.custom: event (required), property (numeric, for sum/avg/min/max/p95), prop.<key> (a property value); krm.*: monitor, profile, any label; krm.metric: metric (required); krm.buffer: measure; event rules: subject */
       filters?: { [key: string]: unknown };
       /** pending this long before firing (default 0: fire at once) */
       for_s?: number;
@@ -14718,7 +14736,7 @@ export interface Ops {
       /** a key of alert_rules.metrics */
       metric?: string;
       name?: string;
-      /** what a window without data counts as (default keep) */
+      /** what a window without data counts as (default keep; krm.metric: alert, kept while the monitor is offline) */
       no_data?: "keep" | "ok" | "alert";
       op?: ">" | ">=" | "<" | "<=" | "==" | "!=";
       /** Org id (`org_...`) */
@@ -28493,7 +28511,7 @@ export const routes: { readonly [N in keyof Ops]: Route } = {
   "alert_rules.delete": {"method":"DELETE","path":"/api/v1/orgs/{org_id}/alert-rules/{id}","pathParams":["org_id","id"],"query":{"env_id":"string","project_id":"string"},"body":false,"stream":false,"page":null,"permission":"alerts:write","scope":"org","risk":"destructive","confirm":"destructive","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["confirmation_required","conflict","forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
   "alert_rules.get": {"method":"GET","path":"/api/v1/orgs/{org_id}/alert-rules/{id}","pathParams":["org_id","id"],"query":{"env_id":"string","project_id":"string"},"body":false,"stream":false,"page":null,"permission":"alerts:read","scope":"org","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
   "alert_rules.list": {"method":"GET","path":"/api/v1/orgs/{org_id}/alert-rules","pathParams":["org_id"],"query":{"after":"string","env_id":"string","limit":"number","project_id":"string","q":"string"},"body":false,"stream":false,"page":"rules","permission":"alerts:read","scope":"org","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
-  "alert_rules.metrics": {"method":"GET","path":"/api/v1/orgs/{org_id}/alert-rules/metrics","pathParams":["org_id"],"query":{"kind":"string"},"body":false,"stream":false,"page":null,"permission":"alerts:read","scope":"org","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
+  "alert_rules.metrics": {"method":"GET","path":"/api/v1/orgs/{org_id}/alert-rules/metrics","pathParams":["org_id"],"query":{"env_id":"string","kind":"string","krm":"boolean","krm_metric":"string","project_id":"string"},"body":false,"stream":false,"page":null,"permission":"alerts:read","scope":"org","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","rate_limited","unauthenticated"]},
   "alert_rules.mute": {"method":"POST","path":"/api/v1/orgs/{org_id}/alert-rules/{id}/mute","pathParams":["org_id","id"],"query":{},"body":true,"stream":false,"page":null,"permission":"alerts:write","scope":"org","risk":"write","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["confirmation_required","conflict","forbidden","internal","invalid_input","not_found","payload_too_large","rate_limited","unauthenticated"]},
   "alert_rules.test": {"method":"POST","path":"/api/v1/orgs/{org_id}/alert-rules/test","pathParams":["org_id"],"query":{},"body":true,"stream":false,"page":null,"permission":"alerts:read","scope":"org","risk":"read","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["forbidden","internal","invalid_input","not_found","payload_too_large","rate_limited","unauthenticated"]},
   "alert_rules.update": {"method":"PATCH","path":"/api/v1/orgs/{org_id}/alert-rules/{id}","pathParams":["org_id","id"],"query":{},"body":true,"stream":false,"page":null,"permission":"alerts:write","scope":"org","risk":"write","confirm":"never","dryRun":false,"idempotent":false,"longRunning":false,"sensitive":false,"secretOutput":false,"approval":false,"deprecated":false,"sunset":null,"errors":["confirmation_required","conflict","forbidden","internal","invalid_input","not_found","payload_too_large","rate_limited","unauthenticated"]},

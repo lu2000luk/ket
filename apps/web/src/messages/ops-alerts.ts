@@ -94,6 +94,8 @@ export const opsAlertsEn = {
   "oa.source_integrations": "Integrations",
   "oa.source_events": "Events",
   "oa.source_connector": "Connectors",
+  "oa.source_krm": "Resource monitors",
+  "oa.krm_metric": "Monitor metric",
 
   // routes and quiet hours
   "oa.route_n": "Route {n}",

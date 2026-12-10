@@ -354,6 +354,25 @@ function draftOf(r: OpsRule | null): Draft {
 
 /** The metric over a custom event (`event` and `prop.<key>` filters, count / property aggregates / users / absence). */
 const EVENT_METRIC = "event.custom";
+/** Any KRM series (`metric` filter); the other KRM metrics read monitor state or health checks. */
+const NODE_METRIC = "krm.metric";
+const BUFFER_MEASURES = ["dropping", "oldest_age_s", "bytes"];
+
+type KrmCatalog = { metrics?: string[]; labels?: { key?: string; values?: string[] }[] };
+
+/** The KRM pickers (`alert_rules.metrics` with `krm` / `krm_metric`): metric names, label keys and their values. */
+function useKrmCatalog(scope: AlertScope, metric: string, on: boolean) {
+  const q = useOpQuery<{ krm?: KrmCatalog }>(
+    "alert_rules.metrics",
+    { ...scope, kind: "threshold", krm: true, ...(metric ? { krm_metric: metric } : {}) },
+    { enabled: on },
+  );
+  const labels = new Map<string, string[]>();
+  for (const l of q.data?.krm?.labels ?? []) if (l.key) labels.set(l.key, l.values ?? []);
+  return { metrics: q.data?.krm?.metrics ?? [], labels };
+}
+
+const uniq = (xs: string[]) => [...new Set(xs)];
 const EVENT_NUMERIC = ["sum", "avg", "min", "max", "p95"];
 /** A PromQL instant query on a prometheus connector (12 §7.2): filters `connector` and `query`, kept whole. */
 const PROM_METRIC = "connector_query";
@@ -528,6 +547,8 @@ function RuleForm({
       filters: x.filters.filter(([k]) => next?.filters?.includes(k)),
       group_by: x.group_by.filter((g) => next?.group_by?.includes(g)),
       name: x.name || next?.title || "",
+      // a node metric that stops on a reachable monitor fires; leaving it goes back to the plain default
+      no_data: key === NODE_METRIC ? "alert" : x.metric === NODE_METRIC ? "keep" : x.no_data,
     }));
   }
 
@@ -553,6 +574,21 @@ function RuleForm({
   const setFilter = (k: string, v: string) =>
     set("filters", [...d.filters.filter(([x]) => x !== k), [k, v]]);
   const props = d.filters.filter(([k]) => k.startsWith("prop."));
+  const anyLabel = !!m?.any_label;
+  const node = d.metric === NODE_METRIC;
+  const krm = useKrmCatalog(
+    scope,
+    node ? filter("metric").trim() : d.metric === "krm.check" ? "krm.check.up" : "",
+    anyLabel,
+  );
+  const labelKeys = [...krm.labels.keys()];
+  const filterKeys = anyLabel
+    ? uniq([...(m?.filters ?? []).filter((k) => !(node && k === "metric")), ...labelKeys])
+    : (m?.filters ?? []);
+  const groupKeys = anyLabel ? uniq([...(m?.group_by ?? []), ...labelKeys]) : (m?.group_by ?? []);
+  const suggest = new Map(krm.labels);
+  if (d.metric === "krm.buffer") suggest.set("measure", BUFFER_MEASURES);
+  const listed = node ? d.filters.filter(([k]) => k !== "metric") : d.filters;
 
   return (
     <form onSubmit={submit} className="flex min-h-0 flex-1 flex-col">
@@ -580,6 +616,24 @@ function RuleForm({
           />
           {m?.description && <FieldDescription>{m.description}</FieldDescription>}
         </Field>
+        {node && (
+          <Field>
+            <FieldLabel>{t("oa.krm_metric")}</FieldLabel>
+            <Input
+              required
+              maxLength={200}
+              list="krm-metric-names"
+              placeholder="system.cpu.utilization"
+              value={filter("metric")}
+              onChange={(e) => setFilter("metric", e.target.value)}
+            />
+            <datalist id="krm-metric-names">
+              {krm.metrics.map((n) => (
+                <option key={n} value={n} />
+              ))}
+            </datalist>
+          </Field>
+        )}
         {threshold && (
           // biome-ignore lint/a11y/useSemanticElements: a labelled row of inputs
           <div
@@ -691,14 +745,17 @@ function RuleForm({
             onQuery={(v) => setFilter("query", v)}
           />
         )}
-        {!custom && !prom && (m?.filters?.length ?? 0) > 0 && (
+        {!custom && !prom && filterKeys.length > 0 && (
           <FiltersEditor
-            keys={m?.filters ?? []}
-            value={d.filters}
-            onChange={(v) => set("filters", v)}
+            keys={filterKeys}
+            suggest={suggest}
+            value={listed}
+            onChange={(v) =>
+              set("filters", node ? [...d.filters.filter(([k]) => k === "metric"), ...v] : v)
+            }
           />
         )}
-        {threshold && (m?.group_by?.length ?? 0) > 0 && (
+        {threshold && groupKeys.length > 0 && (
           <Field>
             <FieldLabel>{t("oa.group_by")}</FieldLabel>
             <Picker
@@ -707,7 +764,7 @@ function RuleForm({
               label={t("oa.group_by")}
               className="w-full"
               placeholder={t("oa.group_by_none")}
-              options={(m?.group_by ?? []).map((g) => ({ value: g, label: g }))}
+              options={groupKeys.map((g) => ({ value: g, label: g }))}
               value={d.group_by}
               onChange={(v) => set("group_by", v)}
             />
@@ -874,10 +931,13 @@ function PropFiltersEditor({
 
 function FiltersEditor({
   keys,
+  suggest,
   value,
   onChange,
 }: {
   keys: string[];
+  /** known values per key (KRM labels), offered while typing */
+  suggest?: Map<string, string[]>;
   value: [string, string][];
   onChange: (v: [string, string][]) => void;
 }) {
@@ -899,9 +959,17 @@ function FiltersEditor({
             aria-label={t("oa.filter_value")}
             className="min-w-0 flex-1"
             placeholder={t("oa.filter_hint")}
+            list={suggest?.get(k)?.length ? `oa-filter-${i}` : undefined}
             value={v}
             onChange={(e) => onChange(value.map((p, j) => (j === i ? [p[0], e.target.value] : p)))}
           />
+          {!!suggest?.get(k)?.length && (
+            <datalist id={`oa-filter-${i}`}>
+              {suggest.get(k)?.map((x) => (
+                <option key={x} value={x} />
+              ))}
+            </datalist>
+          )}
           <Button
             type="button"
             variant="ghost"
