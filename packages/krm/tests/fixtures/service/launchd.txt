@@ -1,0 +1,103 @@
+# krm service install (launchd)
+# warning: the service runs as root: every collector can read everything; prefer the krm user plus the capabilities or groups a collector reports as permission_denied
+# warning: --cap applies to systemd only; ignored for launchd
+install /tmp/krm -> /usr/local/bin/krm
+mkdir /Library/Application Support/krm (0750)
+write /Library/Application Support/krm/krm.toml (0640)
+  | name = "web-1"
+  | endpoint = "https://ket.example.com"
+  | token_file = "/Library/Application Support/krm/token"
+run chown root:wheel "/Library/Application Support/krm/krm.toml"
+write /Library/Application Support/krm/token (0600)
+  | <secret>
+run chown -R root:wheel "/Library/Application Support/krm"
+write /Library/LaunchDaemons/dev.ket.krm.plist (0644)
+  | <?xml version="1.0" encoding="UTF-8"?>
+  | <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+  | <!-- KetResourceMonitor as a launchd daemon (26 §11.2), written by `krm service install` -->
+  | <plist version="1.0">
+  | <dict>
+  | 	<key>Label</key>
+  | 	<string>dev.ket.krm</string>
+  | 	<key>ProgramArguments</key>
+  | 	<array>
+  | 		<string>/usr/local/bin/krm</string>
+  | 		<string>--config</string>
+  | 		<string>/Library/Application Support/krm/krm.toml</string>
+  | 		<string>run</string>
+  | 	</array>
+  | 	<key>RunAtLoad</key>
+  | 	<true/>
+  | 	<key>KeepAlive</key>
+  | 	<true/>
+  | 	<key>ThrottleInterval</key>
+  | 	<integer>5</integer>
+  | 	<key>StandardOutPath</key>
+  | 	<string>/Library/Logs/krm.log</string>
+  | 	<key>StandardErrorPath</key>
+  | 	<string>/Library/Logs/krm.log</string>
+  | </dict>
+  | </plist>
+run chown root:wheel /Library/LaunchDaemons/dev.ket.krm.plist
+run launchctl enable system/dev.ket.krm
+run launchctl bootstrap system /Library/LaunchDaemons/dev.ket.krm.plist
+
+# krm service install (launchd)
+# warning: the service runs as root: every collector can read everything; prefer the krm user plus the capabilities or groups a collector reports as permission_denied
+# warning: --cap applies to systemd only; ignored for launchd
+install /tmp/krm -> /usr/local/bin/krm
+mkdir /Library/Application Support/krm (0750)
+write /Library/Application Support/krm/krm.toml (0640)
+  | name = "web-1"
+  | endpoint = "https://ket.example.com"
+  | token = "ket_krm_enroll_key_abcd"
+run chown root:wheel "/Library/Application Support/krm/krm.toml"
+run chown -R root:wheel "/Library/Application Support/krm"
+write /Library/LaunchDaemons/dev.ket.krm.plist (0644)
+  | <?xml version="1.0" encoding="UTF-8"?>
+  | <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+  | <!-- KetResourceMonitor as a launchd daemon (26 §11.2), written by `krm service install` -->
+  | <plist version="1.0">
+  | <dict>
+  | 	<key>Label</key>
+  | 	<string>dev.ket.krm</string>
+  | 	<key>ProgramArguments</key>
+  | 	<array>
+  | 		<string>/usr/local/bin/krm</string>
+  | 		<string>--config</string>
+  | 		<string>/Library/Application Support/krm/krm.toml</string>
+  | 		<string>run</string>
+  | 	</array>
+  | 	<key>RunAtLoad</key>
+  | 	<true/>
+  | 	<key>KeepAlive</key>
+  | 	<true/>
+  | 	<key>ThrottleInterval</key>
+  | 	<integer>5</integer>
+  | 	<key>StandardOutPath</key>
+  | 	<string>/Library/Logs/krm.log</string>
+  | 	<key>StandardErrorPath</key>
+  | 	<string>/Library/Logs/krm.log</string>
+  | </dict>
+  | </plist>
+run chown root:wheel /Library/LaunchDaemons/dev.ket.krm.plist
+run launchctl enable system/dev.ket.krm
+run launchctl bootstrap system /Library/LaunchDaemons/dev.ket.krm.plist
+
+# krm service uninstall (launchd)
+run launchctl bootout system/dev.ket.krm (may fail)
+remove /Library/LaunchDaemons/dev.ket.krm.plist
+remove /Library/Application Support/krm/krm.toml
+remove /Library/Application Support/krm
+
+# krm service status (launchd)
+run launchctl print system/dev.ket.krm (may fail)
+
+# krm service start (launchd)
+run launchctl bootstrap system /Library/LaunchDaemons/dev.ket.krm.plist
+
+# krm service stop (launchd)
+run launchctl bootout system/dev.ket.krm
+
+# krm service restart (launchd)
+run launchctl kickstart -k system/dev.ket.krm

@@ -94,6 +94,46 @@ Non-goals
 
 No crate for journald (static musl cannot link `libsystemd`): KRM reads `journalctl -o json --follow --cursor` (§7.4). No crate for launchd or rc.d: the installers write the plist and script from `dist/` templates.
 
+**As built (#545, crate core and host basics).**
+- **Crates.** Added beyond the table, checked on crates.io on 2026-12-08: `schemars` 1.2.3 (the JSON Schema), `siphasher` 1.0.4 (`series_hash`) and `libc` 0.2.191 (Unix `statvfs`). Also on: the `rc` feature of `serde`, the `signal` feature of `tokio`, and the `windows` features `Win32_System_Threading` (`GetSystemTimes`) and `Win32_System_ProcessStatus` (`GetPerformanceInfo`).
+- **Linux readers.** `procfs` is not used. KRM parses `/proc` and `/sys` itself under `host_root`, so recorded trees in `tests/fixtures/linux/<case>/` work as the input. It reads `proc/1/mounts` and `proc/1/net/dev` first, which give the host's view with `pid: host`. `host_root` applies on Linux only.
+- **Other platforms.**
+  - FreeBSD reads one `sysctl -e -i` call per read; mounts, disks, network and swap come from `sysinfo`.
+  - macOS goes through `sysinfo` and reads `kern.num_files`/`kern.maxfiles` for the file counts.
+  - Windows goes through `sysinfo`. It adds `GetSystemTimes` (total user/system/idle) and `GetPerformanceInfo` (system cache and handle count for `krm.fds.open`).
+  - Where only usage exists (macOS CPU, per-core on Windows), `state` is `busy`/`idle`.
+- **Names.**
+  - Per-core shares are `krm.cpu.core.utilization{cpu,state}`, separate from the total `system.cpu.utilization{state}` so the high-cardinality part can be turned off alone.
+  - PSI metrics carry `kind` (some/full) and `window` (avg10/avg60/avg300) as ratios.
+  - cgroup quotas and limits are `krm.cgroup.cpu.limit`, `krm.cgroup.memory.limit` and `krm.cgroup.memory.usage` (cgroup v1 and v2).
+  - `catalog.json` gives every metric's semconv status: `development`, or `ket` for Ket names.
+  - The default interface excludes add `lo0` (BSD, macOS) and `Loopback Pseudo-Interface*` (Windows). The pseudo-filesystem list also covers cgroup, devpts, devfs and the other kernel filesystems.
+- **`series_hash`.** SipHash-1-3 with keys (0, 0) over `name 00 k1 00 v1 00 …`, labels sorted by key. Goldens are in `tests/fixtures/series_hash.json`; the server uses the same bytes.
+- **Filters.** A regex `/…/` is anchored. A mount path that ends in `/` therefore reads as a regex; write mount paths without the trailing slash.
+- **Bootstrap.**
+  - `KRM_*` variables win over the file.
+  - `name` defaults to the host name made valid.
+  - The name pattern also accepts `ket@<name>` for self-monitors (§10.1).
+  - `standalone` together with an endpoint is a validation error.
+- **Overrides.**
+  - The `[overrides]` report adds the reason `invalid` (unknown key or a value that fails validation) next to `server_set` and `locked`.
+  - Key paths take dotted metric names as one step (`collectors.cpu.metrics.system.cpu.utilization.interval`).
+- **Scheduler.**
+  - A run still in progress at the next tick counts as a miss.
+  - Three on-time runs halve a backed-off interval back toward the configured one.
+  - A metric runs up to a tenth of its interval early, so a 30 s metric on a 10 s tick stays at 30 s.
+  - Aggregation windows align to multiples of the window, and each window's point is stamped at its end.
+  - With `rate`, a counter adds a `<name>.rate` gauge.
+- **CLI.** `krm catalog` prints the catalog. `krm run` writes points as JSON lines to stdout behind the `Sink` seam until the transports of #546 replace it. `config print --effective` shows the local view (defaults or `[standalone]` plus overrides, with sources) until the agent API delivers the server copy.
+- **Committed copies.** `packages/krm/config.schema.json` and `packages/krm/catalog.json` are the committed copies, which tests keep current (`KRM_BLESS=1 cargo test --test goldens` regenerates them). The server copies them into `priv/krm/` with #551.
+- **CI.** Job `krm` (`gh workflow run ci.yml -f jobs=krm`) runs `cargo test` on Linux, macOS and Windows. On Linux it also runs fmt, `clippy -D warnings` and the two `cargo-zigbuild` musl builds, which it checks are statically linked.
+- **Left to later rows.** These sit behind the catalog, `Collectors` and `Sink` seams and are not built here:
+  - processes, watches, containers, GPUs, battery, systemd, Windows services and TCP (#547);
+  - runtimes (#548);
+  - exec, scrape, checks, logs and `otlp_local` (#549);
+  - service install, `dist/` and `krm.yml` (#550);
+  - transport, buffer, `krm buffer` and the config long poll (#546).
+
 ## 4. Collection model
 
 ### 4.1 Metrics, series and names
@@ -286,12 +326,59 @@ Off by default. When on, KRM listens on `127.0.0.1:4318` (HTTP) and optionally `
 - **To another collector:** plain OTLP with the semconv names; the monitor still long-polls Ket for its config when an endpoint is set, and shows `transport: otlp (external)` on the Nodes page with its last-seen time from the config poll.
 - **Standalone:** with no Ket endpoint, the `[standalone]` table of `krm.toml` is the whole config (same schema), validated with `krm config validate`.
 
+**As built (#552, server side of §8.2 and §8.3).**
+- **Native.** `POST /krm/v1/ingest` (`KetWeb.Krm`, token scope `ingest`) reads the raw body (≤ 8 MiB, compressed or not), and `Ket.Krm.Ingest.decode/3` decodes it before the Op `krm.ingest` runs with the batch in `opts[:batch]`: zstd through OTP `zstd`, gzip, then protobuf in the `ket_wire` NIF (`krm` module, prost derives written by hand like the agent's, ≤ 50 000 points and defs) or JSON (proto JSON mapping, lowerCamelCase or snake_case, `batchId` as base64, hex or a UUID; `kind` as the enum name or `gauge`/`counter`/`histogram`). The Op is `risk: :read` (no transaction, no audit: the WAL append is the write) and also takes the JSON fields as its input for the app API.
+- The answer is `200 {accepted, duplicate, config_version, series_refused, logs}`. A seen `(batch_id, part)` of the last 15 minutes is a duplicate; the newest `seq` is flushed to `krm_monitors.last_seq` every minute (`Ket.Krm.IngestState`, one ETS table per node). A def without a `hash` (hand-written JSON) gets the agent's SipHash over its labels plus `monitor` (`Ket.Wire.krm_series_hashes/1`). Points without a value, before 1970 or over a day ahead are dropped.
+- Native batch `logs` (scope `logs`) are re-framed as an `ExportLogsServiceRequest` (or OTLP/JSON `resourceLogs`) and go through `Ket.Otel.export/1`, after the metrics append.
+- **OTLP.** `KetWeb.Edge.Otlp` sends a `ket_krm_` token to `Ket.Krm.Otlp.authenticate/3` (traces 403; `metrics` needs scope `otlp`, `logs` also `logs`; the per-monitor rate applies). Its auth carries a `route` that `Ket.Otel.export/1` runs after normalizing (a new step; the env's OTLP `enabled` switch does not apply to KRM tokens, which count as verified). Metric points whose resource `ket.krm.monitor` is the token's monitor (or absent) become KRM samples through the same core as native batches (`Ket.Krm.Ingest.samples/3`); other monitors' points are rejected in `partial_success`. Labels are the point attributes plus the resource attributes but `host.id`, `os.type`, `host.arch`, `service.name` and `ket.krm.monitor`, so the series hash equals the native one (the agent's `otlp_metrics.json` fixture lands in the same rows as `batch.hex`). A monotonic Sum is a counter (delta temporality summed per series on the ingest node), a Summary or histogram an aggregated gauge (avg = sum / count, quantiles 0, 0.95 and 1 as min, p95, max). Logs get `source = 'krm'`.
+
 ### 8.4 Offline buffer
 
 - Append-only segment files in `buffer_dir` (each ≤ `buffer.segment_bytes`): records are encoded batches with a header (length, CRC32, `seq`, created time), zstd-compressed. A batch is written to the buffer when a send fails or the send queue is behind, never only kept in memory; `fsync` per segment close and every 5 s.
 - **Resend in order:** the oldest segment first, batch by batch by `seq`, paced by `buffer.resend_rate`, interleaved with live batches (live first when `buffer.live_first = true` [false: strict order]). A segment is deleted when every batch in it is acknowledged.
 - **Cap and policy:** when `buffer.max_bytes` is reached, `drop_oldest` deletes the oldest segment, `drop_newest` drops incoming batches, `block` pauses collection (gauges stop, counters keep counting so rates recover). Drops are counted (`krm.buffer.dropped_batches`, `krm.buffer.dropped_points`) and reported, and the server marks the gap on charts (§12.4).
 - **Crash safety:** a torn last record fails its CRC and is truncated at startup; at-least-once delivery with server-side dedupe (§8.2).
+
+**As built (#546, transport and offline buffer).**
+- **Protocol.** `packages/krm/proto/krm.proto` is the wire format; the agent's prost messages (`src/proto.rs`) are written by hand, so the build needs no `protoc`. Encoding goldens are in `tests/fixtures/transport/`, and a test checks every field tag against the `.proto`.
+  - Every batch is self-contained: it carries the defs of every series its points use, with batch-local refs. HTTP is stateless and a buffered batch must decode alone, so defs are not sent "once per connection".
+  - `config_version` is the `krv_` id. `AgentStats` holds totals since the agent started.
+  - `part` gives the 413 halves: the halves of piece `h` are `2h` and `2h + 1`, and the whole batch is `h = 1`, sent as `part = 0`. The server dedupes on `(batch_id, part)`.
+- **Flush.** A batch also flushes at 50 000 points. The ±10 % jitter is drawn again for every flush.
+- **Responses.**
+  - `403` is handled like `401`: sending stops until the token changes, and the token is re-read every 30 s.
+  - `408`, `425` and any `5xx` back off like `429` and `503`. Without `Retry-After` the wait is 1 s, doubling to 60 s. `Retry-After` is capped at 10 min.
+  - Any other `4xx` drops the batch and counts it in `krm.send.errors`.
+  - `426` pauses sending for 10 min.
+  - `413` also halves the batch limits until the next config. A single point over the limit is dropped.
+- **Order.** While the buffer holds batches, live batches go through it too, unless `buffer.live_first` is on. Resends are spaced `flush_interval / buffer.resend_rate` apart, at least 100 ms. Under `block`, the shipper stops reading the points channel, so the collectors wait on it. A held batch that still does not fit at shutdown is lost and logged.
+- **Agent API (the #551 routes).**
+  - The hello sends the fields of `krm.hello`. `machine_id_hash` is a SipHash of `/etc/machine-id` (or the dbus id, or FreeBSD `hostid`), else of the host name. `boot_id` is the Linux `boot_id`, else the boot time.
+  - An enrollment's token goes to `token_file`, else to `token` next to `buffer_dir`. That saved token wins over an inline `token`.
+  - A clock offset of 1 s or more shifts timestamps.
+  - The long-poll wait comes from the hello (`poll_wait_s`).
+  - A refused version is acked with `ok: false` and the error, and is not asked for again. Acks are sent once.
+  - The status goes out every `status_interval_s` and whenever collector states, the transport state or the drop count change. It adds a `transport` object (mode, state, last error, last success) and an inventory built from the label values the agent saw: `cpus`, `mounts`, `devices`, `interfaces` and `sensors`, at most 256 each.
+  - `krm config print --effective` fetches the config with `GET /krm/v1/config?wait=0` when an endpoint is set.
+- **Live apply.** The collectors restart in place only when the parts they use change. On a restart, open aggregation windows close early, and rates and CPU shares skip one interval. Transport, compression and buffer changes go to the shipper without touching the collectors: the sender is rebuilt, and the buffer limits apply from the next segment. Batches carry the version the shipper took after flushing the previous config's points.
+- **OTLP.**
+  - To Ket the paths are `/otlp/v1/{metrics,logs}` with the monitor token. To a collector they are `<otlp.endpoint>/v1/{metrics,logs}` with `otlp.headers`. gRPC goes to the endpoint URL itself and does not work over a socket or pipe.
+  - With `delta` temporality, a counter's first point only sets the base.
+  - The `summary` sum is value × count, which is exact when `avg` is one of the stats. `gauges` writes one metric per stat: `<name>`, `.min`, `.max`, `.p95` and `.count`.
+- **Local and TLS.**
+  - The socket and the pipe use reqwest's `unix_socket` and `windows_named_pipe` (`\\.\pipe\<name>`), with `http://localhost` URLs and no token.
+  - HTTPS uses rustls with the ring provider and the system trust store (reqwest 0.13 uses `rustls-platform-verifier`; tonic uses its native roots), plus `ca_file` and `proxy`. Ring has no post-quantum key exchange and is deprecated in rustls 0.23.48. It stays until the aws-lc-rs cross builds are checked in `krm.yml` (#550).
+- **Buffer.**
+  - Segment files are `<20-digit id>.seg` and start with `KRMBUF1\n`.
+  - Each record has a 28-byte header (length, CRC32 over seq, created time, points and payload, then seq, created time and points) and a zstd payload, which is the protobuf batch.
+  - Each start opens a new segment. A `seq` file keeps the last seq, so seqs continue after a restart with an empty buffer.
+  - Default directories are `/var/lib/krm/buffer`, `/var/db/krm/buffer` (FreeBSD), `/Library/Application Support/krm/buffer` and `%ProgramData%\krm\buffer`.
+  - `krm buffer stats` and `krm buffer clear` work while the agent is stopped.
+- **Standalone.** With `transport.mode = otlp` and `otlp.endpoint` set, the agent sends OTLP through the buffer. Otherwise it writes JSON lines to stdout.
+- **Self metrics added:** `krm.batches.sent`, `krm.batches.resent`, `krm.send.errors`, `krm.buffer.bytes`, `krm.buffer.batches`, `krm.buffer.dropped_batches` and `krm.buffer.dropped_points`.
+- **Crates.** Added: `reqwest` with the `rustls-no-provider`, `json` and `query` features; `rustls` (ring); `prost`; `opentelemetry-proto` (`gen-tonic`, `metrics`, `logs`, `with-serde`); `tonic` (`channel`, `tls-ring`, `tls-native-roots`); `zstd`; and `crc32fast` at the §3.1 pins. Also `flate2` 1.1.11 for gzip, checked on 2026-12-09. Test-only: `hyper` 1.13.0, `hyper-util` 0.1.21 and `http-body-util` 0.1.5 for the fakes. `hyper` joins the runtime dependencies with the local OTLP receiver (#549).
+- **Tests.** `tests/transport.rs` runs against a fake agent API and a fake OTLP collector (HTTP and gRPC). It covers every response path, dedupe, live config apply and ack, enrollment, status, the local pipe or socket, OTLP in all three protocols, restart and resend, and an outage under each drop policy. `tests/buffer_crash.rs` kills a writing child process and checks recovery. The buffer unit tests cover torn tails and the cap policies.
+- **Left to later rows.** The server's `krm.ingest` with the protobuf decode in `ket_wire`, dedupe on `(batch_id, part)` and storing `transport` from the status (#552). Logs in batches (#549). Runtimes in the hello and status (#548). The musl and FreeBSD release builds of the new C dependencies (ring, zstd) in `krm.yml` (#550).
 
 ## 9. Monitors, tokens and the agent API (server side, `Ket.Krm`)
 
@@ -356,6 +443,28 @@ As built (#551): `Ket.Krm` holds `krm_monitors` (`krm_`), `krm_profiles` (`krp_`
 
 They appear on the Nodes page as a "Ket" tab of the self-monitor and as the shipped "Ket self" board (§16.3) and Grafana dashboard (§17.2).
 
+**As built (#553, self-monitor).**
+- **Ops and settings.** `krm_self.get`, `krm_self.enable` (`env_id?`, `node?`), `krm_self.disable` (`node?`), `krm_instance_settings.get` and `krm_instance_settings.update` (`public_downloads`, `self_env_id`). They are admin Ops (`instance:admin`) on org-scoped paths `/api/v1/orgs/:org_id/admin/krm[/self[/enable|/disable]]`, since the registry has no unscoped admin path; an env from another org is `not_found`. The settings are the `instance_settings` row `krm`: `{"public_downloads", "self": {"enabled", "env_id", "nodes": {node => bool}}}`. A whole-instance toggle clears the node overrides. Without `env_id`, the first production environment (oldest project) is used. Moving the env retires the old node monitor (disabled, data kept) and adopts or creates `ket@<host>` in the new one. An existing monitor of that name is adopted and marked `self`. `public_downloads` is stored only: no Op serves downloads yet (neither #550 nor #553 owns `krm_downloads.*`), and `download_source` is not stored.
+- **Names.** `ket@` + the hostname lowercased, runs of characters outside `[a-z0-9._-]` replaced by `-`, at most 63 characters.
+- **`Ket.Krm.Local`** (`api` role, `config :ket, start_krm_local:`, off in tests) is in the process group `:ket_krm_local`, so a toggle reaches every node (`Local.apply_all/1`, 30 s per node). States: `off`, `starting`, `running`, `backoff`, `crashed`, `no_binary`. MuonTrap runs KRM **without output capture**: MuonTrap's output acknowledgements go through the child's stdin, which `--parent-watch` reads as the parent's liveness. KRM's stderr goes to Ket's stderr. The cgroup is `ket/krm` (64 MiB `memory.max`, `memory.oom.group`, 0.5 core) when `Ket.Scripts.Runtime.Cgroup.delegate/1` succeeds, else no cgroup. The Port mode (Windows, and the `--parent-watch` test) logs KRM's output lines. Backoff is 1, 2, 4, 8, 16, 32, 60 s; a run of 60 s resets it. The fifth exit within 10 min stops restarts, sets the monitor `degraded` with the reason, and waits for `krm_self.enable` (which resets the count). A missing or non-executable `KET_KRM_BIN` (default `/opt/ket/krm/krm`) gives `no_binary`, and SelfReport still runs.
+- **Local socket.** A Bandit listener on `{:local, KET_KRM_SOCKET}` (default `<data_dir>/krm/krm.sock`, mode 0600, removed on disable) serves `KetWeb.Krm.Local`. That plug routes `/krm/v1/*` like the network listener, with a fixed `:krm` actor for the node's monitor (scopes `ingest logs config otlp`, no key). The bootstrap `krm.toml` (0600) holds `name`, `endpoint = "unix://<socket>"` and `buffer_dir`. The plug module comes from `config :ket, Ket.Krm.Local, plug:` because `Ket.Krm` cannot depend on `KetWeb`. There is no Windows named-pipe listener (no native Windows server build).
+- **Windows Job Object: not built.** A job that KRM puts itself in kills only KRM's own children when KRM exits. Killing KRM when Ket dies would need Ket to create the job, and `--parent-watch` (stdin EOF) already covers that.
+- **Self profile.** Built-in profile `ket-self` with `{"labels": {"ket_self": "true"}}`. The default process watches of §10.2 wait for the process collector (#547).
+- **krm-host** is the override file `deploy/compose/krm-host.yml`, not a compose profile: a profile cannot change an existing service. It sets `pid: host` and `KRM_HOST_ROOT=/host`, and mounts `/` at `/host` read-only (`rslave`) with `/proc` and `/sys` at `/host/proc` and `/host/sys`. KRM reads `<host_root>/etc`, `/proc` and `/sys`, so the root is `/host`, not `/host/root`.
+- **SelfReport.** Points are written straight through `Ket.Krm.Ingest` under the self-monitor every `report_ms` (10 s), followed by a contact. Scheduler utilization comes from `:erlang.statistics(:scheduler_wall_time_all)` deltas (`runtime_tools` is not in the release), with `scheduler` labels plus `total`. The largest message queue is labelled with a hash of the pid. The Ket group is every Peep metric (counters as totals; distributions as `<name>.p95` over the 10 s delta plus `<name>.count`), `ket.roles.up{role}` and `ket.oban.queue.oldest_age{queue}`. workerd processes and inflight per pool and state, and open breakers, became Peep metrics (`ket.workerd.processes`, `ket.workerd.inflight`, `ket.scripts.breakers.open`, polled every 10 s), so Prometheus shows them too. The App DB group on Postgres reports connections, max connections, transaction and rollback totals, deadlocks, cache hit ratio, size and replay lag; on SQLite it reports file and `-wal` size. The analytics group is the new `Ket.Analytics.Backend.health/1`, labelled `backend`:
+  - ClickHouse: `system.metrics` and `system.asynchronous_metrics`, parts per table (top 20), replication queue.
+  - DuckDB: file and WAL size, `duckdb_memory()` against `memory_limit`, owner mailbox.
+  - Doris: `SHOW FRONTENDS` and `SHOW BACKENDS` alive and version, tablets, and disk used ratio.
+- **Not built.** These remain **[verify]**:
+  - Doris compaction score and load errors.
+  - ClickHouse insert and query errors.
+  - SQLite busy timeouts.
+  - workerd isolates, restarts and per-process RSS and CPU (the process watch, #547).
+  - Ecto pool queue time p95 (it is in the Peep repo metrics when present).
+
+  The Nodes page toggle and "Ket" tab are #557. Railway replica adoption by name is #572.
+- **Tests.** `test/ket/krm/local_test.exs` covers enable and hello over the socket with a fake escript KRM, toggling off and on, backoff, the crash cap, the `--parent-watch` exit, `no_binary`, settings and node overrides, local auth, names, the krm-host file, and the real binary under `:krm_binary`. `test/ket/krm/self_report_test.exs` checks every group on the test node. `test/ket/analytics/health_test.exs` covers health on each configured backend.
+
 ## 11. CLI, service install and distribution
 
 ### 11.1 CLI
@@ -400,6 +509,60 @@ The Helm chart (#126) gains `krm.daemonset.enabled` (off): a DaemonSet with host
 - **Served by Ket:** `GET /krm/v1/download/<os>/<arch>` returns the binary bundled with this Ket version with its sha256 in a header and at `…/sha256`; `krm_downloads.list` returns versions, platforms, sizes and checksums. Public by default and rate-limited (60/h per IP), or key-protected with `krm.public_downloads = false` (open default 10).
 - **Versioning:** KRM versions follow Ket's (`krm 1.4.0` ships with Ket 1.4.0); the agent API supports the current and previous protocol (§9.3). **No auto-update:** the Nodes page shows "Update available" and the command for that OS (§13.1).
 
+**As built (#550, service install and distribution).**
+- **Plans.** Every `krm service` and `krm docker` command builds a plan of steps (install the binary, ensure the user, write files, run commands, SCM actions). `--print` shows it and changes nothing; secrets are masked. The goldens in `packages/krm/tests/fixtures/service/` pin each init's unit, script, plist and SCM parameters, its uninstall and its controls, and the docker commands. Every platform renders on any OS.
+- **Init.** It is picked by OS: systemd when `/run/systemd/system` exists, else OpenRC (now built, small). Without either, KRM says to run `krm run` under your own supervisor. `--init systemd|openrc|launchd|windows|rcd` overrides the choice.
+- **Credentials.**
+  - `--token` and `--token-file` (`-` or `/dev/stdin` reads stdin) write the token to `<state>/token` (mode 0600, owned by the service user), and krm.toml gets `token_file`. The token never appears in krm.toml or a command line.
+  - `--enroll KEY` keeps the key as `token` in krm.toml (mode 0640, `root:<user>`). The agent saves the minted token to `<state>/token` (§9.2).
+  - An existing krm.toml keeps its other keys. `KRM_*` variables of the installing shell are not written into it.
+  - The resulting bootstrap is validated before anything changes.
+- **Paths.**
+  - Linux: `/usr/local/bin/krm`, `/etc/krm/krm.toml`, state `/var/lib/krm`.
+  - FreeBSD: `/usr/local/etc/krm/krm.toml`, state `/var/db/krm`.
+  - macOS: state and krm.toml both in `/Library/Application Support/krm`; logs in `/Library/Logs/krm.log`.
+  - Windows: `%ProgramFiles%\krm\krm.exe`, state and krm.toml in `%ProgramData%\krm`.
+  - The state directory holds the buffer and the token.
+- **Users.**
+  - systemd: a `krm` system user and group (`useradd --system --user-group`).
+  - OpenRC: `addgroup -S` and `adduser -S`. rc.d: `pw useradd`.
+  - macOS defaults to root (the GPU and temperature readers need it). `--run-as` on macOS names an existing user.
+  - Options: `--run-as root` (with a warning), `--group G` (repeatable, e.g. `docker`) and `--cap CAP` (repeatable; systemd `AmbientCapabilities` and `CapabilityBoundingSet` only).
+- **systemd.** `Type=notify`, `NotifyAccess=main`, `WatchdogSec=60` and `Restart=always`. The agent sends `READY=1` when it starts and `WATCHDOG=1` at half the watchdog interval (`sd-notify` 0.5.0, Linux only). `krm run` now also stops on SIGTERM.
+- **Windows.**
+  - `windows-service` 0.8.1 creates the `krm` service with automatic start, the virtual account `NT SERVICE\krm`, an unrestricted service SID, and restarts after 5 s for the first three failures (count reset after a day), also on non-crash exits.
+  - `icacls` limits the state directory to SYSTEM, Administrators and the service account. SYSTEM and Administrators are named by SID, so this works in every Windows language.
+  - The SCM starts `krm --config <path> run --windows-service`. A stop or shutdown control stops the agent like Ctrl-C does.
+  - Stop waits up to 30 s.
+- **launchd and rc.d.** Stop unloads the launchd daemon (`bootout`), because KeepAlive would restart a killed one. rc.d runs KRM under `daemon(8) -R 5` with the supervisor's pidfile.
+- **Uninstall.** It stops and removes the service. `--purge` also removes krm.toml, its own `krm` directory and the state directory. The binary and the user stay.
+- **Docker.**
+  - `krm docker install` runs `ghcr.io/<owner>/ket-krm:<version>` (`KRM_IMAGE` at build time; `ket-krm` in local builds).
+  - It always mounts a `ket-krm` volume at `/var/lib/krm`, so the buffer and the saved enrollment token survive a recreated container.
+  - `KRM_NAME`, `KRM_ENDPOINT` and `KRM_TOKEN` reach the container through the docker process environment (`-e NAME` with no value). `--print` prints them as `export` lines with the token masked.
+  - The image (`packages/krm/dist/Dockerfile`) is `scratch` with the static binary, a CA bundle (`SSL_CERT_FILE`) and that volume.
+- **`--parent-watch`.** Already in #545; a test now checks the exit when stdin closes. KRM placing itself in a Windows Job Object stays with #553.
+- **Release (`krm.yml`, manual).**
+  - Native tests run on Linux, macOS and Windows.
+  - The musl and glibc 2.28 GPU builds use cargo-zigbuild. The GPU variant is the same code until the NVML collector (#547).
+  - macOS builds are native on the Apple Silicon runner and ad-hoc signed.
+  - Windows builds natively with MSVC.
+  - FreeBSD 15 builds run in `vmactions/freebsd-vm` 1.5.9: x86_64 with rustup, aarch64 with the ports `rust` **[verify that it is at least 1.100 and the QEMU runner time]**.
+  - Assets are named `krm-<v>-<os>-<arch>[-gpu][.exe]`, nine in total. The job also writes `SHA256SUMS` and the CycloneDX SBOM `krm-sbom-<v>.cdx.json` (`cargo-cyclonedx` 0.5.10).
+  - Everything goes to release `krm-v<v>`, and the multi-arch image is pushed. `publish: false` only builds.
+  - ring stays the rustls provider; the C parts of ring and zstd are built by zig and by the FreeBSD VM.
+- **Ket image.**
+  - `deploy/docker/krm-dist.sh` downloads release `krm-v$KRM_VERSION` and checks every file against `SHA256SUMS`, which must list nine binaries.
+  - It lays out `/opt/ket/krm/<os>-<arch>[-gpu]/krm[.exe]`, puts `SHA256SUMS` at the top, and links `/opt/ket/krm/krm` to the image architecture's Linux binary (`KET_KRM_DIST_DIR`, `KET_KRM_BIN`).
+  - The CI `image` job takes the input `krm_version`, which is empty by default and then builds no KRM. When set, the job checks each bundled binary against `SHA256SUMS`.
+- **Helm.**
+  - `deploy/helm/ket/templates/krm-daemonset.yaml` uses the #126 chart's helpers. Its values are `krm.daemonset.{enabled, enrollmentKeySecret, enrollmentKeySecretKey, endpoint, image, resources, nodeSelector, tolerations, priorityClassName, podAnnotations, env}`, with defaults in the template.
+  - The pods run as root with only `DAC_READ_SEARCH` and `SYS_PTRACE` and a read-only root.
+  - They use hostPID, the host network, `/` read-only at `/host`, a `/var/lib/krm` hostPath (the saved token survives restarts), every-taint tolerations and `KRM_NAME=$(NODE_NAME)`.
+  - Their own `app.kubernetes.io/name` (`ket-krm`) keeps Ket's services, cluster DNS and NetworkPolicy from selecting them.
+  - `deploy/helm/check-krm.mjs` lint- and template-checks it with the pinned helm 4.3.2. It was checked against the #126 chart. When #126 merges, add the `krm` block to `values.yaml` and run `check-krm.mjs` next to `check.mjs`.
+- **Left to later rows.** Serving `GET /krm/v1/download/<os>/<arch>`, `…/sha256` and `krm_downloads.list` from `KET_KRM_DIST_DIR` belongs in `KetWeb.Krm`, which comes with #551 and is not in this branch's base. It reads the layout above. The fetch-on-first-request for single-file Ket binaries comes with #202. The published image name replaces #551's `config :ket, Ket.Krm, image:` default. The docs pages come with #561.
+
 # Part C — Storage, queries, alerts
 
 ## 12. Storage on the analytics backends
@@ -441,6 +604,16 @@ Headers for ch-row-policy on all three: `-- ket:sql_exposed: true` (SQL editor v
 ### 12.4 Write path
 
 `krm.ingest` validates, decodes and writes a `krm` record kind to the edge WAL (02 §6.8), acknowledges after the WAL fsync like events, and the `krm` batcher writes `krm_samples` and the series catalog in batches (≤ 1 s or 50 000 rows). Gaps from agent drops (§8.4) are stored as `krm.buffer.gap` points so charts draw a break instead of a line.
+
+**As built (#552, storage, rollups and routing).**
+- **Tables** (`priv/{ch,duckdb,doris}/migrations/0552_krm.sql`): as §12.1, plus `krm_rollups.v_p95` and `approx` and `hist_offset` (the sketch is `Ket.Krm.Sketch`: 128 counters, counter 0 for values ≤ 0, the rest log-γ buckets from `hist_offset`, lowest buckets collapse when the range is wider; merging aligns offsets, so it is an element-wise sum only for equal offsets), and `retention_h` on `krm_series` (its longest level). `labels` is `Map(String, String)`. Per-row TTLs: ClickHouse `TTL … + toIntervalHour(retention_h)`, the DuckDB and Doris Janitor through `toIntervalHour` in their TTL translators. DuckDB stores `krm_samples` with `INSERT OR REPLACE` on the sort key, the other two as versioned upserts; Doris uses Unique Key merge-on-write with the version (or `last_seen`) as sequence column. `otel_logs` gains `source` (`''` default) on all three.
+- **Write path.** The `krm` WAL record kind is `{:krm_sample, columns}` and `{:krm_series, columns}` entries (`Ket.Ingest.Rows`), so the existing batchers of `krm_samples` and `krm_series` write them. The catalog row is written the first time an ingest node sees a series in an hour; `first_seen` is that node's first sight. Series caps (`max_series` of the monitor's config, `max_series_per_env` of the env's KRM settings) count on each ingest node (shortcut noted in `Ket.Krm.IngestState`). Retention per row comes from the monitor's resolved config (`Ket.Krm.Retention`: hours, at least 1; `retention.raw = 0` keeps raw rows 1 hour instead of only in memory, a shortcut noted there).
+- **Gaps.** A rise of the agent's `stats.dropped_batches` writes one `krm.buffer.gap` point (value: batches dropped) 1 ms before the batch's first point.
+- **Rollups** (`Ket.Krm.Rollup`, Oban cron every minute on queue `rollups`): aggregation runs in Elixir over pages of rows read in key order (keyset on the sort key, 50 000 rows), not in SQL, so every backend stores the same numbers. Each minute it rolls the last 10 closed minutes from raw; every 5 minutes the previous and current hour from 1 m; at minute 3 of each hour the previous and current day from 1 h. Open buckets are rewritten with a newer `version` until they close. A counter's `v_sum` is its increase within the bucket, starting from the previous bucket's last point, with resets counted from zero. 1 m p95 is the exact nearest rank, or the largest window p95 when the agent sent aggregated windows (`approx = 1`). Such a window adds avg × (n − k) and p95 × k (k = 5 % of n) to the sketch; coarser p95s come from the merged sketch.
+- **Late data.** Instead of a node-local dirty set, `krm.ingest` queues an Oban job per batch with points older than 10 minutes (`Ket.Krm.Rollup` with env, monitor and range, unique, about 30 s later). The job re-rolls that range at every level for that monitor, so a re-roll survives a node restart.
+- **Routing** (`Ket.Krm.Read.query/3`): the coarsest res ≤ step (raw below 60 s), stitched to coarser levels for parts older than a level's retention (the built-in defaults unless the caller passes one). Bucket aggregation (`avg`, `min`, `max`, `sum`, `count`, `last`, `p95`, `increase`, `rate`) runs in Elixir. A `krm.buffer.gap` point in a bucket without data adds a `nil` point. Statements are pinned per dialect (`test/support/golden/*/krm`).
+- **Seams for later rows.** `krm_metrics.*` Ops, `group_by` and label filters on `Ket.Krm.Read` (#554); PromQL and Prometheus series endpoints over `krm_series` (#555); the local socket reusing `KetWeb.Krm` routes (#553); KRM alerts reading `Ket.Krm.Read` (#556); the Nodes page (#557); live fan-out of ingested points (#558).
+- **Tests.** `test/ket/krm/ingest_test.exs` (decode goldens, the listener, dedupe, caps, gaps, scopes, logs, OTLP routing equal to native), `storage_test.exs` (ClickHouse and DuckDB: round-trip, rollups against a reference with late data, p95 from `hist` within 2 %, TTL per row, routing), `sketch_test.exs`, `read_golden_test.exs` (per-dialect statements and the Doris compat check), the Doris DDL goldens and the `ket_wire` Rust tests and `decode_krm` fuzz target.
 
 ## 13. Ops
 

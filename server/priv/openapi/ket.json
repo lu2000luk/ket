@@ -2179,6 +2179,45 @@
         "x-struct": "Elixir.Ket.Ops.AI.Templating",
         "x-validate": null
       },
+      "KrmIngestOutput": {
+        "properties": {
+          "accepted": {
+            "description": "points stored",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "config_version": {
+            "description": "the monitor's current `krv_`",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "duplicate": {
+            "description": "the batch was already accepted",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "logs": {
+            "description": "ResourceLogs passed to otel_logs",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "series_refused": {
+            "description": "series over max_series or max_series_per_env",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "KrmIngestOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Krm.Ingest.Output",
+        "x-validate": null
+      },
       "AiRequestsGetBodyOutput": {
         "properties": {
           "masked": {
@@ -31019,6 +31058,166 @@
         "x-struct": "Elixir.Ket.Ops.Messaging.Topic",
         "x-validate": null
       },
+      "KrmSelfDisableOutput": {
+        "properties": {
+          "effective_env_id": {
+            "description": "where the self-monitors write: env_id, else the first production environment",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "enabled": {
+            "description": "on for every node (a node override wins)",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "env_id": {
+            "description": "the chosen environment",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "node_overrides": {
+            "additionalProperties": {
+              "type": "boolean",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "description": "per-node on/off by Erlang node name",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "nodes": {
+            "items": {
+              "properties": {
+                "binary": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "enabled": {
+                  "description": "the self-monitor should run on this node",
+                  "type": "boolean",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "env_id": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "hostname": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "monitor": {
+                  "description": "`ket@<hostname>`",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "monitor_id": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "node": {
+                  "description": "the Erlang node",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "os_pid": {
+                  "nullable": true,
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "reason": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "reported_at": {
+                  "description": "the last self-report of Ket's internals",
+                  "format": "date-time",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "restarts": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "socket": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "state": {
+                  "description": "crashed: five exits in 10 minutes, restarts stopped until enabled again; no_binary: KET_KRM_BIN is missing (Ket's internals are still reported)",
+                  "enum": [
+                    "off",
+                    "running",
+                    "backoff",
+                    "crashed",
+                    "no_binary",
+                    "error",
+                    "unreachable"
+                  ],
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "supervisor": {
+                  "enum": [
+                    "muontrap",
+                    "port"
+                  ],
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "required": [
+                "node",
+                "state"
+              ],
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "public_downloads": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "required": [
+          "enabled",
+          "nodes"
+        ],
+        "title": "KrmSelfDisableOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Krm.SelfDisable.Output",
+        "x-validate": null
+      },
       "AuditCheckpointsOutput": {
         "properties": {
           "checkpoints": {
@@ -32874,6 +33073,166 @@
         "x-struct": "Elixir.Ket.Ops.Agent.EventsList.Output",
         "x-validate": null
       },
+      "KrmSelfOutput": {
+        "properties": {
+          "effective_env_id": {
+            "description": "where the self-monitors write: env_id, else the first production environment",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "enabled": {
+            "description": "on for every node (a node override wins)",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "env_id": {
+            "description": "the chosen environment",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "node_overrides": {
+            "additionalProperties": {
+              "type": "boolean",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "description": "per-node on/off by Erlang node name",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "nodes": {
+            "items": {
+              "properties": {
+                "binary": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "enabled": {
+                  "description": "the self-monitor should run on this node",
+                  "type": "boolean",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "env_id": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "hostname": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "monitor": {
+                  "description": "`ket@<hostname>`",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "monitor_id": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "node": {
+                  "description": "the Erlang node",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "os_pid": {
+                  "nullable": true,
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "reason": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "reported_at": {
+                  "description": "the last self-report of Ket's internals",
+                  "format": "date-time",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "restarts": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "socket": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "state": {
+                  "description": "crashed: five exits in 10 minutes, restarts stopped until enabled again; no_binary: KET_KRM_BIN is missing (Ket's internals are still reported)",
+                  "enum": [
+                    "off",
+                    "running",
+                    "backoff",
+                    "crashed",
+                    "no_binary",
+                    "error",
+                    "unreachable"
+                  ],
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "supervisor": {
+                  "enum": [
+                    "muontrap",
+                    "port"
+                  ],
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "required": [
+                "node",
+                "state"
+              ],
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "public_downloads": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "required": [
+          "enabled",
+          "nodes"
+        ],
+        "title": "KrmSelfOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Krm.SelfGet.Output",
+        "x-validate": null
+      },
       "InAppListOutput": {
         "properties": {
           "messages": {
@@ -33109,6 +33468,45 @@
         "title": "AiBudgetsStatusOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.AI.Budgets.Status.Output",
+        "x-validate": null
+      },
+      "KrmInstanceSettingsOutput": {
+        "properties": {
+          "krm_bin": {
+            "description": "KET_KRM_BIN",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "krm_socket": {
+            "description": "KET_KRM_SOCKET",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "public_downloads": {
+            "description": "KRM binaries download without a key (rate limited per IP)",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "self_env_id": {
+            "description": "the self-monitors' environment (null: the first production environment)",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "required": [
+          "public_downloads",
+          "self_env_id",
+          "krm_bin",
+          "krm_socket"
+        ],
+        "title": "KrmInstanceSettingsOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Krm.InstanceSettingsGet.Output",
         "x-validate": null
       },
       "KrmRuntimesDetectedOutput": {
@@ -40413,6 +40811,116 @@
         "x-struct": "Elixir.Ket.Ops.Scripts.Test.Output",
         "x-validate": null
       },
+      "AdminTelemetryOutput": {
+        "properties": {
+          "metrics": {
+            "description": "one entry per metric family, sorted by name",
+            "items": {
+              "properties": {
+                "count": {
+                  "description": "histogram: observations",
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "name": {
+                  "description": "Prometheus name, as /metrics exports it",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "series": {
+                  "description": "label sets with a value",
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "sum": {
+                  "description": "histogram: sum of the observations",
+                  "type": "number",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "type": {
+                  "enum": [
+                    "counter",
+                    "gauge",
+                    "histogram"
+                  ],
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "value": {
+                  "description": "counter or gauge: sum over the series",
+                  "type": "number",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "required": [
+                "name",
+                "type",
+                "series"
+              ],
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "node": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "otlp": {
+            "properties": {
+              "ai_sample_ratio": {
+                "type": "number",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "enabled": {
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "endpoint": {
+                "description": "KET_TELEMETRY_OTLP_ENDPOINT, credentials redacted",
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "sample_ratio": {
+                "type": "number",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "required": [
+              "enabled",
+              "sample_ratio",
+              "ai_sample_ratio"
+            ],
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "required": [
+          "node",
+          "otlp",
+          "metrics"
+        ],
+        "title": "AdminTelemetryOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Admin.Telemetry.Output",
+        "x-validate": null
+      },
       "KrmStatusReportOutput": {
         "properties": {
           "state": {
@@ -45753,6 +46261,166 @@
         "title": "CrashAlertRulesDeliveriesOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.CrashAlertRules.Deliveries.Output",
+        "x-validate": null
+      },
+      "KrmSelfEnableOutput": {
+        "properties": {
+          "effective_env_id": {
+            "description": "where the self-monitors write: env_id, else the first production environment",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "enabled": {
+            "description": "on for every node (a node override wins)",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "env_id": {
+            "description": "the chosen environment",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "node_overrides": {
+            "additionalProperties": {
+              "type": "boolean",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "description": "per-node on/off by Erlang node name",
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "nodes": {
+            "items": {
+              "properties": {
+                "binary": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "enabled": {
+                  "description": "the self-monitor should run on this node",
+                  "type": "boolean",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "env_id": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "hostname": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "monitor": {
+                  "description": "`ket@<hostname>`",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "monitor_id": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "node": {
+                  "description": "the Erlang node",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "os_pid": {
+                  "nullable": true,
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "reason": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "reported_at": {
+                  "description": "the last self-report of Ket's internals",
+                  "format": "date-time",
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "restarts": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "socket": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "state": {
+                  "description": "crashed: five exits in 10 minutes, restarts stopped until enabled again; no_binary: KET_KRM_BIN is missing (Ket's internals are still reported)",
+                  "enum": [
+                    "off",
+                    "running",
+                    "backoff",
+                    "crashed",
+                    "no_binary",
+                    "error",
+                    "unreachable"
+                  ],
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "supervisor": {
+                  "enum": [
+                    "muontrap",
+                    "port"
+                  ],
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "required": [
+                "node",
+                "state"
+              ],
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "public_downloads": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "required": [
+          "enabled",
+          "nodes"
+        ],
+        "title": "KrmSelfEnableOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Krm.SelfEnable.Output",
         "x-validate": null
       },
       "KrmHelloOutput": {
@@ -58762,7 +59430,7 @@
     "/api/v1/orgs/{org_id}/keys/{key_id}": {
       "delete": {
         "callbacks": {},
-        "description": "Revokes a key on every node (within about a second); its token never authenticates again. Revoking cannot be\r\nundone: issue a new key instead.\r\n",
+        "description": "Revokes a key on every node (within about a second); its token never authenticates again. Revoking cannot be\nundone: issue a new key instead.\n",
         "operationId": "keys.revoke",
         "parameters": [
           {
@@ -58891,7 +59559,7 @@
       },
       "get": {
         "callbacks": {},
-        "description": "One API key's metadata (never its token): kind, grants, IP allowlist, surfaces, expiry, rotation chain, last\r\nuse and `exceeds_creator`.\r\n",
+        "description": "One API key's metadata (never its token): kind, grants, IP allowlist, surfaces, expiry, rotation chain, last\nuse and `exceeds_creator`.\n",
         "operationId": "keys.get",
         "parameters": [
           {
@@ -59018,7 +59686,7 @@
       },
       "patch": {
         "callbacks": {},
-        "description": "Changes a live key's name, description, IP allowlist (CIDRs, empty = any), surfaces (rest, mcp, git, sdk) or\r\ngrants. Grants can only shrink: every new grant must lie within one existing grant (its permissions, scope and\r\nname patterns); to widen a key, issue a new one. Applies on every node within about a second.\r\n",
+        "description": "Changes a live key's name, description, IP allowlist (CIDRs, empty = any), surfaces (rest, mcp, git, sdk) or\ngrants. Grants can only shrink: every new grant must lie within one existing grant (its permissions, scope and\nname patterns); to widen a key, issue a new one. Applies on every node within about a second.\n",
         "operationId": "keys.update",
         "parameters": [
           {
@@ -64422,6 +65090,103 @@
         "x-ket-permission": "messaging:send",
         "x-ket-risk": "write",
         "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/orgs/{org_id}/admin/krm/self": {
+      "get": {
+        "callbacks": {},
+        "description": "\"Install KRM on this node\": whether the self-monitor is on (for every node, with per-node overrides), the\r\nenvironment its monitors write into (env_id, else the first production environment), and per Ket node with the\r\napi role its state: off, running, backoff (restarting after an exit), crashed (five exits in 10 minutes;\r\nrestarts stopped until enabled again), no_binary (KET_KRM_BIN missing; Ket's internals are still reported),\r\nerror; with the monitor ket@<hostname>, KRM's OS pid, restarts, the local socket and the last self-report.\r\nNeeds instance admin.\r\n",
+        "operationId": "krm_self.get",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`) the call is audited under",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`) the call is audited under",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "running on one node",
+                    "value": {
+                      "effective_env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "enabled": true,
+                      "env_id": null,
+                      "node_overrides": {},
+                      "nodes": [
+                        {
+                          "binary": "/opt/ket/krm/krm",
+                          "enabled": true,
+                          "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                          "hostname": "web-1",
+                          "monitor": "ket@web-1",
+                          "monitor_id": "krm_01h455vb4pex5vsknk084sn02q",
+                          "node": "ket@10.0.0.4",
+                          "os_pid": 4242,
+                          "reason": null,
+                          "reported_at": "2026-12-09T10:00:00Z",
+                          "restarts": 0,
+                          "socket": "/var/lib/ket/krm/krm.sock",
+                          "state": "running",
+                          "supervisor": "muontrap"
+                        }
+                      ],
+                      "public_downloads": true
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/KrmSelfOutput"
+                }
+              }
+            },
+            "description": "The KRM self-monitor of each Ket node"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "The KRM self-monitor of each Ket node",
+        "tags": [
+          "monitors"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "org_id": "org_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "running on one node"
+          }
+        ],
+        "x-ket-permission": "instance:admin",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
       }
     },
     "/api/v1/environments/{env_id}/rollout-plans": {
@@ -76412,6 +77177,192 @@
         "x-ket-permission": "flags:write",
         "x-ket-risk": "write",
         "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/orgs/{org_id}/admin/krm": {
+      "get": {
+        "callbacks": {},
+        "description": "The instance-wide KRM settings: public_downloads (KRM binaries served by this Ket download without a key, rate\r\nlimited per IP), self_env_id (the environment of the self-monitors; null means the first production\r\nenvironment), and the KRM binary (KET_KRM_BIN) and local socket (KET_KRM_SOCKET) of the self-monitor. Needs\r\ninstance admin.\r\n",
+        "operationId": "krm_instance_settings.get",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`) the call is audited under",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`) the call is audited under",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "the defaults",
+                    "value": {
+                      "krm_bin": "/opt/ket/krm/krm",
+                      "krm_socket": "/var/lib/ket/krm/krm.sock",
+                      "public_downloads": true,
+                      "self_env_id": null
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/KrmInstanceSettingsOutput"
+                }
+              }
+            },
+            "description": "Instance KRM settings"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Instance KRM settings",
+        "tags": [
+          "monitors"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "org_id": "org_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "the defaults"
+          }
+        ],
+        "x-ket-permission": "instance:admin",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
+      },
+      "patch": {
+        "callbacks": {},
+        "description": "Changes the instance-wide KRM settings: public_downloads (KRM binaries download without a key, rate limited\r\nper IP) and self_env_id (the environment of the self-monitors; null clears it back to the first production\r\nenvironment). A new environment moves every running self-monitor there at once: each node disables its old\r\nmonitor and creates or adopts ket@<hostname> in the new one. Omitted fields stay. Needs instance admin; audited.\r\n",
+        "operationId": "krm_instance_settings.update",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`) the call is audited under",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`) the call is audited under",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "public_downloads": {
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "self_env_id": {
+                    "description": "null: the first production environment",
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Krm.InstanceSettingsUpdate.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "downloads need a key",
+                    "value": {
+                      "krm_bin": "/opt/ket/krm/krm",
+                      "krm_socket": "/var/lib/ket/krm/krm.sock",
+                      "public_downloads": false,
+                      "self_env_id": null
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/KrmInstanceSettingsOutput"
+                }
+              }
+            },
+            "description": "Change the instance KRM settings"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Change the instance KRM settings",
+        "tags": [
+          "monitors"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "org_id": "org_01h455vb4pex5vsknk084sn02q",
+              "public_downloads": false
+            },
+            "note": "downloads need a key"
+          }
+        ],
+        "x-ket-idempotent": true,
+        "x-ket-permission": "instance:admin",
+        "x-ket-risk": "write",
+        "x-ket-scope": "org"
       }
     },
     "/api/v1/environments/{env_id}/flags/{key}/targets/upload": {
@@ -91307,7 +92258,7 @@
     "/api/v1/orgs/{org_id}/keys": {
       "get": {
         "callbacks": {},
-        "description": "The org's API keys and tokens (metadata only, never a token), newest first, `limit` per page (default 50); pass\r\n`next` as `after`. Filter by `kind`, `member_id` (a member's personal tokens) or `env_id` (that environment's\r\nkeys). Each key shows its R-19 grants, IP allowlist, surfaces, expiry, last use, and `exceeds_creator`: a\r\nservice account token whose grants its creating member no longer holds (01 §4.5). Revoked keys only with\r\n`include_revoked`.\r\nWithout `keys:read` a member lists only its own personal tokens (`kind: \"pat\"`, `member_id` = itself).\r\n",
+        "description": "The org's API keys and tokens (metadata only, never a token), newest first, `limit` per page (default 50); pass\n`next` as `after`. Filter by `kind`, `member_id` (a member's personal tokens) or `env_id` (that environment's\nkeys). Each key shows its R-19 grants, IP allowlist, surfaces, expiry, last use, and `exceeds_creator`: a\nservice account token whose grants its creating member no longer holds (01 §4.5). Revoked keys only with\n`include_revoked`.\nWithout `keys:read` a member lists only its own personal tokens (`kind: \"pat\"`, `member_id` = itself).\n",
         "operationId": "keys.list",
         "parameters": [
           {
@@ -91512,7 +92463,7 @@
       },
       "post": {
         "callbacks": {},
-        "description": "Issues an API key and returns its token once (`token`). Kinds: `sat` (service account token: an org-owned bot\r\nwhose authority is its `grants` only), `pat` (personal token of the calling member: its roles ∩ grants, expiry\r\nrequired, ≤ 1 year), `sk` / `pk` (secret / public key of `env_id`; sk ∩ grants if set). A grant is a\r\npermission or role × envs or projects × an optional name pattern (`match.flag`, `script`, `branch`,\r\n`insight`, `dashboard`). The caller must hold every permission it grants on every scope it names (members,\r\ninstance and audit grants need the org owner); a caller restricted by its own key grants must pass grants.\r\n`ip_allow` (CIDRs) and `surfaces` (rest, mcp, git, sdk) restrict where the key works; omit `expires_at` for a\r\nnon-expiring key. Any org member may create its own `pat` without `keys:write` (and get, update, rotate,\r\nrevoke and read the usage of its own `pat`s).\r\n",
+        "description": "Issues an API key and returns its token once (`token`). Kinds: `sat` (service account token: an org-owned bot\nwhose authority is its `grants` only), `pat` (personal token of the calling member: its roles ∩ grants, expiry\nrequired, ≤ 1 year), `sk` / `pk` (secret / public key of `env_id`; sk ∩ grants if set). A grant is a\npermission or role × envs or projects × an optional name pattern (`match.flag`, `script`, `branch`,\n`insight`, `dashboard`). The caller must hold every permission it grants on every scope it names (members,\ninstance and audit grants need the org owner); a caller restricted by its own key grants must pass grants.\n`ip_allow` (CIDRs) and `surfaces` (rest, mcp, git, sdk) restrict where the key works; omit `expires_at` for a\nnon-expiring key. Any org member may create its own `pat` without `keys:write` (and get, update, rotate,\nrevoke and read the usage of its own `pat`s).\n",
         "operationId": "keys.create",
         "parameters": [
           {
@@ -98848,7 +99799,7 @@
     "/api/v1/orgs/{org_id}/keys/{key_id}/audit": {
       "get": {
         "callbacks": {},
-        "description": "The audit entries of key `key_id` and its rotation family, newest first, `limit` per page (pass `next` as\r\n`after`): every audited Op the key called (with surface, IP and request id) and every change made to the key\r\nitself (create, update, rotate, revoke).\r\n",
+        "description": "The audit entries of key `key_id` and its rotation family, newest first, `limit` per page (pass `next` as\n`after`): every audited Op the key called (with surface, IP and request id) and every change made to the key\nitself (create, update, rotate, revoke).\n",
         "operationId": "keys.audit",
         "parameters": [
           {
@@ -106003,7 +106954,7 @@
     "/api/v1/orgs/{org_id}/keys/{key_id}/rotate": {
       "post": {
         "callbacks": {},
-        "description": "Issues a new token for a pk, sk, sat or pat key with the same grants, restrictions, expiry and rotation family\r\n(audit identity), and returns it once (`token`). The old token keeps working for `grace_s` seconds (default one\r\nday), then expires. The caller must be able to issue the key's grants (as for keys.create); a pat is rotated\r\nonly by its member or the org owner.\r\n",
+        "description": "Issues a new token for a pk, sk, sat or pat key with the same grants, restrictions, expiry and rotation family\n(audit identity), and returns it once (`token`). The old token keeps working for `grace_s` seconds (default one\nday), then expires. The caller must be able to issue the key's grants (as for keys.create); a pat is rotated\nonly by its member or the org owner.\n",
         "operationId": "keys.rotate",
         "parameters": [
           {
@@ -109843,7 +110794,7 @@
     "/api/v1/orgs/{org_id}/keys/{key_id}/check": {
       "post": {
         "callbacks": {},
-        "description": "Answers whether key `key_id` would be allowed Op `op` on `target_env_id` (or `project_id`, or the org), for\r\n`name` when the Op matches names (flag key, script slug, branch, insight name), from `surface` and `ip` when\r\ngiven. Evaluates the key's grants, kind and, for a pat, its member's current roles, like a real call; nothing\r\nruns.\r\n",
+        "description": "Answers whether key `key_id` would be allowed Op `op` on `target_env_id` (or `project_id`, or the org), for\n`name` when the Op matches names (flag key, script slug, branch, insight name), from `surface` and `ip` when\ngiven. Evaluates the key's grants, kind and, for a pat, its member's current roles, like a real call; nothing\nruns.\n",
         "operationId": "keys.check",
         "parameters": [
           {
@@ -117270,6 +118221,134 @@
         "x-ket-permission": "users:read",
         "x-ket-risk": "read",
         "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/orgs/{org_id}/admin/krm/self/enable": {
+      "post": {
+        "callbacks": {},
+        "description": "Turns on the self-monitor: each Ket node with the api role creates (or adopts) its monitor ket@<hostname> with\r\nthe ket-self profile in env_id (else the environment chosen before, else the first production environment),\r\nserves the KRM agent API on its local Unix socket (no network, no token) and runs the bundled KRM\r\n(KET_KRM_BIN) under supervision, restarting it with backoff. Ket's own internals (BEAM, Ket, app DB, analytics\r\nbackend, workerd) are written under the same monitor every 10 s. With node, only that node changes; without,\r\nevery node (per-node overrides cleared). Also restarts a self-monitor stopped after five exits. Answers every\r\nnode's state. Needs instance admin; audited.\r\n",
+        "operationId": "krm_self.enable",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`) the call is audited under",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`) the call is audited under",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "env_id": {
+                    "description": "the environment the self-monitors write into (default: the one chosen before, else the first production environment)",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "node": {
+                    "description": "only this Ket node (its Erlang node name); omitted: every node",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Krm.SelfEnable.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "every node, into the first production environment",
+                    "value": {
+                      "effective_env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "enabled": true,
+                      "env_id": null,
+                      "node_overrides": {},
+                      "nodes": [
+                        {
+                          "binary": "/opt/ket/krm/krm",
+                          "enabled": true,
+                          "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                          "hostname": "web-1",
+                          "monitor": "ket@web-1",
+                          "monitor_id": "krm_01h455vb4pex5vsknk084sn02q",
+                          "node": "ket@10.0.0.4",
+                          "os_pid": 4242,
+                          "reason": null,
+                          "reported_at": "2026-12-09T10:00:00Z",
+                          "restarts": 0,
+                          "socket": "/var/lib/ket/krm/krm.sock",
+                          "state": "running",
+                          "supervisor": "muontrap"
+                        }
+                      ],
+                      "public_downloads": true
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/KrmSelfEnableOutput"
+                }
+              }
+            },
+            "description": "Install KRM on this node"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Install KRM on this node",
+        "tags": [
+          "monitors"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "org_id": "org_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "every node, into the first production environment"
+          }
+        ],
+        "x-ket-idempotent": true,
+        "x-ket-permission": "instance:admin",
+        "x-ket-risk": "write",
+        "x-ket-scope": "org"
       }
     },
     "/api/v1/openapi.json": {
@@ -139341,7 +140420,7 @@
     "/api/v1/orgs/{org_id}/keys/{key_id}/usage": {
       "get": {
         "callbacks": {},
-        "description": "How key `key_id` (with its rotation family unless `family` is false) was used since `since` (default 7 days,\r\nat most 90): `summary` (totals, calls per hour, calls per Op) and `rows` per Op, surface (rest, mcp,\r\ngit, sdk) and peer IP with errors and last use, most calls first, `limit` per page; pass `next` as `after`.\r\nEvery Op call over the key counts, allowed or not; git and edge (sdk) requests count as `git` / `sdk`. Public\r\nkeys keep no IPs. Counts reach the database within about a minute.\r\n",
+        "description": "How key `key_id` (with its rotation family unless `family` is false) was used since `since` (default 7 days,\nat most 90): `summary` (totals, calls per hour, calls per Op) and `rows` per Op, surface (rest, mcp,\ngit, sdk) and peer IP with errors and last use, most calls first, `limit` per page; pass `next` as `after`.\nEvery Op call over the key counts, allowed or not; git and edge (sdk) requests count as `git` / `sdk`. Public\nkeys keep no IPs. Counts reach the database within about a minute.\n",
         "operationId": "keys.usage",
         "parameters": [
           {
@@ -151930,6 +153009,12 @@
                       "x-validate": null
                     },
                     "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "transport": {
+                    "description": "mode, state, last_error, last_success (shown on the monitor)",
+                    "type": "object",
                     "x-struct": null,
                     "x-validate": null
                   }
@@ -174992,6 +176077,191 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/environments/{env_id}/krm/agent/ingest": {
+      "post": {
+        "callbacks": {},
+        "description": "The KRM agent's metric batch (POST /krm/v1/ingest with its ket_krm_ token and scope ingest; not for members or\nmodels): a krm.v1 Batch as application/x-krm-batch+protobuf or as JSON (proto JSON mapping), zstd or gzip\nContent-Encoding, ≤ 8 MiB decoded and ≤ 50 000 points. A batch_id already accepted in the last 15 minutes\nanswers duplicate: true; new series past max_series (per monitor) or max_series_per_env are refused and\ncounted. Over 10 batches/s per monitor is 429, ingest backpressure 503 with Retry-After. Points land in\nkrm_samples (rolled up to 1 m, 1 h and 1 d), logs in otel_logs with source krm (scope logs). Not audited.\n",
+        "operationId": "krm.ingest",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "batch_id": {
+                    "description": "16 bytes: base64, hex or a UUID (dedupe key)",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "config_version": {
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "defs": {
+                    "items": {
+                      "description": "ref, name, kind (gauge | counter | histogram), unit, labels, hash",
+                      "type": "object",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "logs": {
+                    "items": {
+                      "description": "OTLP ResourceLogs (JSON)",
+                      "type": "object",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "part": {
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "parts": {
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "points": {
+                    "items": {
+                      "description": "ref, ts_ms, value; min, max, count, p95 for an aggregated point",
+                      "type": "object",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "sent_at_ms": {
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "seq": {
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "stats": {
+                    "description": "the agent's buffer and collection counters",
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Krm.Ingest.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "one point",
+                    "value": {
+                      "accepted": 1,
+                      "config_version": "krv_01h455vb4pex5vsknk084sn03r",
+                      "duplicate": false,
+                      "logs": 0,
+                      "series_refused": 0
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/KrmIngestOutput"
+                }
+              }
+            },
+            "description": "KRM agent batch ingest"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "KRM agent batch ingest",
+        "tags": [
+          "monitors"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "batch_id": "0f6f2c2e-7d41-4c55-9a0b-3d7c1b2a9e10",
+              "defs": [
+                {
+                  "kind": "gauge",
+                  "labels": {
+                    "cpu": "total"
+                  },
+                  "name": "container.cpu.utilization",
+                  "ref": 1,
+                  "unit": "1"
+                }
+              ],
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "points": [
+                {
+                  "ref": 1,
+                  "ts_ms": 1796464800000,
+                  "value": 0.42
+                }
+              ],
+              "seq": 42
+            },
+            "note": "one point"
+          }
+        ],
+        "x-ket-permission": "monitors:write",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/environments/{env_id}/ai/resolve": {
       "get": {
         "callbacks": {},
@@ -184019,6 +185289,128 @@
         "x-ket-scope": "org"
       }
     },
+    "/api/v1/orgs/{org_id}/admin/krm/self/disable": {
+      "post": {
+        "callbacks": {},
+        "description": "Turns off the self-monitor: the node stops its KRM process and its local socket and disables its monitor\r\nket@<hostname>. The monitor, its stored metrics and its config stay (the config stays editable); enable again to\r\nresume. With node, only that node changes; without, every node (per-node overrides cleared). Answers every\r\nnode's state. Needs instance admin; audited.\r\n",
+        "operationId": "krm_self.disable",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`) the call is audited under",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`) the call is audited under",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "node": {
+                    "description": "only this Ket node (its Erlang node name); omitted: every node",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Krm.SelfDisable.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "every node",
+                    "value": {
+                      "effective_env_id": "env_01h455vb4pex5vsknk084sn02q",
+                      "enabled": false,
+                      "env_id": null,
+                      "node_overrides": {},
+                      "nodes": [
+                        {
+                          "binary": "/opt/ket/krm/krm",
+                          "enabled": false,
+                          "env_id": "env_01h455vb4pex5vsknk084sn02q",
+                          "hostname": "web-1",
+                          "monitor": "ket@web-1",
+                          "monitor_id": "krm_01h455vb4pex5vsknk084sn02q",
+                          "node": "ket@10.0.0.4",
+                          "os_pid": null,
+                          "reason": null,
+                          "reported_at": "2026-12-09T10:00:00Z",
+                          "restarts": 0,
+                          "socket": null,
+                          "state": "off",
+                          "supervisor": "muontrap"
+                        }
+                      ],
+                      "public_downloads": true
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/KrmSelfDisableOutput"
+                }
+              }
+            },
+            "description": "Stop KRM on this node"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Stop KRM on this node",
+        "tags": [
+          "monitors"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "org_id": "org_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "every node"
+          }
+        ],
+        "x-ket-idempotent": true,
+        "x-ket-permission": "instance:admin",
+        "x-ket-risk": "write",
+        "x-ket-scope": "org"
+      }
+    },
     "/api/v1/environments/{env_id}/links/{id}/archive": {
       "post": {
         "callbacks": {},
@@ -186926,6 +188318,117 @@
           }
         ],
         "x-ket-permission": "integrations:write",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
+      }
+    },
+    "/api/v1/orgs/{org_id}/admin/telemetry": {
+      "get": {
+        "callbacks": {},
+        "description": "Ket's own operational metrics on the node answering, as the Prometheus families the admin port's /metrics\nexports (ket_http_requests_total, ket_ingest_wal_bytes, ket_oban_job_latency_ms, ...): per family its type, the\nnumber of label sets, and the summed value (counter, gauge) or observation count and sum (histogram). Filter\nwith prefix. Also whether this node exports its own traces over OTLP (KET_TELEMETRY_OTLP_ENDPOINT, credentials\nredacted) and the head sampling ratios. Values are since the node started; per-env numbers live in analytics,\nnot here. Needs instance admin.\n",
+        "operationId": "admin.telemetry",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`) the call is audited under",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`) the call is audited under",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "only metric families whose Prometheus name starts with this (e.g. `ket_ingest`)",
+            "in": "query",
+            "name": "prefix",
+            "required": false,
+            "schema": {
+              "description": "only metric families whose Prometheus name starts with this (e.g. `ket_ingest`)",
+              "maxLength": 200,
+              "pattern": "^[a-z0-9_]*$",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "the ingest families",
+                    "value": {
+                      "metrics": [
+                        {
+                          "count": 1200,
+                          "name": "ket_ingest_request_duration_ms",
+                          "series": 1,
+                          "sum": 2400,
+                          "type": "histogram"
+                        },
+                        {
+                          "name": "ket_ingest_wal_bytes",
+                          "series": 1,
+                          "type": "gauge",
+                          "value": 1048576
+                        }
+                      ],
+                      "node": "ket@10.0.0.4",
+                      "otlp": {
+                        "ai_sample_ratio": 0.001,
+                        "enabled": true,
+                        "endpoint": "http://otel-collector:4318",
+                        "sample_ratio": 0.01
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AdminTelemetryOutput"
+                }
+              }
+            },
+            "description": "Ket's own metrics and trace export settings on this node"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Ket's own metrics and trace export settings on this node",
+        "tags": [
+          "projects"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "org_id": "org_01h455vb4pex5vsknk084sn02q",
+              "prefix": "ket_ingest"
+            },
+            "note": "the ingest families"
+          }
+        ],
+        "x-ket-permission": "instance:admin",
         "x-ket-risk": "read",
         "x-ket-scope": "org"
       }

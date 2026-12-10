@@ -1,0 +1,32 @@
+# OpenTelemetry Collector (contrib, e.g. otel/opentelemetry-collector-contrib:0.131.0) between Ket and a trace backend
+# (08 §8.2). Set KET_TELEMETRY_OTLP_ENDPOINT=http://<collector>:4318 and, to keep every failed request,
+# KET_TELEMETRY_SAMPLE_RATIO=1: the tail sampler below keeps all error traces, slow ones and 1 % of the rest.
+# TRACES_BACKEND is your Tempo/Jaeger/vendor OTLP/HTTP URL.
+receivers:
+  otlp:
+    protocols:
+      http:
+        endpoint: 0.0.0.0:4318
+processors:
+  tail_sampling:
+    decision_wait: 10s
+    policies:
+      - name: errors
+        type: status_code
+        status_code: { status_codes: [ERROR] }
+      - name: slow
+        type: latency
+        latency: { threshold_ms: 1000 }
+      - name: rest
+        type: probabilistic
+        probabilistic: { sampling_percentage: 1 }
+  batch: {}
+exporters:
+  otlphttp:
+    endpoint: ${env:TRACES_BACKEND}
+service:
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [tail_sampling, batch]
+      exporters: [otlphttp]

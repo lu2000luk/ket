@@ -141,6 +141,7 @@ CREATE TABLE IF NOT EXISTS {database}.otel_logs
   `session_id`        VARCHAR(36),
   `identity_verified` SMALLINT,
   `retention_days`    INT,
+  `source`            STRING,
   INDEX idx_body (`body`) USING INVERTED PROPERTIES ("parser" = "unicode")
 )
 DUPLICATE KEY (`env_id`, `service_name`, `ts`)

@@ -731,6 +731,81 @@ defmodule Ket.Analytics.DuckDB do
   @impl true
   def backup(opts), do: Backup.run(owner(Keyword.get(opts, :conn, :write)), opts)
 
+  # 26 §10.3: file and WAL size, memory in use against memory_limit, the owner's mailbox (its write queue)
+  # the path is the configured database file (KET_DUCKDB_PATH) or a test's
+  # sobelow_skip ["Traversal.FileModule"]
+  @impl true
+  def health(opts) do
+    conn = Keyword.get(opts, :conn, :read)
+    path = opts[:path] || owner_opts(Application.get_env(:ket, :boot, []))[:path]
+
+    files =
+      for {name, file} <- [
+            {"ket.analytics.file.size", path},
+            {"ket.analytics.wal.size", path <> ".wal"}
+          ],
+          {:ok, %{size: n}} <- [File.stat(file)],
+          do: {name, %{}, n}
+
+    memory =
+      case query({"SELECT CAST(sum(memory_usage_bytes) AS DOUBLE) FROM duckdb_memory()", %{}},
+             conn: conn,
+             raw: true
+           ) do
+        {:ok, %Result{rows: [[n]]}} when is_number(n) -> [{"ket.analytics.memory", %{}, n}]
+        _ -> []
+      end
+
+    limit =
+      with {:ok, %Result{rows: [[s]]}} <-
+             query({"SELECT current_setting('memory_limit')", %{}}, conn: conn, raw: true),
+           n when is_number(n) <- size_bytes(s) do
+        [{"ket.analytics.memory.limit", %{}, n}]
+      else
+        _ -> []
+      end
+
+    queue =
+      case Process.whereis(opts[:owner] || owner(conn)) do
+        nil -> []
+        pid -> [{"ket.analytics.queue", %{}, elem(Process.info(pid, :message_queue_len), 1)}]
+      end
+
+    files ++ memory ++ limit ++ queue
+  end
+
+  @units %{
+    "b" => 1,
+    "byte" => 1,
+    "bytes" => 1,
+    "kb" => 1000,
+    "mb" => 1_000_000,
+    "gb" => 1_000_000_000,
+    "tb" => 1_000_000_000_000,
+    "kib" => 1024,
+    "mib" => 1_048_576,
+    "gib" => 1_073_741_824,
+    "tib" => 1_099_511_627_776
+  }
+
+  @doc false
+  # DuckDB prints sizes as "3.7 GiB" or "512.0 MiB"
+  def size_bytes(s) when is_binary(s) do
+    case Regex.run(~r/^\s*([0-9.]+)\s*([A-Za-z]*)\s*$/, s) do
+      [_, n, unit] ->
+        unit = if unit == "", do: "b", else: String.downcase(unit)
+
+        with {f, ""} <- Float.parse(n),
+             mult when is_integer(mult) <- @units[unit],
+             do: round(f * mult)
+
+      _ ->
+        nil
+    end
+  end
+
+  def size_bytes(_), do: nil
+
   # ---- SQL editor (parse-tree isolation, `Editor`) ----
 
   # the env's schema of views, created once per owner and template version; no user or password to hand out

@@ -8,10 +8,12 @@ defmodule Ket.Telemetry do
   Labels follow the 08 §8.1 cardinality rules: never `env_id`, user, key or event names; only `op`, `table`,
   `queue`, `pool`, `reason`, `status` and similar bounded sets. Per-env numbers live in ClickHouse.
   """
-  use Boundary, deps: [Ket.Jobs, Ket.Repo], exports: []
+  use Boundary, deps: [Ket.Config, Ket.Jobs, Ket.Repo], exports: []
 
   import Ecto.Query, only: [from: 2]
   import Telemetry.Metrics
+
+  alias Ket.Telemetry.Otel
 
   @name :ket_metrics
 
@@ -25,8 +27,161 @@ defmodule Ket.Telemetry do
         ],
         else: []
 
-    [{Peep, name: @name, metrics: metrics()}] ++ poller
+    node =
+      {:telemetry_poller,
+       name: :ket_node_poller, period: 15_000, measurements: [{__MODULE__, :node_stats, []}]}
+
+    [{Peep, name: @name, metrics: metrics()}, node] ++ poller
   end
+
+  @doc "Attaches the trace instrumentation when `KET_TELEMETRY_OTLP_ENDPOINT` is set (`Ket.Telemetry.Otel`)."
+  defdelegate setup_tracing(), to: Otel, as: :setup
+
+  @doc "Ket's own trace export settings, credentials redacted (`admin.telemetry`)."
+  defdelegate tracing_info(), to: Otel, as: :info
+
+  @doc """
+  Every metric family on this node as `%{name, type, series, value}` (Prometheus name; `value` sums the series of a
+  counter or gauge, `count`/`sum` replace it for a histogram), sorted by name; `prefix` filters by name start.
+  """
+  @spec snapshot(String.t()) :: [map()]
+  def snapshot(prefix \\ "") do
+    case Peep.get_all_metrics(@name) do
+      nil ->
+        []
+
+      metrics ->
+        for {metric, by_tags} <- metrics,
+            name = prom_name(metric.name),
+            String.starts_with?(name, prefix) do
+          family(metric, name, Map.values(by_tags))
+        end
+        |> Enum.sort_by(& &1.name)
+    end
+  end
+
+  @doc """
+  Every metric of this node with its tag sets, the source `Ket.Krm.SelfReport` reads (26 §10.3), so the self-monitor
+  and `/metrics` agree: `[{name, type, [{tags, value}]}]` with the dotted `name` (`"ket.ingest.wal.bytes"`) and
+  `type` `:counter`, `:gauge` or `:histogram` (a histogram's value is Peep's bucket map: upper bound string =>
+  count, plus `:sum` and `:infinity`). Empty when Peep does not run.
+  """
+  @spec all() :: [{String.t(), :counter | :gauge | :histogram, [{map(), term()}]}]
+  def all do
+    case Peep.get_all_metrics(@name) do
+      nil ->
+        []
+
+      metrics ->
+        for {metric, by_tags} <- metrics,
+            do:
+              {Enum.map_join(metric.name, ".", &to_string/1), type(metric), Map.to_list(by_tags)}
+    end
+  end
+
+  defp type(%Telemetry.Metrics.Distribution{}), do: :histogram
+  defp type(%Telemetry.Metrics.LastValue{}), do: :gauge
+  defp type(_counter_or_sum), do: :counter
+
+  @doc "The Prometheus name Peep exports for a metric name path (`[:ket, :op, :calls, :total]` → `ket_op_calls_total`)."
+  def prom_name(path), do: Enum.map_join(path, "_", &to_string/1)
+
+  defp family(%Telemetry.Metrics.Distribution{}, name, series) do
+    {count, sum} =
+      Enum.reduce(series, {0, 0}, fn buckets, {c, s} ->
+        n = buckets |> Map.delete(:sum) |> Map.values() |> Enum.sum()
+        {c + n, s + Map.get(buckets, :sum, 0)}
+      end)
+
+    %{name: name, type: "histogram", series: length(series), count: count, sum: sum}
+  end
+
+  defp family(metric, name, series) do
+    type = if match?(%Telemetry.Metrics.LastValue{}, metric), do: "gauge", else: "counter"
+    value = series |> Enum.filter(&is_number/1) |> Enum.sum()
+    %{name: name, type: type, series: length(series), value: value}
+  end
+
+  @doc false
+  # poller measurement on every node: build info, the WAL cap, free space of the WAL and data volumes (KetDiskLow)
+  def node_stats do
+    :telemetry.execute([:ket, :build], %{info: 1}, %{
+      version: to_string(Application.spec(:ket, :vsn) || "0.0.0"),
+      otp: System.otp_release()
+    })
+
+    ingest = Application.get_env(:ket, :ingest, [])
+    boot = Application.get_env(:ket, :boot, [])
+
+    if max = ingest[:wal_max_bytes],
+      do: :telemetry.execute([:ket, :ingest, :wal, :limit], %{max_bytes: max}, %{})
+
+    for {volume, dir} <- [wal: ingest[:wal_dir], data: boot[:data_dir]],
+        is_binary(dir),
+        ratio = free_ratio(dir),
+        ratio != nil,
+        do: :telemetry.execute([:ket, :node, :disk], %{free_ratio: ratio}, %{volume: volume})
+
+    :ok
+  rescue
+    _ -> :ok
+  catch
+    :exit, _ -> :ok
+  end
+
+  # disksup (os_mon) answers for the mount holding `dir`; nil where os_mon does not run
+  defp free_ratio(dir) do
+    case :disksup.get_disk_info(String.to_charlist(dir)) do
+      [{_id, total_kib, avail_kib, _capacity}] when total_kib > 0 -> avail_kib / total_kib
+      _ -> nil
+    end
+  catch
+    _, _ -> nil
+  end
+
+  @doc false
+  def http_tags(%{conn: %Plug.Conn{} = conn}),
+    do: %{route: route(conn.path_info), status_class: status_class(conn.status)}
+
+  def http_tags(_meta), do: %{route: "other", status_class: "5xx"}
+
+  # bounded route groups of both listeners (08 §8.1: never raw paths)
+  @routes %{
+    "i" => "ingest",
+    "f" => "flags",
+    "ofrep" => "flags",
+    "c" => "computed",
+    "otlp" => "otlp",
+    "ai" => "ai",
+    "api" => "api",
+    "mcp" => "mcp",
+    "oauth" => "mcp",
+    ".well-known" => "mcp",
+    "u" => "ui",
+    "p" => "ui",
+    "l" => "ui",
+    "r" => "ui",
+    "_ket" => "ket",
+    "metrics" => "admin",
+    "_health" => "admin",
+    "_admin" => "admin"
+  }
+
+  defp route([top | rest]) do
+    cond do
+      Map.has_key?(@routes, top) -> @routes[top]
+      match?([_ | _], rest) and String.ends_with?(hd(rest), ".git") -> "git"
+      true -> "other"
+    end
+  end
+
+  defp route([]), do: "other"
+
+  defp status_class(s) when is_integer(s), do: "#{div(s, 100)}xx"
+  defp status_class(_), do: "5xx"
+
+  @doc false
+  def queue_tags(meta), do: %{queue: to_string(meta[:queue] || meta.job.queue)}
 
   @doc "Prometheus text exposition of every metric (empty when Peep does not run)."
   @spec export() :: iodata()
@@ -265,6 +420,21 @@ defmodule Ket.Telemetry do
         event_name: [:ket, :scripts, :scratch, :run],
         tags: [:outcome]
       ),
+      # workerd processes and in-flight calls per pool and state, open breakers (`Ket.Scripts.Runtime.emit_stats/0`)
+      last_value("ket.workerd.processes",
+        event_name: [:ket, :workerd, :procs],
+        measurement: :count,
+        tags: [:pool, :state]
+      ),
+      last_value("ket.workerd.inflight",
+        event_name: [:ket, :workerd, :procs],
+        measurement: :inflight,
+        tags: [:pool, :state]
+      ),
+      last_value("ket.scripts.breakers.open",
+        event_name: [:ket, :scripts, :breakers],
+        measurement: :open
+      ),
       counter("ket.scripts.process.restarts.total",
         event_name: [:ket, :scripts, :proc, :down],
         tags: [:pool]
@@ -360,6 +530,102 @@ defmodule Ket.Telemetry do
         event_name: [:ket, :restore, :state],
         measurement: :running
       ),
+      # HTTP, both listeners (08 §8.1 `ket_api_request_duration_ms`, `ket_ingest_request_duration_ms`): Bandit's
+      # request span; `route` is a bounded group (`http_tags/1`), never the path
+      counter("ket.http.requests.total",
+        event_name: [:bandit, :request, :stop],
+        tag_values: &__MODULE__.http_tags/1,
+        tags: [:route, :status_class]
+      ),
+      distribution("ket.http.request.duration.ms",
+        event_name: [:bandit, :request, :stop],
+        measurement: :duration,
+        unit: ms,
+        tag_values: &__MODULE__.http_tags/1,
+        tags: [:route]
+      ),
+      distribution("ket.ingest.request.duration.ms",
+        event_name: [:bandit, :request, :stop],
+        measurement: :duration,
+        unit: ms,
+        keep: &match?(%{conn: %Plug.Conn{path_info: ["i" | _]}}, &1)
+      ),
+      distribution("ket.api.request.duration.ms",
+        event_name: [:bandit, :request, :stop],
+        measurement: :duration,
+        unit: ms,
+        keep: &match?(%{conn: %Plug.Conn{path_info: ["api" | _]}}, &1)
+      ),
+      # AI proxy (04): per request outcome and api type (never provider ids, models or keys)
+      counter("ket.ai.requests.total",
+        event_name: [:ket, :ai, :request],
+        tag_values: &%{status: to_string(&1[:status] || :ok), api_type: to_string(&1[:api_type])},
+        tags: [:status, :api_type]
+      ),
+      distribution("ket.ai.proxy.overhead.ms",
+        event_name: [:ket, :ai, :request],
+        measurement: &((&1[:overhead_us] || 0) / 1000)
+      ),
+      distribution("ket.ai.request.duration.ms",
+        event_name: [:ket, :ai, :request],
+        measurement: &((&1[:duration_us] || 0) / 1000)
+      ),
+      # app DB (Ecto): query and pool wait time, one family per adapter (the repos' telemetry prefixes differ)
+      distribution("ket.repo.pg.query.duration.ms",
+        event_name: [:ket, :repo, :pg, :query],
+        measurement: :total_time,
+        unit: ms
+      ),
+      distribution("ket.repo.pg.queue.duration.ms",
+        event_name: [:ket, :repo, :pg, :query],
+        measurement: &(&1[:queue_time] || 0),
+        unit: ms
+      ),
+      distribution("ket.repo.lite.query.duration.ms",
+        event_name: [:ket, :repo, :lite, :query],
+        measurement: :total_time,
+        unit: ms
+      ),
+      distribution("ket.repo.lite.queue.duration.ms",
+        event_name: [:ket, :repo, :lite, :query],
+        measurement: &(&1[:queue_time] || 0),
+        unit: ms
+      ),
+      # Oban jobs (08 §8.1 `ket_oban_job_latency_ms`: time from scheduled to started)
+      distribution("ket.oban.job.latency.ms",
+        event_name: [:oban, :job, :stop],
+        measurement: :queue_time,
+        unit: ms,
+        tag_values: &__MODULE__.queue_tags/1,
+        tags: [:queue]
+      ),
+      distribution("ket.oban.job.duration.ms",
+        event_name: [:oban, :job, :stop],
+        measurement: :duration,
+        unit: ms,
+        tag_values: &__MODULE__.queue_tags/1,
+        tags: [:queue]
+      ),
+      counter("ket.oban.job.failures.total",
+        event_name: [:oban, :job, :exception],
+        tag_values: &__MODULE__.queue_tags/1,
+        tags: [:queue]
+      ),
+      # node (node_stats/0)
+      last_value("ket.build.info",
+        event_name: [:ket, :build],
+        measurement: :info,
+        tags: [:version, :otp]
+      ),
+      last_value("ket.ingest.wal.max.bytes",
+        event_name: [:ket, :ingest, :wal, :limit],
+        measurement: :max_bytes
+      ),
+      last_value("ket.node.disk.free.ratio",
+        event_name: [:ket, :node, :disk],
+        measurement: :free_ratio,
+        tags: [:volume]
+      ),
       # jobs and VM
       last_value("ket.oban.queue.depth",
         event_name: [:ket, :oban, :queue],
@@ -370,7 +636,24 @@ defmodule Ket.Telemetry do
       last_value("ket.vm.run_queue",
         event_name: [:vm, :total_run_queue_lengths],
         measurement: :total
-      )
+      ),
+      last_value("ket.vm.memory.processes.bytes",
+        event_name: [:vm, :memory],
+        measurement: :processes
+      ),
+      last_value("ket.vm.memory.binary.bytes", event_name: [:vm, :memory], measurement: :binary),
+      last_value("ket.vm.memory.ets.bytes", event_name: [:vm, :memory], measurement: :ets),
+      last_value("ket.vm.memory.atom.bytes", event_name: [:vm, :memory], measurement: :atom),
+      last_value("ket.vm.memory.code.bytes", event_name: [:vm, :memory], measurement: :code),
+      last_value("ket.vm.process.count",
+        event_name: [:vm, :system_counts],
+        measurement: :process_count
+      ),
+      last_value("ket.vm.port.count",
+        event_name: [:vm, :system_counts],
+        measurement: :port_count
+      ),
+      last_value("ket.vm.atom.count", event_name: [:vm, :system_counts], measurement: :atom_count)
     ]
   end
 end

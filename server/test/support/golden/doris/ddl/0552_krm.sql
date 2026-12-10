@@ -1,0 +1,84 @@
+CREATE TABLE IF NOT EXISTS ket.krm_samples
+(
+  `env_id`      VARCHAR(36) NOT NULL,
+  `monitor_id`  VARCHAR(36) NOT NULL,
+  `metric`      VARCHAR(65533) NOT NULL,
+  `series_hash` LARGEINT NOT NULL,
+  `ts`          DATETIME(3) NOT NULL,
+  `labels`      MAP<STRING, STRING>,
+  `kind`        STRING,
+  `value`       DOUBLE,
+  `v_min`       DOUBLE NULL,
+  `v_max`       DOUBLE NULL,
+  `v_p95`       DOUBLE NULL,
+  `v_count`     BIGINT,
+  `retention_h` BIGINT
+)
+UNIQUE KEY (`env_id`, `monitor_id`, `metric`, `series_hash`, `ts`)
+AUTO PARTITION BY RANGE (date_trunc(`ts`, 'day')) ()
+DISTRIBUTED BY HASH(`monitor_id`) BUCKETS AUTO
+PROPERTIES (
+  "replication_num" = "1",
+  "enable_unique_key_merge_on_write" = "true",
+  "compression" = "zstd"
+)
+
+-- next statement
+CREATE TABLE IF NOT EXISTS ket.krm_rollups
+(
+  `env_id`      VARCHAR(36) NOT NULL,
+  `monitor_id`  VARCHAR(36) NOT NULL,
+  `res`         BIGINT NOT NULL,
+  `metric`      VARCHAR(65533) NOT NULL,
+  `series_hash` LARGEINT NOT NULL,
+  `ts`          DATETIME(3) NOT NULL,
+  `labels`      MAP<STRING, STRING>,
+  `kind`        STRING,
+  `v_min`       DOUBLE,
+  `v_max`       DOUBLE,
+  `v_sum`       DOUBLE,
+  `v_count`     LARGEINT,
+  `v_first`     DOUBLE,
+  `v_last`      DOUBLE,
+  `v_p95`       DOUBLE,
+  `approx`      SMALLINT,
+  `hist`        ARRAY<BIGINT>,
+  `hist_offset` INT,
+  `retention_h` BIGINT,
+  `version`     LARGEINT
+)
+UNIQUE KEY (`env_id`, `monitor_id`, `res`, `metric`, `series_hash`, `ts`)
+AUTO PARTITION BY RANGE (date_trunc(`ts`, 'month')) ()
+DISTRIBUTED BY HASH(`monitor_id`) BUCKETS AUTO
+PROPERTIES (
+  "replication_num" = "1",
+  "enable_unique_key_merge_on_write" = "true",
+  "function_column.sequence_col" = "version",
+  "compression" = "zstd"
+)
+
+-- next statement
+CREATE TABLE IF NOT EXISTS ket.krm_series
+(
+  `env_id`      VARCHAR(36) NOT NULL,
+  `metric`      VARCHAR(65533) NOT NULL,
+  `series_hash` LARGEINT NOT NULL,
+  `monitor_id`  VARCHAR(36),
+  `labels`      MAP<STRING, STRING>,
+  `kind`        STRING,
+  `unit`        STRING,
+  `first_seen`  DATETIME(3),
+  `last_seen`   DATETIME(3),
+  `retention_h` BIGINT
+)
+UNIQUE KEY (`env_id`, `metric`, `series_hash`)
+DISTRIBUTED BY HASH(`series_hash`) BUCKETS AUTO
+PROPERTIES (
+  "replication_num" = "1",
+  "enable_unique_key_merge_on_write" = "true",
+  "function_column.sequence_col" = "last_seen",
+  "compression" = "zstd"
+)
+
+-- next statement
+ALTER TABLE ket.otel_logs ADD COLUMN `source` STRING
