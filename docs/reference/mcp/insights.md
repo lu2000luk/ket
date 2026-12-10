@@ -13,6 +13,121 @@ Diagnose ad spend and ROAS. Permission `ad_spend:read`, risk read (read-only, id
 | `env_id` | string | yes | Environment id (`env_...`) |
 | `refresh` | boolean |  | skip the result cache |
 
+### `annotations_create`
+
+Add a chart annotation. Permission `insights:write`, risk write · REST: [`annotations.create`](../api/insights/annotations.create.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `color` | "chart-1" \| "chart-2" \| "chart-3" \| "chart-4" \| "chart-5" \| "chart-6" \| "chart-7" \| "chart-8" |  | default: the kind's color |
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `ends_at` | string (date-time) \| null (date-time) |  | the end of a range; null or omitted: a moment |
+| `env_id` | string \| null |  | an environment of the project (`env_...` or its slug); null: every env |
+| `project_id` | string | yes | Project id (`prj_...`) |
+| `scope` | "project" \| "dashboard" \| "insight" |  | project (every time chart), dashboard (its tiles) or insight (wherever it shows) |
+| `scope_id` | string |  | `dsh_` (scope dashboard) or `ins_` (scope insight) |
+| `source` | "api" \| "sdk" \| "cli" |  | what wrote it, for API keys (default sdk for server keys, else api) |
+| `starts_at` | string (date-time) |  | the moment, or the start of a range |
+| `tags` | string[] |  |  |
+| `text` | string | yes | ≤ 1000 characters of inline Markdown (bold, italics, links, code) |
+| `url` | string |  | an http(s) link to what it marks |
+
+### `annotations_delete`
+
+Delete a chart annotation. Permission `insights:write`, risk destructive (destructive) · REST: [`annotations.delete`](../api/insights/annotations.delete.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `id` | string | yes | `ann_` id |
+| `project_id` | string | yes | Project id (`prj_...`) |
+
+### `annotations_get`
+
+Get a chart annotation. Permission `insights:read`, risk read (read-only, idempotent) · REST: [`annotations.get`](../api/insights/annotations.get.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `id` | string | yes | `ann_` id |
+| `project_id` | string | yes | Project id (`prj_...`) |
+
+### `annotations_hide`
+
+Hide a chart annotation. Permission `insights:write`, risk write (idempotent) · REST: [`annotations.hide`](../api/insights/annotations.hide.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `id` | string | yes | `ann_` id |
+| `project_id` | string | yes | Project id (`prj_...`) |
+
+### `annotations_list`
+
+List chart annotations. Permission `insights:read`, risk read (read-only, idempotent) · REST: [`annotations.list`](../api/insights/annotations.list.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `after` | string |  | `next` of the previous page |
+| `env_id` | string |  | only this env's annotations and the project-wide ones (`env_...` or slug) |
+| `from` | string (date-time) |  | overlapping this range: its start |
+| `include_hidden` | boolean |  | also hidden ones and kinds turned off (default false) |
+| `kinds` | string[] |  |  |
+| `limit` | integer |  | page size (default 50) |
+| `project_id` | string | yes | Project id (`prj_...`) |
+| `q` | string |  | search: case-insensitive substring of the text |
+| `scope` | "project" \| "dashboard" \| "insight" |  |  |
+| `scope_id` | string |  | `dsh_` or `ins_` id (with scope) |
+| `tags` | string[] |  | any of |
+| `to` | string (date-time) |  | overlapping this range: its end |
+
+### `annotations_settings_get`
+
+Get annotation settings. Permission `insights:read`, risk read (read-only, idempotent) · REST: [`annotations.settings_get`](../api/insights/annotations.settings_get.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `project_id` | string | yes | Project id (`prj_...`) |
+
+### `annotations_settings_update`
+
+Change annotation settings. Permission `insights:admin`, risk write (idempotent) · REST: [`annotations.settings_update`](../api/insights/annotations.settings_update.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `kinds` | object |  | merged per kind: {kind: {enabled?: boolean, envs?: [env id] \| null}}; a kind set to null drops its override (back to the defaults) |
+| `project_id` | string | yes | Project id (`prj_...`) |
+| `retention_days` | integer |  |  |
+
+### `annotations_unhide`
+
+Show a hidden chart annotation. Permission `insights:write`, risk write (idempotent) · REST: [`annotations.unhide`](../api/insights/annotations.unhide.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `id` | string | yes | `ann_` id |
+| `project_id` | string | yes | Project id (`prj_...`) |
+
+### `annotations_update`
+
+Change a chart annotation. Permission `insights:write`, risk write (idempotent) · REST: [`annotations.update`](../api/insights/annotations.update.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `color` | "chart-1" \| "chart-2" \| "chart-3" \| "chart-4" \| "chart-5" \| "chart-6" \| "chart-7" \| "chart-8" |  | default: the kind's color |
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `ends_at` | string (date-time) \| null (date-time) |  | the end of a range; null or omitted: a moment |
+| `env_id` | string \| null |  | an environment of the project (`env_...` or its slug); null: every env |
+| `id` | string | yes | `ann_` id |
+| `project_id` | string | yes | Project id (`prj_...`) |
+| `scope` | "project" \| "dashboard" \| "insight" |  | project (every time chart), dashboard (its tiles) or insight (wherever it shows) |
+| `scope_id` | string |  | `dsh_` (scope dashboard) or `ins_` (scope insight) |
+| `starts_at` | string (date-time) |  | the moment, or the start of a range |
+| `tags` | string[] |  |  |
+| `text` | string |  | ≤ 1000 characters of inline Markdown (bold, italics, links, code) |
+| `url` | string |  | an http(s) link to what it marks |
+
 ### `attribution_compare`
 
 Compare attribution models. Permission `insights:read`, risk read (read-only, idempotent) · REST: [`attribution.compare`](../api/insights/attribution.compare.md).
@@ -101,7 +216,7 @@ Add a tile to a dashboard. Permission `insights:write`, risk write · REST: [`da
 | `id` | string | yes | `dsh_` id |
 | `index` | integer |  | position in the layout (default: the end) |
 | `project_id` | string | yes | Project id (`prj_...`) |
-| `tile` | object | yes | a tile: {"id"?, "type": "insight"\|"text"\|"stat"\|"view"\|"query"\|"widget", "insight_id"?: "ins_…" (insight, stat, view), "text"?: markdown (text), "query"?: an insight query or a SQL insight {"kind": "sql", "query": "SELECT …"} (query; SQL tiles need sql:read and pii:read to be seen), "widget"?: a dashboards.widgets key and "config"?: {...} (widget), "lock"?: {"range"?, "interval"?}, "title"?, "w"?: 1..12 (twelfths of the width), "h"?: 1..8 (rows), "viz"?: {...}}  |
+| `tile` | object | yes | a tile: {"id"?, "type": "insight"\|"text"\|"stat"\|"view"\|"query"\|"widget"\|"action"\|"external", "insight_id"?: "ins_…" (insight, stat, view), "text"?: markdown (text), "query"?: an insight query or a SQL insight {"kind": "sql", "query": "SELECT …"} (query; SQL tiles need sql:read and pii:read to be seen), "widget"?: a dashboards.widgets key and "config"?: {...} (widget; external: {"connector": a prometheus, loki or tempo connector, "op": "query_range"\|"query"\|"logs"\|"search"\|"trace", "query": PromQL/LogQL/TraceQL or a trace id, "step"?, "limit"?}), "lock"?: {"range"?, "interval"?}, "title"?, "w"?: 1..12 (twelfths of the width), "h"?: 1..8 (rows), "viz"?: {...} (external: {"mode": "line"\|"area"\|"bar"\|"stacked"\|"table"})}  |
 
 ### `dashboards_create`
 
@@ -117,7 +232,21 @@ Create a dashboard. Permission `insights:write`, risk write · REST: [`dashboard
 | `project_id` | string | yes | Project id (`prj_...`) |
 | `sidebar` | object \| null |  | pins the dashboard in everyone's sidebar (needs insights:admin; not on a private one); null unpins |
 | `tiles` | object[] |  |  |
-| `variables` | object |  | dashboard-level variables every tile gets: "range" (e.g. "7d"), "date_from"/"date_to" (dates), "interval" (minute..year), "filters" (list), "params" (SQL insight params by name)  |
+| `variables` | object |  | dashboard-level variables every tile gets: "range" (e.g. "7d"), "date_from"/"date_to" (dates), "interval" (minute..year), "filters" (list), "params" (SQL insight params by name), "param_sources" (per param: {"kind": "krm_monitor" \| "krm_label", "metric"?, "label"?, "multi"?}, where its values come from)  |
+
+### `dashboards_create_from_template`
+
+Create a dashboard from a template. Permission `insights:write`, risk write · REST: [`dashboards.create_from_template`](../api/insights/dashboards.create_from_template.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `icon` | object \| null |  | sets the icon; null removes it. emoji: value = one emoji. icon: value = a Lucide icon name (kebab case), color? = brand, success, warning, destructive, info, chart-1, chart-2, chart-3, chart-4, chart-5, chart-6, chart-7, chart-8, chart-9, chart-10. image: data = a base64 PNG, WebP or SVG (at most 256 KB; SVGs are sanitized), or value = an image icon already uploaded.  |
+| `name` | string |  | the dashboard's name (default: the template's) |
+| `params` | object |  | values of the template's params by name (default: the template's defaults) |
+| `private` | boolean |  | true: only the caller (a member) lists and opens it; false: the whole project (15 §5.1) |
+| `project_id` | string | yes | Project id (`prj_...`) |
+| `template` | string | yes | a dashboards.templates key |
 
 ### `dashboards_delete`
 
@@ -155,8 +284,12 @@ Get a dashboard. Permission `insights:read`, risk read (read-only, idempotent) �
 
 | Argument | Type | Required | Description |
 |---|---|---|---|
+| `env_id` | string |  | with include annotations: that env's and the project-wide ones (`env_...` or slug) |
+| `from` | string |  | with include annotations: the range start (-30d, a date or datetime; default the dashboard's range) |
 | `id` | string | yes | `dsh_` id |
+| `include` | "annotations"[] |  | extra data in the result: annotations = the chart annotations overlapping its date range (22 §20) |
 | `project_id` | string | yes | Project id (`prj_...`) |
+| `to` | string |  | with include annotations: the range end (default now) |
 
 ### `dashboards_layout_update`
 
@@ -218,6 +351,27 @@ Run a dashboard action. Permission `jobs:write`, risk write · REST: [`dashboard
 | `params` | object |  | the tile's params by name; a missing one takes its default |
 | `tile_id` | string | yes | the action tile's `id` |
 
+### `dashboards_set_live`
+
+Turn a dashboard's live mode on or off. Permission `insights:write`, risk write (idempotent) · REST: [`dashboards.set_live`](../api/insights/dashboards.set_live.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `id` | string | yes | `dsh_` id |
+| `live` | boolean | yes |  |
+| `live_step` | integer |  | seconds between live frames (default: kept, 5 at first) |
+| `live_window_s` | integer |  | seconds of history a live board shows (default: kept, 900 at first) |
+| `project_id` | string | yes | Project id (`prj_...`) |
+
+### `dashboards_templates`
+
+List the dashboard templates. Permission `insights:read`, risk read (read-only, idempotent) · REST: [`dashboards.templates`](../api/insights/dashboards.templates.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `project_id` | string | yes | Project id (`prj_...`) |
+
 ### `dashboards_update`
 
 Update a dashboard. Permission `insights:write`, risk write (idempotent) · REST: [`dashboards.update`](../api/insights/dashboards.update.md).
@@ -234,7 +388,18 @@ Update a dashboard. Permission `insights:write`, risk write (idempotent) · REST
 | `project_id` | string | yes | Project id (`prj_...`) |
 | `sidebar` | object \| null |  | pins the dashboard in everyone's sidebar (needs insights:admin; not on a private one); null unpins |
 | `tiles` | object[] |  |  |
-| `variables` | object |  | dashboard-level variables every tile gets: "range" (e.g. "7d"), "date_from"/"date_to" (dates), "interval" (minute..year), "filters" (list), "params" (SQL insight params by name)  |
+| `variables` | object |  | dashboard-level variables every tile gets: "range" (e.g. "7d"), "date_from"/"date_to" (dates), "interval" (minute..year), "filters" (list), "params" (SQL insight params by name), "param_sources" (per param: {"kind": "krm_monitor" \| "krm_label", "metric"?, "label"?, "multi"?}, where its values come from)  |
+
+### `dashboards_variable_values`
+
+List the values of a dashboard variable. Permission `analytics:read`, risk read (read-only, idempotent) · REST: [`dashboards.variable_values`](../api/insights/dashboards.variable_values.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `kind` | "krm_monitor" \| "krm_label" | yes |  |
+| `label` | string |  | krm_label: the label |
+| `metric` | string |  | krm_label: the metric |
 
 ### `dashboards_variables_update`
 
@@ -245,7 +410,7 @@ Set a dashboard's variables. Permission `insights:write`, risk write (idempotent
 | `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
 | `id` | string | yes | `dsh_` id |
 | `project_id` | string | yes | Project id (`prj_...`) |
-| `variables` | object | yes | dashboard-level variables every tile gets: "range" (e.g. "7d"), "date_from"/"date_to" (dates), "interval" (minute..year), "filters" (list), "params" (SQL insight params by name)  |
+| `variables` | object | yes | dashboard-level variables every tile gets: "range" (e.g. "7d"), "date_from"/"date_to" (dates), "interval" (minute..year), "filters" (list), "params" (SQL insight params by name), "param_sources" (per param: {"kind": "krm_monitor" \| "krm_label", "metric"?, "label"?, "multi"?}, where its values come from)  |
 
 ### `dashboards_view`
 
@@ -282,7 +447,7 @@ Save a view's layout. Permission `insights:read`, risk write (idempotent) · RES
 | `restore_id` | string |  | the `id` of a layout of this scope that dashboards.view_reset removed: puts it back whole (undo) |
 | `scope` | "personal" \| "project" | yes | personal: the caller's own layout; project: the shared layout everyone sees (insights:admin) |
 | `tiles` | object[] |  |  |
-| `variables` | object |  | dashboard-level variables every tile gets: "range" (e.g. "7d"), "date_from"/"date_to" (dates), "interval" (minute..year), "filters" (list), "params" (SQL insight params by name)  |
+| `variables` | object |  | dashboard-level variables every tile gets: "range" (e.g. "7d"), "date_from"/"date_to" (dates), "interval" (minute..year), "filters" (list), "params" (SQL insight params by name), "param_sources" (per param: {"kind": "krm_monitor" \| "krm_label", "metric"?, "label"?, "multi"?}, where its values come from)  |
 | `view_key` | string | yes | the view: overview, web, ai, ai_spend, revenue (pages); reliability, releases, feedback, experiments, flags (bands) |
 
 ### `dashboards_views`
@@ -495,6 +660,26 @@ Export an insight as a file. Permission `insights:read`, risk read (read-only, i
 | `viz` | object |  | chart options (default the saved insight's) |
 | `width` | integer |  | px, default 960 |
 
+### `insights_frame`
+
+An insight or query as a Grafana data frame. Permission `insights:read`, risk read (read-only, idempotent) · REST: [`insights.frame`](../api/insights/insights.frame.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `ast` | object |  | an insights.query input without env_id |
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `from` | integer \| string |  | epoch milliseconds (Grafana's ${__from} / ${__to}) or ISO 8601 |
+| `insight_id` | string |  | a saved insight (`ins_`) |
+| `interval_ms` | integer |  | Grafana's ${__interval_ms}: the bucket is the largest of minute..month that fits |
+| `ketql` | string |  | a KetQL query |
+| `params` | object |  |  |
+| `records` | boolean |  | also return the rows as objects |
+| `shape` | "wide" \| "long" |  |  |
+| `sql` | object |  |  |
+| `timezone` | string |  | IANA zone |
+| `to` | integer \| string |  | epoch milliseconds (Grafana's ${__from} / ${__to}) or ISO 8601 |
+| `variables` | object |  | date_from, date_to, interval, filters, tz (and a SQL insight's other variables) |
+
 ### `insights_get`
 
 Get a saved insight. Permission `insights:read`, risk read (read-only, idempotent, core) · REST: [`insights.get`](../api/insights/insights.get.md).
@@ -536,6 +721,7 @@ Run an insight query. Permission `insights:read`, risk read (read-only, idempote
 | `filters` | object[] \| null |  |  |
 | `formula` | string \| null |  | arithmetic over series letters, `A / B`; A is the first series |
 | `funnel` | object \| null |  | kind funnel: the steps are `series` (math total). `order`: ordered (other events may happen in between), strict (the next step must be the user's next event) or unordered. `window` is a rolling duration from the first step (01 §4.9: n × unit, month = 30 d, year = 365 d), inclusive. |
+| `include` | "annotations"[] |  | extra data in the result: annotations = the chart annotations overlapping its date range (22 §20) |
 | `interval` | "minute" \| "hour" \| "day" \| "week" \| "month" \| "year" \| null |  |  |
 | `kind` | "trends" \| "funnel" \| "retention" \| "funnel_correlation" \| "stickiness" \| "lifecycle" \| "paths" \| "time_heatmap" | yes |  |
 | `paths` | object \| null |  | kind paths (takes no series): per session, the time-ordered nodes with consecutive repeats collapsed. `types` (default all): event = every event but `$pageview`/`$screen`, page = `$pageview` by pathname, screen = `$screen` by screen_name. `start`: paths begin at the session's first `start`; `end`: paths stop at the first `end` (sessions without it are dropped); with only `end`, the last `steps` nodes up to it. `steps` (2..20, default 5), `edge_limit` (1..50, default 50) top edges and nodes per level, the rest fold into `$other`. |
@@ -543,6 +729,7 @@ Run an insight query. Permission `insights:read`, risk read (read-only, idempote
 | `retention` | object \| null |  | kind retention: `type` first_time (default) or recurring, `periods` (default 8), `cumulative` (a return in period k or later counts for k), `brackets` (sizes of the columns after period 0, in periods: [1, 2, 4] = periods 1, 2-3, 4-7; replaces `periods`) |
 | `sampling` | number \| null |  | explicit sample fraction; only for math total and sum (scaled back up) |
 | `series` | object[] |  |  |
+| `source` | string \| null |  | which collector's events count (12 §9.4): sdk (Ket's SDKs), all, import:<kind> (posthog, umami, matomo) or one import integration `int_...`; default the environment's primary analytics source |
 | `time_heatmap` | object \| null |  | kind time_heatmap (one series; `$any` = every event): `axes` weekday_hour (default, 7 x 24), monthday_hour (31 x 24), date_hour (dates x 24, <= 92 days) or calendar (ISO weeks x 7 weekdays, <= 3 years); `aggregate` sum (default) or average (per occurrence of the cell); `timezone` project (default), viewer (the zone in date_range.timezone) or an IANA name; `segments` (<= 6, one scan): named extra filters plus `bots` exclude (default), include or only. `week_start`, `scale` and `weekend` (ISO days, default [6, 7]) are display options; `weekend` also steers the summary. |
 | `trends` | object \| null |  | kind trends display: `display` linear (default) or cumulative (running total; for unique_users and dau the distinct actors so far), `smoothing` (1..30: trailing moving average over that many buckets, default 1 = none) |
 | `wait_ms` | integer |  |  |
@@ -591,6 +778,7 @@ Run a saved insight. Permission `insights:read`, risk read (read-only, idempoten
 |---|---|---|---|
 | `env_id` | string | yes | Environment id (`env_...`) |
 | `id` | string | yes | `ins_` id |
+| `include` | "annotations"[] |  | extra data in the result: annotations = the chart annotations overlapping its date range (22 §20) |
 | `params` | object |  | SQL insights: values of the declared params (defaults otherwise) |
 | `refresh` | boolean |  |  |
 | `variables` | object |  | SQL insights: {date_from}, {date_to}, {interval}, {filters} |
@@ -641,6 +829,7 @@ Web analytics dashboard. Permission `insights:read`, risk read (read-only, idemp
 | `path_prefix` | string \| null |  | only pathnames starting with this |
 | `refresh` | boolean \| null |  | Skip the result cache read and store the new result (default false) |
 | `sections` | string[] \| null |  | only these parts (default all): a dashboard tile asks for what it draws |
+| `source` | string \| null |  | which collector's events count: sdk, all, import:<kind> or an import integration `int_...`; default the environment's primary analytics source |
 
 ### `insights_web_live`
 
@@ -665,6 +854,36 @@ Landing pages report. Permission `insights:read`, risk read (read-only, idempote
 | `goals` | object[] | yes | conversions: an event name or a `$pageview` path glob each |
 | `limit` | integer \| null |  | rows (default 50) |
 | `refresh` | boolean \| null |  | Skip the result cache read and store the new result (default false) |
+
+### `railway_edge_http_log`
+
+Get Railway's HTTP log of a request. Permission `analytics:read`, risk read (read-only, idempotent) · REST: [`railway_edge.http_log`](../api/insights/railway_edge.http_log.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `from` | string (date-time) |  | for an edge id: default 24 hours ago |
+| `id` | string | yes | the edge's request id (X-Railway-Request-Id) or Ket's `req_...` |
+| `to` | string (date-time) |  |  |
+
+### `railway_edge_list`
+
+List Railway's HTTP logs of an environment. Permission `analytics:read`, risk read (read-only, idempotent) · REST: [`railway_edge.list`](../api/insights/railway_edge.list.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `after` | string |  | `next` of the previous page |
+| `deployment_id` | string |  |  |
+| `edge_only` | boolean |  | true: only requests Ket never saw; false: only requests Ket kept |
+| `edge_region` | string |  |  |
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `from` | string (date-time) |  | default 24 hours ago |
+| `limit` | integer |  | page size (default 50) |
+| `replica_id` | string |  |  |
+| `service_id` | string |  | a Railway service id |
+| `status` | integer |  | the edge's status |
+| `status_class` | integer |  | the edge's status class (5 = 5xx) |
+| `to` | string (date-time) |  |  |
 
 ### `report_runs_get`
 
@@ -836,6 +1055,20 @@ List request trace expression variables. Permission `analytics:read`, risk read 
 |---|---|---|---|
 | `env_id` | string | yes | Environment id (`env_...`) |
 
+### `request_traces_export`
+
+Export a request trace. Permission `analytics:read`, risk read (read-only, idempotent) · REST: [`request_traces.export`](../api/insights/request_traces.export.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `destination` | string |  | `int_...` of an export integration (telemetry_sink) of the environment: send there instead |
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `format` | "otlp_json" \| "otlp_proto" \| "zipkin_json" \| "jaeger_json" |  | the file's format (default otlp_json); ignored with a destination |
+| `from` | string (date-time) |  | for a trace or client id: default 24 hours ago |
+| `id` | string | yes | `req_...`, `air_...`, a 32-hex trace id or the client's x-request-id |
+| `include_federated` | boolean |  | add the customer's spans of the same trace that Ket stores |
+| `to` | string (date-time) |  |  |
+
 ### `request_traces_get`
 
 Get a request trace. Permission `analytics:read`, risk read (read-only, idempotent) · REST: [`request_traces.get`](../api/insights/request_traces.get.md).
@@ -845,7 +1078,7 @@ Get a request trace. Permission `analytics:read`, risk read (read-only, idempote
 | `env_id` | string | yes | Environment id (`env_...`) |
 | `format` | "full" \| "tree" |  | tree: a compact indented span tree in `tree` (spans left empty) |
 | `from` | string (date-time) |  | for a trace or client id: default 24 hours ago |
-| `id` | string | yes | `req_...`, `air_...`, a 32-hex trace id or the client's x-request-id |
+| `id` | string | yes | `req_...`, `air_...`, a 32-hex trace id, the client's x-request-id or the edge's request id |
 | `to` | string (date-time) |  |  |
 
 ### `request_traces_list`
@@ -855,6 +1088,10 @@ List kept request traces. Permission `analytics:read`, risk read (read-only, ide
 | Argument | Type | Required | Description |
 |---|---|---|---|
 | `after` | string |  | `next` of the previous page |
+| `deployment_id` | string |  | a Railway deployment id |
+| `edge_kind` | string |  | railway: came through Railway's edge |
+| `edge_region` | string |  | the edge's region, e.g. us-west2 |
+| `edge_request_id` | string |  | the edge's request id |
 | `env_id` | string | yes | Environment id (`env_...`) |
 | `error_code` | string |  |  |
 | `from` | string (date-time) |  | default 24 hours ago |
@@ -865,9 +1102,12 @@ List kept request traces. Permission `analytics:read`, risk read (read-only, ide
 | `link_kind` | string |  | has a linked record of this kind |
 | `method` | string |  |  |
 | `min_duration_ms` | number |  |  |
+| `min_edge_queue_ms` | number |  | waited at least this long between the edge and Ket |
 | `model` | string |  |  |
 | `op` | string |  |  |
 | `provider` | string |  |  |
+| `replica_id` | string |  | the Railway replica that served it |
+| `replica_region` | string |  |  |
 | `route` | string |  | route template, e.g. /ai/v1/chat/completions |
 | `script_id` | string |  | `scr_...` that ran on the request path |
 | `source` | "dashboard" \| "scripts" \| "custom_route" \| "ai_proxy" \| "other" |  | who sent it (requests stored before sources were recorded count as other) |

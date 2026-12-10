@@ -23,7 +23,7 @@ required, ≤ 1 year), `sk` / `pk` (secret / public key of `env_id`; sk ∩ gran
 permission or role × envs or projects × an optional name pattern (`match.flag`, `script`, `branch`,
 `insight`, `dashboard`). The caller must hold every permission it grants on every scope it names (members,
 instance and audit grants need the org owner); a caller restricted by its own key grants must pass grants.
-`ip_allow` (CIDRs) and `surfaces` (rest, mcp, git, sdk) restrict where the key works; omit `expires_at` for a
+`ip_allow` (CIDRs) and `surfaces` (rest, mcp, git, sdk, obs) restrict where the key works; omit `expires_at` for a
 non-expiring key. Any org member may create its own `pat` without `keys:write` (and get, update, rotate,
 revoke and read the usage of its own `pat`s).
 
@@ -40,7 +40,7 @@ revoke and read the usage of its own `pat`s).
 | `ip_allow` | body | string[] |  | CIDRs (`10.0.0.0/8`, `2001:db8::/32`, a bare address); empty = any address |
 | `kind` | body | "pk" \| "sk" \| "sat" \| "pat" | yes |  |
 | `name` | body | string | yes |  |
-| `surfaces` | body | "rest" \| "mcp" \| "git" \| "sdk"[] |  | where the key works: rest (app API), mcp, git, sdk (edge endpoints; secret keys) |
+| `surfaces` | body | "rest" \| "mcp" \| "git" \| "sdk" \| "obs"[] |  | where the key works: rest (app API), mcp, git, sdk (edge endpoints; secret keys) |
 
 ## Example
 

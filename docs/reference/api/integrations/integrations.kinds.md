@@ -67,6 +67,7 @@ Response `200`:
       "docs": "docs/guides/integrations/README.md",
       "inbound": null,
       "kind": "slack",
+      "matrix": null,
       "queries": false,
       "syncs": false,
       "testable": true,

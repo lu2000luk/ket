@@ -108,6 +108,9 @@ interface Capabilities {
   insights?: "read";                                  // insights.run / insights.export of saved insights and dashboards (R-33, 15 §10)
   notify?: ReadonlyArray<string> | "*";               // integrations utils.notify may send through (12 §2.5)
   adSpend?: "read" | "write";                         // utils.adSpend: read = query, write = upsert and the source's state (22 §9.4)
+  metrics?: "read";                                   // utils.metrics: KRM series, PromQL and monitors (26 §15.2)
+  railway?: "read" | "admin";                         // utils.railway: read = status, replicas, edge logs, scale preview; admin = scale.apply (27 §18.1; `all` gives read)
+  annotations?: "read" | "write";                     // utils.annotations: read = list, write = create/update/delete (22 §20)
   // No net or secrets entries: any host and any project secret are allowed (R-1, §5.5, §11).
 }
 ```

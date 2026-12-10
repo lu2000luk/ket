@@ -27,6 +27,10 @@ Tiles whose data the caller may not read are left out and counted in hidden_tile
 |---|---|---|---|---|
 | `project_id` | path | string | yes | Project id (`prj_...`) |
 | `id` | path | string | yes | `dsh_` id |
+| `env_id` | query | string |  | with include annotations: that env's and the project-wide ones (`env_...` or slug) |
+| `from` | query | string |  | with include annotations: the range start (-30d, a date or datetime; default the dashboard's range) |
+| `include` | query | "annotations"[] |  | extra data in the result: annotations = the chart annotations overlapping its date range (22 §20) |
+| `to` | query | string |  | with include annotations: the range end (default now) |
 
 ## Example
 
@@ -48,6 +52,9 @@ Response `200`:
   "description": "Weekly growth review",
   "hidden_tiles": 0,
   "id": "dsh_01h455vb4pex5vsknk084sn02q",
+  "live": false,
+  "live_step": 5,
+  "live_window_s": 900,
   "name": "Growth",
   "private": false,
   "project_id": "prj_01h455vb4pex5vsknk084sn02q",

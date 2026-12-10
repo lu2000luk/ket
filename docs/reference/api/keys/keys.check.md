@@ -33,7 +33,7 @@ runs.
 | `name` | body | string |  | the name a grant `match` checks (flag key, script slug, branch, ...) |
 | `op` | body | string | yes | an Op name, e.g. `flags.update` |
 | `project_id` | body | string |  | the project the call would target |
-| `surface` | body | "rest" \| "mcp" \| "git" \| "sdk" |  |  |
+| `surface` | body | "rest" \| "mcp" \| "git" \| "sdk" \| "obs" |  |  |
 | `target_env_id` | body | string |  | the environment the call would target |
 
 ## Example

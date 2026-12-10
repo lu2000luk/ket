@@ -18,15 +18,16 @@ GET /api/v1/orgs/{org_id}/admin/request-traces/{id}
 | Confirmation | never |
 | MCP tool | [`request_traces_get_instance`](../../mcp/projects.md#request_traces_get_instance) |
 
-Opens one kept request that named no environment, by req_ id, 32-hex trace id or the client's x-request-id,
-with the output of request_traces.get (summary, span tree, links, format "tree"). Needs instance admin.
+Opens one kept request that named no environment, by req_ id, 32-hex trace id, the client's x-request-id or
+the edge's request id,
+with the output of request_traces.get (summary, span tree, links, edge, format "tree"). Needs instance admin.
 
 ## Parameters
 
 | Name | In | Type | Required | Description |
 |---|---|---|---|---|
 | `org_id` | path | string | yes | Organization id (`org_...`) |
-| `id` | path | string | yes | `req_...`, `air_...`, a 32-hex trace id or the client's x-request-id |
+| `id` | path | string | yes | `req_...`, `air_...`, a 32-hex trace id, the client's x-request-id or the edge's request id |
 | `format` | query | "full" \| "tree" |  | tree: a compact indented span tree in `tree` (spans left empty) |
 | `from` | query | string (date-time) |  | for a trace or client id: default 24 hours ago |
 | `to` | query | string (date-time) |  |  |
@@ -46,6 +47,39 @@ Response `200`:
 
 ```json
 {
+  "customer_parent": null,
+  "edge": {
+    "available": true,
+    "console_url": "https://railway.com/project/8b2f6c1e-4d0a-4b7e-9a51-3f1c2d9e7a10/service/5d7e9f1a-2b3c-4d5e-8f60-718293a4b5c6?environmentId=c3e1a9f0-7b2d-4c5e-8f16-2a9d0b4e6c71",
+    "fetched_at": null,
+    "http_log": {
+      "deployment_id": "9b8c7d6e-5f40-4a1b-9c2d-3e4f5a6b7c8d",
+      "downstream_proto": "HTTP/2.0",
+      "edge_only": false,
+      "edge_region": "us-west2",
+      "edge_request_id": "Rk3xvBq2SmyQ0aZ1L5cJtw",
+      "host": "ket.example.com",
+      "ip": null,
+      "method": "POST",
+      "path": "/ai/v1/chat/completions",
+      "replica_id": "4f6a0b1c-2d3e-4f50-8a1b-2c3d4e5f6a7b",
+      "request_id": "req_01jf8x2m4kq7w3v9b5n6t0r1yz",
+      "response_details": null,
+      "rx_bytes": 1830,
+      "service_id": "5d7e9f1a-2b3c-4d5e-8f60-718293a4b5c6",
+      "status": 200,
+      "total_ms": 4221.0,
+      "ts": "2026-11-30T10:12:07.731Z",
+      "tx_bytes": 9412,
+      "upstream_address": "[fd12:3456::7]:8080",
+      "upstream_errors": null,
+      "upstream_ms": 4214.0,
+      "upstream_proto": "HTTP/1.1",
+      "user_agent": "openai-node/4.77.0"
+    },
+    "source": "railway",
+    "spans_imported": 0
+  },
   "invocations": [],
   "links": [
     {
@@ -95,8 +129,13 @@ Response `200`:
     "city": null,
     "client_request_id": null,
     "country": "IT",
+    "deployment_id": "9b8c7d6e-5f40-4a1b-9c2d-3e4f5a6b7c8d",
     "distinct_id": null,
     "duration_us": 4212000,
+    "edge_kind": "railway",
+    "edge_queue_us": 1850,
+    "edge_region": "us-west2",
+    "edge_request_id": "Rk3xvBq2SmyQ0aZ1L5cJtw",
     "env_id": "env_01h455vb4pex5vsknk084sn02q",
     "error_code": null,
     "error_count": 0,
@@ -121,6 +160,8 @@ Response `200`:
     "post_us": 3100,
     "provider": "anthropic",
     "region": null,
+    "replica_id": "4f6a0b1c-2d3e-4f50-8a1b-2c3d4e5f6a7b",
+    "replica_region": "us-west2",
     "request_id": "req_01jf8x2m4kq7w3v9b5n6t0r1yz",
     "retention_days": 7,
     "root_span_id": "9f8e7d6c5b4a3921",

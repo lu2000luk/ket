@@ -46,6 +46,7 @@ parts. `refresh` skips the cache.
 | `path_prefix` | body | string \| null |  | only pathnames starting with this |
 | `refresh` | body | boolean \| null |  | Skip the result cache read and store the new result (default false) |
 | `sections` | body | string[] |  | only these parts (default all): a dashboard tile asks for what it draws |
+| `source` | body | string \| null |  | which collector's events count: sdk, all, import:<kind> or an import integration `int_...`; default the environment's primary analytics source |
 
 ## Example
 

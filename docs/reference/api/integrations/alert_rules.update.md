@@ -30,13 +30,13 @@ resolves its open incidents without notifying. Instance rules (org scope) need i
 | `aggregation` | body | string |  | one of the metric's aggregations (default its default) |
 | `enabled` | body | boolean |  |  |
 | `env_id` | body | string |  | an environment (`env_...`) of the project |
-| `filters` | body | object |  | the metric's filters: value or list of values; * globs (script: "checkout-*"); event.custom: event (required), property (numeric, for sum/avg/min/max/p95), prop.<key> (a property value); event rules: subject |
+| `filters` | body | object |  | the metric's filters: value or list of values; * globs (script: "checkout-*"); event.custom: event (required), property (numeric, for sum/avg/min/max/p95), prop.<key> (a property value); krm.*: monitor, profile, any label; krm.metric: metric (required); krm.buffer: measure; event rules: subject |
 | `for_s` | body | integer |  | pending this long before firing (default 0: fire at once) |
 | `group_by` | body | string[] |  | the metric's group-by keys: one incident per group |
 | `kind` | body | "threshold" \| "event" |  | threshold (default): a metric over a window; event: an event metric fires on each event |
 | `metric` | body | string |  | a key of alert_rules.metrics |
 | `name` | body | string |  |  |
-| `no_data` | body | "keep" \| "ok" \| "alert" |  | what a window without data counts as (default keep) |
+| `no_data` | body | "keep" \| "ok" \| "alert" |  | what a window without data counts as (default keep; krm.metric: alert, kept while the monitor is offline) |
 | `op` | body | ">" \| ">=" \| "<" \| "<=" \| "==" \| "!=" |  |  |
 | `project_id` | body | string |  | Project id (`prj_...`): project scope; absent = org scope (instance rules) |
 | `repeat_interval_s` | body | integer |  | re-notify a firing, unacked incident (default 14400; 0 never; else at least 300) |

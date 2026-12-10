@@ -68,6 +68,22 @@ const feedback: Ket.FeedbackApi;
 
 Type: [`Ket.FeedbackApi`](feedback.md#feedbackapi).
 
+### `krm`
+
+```ts
+const krm: Ket.KrmApi;
+```
+
+Type: [`Ket.KrmApi`](krm.md#krmapi).
+
+### `railway`
+
+```ts
+const railway: Ket.RailwayHooksApi;
+```
+
+Type: [`Ket.RailwayHooksApi`](railway.md#railwayhooksapi).
+
 ### `ai`
 
 ```ts

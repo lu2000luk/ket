@@ -26,7 +26,7 @@ Check what an API key may do. Permission `keys:read`, risk read (read-only, idem
 | `op` | string | yes | an Op name, e.g. `flags.update` |
 | `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
 | `project_id` | string |  | the project the call would target |
-| `surface` | "rest" \| "mcp" \| "git" \| "sdk" |  |  |
+| `surface` | "rest" \| "mcp" \| "git" \| "sdk" \| "obs" |  |  |
 | `target_env_id` | string |  | the environment the call would target |
 
 ### `keys_get`
@@ -75,7 +75,7 @@ Update an API key. Permission `keys:write`, risk write · REST: [`keys.update`](
 | `key_id` | string | yes | `key_` id |
 | `name` | string |  |  |
 | `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
-| `surfaces` | "rest" \| "mcp" \| "git" \| "sdk"[] |  | where the key works: rest (app API), mcp, git, sdk (edge endpoints; secret keys) |
+| `surfaces` | "rest" \| "mcp" \| "git" \| "sdk" \| "obs"[] |  | where the key works: rest (app API), mcp, git, sdk (edge endpoints; secret keys) |
 
 ### `keys_usage`
 
@@ -91,7 +91,7 @@ Show an API key's usage. Permission `keys:read`, risk read (read-only, idempoten
 | `op` | string |  | only this Op (or `git` / `sdk`) |
 | `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
 | `since` | string (date-time) |  | start of the window (default 7 days ago, at most 90 days ago) |
-| `surface` | "rest" \| "mcp" \| "git" \| "sdk" |  |  |
+| `surface` | "rest" \| "mcp" \| "git" \| "sdk" \| "obs" |  |  |
 
 ### `mcp_settings_get`
 

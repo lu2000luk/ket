@@ -29,7 +29,7 @@ them as {date_from}, {date_to}, {interval}, {filters} and their declared params.
 |---|---|---|---|---|
 | `project_id` | path | string | yes | Project id (`prj_...`) |
 | `id` | path | string | yes | `dsh_` id |
-| `variables` | body | object | yes | dashboard-level variables every tile gets: "range" (e.g. "7d"), "date_from"/"date_to" (dates), "interval" (minute..year), "filters" (list), "params" (SQL insight params by name)  |
+| `variables` | body | object | yes | dashboard-level variables every tile gets: "range" (e.g. "7d"), "date_from"/"date_to" (dates), "interval" (minute..year), "filters" (list), "params" (SQL insight params by name), "param_sources" (per param: {"kind": "krm_monitor" \| "krm_label", "metric"?, "label"?, "multi"?}, where its values come from)  |
 
 ## Example
 
@@ -55,6 +55,9 @@ Response `200`:
   "description": "Weekly growth review",
   "hidden_tiles": 0,
   "id": "dsh_01h455vb4pex5vsknk084sn02q",
+  "live": false,
+  "live_step": 5,
+  "live_window_s": 900,
   "name": "Growth",
   "private": false,
   "project_id": "prj_01h455vb4pex5vsknk084sn02q",

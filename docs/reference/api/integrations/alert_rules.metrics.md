@@ -24,14 +24,20 @@ environment; node: WAL fill, flush lag, free
 disk, readiness, analytics insert errors, script runtime restarts, memory; app: job backlog, oldest job age,
 app DB size, failing integrations) with their unit, aggregations, filters and group-by keys, and event metrics
 (export.failed, connector.failing, script.quarantined ...) with the event that resolves them. Instance metrics
-only fit org rules.
+only fit org rules. KRM (resource monitors): krm.metric over any node metric (filter metric; any series label
+filters and groups), krm.offline, krm.check, krm.buffer, krm.config. krm: true adds the metric names the
+scope's monitors sent, krm_metric its label keys and values (project_id/env_id narrow the scope).
 
 ## Parameters
 
 | Name | In | Type | Required | Description |
 |---|---|---|---|---|
 | `org_id` | path | string | yes | Org id (`org_...`) |
+| `env_id` | query | string |  | an environment (`env_...`) of the project |
 | `kind` | query | "threshold" \| "event" |  |  |
+| `krm` | query | boolean |  | also list the KRM metric names the scope's monitors sent (krm.metric pickers) |
+| `krm_metric` | query | string |  | also list this KRM metric's label keys and values (implies krm) |
+| `project_id` | query | string |  | Project id (`prj_...`): project scope; absent = org scope (instance rules) |
 
 ## Example
 

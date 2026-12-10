@@ -37,7 +37,7 @@ keys keep no IPs. Counts reach the database within about a minute.
 | `limit` | query | integer |  | page size (default 50) |
 | `op` | query | string |  | only this Op (or `git` / `sdk`) |
 | `since` | query | string (date-time) |  | start of the window (default 7 days ago, at most 90 days ago) |
-| `surface` | query | "rest" \| "mcp" \| "git" \| "sdk" |  |  |
+| `surface` | query | "rest" \| "mcp" \| "git" \| "sdk" \| "obs" |  |  |
 
 ## Example
 

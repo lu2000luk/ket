@@ -29,6 +29,10 @@ last 24 hours). Kept per request_trace_settings.get_instance. Needs instance adm
 |---|---|---|---|---|
 | `org_id` | path | string | yes | Organization id (`org_...`) |
 | `after` | query | string |  | `next` of the previous page |
+| `deployment_id` | query | string |  | a Railway deployment id |
+| `edge_kind` | query | string |  | railway: came through Railway's edge |
+| `edge_region` | query | string |  | the edge's region, e.g. us-west2 |
+| `edge_request_id` | query | string |  | the edge's request id |
 | `error_code` | query | string |  |  |
 | `from` | query | string (date-time) |  | default 24 hours ago |
 | `has_error` | query | boolean |  | 5xx, a failed span or an error code |
@@ -38,9 +42,12 @@ last 24 hours). Kept per request_trace_settings.get_instance. Needs instance adm
 | `link_kind` | query | string |  | has a linked record of this kind |
 | `method` | query | string |  |  |
 | `min_duration_ms` | query | number |  |  |
+| `min_edge_queue_ms` | query | number |  | waited at least this long between the edge and Ket |
 | `model` | query | string |  |  |
 | `op` | query | string |  |  |
 | `provider` | query | string |  |  |
+| `replica_id` | query | string |  | the Railway replica that served it |
+| `replica_region` | query | string |  |  |
 | `route` | query | string |  | route template, e.g. /ai/v1/chat/completions |
 | `script_id` | query | string |  | `scr_...` that ran on the request path |
 | `source` | query | "dashboard" \| "scripts" \| "custom_route" \| "ai_proxy" \| "other" |  | who sent it (requests stored before sources were recorded count as other) |
@@ -82,8 +89,13 @@ Response `200`:
       "city": null,
       "client_request_id": null,
       "country": "IT",
+      "deployment_id": "9b8c7d6e-5f40-4a1b-9c2d-3e4f5a6b7c8d",
       "distinct_id": null,
       "duration_us": 4212000,
+      "edge_kind": "railway",
+      "edge_queue_us": 1850,
+      "edge_region": "us-west2",
+      "edge_request_id": "Rk3xvBq2SmyQ0aZ1L5cJtw",
       "env_id": null,
       "error_code": "unavailable",
       "error_count": 0,
@@ -103,6 +115,8 @@ Response `200`:
       "post_us": 3100,
       "provider": null,
       "region": null,
+      "replica_id": "4f6a0b1c-2d3e-4f50-8a1b-2c3d4e5f6a7b",
+      "replica_region": "us-west2",
       "request_id": "req_01jf8x2m4kq7w3v9b5n6t0r1yz",
       "retention_days": 7,
       "root_span_id": "9f8e7d6c5b4a3921",

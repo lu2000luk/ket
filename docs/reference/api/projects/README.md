@@ -7,6 +7,7 @@
 |---|---|---|
 | [`admin.config`](admin.config.md) | `GET /api/v1/orgs/{org_id}/admin/config` | The instance's boot config, secrets redacted |
 | [`admin.health`](admin.health.md) | `GET /api/v1/orgs/{org_id}/admin/health` | Instance health: node, cluster, readiness, job queues |
+| [`admin.telemetry`](admin.telemetry.md) | `GET /api/v1/orgs/{org_id}/admin/telemetry` | Ket's own metrics and trace export settings on this node |
 | [`analytics.freeze`](analytics.freeze.md) | `POST /api/v1/orgs/{org_id}/admin/analytics/freeze` | Freeze analytics writes (before ket migrate) |
 | [`analytics.freeze_status`](analytics.freeze_status.md) | `GET /api/v1/orgs/{org_id}/admin/analytics/freeze` | Whether analytics writes are frozen |
 | [`analytics.unfreeze`](analytics.unfreeze.md) | `POST /api/v1/orgs/{org_id}/admin/analytics/unfreeze` | Lift the analytics write freeze |
@@ -47,6 +48,8 @@
 | [`members.list`](members.list.md) | `GET /api/v1/orgs/{org_id}/members` | List the members of an organization |
 | [`members.remove`](members.remove.md) | `DELETE /api/v1/orgs/{org_id}/members/{member_id}` | Remove a member from an organization |
 | [`members.update`](members.update.md) | `PATCH /api/v1/orgs/{org_id}/members/{member_id}` | Change a member's org role or project roles |
+| [`org_security.get`](org_security.get.md) | `GET /api/v1/orgs/{org_id}/security` | Get the org's sign-in rules |
+| [`org_security.update`](org_security.update.md) | `PATCH /api/v1/orgs/{org_id}/security` | Require two-factor sign-in in the org |
 | [`orgs.get`](orgs.get.md) | `GET /api/v1/orgs/{org_id}` | Get an organization |
 | [`orgs.update`](orgs.update.md) | `PATCH /api/v1/orgs/{org_id}` | Rename an organization or change its slug |
 | [`projects.get`](projects.get.md) | `GET /api/v1/projects/{project_id}` | Get a project |
@@ -55,6 +58,33 @@
 | [`proxy_settings.get`](proxy_settings.get.md) | `GET /api/v1/orgs/{org_id}/admin/network` | Trusted proxies, CDN presets and how this request reached Ket |
 | [`proxy_settings.refresh_ranges`](proxy_settings.refresh_ranges.md) | `POST /api/v1/orgs/{org_id}/admin/network/refresh` | Fetch the CDN preset IP ranges now |
 | [`proxy_settings.update`](proxy_settings.update.md) | `PATCH /api/v1/orgs/{org_id}/admin/network` | Change trusted proxies and CDN headers |
+| [`railway.connect`](railway.connect.md) | `POST /api/v1/orgs/{org_id}/admin/railway/connect` | Connect Ket to Railway with an API token |
+| [`railway.status`](railway.status.md) | `GET /api/v1/orgs/{org_id}/admin/railway` | Railway detection, adaptations, cluster and connection |
+| [`railway.token_check`](railway.token_check.md) | `POST /api/v1/orgs/{org_id}/admin/railway/token-check` | Check a Railway API token: kind, reach, permissions |
+| [`railway_autoscale.create`](railway_autoscale.create.md) | `POST /api/v1/orgs/{org_id}/admin/railway/autoscale` | Create a Railway autoscale rule |
+| [`railway_autoscale.delete`](railway_autoscale.delete.md) | `DELETE /api/v1/orgs/{org_id}/admin/railway/autoscale/{name}` | Delete a Railway autoscale rule |
+| [`railway_autoscale.evaluate`](railway_autoscale.evaluate.md) | `POST /api/v1/orgs/{org_id}/admin/railway/autoscale/{name}/evaluate` | Dry-run a Railway autoscale rule over the last hour |
+| [`railway_autoscale.get`](railway_autoscale.get.md) | `GET /api/v1/orgs/{org_id}/admin/railway/autoscale/{name}` | Get a Railway autoscale rule |
+| [`railway_autoscale.list`](railway_autoscale.list.md) | `GET /api/v1/orgs/{org_id}/admin/railway/autoscale` | List the Railway autoscale rules |
+| [`railway_autoscale.update`](railway_autoscale.update.md) | `PATCH /api/v1/orgs/{org_id}/admin/railway/autoscale/{name}` | Change a Railway autoscale rule |
+| [`railway_cluster.diagnose`](railway_cluster.diagnose.md) | `GET /api/v1/orgs/{org_id}/admin/railway/cluster/diagnose` | Diagnose Ket's cluster on Railway |
+| [`railway_edge.http_log_instance`](railway_edge.http_log_instance.md) | `GET /api/v1/orgs/{org_id}/admin/railway/edge/{id}` | Get Railway's HTTP log of an env-less request |
+| [`railway_edge.list_instance`](railway_edge.list_instance.md) | `GET /api/v1/orgs/{org_id}/admin/railway/edge` | List Railway's HTTP logs of Ket's own service |
+| [`railway_limits.update`](railway_limits.update.md) | `POST /api/v1/orgs/{org_id}/admin/railway/limits` | Set the vCPU and memory limits of Ket's Railway service |
+| [`railway_oauth.complete`](railway_oauth.complete.md) | `POST /api/v1/orgs/{org_id}/admin/railway/oauth/complete` | Finish Sign in with Railway |
+| [`railway_oauth.get`](railway_oauth.get.md) | `GET /api/v1/orgs/{org_id}/admin/railway/oauth` | Show the Sign in with Railway app |
+| [`railway_oauth.start`](railway_oauth.start.md) | `POST /api/v1/orgs/{org_id}/admin/railway/oauth/start` | Start Sign in with Railway |
+| [`railway_oauth.update`](railway_oauth.update.md) | `PUT /api/v1/orgs/{org_id}/admin/railway/oauth` | Register the Sign in with Railway app |
+| [`railway_replicas.list`](railway_replicas.list.md) | `GET /api/v1/orgs/{org_id}/admin/railway/replicas` | Ket's replicas and their cluster state |
+| [`railway_roles.get`](railway_roles.get.md) | `GET /api/v1/orgs/{org_id}/admin/railway/roles` | Railway region roles and the primary region |
+| [`railway_roles.update`](railway_roles.update.md) | `PATCH /api/v1/orgs/{org_id}/admin/railway/roles` | Set Railway region roles and the primary region |
+| [`railway_scale.apply`](railway_scale.apply.md) | `POST /api/v1/orgs/{org_id}/admin/railway/scale` | Change the replicas and regions of Ket's Railway service |
+| [`railway_scale.changes`](railway_scale.changes.md) | `GET /api/v1/orgs/{org_id}/admin/railway/scale/changes` | History of Railway scale changes |
+| [`railway_scale.get`](railway_scale.get.md) | `GET /api/v1/orgs/{org_id}/admin/railway/scale` | Replicas and regions of Ket's Railway service |
+| [`railway_scale.preview`](railway_scale.preview.md) | `POST /api/v1/orgs/{org_id}/admin/railway/scale/preview` | Preview a replica layout for Ket's Railway service |
+| [`railway_scale.rollback`](railway_scale.rollback.md) | `POST /api/v1/orgs/{org_id}/admin/railway/scale/changes/{id}/rollback` | Roll back a Railway scale change |
+| [`railway_settings.apply_recommended`](railway_settings.apply_recommended.md) | `POST /api/v1/orgs/{org_id}/admin/railway/settings/apply` | Apply the recommended Railway settings to Ket's service |
+| [`railway_settings.check`](railway_settings.check.md) | `GET /api/v1/orgs/{org_id}/admin/railway/settings` | Check Ket's Railway deploy settings |
 | [`registries.archive`](registries.archive.md) | `DELETE /api/v1/projects/{project_id}/registries` | Archive a custom registry entry |
 | [`registries.list`](registries.list.md) | `GET /api/v1/projects/{project_id}/registries` | List a project's registry entries |
 | [`registries.upsert`](registries.upsert.md) | `PUT /api/v1/projects/{project_id}/registries` | Add or update a registry entry |
@@ -66,3 +96,13 @@
 | [`restores.create`](restores.create.md) | `POST /api/v1/orgs/{org_id}/restores` | Restore a backup (dry run, empty or replace) |
 | [`restores.get`](restores.get.md) | `GET /api/v1/orgs/{org_id}/restores/{restore_id}` | Get a restore |
 | [`restores.list`](restores.list.md) | `GET /api/v1/orgs/{org_id}/restores` | List restores |
+| [`sso_connections.create`](sso_connections.create.md) | `POST /api/v1/orgs/{org_id}/sso/connections` | Create an SSO connection |
+| [`sso_connections.delete`](sso_connections.delete.md) | `DELETE /api/v1/orgs/{org_id}/sso/connections/{id}` | Delete an SSO connection |
+| [`sso_connections.get`](sso_connections.get.md) | `GET /api/v1/orgs/{org_id}/sso/connections/{id}` | Get an SSO connection |
+| [`sso_connections.list`](sso_connections.list.md) | `GET /api/v1/orgs/{org_id}/sso/connections` | List SSO connections |
+| [`sso_connections.test`](sso_connections.test.md) | `POST /api/v1/orgs/{org_id}/sso/connections/{id}/test` | Test an SSO connection |
+| [`sso_connections.update`](sso_connections.update.md) | `PATCH /api/v1/orgs/{org_id}/sso/connections/{id}` | Update an SSO connection |
+| [`verified_domains.create`](verified_domains.create.md) | `POST /api/v1/orgs/{org_id}/sso/domains` | Claim an email domain |
+| [`verified_domains.delete`](verified_domains.delete.md) | `DELETE /api/v1/orgs/{org_id}/sso/domains/{id}` | Release an email domain |
+| [`verified_domains.list`](verified_domains.list.md) | `GET /api/v1/orgs/{org_id}/sso/domains` | List the org's email domains |
+| [`verified_domains.verify`](verified_domains.verify.md) | `POST /api/v1/orgs/{org_id}/sso/domains/{id}/verify` | Check a domain's TXT record |

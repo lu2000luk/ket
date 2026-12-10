@@ -20,6 +20,17 @@
 | [`ingest.get_settings`](ingest.get_settings.md) | `GET /api/v1/environments/{env_id}/ingest/settings` | Show an environment's ingest settings |
 | [`ingest.list_warnings`](ingest.list_warnings.md) | `GET /api/v1/environments/{env_id}/ingest/warnings` | List an environment's ingestion warnings |
 | [`ingest.update_settings`](ingest.update_settings.md) | `PATCH /api/v1/environments/{env_id}/ingest/settings` | Change an environment's ingest settings |
+| [`live_metrics.stream`](live_metrics.stream.md) | `GET /api/v1/environments/{env_id}/live/metrics` | Stream live metrics of an environment |
+| [`obs.es_search`](obs.es_search.md) | `POST /api/v1/environments/{env_id}/obs/es_search` | Search Ket's data with the Elasticsearch query DSL |
+| [`obs.logql`](obs.logql.md) | `POST /api/v1/environments/{env_id}/obs/logql` | Query logs with LogQL |
+| [`obs.promql`](obs.promql.md) | `POST /api/v1/environments/{env_id}/obs/promql` | Query metrics with PromQL |
+| [`obs.query`](obs.query.md) | `POST /api/v1/environments/{env_id}/obs/query` | Query traces, logs and metrics across federated sources |
+| [`obs.sources`](obs.sources.md) | `GET /api/v1/environments/{env_id}/obs/sources` | List the federated observability sources |
+| [`obs.tile`](obs.tile.md) | `POST /api/v1/environments/{env_id}/obs/tile` | Run an observability dashboard tile |
+| [`obs.traceql`](obs.traceql.md) | `POST /api/v1/environments/{env_id}/obs/traceql` | Query traces with TraceQL |
+| [`obs_api.connect_snippet`](obs_api.connect_snippet.md) | `GET /api/v1/environments/{env_id}/obs/connect_snippet` | Get setup snippets for Grafana, Jaeger UI, Prometheus or curl |
+| [`obs_api.settings_get`](obs_api.settings_get.md) | `GET /api/v1/environments/{env_id}/obs/api_settings` | Read an environment's observability query API settings |
+| [`obs_api.settings_update`](obs_api.settings_update.md) | `PATCH /api/v1/environments/{env_id}/obs/api_settings` | Change an environment's observability query API settings |
 | [`otel_logs.search`](otel_logs.search.md) | `POST /api/v1/environments/{env_id}/otel/logs/search` | Search OpenTelemetry logs |
 | [`otel_metrics.names`](otel_metrics.names.md) | `GET /api/v1/environments/{env_id}/otel/metrics` | List OpenTelemetry metric names |
 | [`otel_metrics.query`](otel_metrics.query.md) | `POST /api/v1/environments/{env_id}/otel/metrics/query` | Query an OpenTelemetry metric as time series |
@@ -27,3 +38,11 @@
 | [`otel_settings.update`](otel_settings.update.md) | `PATCH /api/v1/environments/{env_id}/otel-settings` | Change an environment's OpenTelemetry (OTLP) receiver settings |
 | [`otel_traces.get`](otel_traces.get.md) | `GET /api/v1/environments/{env_id}/otel/traces/{trace_id}` | Get an OpenTelemetry trace with its spans |
 | [`otel_traces.list`](otel_traces.list.md) | `GET /api/v1/environments/{env_id}/otel/traces` | List OpenTelemetry traces |
+| [`product_metrics.create`](product_metrics.create.md) | `POST /api/v1/environments/{env_id}/product_metrics` | Create a product metric |
+| [`product_metrics.delete`](product_metrics.delete.md) | `DELETE /api/v1/environments/{env_id}/product_metrics/{id}` | Delete a product metric |
+| [`product_metrics.get`](product_metrics.get.md) | `GET /api/v1/environments/{env_id}/product_metrics/{id}` | Read a product metric |
+| [`product_metrics.list`](product_metrics.list.md) | `GET /api/v1/environments/{env_id}/product_metrics` | List product metrics |
+| [`product_metrics.preview`](product_metrics.preview.md) | `POST /api/v1/environments/{env_id}/product_metrics/preview` | Preview a product metric |
+| [`product_metrics.sources`](product_metrics.sources.md) | `GET /api/v1/environments/{env_id}/product_metrics/sources` | List the product metric sources |
+| [`product_metrics.update`](product_metrics.update.md) | `PATCH /api/v1/environments/{env_id}/product_metrics/{id}` | Change a product metric |
+| [`product_metrics.values`](product_metrics.values.md) | `GET /api/v1/environments/{env_id}/product_metrics/values` | Read the current product metric values |

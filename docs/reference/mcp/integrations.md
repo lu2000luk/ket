@@ -78,13 +78,13 @@ Create an alert rule. Permission `alerts:write`, risk write · REST: [`alert_rul
 | `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
 | `enabled` | boolean |  |  |
 | `env_id` | string |  | an environment (`env_...`) of the project |
-| `filters` | object |  | the metric's filters: value or list of values; * globs (script: "checkout-*"); event.custom: event (required), property (numeric, for sum/avg/min/max/p95), prop.<key> (a property value); event rules: subject |
+| `filters` | object |  | the metric's filters: value or list of values; * globs (script: "checkout-*"); event.custom: event (required), property (numeric, for sum/avg/min/max/p95), prop.<key> (a property value); krm.*: monitor, profile, any label; krm.metric: metric (required); krm.buffer: measure; event rules: subject |
 | `for_s` | integer |  | pending this long before firing (default 0: fire at once) |
 | `group_by` | string[] |  | the metric's group-by keys: one incident per group |
 | `kind` | "threshold" \| "event" |  | threshold (default): a metric over a window; event: an event metric fires on each event |
 | `metric` | string | yes | a key of alert_rules.metrics |
 | `name` | string | yes |  |
-| `no_data` | "keep" \| "ok" \| "alert" |  | what a window without data counts as (default keep) |
+| `no_data` | "keep" \| "ok" \| "alert" |  | what a window without data counts as (default keep; krm.metric: alert, kept while the monitor is offline) |
 | `op` | ">" \| ">=" \| "<" \| "<=" \| "==" \| "!=" |  |  |
 | `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
 | `project_id` | string |  | Project id (`prj_...`): project scope; absent = org scope (instance rules) |
@@ -137,8 +137,12 @@ List alert metrics. Permission `alerts:read`, risk read (read-only, idempotent) 
 
 | Argument | Type | Required | Description |
 |---|---|---|---|
+| `env_id` | string |  | an environment (`env_...`) of the project |
 | `kind` | "threshold" \| "event" |  |  |
+| `krm` | boolean |  | also list the KRM metric names the scope's monitors sent (krm.metric pickers) |
+| `krm_metric` | string |  | also list this KRM metric's label keys and values (implies krm) |
 | `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
+| `project_id` | string |  | Project id (`prj_...`): project scope; absent = org scope (instance rules) |
 
 ### `alert_rules_mute`
 
@@ -162,14 +166,14 @@ Preview an alert rule. Permission `alerts:read`, risk read (read-only, idempoten
 | `aggregation` | string |  | one of the metric's aggregations (default its default) |
 | `enabled` | boolean |  |  |
 | `env_id` | string |  | an environment (`env_...`) of the project |
-| `filters` | object |  | the metric's filters: value or list of values; * globs (script: "checkout-*"); event.custom: event (required), property (numeric, for sum/avg/min/max/p95), prop.<key> (a property value); event rules: subject |
+| `filters` | object |  | the metric's filters: value or list of values; * globs (script: "checkout-*"); event.custom: event (required), property (numeric, for sum/avg/min/max/p95), prop.<key> (a property value); krm.*: monitor, profile, any label; krm.metric: metric (required); krm.buffer: measure; event rules: subject |
 | `for_s` | integer |  | pending this long before firing (default 0: fire at once) |
 | `group_by` | string[] |  | the metric's group-by keys: one incident per group |
 | `id` | string |  | a saved rule (`alr_...`); other fields override it |
 | `kind` | "threshold" \| "event" |  | threshold (default): a metric over a window; event: an event metric fires on each event |
 | `metric` | string |  | a key of alert_rules.metrics |
 | `name` | string |  | default: preview |
-| `no_data` | "keep" \| "ok" \| "alert" |  | what a window without data counts as (default keep) |
+| `no_data` | "keep" \| "ok" \| "alert" |  | what a window without data counts as (default keep; krm.metric: alert, kept while the monitor is offline) |
 | `op` | ">" \| ">=" \| "<" \| "<=" \| "==" \| "!=" |  |  |
 | `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
 | `points` | integer |  | earlier windows for a preview chart (default 0) |
@@ -191,14 +195,14 @@ Update an alert rule. Permission `alerts:write`, risk write · REST: [`alert_rul
 | `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
 | `enabled` | boolean |  |  |
 | `env_id` | string |  | an environment (`env_...`) of the project |
-| `filters` | object |  | the metric's filters: value or list of values; * globs (script: "checkout-*"); event.custom: event (required), property (numeric, for sum/avg/min/max/p95), prop.<key> (a property value); event rules: subject |
+| `filters` | object |  | the metric's filters: value or list of values; * globs (script: "checkout-*"); event.custom: event (required), property (numeric, for sum/avg/min/max/p95), prop.<key> (a property value); krm.*: monitor, profile, any label; krm.metric: metric (required); krm.buffer: measure; event rules: subject |
 | `for_s` | integer |  | pending this long before firing (default 0: fire at once) |
 | `group_by` | string[] |  | the metric's group-by keys: one incident per group |
 | `id` | string | yes | `alr_...` |
 | `kind` | "threshold" \| "event" |  | threshold (default): a metric over a window; event: an event metric fires on each event |
 | `metric` | string |  | a key of alert_rules.metrics |
 | `name` | string |  |  |
-| `no_data` | "keep" \| "ok" \| "alert" |  | what a window without data counts as (default keep) |
+| `no_data` | "keep" \| "ok" \| "alert" |  | what a window without data counts as (default keep; krm.metric: alert, kept while the monitor is offline) |
 | `op` | ">" \| ">=" \| "<" \| "<=" \| "==" \| "!=" |  |  |
 | `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
 | `project_id` | string |  | Project id (`prj_...`): project scope; absent = org scope (instance rules) |
@@ -233,6 +237,101 @@ Update alert settings. Permission `alerts:write`, risk write · REST: [`alert_se
 | `project_id` | string |  | Project id (`prj_...`): project scope; absent = org scope (instance rules) |
 | `quiet_hours` | object \| null |  | a recurring window: from/to HH:MM in tz (from > to spans midnight), days mon..sun; suppress drops notifications, defer sends one summary when it ends; except_severity (default [critical]) goes through |
 
+### `grafana_dashboards_delete`
+
+Delete a generated Grafana dashboard. Permission `integrations:write`, risk destructive (destructive) · REST: [`grafana_dashboards.delete`](../api/integrations/grafana_dashboards.delete.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `id` | string | yes | `gfd_` id |
+| `keep_in_grafana` | boolean |  | true: only forget it in Ket and leave the dashboard in Grafana |
+
+### `grafana_dashboards_detach`
+
+Stop syncing a generated Grafana dashboard. Permission `integrations:write`, risk write (idempotent) · REST: [`grafana_dashboards.detach`](../api/integrations/grafana_dashboards.detach.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `id` | string | yes | `gfd_` id |
+
+### `grafana_dashboards_generate`
+
+Generate Grafana dashboards and push them. Permission `integrations:write`, risk write · REST: [`grafana_dashboards.generate`](../api/integrations/grafana_dashboards.generate.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `create_metrics` | boolean |  | also create the missing product metrics the ai and scripts dashboards read |
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `integration` | string | yes | the grafana install (name or `int_` id) with the dashboard_sink capability |
+| `keys` | string[] |  | only these dashboards (keys from grafana_dashboards.preview); default all |
+
+### `grafana_dashboards_get`
+
+Get a generated Grafana dashboard. Permission `integrations:read`, risk read (read-only, idempotent) · REST: [`grafana_dashboards.get`](../api/integrations/grafana_dashboards.get.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `id` | string | yes | `gfd_` id |
+
+### `grafana_dashboards_list`
+
+List the generated Grafana dashboards. Permission `integrations:read`, risk read (read-only, idempotent) · REST: [`grafana_dashboards.list`](../api/integrations/grafana_dashboards.list.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `after` | string |  | `next` of the previous page |
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `integration` | string |  | only this install's (name or `int_` id) |
+| `limit` | integer |  | page size (default 50) |
+| `state` | "pending" \| "synced" \| "drifted" \| "detached" \| "error" |  |  |
+
+### `grafana_dashboards_preview`
+
+Preview the Grafana dashboards Ket would generate. Permission `integrations:read`, risk read (read-only, idempotent) · REST: [`grafana_dashboards.preview`](../api/integrations/grafana_dashboards.preview.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `integration` | string | yes | the grafana install (name or `int_` id) with the dashboard_sink capability |
+
+### `grafana_dashboards_provision_datasources`
+
+Create Ket's data sources in Grafana. Permission `integrations:write`, risk write (idempotent) · REST: [`grafana_dashboards.provision_datasources`](../api/integrations/grafana_dashboards.provision_datasources.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `integration` | string | yes | the grafana install (name or `int_` id) with the dashboard_sink capability |
+
+### `grafana_dashboards_sync`
+
+Sync the generated Grafana dashboards now. Permission `integrations:write`, risk write (idempotent) · REST: [`grafana_dashboards.sync`](../api/integrations/grafana_dashboards.sync.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `id` | string |  | only this dashboard (`gfd_`); also re-attaches a detached one |
+| `integration` | string |  | the grafana install (name or `int_` id) with the dashboard_sink capability |
+
+### `grafana_dashboards_update`
+
+Set a generated Grafana dashboard's drift policy. Permission `integrations:write`, risk write (idempotent) · REST: [`grafana_dashboards.update`](../api/integrations/grafana_dashboards.update.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `id` | string | yes | `gfd_` id |
+| `policy` | "overwrite" \| "keep_theirs" \| "copy" | yes |  |
+
 ### `integration_runs_list`
 
 List an integration's runs. Permission `integrations:read`, risk read (read-only, idempotent) · REST: [`integration_runs.list`](../api/integrations/integration_runs.list.md).
@@ -259,6 +358,7 @@ Backfill an integration's history. Permission `integrations:write`, risk write �
 | `id` | string | yes | integration id (`int_...`) or name |
 | `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
 | `project_id` | string |  | Project id (`prj_...`): project scope (the project's installs plus the org's); absent = org scope |
+| `signals` | "traces" \| "logs" \| "metrics"[] |  | observability kinds: the signals to backfill (default: every signal the kind backfills) |
 | `to` | string (date-time) |  | end (default: now) |
 
 ### `integrations_cancel_run`
@@ -410,7 +510,7 @@ Query an integration data source. Permission `integrations:read`, risk read (rea
 | `id` | string | yes | integration id (`int_...`) or name |
 | `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
 | `project_id` | string |  | Project id (`prj_...`): project scope (the project's installs plus the org's); absent = org scope |
-| `query` | object | yes | the kind's query shape, e.g. {op: "query_range", query, start, end, step} |
+| `query` | object | yes | the kind's query shape, e.g. {op: "query_range", query, start, end, step}, or a normalized query of an observability kind: {shape: trace_get \| trace_search \| log_search \| metric_range \| labels, ...} |
 
 ### `integrations_rotate_inbound_secret`
 
@@ -468,3 +568,53 @@ Update an integration. Permission `integrations:write`, risk write · REST: [`in
 | `project_id` | string |  | Project id (`prj_...`): project scope (the project's installs plus the org's); absent = org scope |
 | `provides` | string[] |  |  |
 | `reset_override` | boolean |  | drop env_id's override of a project install |
+
+### `obs_import_trace`
+
+Import a federated trace. Permission `integrations:write`, risk write · REST: [`obs.import_trace`](../api/integrations/obs.import_trace.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `source` | string | yes | the integration to read it from (an obs.sources name with importable true) |
+| `trace_id` | string | yes |  |
+
+### `obs_push_guide`
+
+Get the push guide of an observability kind. Permission `integrations:read`, risk write · REST: [`obs.push_guide`](../api/integrations/obs.push_guide.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `integration` | string |  | an observability install (id or name): its URLs fill the vendor side |
+| `kind` | string |  | an observability kind (jaeger, zipkin, tempo, loki, prometheus), without an install |
+| `mint_key` | boolean |  | mint an ingest-only secret key (surfaces: sdk) for the guide instead of a placeholder; needs keys:write |
+| `signals` | "traces" \| "logs" \| "metrics"[] |  | default: every signal the kind receives |
+
+### `railway_events_register`
+
+Have Railway send deploy events to Ket. Permission `integrations:admin`, risk write · REST: [`railway_events.register`](../api/integrations/railway_events.register.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `env_id` | string |  | an environment (`env_...`) of the project (implies project scope): its own installs, and the env's override when updating a project install |
+| `id` | string | yes | the railway install (`int_...` or name); railway.status names the instance connection |
+| `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
+| `project_id` | string |  | Project id (`prj_...`): project scope (the project's installs plus the org's); absent = org scope |
+
+### `railway_tracing_preset`
+
+Export Ket's traces to Railway's trace view. Permission `integrations:write`, risk write · REST: [`railway_tracing.preset`](../api/integrations/railway_tracing.preset.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `endpoint` | string |  | the receiver's OTLP endpoint (default Railway's OTEL_EXPORTER_OTLP_ENDPOINT) |
+| `env_id` | string |  | an environment (`env_...`) of the project (implies project scope): its own installs, and the env's override when updating a project install |
+| `name` | string |  | install name (default railway-tracing) |
+| `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
+| `project_id` | string |  | Project id (`prj_...`): project scope (the project's installs plus the org's); absent = org scope |
+| `signals` | "request_traces" \| "script_spans" \| "ai_spans"[] |  | what to export (default all three) |

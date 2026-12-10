@@ -6,12 +6,22 @@
 | Operation | Route | Summary |
 |---|---|---|
 | [`ad_spend.diagnose`](ad_spend.diagnose.md) | `POST /api/v1/environments/{env_id}/ad-spend/diagnose` | Diagnose ad spend and ROAS |
+| [`annotations.create`](annotations.create.md) | `POST /api/v1/projects/{project_id}/annotations` | Add a chart annotation |
+| [`annotations.delete`](annotations.delete.md) | `DELETE /api/v1/projects/{project_id}/annotations/{id}` | Delete a chart annotation |
+| [`annotations.get`](annotations.get.md) | `GET /api/v1/projects/{project_id}/annotations/{id}` | Get a chart annotation |
+| [`annotations.hide`](annotations.hide.md) | `POST /api/v1/projects/{project_id}/annotations/{id}/hide` | Hide a chart annotation |
+| [`annotations.list`](annotations.list.md) | `GET /api/v1/projects/{project_id}/annotations` | List chart annotations |
+| [`annotations.settings_get`](annotations.settings_get.md) | `GET /api/v1/projects/{project_id}/annotation-settings` | Get annotation settings |
+| [`annotations.settings_update`](annotations.settings_update.md) | `PATCH /api/v1/projects/{project_id}/annotation-settings` | Change annotation settings |
+| [`annotations.unhide`](annotations.unhide.md) | `POST /api/v1/projects/{project_id}/annotations/{id}/unhide` | Show a hidden chart annotation |
+| [`annotations.update`](annotations.update.md) | `PATCH /api/v1/projects/{project_id}/annotations/{id}` | Change a chart annotation |
 | [`attribution.compare`](attribution.compare.md) | `POST /api/v1/environments/{env_id}/attribution/compare` | Compare attribution models |
 | [`attribution.paths`](attribution.paths.md) | `POST /api/v1/environments/{env_id}/attribution/paths` | Conversion paths |
 | [`attribution.report`](attribution.report.md) | `POST /api/v1/environments/{env_id}/attribution` | Attribution by model |
 | [`campaigns.report`](campaigns.report.md) | `POST /api/v1/environments/{env_id}/campaigns-report` | Campaigns report |
 | [`dashboards.add_tile`](dashboards.add_tile.md) | `POST /api/v1/projects/{project_id}/dashboards/{id}/tiles` | Add a tile to a dashboard |
 | [`dashboards.create`](dashboards.create.md) | `POST /api/v1/projects/{project_id}/dashboards` | Create a dashboard |
+| [`dashboards.create_from_template`](dashboards.create_from_template.md) | `POST /api/v1/projects/{project_id}/dashboards/templates` | Create a dashboard from a template |
 | [`dashboards.delete`](dashboards.delete.md) | `DELETE /api/v1/projects/{project_id}/dashboards/{id}` | Delete a dashboard |
 | [`dashboards.export`](dashboards.export.md) | `POST /api/v1/environments/{env_id}/dashboards/{id}/export` | Export a dashboard as a file |
 | [`dashboards.get`](dashboards.get.md) | `GET /api/v1/projects/{project_id}/dashboards/{id}` | Get a dashboard |
@@ -20,7 +30,10 @@
 | [`dashboards.remove_tile`](dashboards.remove_tile.md) | `DELETE /api/v1/projects/{project_id}/dashboards/{id}/tiles/{tile_id}` | Remove a tile from a dashboard |
 | [`dashboards.run`](dashboards.run.md) | `POST /api/v1/environments/{env_id}/dashboards/{id}/run` | Run a dashboard's tiles |
 | [`dashboards.run_action`](dashboards.run_action.md) | `POST /api/v1/environments/{env_id}/dashboards/{id}/tiles/{tile_id}/run` | Run a dashboard action |
+| [`dashboards.set_live`](dashboards.set_live.md) | `PUT /api/v1/projects/{project_id}/dashboards/{id}/live` | Turn a dashboard's live mode on or off |
+| [`dashboards.templates`](dashboards.templates.md) | `GET /api/v1/projects/{project_id}/dashboards/templates` | List the dashboard templates |
 | [`dashboards.update`](dashboards.update.md) | `PATCH /api/v1/projects/{project_id}/dashboards/{id}` | Update a dashboard |
+| [`dashboards.variable_values`](dashboards.variable_values.md) | `GET /api/v1/environments/{env_id}/dashboards/variable-values` | List the values of a dashboard variable |
 | [`dashboards.variables_update`](dashboards.variables_update.md) | `PUT /api/v1/projects/{project_id}/dashboards/{id}/variables` | Set a dashboard's variables |
 | [`dashboards.view`](dashboards.view.md) | `GET /api/v1/projects/{project_id}/views/{view_key}` | Get a view's layout |
 | [`dashboards.view_reset`](dashboards.view_reset.md) | `DELETE /api/v1/projects/{project_id}/views/{view_key}` | Reset a view's layout |
@@ -44,6 +57,7 @@
 | [`insights.create`](insights.create.md) | `POST /api/v1/projects/{project_id}/insights` | Save an insight |
 | [`insights.delete`](insights.delete.md) | `DELETE /api/v1/projects/{project_id}/insights/{id}` | Delete a saved insight |
 | [`insights.export`](insights.export.md) | `POST /api/v1/environments/{env_id}/insights/export` | Export an insight as a file |
+| [`insights.frame`](insights.frame.md) | `POST /api/v1/environments/{env_id}/insights/frame` | An insight or query as a Grafana data frame |
 | [`insights.get`](insights.get.md) | `GET /api/v1/projects/{project_id}/insights/{id}` | Get a saved insight |
 | [`insights.list`](insights.list.md) | `GET /api/v1/projects/{project_id}/insights` | List saved insights |
 | [`insights.query`](insights.query.md) | `POST /api/v1/environments/{env_id}/query` | Run an insight query |
@@ -56,6 +70,8 @@
 | [`insights.web`](insights.web.md) | `POST /api/v1/environments/{env_id}/web` | Web analytics dashboard |
 | [`insights.web_live`](insights.web_live.md) | `GET /api/v1/environments/{env_id}/web/live` | Current visitors |
 | [`landing_pages.report`](landing_pages.report.md) | `POST /api/v1/environments/{env_id}/landing-pages-report` | Landing pages report |
+| [`railway_edge.http_log`](railway_edge.http_log.md) | `GET /api/v1/environments/{env_id}/railway/edge/{id}` | Get Railway's HTTP log of a request |
+| [`railway_edge.list`](railway_edge.list.md) | `GET /api/v1/environments/{env_id}/railway/edge` | List Railway's HTTP logs of an environment |
 | [`report_runs.get`](report_runs.get.md) | `GET /api/v1/environments/{env_id}/reports/{id}/runs/{run_id}` | Get a report run with its frozen results |
 | [`report_runs.list`](report_runs.list.md) | `GET /api/v1/environments/{env_id}/reports/{id}/runs` | List a report's runs |
 | [`report_runs.share`](report_runs.share.md) | `POST /api/v1/environments/{env_id}/reports/{id}/runs/{run_id}/share` | Create a public link to a report run |
@@ -72,6 +88,7 @@
 | [`request_trace_settings.test`](request_trace_settings.test.md) | `POST /api/v1/environments/{env_id}/request-traces/test` | Test a request trace expression |
 | [`request_trace_settings.update`](request_trace_settings.update.md) | `PATCH /api/v1/environments/{env_id}/request-traces/settings` | Change request trace settings |
 | [`request_trace_settings.variables`](request_trace_settings.variables.md) | `GET /api/v1/environments/{env_id}/request-traces/variables` | List request trace expression variables |
+| [`request_traces.export`](request_traces.export.md) | `POST /api/v1/environments/{env_id}/request-traces/{id}/export` | Export a request trace |
 | [`request_traces.get`](request_traces.get.md) | `GET /api/v1/environments/{env_id}/request-traces/{id}` | Get a request trace |
 | [`request_traces.list`](request_traces.list.md) | `GET /api/v1/environments/{env_id}/request-traces` | List kept request traces |
 | [`shares.create`](shares.create.md) | `POST /api/v1/environments/{env_id}/shares` | Create a public link or embed |

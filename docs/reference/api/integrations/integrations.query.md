@@ -20,6 +20,10 @@ POST /api/v1/orgs/{org_id}/integrations/{id}/query
 
 Runs a query through an install whose kind is a data source (integrations.kinds `queries`), in env_id when
 given, with the kind's limits (rows, lines, traces) and the egress guard. The result is the kind's own shape.
+Observability kinds (jaeger, zipkin, tempo, loki, prometheus) also answer normalized queries: `shape` plus its
+fields (trace_get: trace_id; trace_search: service, span_name, status, min/max_duration_ms, attributes;
+log_search: contains, regex, min_severity, trace_id, services; metric_range: name, aggregation, matchers, by,
+step_s; labels: signal, name; from_ms/to_ms default the last hour).
 Upstream failures are connector_error with the upstream message (credentials masked).
 
 ## Parameters
@@ -30,7 +34,7 @@ Upstream failures are connector_error with the upstream message (credentials mas
 | `id` | path | string | yes | integration id (`int_...`) or name |
 | `env_id` | body | string |  | an environment (`env_...`) of the project (implies project scope): its own installs, and the env's override when updating a project install |
 | `project_id` | body | string |  | Project id (`prj_...`): project scope (the project's installs plus the org's); absent = org scope |
-| `query` | body | object | yes | the kind's query shape, e.g. {op: "query_range", query, start, end, step} |
+| `query` | body | object | yes | the kind's query shape, e.g. {op: "query_range", query, start, end, step}, or a normalized query of an observability kind: {shape: trace_get \| trace_search \| log_search \| metric_range \| labels, ...} |
 
 ## Example
 
@@ -53,8 +57,22 @@ Response `200`:
 ```json
 {
   "result": {
-    "result": [],
-    "resultType": "vector"
+    "result_type": "vector",
+    "series": [
+      {
+        "labels": {
+          "job": "api"
+        },
+        "points": [
+          [
+            1767225600,
+            1.0
+          ]
+        ]
+      }
+    ],
+    "truncated": false,
+    "warnings": []
   }
 }
 ```

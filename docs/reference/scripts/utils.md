@@ -50,5 +50,11 @@ interface Utils {
   trace: TraceUtils;
   /** Ad spend rows of spend sources (22 §9.4); needs capabilities({ adSpend: "read" | "write" }). */
   adSpend: AdSpendUtils;
+  /** KRM series, PromQL and monitors of the env (26 §15.2); needs capabilities({ metrics: "read" }). */
+  metrics: MetricsApi;
+  /** Chart annotations of the script's project (22 §20); needs capabilities({ annotations: "read" | "write" }). */
+  annotations: AnnotationsUtils;
+  /** Ket on Railway (27 §18.1); needs capabilities({ railway: "read" }), scale.apply needs railway: "admin". */
+  railway: RailwayApi;
 }
 ```

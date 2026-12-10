@@ -184,9 +184,157 @@ Change an environment's ingest settings. Permission `events:write`, risk write (
 | `event_allowlist` | string[] |  |  |
 | `key_settings` | object |  | key id (`key_...`) => its settings; replaces the whole map |
 | `pii_props` | object |  | property key => hash \| drop; replaces the env's map (project PII tags still apply) |
+| `primary_source` | string |  | what insights and web analytics count by default when imports run: sdk, all, import:<kind> or one import integration `int_...` |
 | `property_allowlist` | string[] |  |  |
 | `store_ip` | "none" \| "full" \| "truncated" |  |  |
 | `strict_schema` | boolean |  |  |
+
+### `obs_es_search`
+
+Search Ket's data with the Elasticsearch query DSL. Permission `analytics:read`, risk read (read-only, idempotent) · REST: [`obs.es_search`](../api/events/obs.es_search.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `body` | object |  | search: the request body (query, aggs, size, from, sort, search_after, _source, …) |
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `fields` | string |  | field_caps: field patterns, comma separated |
+| `index` | string | yes | ket-logs, ket-spans, ket-metrics, ket-events, ket-requests; patterns and comma lists |
+| `kind` | "search" \| "mapping" \| "field_caps" |  | default search |
+
+### `obs_logql`
+
+Query logs with LogQL. Permission `analytics:read`, risk read (read-only, idempotent) · REST: [`obs.logql`](../api/events/obs.logql.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `direction` | "backward" \| "forward" |  | default backward |
+| `end` | string (date-time) |  | default now |
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `kind` | "query_range" \| "query" \| "labels" \| "label_values" \| "series" \| "stats" |  | default query_range |
+| `label` | string |  | label_values: the label |
+| `limit` | integer |  | log lines, default 100 |
+| `match` | string[] |  | series: stream selectors |
+| `query` | string |  | LogQL (query_range, query); a selector narrowing labels, label_values and stats |
+| `start` | string (date-time) |  | default end - 1 h |
+| `step_s` | number |  | metric query_range: default range / 250 |
+| `time` | string (date-time) |  | query: the instant, default now |
+
+### `obs_promql`
+
+Query metrics with PromQL. Permission `analytics:read`, risk read (read-only, idempotent) · REST: [`obs.promql`](../api/events/obs.promql.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `end` | string (date-time) |  | default now |
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `kind` | string |  | default query |
+| `label` | string |  | label_values: the label |
+| `limit` | integer |  | metadata: families |
+| `lookback_s` | number |  | instant selectors' lookback, default 300 |
+| `match` | string[] |  | series selectors (series, labels, label_values) |
+| `metric` | string |  | metadata: one metric |
+| `queries` | object[] |  | read: remote read queries |
+| `query` | string |  | PromQL (query, query_range, exemplars, format_query) |
+| `start` | string (date-time) |  | default end - 1 h |
+| `step_s` | number |  | query_range: default ~ 1/100 of the range |
+| `time` | string (date-time) |  | query: default now |
+
+### `obs_query`
+
+Query traces, logs and metrics across federated sources. Permission `analytics:read`, risk read (read-only, idempotent) · REST: [`obs.query`](../api/events/obs.query.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `query` | object |  | the shape's fields: trace_get {trace_id}; trace_search {service, span_name, status, min_duration_ms, max_duration_ms, attributes, limit, order: latest\|slowest}; log_search {services, min_severity, max_severity, contains, regex, trace_id, attributes, limit, direction}; metric_range {name, matchers, aggregation, by, step_s}; labels {signal, name}; all take from_ms / to_ms (unix ms, default the last hour) |
+| `shape` | "trace_get" \| "trace_search" \| "log_search" \| "metric_range" \| "labels" | yes |  |
+| `sources` | string[] |  | source names from obs.sources (default: all) |
+| `timeout_ms` | integer |  | per-source deadline (default 10000) |
+
+### `obs_sources`
+
+List the federated observability sources. Permission `analytics:read`, risk read (read-only, idempotent) · REST: [`obs.sources`](../api/events/obs.sources.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `env_id` | string | yes | Environment id (`env_...`) |
+
+### `obs_tile`
+
+Run an observability dashboard tile. Permission `analytics:read`, risk read (read-only, idempotent) · REST: [`obs.tile`](../api/events/obs.tile.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `config` | object |  | the tile's config: source (all, local or a source name); trace_stats/trace_list: service, span_name, status, min_duration_ms, max_duration_ms, breakdown (none, service, span_name, source), order (latest, slowest), limit, or traceql; log_volume/log_stream: service, min_severity, contains, breakdown (severity, service, source, none), limit; metric: name, matchers, aggregation, by, or promql, signal (otel, or krm for node metrics); web_vitals: page, device, country; node_status: monitor, state, label; top_processes: monitor, by (cpu, memory), limit |
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `from_ms` | integer |  | unix ms (default: an hour before to_ms) |
+| `params` | object |  | dashboard params filling ${name} in the config |
+| `step_s` | integer |  | bucket size (default ~ 120 buckets) |
+| `timeout_ms` | integer |  |  |
+| `to_ms` | integer |  | unix ms (default: now) |
+| `type` | "trace_stats" \| "trace_list" \| "log_volume" \| "log_stream" \| "metric" \| "web_vitals" \| "node_status" \| "top_processes" | yes |  |
+
+### `obs_traceql`
+
+Query traces with TraceQL. Permission `analytics:read`, risk read (read-only, idempotent) · REST: [`obs.traceql`](../api/events/obs.traceql.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `end` | string (date-time) |  | default now |
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `full` | boolean |  | search: also every span of each trace |
+| `kind` | "search" \| "metrics" \| "trace" \| "tags" \| "tag_values" |  | default search |
+| `limit` | integer |  | traces, default 20 |
+| `query` | string |  | TraceQL (search, metrics; a filter narrowing tag_values) |
+| `scope` | "span" \| "resource" \| "intrinsic" |  | tags: one scope (default all) |
+| `spss` | integer |  | spans per spanset, default 3 |
+| `start` | string (date-time) |  | default end - 1 h |
+| `step_s` | number |  | metrics: bucket size, default ~ 1/100 of the range |
+| `tag` | string |  | tag_values: resource.service.name, span.http.method, .x, name, status, … |
+| `trace_id` | string |  | trace: 32 hex characters |
+
+### `obs_api_connect_snippet`
+
+Get setup snippets for Grafana, Jaeger UI, Prometheus or curl. Permission `analytics:read`, risk read (read-only, idempotent) · REST: [`obs_api.connect_snippet`](../api/events/obs_api.connect_snippet.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `base_url` | string |  | Ket's public URL as the client reaches it (default KET_PUBLIC_URL) |
+| `client` | "grafana" \| "prometheus" \| "jaeger_ui" \| "curl" | yes |  |
+| `env_id` | string | yes | Environment id (`env_...`) |
+
+### `obs_api_settings_get`
+
+Read an environment's observability query API settings. Permission `analytics:read`, risk read (read-only, idempotent) · REST: [`obs_api.settings_get`](../api/events/obs_api.settings_get.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `env_id` | string | yes | Environment id (`env_...`) |
+
+### `obs_api_settings_update`
+
+Change an environment's observability query API settings. Permission `analytics:write`, risk write (idempotent) · REST: [`obs_api.settings_update`](../api/events/obs_api.settings_update.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `concurrency` | integer |  | default 4 |
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `elasticsearch` | boolean |  | the elasticsearch API is on |
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `jaeger` | boolean |  | the jaeger API is on |
+| `loki` | boolean |  | the loki API is on |
+| `max_lines` | integer |  | default 5000 |
+| `max_metrics_range_days` | integer |  | default 400 |
+| `max_points` | integer |  | default 11000 |
+| `max_range_days` | integer |  | default 30 |
+| `max_series` | integer |  | default 500 |
+| `max_traces` | integer |  | default 5000 |
+| `metrics` | boolean |  | the metrics API is on |
+| `product_series` | integer |  | default 20000 |
+| `prometheus` | boolean |  | the prometheus API is on |
+| `rate_per_minute` | integer |  | default 60 |
+| `tempo` | boolean |  | the tempo API is on |
+| `timeout_s` | integer |  | default 30 |
 
 ### `otel_logs_search`
 
@@ -200,6 +348,7 @@ Search OpenTelemetry logs. Permission `analytics:read`, risk read (read-only, id
 | `from` | string (date-time) |  | record time >= from (default 1 h ago) |
 | `limit` | integer |  | default 100 |
 | `q` | string |  | case-insensitive text in the body |
+| `resource` | object[] |  | resource attributes that must equal these values (e.g. ket.krm.monitor) |
 | `service` | string |  |  |
 | `severity` | "trace" \| "debug" \| "info" \| "warn" \| "error" \| "fatal" |  | minimum severity |
 | `span_id` | string |  |  |
@@ -250,6 +399,7 @@ Change an environment's OpenTelemetry (OTLP) receiver settings. Permission `even
 | `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
 | `enabled` | boolean |  | false answers 403 to every OTLP request |
 | `env_id` | string | yes | Environment id (`env_...`) |
+| `federation_cache_s` | integer |  | default 30 |
 | `max_attribute_value_bytes` | integer |  | default 4096 |
 | `max_attributes` | integer |  | default 128 |
 | `max_items` | integer |  | default 10000 |
@@ -265,6 +415,7 @@ Get an OpenTelemetry trace with its spans. Permission `analytics:read`, risk rea
 | Argument | Type | Required | Description |
 |---|---|---|---|
 | `env_id` | string | yes | Environment id (`env_...`) |
+| `federated` | boolean |  | also ask the federated sources (obs.sources) when the trace is not here or a span's parent is missing, and merge their spans in (each span's source says where it came from) |
 | `from` | string (date-time) |  | optional: spans that started >= from |
 | `to` | string (date-time) |  | optional: spans that started < to |
 | `trace_id` | string | yes | 32 hex characters |
@@ -287,3 +438,110 @@ List OpenTelemetry traces. Permission `analytics:read`, risk read (read-only, id
 | `to` | string (date-time) |  | trace start < to (default now) |
 | `trace_id` | string |  |  |
 | `user_id` | string |  | `usr_` id: traces with a span of this user |
+
+### `product_metrics_create`
+
+Create a product metric. Permission `analytics:write`, risk write · REST: [`product_metrics.create`](../api/events/product_metrics.create.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `description` | string \| null |  |  |
+| `enabled` | boolean |  |  |
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `interval_s` | integer |  | default 60 |
+| `kind` | "counter" \| "gauge" \| "histogram" |  | fixed by the measure; optional |
+| `labels` | string[] |  | label keys to export (events and users also prop.<key>); others never leave |
+| `max_series` | integer |  | label sets kept; the rest fold into __other__ (default 1000) |
+| `measure` | string | yes | a measure of the source (product_metrics.sources) |
+| `name` | string | yes | exported as ket_<name> plus the unit suffix; not ending in _total, _created, _bucket, _count, _sum |
+| `params` | object |  | filters {label: value or * glob}, event (events), property (events sum/histogram), window_s (gauges, 60..2592000), buckets (histograms, increasing bounds), insight_id (insight) |
+| `source` | string | yes | see product_metrics.sources |
+| `store` | boolean |  | also write points to otel_metrics (service ket.product); default true |
+
+### `product_metrics_delete`
+
+Delete a product metric. Permission `analytics:write`, risk destructive (destructive) · REST: [`product_metrics.delete`](../api/events/product_metrics.delete.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `id` | string | yes | `pdm_` id or the metric's name |
+
+### `product_metrics_get`
+
+Read a product metric. Permission `analytics:read`, risk read (read-only, idempotent) · REST: [`product_metrics.get`](../api/events/product_metrics.get.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `id` | string | yes | `pdm_` id or the metric's name |
+
+### `product_metrics_list`
+
+List product metrics. Permission `analytics:read`, risk read (read-only, idempotent) · REST: [`product_metrics.list`](../api/events/product_metrics.list.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `after` | string |  | `next` of the previous page |
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `limit` | integer |  | page size (default 50) |
+
+### `product_metrics_preview`
+
+Preview a product metric. Permission `analytics:read`, risk read (read-only, idempotent) · REST: [`product_metrics.preview`](../api/events/product_metrics.preview.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `description` | string \| null |  |  |
+| `enabled` | boolean |  |  |
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `id` | string |  | the `pdm_` id being edited (left out of env_series) |
+| `interval_s` | integer |  | default 60 |
+| `kind` | "counter" \| "gauge" \| "histogram" |  | fixed by the measure; optional |
+| `labels` | string[] |  | label keys to export (events and users also prop.<key>); others never leave |
+| `max_series` | integer |  | label sets kept; the rest fold into __other__ (default 1000) |
+| `measure` | string | yes | a measure of the source (product_metrics.sources) |
+| `name` | string |  | exported as ket_<name> plus the unit suffix; not ending in _total, _created, _bucket, _count, _sum |
+| `params` | object |  | filters {label: value or * glob}, event (events), property (events sum/histogram), window_s (gauges, 60..2592000), buckets (histograms, increasing bounds), insight_id (insight) |
+| `source` | string | yes | see product_metrics.sources |
+| `store` | boolean |  | also write points to otel_metrics (service ket.product); default true |
+
+### `product_metrics_sources`
+
+List the product metric sources. Permission `analytics:read`, risk read (read-only, idempotent) · REST: [`product_metrics.sources`](../api/events/product_metrics.sources.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `env_id` | string | yes | Environment id (`env_...`) |
+
+### `product_metrics_update`
+
+Change a product metric. Permission `analytics:write`, risk write (idempotent) · REST: [`product_metrics.update`](../api/events/product_metrics.update.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `description` | string \| null |  |  |
+| `enabled` | boolean |  |  |
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `id` | string | yes | `pdm_` id or the metric's name |
+| `interval_s` | integer |  | default 60 |
+| `kind` | "counter" \| "gauge" \| "histogram" |  | fixed by the measure; optional |
+| `labels` | string[] |  | label keys to export (events and users also prop.<key>); others never leave |
+| `max_series` | integer |  | label sets kept; the rest fold into __other__ (default 1000) |
+| `measure` | string |  | a measure of the source (product_metrics.sources) |
+| `name` | string |  | exported as ket_<name> plus the unit suffix; not ending in _total, _created, _bucket, _count, _sum |
+| `params` | object |  | filters {label: value or * glob}, event (events), property (events sum/histogram), window_s (gauges, 60..2592000), buckets (histograms, increasing bounds), insight_id (insight) |
+| `source` | string |  | see product_metrics.sources |
+| `store` | boolean |  | also write points to otel_metrics (service ket.product); default true |
+
+### `product_metrics_values`
+
+Read the current product metric values. Permission `analytics:read`, risk read (read-only, idempotent) · REST: [`product_metrics.values`](../api/events/product_metrics.values.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `name` | string |  | only this metric |
