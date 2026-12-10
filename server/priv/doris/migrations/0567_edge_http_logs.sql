@@ -1,13 +1,14 @@
 -- Doris twin of priv/ch/migrations/0567_edge_http_logs.sql (11 §4, §6.1); types per 11 §4.2, models per 11 §4.1.
--- Unique Key (merge-on-write) on the ClickHouse sort key: a log fetched again replaces its row. No partitions (the
--- key holds no time); rows expire per retention_days through the Janitor (11 §4.4).
+-- Unique Key (merge-on-write) on the ClickHouse sort key (edge_request_id, so it is the first column): a log fetched
+-- again replaces its row. No partitions (the key holds no time); rows expire per retention_days through the Janitor
+-- (11 §4.4).
 
 -- ket:sql_exposed: true
 -- ket:dsr subject_columns=user_id mode=delete
 CREATE TABLE IF NOT EXISTS {database}.edge_http_logs
 (
-  `env_id`           VARCHAR(36) NOT NULL,
   `edge_request_id`  VARCHAR(255) NOT NULL,
+  `env_id`           VARCHAR(36) NOT NULL,
   `ts`               DATETIME(3),
   `edge_kind`        STRING,
   `request_id`       VARCHAR(36),
@@ -34,7 +35,7 @@ CREATE TABLE IF NOT EXISTS {database}.edge_http_logs
   `edge_only`        SMALLINT,
   `retention_days`   INT
 )
-UNIQUE KEY (`env_id`, `edge_request_id`)
+UNIQUE KEY (`edge_request_id`)
 DISTRIBUTED BY HASH(`edge_request_id`) BUCKETS AUTO
 PROPERTIES (
   "replication_num" = "{replication}",

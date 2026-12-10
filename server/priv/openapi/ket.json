@@ -193987,7 +193987,7 @@
             "note": "sign-ups per platform as a counter"
           }
         ],
-        "x-ket-permission": "analytics:write",
+        "x-ket-permission": "instance:admin",
         "x-ket-risk": "write",
         "x-ket-scope": "environment"
       }

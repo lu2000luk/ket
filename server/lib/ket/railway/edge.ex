@@ -206,7 +206,7 @@ defmodule Ket.Railway.Edge do
 
   defp kept(ctx, {svc, dep}, w) do
     with {:ok, traces} <- kept_traces(ctx, w),
-         {:ok, done} <- matched_ids(ctx, Enum.map(traces, & &1.edge_request_id)),
+         {:ok, done} <- matched_ids(ctx, Enum.map(traces, & &1.edge_request_id), w),
          {:ok, logs} <-
            kept_logs(ctx, w, dep, Enum.reject(traces, &MapSet.member?(done, &1.edge_request_id))) do
       by_id = Map.new(traces, &{&1.edge_request_id, &1})
@@ -574,7 +574,11 @@ defmodule Ket.Railway.Edge do
 
   @doc false
   def matched_sql do
-    "SELECT edge_request_id FROM edge_http_logs WHERE edge_request_id IN {ids:Array(String)} AND edge_only = 0"
+    """
+    SELECT edge_request_id FROM edge_http_logs
+    WHERE ts >= fromUnixTimestamp64Milli({from:Int64}, 'UTC') AND ts < fromUnixTimestamp64Milli({to:Int64}, 'UTC')
+      AND edge_request_id IN {ids:Array(String)} AND edge_only = 0
+    """
   end
 
   defp kept_traces(ctx, w) do
@@ -589,10 +593,13 @@ defmodule Ket.Railway.Edge do
          do: {:ok, rows |> Enum.map(&trace/1) |> Map.new(&{&1.edge_request_id, &1})}
   end
 
-  defp matched_ids(_ctx, []), do: {:ok, MapSet.new()}
+  defp matched_ids(_ctx, [], _w), do: {:ok, MapSet.new()}
 
-  defp matched_ids(ctx, ids) do
-    with {:ok, rows} <- query(ctx.read, matched_sql(), %{"ids" => ids}),
+  # bounded to the window ± the match slack: the sort key is edge_request_id, the partitions are days
+  defp matched_ids(ctx, ids, w) do
+    params = %{"ids" => ids, "from" => w.from - @match_slack_ms, "to" => w.to + @match_slack_ms}
+
+    with {:ok, rows} <- query(ctx.read, matched_sql(), params),
          do: {:ok, MapSet.new(rows, &hd/1)}
   end
 

@@ -381,6 +381,21 @@ defmodule Ket.Railway.EdgeTest do
       assert o.retention_days == Ket.Traces.Settings.compiled(nil).ttl_days
     end
 
+    test "an edge-only row is replaced once its kept trace shows up in a later run", c do
+      [late] = ids(c, ["late"])
+      put_logs(c, [log(late, 503, c.now - @min)])
+
+      assert {:ok, _, [{_, 1}]} = sync(c, "errors")
+      assert [%{edge_only: 1} = o] = rows(c, [late])
+      assert o.env == Store.instance_env()
+
+      # the trace was flushed after the first run: the log is stored again in the trace's env, one row left
+      [t] = store!(c, [trace(c.env, c.now - @min, late)])
+      assert {:ok, _, [{_, 0}]} = sync(c, "errors")
+      assert [%{edge_only: 0} = k] = rows(c, [late])
+      assert k.env == c.env and k.request_id == uuid(t.request_id)
+    end
+
     test "all: every log of the window, edge-only where no kept trace has it; off: nothing", c do
       [kept, other] = ids(c, ["kept", "other"])
       store!(c, [trace(c.env, c.now - @min, kept)])
