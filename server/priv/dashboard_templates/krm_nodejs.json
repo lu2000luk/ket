@@ -1,0 +1,88 @@
+{
+  "name": "Node.js",
+  "description": "Heap, event loop and GC of Node.js targets",
+  "category": "nodes",
+  "params": [
+    {
+      "name": "monitor",
+      "label": "Node",
+      "default": "",
+      "source": {
+        "kind": "krm_monitor",
+        "multi": true
+      }
+    },
+    {
+      "name": "target",
+      "label": "Target",
+      "default": "",
+      "source": {
+        "kind": "krm_label",
+        "metric": "v8js.memory.heap.used",
+        "label": "target",
+        "multi": true
+      }
+    }
+  ],
+  "variables": {
+    "range": "1h"
+  },
+  "live": {
+    "step": 5,
+    "window_s": 900
+  },
+  "tiles": [
+    {
+      "type": "metric",
+      "title": "Heap used",
+      "config": {
+        "signal": "krm",
+        "name": "v8js.memory.heap.used",
+        "aggregation": "avg",
+        "by": ["monitor", "target"],
+        "matchers": [["monitor", "=~", "${monitor}"], ["target", "=~", "${target}"]]
+      },
+      "w": 6,
+      "h": 3
+    },
+    {
+      "type": "metric",
+      "title": "Event loop lag p99",
+      "config": {
+        "signal": "krm",
+        "name": "nodejs.eventloop.delay.p99",
+        "aggregation": "max",
+        "by": ["monitor", "target"],
+        "matchers": [["monitor", "=~", "${monitor}"], ["target", "=~", "${target}"]]
+      },
+      "w": 6,
+      "h": 3
+    },
+    {
+      "type": "metric",
+      "title": "Event loop utilization",
+      "config": {
+        "signal": "krm",
+        "name": "nodejs.eventloop.utilization",
+        "aggregation": "avg",
+        "by": ["monitor", "target"],
+        "matchers": [["monitor", "=~", "${monitor}"], ["target", "=~", "${target}"]]
+      },
+      "w": 6,
+      "h": 3
+    },
+    {
+      "type": "metric",
+      "title": "GC pauses",
+      "config": {
+        "signal": "krm",
+        "name": "v8js.gc.duration",
+        "aggregation": "rate",
+        "by": ["monitor", "target"],
+        "matchers": [["monitor", "=~", "${monitor}"], ["target", "=~", "${target}"]]
+      },
+      "w": 6,
+      "h": 3
+    }
+  ]
+}

@@ -1,0 +1,88 @@
+{
+  "name": "Go",
+  "description": "Goroutines, heap and GC of Go targets",
+  "category": "nodes",
+  "params": [
+    {
+      "name": "monitor",
+      "label": "Node",
+      "default": "",
+      "source": {
+        "kind": "krm_monitor",
+        "multi": true
+      }
+    },
+    {
+      "name": "target",
+      "label": "Target",
+      "default": "",
+      "source": {
+        "kind": "krm_label",
+        "metric": "go.goroutine.count",
+        "label": "target",
+        "multi": true
+      }
+    }
+  ],
+  "variables": {
+    "range": "1h"
+  },
+  "live": {
+    "step": 5,
+    "window_s": 900
+  },
+  "tiles": [
+    {
+      "type": "metric",
+      "title": "Goroutines",
+      "config": {
+        "signal": "krm",
+        "name": "go.goroutine.count",
+        "aggregation": "avg",
+        "by": ["monitor", "target"],
+        "matchers": [["monitor", "=~", "${monitor}"], ["target", "=~", "${target}"]]
+      },
+      "w": 6,
+      "h": 3
+    },
+    {
+      "type": "metric",
+      "title": "Heap in use",
+      "config": {
+        "signal": "krm",
+        "name": "go.memory.used",
+        "aggregation": "avg",
+        "by": ["monitor", "target"],
+        "matchers": [["monitor", "=~", "${monitor}"], ["target", "=~", "${target}"]]
+      },
+      "w": 6,
+      "h": 3
+    },
+    {
+      "type": "metric",
+      "title": "GC cycles",
+      "config": {
+        "signal": "krm",
+        "name": "go.gc.count",
+        "aggregation": "rate",
+        "by": ["monitor", "target"],
+        "matchers": [["monitor", "=~", "${monitor}"], ["target", "=~", "${target}"]]
+      },
+      "w": 6,
+      "h": 3
+    },
+    {
+      "type": "metric",
+      "title": "GOMAXPROCS",
+      "config": {
+        "signal": "krm",
+        "name": "go.processor.limit",
+        "aggregation": "last",
+        "by": ["monitor", "target"],
+        "matchers": [["monitor", "=~", "${monitor}"], ["target", "=~", "${target}"]]
+      },
+      "w": 6,
+      "h": 3
+    }
+  ]
+}

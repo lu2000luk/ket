@@ -12,6 +12,14 @@ defmodule Ket.Crashes.Release do
     field :version, :string
     field :semver_sort, :string
     field :first_seen_at, :utc_datetime_usec
+    field :source, :string, default: "sdk"
+    field :integration_id, Ket.ID.Type, prefix: "int"
+    field :external_url, :string
+    field :commit_sha, :string
+    field :notes, :string
+    field :released_at, :utc_datetime_usec
+    field :prerelease, :boolean, default: false
+    field :commits_truncated, :boolean, default: false
     timestamps()
   end
 end

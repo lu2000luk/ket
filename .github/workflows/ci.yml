@@ -6,6 +6,9 @@ on:
       jobs:
         description: "comma list of jobs to run (all = every job): run only what a change needs"
         default: all
+      krm_version:
+        description: "image job: bundle the KRM binaries of the release krm-v<version> (krm.yml; empty: none)"
+        default: ""
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -147,6 +150,65 @@ jobs:
       - name: SDK size budgets
         run: node scripts/ci/sdk-size.mjs
 
+  # 08 §4.4: the script API reference is current, ts/tsx snippets type-check, relative links and anchors resolve,
+  # files ≤ 100 KB with language-tagged fences. The REST and MCP references are checked by Ket.MCP.ReferenceTest.
+  docs:
+    if: inputs.jobs == 'all' || contains(format(',{0},', inputs.jobs), ',docs,')
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: jdx/mise-action@v5.2.10
+        with:
+          install_args: node pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm docs:check
+      - run: node --test scripts/docs/test/docs.test.mjs
+
+  # 08 §5.2 (#126): the Helm chart lints and renders (helm pinned in deploy/helm/mise.toml, no cluster)
+  helm:
+    if: inputs.jobs == 'all' || contains(format(',{0},', inputs.jobs), ',helm,')
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: jdx/mise-action@v5.2.10
+        with:
+          working_directory: deploy/helm
+          install_args: node helm
+      - run: mise x -- node check.mjs
+        working-directory: deploy/helm
+
+  # 01 §3.4, 03 §8: the four owner examples in real workerd against mock AI, Redis connector and Discord
+  # (@ket/script-test), then examples 1, 3 and 4 deployed on the server (routing, priority + Discord request)
+  owner-examples:
+    if: inputs.jobs == 'all' || contains(format(',{0},', inputs.jobs), ',owner-examples,')
+    runs-on: ubuntu-24.04
+    env:
+      MIX_ENV: test
+      KET_TEST_DB: postgres
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: jdx/mise-action@v5.2.10
+        with:
+          install_args: erlang elixir rust node pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm turbo run build --filter=@ket/script-test^...
+      - run: node --test test/owner-examples.test.ts
+        working-directory: packages/script-test
+      - uses: actions/cache@v6.1.0
+        with:
+          path: |
+            server/deps
+            server/_build
+            !server/_build/*/lib/ket
+          key: mix2-test-${{ runner.os }}-${{ hashFiles('mise.toml', 'server/mix.lock') }}
+      - run: docker compose -f deploy/compose/dev-deps.yml up -d --wait
+      - run: rm -rf _build/*/lib/ket && mix deps.get
+        working-directory: server
+      - run: mix test --only owner_example
+        working-directory: server
+      - if: failure()
+        run: docker compose -f deploy/compose/dev-deps.yml logs --no-color
+
   # SDK_SPEC §5: the Elixir SDK runs the wire and flag vectors (and its copy of Ket.Flags.Eval) against the shared files
   sdk-elixir:
     if: inputs.jobs == 'all' || contains(format(',{0},', inputs.jobs), ',sdk-elixir,')
@@ -165,6 +227,127 @@ jobs:
       - run: mix format --check-formatted
       - run: mix compile --warnings-as-errors
       - run: mix test
+
+  # #408, #44: the Go SDK (traceparent on its calls) and ket.dev/go/otel, toolchain from packages/sdk-go/mise.toml
+  sdk-go:
+    if: inputs.jobs == 'all' || contains(format(',{0},', inputs.jobs), ',sdk-go,')
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: jdx/mise-action@v5.2.10
+        with:
+          working_directory: packages/sdk-go
+          install_args: go
+      - working-directory: packages/sdk-go
+        run: test -z "$(gofmt -l .)" && go vet ./... && go test ./...
+      - working-directory: packages/sdk-go/otel
+        run: go vet ./... && go test ./...
+
+  # #409, #408: the Kotlin SDK with Android tracing (Robolectric), the dev.ket.tracing plugin and the Java agent
+  # extension; then the 21 §6.3 mobile tracing size budgets
+  sdk-kotlin:
+    if: inputs.jobs == 'all' || contains(format(',{0},', inputs.jobs), ',sdk-kotlin,')
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: packages/sdk-kotlin
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: jdx/mise-action@v5.2.10
+        with:
+          working_directory: packages/sdk-kotlin
+          install_args: java
+      - run: ./gradlew --max-workers=2 test :sdk:testDebugUnitTest :core:jar :sdk:bundleReleaseAar
+      - uses: jdx/mise-action@v5.2.10
+        with:
+          install_args: node pnpm
+      - name: Mobile tracing size budgets (21 §6.3)
+        working-directory: .
+        run: pnpm install --frozen-lockfile && node scripts/ci/mobile-tracing-size.mjs
+
+  # #408: the one-call OTel packages with a smoke span to a mock OTLP endpoint each
+  otel-python:
+    if: inputs.jobs == 'all' || contains(format(',{0},', inputs.jobs), ',otel-python,')
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: packages/otel-python
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: jdx/mise-action@v5.2.10
+        with:
+          working_directory: packages/otel-python
+          install_args: python
+      - run: python -m venv .venv && .venv/bin/pip install -e . && .venv/bin/python -m unittest discover -s tests -v
+
+  otel-dotnet:
+    if: inputs.jobs == 'all' || contains(format(',{0},', inputs.jobs), ',otel-dotnet,')
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-dotnet@v6.1.0
+        with:
+          dotnet-version: "10.0.103"
+      - working-directory: packages/otel-dotnet
+        run: dotnet test test/Ket.OpenTelemetry.Tests
+
+  otel-ruby:
+    if: inputs.jobs == 'all' || contains(format(',{0},', inputs.jobs), ',otel-ruby,')
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: packages/otel-ruby
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: ruby/setup-ruby@v1.349.0
+        with:
+          ruby-version: "4.0.10"
+          working-directory: packages/otel-ruby
+          bundler-cache: true
+      - run: bundle exec ruby -Itest test/ket_otel_test.rb
+
+  otel-php:
+    if: inputs.jobs == 'all' || contains(format(',{0},', inputs.jobs), ',otel-php,')
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: packages/otel-php
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: shivammathur/setup-php@2.40.0
+        with:
+          php-version: "8.5"
+      - run: composer install --no-interaction && vendor/bin/phpunit
+
+  # #409: the standalone mobile tracing packages against a mock OTLP endpoint (React Native runs in the js job)
+  tracing-flutter:
+    if: inputs.jobs == 'all' || contains(format(',{0},', inputs.jobs), ',tracing-flutter,')
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: packages/sdk-flutter/ket_tracing
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: subosito/flutter-action@v2.23.0
+        with:
+          flutter-version: "3.50.2"
+      - run: flutter pub get && flutter analyze && flutter test
+
+  tracing-swift:
+    if: inputs.jobs == 'all' || contains(format(',{0},', inputs.jobs), ',tracing-swift,')
+    runs-on: macos-15
+    defaults:
+      run:
+        working-directory: packages/sdk-swift
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - run: swift test
+      - name: KetTracing arm64 size (21 §6.3, budget 400 KB)
+        run: |
+          swift build -c release --arch arm64
+          size=$(find .build -path '*release*' -name '*.o' -path '*KetTracing*' -exec stat -f %z {} + | awk '{s+=$1} END {print s}')
+          echo "KetTracing arm64 objects: $size B (budget 409600 B)"
+          test "$size" -le 409600
 
   # 11 §7.6, §8 (#197): the ket_funnel Doris UDAF builds reproducibly and its golden runner matches the Elixir
   # oracle's 200 funnels (server/test/support/golden/doris/udf/funnel_oracle.json); Doris itself is never run
@@ -241,6 +424,38 @@ jobs:
       - if: failure()
         run: $COMPOSE logs --no-color
 
+  # 26 §11.4, §20 (#545): the KRM agent crate; fixture suites on Linux, macOS and Windows, lint and the static musl
+  # cross builds on Linux. Run it only when packages/krm changes (jobs=krm).
+  krm:
+    if: inputs.jobs == 'all' || contains(format(',{0},', inputs.jobs), ',krm,')
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, macos-15, windows-2025]
+    runs-on: ${{ matrix.runner }}
+    defaults:
+      run:
+        shell: bash
+        working-directory: packages/krm
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: jdx/mise-action@v5.2.10
+        with:
+          install_args: rust
+      - if: runner.os == 'Linux'
+        run: rustup component add rustfmt clippy && cargo fmt --check && cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked
+      - name: musl builds (cargo-zigbuild, zig from packages/krm/mise.toml)
+        if: runner.os == 'Linux'
+        run: |
+          mise trust && mise install zig
+          rustup target add x86_64-unknown-linux-musl aarch64-unknown-linux-musl
+          cargo install cargo-zigbuild --version 0.24.1 --locked
+          for t in x86_64-unknown-linux-musl aarch64-unknown-linux-musl; do
+            mise x -- cargo zigbuild --locked --release --target "$t"
+            file "target/$t/release/krm" | tee /dev/stderr | grep -q 'statically linked'
+          done
+
   openapi:
     if: inputs.jobs == 'all' || contains(format(',{0},', inputs.jobs), ',openapi,')
     runs-on: ubuntu-24.04
@@ -308,6 +523,9 @@ jobs:
           file: deploy/docker/Dockerfile
           load: true
           tags: ket:scan
+          build-args: |
+            KRM_VERSION=${{ inputs.krm_version }}
+            KRM_RELEASE_URL=${{ github.server_url }}/${{ github.repository }}/releases/download
           cache-from: type=gha
           cache-to: type=gha,mode=max
       - uses: aquasecurity/trivy-action@v0.36.0
@@ -325,6 +543,20 @@ jobs:
           docker run --rm -e KET_SECRET_KEY_BASE="$(head -c 48 /dev/urandom | base64 -w0)" -e KET_CH_PASSWORD=x \
             ket:scan doctor --offline
           docker run --rm ket:scan migrate clickhouse sqlite && exit 1 || test $? -eq 2
+      # 26 §11.4: every bundled KRM binary matches the release's SHA256SUMS, and KET_KRM_BIN is executable
+      - name: KRM binaries in the image
+        if: inputs.krm_version != ''
+        env:
+          V: ${{ inputs.krm_version }}
+        run: |
+          docker run --rm --entrypoint sh -e V="$V" ket:scan -c '
+            cd "$KET_KRM_DIST_DIR" && n=0
+            for d in */; do
+              d=${d%/}; f=$(ls "$d"); s=$(sha256sum "$d/$f" | cut -d" " -f1)
+              grep -Eq "^$s [ *]krm-$V-$d(\.exe)?\$" SHA256SUMS || { echo "$d/$f does not match SHA256SUMS"; exit 1; }
+              n=$((n + 1))
+            done
+            test "$n" -eq 9 && "$KET_KRM_BIN" version'
       - uses: anchore/sbom-action@v0.24.3
         with:
           image: ket:scan
@@ -344,6 +576,9 @@ jobs:
           file: deploy/docker/Dockerfile
           platforms: linux/amd64,linux/arm64
           push: true
+          build-args: |
+            KRM_VERSION=${{ inputs.krm_version }}
+            KRM_RELEASE_URL=${{ github.server_url }}/${{ github.repository }}/releases/download
           sbom: true
           provenance: mode=max
           tags: ${{ steps.meta.outputs.tags }}

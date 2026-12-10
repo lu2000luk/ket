@@ -239,6 +239,20 @@ defmodule Ket.Traces.StoreTest do
     assert {:error, %{code: :invalid_input}} = get(c, c.admin, "not an id!")
   end
 
+  test "client_traced and client_sampled (21 §6.5) are stored and read back", c do
+    t1 =
+      store!(
+        c,
+        trace(c.env, %{}, %{"trace.client_traced" => true, "trace.client_sampled" => true}, 120)
+      )
+
+    t2 = store!(c, trace(c.env, %{}, %{}, 60))
+
+    assert {:ok, %{requests: [r2, r1]}} = list(c, c.admin, %{})
+    assert r1.request_id == t1.request_id and r1.client_traced and r1.client_sampled
+    assert r2.request_id == t2.request_id and not r2.client_traced and not r2.client_sampled
+  end
+
   test "without pii:read the ip and the app user id are left out", c do
     t = store!(c, trace(c.env))
     assert {:ok, %{requests: [r]}} = list(c, c.viewer, %{})
@@ -283,6 +297,80 @@ defmodule Ket.Traces.StoreTest do
     ids = Enum.map(rows, & &1.request_id)
     assert kept.request_id in ids
     refute old.request_id in ids
+  end
+
+  # #566 (27 §9.2): the edge and replica columns on every backend (Doris: the read goldens)
+  test "edge columns are written, read and filtered; get finds a request by the edge's request id",
+       c do
+    prev = Application.get_env(:ket, Ket.Railway)
+    node = %{replica_id: "rep-1", region: "us-west2", deployment_id: "dep-1"}
+    Application.put_env(:ket, Ket.Railway, Keyword.put(prev || [], :env, node))
+
+    on_exit(fn ->
+      if prev,
+        do: Application.put_env(:ket, Ket.Railway, prev),
+        else: Application.delete_env(:ket, Ket.Railway)
+    end)
+
+    edge = %{
+      edge_kind: "railway",
+      edge_request_id: "rw-req-1",
+      edge_region: "europe-west4",
+      edge_queue_us: 350_000,
+      skew: false,
+      queue?: true
+    }
+
+    slow = store!(c, trace(c.env, %{edge: edge}))
+
+    fast =
+      store!(
+        c,
+        trace(c.env, %{edge: %{edge | edge_request_id: "rw-req-2", edge_queue_us: 20_000}})
+      )
+
+    plain = store!(c, trace(c.env))
+
+    assert {:ok, %{requests: rows}} = list(c, c.admin, %{})
+    by = Map.new(rows, &{&1.request_id, &1})
+    r = by[slow.request_id]
+
+    assert {r.edge_kind, r.edge_request_id, r.edge_region, r.edge_queue_us} ==
+             {"railway", "rw-req-1", "europe-west4", 350_000}
+
+    assert {r.replica_id, r.replica_region, r.deployment_id} == {"rep-1", "us-west2", "dep-1"}
+    p = by[plain.request_id]
+    assert p.edge_kind == nil and p.edge_queue_us == nil and p.replica_region == "us-west2"
+
+    ids = fn input ->
+      {:ok, %{requests: rs}} = list(c, c.admin, input)
+      rs |> Enum.map(& &1.request_id) |> Enum.sort()
+    end
+
+    assert ids.(%{min_edge_queue_ms: 200}) == [slow.request_id]
+    assert ids.(%{edge_kind: "railway"}) == Enum.sort([slow.request_id, fast.request_id])
+    assert ids.(%{edge_region: "europe-west4", edge_request_id: "rw-req-2"}) == [fast.request_id]
+
+    assert length(
+             ids.(%{replica_id: "rep-1", replica_region: "us-west2", deployment_id: "dep-1"})
+           ) == 3
+
+    assert ids.(%{replica_region: "asia-southeast1"}) == []
+
+    assert {:ok, %{trace: %{request_id: rid, edge_region: "europe-west4"}}} =
+             get(c, c.admin, "rw-req-1")
+
+    assert rid == slow.request_id
+
+    # request_trace_settings.test over stored rows sees the edge variables
+    assert %{
+             "edge.queue_ms" => 350,
+             "edge.region" => "europe-west4",
+             "replica.region" => "us-west2"
+           } =
+             Read.vars(r)
+
+    refute Map.has_key?(Read.vars(p), "edge.queue_ms")
   end
 
   test "an env-less request is stored under the instance env and read by the instance Ops", c do

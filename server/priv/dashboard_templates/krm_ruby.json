@@ -1,0 +1,88 @@
+{
+  "name": "Ruby",
+  "description": "GC, heap slots and threads of Ruby targets",
+  "category": "nodes",
+  "params": [
+    {
+      "name": "monitor",
+      "label": "Node",
+      "default": "",
+      "source": {
+        "kind": "krm_monitor",
+        "multi": true
+      }
+    },
+    {
+      "name": "target",
+      "label": "Target",
+      "default": "",
+      "source": {
+        "kind": "krm_label",
+        "metric": "ruby.gc.count",
+        "label": "target",
+        "multi": true
+      }
+    }
+  ],
+  "variables": {
+    "range": "1h"
+  },
+  "live": {
+    "step": 5,
+    "window_s": 900
+  },
+  "tiles": [
+    {
+      "type": "metric",
+      "title": "GC runs",
+      "config": {
+        "signal": "krm",
+        "name": "ruby.gc.count",
+        "aggregation": "rate",
+        "by": ["monitor", "target"],
+        "matchers": [["monitor", "=~", "${monitor}"], ["target", "=~", "${target}"]]
+      },
+      "w": 6,
+      "h": 3
+    },
+    {
+      "type": "metric",
+      "title": "Live slots",
+      "config": {
+        "signal": "krm",
+        "name": "ruby.heap.live_slots",
+        "aggregation": "avg",
+        "by": ["monitor", "target"],
+        "matchers": [["monitor", "=~", "${monitor}"], ["target", "=~", "${target}"]]
+      },
+      "w": 6,
+      "h": 3
+    },
+    {
+      "type": "metric",
+      "title": "Allocated objects",
+      "config": {
+        "signal": "krm",
+        "name": "ruby.objects.allocated",
+        "aggregation": "rate",
+        "by": ["monitor", "target"],
+        "matchers": [["monitor", "=~", "${monitor}"], ["target", "=~", "${target}"]]
+      },
+      "w": 6,
+      "h": 3
+    },
+    {
+      "type": "metric",
+      "title": "Threads",
+      "config": {
+        "signal": "krm",
+        "name": "ruby.thread.count",
+        "aggregation": "avg",
+        "by": ["monitor", "target"],
+        "matchers": [["monitor", "=~", "${monitor}"], ["target", "=~", "${target}"]]
+      },
+      "w": 6,
+      "h": 3
+    }
+  ]
+}

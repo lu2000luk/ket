@@ -31,6 +31,7 @@ import { type OpInput, useOpQuery } from "@/lib/api";
 import { useOpPages } from "@/lib/data";
 import { formatNumber, type MessageKey, t } from "@/lib/i18n";
 import type { MeEnv } from "@/lib/session";
+import { GrafanaDashboards } from "./grafana-dashboards";
 import {
   Ago,
   ConfirmButton,
@@ -801,6 +802,9 @@ export function IntegrationDetail({
         <EnvOverride i={i} kind={kind} place={place} env={place.env} canWrite={canWrite} />
       )}
       {i.inbound && <Inbound i={i} target={target} canWrite={canWrite && own} />}
+      {place.env && i.kind === "grafana" && (i.provides ?? []).includes("dashboard_sink") && (
+        <GrafanaDashboards envId={place.env.id} install={i.name ?? id} canWrite={canWrite} />
+      )}
       <Runs q={runs} scope={scope} canWrite={canWrite} />
     </SettingsPage>
   );

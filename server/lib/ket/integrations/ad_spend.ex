@@ -272,14 +272,16 @@ defmodule Ket.Integrations.AdSpend do
   One HTTP call with retries (3 tries on 429 and 5xx, backoff 1 s, 2 s or the `Retry-After`): `{:ok, %{status,
   headers, body}}` with `body` decoded when it is JSON (2xx only), or `{:error, message}` (a non-2xx answer with
   the vendor's message). Opts: `form:` (a map sent as `application/x-www-form-urlencoded`), `json:` (a JSON body),
-  `query:` (a map appended to the URL), `tries:`.
+  `query:` (a map appended to the URL), `tries:`, `body:` (a raw body, sent as is), `allow_hosts:` (the egress
+  exemptions, default this module's config; `Ket.Integrations.Forms` passes its own).
   """
   @spec request(String.t(), String.t(), [{String.t(), String.t()}], keyword()) ::
           {:ok, map()} | {:error, String.t()}
   def request(method, url, headers, opts \\ []) do
     {body, headers} = body(opts, headers)
     url = with_query(url, opts[:query])
-    attempt(method, url, headers, body, Keyword.get(opts, :tries, 3), 0)
+    allow = Keyword.get(opts, :allow_hosts, Keyword.get(config(), :allow_hosts, []))
+    attempt({method, url, headers, body, allow}, Keyword.get(opts, :tries, 3), 0)
   end
 
   defp body(opts, headers) do
@@ -290,6 +292,9 @@ defmodule Ket.Integrations.AdSpend do
       opts[:form] != nil ->
         {URI.encode_query(opts[:form]),
          [{"content-type", "application/x-www-form-urlencoded"} | headers]}
+
+      opts[:body] != nil ->
+        {opts[:body], headers}
 
       true ->
         {"", headers}
@@ -304,13 +309,8 @@ defmodule Ket.Integrations.AdSpend do
     url <> sep <> URI.encode_query(q)
   end
 
-  defp attempt(method, url, headers, body, tries, n) do
-    egress = [
-      timeout: 60_000,
-      max_body: 64 * 1_048_576,
-      overflow: :error,
-      allow_hosts: Keyword.get(config(), :allow_hosts, [])
-    ]
+  defp attempt({method, url, headers, body, allow} = req, tries, n) do
+    egress = [timeout: 60_000, max_body: 64 * 1_048_576, overflow: :error, allow_hosts: allow]
 
     res =
       Ket.Egress.request(method, url, [{"accept", "application/json"} | headers], body, egress)
@@ -321,7 +321,7 @@ defmodule Ket.Integrations.AdSpend do
 
       ms ->
         wait(ms)
-        attempt(method, url, headers, body, tries, n + 1)
+        attempt(req, tries, n + 1)
     end
   end
 
@@ -363,6 +363,7 @@ defmodule Ket.Integrations.AdSpend do
       {:ok, [%{"error" => %{"message" => m}} | _]} when is_binary(m) -> String.slice(m, 0, 300)
       {:ok, %{"message" => m}} when is_binary(m) -> String.slice(m, 0, 300)
       {:ok, %{"error_description" => m}} when is_binary(m) -> String.slice(m, 0, 300)
+      {:ok, %{"description" => m}} when is_binary(m) -> String.slice(m, 0, 300)
       _ -> "unexpected response"
     end
   end

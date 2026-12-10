@@ -498,17 +498,18 @@ defmodule Ket.Growth.Offers do
   @spec stats(String.t(), DateTime.t(), DateTime.t(), keyword()) ::
           {:ok, [map()]} | {:error, Error.t()}
   def stats(env_id, from, to, opts \\ []) do
+    # `grant_source`, not `source`: events has a `source` column (#243) that DuckDB's GROUP BY would pick
     db = Keyword.get(opts, :database, Growth.database())
     true = Regex.match?(~r/\A[A-Za-z_][A-Za-z0-9_]*\z/, db)
 
     sql = """
-    SELECT toString(properties.offer) AS offer, toString(properties.source) AS source,
+    SELECT toString(properties.offer) AS offer, toString(properties.source) AS grant_source,
            countIf(event = '$offer_granted') AS granted, countIf(event = '$offer_redeemed') AS redeemed
     FROM #{db}.events
     WHERE env_id = {env:UUID} AND event IN ('$offer_granted', '$offer_redeemed')
       AND ts >= fromUnixTimestamp64Milli({from:Int64}) AND ts < fromUnixTimestamp64Milli({to:Int64})
-    GROUP BY offer, source
-    ORDER BY offer, source
+    GROUP BY offer, grant_source
+    ORDER BY offer, grant_source
     """
 
     params = %{

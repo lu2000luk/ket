@@ -2,6 +2,7 @@
 // env settings, webhooks, exports, compliance and instance admin. Realistic mocked Op outputs, deterministic
 // relative to now, with worst-case rows (long names, non-Latin text, zero counts) mixed in.
 import type { Shot } from "./shots.manifest";
+import { SELF_OPS } from "./shots.nodes";
 
 const ago = (min: number) => new Date(Date.now() - min * 60_000).toISOString();
 const ahead = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString();
@@ -830,6 +831,7 @@ export const SETTINGS_SHOTS_2: Shot[] = [
       "ingest.get_settings": {
         store_ip: "truncated",
         bot_policy: "tag",
+        primary_source: "import:posthog",
         strict_schema: false,
         blocked_events: ["debug_*", "test_event"],
         event_allowlist: [],
@@ -1271,7 +1273,12 @@ export const SETTINGS_SHOTS_3: Shot[] = [
       },
     },
   },
-  { area: "settings", name: "admin-nodes", route: "/admin", ops: { "admin.health": health } },
+  {
+    area: "settings",
+    name: "admin-nodes",
+    route: "/admin",
+    ops: { "admin.health": health, ...SELF_OPS },
+  },
   {
     area: "settings",
     name: "revenue-rates",

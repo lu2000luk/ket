@@ -1,0 +1,60 @@
+{
+  "name": "Ket request traces",
+  "description": "Kept request traces of this Ket: types, routes, p95, errors and keep reasons",
+  "category": "ket",
+  "params": [],
+  "variables": { "range": "24h" },
+  "tiles": [
+    {
+      "type": "trace_stats",
+      "title": "Requests",
+      "config": { "source": "local", "service": "ket", "breakdown": "none" },
+      "w": 12,
+      "h": 3
+    },
+    {
+      "type": "trace_stats",
+      "title": "By type",
+      "config": {
+        "source": "local",
+        "traceql": "{ resource.service.name = \"ket\" && span.ket.request.type != nil } | rate() by (span.ket.request.type)"
+      },
+      "w": 6,
+      "h": 3
+    },
+    {
+      "type": "trace_stats",
+      "title": "p95 by route",
+      "config": {
+        "source": "local",
+        "traceql": "{ resource.service.name = \"ket\" && span.http.route != nil } | quantile_over_time(duration, 0.95) by (span.http.route)"
+      },
+      "w": 6,
+      "h": 3
+    },
+    {
+      "type": "trace_stats",
+      "title": "Keep reasons",
+      "config": {
+        "source": "local",
+        "traceql": "{ span.ket.trace.keep_reason != nil } | count_over_time() by (span.ket.trace.keep_reason)"
+      },
+      "w": 6,
+      "h": 3
+    },
+    {
+      "type": "trace_list",
+      "title": "Errors",
+      "config": { "source": "local", "service": "ket", "status": "error", "limit": 20 },
+      "w": 6,
+      "h": 3
+    },
+    {
+      "type": "trace_list",
+      "title": "Slowest",
+      "config": { "source": "local", "service": "ket", "order": "slowest", "limit": 20 },
+      "w": 12,
+      "h": 4
+    }
+  ]
+}

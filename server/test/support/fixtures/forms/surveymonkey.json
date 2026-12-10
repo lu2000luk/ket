@@ -1,0 +1,313 @@
+{
+  "surveys": {
+    "data": [
+      {
+        "id": "sm1",
+        "title": "Product NPS",
+        "href": "https://api.surveymonkey.com/v3/surveys/sm1"
+      }
+    ],
+    "per_page": 1000,
+    "page": 1,
+    "total": 1
+  },
+  "details": {
+    "id": "sm1",
+    "title": "Product NPS",
+    "preview": "https://www.surveymonkey.com/r/Preview/?sm=x",
+    "custom_variables": {
+      "ket_respondent": "Ket respondent"
+    },
+    "pages": [
+      {
+        "id": "p1",
+        "questions": [
+          {
+            "id": "q_nps",
+            "family": "single_choice",
+            "subtype": "vertical",
+            "headings": [
+              {
+                "heading": "<b>How likely are you to recommend us to a friend?</b>"
+              }
+            ],
+            "answers": {
+              "choices": [
+                {
+                  "id": "n0",
+                  "text": "0",
+                  "position": 1
+                },
+                {
+                  "id": "n1",
+                  "text": "1",
+                  "position": 2
+                },
+                {
+                  "id": "n2",
+                  "text": "2",
+                  "position": 3
+                },
+                {
+                  "id": "n3",
+                  "text": "3",
+                  "position": 4
+                },
+                {
+                  "id": "n4",
+                  "text": "4",
+                  "position": 5
+                },
+                {
+                  "id": "n5",
+                  "text": "5",
+                  "position": 6
+                },
+                {
+                  "id": "n6",
+                  "text": "6",
+                  "position": 7
+                },
+                {
+                  "id": "n7",
+                  "text": "7",
+                  "position": 8
+                },
+                {
+                  "id": "n8",
+                  "text": "8",
+                  "position": 9
+                },
+                {
+                  "id": "n9",
+                  "text": "9",
+                  "position": 10
+                },
+                {
+                  "id": "n10",
+                  "text": "10",
+                  "position": 11
+                }
+              ]
+            }
+          },
+          {
+            "id": "q_sat",
+            "family": "matrix",
+            "subtype": "rating",
+            "headings": [
+              {
+                "heading": "How satisfied are you?"
+              }
+            ],
+            "answers": {
+              "rows": [
+                {
+                  "id": "row1",
+                  "text": ""
+                }
+              ],
+              "choices": [
+                {
+                  "id": "s1",
+                  "text": "1"
+                },
+                {
+                  "id": "s2",
+                  "text": "2"
+                },
+                {
+                  "id": "s3",
+                  "text": "3"
+                },
+                {
+                  "id": "s4",
+                  "text": "4"
+                },
+                {
+                  "id": "s5",
+                  "text": "5"
+                }
+              ]
+            }
+          },
+          {
+            "id": "q_plan",
+            "family": "single_choice",
+            "subtype": "vertical",
+            "headings": [
+              {
+                "heading": "Which plan are you on?"
+              }
+            ],
+            "answers": {
+              "choices": [
+                {
+                  "id": "pf",
+                  "text": "Free"
+                },
+                {
+                  "id": "pp",
+                  "text": "Pro"
+                }
+              ]
+            }
+          },
+          {
+            "id": "q_why",
+            "family": "open_ended",
+            "subtype": "essay",
+            "headings": [
+              {
+                "heading": "What could we improve?"
+              }
+            ]
+          },
+          {
+            "id": "q_rank",
+            "family": "matrix",
+            "subtype": "ranking",
+            "headings": [
+              {
+                "heading": "Rank features"
+              }
+            ],
+            "answers": {
+              "rows": [
+                {
+                  "id": "r1"
+                },
+                {
+                  "id": "r2"
+                }
+              ],
+              "choices": [
+                {
+                  "id": "x1",
+                  "text": "1"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "collectors": {
+    "data": [
+      {
+        "id": "col1",
+        "type": "weblink",
+        "url": "https://www.surveymonkey.com/r/ABC123"
+      }
+    ]
+  },
+  "responses": [
+    {
+      "id": "sr1",
+      "survey_id": "sm1",
+      "response_status": "completed",
+      "date_created": "2026-12-01T10:00:00+00:00",
+      "date_modified": "2026-12-01T10:00:00+00:00",
+      "custom_variables": {
+        "ket_respondent": "__RESPONDENT__"
+      },
+      "pages": [
+        {
+          "id": "p1",
+          "questions": [
+            {
+              "id": "q_nps",
+              "answers": [
+                {
+                  "choice_id": "n9",
+                  "simple_text": "9"
+                }
+              ]
+            },
+            {
+              "id": "q_sat",
+              "answers": [
+                {
+                  "choice_id": "s4",
+                  "row_id": "row1",
+                  "simple_text": "4"
+                }
+              ]
+            },
+            {
+              "id": "q_plan",
+              "answers": [
+                {
+                  "choice_id": "pp",
+                  "simple_text": "Pro"
+                }
+              ]
+            },
+            {
+              "id": "q_why",
+              "answers": [
+                {
+                  "text": "Faster exports",
+                  "simple_text": "Faster exports"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sr2",
+      "survey_id": "sm1",
+      "response_status": "completed",
+      "date_created": "2026-12-01T11:00:00+00:00",
+      "date_modified": "2026-12-01T11:00:00+00:00",
+      "custom_variables": {},
+      "pages": [
+        {
+          "id": "p1",
+          "questions": [
+            {
+              "id": "q_nps",
+              "answers": [
+                {
+                  "choice_id": "n3",
+                  "simple_text": "3"
+                }
+              ]
+            },
+            {
+              "id": "q_sat",
+              "answers": [
+                {
+                  "choice_id": "s2",
+                  "row_id": "row1",
+                  "simple_text": "2"
+                }
+              ]
+            },
+            {
+              "id": "q_plan",
+              "answers": [
+                {
+                  "choice_id": "pf",
+                  "simple_text": "Free"
+                }
+              ]
+            },
+            {
+              "id": "q_why",
+              "answers": [
+                {
+                  "text": "Too slow",
+                  "simple_text": "Too slow"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

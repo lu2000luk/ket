@@ -38,6 +38,8 @@ export interface TimeSeriesProps {
   legend?: boolean;
   /** a dashed horizontal reference line (an alert rule's threshold); the y axis always includes it */
   threshold?: number;
+  /** CSS variables coloring the series in order (e.g. severities) in place of the chart palette */
+  colorTokens?: readonly string[];
 }
 
 // x tick steps (days) never finer than the bucket: a wide daily chart must not tick at 12am/12pm
@@ -87,6 +89,7 @@ export function TimeSeries({
   log = false,
   legend = true,
   threshold,
+  colorTokens,
 }: TimeSeriesProps) {
   const timeZone = safeTimeZone(tzIn);
   const box = useRef<HTMLDivElement>(null);
@@ -100,7 +103,7 @@ export function TimeSeries({
   // read through a ref: callers pass new closures each render, which must not rebuild the chart
   const fmtRef = useRef(format);
   fmtRef.current = format;
-  const colors = useChartColors();
+  const colors = useChartColors(colorTokens);
   const nCurrent = cols.ys.length;
 
   useEffect(() => {
@@ -189,6 +192,8 @@ export function TimeSeries({
           font: axisFont,
           grid: { show: false },
           ticks: { show: false },
+          // one 11px label row: uPlot's default 50px left a blank band under every chart
+          size: 28,
           space: (_u, _i, _min, _max, dim) => Math.max(56, dim / 7),
           ...(time && xIncrs(interval) ? { incrs: xIncrs(interval) } : {}),
           ...(time
@@ -209,7 +214,16 @@ export function TimeSeries({
           ticks: { show: false },
           space: (_u, _i, _min, _max, dim) => Math.max(32, dim / 4),
           values: (_u, vals) => vals.map((v) => fmtRef.current(v)),
-          size: 56,
+          // at least 56px, wider when a tick label (e.g. "176.6 KB/s") would be clipped at the left edge
+          size: (u, values, i) => {
+            const longest = (values ?? []).reduce((a, v) => (v.length > a.length ? v : a), "");
+            if (!longest || !u.ctx) return 56;
+            // at runtime uPlot keeps the axis font as [css font scaled by pxRatio, size]
+            const font = (u.axes[i] as { font?: unknown }).font;
+            if (Array.isArray(font)) u.ctx.font = String(font[0]);
+            const w = u.ctx.measureText(longest).width / (window.devicePixelRatio || 1);
+            return Math.max(56, Math.ceil(w + 13));
+          },
         },
       ],
       series: [

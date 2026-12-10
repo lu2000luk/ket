@@ -591,6 +591,7 @@ defmodule Ket.Ops.AI.Aliases.SetTargets do
   @moduledoc "Op `ai_aliases.set_targets` (04 §6.2)."
   alias Ket.AI.Aliases
   alias Ket.Ops.AI.AliasSchemas, as: S
+  alias Ket.Ops.AI.RuleSchemas
   alias OpenApiSpex.Schema
 
   defmodule Input do
@@ -676,7 +677,7 @@ defmodule Ket.Ops.AI.Aliases.SetTargets do
     ]
 
   @impl true
-  def run(_actor, input, opts) do
+  def run(actor, input, opts) do
     attrs =
       case S.attrs(input, [:on_client_abort_when]) do
         a when is_binary(input.on_client_abort_when) ->
@@ -688,6 +689,15 @@ defmodule Ket.Ops.AI.Aliases.SetTargets do
 
     with {:ok, {row, prev, warnings}} <-
            Aliases.set_targets(opts[:target].env_id, input.alias, attrs) do
+      RuleSchemas.changed(
+        actor,
+        opts[:target].env_id,
+        "alias_targets_set",
+        nil,
+        input.alias,
+        "targets of alias #{input.alias} " <> if(row, do: "set", else: "removed")
+      )
+
       {:ok, %{alias: input.alias, mapping: S.mapping_view(row), warnings: warnings},
        %{
          alias: [nil, input.alias],

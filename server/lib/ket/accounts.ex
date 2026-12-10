@@ -13,16 +13,34 @@ defmodule Ket.Accounts do
   - Sudo mode (08 §2.8): `reauth/3` stamps `sudo_at`; `sudo?/1` is true for 10 minutes after it (and after login).
   - `actor/2`: the `%Ket.Actor{kind: :member}` a session acts as in one org, for the REST layer.
 
-  2FA, magic links, OAuth, passkeys and SSO are later steps (roadmap #126); `login/3` refuses a member with a TOTP
-  secret (`totp_required`) rather than skipping its second factor.
+  - Two-factor sign-in (#126, `Ket.Accounts.TwoFactor`): a member with 2FA signs in with the password plus `code`
+    (TOTP) or `recovery_code` in `meta`; without either the answer is `totp_required`, a wrong one `invalid_totp`.
+    Wrong codes count against the same limiter as wrong passwords (keyed `2fa:<email>`).
+  - SSO (#126, `Ket.Accounts.SSO`): `sso_login/3` opens a session for a member the IdP signed in
+    (`auth_method: "sso"`, no second factor here: the IdP owns it). Password sign-in is refused with `sso_required`
+    when one of the member's orgs enforces SSO (owners exempt, audited).
+  - `gate/3`: whether a session may act in an org (enforced SSO, required 2FA), checked per call by the REST layer.
+
+  Magic links, OAuth logins and passkeys are later steps.
   """
   use Boundary,
-    deps: [Ket.Actor, Ket.Audit, Ket.Authz, Ket.Error, Ket.ID, Ket.Repo, Ket.Tenancy],
-    exports: []
+    deps: [
+      Ket.Actor,
+      Ket.Audit,
+      Ket.Authz,
+      Ket.Egress,
+      Ket.Error,
+      Ket.ID,
+      Ket.Repo,
+      Ket.Tenancy,
+      Ket.Types.JSON,
+      Ket.Vault
+    ],
+    exports: [SSO, SSO.Connection, SSO.Domain, TwoFactor]
 
   import Ecto.Query
 
-  alias Ket.Accounts.{Limiter, Session}
+  alias Ket.Accounts.{Limiter, Session, SSO, TwoFactor}
   alias Ket.{Actor, Error, Repo, Tenancy}
 
   @ttl_s 14 * 86_400
@@ -45,30 +63,71 @@ defmodule Ket.Accounts do
     ip = meta[:ip] || "unknown"
 
     with {:ok, member} <- Limiter.check(ip, email, fn -> verify(email, password) end) |> wrap(),
-         :ok <- second_factor(member) do
-      token = Base.url_encode64(:crypto.strong_rand_bytes(32), padding: false)
-      now = now()
-      # expired rows of this member go when it signs in again
-      Repo.delete_all(
-        from(s in Session, where: s.member_id == ^member.id and s.expires_at <= ^now)
-      )
-
-      session =
-        Repo.insert!(%Session{
-          member_id: member.id,
-          token_hash: hash(token),
-          ip: meta[:ip],
-          user_agent: meta[:user_agent] |> to_string() |> String.slice(0, 512),
-          sudo_at: now,
-          last_seen_at: now,
-          expires_at: DateTime.add(now, @ttl_s)
-        })
-
+         :ok <- second_factor(member, ip, meta),
+         :ok <- SSO.password_allowed(member, meta) do
+      {token, session} = open_session(member, "password", meta)
       {:ok, token, session, member}
     end
   end
 
   def login(_email, _password, _meta), do: {:error, invalid_credentials()}
+
+  @doc """
+  A session for a member the IdP of `org_id`'s connection signed in (`Ket.Accounts.SSO.finish/3`):
+  `{:ok, token, session, member}`. Only `org_id` counts it as an SSO session.
+  """
+  @spec sso_login(struct(), String.t(), map()) ::
+          {:ok, String.t(), Session.t(), struct()} | {:error, Error.t()}
+  def sso_login(member, org_id, meta) do
+    case Tenancy.enabled_member(member.id) do
+      nil ->
+        {:error, Error.new(:sso_no_account, "this account is disabled")}
+
+      member ->
+        {token, session} = open_session(member, "sso", Map.put(meta, :sso_org_id, org_id))
+        {:ok, token, session, member}
+    end
+  end
+
+  defp open_session(member, method, meta) do
+    token = Base.url_encode64(:crypto.strong_rand_bytes(32), padding: false)
+    now = now()
+    # expired rows of this member go when it signs in again
+    Repo.delete_all(from(s in Session, where: s.member_id == ^member.id and s.expires_at <= ^now))
+
+    session =
+      Repo.insert!(%Session{
+        member_id: member.id,
+        token_hash: hash(token),
+        ip: meta[:ip],
+        user_agent: meta[:user_agent] |> to_string() |> String.slice(0, 512),
+        auth_method: method,
+        sso_org_id: meta[:sso_org_id],
+        sudo_at: now,
+        last_seen_at: now,
+        expires_at: DateTime.add(now, @ttl_s)
+      })
+
+    {token, session}
+  end
+
+  @doc """
+  Whether `session` may act in `org_id` (`Ket.Accounts.SSO.gate/3`): enforced SSO and required 2FA. `:ok` for a
+  nil org (the call names none; authz refuses it later).
+  """
+  @spec gate(Session.t(), String.t() | nil) :: :ok | {:error, Error.t()}
+  def gate(_session, nil), do: :ok
+
+  def gate(%Session{} = s, org_id) do
+    case Tenancy.enabled_member(s.member_id) do
+      nil -> {:error, Error.new(:unauthenticated, "sign in first")}
+      # an SSO session from another org's IdP meets neither this org's enforced SSO nor its 2FA rule
+      member -> SSO.gate(member, sso_method(s, org_id), org_id)
+    end
+  end
+
+  defp sso_method(%Session{auth_method: "sso", sso_org_id: org_id}, org_id), do: "sso"
+  defp sso_method(_s, _org_id), do: "password"
 
   @doc "The live session and enabled member of a cookie value, or `:error`."
   @spec authenticate(String.t() | nil) :: {:ok, Session.t(), struct()} | :error
@@ -374,16 +433,42 @@ defmodule Ket.Accounts do
   defp invalid_credentials,
     do: Error.new(:invalid_credentials, "email or password is incorrect")
 
-  # shortcut: TOTP verification arrives with 2FA (#126); until then a member with a secret cannot sign in here
-  defp second_factor(%{totp_secret: nil}), do: :ok
-
-  defp second_factor(_member),
+  @doc """
+  Checks a current second factor of the member (`"code"` or `"recovery_code"` in `input`) under the sign-in
+  limiter, e.g. before turning 2FA off. `:ok` for a member without 2FA.
+  """
+  @spec check_second_factor(struct(), map(), String.t() | nil) :: :ok | {:error, Error.t()}
+  def check_second_factor(member, input, ip),
     do:
-      {:error,
-       Error.new(
-         :totp_required,
-         "this account uses two-factor sign-in, which is not available yet"
-       )}
+      second_factor(member, ip || "unknown", %{
+        code: input["code"],
+        recovery_code: input["recovery_code"]
+      })
+
+  defp second_factor(%{totp_secret: nil}, _ip, _meta), do: :ok
+
+  defp second_factor(member, ip, meta) do
+    input = Map.take(meta, [:code, :recovery_code]) |> Map.new(fn {k, v} -> {to_string(k), v} end)
+
+    if Enum.any?(Map.values(input), &(is_binary(&1) and &1 != "")),
+      do: check_factor(member, ip, input),
+      else: {:error, Error.new(:totp_required, "enter the code from your authenticator app")}
+  end
+
+  defp check_factor(member, ip, input) do
+    ip
+    |> Limiter.check("2fa:" <> member.email, fn ->
+      case TwoFactor.verify(member, input) do
+        :ok -> {:ok, member}
+        {:error, _} -> {:error, :invalid}
+      end
+    end)
+    |> case do
+      {:ok, _} -> :ok
+      {:error, :rate_limited} -> wrap({:error, :rate_limited})
+      {:error, _} -> {:error, Error.new(:invalid_totp, "the code is wrong or was used already")}
+    end
+  end
 
   defp validate_password(pw) do
     if String.length(pw) in @min_password..@max_password,

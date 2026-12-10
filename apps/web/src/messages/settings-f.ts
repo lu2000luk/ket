@@ -46,7 +46,7 @@ export const settingsF = {
   "account.org_projects": "{n} projects",
   "appearance.page_body": "Saved in this browser only.",
   "security.page_body": "Your password and where you are signed in.",
-  "security.password_hint": "This session stays signed in.",
+  "security.password_hint": "Signs out every other session; this one stays signed in.",
   "security.browser_on": "{browser} on {os}",
   "security.signed_in": "Signed in",
   "security.revoke_all": "Sign out all other sessions",

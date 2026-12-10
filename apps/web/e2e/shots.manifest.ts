@@ -22,13 +22,19 @@ import { ICON_SHOTS } from "./shots.icons";
 import { insightShots } from "./shots.insights";
 import { INTEGRATION_SHOTS } from "./shots.integrations";
 import { JOURNEY_SHOTS } from "./shots.journeys";
+import { LIVE_BOARD_SHOTS } from "./shots.live-boards";
 import { MARKETING_SHOTS } from "./shots.marketing";
+import { NODE_SHOTS } from "./shots.nodes";
+import { OBS_TILE_SHOTS } from "./shots.obs-tiles";
+import { OBSERVABILITY_SHOTS } from "./shots.observability";
 import { OTEL_SHOTS } from "./shots.otel";
+import { railwayShots } from "./shots.railway";
 import { reportShots } from "./shots.reports";
 import { REQUEST_SHOTS } from "./shots.requests";
 import { SCRIPT_SHOTS } from "./shots.scripts";
 import { SETTINGS_SHOTS, SETTINGS_SHOTS_2, SETTINGS_SHOTS_3 } from "./shots.settings";
 import { shareShots } from "./shots.shares";
+import { ssoShots } from "./shots.sso";
 import { UI_KIT_SHOTS } from "./shots.ui-kit";
 import { viewShots } from "./shots.views";
 import { WIDGET_SHOTS } from "./shots.widgets";
@@ -51,14 +57,18 @@ export interface Shot {
   ops?: Record<string, Fixture>;
   /** non-Op session routes by "METHOD /path" below /api/v1 (e.g. "GET /me/sessions") */
   requests?: Record<string, unknown>;
-  /** replaces the default signed-in member (`/me`) */
+  /** replaces the default signed-in member (`/me`); null answers 401 (signed out: login) */
   me?: unknown;
+  /** fields merged into the `/instance` answer (e.g. `auth_methods`) */
+  instance?: Record<string, unknown>;
   /** waits for this text before the screenshot (default: the page's h1) */
   waitFor?: string;
   /** localStorage entries set before the app loads (sidebar pins, rail, collapsed sections) */
   storage?: Record<string, string>;
   /** the body of an SSE route (`text/event-stream`, e.g. the live tail), keyed by path suffix */
   sse?: Record<string, string>;
+  /** the page sees its SSE streams as still open after the body ends (no reconnect state; e.g. a live board) */
+  sseOpen?: boolean;
   /** then clicks the button with this name and shoots the dialog it opens */
   click?: string;
   /** then, inside that dialog: click a control by role and name, or fill a textbox by its label */
@@ -732,6 +742,7 @@ export const SHOTS: Shot[] = [
   ...BACKUP_SHOTS,
   ...SETTINGS_SHOTS_2,
   ...SETTINGS_SHOTS_3,
+  ...ssoShots(ME),
   ...INTEGRATION_SHOTS,
   ...ALERT_SHOTS,
   ...WIDGET_SHOTS,
@@ -749,6 +760,11 @@ export const SHOTS: Shot[] = [
   ...MARKETING_SHOTS,
   ...JOURNEY_SHOTS,
   ...BROADCAST_SHOTS,
+  ...OBSERVABILITY_SHOTS,
+  ...OBS_TILE_SHOTS,
+  ...LIVE_BOARD_SHOTS,
+  ...NODE_SHOTS,
+  ...railwayShots(overviewOps),
   // DESIGN.md "Opinionated forms": rare fields closed as chips, then one opened
   ...[
     ["new-flag", ["New flag"]],

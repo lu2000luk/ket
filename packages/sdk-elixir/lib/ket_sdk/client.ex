@@ -154,7 +154,14 @@ defmodule KetSdk.Client do
       before_send: opts[:before_send],
       clock: clock,
       counters: counters,
-      max_queue: Keyword.get(opts, :max_queue, 10_000)
+      max_queue: Keyword.get(opts, :max_queue, 10_000),
+      # what the request/response calls (`KetSdk.Annotations`) need
+      api: %{
+        host: String.trim_trailing(opts[:host], "/"),
+        key: opts[:key],
+        adapter: opts[:adapter] || HTTP.Httpc,
+        timeout: Keyword.get(opts, :timeout, 10_000)
+      }
     }
 
     :persistent_term.put({KetSdk, name}, cfg)

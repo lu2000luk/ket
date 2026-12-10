@@ -1,0 +1,34 @@
+{{- if .Values.ingress.enabled }}
+{{- $full := include "ket.fullname" . }}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ $full }}
+  labels:
+    {{- include "ket.labels" . | nindent 4 }}
+  {{- with .Values.ingress.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  {{- with .Values.ingress.className }}
+  ingressClassName: {{ . }}
+  {{- end }}
+  {{- with .Values.ingress.tls }}
+  tls:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  rules:
+    - host: {{ .Values.ingress.host | quote }}
+      http:
+        paths:
+          # one hostname, routed by path (OD-86): ingest, flags, computed and OFREP to the edge pods
+          {{- range .Values.ingress.edgePaths }}
+          - path: {{ . }}/
+            pathType: Prefix
+            backend: { service: { name: {{ $full }}-edge, port: { name: http } } }
+          {{- end }}
+          - path: /
+            pathType: Prefix
+            backend: { service: { name: {{ $full }}-http, port: { name: http } } }
+{{- end }}

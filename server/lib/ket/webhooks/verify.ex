@@ -9,7 +9,7 @@ defmodule Ket.Webhooks.Verify do
   | `standard_webhooks` | `webhook-id`, `webhook-timestamp`, `webhook-signature: v1,<base64>` (space-separated list) | HMAC-SHA256 over `<id>.<ts>.<body>` | base64-decoded part of `whsec_…` | ±5 min; the `webhook-id` |
   | `stripe` | `stripe-signature: t=<ts>,v1=<hex>[,v1=<hex>]` | HMAC-SHA256 over `<ts>.<body>` | the `whsec_…` string | ±5 min; the signature |
   | `github` | `x-hub-signature-256: sha256=<hex>` | HMAC-SHA256 over the body | the secret | none; the signature |
-  | `gitlab` | `x-gitlab-token: <secret>` | equality | the secret | none; `idempotency-key` / `x-gitlab-event-uuid` (unsigned: the token is a static secret) |
+  | `gitlab` | `x-gitlab-token: <secret>`; or GitLab's signing token as Standard Webhooks headers (`webhook-id`, `webhook-timestamp`, `webhook-signature`) when present | equality; or HMAC-SHA256 over `<id>.<ts>.<body>` | the secret (`whsec_` base64-decoded) | none, or ±5 min when signed; `idempotency-key` / `x-gitlab-event-uuid` (unsigned: the token is a static secret), or the `webhook-id` |
   | `gitea` | `x-gitea-signature: <hex>` (Forgejo `x-forgejo-signature`) | HMAC-SHA256 over the body | the secret | none; the signature |
   | `slack` | `x-slack-signature: v0=<hex>`, `x-slack-request-timestamp` | HMAC-SHA256 over `v0:<ts>:<body>` | the app's signing secret | ±5 min; the signature |
   | `shopify` | `x-shopify-hmac-sha256: <base64>` | HMAC-SHA256 over the body | the app's client secret | none; the signature |
@@ -20,6 +20,10 @@ defmodule Ket.Webhooks.Verify do
   | `bearer` | `authorization: Bearer <secret>` | equality | the secret | none; none (Alertmanager `http_config` credentials) |
   | `grafana` | `signature_header` (default `x-grafana-alerting-signature`): `<hex>`; optional `timestamp_header` | HMAC-SHA256 over the body, or `<ts>:<body>` when the endpoint names a timestamp header | the secret | ±5 min with a timestamp; the signature |
   | `cap` | `cap-signature: t=<ts>,v1=<hex>` (capd) | HMAC-SHA256 over `<ts>.<body>` (Stripe's construction) | the secret | ±5 min; the signature |
+  | `typeform` | `typeform-signature: sha256=<base64>` | HMAC-SHA256 over the body | the secret Ket registered the webhook with | none; the signature |
+  | `tally` | `tally-signature: <base64>` | HMAC-SHA256 over the body, else over its re-serialization (Tally signs `JSON.stringify` of the parsed body) | the webhook's signing secret | none; the signature |
+  | `surveymonkey` | `sm-signature: <base64>` | HMAC-SHA1 over the body | `<client_id>&<client_secret>` of the app | none; the signature |
+  | `url_secret` | the `key` query parameter of the URL called | equality | the secret | none; none (Jotform, Fillout and Pub/Sub pushes are unsigned: their payloads are re-fetched or only trigger a poll) |
   | `none` | — | — | — | — |
 
   Twilio signs the public URL it was configured with: `check/5` takes it as `opts[:url]` (the edge passes
@@ -95,6 +99,16 @@ defmodule Ket.Webhooks.Verify do
          do: {:ok, "sig:" <> sig}
   end
 
+  # GitLab 19.1 signing tokens send Standard Webhooks headers (14 §4.3); without them the plain `x-gitlab-token`
+  def check(%{scheme: :gitlab} = e, %{"webhook-signature" => _} = h, body, now, _opts) do
+    sigs = for "v1," <> s <- String.split(h["webhook-signature"], " "), do: s
+
+    with {:ok, id, ts} <- std_headers(h, sigs),
+         :ok <- fresh(ts, now),
+         :ok <- match(e, now, sigs, &Base.encode64(mac(signing_key(&1), "#{id}.#{ts}.#{body}"))),
+         do: {:ok, "id:" <> id}
+  end
+
   def check(%{scheme: :gitlab} = e, h, _body, now, _opts) do
     with {:ok, token} <- present(h["x-gitlab-token"]),
          :ok <- match(e, now, [token], & &1) do
@@ -167,6 +181,36 @@ defmodule Ket.Webhooks.Verify do
       {:error, :bad_signature} -> {:error, :bad_signature}
       _ -> {:error, :missing_signature}
     end
+  end
+
+  def check(%{scheme: :typeform} = e, h, body, now, _opts) do
+    with {:ok, "sha256=" <> sig} <- present(h["typeform-signature"]),
+         :ok <- match(e, now, [sig], &Base.encode64(mac(&1, body))) do
+      {:ok, "sig:" <> sig}
+    else
+      {:error, :bad_signature} -> {:error, :bad_signature}
+      _ -> {:error, :missing_signature}
+    end
+  end
+
+  def check(%{scheme: :tally} = e, h, body, now, _opts) do
+    with {:ok, sig} <- present(h["tally-signature"]),
+         :ok <-
+           first_match(e, now, sig, [body, reserialized(body)], &Base.encode64(mac(&1, &2))),
+         do: {:ok, "sig:" <> sig}
+  end
+
+  def check(%{scheme: :surveymonkey} = e, h, body, now, _opts) do
+    with {:ok, sig} <- present(h["sm-signature"]),
+         :ok <- match(e, now, [sig], &Base.encode64(:crypto.mac(:hmac, :sha, &1, body))),
+         do: {:ok, "sig:" <> sig}
+  end
+
+  def check(%{scheme: :url_secret} = e, _h, _body, now, opts) do
+    with {:ok, url} <- present(opts[:url]),
+         {:ok, key} <- present(url_key(url)),
+         :ok <- match(e, now, [key], & &1),
+         do: {:ok, nil}
   end
 
   def check(%{scheme: :hmac} = e, h, body, now, _opts) do
@@ -340,6 +384,32 @@ defmodule Ket.Webhooks.Verify do
 
   defp twilio_params(_type, _body), do: ""
 
+  # Tally computes its signature over `JSON.stringify(body)`: the parsed body re-encoded with its key order kept
+  defp reserialized(body) do
+    case Jason.decode(body, objects: :ordered_objects) do
+      {:ok, v} -> Jason.encode!(v)
+      _ -> nil
+    end
+  end
+
+  defp first_match(e, now, sig, datas, sign) do
+    if Enum.any?(
+         datas,
+         &(is_binary(&1) and match(e, now, [sig], fn s -> sign.(s, &1) end) == :ok)
+       ),
+       do: :ok,
+       else: {:error, :bad_signature}
+  end
+
+  defp url_key(url) do
+    case URI.parse(url).query do
+      nil -> nil
+      q -> q |> URI.decode_query() |> Map.get("key")
+    end
+  rescue
+    ArgumentError -> nil
+  end
+
   # every live secret against every presented signature
   defp match(e, now, sigs, sign) do
     hit =
@@ -356,6 +426,16 @@ defmodule Ket.Webhooks.Verify do
   end
 
   defp std_key("whsec_" <> b64), do: Base.decode64!(b64)
+
+  # a GitLab signing token pasted as the endpoint secret may be `whsec_<base64>` or a plain string
+  defp signing_key("whsec_" <> b64 = s) do
+    case Base.decode64(b64) do
+      {:ok, key} -> key
+      :error -> s
+    end
+  end
+
+  defp signing_key(s), do: s
 
   defp mac(key, data), do: :crypto.mac(:hmac, :sha256, key, data)
   defp hex(bin), do: Base.encode16(bin, case: :lower)

@@ -14,6 +14,7 @@ import { enData } from "./en-data";
 import { exportUiEn } from "./export-ui";
 import { feedbackEn } from "./feedback";
 import { flagsF } from "./flags-f";
+import { formsEn } from "./forms";
 import { gitBrowser } from "./git";
 import { iconsEn } from "./icons";
 import { insightsEn } from "./insights";
@@ -22,10 +23,13 @@ import { issuesEn } from "./issues";
 import { journeysEn } from "./journeys";
 import { marketingEn } from "./marketing";
 import { mcpEn } from "./mcp";
+import { nodesEn } from "./nodes";
+import { obsTilesEn } from "./obs-tiles";
 import { opsAlertsEn } from "./ops-alerts";
 import { otelEn } from "./otel";
 import { peopleEn } from "./people";
 import { queryBuilderEn } from "./query-builder";
+import { railwayEn } from "./railway";
 import { reportsEn } from "./reports";
 import { requestsEn } from "./requests";
 import { scratchpad } from "./scratchpad";
@@ -34,6 +38,7 @@ import { settingsF } from "./settings-f";
 import { sharesEn } from "./shares";
 import { sqlAssistEn } from "./sql-assist";
 import { sqlChartEn } from "./sql-chart";
+import { ssoEn } from "./sso";
 import { timeHeatmapEn } from "./time-heatmap";
 import { uiKitEn } from "./ui-kit";
 import { viewsEn } from "./views";
@@ -41,9 +46,11 @@ import { widgetsEn } from "./widgets";
 
 export const en = {
   ...marketingEn,
+  ...ssoEn,
   ...broadcastsEn,
   ...adSpendEn,
   ...otelEn,
+  ...obsTilesEn,
   ...widgetsEn,
   ...uiKitEn,
   ...backupsEn,
@@ -61,6 +68,7 @@ export const en = {
   ...enSettings,
   ...feedbackEn,
   ...flagsF,
+  ...formsEn,
   ...gitBrowser,
   ...insightsEn,
   ...integrationsEn,
@@ -70,6 +78,8 @@ export const en = {
   ...issuesEn,
   ...journeysEn,
   ...mcpEn,
+  ...nodesEn,
+  ...railwayEn,
   ...opsAlertsEn,
   ...peopleEn,
   ...reportsEn,
@@ -668,6 +678,7 @@ export const en = {
   "keys.surface.git": "Git",
   "keys.surface.mcp": "MCP",
   "keys.surface.rest": "REST API",
+  "keys.surface.obs": "Query APIs",
   "keys.surface.sdk": "SDK endpoints",
   "keys.surface_any": "Any",
   "keys.surfaces": "Works on",
@@ -704,8 +715,7 @@ export const en = {
   "login.setup_title": "Instance not set up",
   "login.submit": "Sign in",
   "login.title": "Sign in",
-  "login.totp_required":
-    "This account uses two-factor sign-in, which this version cannot check yet.",
+  "login.totp_required": "Enter the code from your authenticator app.",
   "nav.analytics": "Product analytics",
   "nav.api_keys": "API keys",
   "nav.automation": "Scripts & automation",
@@ -713,7 +723,7 @@ export const en = {
   "nav.cohorts": "Cohorts",
   "nav.computed": "Computed values",
   "nav.configs": "Config vars",
-  "nav.connectors": "DB connectors",
+  "nav.connectors": "Connectors",
   "nav.definitions": "Event definitions",
   "nav.deploy_requests": "Deploy requests",
   "nav.environments": "Environments",
@@ -807,7 +817,6 @@ export const en = {
   "security.new": "New password",
   "security.new_help": "At least 12 characters.",
   "security.password": "Password",
-  "security.password_body": "Changing it signs out every other session.",
   "security.password_changed": "Password changed",
   "security.revoke": "Sign out",
   "security.revoke_label": "Sign out session {device}",

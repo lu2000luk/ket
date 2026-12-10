@@ -2,7 +2,7 @@
 
 ## Item layout
 
-```
+```text
 ui/<kind>/<name>/ui.json            # manifest (reference: ui.json)
 ui/<kind>/<name>/index.tsx          # TSX entry, or index.html (an HTML snippet)
 ui/<kind>/<name>/styles.css         # optional Tailwind entry

@@ -1,0 +1,1 @@
+{"status":"success","data":{"resultType":"streams","result":[{"stream":{"app":"checkout","level":"error"},"values":[["1765188120000000000","payment declined: card_expired"],["1765188110500000000","retrying charge 3/3"]]},{"stream":{"app":"checkout","level":"warn"},"values":[["1765188100000000000","slow upstream: 2.4s"]]}],"stats":{}}}

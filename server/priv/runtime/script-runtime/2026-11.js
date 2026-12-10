@@ -22,9 +22,11 @@ __export(api_exports, {
   insights: () => insights,
   jobs: () => jobs,
   journeys: () => journeys,
+  krm: () => krm,
   makeUser: () => makeUser,
   messaging: () => messaging,
   policies: () => policies,
+  railway: () => railway,
   resolveConfig: () => resolveConfig,
   schedules: () => schedules2,
   scratchpad: () => scratchpad,
@@ -931,6 +933,139 @@ var adSpend = {
     await cur().call("ad_spend_sources.set_state", { id: source, state: value });
   }
 };
+var iso = (t) => t === void 0 ? void 0 : t === null ? null : new Date(t).toISOString();
+var epoch = (t) => typeof t === "string" ? Date.parse(t) : null;
+var annotation = (a) => ({
+  id: a.id,
+  text: a.text,
+  at: epoch(a.starts_at),
+  endAt: epoch(a.ends_at),
+  kind: a.kind,
+  scope: a.scope,
+  scopeId: a.scope_id ?? null,
+  env: a.env_id ?? null,
+  tags: a.tags ?? []
+});
+var annotations = {
+  create: async (a) => annotation(
+    await cur().call("annotations.create", {
+      text: a.text,
+      starts_at: iso(a.at),
+      ends_at: iso(a.endAt),
+      scope: a.scope,
+      scope_id: a.scopeId,
+      ...a.env === void 0 ? {} : { env_id: a.env },
+      tags: a.tags
+    })
+  ),
+  list: async (q = {}) => (await cur().call("annotations.list", {
+    from: iso(q.from),
+    to: iso(q.to),
+    kinds: q.kinds,
+    scope: q.scope,
+    scope_id: q.scopeId,
+    tags: q.tags
+  })).annotations.map(annotation),
+  update: async (id, p) => annotation(
+    await cur().call("annotations.update", {
+      id,
+      text: p.text,
+      starts_at: iso(p.at),
+      ...p.endAt === void 0 ? {} : { ends_at: iso(p.endAt) },
+      tags: p.tags
+    })
+  ),
+  delete: async (id) => {
+    await cur().call("annotations.delete", { id });
+  }
+};
+var monitor = (m) => ({
+  id: m.id,
+  name: m.name,
+  state: m.state,
+  lastSeenAt: epoch(m.last_seen_at),
+  version: m.agent_version ?? null,
+  os: m.os ?? null,
+  arch: m.arch ?? null,
+  labels: m.labels ?? {}
+});
+var metrics = {
+  query: async (q) => {
+    const r = await cur().call("krm_metrics.query", {
+      metric: q.metric,
+      monitors: q.monitors,
+      labels: q.labels,
+      aggregation: q.aggregation,
+      group_by: q.groupBy,
+      from: iso(q.since),
+      to: iso(q.until),
+      step_s: q.stepMs === void 0 ? void 0 : Math.max(1, Math.round(q.stepMs / 1e3))
+    });
+    return r.series.map((s) => ({
+      metric: q.metric,
+      monitor: s.monitor ?? "",
+      labels: s.labels,
+      points: s.points.filter((p) => p[1] !== null).map(([ts, value]) => ({ ts, value }))
+    }));
+  },
+  latest: async (q) => (await cur().call("krm_metrics.latest", { metric: q.metric, monitors: q.monitors, labels: q.labels })).points.map((p) => ({
+    metric: p.metric,
+    monitor: p.monitor ?? "",
+    labels: p.labels,
+    ts: p.ts,
+    value: p.value
+  })),
+  promql: (query, o = {}) => cur().call(
+    "obs.promql",
+    o.since === void 0 ? { kind: "query", query, time: iso(o.at) } : {
+      kind: "query_range",
+      query,
+      start: iso(o.since),
+      end: iso(o.until),
+      step_s: o.stepMs === void 0 ? void 0 : o.stepMs / 1e3
+    }
+  ),
+  monitors: {
+    list: async (q = {}) => (await cur().call("krm_monitors.list", {
+      state: q.state,
+      label: q.label,
+      limit: 200
+    })).monitors.map(monitor),
+    get: async (name) => {
+      try {
+        return monitor(await cur().call("krm_monitors.get", { monitor: name }));
+      } catch (e) {
+        if (e.code === "not_found") return null;
+        throw e;
+      }
+    }
+  }
+};
+var railwayUtils = {
+  status: () => cur().call("railway.status", {}),
+  replicas: (q = {}) => cur().call("railway.replicas", { service: q.service }),
+  edgeLog: async (requestId) => {
+    try {
+      return await cur().call("railway_edge.http_log", { request_id: requestId });
+    } catch (e) {
+      if (e.code === "not_found") return null;
+      throw e;
+    }
+  },
+  scale: {
+    get: (q = {}) => cur().call("railway_scale.get", { service: q.service }),
+    preview: (layout, q = {}) => cur().call("railway_scale.preview", { layout, service: q.service }),
+    apply: (layout, q = {}) => cur().call("railway_scale.apply", { layout, service: q.service, reason: q.reason })
+  }
+};
+var surveys = {
+  link: async (survey, o = {}) => (await cur().call("surveys.link", {
+    survey_id: survey,
+    app_user_id: o.userId,
+    anonymous_id: o.anonymousId,
+    params: o.params
+  })).url
+};
 var utils = {
   trace,
   now: () => Date.now(),
@@ -983,6 +1118,10 @@ var utils = {
   verifyHmac,
   scratchpad,
   adSpend,
+  annotations,
+  metrics,
+  railway: railwayUtils,
+  surveys,
   ext: new Proxy(
     {},
     {
@@ -1068,6 +1207,22 @@ var crash = defs(
 var feedback = defs(
   {},
   { submitted: "feedback.submitted", surveyResponse: "feedback.surveyResponse" }
+);
+var krm = defs(
+  {},
+  {
+    statusChanged: "krm.statusChanged",
+    checkChanged: "krm.checkChanged",
+    configApplied: "krm.configApplied"
+  }
+);
+var railway = defs(
+  {},
+  {
+    deployChanged: "railway.deployChanged",
+    replicasChanged: "railway.replicasChanged",
+    scaleApplied: "railway.scaleApplied"
+  }
 );
 var ai = defs(
   {
@@ -1518,6 +1673,8 @@ Object.assign(globalThis, {
       "insights",
       "crash",
       "feedback",
+      "krm",
+      "railway",
       "ai",
       "flags",
       "journeys",

@@ -11,6 +11,8 @@ defmodule Ket.Otel.Settings do
       in `dropped`), `max_attribute_value_bytes` (longer strings are truncated), `max_log_body_bytes`,
       `max_span_events`, `max_span_links`, `max_series_per_metric` (new series past it are rejected,
       ingestion warning `otel_series_limit`)
+    * `federation_cache_s` (30, 0..600): how long a federated answer (`Ket.Obs.Federation`, 21 §4.4) is kept in
+      memory; 0 turns the cache off
   """
 
   @limits [
@@ -20,7 +22,8 @@ defmodule Ket.Otel.Settings do
     {"max_log_body_bytes", 65_536, 256, 1_048_576},
     {"max_span_events", 128, 0, 1024},
     {"max_span_links", 128, 0, 1024},
-    {"max_series_per_metric", 10_000, 1, 1_000_000}
+    {"max_series_per_metric", 10_000, 1, 1_000_000},
+    {"federation_cache_s", 30, 0, 600}
   ]
   @flags [{"enabled", true}, {"accept_publishable_keys", true}]
 

@@ -25,10 +25,65 @@ A threshold rule reads one metric, aggregates it over `window_s` (60 s .. 1 day)
 | `jobs.backlog`, `jobs.oldest_age` | the job queues | org |
 | `appdb.size` | the app database | org |
 | `integration.failing` | integration health checks | any |
+| `krm.metric`, `krm.check` | KRM series (`krm_samples`, rollups past raw retention) | env, project, org |
+| `krm.offline`, `krm.buffer`, `krm.config` | KRM monitor state | env, project, org |
 
 Analytics metrics work the same on ClickHouse, DuckDB and Doris. Filters take a value, a list, or a `*` glob
 (`script: "checkout-*"`); `group_by` opens one incident per group (`script`, `provider`, `queue`, `node`, ...).
 A project rule watches every environment of the project and opens one incident per environment.
+
+### Resource monitor (KRM) metrics
+
+- `krm.metric` watches any metric a monitor sends: filter `metric` (required, one name) and aggregate `avg`,
+  `min`, `max`, `p95`, `last`, `sum`, `increase` or `rate` (counters, per second) over the window. Example: disk
+  above 90 %: `{metric: "krm.metric", filters: {metric: "system.filesystem.utilization"}, aggregation: "max",
+  op: ">", threshold: 0.9, group_by: ["monitor", "mountpoint"]}`.
+- `krm.offline` counts monitors that stopped reporting; `krm.config` counts monitors whose agent rejected the
+  pushed config version.
+- `krm.check` counts the health checks that are down (`ratio`: their share), from `krm.check.up`.
+- `krm.buffer` reads the agent's offline buffer: `measure` `dropping` (1 while batches drop, the default),
+  `oldest_age_s` or `bytes`.
+
+Every KRM metric takes `monitor` (a name glob) and `profile` (a profile name glob) as filters, and any label as a
+filter or `group_by` key (series labels such as `mountpoint`, `state` or `check` for `krm.metric` and `krm.check`,
+the monitor's labels for the others). Disabled and pending monitors never count.
+
+One outage pages once: `no_data` of a `krm.metric` rule defaults to `alert` (the metric stopped on a monitor that
+still reports), but while the monitor is offline its groups keep their state and `krm.offline` pages instead.
+`krm.check` and `krm.buffer` only read monitors that still report, for the same reason.
+
+The rule editor lists the metric names your monitors sent and, for the chosen metric, its label keys and values
+(`alert_rules.metrics` with `krm: true` or `krm_metric`). Six KRM rules ship disabled and without routes: monitor
+offline for 2 minutes, node disk above 90 %, memory above 95 %, CPU steal above 20 %, TLS certificate expiring in
+under 14 days and buffer dropping.
+
+### Railway metrics
+
+On Railway ([Running Ket on Railway](self-hosting/railway.md)) the services and replicas are KRM monitors, so
+`krm.metric` and `krm.offline` watch their series ([platform monitors](krm/platform-monitors.md)). Four metrics read
+what only Railway knows:
+
+| Metric | Scope | Value | Filters and `group_by` |
+|---|---|---|---|
+| `railway.deploy` | env | tracked services whose latest deployment is `FAILED` or `CRASHED` (filter `status` for other statuses) | `service`, `status` |
+| `railway.cluster` | env | running replicas of Ket's service that are not in the cluster; use with `for_s: 120` | `replica`, `region` |
+| `railway.budget` | any | Railway connections whose API budget is stretching the poller's streams; use with `for_s: 900` | `name` |
+| `railway.cost` | env | Railway's estimated cost of the month (aggregation `last` or `max`) | `service`, or `connection` and `project` |
+
+`railway.cost` by `service` reads the newest `railway.cost.estimated` point of each tracked service; filtered or
+grouped by `connection` or `project` it reads each Railway project's month estimate from the usage stream
+(the larger one per group). Example: `{metric: "railway.cost", op: ">", threshold: 50, group_by: ["project"]}`.
+`service` matches the Railway service name (`*` globs). `railway.deploy`, `railway.cluster` and `railway.budget`
+read a group without rows as 0.
+
+The event `railway.deploy_failed` fires on each failed or crashed deployment of a tracked service and resolves on
+`railway.deploy_succeeded`, for a rule that pages per deploy instead of per service state.
+
+Five Railway rules ship disabled and without routes: Railway replica not clustered (2 minutes), Railway deploy
+failed, Railway volume almost full (above 85 %), Railway memory near the limit (above 90 % for 10 minutes) and
+Railway API budget throttled (15 minutes).
+
+### Event rules, defaults and preview
 
 Event rules (`kind: "event"`) fire on each event of their type: `export.failed`, `connector.failing`,
 `git_remote.failing`, `integration.failing`, `dsr.failed`, `script.quarantined`, `script.canary_rolled_back`,

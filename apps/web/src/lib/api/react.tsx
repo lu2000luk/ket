@@ -28,7 +28,19 @@ export function useApi(): Api {
 const SCOPE_KEYS = ["org_id", "project_id", "env_id"] as const;
 const resource = (name: string) => name.split(".")[0];
 // resources whose rows show up in another resource's lists (the catalog shows each model's direct access)
-const SHOWN_IN: Record<string, string[]> = { ai_direct_models: ["ai_catalog"] };
+const SHOWN_IN: Record<string, string[]> = {
+  ai_direct_models: ["ai_catalog"],
+  // Railway (#575): a change on one tab shows on the status, streams and replica lists of the others
+  railway: ["railway_services", "railway_metrics", "railway_settings"],
+  railway_services: ["railway_metrics", "railway"],
+  railway_scale: ["railway_replicas", "railway"],
+  railway_roles: ["railway", "railway_replicas"],
+  railway_settings: ["railway", "railway_scale"],
+  railway_limits: ["railway_settings", "railway_scale"],
+  railway_oauth: ["railway"],
+  railway_autoscale: ["railway_scale"],
+  integrations: ["railway"],
+};
 // results of analytics runs, not definitions: a save must not re-run a (possibly minutes-long) query
 const COMPUTE = new Set([
   "insights.query",

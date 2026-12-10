@@ -190,6 +190,38 @@ describe("project and environment settings", () => {
     expect((await findByText("Strict schema")).closest("div")).toBeTruthy();
   });
 
+  it("shows the primary analytics source only with an event import", async () => {
+    const settings = () => ({
+      store_ip: "none",
+      bot_policy: "tag",
+      primary_source: "sdk",
+      strict_schema: false,
+    });
+    const a = api(adminMe(["projects:read", "events:read"], ["integrations:read"]), {
+      "ingest.get_settings": settings,
+      "ingest.list_warnings": () => ({ warnings: [] }),
+      "integrations.list": () => ({
+        integrations: [{ id: "int_1", kind: "posthog", status: "ok" }],
+        next: null,
+      }),
+    });
+    const { findByText } = renderRoute("/acme/app/production/settings/ingest", { api: a });
+    expect(await findByText("Primary analytics source")).toBeTruthy();
+  });
+
+  it("hides the primary analytics source without an event import", async () => {
+    const a = api(adminMe(["projects:read", "events:read"], ["integrations:read"]), {
+      "ingest.get_settings": () => ({ store_ip: "none", bot_policy: "tag", strict_schema: false }),
+      "ingest.list_warnings": () => ({ warnings: [] }),
+      "integrations.list": () => ({ integrations: [], next: null }),
+    });
+    const { findByText, queryByText } = renderRoute("/acme/app/production/settings/ingest", {
+      api: a,
+    });
+    expect(await findByText("Strict schema")).toBeTruthy();
+    expect(queryByText("Primary analytics source")).toBeNull();
+  });
+
   it("opens an ingest warning's sample formatted in a sheet", async () => {
     const a = api(adminMe(["projects:read", "events:read"]), {
       "ingest.get_settings": () => ({ store_ip: "none", bot_policy: "tag", strict_schema: false }),

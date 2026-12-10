@@ -50,5 +50,14 @@ CREATE TABLE IF NOT EXISTS {database}.request_traces
   "node"              VARCHAR DEFAULT '',
   "ket_version"       VARCHAR DEFAULT '',
   "retention_days"    USMALLINT DEFAULT 0,
-  "source"            VARCHAR DEFAULT ''
+  "source"            VARCHAR DEFAULT '',
+  "client_traced"     UTINYINT DEFAULT 0,
+  "client_sampled"    UTINYINT DEFAULT 0,
+  "edge_kind"         VARCHAR DEFAULT '',
+  "edge_request_id"   VARCHAR DEFAULT '',
+  "edge_region"       VARCHAR DEFAULT '',
+  "edge_queue_us"     UINTEGER DEFAULT 0,
+  "replica_id"        VARCHAR DEFAULT '',
+  "replica_region"    VARCHAR DEFAULT '',
+  "deployment_id"     VARCHAR DEFAULT ''
 );

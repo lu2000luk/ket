@@ -1,0 +1,88 @@
+{
+  "name": "Python",
+  "description": "GC, threads and memory of Python targets",
+  "category": "nodes",
+  "params": [
+    {
+      "name": "monitor",
+      "label": "Node",
+      "default": "",
+      "source": {
+        "kind": "krm_monitor",
+        "multi": true
+      }
+    },
+    {
+      "name": "target",
+      "label": "Target",
+      "default": "",
+      "source": {
+        "kind": "krm_label",
+        "metric": "cpython.gc.collections",
+        "label": "target",
+        "multi": true
+      }
+    }
+  ],
+  "variables": {
+    "range": "1h"
+  },
+  "live": {
+    "step": 5,
+    "window_s": 900
+  },
+  "tiles": [
+    {
+      "type": "metric",
+      "title": "GC collections",
+      "config": {
+        "signal": "krm",
+        "name": "cpython.gc.collections",
+        "aggregation": "rate",
+        "by": ["target", "generation"],
+        "matchers": [["monitor", "=~", "${monitor}"], ["target", "=~", "${target}"]]
+      },
+      "w": 6,
+      "h": 3
+    },
+    {
+      "type": "metric",
+      "title": "Objects collected",
+      "config": {
+        "signal": "krm",
+        "name": "cpython.gc.collected_objects",
+        "aggregation": "rate",
+        "by": ["target", "generation"],
+        "matchers": [["monitor", "=~", "${monitor}"], ["target", "=~", "${target}"]]
+      },
+      "w": 6,
+      "h": 3
+    },
+    {
+      "type": "metric",
+      "title": "Threads",
+      "config": {
+        "signal": "krm",
+        "name": "cpython.thread.count",
+        "aggregation": "avg",
+        "by": ["monitor", "target"],
+        "matchers": [["monitor", "=~", "${monitor}"], ["target", "=~", "${target}"]]
+      },
+      "w": 6,
+      "h": 3
+    },
+    {
+      "type": "metric",
+      "title": "Memory",
+      "config": {
+        "signal": "krm",
+        "name": "process.memory.usage",
+        "aggregation": "avg",
+        "by": ["monitor", "target"],
+        "matchers": [["monitor", "=~", "${monitor}"], ["target", "=~", "${target}"]]
+      },
+      "w": 6,
+      "h": 3
+    }
+  ]
+}

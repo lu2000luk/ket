@@ -32,7 +32,14 @@ defmodule Ket.Ops.ParityTest do
     "offers.active" => "offers.list_active",
     "offers.grant" => "offers.grant",
     "offers.revoke" => "offers.revoke",
-    "messages.send" => "messages.send"
+    "messages.send" => "messages.send",
+    "krm_monitors.list" => "krm_monitors.list",
+    # utils.railway (27 §18.1): the script reads Ket.Railway in its env; the Ops are the instance-level twins
+    "railway.status" => "railway.status",
+    "railway.replicas" => "railway_replicas.list",
+    "railway_scale.get" => "railway_scale.get",
+    "railway_scale.preview" => "railway_scale.preview",
+    "railway_scale.apply" => "railway_scale.apply"
   }
 
   # plumbing, not features (01 §9.3): an app has its own HTTP client, secrets are write-only from outside, the log
@@ -48,6 +55,12 @@ defmodule Ket.Ops.ParityTest do
     {"GET", "/me/sessions"},
     {"DELETE", "/me/sessions/:id"},
     {"POST", "/me/password"},
+    # 08 §3 2FA and SSO: the signed-in human's own session state, never a key's
+    {"POST", "/me/2fa/setup"},
+    {"POST", "/me/2fa/enable"},
+    {"POST", "/me/2fa/disable"},
+    {"POST", "/me/2fa/recovery-codes"},
+    {"POST", "/session/sso/discover"},
     {"POST", "/session"},
     {"DELETE", "/session"},
     {"POST", "/session/reauth"},

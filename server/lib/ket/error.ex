@@ -21,6 +21,14 @@ defmodule Ket.Error do
     # dashboard sign-in (01 §4.4, 08 §2.8)
     invalid_credentials: 401,
     totp_required: 401,
+    # 2FA and SSO (08 §2.8, §9.3, #126)
+    invalid_totp: 401,
+    two_factor_required: 403,
+    sso_required: 403,
+    sso_failed: 400,
+    sso_no_account: 403,
+    sso_email_unverified: 403,
+    sso_domain_not_allowed: 403,
     reauth_required: 403,
     forbidden: 403,
     identity_unverified: 403,
@@ -105,7 +113,10 @@ defmodule Ket.Error do
     # message templates (05 §11.5): Liquid, MJML, variables or CAN-SPAM checks failed (`details.errors`)
     template_invalid: 422,
     # maintenance mode (13 §8.6): `details.retry_after` becomes the `Retry-After` header
-    maintenance: 503
+    maintenance: 503,
+    # the KRM agent API (26 §8.2, §9.3): the agent's protocol range misses the server's; `details` names
+    # `min_protocol`/`max_protocol`
+    protocol_unsupported: 426
   }
 
   @doc "The registered codes with their HTTP status (`internal` and unlisted codes are 500)."

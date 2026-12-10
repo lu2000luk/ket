@@ -1,10 +1,14 @@
 defmodule Ket.Integrations.Kinds do
   @moduledoc """
   The kinds catalog (12 §2.3): every `Ket.Integrations.Kind` module Ket ships, by key. Later rows add theirs here
-  (#232 alert channels, #233 script sources, #238 OTLP export, Grafana, #242 Cap, #243 imports, R-31 backup targets,
-  R-32 forges and form platforms, R-41 ad spend: `google_ads`, `meta_ads`, `linkedin_ads`). `config :ket, Ket.Integrations, kinds: %{"key" => Module}` adds kinds (tests).
+  (#232 alert channels, #233 script sources, #238 OTLP export, #239 Grafana, #241 Prometheus/Loki/Tempo data sources,
+  #397 Jaeger/Zipkin observability kinds, #242 Cap, #243 imports, R-31 backup targets, R-32 forges and form platforms (`google_forms`, `typeform`, `tally`, `jotform`, `surveymonkey`,
+  `formbricks`, `limesurvey`, `fillout`, `form_webhook`),
+  R-41 ad spend: `google_ads`, `meta_ads`, `linkedin_ads`; R-46 `railway`). `config :ket, Ket.Integrations,
+  kinds: %{"key" => Module}` adds kinds (tests).
   """
-  alias Ket.Integrations.Kinds.{BackupTargets, Channels, ScriptJob}
+  alias Ket.Integrations.Kinds.{BackupTargets, Channels, DataSources, Forms, ScriptJob}
+  alias Ket.Integrations.Obs
 
   @builtin %{
     "discord" => Channels.Discord,
@@ -22,12 +26,41 @@ defmodule Ket.Integrations.Kinds do
     "alertmanager" => Channels.Alertmanager,
     "script_job" => ScriptJob,
     "otlp" => Ket.Integrations.Kinds.Otlp,
+    "grafana" => Ket.Integrations.Kinds.Grafana,
+    "prometheus" => DataSources.Prometheus,
+    "loki" => DataSources.Loki,
+    "tempo" => DataSources.Tempo,
+    "jaeger" => Obs.Jaeger,
+    "zipkin" => Obs.Zipkin,
+    "posthog" => Ket.Integrations.Kinds.PostHog,
     "s3" => BackupTargets.S3,
     "r2" => BackupTargets.R2,
     "hf_bucket" => BackupTargets.HFBucket,
     "google_ads" => Ket.Integrations.Kinds.AdSpend.Google,
     "meta_ads" => Ket.Integrations.Kinds.AdSpend.Meta,
-    "linkedin_ads" => Ket.Integrations.Kinds.AdSpend.LinkedIn
+    "linkedin_ads" => Ket.Integrations.Kinds.AdSpend.LinkedIn,
+    # R-46: the module lives in the Ket.Railway context (a bare module reference, not a call)
+    "railway" => Ket.Railway.Kind,
+    # crash imports live in Ket.Crashes (it depends on this context; a module name is not a call)
+    "sentry" => Ket.Crashes.Imports.Sentry,
+    "glitchtip" => Ket.Crashes.Imports.GlitchTip,
+    # R-32 (14 Part B): the form platforms, `survey_source` (`Ket.Integrations.Forms`)
+    "google_forms" => Forms.GoogleForms,
+    "typeform" => Forms.Typeform,
+    "tally" => Forms.Tally,
+    "jotform" => Forms.Jotform,
+    "surveymonkey" => Forms.SurveyMonkey,
+    "formbricks" => Forms.Formbricks,
+    "limesurvey" => Forms.LimeSurvey,
+    "fillout" => Forms.Fillout,
+    "form_webhook" => Forms.FormWebhook,
+    # R-32 forges: the clients live in Ket.Forges (14 §4), which depends on this context; a kind is a module name
+    "github" => Ket.Forges.GitHub,
+    "gitlab" => Ket.Forges.GitLab,
+    "bitbucket" => Ket.Forges.Bitbucket,
+    "bitbucket_dc" => Ket.Forges.BitbucketDC,
+    "gitea" => Ket.Forges.Gitea,
+    "forgejo" => Ket.Forges.Forgejo
   }
 
   @doc "Every kind: key → module."
@@ -71,6 +104,7 @@ defmodule Ket.Integrations.Kinds do
       testable: true,
       syncs: function_exported?(mod, :sync, 3),
       queries: function_exported?(mod, :query, 3),
+      matrix: if(Obs.kind?(mod), do: mod.matrix()),
       docs: meta[:docs]
     }
   end

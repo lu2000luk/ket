@@ -1,0 +1,1 @@
+-- ket:noop client_traced and client_sampled are in the request_traces CREATE of 0258 (a DuckDB database starts at the final schema)

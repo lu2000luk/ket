@@ -37,6 +37,13 @@ defmodule Ket.Traces.Vars do
     {"geo.city", :string, "city"},
     {"geo.continent", :string, "continent code (CDN headers)"},
     {"geo.asn", :number, "autonomous system number"},
+    {"edge.kind", :string,
+     "the edge the request came through: railway (null without a trusted edge)"},
+    {"edge.region", :string, "the edge's region, e.g. us-west2"},
+    {"edge.queue_ms", :number,
+     "time between the edge and Ket's start (X-Request-Start), clamped to 0..15 min"},
+    {"replica.id", :string, "the Railway replica that served it (null off Railway)"},
+    {"replica.region", :string, "the region of that replica"},
     {"auth.kind", :string, "pk, sk, pat, sat, vk, session, oauth, none"},
     {"auth.key_id", :string, "key_… or \"\""},
     {"auth.member_id", :string, "mem_… or \"\""},
@@ -66,7 +73,10 @@ defmodule Ket.Traces.Vars do
     {"cache.hits", :list,
      "caches that answered: flags_snapshot, kex, vault, bundle, ai_response, shard_profile"},
     {"trace.span_count", :number, "spans recorded"},
-    {"trace.error_count", :number, "spans that failed"}
+    {"trace.error_count", :number, "spans that failed"},
+    {"trace.client_traced", :bool,
+     "the request carried a valid traceparent (the caller's trace)"},
+    {"trace.client_sampled", :bool, "that traceparent's sampled flag"}
   ]
 
   @schema Map.new(@vars, fn {name, type, _} -> {name, type} end)

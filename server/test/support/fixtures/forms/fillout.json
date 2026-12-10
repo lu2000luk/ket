@@ -1,0 +1,132 @@
+{
+  "forms": [
+    {
+      "name": "Product NPS",
+      "formId": "fo1"
+    }
+  ],
+  "form": {
+    "id": "fo1",
+    "name": "Product NPS",
+    "questions": [
+      {
+        "id": "q_nps",
+        "name": "How likely are you to recommend us to a friend?",
+        "type": "OpinionScale",
+        "min": 0,
+        "max": 10
+      },
+      {
+        "id": "q_sat",
+        "name": "How satisfied are you?",
+        "type": "StarRating",
+        "maxRating": 5
+      },
+      {
+        "id": "q_plan",
+        "name": "Which plan are you on?",
+        "type": "MultipleChoice",
+        "options": [
+          {
+            "id": "o1",
+            "label": "Free",
+            "value": "Free"
+          },
+          {
+            "id": "o2",
+            "label": "Pro",
+            "value": "Pro"
+          }
+        ]
+      },
+      {
+        "id": "q_why",
+        "name": "What could we improve?",
+        "type": "LongAnswer"
+      },
+      {
+        "id": "q_sig",
+        "name": "Sign here",
+        "type": "Signature"
+      }
+    ],
+    "urlParameters": [
+      {
+        "id": "ket_respondent",
+        "name": "ket_respondent"
+      }
+    ]
+  },
+  "submissions": [
+    {
+      "submissionId": "fs1",
+      "submissionTime": "2026-12-01T10:00:00Z",
+      "lastUpdatedAt": "2026-12-01T10:00:00Z",
+      "questions": [
+        {
+          "id": "q_nps",
+          "name": "How likely are you to recommend us to a friend?",
+          "type": "OpinionScale",
+          "value": 9
+        },
+        {
+          "id": "q_sat",
+          "name": "How satisfied are you?",
+          "type": "StarRating",
+          "value": 4
+        },
+        {
+          "id": "q_plan",
+          "name": "Which plan are you on?",
+          "type": "MultipleChoice",
+          "value": "Pro"
+        },
+        {
+          "id": "q_why",
+          "name": "What could we improve?",
+          "type": "LongAnswer",
+          "value": "Faster exports"
+        }
+      ],
+      "urlParameters": [
+        {
+          "id": "ket_respondent",
+          "name": "ket_respondent",
+          "value": "__RESPONDENT__"
+        }
+      ]
+    },
+    {
+      "submissionId": "fs2",
+      "submissionTime": "2026-12-01T11:00:00Z",
+      "lastUpdatedAt": "2026-12-01T11:00:00Z",
+      "questions": [
+        {
+          "id": "q_nps",
+          "name": "How likely are you to recommend us to a friend?",
+          "type": "OpinionScale",
+          "value": 3
+        },
+        {
+          "id": "q_sat",
+          "name": "How satisfied are you?",
+          "type": "StarRating",
+          "value": 2
+        },
+        {
+          "id": "q_plan",
+          "name": "Which plan are you on?",
+          "type": "MultipleChoice",
+          "value": "Free"
+        },
+        {
+          "id": "q_why",
+          "name": "What could we improve?",
+          "type": "LongAnswer",
+          "value": "Too slow"
+        }
+      ],
+      "urlParameters": []
+    }
+  ]
+}

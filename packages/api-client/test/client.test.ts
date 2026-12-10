@@ -473,3 +473,23 @@ describe("session, catalog and sudo (#106)", () => {
     assert.ok(routes["users.kv_incr"]);
   });
 });
+
+describe("trace context (21 §6.5)", () => {
+  test("the registered provider's traceparent rides on every call", async () => {
+    const key = Symbol.for("ket.trace.headers");
+    const g = globalThis as Record<symbol, unknown>;
+    const tp = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01";
+    g[key] = () => ({ traceparent: tp, tracestate: "k=v" });
+    try {
+      const f = fakeFetch(json({ flags: [], next: null }));
+      await createClient({ fetch: f.fetch }).op("flags.list", { env_id: "e" });
+      assert.equal(f.seen[0]?.headers.traceparent, tp);
+      assert.equal(f.seen[0]?.headers.tracestate, "k=v");
+    } finally {
+      delete g[key];
+    }
+    const f = fakeFetch(json({ flags: [], next: null }));
+    await createClient({ fetch: f.fetch }).op("flags.list", { env_id: "e" });
+    assert.equal(f.seen[0]?.headers.traceparent, undefined);
+  });
+});

@@ -14,6 +14,7 @@ defmodule Ket.Crashes.Issues do
   alias Ket.Crashes.{
     Alerts,
     Grouping,
+    Imports,
     Issue,
     IssueActivity,
     IssueFingerprint,
@@ -220,6 +221,13 @@ defmodule Ket.Crashes.Issues do
     end
   end
 
+  @doc "Stores the suspect commits of issue `id` (14 §5.3, ranked by `Ket.Forges.Suspects`)."
+  @spec put_suspect_commits(String.t(), map()) :: :ok
+  def put_suspect_commits(id, suspects) do
+    from(i in Issue, where: i.id == ^id) |> Repo.update_all(set: [suspect_commits: suspects])
+    :ok
+  end
+
   @doc "The ids of an issue and of the issues merged into it."
   @spec with_merged(String.t(), String.t()) :: {:ok, [String.t()]} | {:error, Error.t()}
   def with_merged(env_id, id) do
@@ -272,6 +280,10 @@ defmodule Ket.Crashes.Issues do
 
     if changes[:status] == "resolved",
       do: Repo.after_commit(fn -> Alerts.resolved(issue.env_id, issue) end)
+
+    # 12 §10.2: Sentry/GlitchTip write-back of a status set in Ket
+    if status = changes[:status],
+      do: Repo.after_commit(fn -> Imports.status_changed(issue, status, actor) end)
 
     audit = Map.new(changes, fn {k, v} -> {k, [Map.get(issue, k), v]} end)
     {:ok, Repo.get!(Issue, issue.id), audit}

@@ -40,6 +40,8 @@ Ecto.Migrator.run(repo, [Ecto.Migrator.migrations_path(repo), "test/support/migr
 if repo == Ket.Repo.PG, do: Ecto.Adapters.SQL.Sandbox.mode(repo, :manual)
 
 ExUnit.start(
+  # IPv6 distribution cases (27 §12) need an IPv6 loopback;
+  # the real KRM agent (26 §20): KET_TEST_KRM_BIN or a `cargo build` in packages/krm
   exclude:
     [:ch_cluster, :ch_s3, :ch_spike] ++
       if(System.get_env("KET_TEST_TURSO_URL"), do: [], else: [:turso]) ++
@@ -53,5 +55,22 @@ ExUnit.start(
         else: [:esbuild]
       ) ++
       if(System.find_executable("git"), do: [], else: [:git_interop]) ++
+      if(
+        match?({:ok, ifs} when is_list(ifs), :inet.getifaddrs()) and
+          Enum.any?(elem(:inet.getifaddrs(), 1), fn {_, f} ->
+            {:addr, {0, 0, 0, 0, 0, 0, 0, 1}} in f
+          end),
+        do: [],
+        else: [:ipv6]
+      ) ++
+      if(System.find_executable("escript"), do: [], else: [:escript]) ++
+      if(
+        File.regular?(
+          System.get_env("KET_TEST_KRM_BIN") ||
+            Path.expand("../../packages/krm/target/debug/krm", __DIR__)
+        ),
+        do: [],
+        else: [:krm_binary]
+      ) ++
       if(System.find_executable(System.get_env("KET_NODE_BIN", "node")), do: [], else: [:node])
 )

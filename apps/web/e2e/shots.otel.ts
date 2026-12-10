@@ -421,6 +421,95 @@ const searchLogs = (input: Record<string, unknown>) => ({
   next: null,
 });
 
+// federated sources (21 §4.5): Ket's own tables, a Tempo and a Loki integration and a peer Ket
+const status = (name: string, type: string, kind: string, items: number, over = {}) => ({
+  name,
+  type,
+  kind,
+  status: "ok",
+  error: null,
+  partial: false,
+  took_ms: 40 + items * 3,
+  items,
+  ...over,
+});
+const obsSources = {
+  sources: [
+    ["local", "local", "ket", ["traces", "logs", "metrics"]],
+    ["tempo", "integration", "tempo", ["traces"]],
+    ["loki", "integration", "loki", ["logs"]],
+    ["edge-eu", "peer", "ket", ["traces", "logs", "metrics"]],
+  ].map(([name, type, kind, signals], i) => ({
+    name,
+    type,
+    kind,
+    signals,
+    status: "ok",
+    error: null,
+    integration_id: type === "integration" ? `int_01jc7${i}k2m4q8w` : null,
+    importable: type === "integration",
+  })),
+  max_sources: 8,
+};
+// payments runs on its own Tempo; the cart service is a peer install's
+const fedSource = (service: string) =>
+  service === "payments" ? "tempo" : service === "cart" ? "edge-eu" : "local";
+const fedTrace = {
+  ...trace,
+  spans: spans.map((s) => ({ ...s, source: fedSource(s.service) })),
+  sources: [
+    status("local", "local", "ket", spans.filter((s) => fedSource(s.service) === "local").length),
+    status("tempo", "integration", "tempo", 3),
+    status("edge-eu", "peer", "ket", 1),
+  ],
+};
+const TRACE_SOURCES = ["local", "local", "tempo", "local", "edge-eu", "tempo"];
+const LOG_SOURCES = ["local", "loki", "local", "edge-eu"];
+const obsQuery = (partial: boolean) => (input: Record<string, unknown>) => {
+  const sources = [
+    status("local", "local", "ket", 9),
+    status("tempo", "integration", "tempo", 4),
+    status("loki", "integration", "loki", 3),
+    partial
+      ? status("edge-eu", "peer", "ket", 0, {
+          status: "timeout",
+          error: "no answer within 10000 ms",
+        })
+      : status("edge-eu", "peer", "ket", 2),
+  ];
+  const source = (list: string[], i: number) => {
+    const s = list[i % list.length];
+    return partial && s === "edge-eu" ? "local" : s;
+  };
+  const result =
+    input.shape === "trace_search"
+      ? {
+          traces: traces.map((t, i) => ({
+            trace_id: t.trace_id,
+            root_service: t.root_service,
+            root_name: t.root_name,
+            start_ms: Date.parse(t.start),
+            duration_ms: t.duration_ms,
+            span_count: t.span_count,
+            error_count: t.error_count,
+            source: source(TRACE_SOURCES, i),
+          })),
+        }
+      : {
+          logs: logs.map((l, i) => ({
+            ...l,
+            time_ns: Date.parse(l.ts) * 1_000_000,
+            source: source(LOG_SOURCES, i),
+          })),
+        };
+  return { shape: input.shape, result, sources, partial, cached: false };
+};
+const fedOps: Record<string, Fixture> = {
+  "obs.sources": obsSources,
+  "obs.query": obsQuery(false),
+  "otel_traces.get": fedTrace,
+};
+
 export const otelOps: Record<string, Fixture> = {
   "otel_traces.list": listTraces,
   "otel_traces.get": trace,
@@ -428,6 +517,421 @@ export const otelOps: Record<string, Fixture> = {
   "otel_metrics.names": names,
   "otel_metrics.query": metricResult,
   "insights.get": metricInsight,
+};
+
+// the query APIs page (21 §5.3, #403): settings, a client's snippets, a minted read key
+const OBS_BASE = "https://ket.acme.dev/obs/v1/e/env_01jh8k2m4n6p8q0r2s4t6v8w0x";
+const obsSnippets = (input: Record<string, unknown>) => {
+  const client = String(input.client);
+  const tempo = {
+    title: "Tempo data source",
+    filename: "ket-tempo.yaml",
+    language: "yaml",
+    content: `apiVersion: 1
+datasources:
+  - name: Ket traces (production)
+    type: tempo
+    access: proxy
+    url: ${OBS_BASE}/tempo
+    jsonData:
+      httpHeaderName1: Authorization
+    secureJsonData:
+      httpHeaderValue1: Bearer $KET_OBS_KEY
+`,
+  };
+  const jaeger = {
+    title: "Jaeger data source",
+    filename: "ket-jaeger.yaml",
+    language: "yaml",
+    content: `apiVersion: 1
+datasources:
+  - name: Ket Jaeger (production)
+    type: jaeger
+    access: proxy
+    url: ${OBS_BASE}/jaeger
+    jsonData:
+      httpHeaderName1: Authorization
+    secureJsonData:
+      httpHeaderValue1: Bearer $KET_OBS_KEY
+`,
+  };
+  const curl = {
+    title: "TraceQL search",
+    filename: "search.sh",
+    language: "shell",
+    content: `curl -G -H "Authorization: Bearer $KET_OBS_KEY" "${OBS_BASE}/tempo/api/search" \\
+  --data-urlencode 'q={ status = error } | count() > 1'
+`,
+  };
+  const prometheus = {
+    title: "Prometheus scrape config",
+    filename: "prometheus.yml",
+    language: "yaml",
+    content: `scrape_configs:
+  - job_name: ket-product-production
+    scheme: https
+    metrics_path: /obs/v1/e/env_production/metrics
+    authorization:
+      credentials: $KET_OBS_KEY
+    static_configs:
+      - targets: ["ket.acme.dev"]
+`,
+  };
+  const snippets =
+    client === "grafana" ? [tempo, jaeger] : client === "prometheus" ? [prometheus] : [curl];
+  return { client, snippets };
+};
+export const obsOps: Record<string, Fixture> = {
+  "obs_api.settings_get": {
+    env_id: "env_01jh8k2m4n6p8q0r2s4t6v8w0x",
+    base_path: "/obs/v1/e/env_01jh8k2m4n6p8q0r2s4t6v8w0x",
+    tempo: true,
+    jaeger: true,
+    metrics: true,
+    product_series: 20000,
+    max_range_days: 30,
+    max_traces: 5000,
+    max_series: 500,
+    max_points: 11000,
+    timeout_s: 30,
+    concurrency: 4,
+    rate_per_minute: 60,
+  },
+  "obs_api.connect_snippet": obsSnippets,
+  "keys.create": {
+    id: "key_01jobsread",
+    kind: "sat",
+    name: "obs read production",
+    token: "ket_sat_7Hq2Xv9LmP4rT8wK1nB6cY3dF5gJ0sQe",
+    surfaces: ["obs"],
+  },
+};
+
+// product metrics (#406)
+const PM_SOURCES = [
+  {
+    key: "events",
+    title: "Events",
+    labels: ["event", "platform", "os", "browser", "country", "app_version", "lib"],
+    property_labels: true,
+    params: ["event", "property", "filters", "window_s", "buckets"],
+    measures: [
+      {
+        key: "count",
+        title: "Events",
+        kind: "counter",
+        unit: null,
+        requires: [],
+        default_window_s: null,
+      },
+      {
+        key: "unique_users",
+        title: "Unique users",
+        kind: "gauge",
+        unit: null,
+        requires: [],
+        default_window_s: null,
+      },
+      {
+        key: "sum",
+        title: "Property sum",
+        kind: "counter",
+        unit: null,
+        requires: ["property"],
+        default_window_s: null,
+      },
+      {
+        key: "histogram",
+        title: "Property distribution",
+        kind: "histogram",
+        unit: null,
+        requires: ["property"],
+        default_window_s: null,
+      },
+    ],
+  },
+  {
+    key: "insight",
+    title: "Saved insight",
+    labels: ["series", "breakdown"],
+    property_labels: false,
+    params: ["insight_id"],
+    measures: [
+      {
+        key: "value",
+        title: "Latest value",
+        kind: "gauge",
+        unit: null,
+        requires: ["insight_id"],
+        default_window_s: null,
+      },
+    ],
+  },
+  {
+    key: "ai",
+    title: "AI gateway",
+    labels: ["model", "model_alias", "provider", "status", "route", "app", "key"],
+    property_labels: false,
+    params: ["filters", "window_s", "buckets"],
+    measures: [
+      {
+        key: "requests",
+        title: "Requests",
+        kind: "counter",
+        unit: null,
+        requires: [],
+        default_window_s: null,
+      },
+      {
+        key: "errors",
+        title: "Errors",
+        kind: "counter",
+        unit: null,
+        requires: [],
+        default_window_s: null,
+      },
+      {
+        key: "tokens",
+        title: "Tokens",
+        kind: "counter",
+        unit: "tokens",
+        requires: [],
+        default_window_s: null,
+      },
+      {
+        key: "cost",
+        title: "Cost",
+        kind: "counter",
+        unit: "usd",
+        requires: [],
+        default_window_s: null,
+      },
+      {
+        key: "latency",
+        title: "Latency",
+        kind: "histogram",
+        unit: "ms",
+        requires: [],
+        default_window_s: null,
+      },
+    ],
+  },
+  {
+    key: "flags",
+    title: "Feature flags",
+    labels: ["flag", "variant", "reason"],
+    property_labels: false,
+    params: ["filters", "window_s", "buckets"],
+    measures: [
+      {
+        key: "evaluations",
+        title: "Evaluations",
+        kind: "counter",
+        unit: null,
+        requires: [],
+        default_window_s: null,
+      },
+      {
+        key: "exposed_users",
+        title: "Exposed users",
+        kind: "gauge",
+        unit: null,
+        requires: [],
+        default_window_s: 86400,
+      },
+    ],
+  },
+  {
+    key: "revenue",
+    title: "Revenue",
+    labels: ["provider", "currency", "product", "plan", "country"],
+    property_labels: false,
+    params: ["filters", "window_s", "buckets"],
+    measures: [
+      {
+        key: "revenue",
+        title: "Revenue",
+        kind: "counter",
+        unit: "usd",
+        requires: [],
+        default_window_s: null,
+      },
+      {
+        key: "refunds",
+        title: "Refunds",
+        kind: "counter",
+        unit: "usd",
+        requires: [],
+        default_window_s: null,
+      },
+    ],
+  },
+  {
+    key: "requests",
+    title: "Requests",
+    labels: ["route", "method", "status", "key"],
+    property_labels: false,
+    params: ["filters", "window_s", "buckets"],
+    measures: [
+      {
+        key: "requests",
+        title: "Requests",
+        kind: "counter",
+        unit: null,
+        requires: [],
+        default_window_s: null,
+      },
+      {
+        key: "duration",
+        title: "Duration",
+        kind: "histogram",
+        unit: "ms",
+        requires: [],
+        default_window_s: null,
+      },
+    ],
+  },
+];
+const pm = (o: Record<string, unknown>) => ({
+  env_id: "env_production",
+  params: {},
+  labels: [],
+  interval_s: 60,
+  max_series: 1000,
+  store: true,
+  enabled: true,
+  description: null,
+  series_count: 1,
+  dropped_total: 0,
+  computed_at: "2026-12-09T09:59:12Z",
+  reset_at: "2026-11-20T08:00:00Z",
+  last_error: null,
+  created_by: "mem_01jowner",
+  inserted_at: "2026-11-20T08:00:00Z",
+  updated_at: "2026-11-20T08:00:00Z",
+  unit: null,
+  ...o,
+});
+const PM_METRICS = [
+  pm({
+    id: "pdm_01jsignups",
+    name: "signups",
+    family: "ket_signups",
+    source: "events",
+    measure: "count",
+    kind: "counter",
+    params: { event: "signup" },
+    labels: ["platform", "country"],
+    max_series: 200,
+    series_count: 200,
+    dropped_total: 1843,
+    estimate: 201,
+    description: "Completed sign-ups",
+  }),
+  pm({
+    id: "pdm_01jaicost",
+    name: "ai_cost",
+    family: "ket_ai_cost_usd",
+    source: "ai",
+    measure: "cost",
+    kind: "counter",
+    unit: "usd",
+    labels: ["model"],
+    series_count: 7,
+    estimate: 1001,
+  }),
+  pm({
+    id: "pdm_01jailat",
+    name: "ai_latency",
+    family: "ket_ai_latency_milliseconds",
+    source: "ai",
+    measure: "latency",
+    kind: "histogram",
+    unit: "ms",
+    labels: ["provider"],
+    interval_s: 30,
+    series_count: 3,
+    estimate: 1001,
+  }),
+  pm({
+    id: "pdm_01jexposed",
+    name: "checkout_v2_exposed",
+    family: "ket_checkout_v2_exposed",
+    source: "flags",
+    measure: "exposed_users",
+    kind: "gauge",
+    labels: ["variant"],
+    params: { filters: { flag: "checkout-v2" } },
+    interval_s: 300,
+    series_count: 2,
+    estimate: 1001,
+    store: false,
+  }),
+  pm({
+    id: "pdm_01jmrr",
+    name: "mrr",
+    family: "ket_mrr",
+    source: "insight",
+    measure: "value",
+    kind: "gauge",
+    params: { insight_id: "ins_01jmrr" },
+    interval_s: 3600,
+    computed_at: "2026-12-09T09:00:03Z",
+    estimate: 1,
+    last_error: "insight not found",
+  }),
+  pm({
+    id: "pdm_01jroutes",
+    name: "api_duration",
+    family: "ket_api_duration_milliseconds",
+    source: "requests",
+    measure: "duration",
+    kind: "histogram",
+    unit: "ms",
+    labels: ["route", "status"],
+    max_series: 500,
+    series_count: 64,
+    estimate: 501,
+    enabled: false,
+    computed_at: null,
+  }),
+];
+export const pmOps: Record<string, Fixture> = {
+  "product_metrics.list": { metrics: PM_METRICS, next: null },
+  "product_metrics.sources": { sources: PM_SOURCES },
+  "product_metrics.preview": {
+    estimate: 1001,
+    env_series: 2905,
+    env_cap: 20000,
+    series: 7,
+    dropped: 0,
+    values: [
+      { labels: { model: "gpt-5" }, value: 184.32 },
+      { labels: { model: "claude-sonnet-4-5" }, value: 121.07 },
+      { labels: { model: "gemini-2.5-pro" }, value: 48.9 },
+      { labels: { model: "gpt-5-mini" }, value: 12.44 },
+      { labels: { model: "claude-haiku-4-5" }, value: 6.18 },
+      { labels: { model: "text-embedding-3-large" }, value: 1.02 },
+      { labels: { model: "llama-3.3-70b" }, value: 0.37 },
+    ],
+  },
+  "product_metrics.values": {
+    metrics: [
+      {
+        name: "signups",
+        series: [
+          ["ios", "US", 4120],
+          ["android", "US", 3771],
+          ["web", "US", 2950],
+          ["ios", "DE", 1288],
+          ["web", "GB", 1104],
+          ["android", "BR", 986],
+          ["__other__", "__other__", 1843],
+        ].map(([platform, country, value]) => ({ labels: { platform, country }, value })),
+      },
+    ],
+  },
+  "insights.list": { insights: [], next: null },
 };
 
 const p = "/acme/app/production";
@@ -456,7 +960,39 @@ export const OTEL_SHOTS: Shot[] = [
       await page.getByRole("dialog").first().waitFor();
     },
   },
+  { area, name: "traces-federated", route: `${p}/traces`, ops: { ...otelOps, ...fedOps } },
+  {
+    area,
+    name: "traces-federated-partial",
+    route: `${p}/traces`,
+    ops: { ...otelOps, ...fedOps, "obs.query": obsQuery(true) },
+  },
+  {
+    area,
+    name: "traces-sources-picker",
+    route: `${p}/traces`,
+    ops: { ...otelOps, ...fedOps },
+    play: async (page) => {
+      await page
+        .getByLabel(/^Sources/)
+        .first()
+        .click();
+      await page.getByRole("option", { name: /edge-eu/ }).waitFor();
+    },
+  },
+  { area, name: "trace-federated", route: `${p}/traces/${TRACE}`, ops: { ...otelOps, ...fedOps } },
+  {
+    area,
+    name: "trace-federated-span",
+    route: `${p}/traces/${TRACE}`,
+    ops: { ...otelOps, ...fedOps },
+    play: async (page) => {
+      await page.getByRole("treeitem").nth(7).click();
+      await page.getByRole("dialog").first().waitFor();
+    },
+  },
   { area, name: "logs", route: `${p}/logs`, ops: otelOps },
+  { area, name: "logs-federated", route: `${p}/logs`, ops: { ...otelOps, ...fedOps } },
   { area, name: "logs-trace", route: `${p}/logs?trace_id=${TRACE}&severity=warn`, ops: otelOps },
   {
     area,
@@ -492,5 +1028,77 @@ export const OTEL_SHOTS: Shot[] = [
     name: "metric-insight-new",
     route: `${p}/insights/new?kind=otel_metric`,
     ops: otelOps,
+  },
+  {
+    area,
+    name: "obs-settings",
+    route: `${p}/settings/observability`,
+    ops: obsOps,
+    waitFor: "Tempo API",
+  },
+  {
+    area,
+    name: "obs-settings-key",
+    route: `${p}/settings/observability`,
+    ops: obsOps,
+    play: async (page) => {
+      await page.getByRole("button", { name: "Create read key" }).click();
+      await page.getByText("Read key, shown once").waitFor();
+    },
+  },
+  {
+    area,
+    name: "obs-settings-prometheus",
+    route: `${p}/settings/observability`,
+    ops: obsOps,
+    play: async (page) => {
+      await page.getByRole("tab", { name: "Prometheus" }).click();
+      await page.getByText("prometheus.yml").waitFor();
+    },
+  },
+  {
+    area,
+    name: "product-metrics",
+    route: `${p}/settings/product-metrics`,
+    ops: pmOps,
+    waitFor: "ket_signups",
+  },
+  {
+    area,
+    name: "product-metrics-empty",
+    route: `${p}/settings/product-metrics`,
+    ops: { ...pmOps, "product_metrics.list": { metrics: [], next: null } },
+    waitFor: "No product metrics",
+  },
+  {
+    area,
+    name: "product-metrics-new",
+    route: `${p}/settings/product-metrics`,
+    ops: pmOps,
+    play: async (page) => {
+      await page.getByRole("button", { name: "New metric" }).first().click();
+      const sheet = page.getByRole("dialog");
+      await sheet.getByRole("textbox", { name: "Name" }).fill("ai_cost_by_model");
+      await sheet.getByRole("combobox", { name: "Source" }).click();
+      await page.getByRole("option", { name: "AI gateway" }).click();
+      await sheet.getByRole("combobox", { name: "Measure" }).click();
+      await page.getByRole("option", { name: /^Cost/ }).click();
+      await sheet.getByRole("combobox", { name: "Labels" }).click();
+      await page.getByRole("option", { name: "model", exact: true }).click();
+      await page.keyboard.press("Escape");
+      await sheet.getByRole("button", { name: "Preview" }).click();
+      await sheet.getByText(/Up to 1,001 series/).waitFor();
+    },
+  },
+  {
+    area,
+    name: "product-metrics-values",
+    route: `${p}/settings/product-metrics`,
+    ops: pmOps,
+    play: async (page) => {
+      await page.getByRole("button", { name: "Actions for signups" }).click();
+      await page.getByRole("menuitem", { name: "Current values" }).click();
+      await page.getByText("platform=ios, country=US").waitFor();
+    },
   },
 ];

@@ -617,6 +617,27 @@ describe("setUserOverride and getConfig (05 §19, §9)", () => {
     expect(reqs[0].headers.authorization).toBe(`Bearer ${KEY}`);
   });
 
+  test("21 §6.5: a call made inside a span carries the registered traceparent; the rules poll does not", async () => {
+    const h = server(payload(1, [flag("f", "a")]), (r) =>
+      r.path === "/f/v1/overrides" ? { body: { key: "f", variant: "b" } } : undefined,
+    );
+    const g = globalThis as Record<symbol, unknown>;
+    const tp = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01";
+    g[Symbol.for("ket.trace.headers")] = () => ({ traceparent: tp });
+    try {
+      const k = mk();
+      await k.flags.ready();
+      await k.flags.setUserOverride({ appId: "u_1" }, "f", "b");
+      const o = h.edge.reqs.find((r) => r.path === "/f/v1/overrides");
+      expect(o?.headers.traceparent).toBe(tp);
+      expect(
+        h.edge.reqs.find((r) => r.path === "/f/v1/rules")?.headers.traceparent,
+      ).toBeUndefined();
+    } finally {
+      delete g[Symbol.for("ket.trace.headers")];
+    }
+  });
+
   test("getConfig: the object of a json flag, else the default", async () => {
     server(
       payload(1, [

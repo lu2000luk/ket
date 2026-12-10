@@ -97,21 +97,26 @@ defmodule Ket.Keys.Cache do
       grants: grants(key, env_projects)
     }
 
-    limits =
-      cond do
-        key.kind in Key.restricted_kinds() ->
-          {List.wrap(key.surfaces), Grants.compile_cidrs(key.ip_allow)}
-
-        # 07 §4.10 audience: an OAuth access token is valid on /mcp only
-        key.kind == :mcp ->
-          {["mcp"], Grants.compile_cidrs(key.ip_allow)}
-
-        true ->
-          :any
-      end
-
     expires = key.expires_at && DateTime.to_unix(key.expires_at, :microsecond)
-    {key.token_hash, actor, key.id, key.org_id, project_id, key.env_id, expires, limits}
+    {key.token_hash, actor, key.id, key.org_id, project_id, key.env_id, expires, limits(key)}
+  end
+
+  defp limits(key) do
+    cond do
+      key.kind in Key.restricted_kinds() ->
+        {List.wrap(key.surfaces), Grants.compile_cidrs(key.ip_allow)}
+
+      # 07 §4.10 audience: an OAuth access token is valid on /mcp only
+      key.kind == :mcp ->
+        {["mcp"], Grants.compile_cidrs(key.ip_allow)}
+
+      # 26 §9.2: a KRM token is valid on the agent API only (`/krm/v1/*`), with its own IP allowlist
+      key.kind == :krm ->
+        {["krm"], Grants.compile_cidrs(key.ip_allow)}
+
+      true ->
+        :any
+    end
   end
 
   # an OAuth token keeps its granted scopes beside its restriction grants (07 §4.10: scopes ∩ restrictions ∩ RBAC)
@@ -138,6 +143,7 @@ defmodule Ket.Keys.Cache do
   defp actor_kind(:sat), do: :service_account
   defp actor_kind(:mcp), do: :mcp
   defp actor_kind(:agt), do: :agent
+  defp actor_kind(:krm), do: :krm
 
   # a missing table (owner restarting) fails closed instead of raising
   def fetch(hash) do

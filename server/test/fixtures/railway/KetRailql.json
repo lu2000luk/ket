@@ -1,0 +1,19 @@
+{
+  "railqlQuery": {
+    "__typename": "RailqlRowsResult",
+    "columns": [
+      {"name": "timestamp", "type": "timestamp"},
+      {"name": "service", "type": "string"},
+      {"name": "path", "type": "string"},
+      {"name": "http_status", "type": "int"},
+      {"name": "total_duration", "type": "duration"}
+    ],
+    "rows": [
+      {"values": ["2026-12-09T10:00:01Z", "api", "/checkout", 502, 1830], "display": ["10:00:01", "api", "/checkout", "502", "1.83 s"]},
+      {"values": ["2026-12-09T10:00:07Z", "api", "/checkout", 500, 412], "display": ["10:00:07", "api", "/checkout", "500", "412 ms"]},
+      {"values": ["2026-12-09T10:01:12Z", "api", "/login", 503, 30002], "display": ["10:01:12", "api", "/login", "503", "30 s"]}
+    ],
+    "cursors": {"oldest": "c-0001"},
+    "hasMore": {"older": true}
+  }
+}

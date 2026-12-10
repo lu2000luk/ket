@@ -1,0 +1,85 @@
+# krm service install (openrc)
+# warning: --cap applies to systemd only; ignored for openrc
+install /tmp/krm -> /usr/local/bin/krm
+unless `id -u krm`: run sh -c "addgroup -S krm && adduser -S -D -H -h /var/lib/krm -s /sbin/nologin -G krm krm"
+run addgroup krm docker
+mkdir /etc/krm (0755)
+write /etc/krm/krm.toml (0640)
+  | name = "web-1"
+  | endpoint = "https://ket.example.com"
+  | token_file = "/var/lib/krm/token"
+run chown root:krm /etc/krm/krm.toml
+mkdir /var/lib/krm (0750)
+write /var/lib/krm/token (0600)
+  | <secret>
+run chown -R krm:krm /var/lib/krm
+write /etc/init.d/krm (0755)
+  | #!/sbin/openrc-run
+  | # KetResourceMonitor under OpenRC (26 §11.2), written by `krm service install`
+  | description="KetResourceMonitor (krm)"
+  | command="/usr/local/bin/krm"
+  | command_args="--config /etc/krm/krm.toml run"
+  | command_user="krm:krm"
+  | supervisor="supervise-daemon"
+  | respawn_delay=5
+  | respawn_max=0
+  | output_log="/var/log/krm.log"
+  | error_log="/var/log/krm.log"
+  | 
+  | depend() {
+  | 	need net
+  | }
+run rc-update add krm default
+run rc-service krm start
+
+# krm service install (openrc)
+# warning: --cap applies to systemd only; ignored for openrc
+install /tmp/krm -> /usr/local/bin/krm
+unless `id -u krm`: run sh -c "addgroup -S krm && adduser -S -D -H -h /var/lib/krm -s /sbin/nologin -G krm krm"
+run addgroup krm docker
+mkdir /etc/krm (0755)
+write /etc/krm/krm.toml (0640)
+  | name = "web-1"
+  | endpoint = "https://ket.example.com"
+  | token = "ket_krm_enroll_key_abcd"
+run chown root:krm /etc/krm/krm.toml
+mkdir /var/lib/krm (0750)
+run chown -R krm:krm /var/lib/krm
+write /etc/init.d/krm (0755)
+  | #!/sbin/openrc-run
+  | # KetResourceMonitor under OpenRC (26 §11.2), written by `krm service install`
+  | description="KetResourceMonitor (krm)"
+  | command="/usr/local/bin/krm"
+  | command_args="--config /etc/krm/krm.toml run"
+  | command_user="krm:krm"
+  | supervisor="supervise-daemon"
+  | respawn_delay=5
+  | respawn_max=0
+  | output_log="/var/log/krm.log"
+  | error_log="/var/log/krm.log"
+  | 
+  | depend() {
+  | 	need net
+  | }
+run rc-update add krm default
+run rc-service krm start
+
+# krm service uninstall (openrc)
+run rc-service krm stop (may fail)
+run rc-update del krm default (may fail)
+remove /etc/init.d/krm
+remove /etc/krm/krm.toml
+remove /etc/krm
+remove /var/lib/krm
+
+# krm service status (openrc)
+run rc-service krm status (may fail)
+
+# krm service start (openrc)
+run rc-service krm start
+
+# krm service stop (openrc)
+run rc-service krm stop
+
+# krm service restart (openrc)
+run rc-service krm restart

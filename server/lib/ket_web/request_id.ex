@@ -15,7 +15,8 @@ defmodule KetWeb.RequestId do
   `log_comment`) and the problem+json `request_id`.
 
   The trace (`Ket.Trace`) starts here unless `KET_TRACES=off`; `finish/1` completes its variables from the conn
-  (13 §16.2) and runs the decision (`Ket.Traces.finish/2`). `ket-trace: force` asks to keep the request; it counts
+  (13 §16.2), adds the edge and node facts (`Ket.Trace.Edge`, 27 §9) and runs the decision
+  (`Ket.Traces.finish/2`). `ket-trace: force` asks to keep the request; it counts
   only for a caller authenticated with an `sk`, `pat` or `sat` key or a member session (13 §12.2).
 
   `put/1` is what the routers call: the `req_` id when the request passed `start/1`, else (a router called directly)
@@ -26,6 +27,7 @@ defmodule KetWeb.RequestId do
   require Logger
 
   alias Ket.Ingest.Geo
+  alias Ket.Trace.Edge
   alias Ket.Traces.Vars
   alias KetWeb.Plugs.ClientIP
 
@@ -58,7 +60,10 @@ defmodule KetWeb.RequestId do
           "request.id" => rid,
           "request.type" => type(conn.path_info),
           "request.method" => conn.method,
-          "request.listener" => "public"
+          "request.listener" => "public",
+          # 21 §6.5: whether the caller sent its own trace, and that trace's sampled flag
+          "trace.client_traced" => parent != nil,
+          "trace.client_sampled" => parent != nil and client_sampled?(conn)
         }
       )
 
@@ -153,6 +158,17 @@ defmodule KetWeb.RequestId do
 
   def traceparent(_), do: nil
 
+  # the trace-flags byte of a valid traceparent (bit 0: sampled)
+  defp client_sampled?(conn) do
+    case get_req_header(conn, "traceparent") do
+      [<<_::binary-53, f::binary-2>> | _] ->
+        match?({:ok, <<b>>} when Bitwise.band(b, 1) == 1, hex(f))
+
+      _ ->
+        false
+    end
+  end
+
   # lowercase only (the spec's form); Base.decode16 rejects other characters
   defp hex(s), do: Base.decode16(s, case: :lower)
 
@@ -203,11 +219,14 @@ defmodule KetWeb.RequestId do
         conn
 
       trace ->
+        # 27 §9: the edge's headers, trusted only from the peers of the preset that owns them
+        edge = Edge.read(ClientIP.result(conn).presets, conn.req_headers, trace.start_unix_ns)
+
         # the client's own x-request-id: a lookup key of the stored trace (13 §17.2)
         trace =
-          %{trace | vars: vars(conn, trace)}
-          |> root(conn)
-          |> Map.put(:client_request_id, client_id(conn))
+          %{trace | vars: Map.merge(vars(conn, trace), Edge.vars(edge))}
+          |> root(conn, Edge.attrs(edge))
+          |> Map.merge(%{client_request_id: client_id(conn), edge: edge})
 
         Ket.Traces.finish(trace, force: force?(conn), geo: fn -> geoip(conn) end)
         conn
@@ -302,7 +321,7 @@ defmodule KetWeb.RequestId do
   end
 
   # the root span: `<method> <route>`, the HTTP semantic-convention attributes, failed on a 5xx
-  defp root(%{spans: [root | rest]} = trace, conn) do
+  defp root(%{spans: [root | rest]} = trace, conn, edge_attrs) do
     v = trace.vars
     status = v["response.status"]
 
@@ -319,7 +338,7 @@ defmodule KetWeb.RequestId do
     root = %{
       root
       | name: conn.method <> " " <> v["request.route"],
-        attrs: Map.merge(root.attrs, attrs)
+        attrs: root.attrs |> Map.merge(attrs) |> Map.merge(edge_attrs)
     }
 
     root =
@@ -330,7 +349,7 @@ defmodule KetWeb.RequestId do
     %{trace | spans: [root | rest]}
   end
 
-  defp root(trace, _conn), do: trace
+  defp root(trace, _conn, _edge_attrs), do: trace
 
   defp header(conn, name), do: conn |> get_req_header(name) |> List.first()
 

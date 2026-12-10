@@ -10,7 +10,7 @@ import { t } from "@/lib/i18n";
 import { env, me, mockApi, org, project, signedIn } from "@/test/api";
 import { renderRoute } from "@/test/render";
 import { aiObsOps, REQUESTS } from "../../e2e/ai-obs.fixtures";
-import { requestOps } from "../../e2e/shots.requests";
+import { edgeOps, requestOps } from "../../e2e/shots.requests";
 
 // Monaco needs a real browser: the KEX editor is a textarea speaking the same props
 vi.mock("@/components/editor", () => ({
@@ -245,6 +245,195 @@ describe("request detail", () => {
     });
     const tree = await r.findByRole("tree", { name: t("otel.waterfall") });
     expect(within(tree).getAllByText(t("reqtrace.cached")).length).toBe(3);
+  });
+});
+
+describe("request Export menu", () => {
+  const exported = (i: OpInput) => ({
+    request_id: "req_01jf8x2m4kq7w3v9b5n6t0r1yz",
+    trace_id: "0193a1b2c3d4e5f60718293a4b5c6d7e",
+    format: i.destination ? null : i.format,
+    filename: i.destination ? null : `req_01jf8x2m4kq7w3v9b5n6t0r1yz.${i.format}`,
+    content_type: i.destination ? null : "application/x-protobuf",
+    encoding: i.destination ? null : "base64",
+    content: i.destination ? null : btoa("\x0a\x02ok"),
+    bytes: 4,
+    span_count: 12,
+    customer_span_count: 0,
+    sources: [],
+    sent: i.destination
+      ? { integration_id: i.destination, name: "zipkin-prod", kind: "zipkin" }
+      : null,
+  });
+
+  it("downloads a format and sends to an export integration, with customer spans when asked", async () => {
+    const blobs: Blob[] = [];
+    const had = URL.createObjectURL;
+    URL.createObjectURL = (b: Blob | MediaSource) => {
+      blobs.push(b as Blob);
+      return "blob:x";
+    };
+    const hadRevoke = URL.revokeObjectURL;
+    URL.revokeObjectURL = () => {};
+    try {
+      const r = renderRoute(`${BASE}/requests/req_01jf8x2m4kq7w3v9b5n6t0r1yz`, {
+        api: api({ "request_traces.export": exported }, [...PERMS, "integrations:read"]),
+      });
+      await r.user.click(await r.findByRole("button", { name: t("reqtrace.export") }));
+      const menu = await r.findByRole("menu");
+      await r.user.click(within(menu).getByRole("menuitem", { name: "OTLP protobuf" }));
+      await waitFor(() => expect(blobs).toHaveLength(1));
+      expect(blobs[0].type).toBe("application/x-protobuf");
+      expect(blobs[0].size).toBe(4);
+      const calls = () => r.api.calls.filter((c) => c.name === "request_traces.export");
+      expect(calls()[0].input).toMatchObject({
+        env_id: "env_production",
+        id: "req_01jf8x2m4kq7w3v9b5n6t0r1yz",
+        format: "otlp_proto",
+        include_federated: false,
+      });
+      expect(
+        r.api.calls.find((c) => c.name === "integrations.list")?.input as OpInput,
+      ).toMatchObject({ capability: "telemetry_sink", env_id: "env_production" });
+
+      await r.user.click(await r.findByRole("button", { name: t("reqtrace.export") }));
+      const again = await r.findByRole("menu");
+      await r.user.click(
+        within(again).getByRole("menuitemcheckbox", { name: t("reqtrace.export.customer") }),
+      );
+      await r.user.click(
+        within(again).getByRole("menuitem", { name: t("reqtrace.export.send_to") }),
+      );
+      // the submenu is still animating in (pointer-events: none): a plain click event
+      fireEvent.click(await r.findByRole("menuitem", { name: /zipkin-prod/ }));
+      await waitFor(() => expect(calls()).toHaveLength(2));
+      expect(calls()[1].input).toMatchObject({
+        destination: "int_01jfexportzipkin0000000000",
+        include_federated: true,
+      });
+      expect(blobs).toHaveLength(1);
+    } finally {
+      URL.createObjectURL = had;
+      URL.revokeObjectURL = hadRevoke;
+    }
+  });
+
+  it("offers no Send to without integrations:read", async () => {
+    const r = renderRoute(`${BASE}/requests/req_01jf8x2m4kq7w3v9b5n6t0r1yz`, { api: api() });
+    await r.user.click(await r.findByRole("button", { name: t("reqtrace.export") }));
+    const menu = await r.findByRole("menu");
+    expect(within(menu).queryByRole("menuitem", { name: t("reqtrace.export.send_to") })).toBeNull();
+    expect(r.api.calls.some((c) => c.name === "integrations.list")).toBe(false);
+  });
+});
+
+describe("Railway's edge (27 §11, #568)", () => {
+  // vitest's mock API wants the app's ApiError for a 404 (the harness' mock server answers HTTP)
+  const get = (i: OpInput) => {
+    try {
+      return call(edgeOps["request_traces.get"], i);
+    } catch {
+      throw new ApiError(404, "not_found", "request trace not found");
+    }
+  };
+  const edgeApi = (over: Ops = {}) => api({ ...edgeOps, "request_traces.get": get, ...over });
+  const REQ = "req_01jf8x2m4kq7w3v9b5n6t0r1yz";
+
+  it("shows the Edge section: edge status, the legs, replica and Open in Railway", async () => {
+    const r = renderRoute(`${BASE}/requests/${REQ}`, { api: edgeApi() });
+    const edge = await r.findByRole("region", { name: t("reqtrace.edge.title") });
+    expect(within(edge).getByText(t("reqtrace.edge.at_edge"))).toBeTruthy();
+    expect(within(edge).getAllByText("us-west2").length).toBeGreaterThan(0);
+    expect(edge.querySelector("[data-replica]")?.textContent).toContain("4f6a0b1c");
+    expect(edge.querySelectorAll("[data-leg]").length).toBe(4);
+    const open = within(edge).getByRole("link", { name: t("reqtrace.edge.open_railway") });
+    expect(open.getAttribute("href")).toMatch(/^https:\/\/railway\.com\/project\//);
+    // statuses match: no warning
+    expect(within(edge).queryByRole("alert")).toBeNull();
+  });
+
+  it("warns when the client got another status from the edge", async () => {
+    const r = renderRoute(`${BASE}/requests/req_01jf8y7c2kq7w3v9b5n6t0r3cd`, { api: edgeApi() });
+    const edge = await r.findByRole("region", { name: t("reqtrace.edge.title") });
+    expect(
+      within(edge).getByText(t("reqtrace.edge.mismatch", { edge: "502", ket: "200" })),
+    ).toBeTruthy();
+    expect(
+      within(edge).getAllByText(/upstream_reset_after_response_started/, { selector: "p" }).length,
+    ).toBe(2);
+  });
+
+  it("says when the edge log is not available", async () => {
+    const r = renderRoute(`${BASE}/requests/req_01jf8y7c2kq7w3v9b5n6t0r4ef`, { api: edgeApi() });
+    expect(await r.findByText(t("reqtrace.edge.unavailable"))).toBeTruthy();
+  });
+
+  it("draws synthetic edge, queue and upstream bars in the waterfall, not in the flamegraph", async () => {
+    const r = renderRoute(`${BASE}/requests/${REQ}?view=waterfall`, { api: edgeApi() });
+    const tree = await r.findByRole("tree", { name: t("otel.waterfall") });
+    for (const name of ["railway.edge us-west2", "edge.queue", "edge.upstream"])
+      expect(within(tree).getByText(name)).toBeTruthy();
+    fireEvent.click(r.getByRole("button", { name: t("reqtrace.flamegraph") }));
+    const flame = await r.findByRole("listbox", { name: t("reqtrace.flamegraph") });
+    expect(within(flame).queryByRole("option", { name: /^edge\./ })).toBeNull();
+  });
+
+  it("draws Railway's real spans instead of the synthetic bars", async () => {
+    const r = renderRoute(`${BASE}/requests/req_01jf8y7c2kq7w3v9b5n6t0r2ab?view=waterfall`, {
+      api: edgeApi(),
+    });
+    const tree = await r.findByRole("tree", { name: t("otel.waterfall") });
+    expect(within(tree).getByText("railway-edge us-west2")).toBeTruthy();
+    expect(within(tree).queryByText("edge.upstream")).toBeNull();
+  });
+
+  it("opens an edge-only request as its HTTP log", async () => {
+    const r = renderRoute(`${BASE}/requests/Xq1Lz9TpRmKc2bN7wE4dYg`, { api: edgeApi() });
+    const edge = await r.findByRole("region", { name: t("reqtrace.edge.title") });
+    expect(within(edge).getByText(/Connection refused/, { selector: "p" })).toBeTruthy();
+    expect(r.getAllByText(t("reqtrace.edge.only")).length).toBeGreaterThan(0);
+    expect(r.api.calls.find((c) => c.name === "railway_edge.http_log")?.input).toMatchObject({
+      env_id: "env_production",
+      id: "Xq1Lz9TpRmKc2bN7wE4dYg",
+    });
+  });
+
+  it("filters by edge region and replica, and lists edge-only requests from railway_edge.list", async () => {
+    const r = renderRoute(`${BASE}/requests?edge_region=us-west2&replica_region=us-west2`, {
+      api: edgeApi(),
+    });
+    await r.findByRole("table", { name: t("reqtrace.title") });
+    expect(
+      r.api.calls.find((c) => c.name === "request_traces.list")?.input as OpInput,
+    ).toMatchObject({ edge_region: "us-west2", replica_region: "us-west2" });
+    expect(await r.findByRole("button", { name: t("reqtrace.edge.only") })).toBeTruthy();
+
+    const only = renderRoute(`${BASE}/requests?edge_only=1&edge_status=5`, { api: edgeApi() });
+    const grid = await only.findByRole("table", { name: t("reqtrace.edge.logs") });
+    await waitFor(() => expect(within(grid).getByText("/i/v1/batch")).toBeTruthy());
+    const input = only.api.calls.find(
+      (c) => c.name === "railway_edge.list" && (c.input as OpInput).edge_only,
+    )?.input as OpInput;
+    expect(input).toMatchObject({ env_id: "env_production", edge_only: true, status_class: 5 });
+    expect(only.api.calls.some((c) => c.name === "request_traces.list")).toBe(false);
+  });
+
+  it("drops the trace-only filters on entering edge mode, and no per-row Edge only chip", async () => {
+    const r = renderRoute(`${BASE}/requests?errors=1&type=api&edge_only=1&edge_region=us-west2`, {
+      api: edgeApi(),
+    });
+    const grid = await r.findByRole("table", { name: t("reqtrace.edge.logs") });
+    await waitFor(() =>
+      expect(r.router.state.location.search).toEqual({ edge_only: 1, edge_region: "us-west2" }),
+    );
+    await waitFor(() => expect(within(grid).getAllByRole("row").length).toBeGreaterThan(1));
+    expect(within(grid).queryByText(t("reqtrace.edge.only"))).toBeNull();
+  });
+
+  it("hides the edge filters when nothing came through an edge", async () => {
+    const r = renderRoute(`${BASE}/requests`, { api: api() });
+    await r.findByRole("table", { name: t("reqtrace.title") });
+    expect(r.queryByRole("button", { name: t("reqtrace.edge.only") })).toBeNull();
   });
 });
 

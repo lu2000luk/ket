@@ -1,0 +1,114 @@
+{
+  "name": "BEAM",
+  "description": "Run queues, schedulers, memory and processes of BEAM targets",
+  "category": "nodes",
+  "params": [
+    {
+      "name": "monitor",
+      "label": "Node",
+      "default": "",
+      "source": {
+        "kind": "krm_monitor",
+        "multi": true
+      }
+    },
+    {
+      "name": "target",
+      "label": "Target",
+      "default": "",
+      "source": {
+        "kind": "krm_label",
+        "metric": "beam.memory.total",
+        "label": "target",
+        "multi": true
+      }
+    }
+  ],
+  "variables": {
+    "range": "1h"
+  },
+  "live": {
+    "step": 5,
+    "window_s": 900
+  },
+  "tiles": [
+    {
+      "type": "metric",
+      "title": "Run queue",
+      "config": {
+        "signal": "krm",
+        "name": "beam.run_queue.length",
+        "aggregation": "max",
+        "by": ["monitor", "target"],
+        "matchers": [["monitor", "=~", "${monitor}"], ["target", "=~", "${target}"]]
+      },
+      "w": 6,
+      "h": 3
+    },
+    {
+      "type": "metric",
+      "title": "Scheduler utilization",
+      "config": {
+        "signal": "krm",
+        "name": "beam.scheduler.utilization",
+        "aggregation": "avg",
+        "by": ["monitor", "target"],
+        "matchers": [["monitor", "=~", "${monitor}"], ["target", "=~", "${target}"]]
+      },
+      "w": 6,
+      "h": 3
+    },
+    {
+      "type": "metric",
+      "title": "Memory",
+      "config": {
+        "signal": "krm",
+        "name": "beam.memory.total",
+        "aggregation": "avg",
+        "by": ["monitor", "target"],
+        "matchers": [["monitor", "=~", "${monitor}"], ["target", "=~", "${target}"]]
+      },
+      "w": 6,
+      "h": 3
+    },
+    {
+      "type": "metric",
+      "title": "Memory by type",
+      "config": {
+        "signal": "krm",
+        "name": "beam.memory",
+        "aggregation": "avg",
+        "by": ["target", "type"],
+        "matchers": [["monitor", "=~", "${monitor}"], ["target", "=~", "${target}"]]
+      },
+      "w": 6,
+      "h": 3
+    },
+    {
+      "type": "metric",
+      "title": "Processes",
+      "config": {
+        "signal": "krm",
+        "name": "beam.process.count",
+        "aggregation": "last",
+        "by": ["monitor", "target"],
+        "matchers": [["monitor", "=~", "${monitor}"], ["target", "=~", "${target}"]]
+      },
+      "w": 6,
+      "h": 3
+    },
+    {
+      "type": "metric",
+      "title": "Reductions",
+      "config": {
+        "signal": "krm",
+        "name": "beam.reductions",
+        "aggregation": "rate",
+        "by": ["monitor", "target"],
+        "matchers": [["monitor", "=~", "${monitor}"], ["target", "=~", "${target}"]]
+      },
+      "w": 6,
+      "h": 3
+    }
+  ]
+}

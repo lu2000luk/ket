@@ -29,30 +29,33 @@ defmodule Ket.Backups.Tables do
     integration_env_overrides integrations ai_alias_env_mappings ai_batches ai_budgets ai_conversations
     ai_direct_models ai_eval_runs ai_files ai_guardrails ai_jobs ai_online_evals ai_preset_labels
     ai_prompt_labels ai_provider_disables ai_providers ai_rate_limits ai_routing_rules ai_virtual_key_settings
-    api_keys approval_requests audience_lists audit_entries broadcast_runs channel_connections in_app_messages journey_enrollments journeys message_deliveries suppressions user_subscriptions user_unsubscribes behavior_space_models behavior_space_states cohort_materializations
+    api_keys approval_requests krm_config_versions krm_monitors krm_profiles audience_lists audit_entries broadcast_runs channel_connections in_app_messages journey_enrollments journeys message_deliveries suppressions user_subscriptions user_unsubscribes behavior_space_models behavior_space_states cohort_materializations
     cohort_size_history computed_values config_values connector_env_configs cookieless_salts crash_alert_rules
     dashboard_view_opens data_subject_requests deploy_requests dsr_tasks env_data_keys experiments
     export_destinations export_runs feedback feedback_clusters findings flag_env_states flag_revisions
-    flag_rollout_plans flag_scheduled_changes flag_target_sets flag_target_uploads git_remotes
-    issue_fingerprints issues layers pii_findings policies referral_codes referral_conversions referral_programs
+    flag_rollout_plans flag_scheduled_changes flag_target_sets flag_target_uploads git_remotes grafana_dashboards
+    issue_fingerprints issues layers pii_findings policies product_metrics referral_codes referral_conversions referral_programs
     release_deploys report_runs reports
     retention_policies revenue_customers revenue_settings revenue_sources script_deployments script_schedules
     secret_values shard_state share_links sql_query_history subject_suppressions survey_states tracked_links
     ui_bindings ui_env_versions ui_preview_links user_kv_entries webhook_endpoints webhook_incoming
     webhook_incoming_deliveries sync_destinations audience_syncs audience_sync_members)
-  @project ~w(ai_catalog_overrides ai_eval_datasets ai_evaluators ai_model_aliases ai_presets ai_prompts
+  @project ~w(annotation_settings annotations ai_catalog_overrides ai_eval_datasets ai_evaluators ai_model_aliases ai_presets ai_prompts
     ai_satisfaction_models ai_search_providers behavior_spaces clients cohorts computed_definitions config_vars
     connectors dashboards debug_artifact_uploads debug_artifacts digests elixir_hook_versions event_definitions
-    flag_code_refs flag_lifecycle_states flags git_objects git_repos group_types insights message_templates metrics offers
+    flag_code_refs flag_lifecycle_states flags forge_sources git_objects git_repos group_types insights message_templates metrics offers
     project_counters project_grants property_definitions registries releases script_versions scripts secrets
     subscription_topics surveys ui_items event_permissions)
-  @org ~w(alert_deliveries audit_checkpoints audit_sinks memberships oauth_codes oauth_grants)
+  @org ~w(alert_deliveries audit_checkpoints audit_sinks memberships oauth_codes oauth_grants sso_connections
+    verified_domains)
 
   @special %{
     "orgs" => {:self, :org},
     "projects" => {:self, :project},
     "environments" => {:self, :env},
     "members" => {:via, "id", "memberships", "member_id"},
+    # 2FA recovery codes (08 §2.8) travel with their member
+    "member_recovery_codes" => {:via, "member_id", "memberships", "member_id"},
     "agent_events" => {:via, "run_id", "agent_runs", "id"},
     "ai_eval_items" => {:via, "dataset_id", "ai_eval_datasets", "id"},
     "ai_preset_versions" => {:via, "preset_id", "ai_presets", "id"},
@@ -62,7 +65,11 @@ defmodule Ket.Backups.Tables do
     "git_ref_log" => {:via, "repo_id", "git_repos", "id"},
     "git_refs" => {:via, "repo_id", "git_repos", "id"},
     "integration_runs" => {:via, "integration_id", "integrations", "id"},
+    # Railway scale changes (27 §14.1) travel with their railway install
+    "railway_scale_changes" => {:via, "integration_id", "integrations", "id"},
+    "railway_autoscale_rules" => {:via, "integration_id", "integrations", "id"},
     "issue_activities" => {:via, "issue_id", "issues", "id"},
+    "release_commits" => {:via, "release_id", "releases", "id"},
     "journey_node_counts" => {:via, "journey_id", "journeys", "id"},
     "journey_versions" => {:via, "journey_id", "journeys", "id"},
     "message_template_versions" => {:via, "template_id", "message_templates", "id"},

@@ -36,8 +36,18 @@ describe("every manifest route renders without the error boundary", () => {
         },
       ]),
     ) as Partial<Record<OpName, (i: OpInput) => unknown>>;
+    const base = signedIn((shot.me ?? ME) as Me);
     const requests = {
-      ...signedIn((shot.me ?? ME) as Me),
+      ...base,
+      "GET /instance": () => ({ ...base["GET /instance"](), ...shot.instance }),
+      // `me: null` is a signed-out visitor (login pages), as the screenshot harness answers it
+      ...(shot.me === null
+        ? {
+            "GET /me": () => {
+              throw new ApiError(401, "unauthenticated", "Sign in");
+            },
+          }
+        : {}),
       ...Object.fromEntries(Object.entries(shot.requests ?? {}).map(([k, v]) => [k, () => v])),
     };
     for (const [k, v] of Object.entries(shot.storage ?? {})) localStorage.setItem(k, v);

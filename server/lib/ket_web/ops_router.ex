@@ -30,7 +30,8 @@ defmodule KetWeb.OpsRouter do
   Op catalog for UI gating and the command palette: name, summary, permission, scope, risk, confirm, dry_run,
   sensitive, method and path; public like the document), `POST /api/v1/batch`
   (≤ 50 `{name, input}` calls, each authorized and audited on its own, non-atomic, results in order, one
-  rate-limit token per call). `events.tail` streams through `KetWeb.EventsTail`, and `scripts.scratch_stream` through
+  rate-limit token per call). `events.tail` streams through `KetWeb.EventsTail`, `live_metrics.stream` through
+  `KetWeb.LiveMetrics`, and `scripts.scratch_stream` through
   `KetWeb.ScratchStream` and `ai_playground.stream` through `KetWeb.PlaygroundStream` when the request accepts
   `text/event-stream`.
 
@@ -47,7 +48,17 @@ defmodule KetWeb.OpsRouter do
 
   alias Ket.{Accounts, Error, Idempotency, Ingest, Keys, Ops, Tenancy}
   alias Ket.Insights.Shares
-  alias KetWeb.{EventsTail, PlaygroundStream, Problem, RequestId, ScratchStream, Session}
+
+  alias KetWeb.{
+    EventsTail,
+    LiveMetrics,
+    PlaygroundStream,
+    Problem,
+    RequestId,
+    ScratchStream,
+    Session
+  }
+
   alias KetWeb.Plugs.ClientIP
 
   @max_body 8 * 1024 * 1024
@@ -138,11 +149,13 @@ defmodule KetWeb.OpsRouter do
   defp route(%{method: "POST", path_info: ["api", "v1", "batch"]} = conn, rid),
     do: serve(conn, rid, &batch_cost/1, &batch_mode/3)
 
+  @env_streams %{"events.tail" => EventsTail, "live_metrics.stream" => LiveMetrics}
+
   defp route(conn, rid) do
     case match(conn.method, conn.path_info) do
-      # the stream authenticates and re-checks on its own heartbeat
-      {:ok, "events.tail", %{"env_id" => env_id}} ->
-        EventsTail.call(conn, env_id, rid)
+      # the stream authenticates and re-checks on its own heartbeat (live boards too, 26 §16.1)
+      {:ok, name, %{"env_id" => env_id}} when is_map_key(@env_streams, name) ->
+        Map.fetch!(@env_streams, name).call(conn, env_id, rid)
 
       # 03 §22, 04 §15.2: SSE for an EventSource, the Op's JSON answer otherwise
       {:ok, name, params} when name in ["scripts.scratch_stream", "ai_playground.stream"] ->
@@ -267,11 +280,32 @@ defmodule KetWeb.OpsRouter do
 
     # sudo runs after authentication and the body read: commits name their (env) branch in the body
     serve(conn, rid, fn _ -> 1 end, fn conn, actor, body ->
+      path_params = current(path_params, actor)
+
       case sudo(conn, op, Map.merge(body, path_params)) do
         :ok -> {run_op(conn, actor, body, op, path_params), mode}
         {:error, e} -> {{:error, e}, :release}
       end
     end)
+  end
+
+  # a key bound to one environment (an `sk` key, used by the server SDKs) names that environment, or its project,
+  # `current` in the path: `/api/v1/projects/current/annotations`
+  defp current(params, %Ket.Actor{key_id: key, env_ids: [env]}) when is_binary(key) do
+    Map.new(params, fn
+      {"env_id", "current"} -> {"env_id", env}
+      {"project_id", "current"} -> {"project_id", project_of(env)}
+      kv -> kv
+    end)
+  end
+
+  defp current(params, _actor), do: params
+
+  defp project_of(env) do
+    case Tenancy.get_environment(env) do
+      %{project_id: p} -> p
+      nil -> "current"
+    end
   end
 
   # a public read (no credentials): a system actor runs only this Op, which checks the token itself; the rate
@@ -604,9 +638,11 @@ defmodule KetWeb.OpsRouter do
 
       input = Map.merge(base, path)
 
-      op.name
-      |> Ops.run(Session.in_org(actor, input), input, audit_opts(conn))
-      |> tap(&if(match?({:ok, _}, &1), do: note_deprecated(op, actor)))
+      with {:ok, placed} <- Session.place(conn, actor, input) do
+        op.name
+        |> Ops.run(placed, input, audit_opts(conn))
+        |> tap(&note_deprecated(&1, op, actor))
+      end
     end
   end
 
@@ -679,8 +715,11 @@ defmodule KetWeb.OpsRouter do
     do: :telemetry.execute([:ket, :api, :deprecated_call], %{count: 1}, %{op: op.name})
 
   # 08 §3.2: the calling key's `last_deprecated_call_at` / `last_deprecated_op`
-  defp note_deprecated(%{deprecated: nil}, _actor), do: :ok
-  defp note_deprecated(op, actor), do: Keys.note_deprecated(actor, op.name)
+  # a successful call of a deprecated Op is noted on its key
+  defp note_deprecated({:ok, _}, %{deprecated: d} = op, actor) when d != nil,
+    do: Keys.note_deprecated(actor, op.name)
+
+  defp note_deprecated(_result, _op, _actor), do: :ok
 
   @doc false
   def http_date(%Date{} = d),
@@ -764,8 +803,9 @@ defmodule KetWeb.OpsRouter do
   defp batch_run(conn, actor, name, input) do
     with {:ok, op} <- Ops.fetch(name),
          :ok <- sudo(conn, op, input),
-         {:ok, _} = ok <- Ops.run(name, Session.in_org(actor, input), input, audit_opts(conn)) do
-      note_deprecated(op, actor)
+         {:ok, placed} <- Session.place(conn, actor, input),
+         {:ok, _} = ok <- Ops.run(name, placed, input, audit_opts(conn)) do
+      note_deprecated(ok, op, actor)
       ok
     else
       # an unknown name: `Ops.run/4` answers the not-found error

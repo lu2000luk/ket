@@ -9,7 +9,7 @@ import { kindIcon } from "@/components/brand-icons";
 import { TimeSeries } from "@/components/charts/time-series";
 import { Choice, Confirm } from "@/components/data/parts";
 import { type Column, DataGrid, TwoLine } from "@/components/data-grid";
-import { FilterBar, useUrlFilter } from "@/components/filter-bar";
+import { FilterBar, useUrlFilter, useUrlSearch } from "@/components/filter-bar";
 import { OptionalField, OptionalFields } from "@/components/optional-field";
 import { HideWhenEmpty, PageHeader } from "@/components/page";
 import { EmptyState, QueryError } from "@/components/states";
@@ -32,6 +32,7 @@ import {
 } from "@/components/ui/sheet";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs";
+import { Textarea } from "@/components/ui/textarea";
 import { useApi, useOpMutation, useOpQuery } from "@/lib/api";
 import { useOpPages } from "@/lib/data";
 import { formatDateTime, type MessageKey, t } from "@/lib/i18n";
@@ -59,11 +60,23 @@ import {
   windowLabel,
 } from "@/lib/ops-alerts";
 import { errorMessage, toast } from "@/lib/toast";
+import { useDebounced } from "@/lib/use-debounced";
 import { cn } from "@/lib/utils";
 
 export function OpsAlerts({ scope, writable }: { scope: AlertScope; writable: boolean }) {
   const [tab, setTab] = useUrlFilter("tab");
-  const [editing, setEditing] = useState<OpsRule | "new" | null>(null);
+  const { search, set: setSearch } = useUrlSearch();
+  // "Create alert" links (a node chart): `?new=<metric>&f.<filter>=<value>&name=` open a filled-in new rule once
+  const [seed, setSeed] = useState(() => (writable ? seedOf(search) : null));
+  const [editing, setEditing] = useState<OpsRule | "new" | null>(() => (seed ? "new" : null));
+  const closeRule = () => {
+    setEditing(null);
+    if (!seed) return;
+    setSeed(null);
+    const clear: Record<string, undefined> = { new: undefined, name: undefined };
+    for (const k of Object.keys(search)) if (k.startsWith("f.")) clear[k] = undefined;
+    setSearch(clear);
+  };
   const current = tab ?? "rules";
   return (
     <>
@@ -97,7 +110,12 @@ export function OpsAlerts({ scope, writable }: { scope: AlertScope; writable: bo
           <SettingsTab scope={scope} writable={writable} />
         </TabsPanel>
       </Tabs>
-      <RuleSheet scope={scope} rule={editing} onOpenChange={(o) => !o && setEditing(null)} />
+      <RuleSheet
+        scope={scope}
+        rule={editing}
+        seed={seed ?? undefined}
+        onOpenChange={(o) => !o && closeRule()}
+      />
     </>
   );
 }
@@ -353,7 +371,30 @@ function draftOf(r: OpsRule | null): Draft {
 
 /** The metric over a custom event (`event` and `prop.<key>` filters, count / property aggregates / users / absence). */
 const EVENT_METRIC = "event.custom";
+/** Any KRM series (`metric` filter); the other KRM metrics read monitor state or health checks. */
+const NODE_METRIC = "krm.metric";
+const BUFFER_MEASURES = ["dropping", "oldest_age_s", "bytes"];
+
+type KrmCatalog = { metrics?: string[]; labels?: { key?: string; values?: string[] }[] };
+
+/** The KRM pickers (`alert_rules.metrics` with `krm` / `krm_metric`): metric names, label keys and their values. */
+function useKrmCatalog(scope: AlertScope, typed: string, on: boolean) {
+  // one catalog query once typing stops, not one per keystroke
+  const metric = useDebounced(typed);
+  const q = useOpQuery<{ krm?: KrmCatalog }>(
+    "alert_rules.metrics",
+    { ...scope, kind: "threshold", krm: true, ...(metric ? { krm_metric: metric } : {}) },
+    { enabled: on },
+  );
+  const labels = new Map<string, string[]>();
+  for (const l of q.data?.krm?.labels ?? []) if (l.key) labels.set(l.key, l.values ?? []);
+  return { metrics: q.data?.krm?.metrics ?? [], labels };
+}
+
+const uniq = (xs: string[]) => [...new Set(xs)];
 const EVENT_NUMERIC = ["sum", "avg", "min", "max", "p95"];
+/** A PromQL instant query on a prometheus connector (12 §7.2): filters `connector` and `query`, kept whole. */
+const PROM_METRIC = "connector_query";
 const aggLabel = (a: string) =>
   a === "unique_users" ? t("oa.agg_unique_users") : a === "absence" ? t("oa.agg_absence") : a;
 
@@ -367,6 +408,7 @@ export function ruleInput(d: Draft) {
       .map(([k, v]) => {
         // a custom event metric names one event (or glob) and one property
         if (d.metric === EVENT_METRIC && (k === "event" || k === "property")) return [k, v.trim()];
+        if (d.metric === PROM_METRIC) return [k, v.trim()];
         const vs = v
           .split(",")
           .map((x) => x.trim())
@@ -399,13 +441,90 @@ export function ruleInput(d: Draft) {
   };
 }
 
+/** The connector and PromQL of a `connector_query` rule; a project or env rule picks from the project's connectors. */
+function PromQueryFields({
+  scope,
+  connector,
+  query,
+  onConnector,
+  onQuery,
+}: {
+  scope: AlertScope;
+  connector: string;
+  query: string;
+  onConnector: (v: string) => void;
+  onQuery: (v: string) => void;
+}) {
+  const list = useOpQuery<{ connectors: { name: string; kind: string }[] }>(
+    "connectors.list",
+    { project_id: scope.project_id, limit: 200 },
+    { enabled: !!scope.project_id },
+  );
+  const options: PickerOption[] = (list.data?.connectors ?? [])
+    .filter((c) => c.kind === "prometheus")
+    .map((c) => ({ value: c.name, label: c.name, icon: kindIcon("prometheus") }));
+  return (
+    <>
+      <Field>
+        <FieldLabel>{t("oa.connector")}</FieldLabel>
+        {scope.project_id ? (
+          <Picker
+            label={t("oa.connector")}
+            className="w-full"
+            options={options}
+            value={connector || null}
+            onChange={(v) => onConnector(v ?? "")}
+            empty={t("oa.no_prometheus")}
+          />
+        ) : (
+          <Input
+            required
+            maxLength={63}
+            value={connector}
+            onChange={(e) => onConnector(e.target.value)}
+          />
+        )}
+      </Field>
+      <Field>
+        <FieldLabel>{t("oa.promql")}</FieldLabel>
+        <Textarea
+          required
+          rows={4}
+          maxLength={4000}
+          spellCheck={false}
+          value={query}
+          onChange={(e) => onQuery(e.target.value)}
+          placeholder='sum by (service) (rate(http_requests_total{code=~"5.."}[5m]))'
+          className="font-mono"
+        />
+        <FieldDescription>{t("oa.promql_help")}</FieldDescription>
+      </Field>
+    </>
+  );
+}
+
+/** A new rule filled in from the URL (`new` = metric, `f.<key>` = filters, `name`), or null. */
+function seedOf(search: Record<string, unknown>): Partial<Draft> | null {
+  if (typeof search.new !== "string" || !search.new) return null;
+  const filters = Object.entries(search)
+    .filter(([k, v]) => k.startsWith("f.") && v != null && v !== "")
+    .map(([k, v]): [string, string] => [k.slice(2), String(v)]);
+  return {
+    metric: search.new,
+    filters,
+    ...(typeof search.name === "string" ? { name: search.name } : {}),
+  };
+}
+
 function RuleSheet({
   scope,
   rule,
+  seed,
   onOpenChange,
 }: {
   scope: AlertScope;
   rule: OpsRule | "new" | null;
+  seed?: Partial<Draft>;
   onOpenChange: (o: boolean) => void;
 }) {
   return (
@@ -416,6 +535,7 @@ function RuleSheet({
             key={rule === "new" ? "new" : rule.id}
             scope={scope}
             rule={rule === "new" ? null : rule}
+            seed={rule === "new" ? seed : undefined}
             onDone={() => onOpenChange(false)}
           />
         )}
@@ -427,13 +547,15 @@ function RuleSheet({
 function RuleForm({
   scope,
   rule,
+  seed,
   onDone,
 }: {
   scope: AlertScope;
   rule: OpsRule | null;
+  seed?: Partial<Draft>;
   onDone: () => void;
 }) {
-  const [d, setD] = useState<Draft>(() => draftOf(rule));
+  const [d, setD] = useState<Draft>(() => ({ ...draftOf(rule), ...seed }));
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setD((x) => ({ ...x, [k]: v }));
   const metricsQ = useOpQuery<{ metrics: OpsMetric[] }>("alert_rules.metrics", {
     org_id: scope.org_id,
@@ -462,6 +584,8 @@ function RuleForm({
       filters: x.filters.filter(([k]) => next?.filters?.includes(k)),
       group_by: x.group_by.filter((g) => next?.group_by?.includes(g)),
       name: x.name || next?.title || "",
+      // a node metric that stops on a reachable monitor fires; leaving it goes back to the plain default
+      no_data: key === NODE_METRIC ? "alert" : x.metric === NODE_METRIC ? "keep" : x.no_data,
     }));
   }
 
@@ -480,12 +604,28 @@ function RuleForm({
   }));
   const threshold = d.kind === "threshold";
   const custom = d.metric === EVENT_METRIC;
+  const prom = d.metric === PROM_METRIC;
   const agg = d.aggregation || (m?.default ?? "");
   const absence = custom && agg === "absence";
   const filter = (k: string) => d.filters.find(([x]) => x === k)?.[1] ?? "";
   const setFilter = (k: string, v: string) =>
     set("filters", [...d.filters.filter(([x]) => x !== k), [k, v]]);
   const props = d.filters.filter(([k]) => k.startsWith("prop."));
+  const anyLabel = !!m?.any_label;
+  const node = d.metric === NODE_METRIC;
+  const krm = useKrmCatalog(
+    scope,
+    node ? filter("metric").trim() : d.metric === "krm.check" ? "krm.check.up" : "",
+    anyLabel,
+  );
+  const labelKeys = [...krm.labels.keys()];
+  const filterKeys = anyLabel
+    ? uniq([...(m?.filters ?? []).filter((k) => !(node && k === "metric")), ...labelKeys])
+    : (m?.filters ?? []);
+  const groupKeys = anyLabel ? uniq([...(m?.group_by ?? []), ...labelKeys]) : (m?.group_by ?? []);
+  const suggest = new Map(krm.labels);
+  if (d.metric === "krm.buffer") suggest.set("measure", BUFFER_MEASURES);
+  const listed = node ? d.filters.filter(([k]) => k !== "metric") : d.filters;
 
   return (
     <form onSubmit={submit} className="flex min-h-0 flex-1 flex-col">
@@ -513,6 +653,24 @@ function RuleForm({
           />
           {m?.description && <FieldDescription>{m.description}</FieldDescription>}
         </Field>
+        {node && (
+          <Field>
+            <FieldLabel>{t("oa.krm_metric")}</FieldLabel>
+            <Input
+              required
+              maxLength={200}
+              list="krm-metric-names"
+              placeholder="system.cpu.utilization"
+              value={filter("metric")}
+              onChange={(e) => setFilter("metric", e.target.value)}
+            />
+            <datalist id="krm-metric-names">
+              {krm.metrics.map((n) => (
+                <option key={n} value={n} />
+              ))}
+            </datalist>
+          </Field>
+        )}
         {threshold && (
           // biome-ignore lint/a11y/useSemanticElements: a labelled row of inputs
           <div
@@ -564,18 +722,21 @@ function RuleForm({
                 </Field>
               </>
             )}
-            <Field className="w-28">
-              <FieldLabel>{absence ? t("oa.absence_window") : t("oa.window")}</FieldLabel>
-              <Choice
-                label={t("oa.window")}
-                value={String(d.window_s)}
-                className="w-full min-w-0"
-                options={WINDOWS.concat(WINDOWS.includes(d.window_s) ? [] : [d.window_s]).map(
-                  (w) => ({ value: String(w), label: windowLabel(w) }),
-                )}
-                onChange={(v) => set("window_s", Number(v))}
-              />
-            </Field>
+            {/* a PromQL query carries its own range ([5m]); the rule's window does not apply */}
+            {!prom && (
+              <Field className="w-28">
+                <FieldLabel>{absence ? t("oa.absence_window") : t("oa.window")}</FieldLabel>
+                <Choice
+                  label={t("oa.window")}
+                  value={String(d.window_s)}
+                  className="w-full min-w-0"
+                  options={WINDOWS.concat(WINDOWS.includes(d.window_s) ? [] : [d.window_s]).map(
+                    (w) => ({ value: String(w), label: windowLabel(w) }),
+                  )}
+                  onChange={(v) => set("window_s", Number(v))}
+                />
+              </Field>
+            )}
           </div>
         )}
         {custom && (
@@ -612,14 +773,26 @@ function RuleForm({
             }
           />
         )}
-        {!custom && (m?.filters?.length ?? 0) > 0 && (
-          <FiltersEditor
-            keys={m?.filters ?? []}
-            value={d.filters}
-            onChange={(v) => set("filters", v)}
+        {prom && (
+          <PromQueryFields
+            scope={scope}
+            connector={filter("connector")}
+            query={filter("query")}
+            onConnector={(v) => setFilter("connector", v)}
+            onQuery={(v) => setFilter("query", v)}
           />
         )}
-        {threshold && (m?.group_by?.length ?? 0) > 0 && (
+        {!custom && !prom && filterKeys.length > 0 && (
+          <FiltersEditor
+            keys={filterKeys}
+            suggest={suggest}
+            value={listed}
+            onChange={(v) =>
+              set("filters", node ? [...d.filters.filter(([k]) => k === "metric"), ...v] : v)
+            }
+          />
+        )}
+        {threshold && groupKeys.length > 0 && (
           <Field>
             <FieldLabel>{t("oa.group_by")}</FieldLabel>
             <Picker
@@ -628,7 +801,7 @@ function RuleForm({
               label={t("oa.group_by")}
               className="w-full"
               placeholder={t("oa.group_by_none")}
-              options={(m?.group_by ?? []).map((g) => ({ value: g, label: g }))}
+              options={groupKeys.map((g) => ({ value: g, label: g }))}
               value={d.group_by}
               onChange={(v) => set("group_by", v)}
             />
@@ -795,10 +968,13 @@ function PropFiltersEditor({
 
 function FiltersEditor({
   keys,
+  suggest,
   value,
   onChange,
 }: {
   keys: string[];
+  /** known values per key (KRM labels), offered while typing */
+  suggest?: Map<string, string[]>;
   value: [string, string][];
   onChange: (v: [string, string][]) => void;
 }) {
@@ -820,9 +996,17 @@ function FiltersEditor({
             aria-label={t("oa.filter_value")}
             className="min-w-0 flex-1"
             placeholder={t("oa.filter_hint")}
+            list={suggest?.get(k)?.length ? `oa-filter-${i}` : undefined}
             value={v}
             onChange={(e) => onChange(value.map((p, j) => (j === i ? [p[0], e.target.value] : p)))}
           />
+          {!!suggest?.get(k)?.length && (
+            <datalist id={`oa-filter-${i}`}>
+              {suggest.get(k)?.map((x) => (
+                <option key={x} value={x} />
+              ))}
+            </datalist>
+          )}
           <Button
             type="button"
             variant="ghost"

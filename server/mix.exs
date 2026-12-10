@@ -118,6 +118,8 @@ defmodule Ket.MixProject do
       {:opentelemetry, "~> 1.7.0"},
       {:opentelemetry_api, "~> 1.5.0"},
       {:opentelemetry_exporter, "~> 1.11.0"},
+      # OTLP/gRPC listener (12 §6.2): a Cowboy listener of its own; Bandit cannot send HTTP/2 trailers
+      {:grpc_server, "~> 1.1.0"},
       {:opentelemetry_phoenix, "~> 2.0.1"},
       {:opentelemetry_bandit, "~> 0.3.0"},
       {:opentelemetry_ecto, "~> 1.2.0"},

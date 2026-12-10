@@ -24,8 +24,12 @@ request (at most 1 KB per message) and, when the judge is on, held in memory for
 
 ## Capturing SDK signals
 
-```ts nocheck browser SDK fragment (ket, messageId, conversationId, element undeclared)
+```ts
+import { init } from "@ket/js";
 import { message } from "@ket/js/ai";
+
+declare const messageId: string, conversationId: string, element: HTMLElement;
+const ket = init("ket_pk_…", { host: "https://ket.example.com" });
 const m = message(ket, { messageId, conversationId });
 m.streamEnded();
 const dispose = m.observe(element); // copy, dwell and abandon, automatically
@@ -99,8 +103,12 @@ environment's providers.
 Estimates are never served to publishable or virtual keys. The app's backend reads them with its secret key and
 passes them to the widget:
 
-```tsx nocheck React fragment (estimate fetched by the app backend)
-import { AIFeedback } from "@ket/react";
+```tsx
+import { AIFeedback, type SentimentOption } from "@ket/react";
+
+// from the app backend: ai_satisfaction.get_estimates and the configured options
+declare const messageId: string, conversationId: string, sentimentOptions: SentimentOption[];
+declare const est: { predicted_value: string | null; predicted_rating: number; confidence: number };
 
 <AIFeedback
   messageId={messageId}

@@ -46,6 +46,7 @@ import {
   type RequestTrace,
   type RequestTraceDetail,
   selfTime,
+  shortRailwayId,
   spanLabel,
   spanLink,
   statusTone,
@@ -136,6 +137,24 @@ export function LinkChips({
       {links.map((l) => (
         <LinkChip key={`${l.kind}:${l.id}`} link={l} base={base} requestId={requestId} />
       ))}
+    </div>
+  );
+}
+
+/** One fact of a request's facts grid (`<dl>`): label over value, both truncated. */
+export function Fact({
+  label,
+  children,
+  className,
+}: {
+  label: string;
+  children: ReactNode;
+  className?: string;
+}) {
+  return (
+    <div className={cn("flex min-w-0 flex-col gap-0.5", className)} data-copy-row>
+      <dt className="truncate text-meta text-muted-foreground">{label}</dt>
+      <dd className="min-w-0 truncate text-body">{children ?? "—"}</dd>
     </div>
   );
 }
@@ -273,6 +292,38 @@ export function RequestsGrid({
       cell: (r) => <span className="text-muted-foreground">{keepLabel(r.keep_reason)}</span>,
     },
     {
+      id: "replica",
+      header: t("reqtrace.edge.replica"),
+      className: "w-36",
+      defaultHidden: true,
+      title: (r) =>
+        r.replica_id ? [r.replica_id, r.replica_region].filter(Boolean).join(" · ") : undefined,
+      cell: (r) =>
+        r.replica_id ? (
+          <span className="flex min-w-0 items-center gap-1.5">
+            <span className="font-mono text-mono">{shortRailwayId(r.replica_id)}</span>
+            {r.replica_region && (
+              <span className="truncate text-muted-foreground">{r.replica_region}</span>
+            )}
+          </span>
+        ) : (
+          <span className="text-muted-foreground">—</span>
+        ),
+    },
+    {
+      id: "edge_region",
+      header: t("reqtrace.edge.region"),
+      className: "w-32",
+      defaultHidden: true,
+      title: (r) => r.edge_region ?? undefined,
+      cell: (r) =>
+        r.edge_region ? (
+          <span className="truncate">{r.edge_region}</span>
+        ) : (
+          <span className="text-muted-foreground">—</span>
+        ),
+    },
+    {
       id: "spans",
       header: t("reqtrace.spans"),
       numeric: true,
@@ -338,7 +389,7 @@ export function IdLookup({ open }: { open: (id: string) => void }) {
         placeholder={t("reqtrace.id_placeholder")}
         aria-label={t("reqtrace.open_id")}
         title={bad ? t("reqtrace.id_invalid") : undefined}
-        className="w-64 ps-6 font-mono"
+        className="w-72 ps-6 font-mono"
       />
     </form>
   );

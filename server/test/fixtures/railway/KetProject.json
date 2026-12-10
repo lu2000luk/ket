@@ -1,0 +1,1 @@
+{"project": {"id": "{{project_id}}", "name": "shop", "workspaceId": "{{workspace_id}}", "environments": {"edges": [{"node": {"id": "{{environment_id}}", "name": "production"}}, {"node": {"id": "env-staging", "name": "staging"}}]}, "services": {"edges": [{"node": {"id": "{{service_id}}", "name": "ket"}}, {"node": {"id": "svc-pg", "name": "Postgres"}}]}}}

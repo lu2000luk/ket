@@ -247,9 +247,9 @@ export function userLabel(u: Pick<UserSummary, "user_id" | "app_user_id" | "prop
   return u.user_id;
 }
 
-/** Saves `text` as a file through a temporary object URL. */
-export function downloadText(filename: string, text: string, type = "text/csv") {
-  const url = URL.createObjectURL(new Blob([text], { type }));
+/** Saves `text` (or raw bytes) as a file through a temporary object URL. */
+export function downloadText(filename: string, text: string | Uint8Array, type = "text/csv") {
+  const url = URL.createObjectURL(new Blob([text as BlobPart], { type }));
   const a = document.createElement("a");
   a.href = url;
   a.download = filename;

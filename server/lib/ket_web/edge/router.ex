@@ -11,6 +11,7 @@ defmodule KetWeb.Edge.Router do
   """
   use Plug.Router
 
+  alias Ket.Cluster.Drain
   alias Ket.{Error, Ingest}
   alias Ket.Ingest.{Compat, Inflight}
 
@@ -100,6 +101,9 @@ defmodule KetWeb.Edge.Router do
   post("/i/v1/sentry/api/:_project/envelope", do: Envelope.call(conn, :sentry))
   post("/i/v1/sentry/api/:_project/store", do: Envelope.call(conn, :store))
   post("/i/v1/hooks/:id", do: Hooks.call(conn, id))
+
+  # SurveyMonkey checks a webhook URL with HEAD before it accepts it (14 §11.1); every id answers alike (no oracle)
+  head("/i/v1/hooks/:_id", do: Plug.Conn.send_resp(conn, 200, ""))
   get("/i/v1/feedback/config", do: Feedback.config(conn))
 
   # OpenTelemetry OTLP/HTTP (12 §6.2): protobuf or JSON, its own body limits
@@ -166,7 +170,9 @@ defmodule KetWeb.Edge.Router do
   defp ingest(conn, endpoint) do
     token = token(conn)
 
-    with {:ok, auth} <- Ingest.early_auth(token, endpoint, client_ip(conn)),
+    # a draining node (SIGTERM, 08 §6) takes no new batches: the SDK retries on another node
+    with :ok <- draining(),
+         {:ok, auth} <- Ingest.early_auth(token, endpoint, client_ip(conn)),
          {conn, after_ack} <- Inflight.run(fn -> do_ingest(conn, endpoint, token, auth) end) do
       # the answer is out: identity, the live tail and the rest of the fan-out are post-response work (13 §15.4)
       Ket.Trace.phase(:post_response)
@@ -179,6 +185,12 @@ defmodule KetWeb.Edge.Router do
       {:error, %Error{} = e} ->
         close(conn, e)
     end
+  end
+
+  defp draining do
+    if Drain.draining?(),
+      do: {:error, Error.new(:unavailable, "this node is shutting down", %{retry_after: 1})},
+      else: :ok
   end
 
   defp close(conn, e),

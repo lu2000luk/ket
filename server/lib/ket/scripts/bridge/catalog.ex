@@ -134,7 +134,34 @@ defmodule Ket.Scripts.Bridge.Catalog do
     "ad_spend.diagnose" => {"ad_spend:read", {:op, "ad_spend.diagnose"}},
     "ad_spend.audit" => {"ad_spend:read", {:op, "ad_spend.audit"}},
     "ad_spend_sources.get_state" => {"ad_spend:write", {:op, "ad_spend_sources.get_state"}},
-    "ad_spend_sources.set_state" => {"ad_spend:write", {:op, "ad_spend_sources.set_state"}}
+    "ad_spend_sources.set_state" => {"ad_spend:write", {:op, "ad_spend_sources.set_state"}},
+    # utils.annotations (22 §20, #431): chart annotations, run with the insights permissions of their Ops
+    "annotations.list" => {"annotations:read", {:op, "annotations.list", "insights:read"}},
+    "annotations.create" => {"annotations:write", {:op, "annotations.create", "insights:write"}},
+    "annotations.update" => {"annotations:write", {:op, "annotations.update", "insights:write"}},
+    "annotations.delete" => {"annotations:write", {:op, "annotations.delete", "insights:write"}},
+    # utils.metrics (26 §15.2, #554): KRM series, PromQL and the monitors; read only (configuration Ops need
+    # monitors:write through their own grants)
+    "krm_metrics.query" => {"metrics:read", {:op, "krm_metrics.query", "analytics:read"}},
+    "krm_metrics.latest" => {"metrics:read", {:op, "krm_metrics.latest", "analytics:read"}},
+    "obs.promql" => {"metrics:read", {:op, "obs.promql", "analytics:read"}},
+    "krm_monitors.list" => {"metrics:read", {Ket.Scripts.Bridge.Dispatch, :krm_monitors_list}},
+    "krm_monitors.get" => {"metrics:read", {:op, "krm_monitors.get", "monitors:read"}},
+    # utils.railway (27 §18.1, #565): status, replicas and scale read Ket.Railway in the invocation's env (its Ops
+    # are instance-level, beyond a script actor); the edge log runs its Op; scale.apply only with `railway: "admin"`
+    # granted by name
+    "railway.status" => {"railway:read", {Module.concat(["Ket", "Railway", "Script"]), :status}},
+    "railway.replicas" =>
+      {"railway:read", {Module.concat(["Ket", "Railway", "Script"]), :replicas}},
+    "railway_edge.http_log" => {"railway:read", {:op, "railway_edge.http_log", "analytics:read"}},
+    "railway_scale.get" =>
+      {"railway:read", {Module.concat(["Ket", "Railway", "Script"]), :scale_get}},
+    "railway_scale.preview" =>
+      {"railway:read", {Module.concat(["Ket", "Railway", "Script"]), :scale_preview}},
+    "railway_scale.apply" =>
+      {"railway:admin", {Module.concat(["Ket", "Railway", "Script"]), :scale_apply}},
+    # utils.surveys.link (14 §10.4): a user's form link, allowed in every hook class without a capability
+    "surveys.link" => {nil, {:op, "surveys.link", "surveys:read"}}
   }
 
   @spec fetch(String.t()) :: {:ok, {String.t() | nil, term()}} | :error

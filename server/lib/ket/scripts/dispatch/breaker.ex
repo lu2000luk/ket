@@ -130,6 +130,18 @@ defmodule Ket.Scripts.Dispatch.Breaker do
   @doc false
   def reset(key), do: :ets.delete(@table, key)
 
+  @doc "Breakers open on this node now (0 before the table exists)."
+  @spec open_count() :: non_neg_integer()
+  def open_count do
+    now = now_ms()
+
+    :ets.select_count(@table, [
+      {{:_, :_, :"$1", :_, :_, :_, :_}, [{:is_integer, :"$1"}, {:>, :"$1", now}], [true]}
+    ])
+  rescue
+    ArgumentError -> 0
+  end
+
   # a new window: start it once (the exact old row), the counts restart
   defp roll(key) do
     now = now_ms()

@@ -257,7 +257,14 @@ defmodule Ket.Proxy do
     boot = Application.get_env(:ket, :boot, [])
     ingest = Application.get_env(:ket, :ingest, [])
 
-    {boot[:trusted_proxies] || [], ingest[:trusted_proxies] || [],
+    # the `railway` preset trusts every public peer, so only on Railway (KET_RAILWAY=off drops it) and only without a
+    # TCP proxy, which reaches the container past the HTTP edge (27 §4, §9.1); a manual `railway` entry is ignored
+    rw = Application.get_env(:ket, Ket.Railway, [])[:env]
+    railway = if rw && rw[:tcp_proxy_domain] == nil, do: ["railway"], else: []
+    entries = Enum.reject(boot[:trusted_proxies] || [], &(String.trim(&1) == "railway"))
+
+    {entries ++ railway,
+     Enum.reject(ingest[:trusted_proxies] || [], &(String.trim(&1) == "railway")),
      boot[:client_ip_headers] || ["auto"], boot[:geo_headers] || :auto, geo_source(),
      boot[:geo_custom_headers] || [], ingest[:region_header], ingest[:region_subdivision_header],
      Ranges.data().version}

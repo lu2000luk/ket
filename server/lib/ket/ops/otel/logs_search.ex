@@ -53,6 +53,12 @@ defmodule Ket.Ops.Otel.LogsSearch do
           items: AttributeFilter.schema(),
           description: "record attributes that must equal these values"
         },
+        resource: %Schema{
+          type: :array,
+          maxItems: 10,
+          items: AttributeFilter.schema(),
+          description: "resource attributes that must equal these values (e.g. ket.krm.monitor)"
+        },
         limit: %Schema{type: :integer, minimum: 1, maximum: 500, description: "default 100"},
         after: %Schema{type: :string, maxLength: 200, description: "`next` of the previous page"}
       },
@@ -82,7 +88,8 @@ defmodule Ket.Ops.Otel.LogsSearch do
     Searches the log records the environment received over OTLP (POST /otlp/v1/logs), newest first (default 100, at
     most 500 per page; pass `next` as `after`). Window from/to (default the last hour). Filters: severity (minimum:
     trace, debug, info, warn, error, fatal), service, q (case-insensitive text in the body), trace_id and span_id
-    (a trace's logs), user_id (`usr_`) and attributes (`[{key, value}]`, all must equal). Each record: time,
+    (a trace's logs), user_id (`usr_`), attributes and resource (record and resource attributes, `[{key, value}]`,
+    all must equal; a KRM node's logs: service krm, resource ket.krm.monitor). Each record: time,
     severity, body, event name, service, trace and span ids, attributes and resource attributes; distinct_id is null
     without pii:read.
     """,
@@ -138,12 +145,15 @@ defmodule Ket.Ops.Otel.LogsSearch do
           to: to,
           user_uuid: user,
           severity: @severities[input.severity],
-          attributes: for(a <- input.attributes || [], do: {field(a, :key), field(a, :value)})
+          attributes: pairs(input.attributes),
+          resource: pairs(input.resource)
         })
 
       Read.logs(opts[:target].env_id, filters, Common.read_opts(actor, opts))
     end
   end
+
+  defp pairs(list), do: for(a <- list || [], do: {field(a, :key), field(a, :value)})
 
   defp field(m, k), do: Map.get(m, k) || Map.get(m, to_string(k))
 end

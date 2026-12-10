@@ -1,0 +1,234 @@
+{
+  "uid": "ket-product",
+  "title": "Ket: product analytics",
+  "tags": ["ket"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "editable": true,
+  "time": {
+    "from": "now-7d",
+    "to": "now"
+  },
+  "refresh": "5m",
+  "templating": {
+    "list": [
+      {
+        "name": "ket_url",
+        "label": "Ket URL",
+        "type": "textbox",
+        "query": "https://ket.example.com",
+        "current": {
+          "text": "https://ket.example.com",
+          "value": "https://ket.example.com"
+        }
+      },
+      {
+        "name": "env_id",
+        "label": "Environment",
+        "type": "textbox",
+        "query": "env_",
+        "current": {
+          "text": "env_",
+          "value": "env_"
+        }
+      },
+      {
+        "name": "insight_id",
+        "label": "Insight",
+        "type": "textbox",
+        "query": "ins_",
+        "current": {
+          "text": "ins_",
+          "value": "ins_"
+        }
+      }
+    ]
+  },
+  "annotations": {
+    "list": [
+      {
+        "builtIn": 1,
+        "datasource": {
+          "type": "grafana",
+          "uid": "-- Grafana --"
+        },
+        "enable": true,
+        "hide": true,
+        "iconColor": "rgba(0, 211, 255, 1)",
+        "name": "Annotations & Alerts",
+        "type": "dashboard"
+      },
+      {
+        "datasource": {
+          "type": "grafana",
+          "uid": "-- Grafana --"
+        },
+        "enable": true,
+        "iconColor": "#8F3BB8",
+        "name": "Ket",
+        "target": {
+          "type": "tags",
+          "tags": ["ket"],
+          "limit": 100,
+          "matchAny": false
+        }
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "Events per hour",
+      "gridPos": {
+        "h": 9,
+        "w": 16,
+        "x": 0,
+        "y": 0
+      },
+      "datasource": {
+        "type": "yesoreyeram-infinity-datasource",
+        "uid": "ket-infinity"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "yesoreyeram-infinity-datasource",
+            "uid": "ket-infinity"
+          },
+          "type": "json",
+          "source": "url",
+          "parser": "backend",
+          "format": "timeseries",
+          "url": "${ket_url}/api/v1/environments/${env_id}/insights/frame",
+          "url_options": {
+            "method": "POST",
+            "body_type": "raw",
+            "body_content_type": "application/json",
+            "data": "{\"ketql\": \"SELECT toStartOfHour(timestamp) AS time, count() AS events FROM events WHERE timestamp >= {date_from} AND timestamp < {date_to} GROUP BY time ORDER BY time\", \"from\": ${__from}, \"to\": ${__to}, \"interval_ms\": ${__interval_ms}, \"records\": true}"
+          },
+          "root_selector": "records",
+          "columns": [
+            {
+              "selector": "time",
+              "text": "time",
+              "type": "timestamp_epoch"
+            },
+            {
+              "selector": "events",
+              "text": "events",
+              "type": "number"
+            }
+          ]
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      }
+    },
+    {
+      "id": 2,
+      "type": "bargauge",
+      "title": "Top events",
+      "gridPos": {
+        "h": 9,
+        "w": 8,
+        "x": 16,
+        "y": 0
+      },
+      "datasource": {
+        "type": "yesoreyeram-infinity-datasource",
+        "uid": "ket-infinity"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "yesoreyeram-infinity-datasource",
+            "uid": "ket-infinity"
+          },
+          "type": "json",
+          "source": "url",
+          "parser": "backend",
+          "format": "table",
+          "url": "${ket_url}/api/v1/environments/${env_id}/insights/frame",
+          "url_options": {
+            "method": "POST",
+            "body_type": "raw",
+            "body_content_type": "application/json",
+            "data": "{\"ketql\": \"SELECT event, count() AS n FROM events WHERE timestamp >= {date_from} AND timestamp < {date_to} GROUP BY event ORDER BY n DESC LIMIT 10\", \"from\": ${__from}, \"to\": ${__to}, \"records\": true}"
+          },
+          "root_selector": "records",
+          "columns": [
+            {
+              "selector": "event",
+              "text": "event",
+              "type": "string"
+            },
+            {
+              "selector": "n",
+              "text": "n",
+              "type": "number"
+            }
+          ]
+        }
+      ],
+      "options": {
+        "orientation": "horizontal",
+        "displayMode": "basic",
+        "reduceOptions": {
+          "values": true,
+          "calcs": [],
+          "fields": "/^n$/"
+        }
+      }
+    },
+    {
+      "id": 3,
+      "type": "table",
+      "title": "Saved insight",
+      "gridPos": {
+        "h": 10,
+        "w": 24,
+        "x": 0,
+        "y": 9
+      },
+      "datasource": {
+        "type": "yesoreyeram-infinity-datasource",
+        "uid": "ket-infinity"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "yesoreyeram-infinity-datasource",
+            "uid": "ket-infinity"
+          },
+          "type": "json",
+          "source": "url",
+          "parser": "backend",
+          "format": "table",
+          "url": "${ket_url}/api/v1/environments/${env_id}/insights/frame",
+          "url_options": {
+            "method": "POST",
+            "body_type": "raw",
+            "body_content_type": "application/json",
+            "data": "{\"insight_id\": \"${insight_id}\", \"from\": ${__from}, \"to\": ${__to}, \"interval_ms\": ${__interval_ms}, \"records\": true}"
+          },
+          "root_selector": "records",
+          "columns": []
+        }
+      ]
+    }
+  ]
+}

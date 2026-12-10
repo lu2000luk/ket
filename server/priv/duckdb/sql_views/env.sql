@@ -33,7 +33,7 @@ SELECT e.uuid AS uuid, CAST(e.event AS VARCHAR) AS event, e.ts AS timestamp,
   CAST(e.utm_term AS VARCHAR) AS utm_term, CAST(e.screen_name AS VARCHAR) AS screen_name,
   e.group_0 AS group_0, e.group_1 AS group_1, e.group_2 AS group_2, e.group_3 AS group_3, e.group_4 AS group_4,
   e.properties AS properties, e.identity_verified AS identity_verified, e.consent AS consent, e.is_bot AS is_bot,
-  e.received_at AS received_at
+  e.received_at AS received_at, CAST(e.source AS VARCHAR) AS source
 FROM {database}.events AS e
 LEFT JOIN ket_sql_{env_hex}.user_id_overrides AS o ON o.from_user_id = e.user_id
 WHERE e.env_id = CAST('{env_id}' AS UUID);
@@ -252,7 +252,9 @@ SELECT r.request_id AS request_id, r.ts AS timestamp, r.trace_id AS trace_id, r.
   r.distinct_id AS distinct_id, r.key_id AS key_id, r.member_id AS member_id, r.ai_request_id AS ai_request_id,
   r.model AS model, r.alias AS alias, r.provider AS provider, r.ai_cache AS ai_cache, r.script_ids AS script_ids,
   r.invocation_ids AS invocation_ids, r.cache_hits AS cache_hits, r.links AS links, r.span_count AS span_count,
-  r.error_count AS error_count, r.keep_reason AS keep_reason, r.partial AS partial
+  r.error_count AS error_count, r.keep_reason AS keep_reason, r.partial AS partial, r.edge_kind AS edge_kind,
+  r.edge_request_id AS edge_request_id, r.edge_region AS edge_region, r.edge_queue_us AS edge_queue_us,
+  r.replica_id AS replica_id, r.replica_region AS replica_region, r.deployment_id AS deployment_id
 FROM {database}.request_traces AS r
 LEFT JOIN ket_sql_{env_hex}.user_id_overrides AS o ON o.from_user_id = r.user_id
 WHERE r.env_id = CAST('{env_id}' AS UUID);
@@ -271,3 +273,26 @@ SELECT s.source_id AS source_id, s.date AS date, s.campaign_id AS campaign_id, s
   s.imported_at AS imported_at
 FROM {database}.ad_spend AS s
 WHERE s.env_id = CAST('{env_id}' AS UUID);
+
+-- KRM machine metrics (26 §12, §15.1): raw points, 1 m / 1 h / 1 d rollups (res in seconds; v_avg = v_sum / v_count,
+-- a counter's v_sum is its increase in the bucket) and the series catalog (keyed: the newest row)
+CREATE OR REPLACE VIEW ket_sql_{env_hex}.krm_samples AS
+SELECT s.monitor_id AS monitor_id, s.metric AS metric, s.series_hash AS series_hash, s.ts AS timestamp,
+  s.labels AS labels, s.kind AS kind, s.value AS value, s.v_min AS v_min, s.v_max AS v_max, s.v_p95 AS v_p95,
+  s.v_count AS v_count
+FROM {database}.krm_samples AS s
+WHERE s.env_id = CAST('{env_id}' AS UUID);
+
+CREATE OR REPLACE VIEW ket_sql_{env_hex}.krm_rollups AS
+SELECT r.monitor_id AS monitor_id, r.res AS res, r.metric AS metric, r.series_hash AS series_hash,
+  r.ts AS timestamp, r.labels AS labels, r.kind AS kind, r.v_min AS v_min, r.v_max AS v_max, r.v_sum AS v_sum,
+  r.v_count AS v_count, CASE WHEN r.v_count > 0 THEN r.v_sum / r.v_count END AS v_avg, r.v_first AS v_first,
+  r.v_last AS v_last, r.v_p95 AS v_p95, r.approx AS approx
+FROM {database}.krm_rollups AS r
+WHERE r.env_id = CAST('{env_id}' AS UUID);
+
+CREATE OR REPLACE VIEW ket_sql_{env_hex}.krm_series AS
+SELECT c.monitor_id AS monitor_id, c.metric AS metric, c.series_hash AS series_hash, c.labels AS labels,
+  c.kind AS kind, c.unit AS unit, c.first_seen AS first_seen, c.last_seen AS last_seen
+FROM {database}.krm_series AS c
+WHERE c.env_id = CAST('{env_id}' AS UUID);

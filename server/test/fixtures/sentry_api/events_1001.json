@@ -1,0 +1,118 @@
+[
+  {
+    "id": "a1b2c3d4e5f6478890abcdef00000003",
+    "eventID": "a1b2c3d4e5f6478890abcdef00000003",
+    "groupID": "1001",
+    "projectID": "11",
+    "title": "TypeError: Cannot read properties of undefined (reading 'total')",
+    "message": "",
+    "platform": "javascript",
+    "dateCreated": "2026-12-08T10:30:00Z",
+    "dateReceived": "2026-12-08T10:30:01.120000Z",
+    "type": "error",
+    "culprit": "app/cart.js in computeTotal",
+    "location": "app/cart.js",
+    "size": 6512,
+    "user": {"id": "u_42", "email": "ada@example.com", "username": "ada", "ip_address": "203.0.113.9", "name": null, "data": null},
+    "tags": [
+      {"key": "browser", "value": "Chrome 131.0"},
+      {"key": "environment", "value": "production"},
+      {"key": "level", "value": "error"},
+      {"key": "release", "value": "shop-web@2.4.1"},
+      {"key": "transaction", "value": "/checkout"}
+    ],
+    "release": {"version": "shop-web@2.4.1", "shortVersion": "2.4.1", "dateCreated": "2026-12-07T08:00:00Z"},
+    "sdk": {"name": "sentry.javascript.browser", "version": "8.42.0"},
+    "contexts": {
+      "browser": {"name": "Chrome", "version": "131.0.0", "type": "browser"},
+      "os": {"name": "Windows", "version": ">=10", "type": "os"},
+      "trace": {"trace_id": "5b8efff798038103d269b633813fc60c", "span_id": "eee19b7ec3c1b174", "type": "trace"}
+    },
+    "entries": [
+      {
+        "type": "exception",
+        "data": {
+          "values": [
+            {
+              "type": "TypeError",
+              "value": "Cannot read properties of undefined (reading 'total')",
+              "module": null,
+              "mechanism": {"type": "onerror", "handled": false},
+              "threadId": null,
+              "rawStacktrace": null,
+              "stacktrace": {
+                "frames": [
+                  {"filename": "app/main.js", "absPath": "https://shop.example/assets/main.js", "module": null, "package": null, "platform": null, "instructionAddr": null, "symbolAddr": null, "function": "onClick", "rawFunction": null, "symbol": null, "context": [[11, "  button.onclick = () => {"], [12, "    checkout(cart)"]], "lineNo": 12, "colNo": 5, "inApp": true, "trust": null, "errors": null, "vars": null},
+                  {"filename": "app/cart.js", "absPath": "https://shop.example/assets/cart.js", "module": null, "package": null, "platform": null, "instructionAddr": null, "symbolAddr": null, "function": "computeTotal", "rawFunction": null, "symbol": null, "context": [[40, "function computeTotal(cart) {"], [41, "  return cart.summary.total"]], "lineNo": 41, "colNo": 23, "inApp": true, "trust": null, "errors": null, "vars": {"cart": "[Object]"}}
+                ],
+                "framesOmitted": null,
+                "registers": null,
+                "hasSystemFrames": true
+              }
+            }
+          ],
+          "hasSystemFrames": true,
+          "excOmitted": null
+        }
+      },
+      {
+        "type": "breadcrumbs",
+        "data": {
+          "values": [
+            {"type": "navigation", "category": "navigation", "level": "info", "message": null, "timestamp": "2026-12-08T10:29:58.000Z", "data": {"from": "/cart", "to": "/checkout"}, "event_id": null},
+            {"type": "default", "category": "ui.click", "level": "info", "message": "button#pay", "timestamp": "2026-12-08T10:29:59.500Z", "data": null, "event_id": null}
+          ]
+        }
+      },
+      {
+        "type": "request",
+        "data": {
+          "url": "https://shop.example/checkout",
+          "method": null,
+          "query": [["step", "2"]],
+          "fragment": null,
+          "data": null,
+          "headers": [["Referer", "https://shop.example/cart"], ["User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131.0.0.0"]],
+          "cookies": [],
+          "env": null,
+          "inferredContentType": null
+        }
+      }
+    ],
+    "fingerprints": ["6dbcf8e0ac22e4d4ce06bc4b65e74a2c"],
+    "errors": []
+  },
+  {
+    "id": "a1b2c3d4e5f6478890abcdef00000002",
+    "eventID": "a1b2c3d4e5f6478890abcdef00000002",
+    "groupID": "1001",
+    "title": "TypeError: Cannot read properties of undefined (reading 'total')",
+    "message": "",
+    "platform": "javascript",
+    "dateCreated": "2026-12-04T16:10:00Z",
+    "user": {"id": "u_77", "email": null, "username": null, "ip_address": null},
+    "tags": [{"key": "environment", "value": "production"}, {"key": "level", "value": "error"}],
+    "release": {"version": "shop-web@2.4.0"},
+    "sdk": {"name": "sentry.javascript.browser", "version": "8.41.0"},
+    "contexts": {},
+    "entries": [
+      {"type": "exception", "data": {"values": [{"type": "TypeError", "value": "Cannot read properties of undefined (reading 'total')", "mechanism": {"type": "onerror", "handled": false}, "stacktrace": {"frames": [{"filename": "app/cart.js", "absPath": "https://shop.example/assets/cart.js", "function": "computeTotal", "lineNo": 41, "colNo": 23, "inApp": true}]}}]}}
+    ]
+  },
+  {
+    "id": "a1b2c3d4e5f6478890abcdef00000001",
+    "eventID": "a1b2c3d4e5f6478890abcdef00000001",
+    "groupID": "1001",
+    "title": "TypeError: Cannot read properties of undefined (reading 'total')",
+    "message": "",
+    "platform": "javascript",
+    "dateCreated": "2026-12-01T09:00:00Z",
+    "user": {"id": "u_42"},
+    "tags": [{"key": "level", "value": "error"}],
+    "release": null,
+    "contexts": {},
+    "entries": [
+      {"type": "exception", "data": {"values": [{"type": "TypeError", "value": "Cannot read properties of undefined (reading 'total')", "stacktrace": {"frames": [{"filename": "app/cart.js", "function": "computeTotal", "lineNo": 41, "inApp": true}]}}]}}
+    ]
+  }
+]

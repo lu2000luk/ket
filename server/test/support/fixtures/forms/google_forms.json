@@ -1,0 +1,219 @@
+{
+  "files": {
+    "files": [
+      {
+        "id": "gf1",
+        "name": "Product NPS"
+      }
+    ]
+  },
+  "definition": {
+    "formId": "gf1",
+    "info": {
+      "title": "Product NPS",
+      "documentTitle": "Product NPS"
+    },
+    "responderUri": "https://docs.google.com/forms/d/e/1FAIpQLSf/viewform",
+    "items": [
+      {
+        "itemId": "i1",
+        "title": "How likely are you to recommend us to a friend?",
+        "questionItem": {
+          "question": {
+            "questionId": "q_nps",
+            "required": true,
+            "scaleQuestion": {
+              "low": 0,
+              "high": 10
+            }
+          }
+        }
+      },
+      {
+        "itemId": "i2",
+        "title": "How satisfied are you?",
+        "questionItem": {
+          "question": {
+            "questionId": "q_sat",
+            "ratingQuestion": {
+              "ratingScaleLevel": 5,
+              "iconType": "STAR"
+            }
+          }
+        }
+      },
+      {
+        "itemId": "i3",
+        "title": "Which plan are you on?",
+        "questionItem": {
+          "question": {
+            "questionId": "q_plan",
+            "choiceQuestion": {
+              "type": "RADIO",
+              "options": [
+                {
+                  "value": "Free"
+                },
+                {
+                  "value": "Pro"
+                }
+              ]
+            }
+          }
+        }
+      },
+      {
+        "itemId": "i4",
+        "title": "What could we improve?",
+        "questionItem": {
+          "question": {
+            "questionId": "q_why",
+            "textQuestion": {
+              "paragraph": true
+            }
+          }
+        }
+      },
+      {
+        "itemId": "i5",
+        "title": "Respondent ID",
+        "questionItem": {
+          "question": {
+            "questionId": "q_rid",
+            "textQuestion": {}
+          }
+        }
+      },
+      {
+        "itemId": "i6",
+        "title": "Rate the features",
+        "questionGroupItem": {
+          "questions": [
+            {
+              "questionId": "q_g1",
+              "rowQuestion": {
+                "title": "Search"
+              }
+            }
+          ],
+          "grid": {
+            "columns": {
+              "type": "RADIO",
+              "options": [
+                {
+                  "value": "Good"
+                }
+              ]
+            }
+          }
+        }
+      }
+    ]
+  },
+  "responses": [
+    {
+      "responseId": "gr1",
+      "createTime": "2026-12-01T10:00:00Z",
+      "lastSubmittedTime": "2026-12-01T10:00:00Z",
+      "answers": {
+        "q_nps": {
+          "questionId": "q_nps",
+          "textAnswers": {
+            "answers": [
+              {
+                "value": "9"
+              }
+            ]
+          }
+        },
+        "q_sat": {
+          "questionId": "q_sat",
+          "textAnswers": {
+            "answers": [
+              {
+                "value": "4"
+              }
+            ]
+          }
+        },
+        "q_plan": {
+          "questionId": "q_plan",
+          "textAnswers": {
+            "answers": [
+              {
+                "value": "Pro"
+              }
+            ]
+          }
+        },
+        "q_why": {
+          "questionId": "q_why",
+          "textAnswers": {
+            "answers": [
+              {
+                "value": "Faster exports"
+              }
+            ]
+          }
+        },
+        "q_rid": {
+          "questionId": "q_rid",
+          "textAnswers": {
+            "answers": [
+              {
+                "value": "__RESPONDENT__"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "responseId": "gr2",
+      "createTime": "2026-12-01T11:00:00Z",
+      "lastSubmittedTime": "2026-12-01T11:00:00Z",
+      "answers": {
+        "q_nps": {
+          "questionId": "q_nps",
+          "textAnswers": {
+            "answers": [
+              {
+                "value": "3"
+              }
+            ]
+          }
+        },
+        "q_sat": {
+          "questionId": "q_sat",
+          "textAnswers": {
+            "answers": [
+              {
+                "value": "2"
+              }
+            ]
+          }
+        },
+        "q_plan": {
+          "questionId": "q_plan",
+          "textAnswers": {
+            "answers": [
+              {
+                "value": "Free"
+              }
+            ]
+          }
+        },
+        "q_why": {
+          "questionId": "q_why",
+          "textAnswers": {
+            "answers": [
+              {
+                "value": "Too slow"
+              }
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

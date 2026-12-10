@@ -84,7 +84,7 @@ import { type CohortChoice, ResultView, type Viz } from "./result-view";
 import { SeriesEditor } from "./series";
 import { isShareViz, SHARE_VIZ, ShareVizOptions } from "./share-viz";
 import { TimeHeatmapOptionsPanel } from "./time-heatmap-options";
-import { useVocab } from "./vocab";
+import { useImportSources, useVocab } from "./vocab";
 
 const VIZ: NonNullable<Viz["type"]>[] = [
   "line",
@@ -130,6 +130,7 @@ export function InsightEditor({
 }) {
   const navigate = useNavigate();
   const vocab = useVocab(project, env);
+  const sources = useImportSources(org, project, env);
   const [q, setQ] = useState<InsightQuery>(initial);
   const [viz, setViz] = useState<Viz>(initialViz ?? {});
   const [run, setRun] = useState<InsightQuery>(initial);
@@ -371,7 +372,7 @@ export function InsightEditor({
               </Section>
             )}
             {kindPanel()}
-            <CommonOptions q={q} set={set} vocab={vocab} />
+            <CommonOptions q={q} set={set} vocab={vocab} sources={sources} />
           </Panel>
         </aside>
 

@@ -5,6 +5,7 @@ import type { Schemas } from "@ket/api";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { type Column, DataGrid } from "@/components/data-grid";
+import { sourceLabel, useImportSources } from "@/components/insights/vocab";
 import {
   Ago,
   Facts,
@@ -27,10 +28,15 @@ export const Route = createFileRoute("/$org/$project/$env/settings/ingest")({
 
 type Warning = Schemas["IngestListWarningsOutput"]["warnings"][number];
 
-const GROUPS: { title: () => string; description?: () => string; fields: () => FieldSpec[] }[] = [
+const GROUPS: {
+  title: () => string;
+  description?: () => string;
+  /** `sources`: the env's event-import sources; the primary source shows only with one (or a saved value) */
+  fields: (sources: string[]) => FieldSpec[];
+}[] = [
   {
     title: () => t("settings.ingest_collection"),
-    fields: () => [
+    fields: (sources) => [
       {
         name: "store_ip",
         label: t("settings.store_ip"),
@@ -50,6 +56,20 @@ const GROUPS: { title: () => string; description?: () => string; fields: () => F
           { value: "drop", label: t("settings.bot_drop") },
         ],
       },
+      ...(sources.length > 0
+        ? [
+            {
+              name: "primary_source",
+              label: t("settings.primary_source"),
+              kind: "select",
+              options: [...new Set(["sdk", "all", ...sources])].map((s) => ({
+                value: s,
+                label: sourceLabel(s),
+              })),
+              help: t("settings.primary_source_help"),
+            } satisfies FieldSpec,
+          ]
+        : []),
       {
         name: "strict_schema",
         label: t("settings.strict_schema"),
@@ -103,7 +123,8 @@ const GROUPS: { title: () => string; description?: () => string; fields: () => F
 ];
 
 function IngestSettings() {
-  const { project, env } = Route.useRouteContext();
+  const { org, project, env } = Route.useRouteContext();
+  const sources = useImportSources(org, project, env);
   const q = useOpQuery<Schemas["IngestSettings"]>("ingest.get_settings", { env_id: env.id });
   const w = useOpQuery<Schemas["IngestListWarningsOutput"]>(
     "ingest.list_warnings",
@@ -172,7 +193,7 @@ function IngestSettings() {
                 update="ingest.update_settings"
                 input={{ env_id: env.id }}
                 canWrite={can(project, "events:write")}
-                fields={g.fields()}
+                fields={g.fields(withSaved(sources, s.primary_source))}
               />
             )}
           </Loaded>
@@ -210,4 +231,9 @@ function WarningSheet({ warning: w, onClose }: { warning: Warning; onClose: () =
       </SheetPopup>
     </Sheet>
   );
+}
+
+/** The import sources plus a saved `import:<kind>` whose install is gone, so it stays visible and changeable. */
+function withSaved(sources: string[], saved: string | null | undefined): string[] {
+  return saved?.startsWith("import:") && !sources.includes(saved) ? [...sources, saved] : sources;
 }

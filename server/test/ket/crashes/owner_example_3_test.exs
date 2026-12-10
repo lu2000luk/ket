@@ -135,6 +135,8 @@ defmodule Ket.Crashes.OwnerExample3Test do
     %{env: env, sk: sk, pk: pk}
   end
 
+  # CI job owner-examples (01 §3.4) runs the tests with this tag
+  @tag :owner_example
   test "a server crash pages Discord with crash.txt and gets priority 5; a pk claiming server does not",
        c do
     issue_id = crash!(c.env, c.sk, "ConnectionError", "db down")

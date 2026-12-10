@@ -10,3 +10,7 @@
 *.sse -text
 *.elf binary
 *.dsym binary
+# generated references (mix ket.docs.gen, scripts/docs/gen-script-ref.mjs): collapsed in reviews
+docs/reference/api/** linguist-generated
+docs/reference/mcp/** linguist-generated
+docs/reference/scripts/** linguist-generated

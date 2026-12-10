@@ -28,13 +28,17 @@ defmodule KetWeb do
       Ket.Integrations,
       Ket.AI,
       Ket.Keys,
+      Ket.Krm,
+      Ket.Live,
       Ket.Maintenance,
       Ket.MCP,
       Ket.Messaging,
       Ket.OAuth,
+      Ket.Obs,
       Ket.Ops,
       Ket.Otel,
       Ket.Proxy,
+      Ket.Railway,
       Ket.Revenue,
       Ket.Roles,
       Ket.Scripts,
@@ -48,5 +52,5 @@ defmodule KetWeb do
       Ket.UserKV,
       Ket.Webhooks
     ],
-    exports: [Admin, PathDispatch]
+    exports: [Admin, Edge.OtlpGrpc, PathDispatch]
 end

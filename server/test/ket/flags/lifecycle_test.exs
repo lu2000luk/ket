@@ -326,7 +326,7 @@ defmodule Ket.Flags.LifecycleTest do
     start_supervised!({Oban, Keyword.put(opts, :testing, :manual)})
   end
 
-  # the webhook events queued so far: [{type, object}]
+  # the webhook events queued so far: [{type, object}] (without flag.changed, which every state change sends)
   defp events do
     Repo.all(
       from j in Oban.Job,
@@ -334,6 +334,7 @@ defmodule Ket.Flags.LifecycleTest do
         order_by: j.id,
         select: j.args
     )
+    |> Enum.reject(&(&1["type"] == "flag.changed"))
     |> Enum.map(&{&1["type"], &1["object"]})
   end
 

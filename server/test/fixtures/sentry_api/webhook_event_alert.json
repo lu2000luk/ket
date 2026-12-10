@@ -1,0 +1,21 @@
+{
+  "action": "triggered",
+  "installation": {"uuid": "7a485448-a9e2-4c85-8a3c-4f44175783c9"},
+  "data": {
+    "event": {
+      "event_id": "e5e5e5e5f6f64a6a8b7b808093939393",
+      "issue_id": "1004",
+      "issue_url": "https://sentry.example/api/0/issues/1004/",
+      "web_url": "https://sentry.example/organizations/acme/issues/1004/events/e5e5e5e5f6f64a6a8b7b808093939393/",
+      "platform": "python",
+      "datetime": "2026-12-08T11:05:00.000000Z",
+      "level": "fatal",
+      "release": "shop-api@1.9.1",
+      "user": {"id": "u_9"},
+      "tags": [["environment", "production"]],
+      "exception": {"values": [{"type": "MemoryError", "value": "", "stacktrace": {"frames": [{"filename": "shop/report.py", "module": "shop.report", "function": "build", "lineno": 12, "in_app": true}]}}]}
+    },
+    "triggered_rule": "A new event is seen"
+  },
+  "actor": {"type": "application", "id": "sentry", "name": "Sentry"}
+}

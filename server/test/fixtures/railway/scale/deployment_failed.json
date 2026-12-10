@@ -1,0 +1,4 @@
+[
+  {"serviceInstance": {"id": "si-1", "numReplicas": 2, "region": "europe-west4-drams3a", "latestDeployment": {"id": "4b3a2c1d-0e9f-4a8b-8c7d-6e5f4a3b2c1d", "status": "BUILDING", "statusUpdatedAt": "2026-12-09T10:00:30.000Z", "instances": []}}},
+  {"serviceInstance": {"id": "si-1", "numReplicas": 2, "region": "europe-west4-drams3a", "latestDeployment": {"id": "4b3a2c1d-0e9f-4a8b-8c7d-6e5f4a3b2c1d", "status": "FAILED", "statusUpdatedAt": "2026-12-09T10:02:00.000Z", "instances": [{"id": "a1000000-0000-4000-8000-000000000001", "region": "europe-west4-drams3a", "status": "CRASHED"}]}}}
+]

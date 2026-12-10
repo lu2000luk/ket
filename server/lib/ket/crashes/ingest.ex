@@ -73,7 +73,8 @@ defmodule Ket.Crashes.Ingest do
           optional(:user_token) => String.t() | nil,
           optional(:region) => String.t() | nil,
           optional(:gpc) => boolean(),
-          optional(:user_agent) => String.t() | nil
+          optional(:user_agent) => String.t() | nil,
+          optional(:import) => boolean()
         }
 
   @typedoc "Reads the next body chunk: `{:more | :done, chunk, acc}` or `{:error, %Ket.Error{}, acc}`."
@@ -93,7 +94,7 @@ defmodule Ket.Crashes.Ingest do
     opts = [sink: Spool, on_header: &on_header(req, &1)]
     opts = if req.kind == :store, do: [prefix: @store_prefix, rest: true] ++ opts, else: opts
 
-    with :ok <- if(req.auth, do: rate(req.auth.env_id), else: :ok),
+    with :ok <- if(req.auth && !req[:import], do: rate(req.auth.env_id), else: :ok),
          {:ok, p} <- Envelope.new(req.encoding, opts) |> parse_error() do
       loop(p, reader, acc, req, received_at)
     else
@@ -190,6 +191,34 @@ defmodule Ket.Crashes.Ingest do
 
   defp parse_error({:error, _}),
     do: {:error, Error.new(:invalid_frame, "the body is not a valid envelope")}
+
+  @doc """
+  Appends one crash built on the server (a Sentry/GlitchTip import, 12 §10.2) through the same envelope path as an
+  SDK's: normalize, consent, DSR suppression, PII, the `event_id` dedupe and the WAL. `event` is a Sentry ingest
+  event map; `key_id` names the producer (the integration id). No crash rate bucket: an import run bounds itself.
+  Runs where the WAL is (an edge node). `{:ok, response}` as `accept/1`, or `{:error, e}` (503 when shedding).
+  """
+  @spec import_event(String.t(), map(), String.t()) :: {:ok, map()} | {:error, Error.t()}
+  def import_event(env_id, %{} = event, key_id) do
+    body = [
+      Jason.encode!(%{"event_id" => event["event_id"]}),
+      ~s(\n{"type":"event"}\n),
+      Jason.encode!(event)
+    ]
+
+    req = %{
+      kind: :sentry,
+      auth: %{kind: :sk, env_id: env_id, key_id: key_id},
+      ip: "",
+      encoding: nil,
+      import: true
+    }
+
+    case read(req, fn acc -> {:done, IO.iodata_to_binary(body), acc} end, nil) do
+      {{:ok, received}, _} -> accept(received)
+      {{:error, e}, _} -> {:error, e}
+    end
+  end
 
   @doc """
   Normalizes and appends a read envelope. `{:ok, response}`: `id` (the crash's event id, nil without one),
@@ -317,6 +346,10 @@ defmodule Ket.Crashes.Ingest do
         {event, client_id} = client(auth, event)
         record = record(auth, event, refs, verified?(auth, event, req, header), received_at)
         record = put_in(record, [Access.elem(1), :columns, :client_id], client_id)
+
+        # an import keeps its source's grouping past the new-issue storm guard (`Ket.Crashes.Pipeline`)
+        record =
+          if req[:import], do: put_in(record, [Access.elem(1), :import], true), else: record
 
         case append(auth.env_id, record, refs) do
           :ok ->

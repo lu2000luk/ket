@@ -10,6 +10,8 @@ allow server/lib/ket/query/builder.ex prints KetQL (ClickHouse-flavoured, 15 §7
 allow server/lib/ket/query/builder/unbuild.ex parses KetQL bucket functions back into builder state (15 §7)
 allow server/lib/ket/ops/sql/build.ex OpenAPI example of the KetQL the builder prints, not SQL
 allow server/lib/ket/agent/sql_assist.ex system prompt prose explaining the KetQL SETTINGS rule to the model (15 §8)
+allow server/lib/ket/ops/krm/metrics.ex OpenAPI examples naming KRM metrics (system.cpu.utilization, 26 §4.3), not SQL
+allow server/lib/ket/grafana/generate.ex Grafana dashboard JSON naming KRM metrics (system.uptime, 26 §4.3), no SQL
 server/lib/ket/agent/anomalies.ex 3 #194 #197 query dialect
 server/lib/ket/agent/digests.ex 5 #194 #197 query dialect
 server/lib/ket/agent/run.ex 1 #194 #197 query dialect

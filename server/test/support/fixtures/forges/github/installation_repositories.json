@@ -1,0 +1,7 @@
+{
+  "total_count": 2,
+  "repositories": [
+    {"full_name": "acme/web", "default_branch": "main", "private": true, "html_url": "https://github.com/acme/web"},
+    {"full_name": "acme/ios", "default_branch": "main", "private": true, "html_url": "https://github.com/acme/ios"}
+  ]
+}

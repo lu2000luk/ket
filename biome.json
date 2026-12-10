@@ -19,6 +19,13 @@
       "!packages/script-types/test/env",
       "!server/priv/ua_inspector",
       "!server/test/fixtures",
+      "!server/test/support/fixtures",
+      "!packages/krm/tests/fixtures",
+      "!packages/krm/catalog.json",
+      "!packages/krm/config.schema.json",
+      "!server/priv/krm",
+      "!server/priv/railway/schema.json",
+      "!deploy/helm/ket/templates",
       "!server/test/support/golden",
       "!bench/fixtures",
       "!native/symbolizer/tests/fixtures",
@@ -30,7 +37,8 @@
       "!apps/web/src/components/icons/emoji-data.json",
       "!apps/web/public/emoji",
       "!.claude",
-      "!packages/setup-cli/src/env-catalog.ts"
+      "!packages/setup-cli/src/env-catalog.ts",
+      "!deploy/grafana/ket-*.json"
     ]
   },
   "formatter": { "indentStyle": "space", "lineWidth": 100 },

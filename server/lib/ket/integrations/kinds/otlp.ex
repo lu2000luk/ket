@@ -2,9 +2,10 @@ defmodule Ket.Integrations.Kinds.Otlp do
   @moduledoc """
   Kind `otlp` (12 §6.3, #238): an OTLP/HTTP endpoint that receives an environment's script invocation spans, AI
   proxy spans (GenAI semantic conventions), script logs, kept request traces (13 §14, with `ket.link.*` attributes
-  and span links) and, optionally, crash occurrences as log records. The
+  and span links) and, optionally, crash occurrences as log records and the env's product metrics (21 §5.4, signal
+  `ket_product_metrics`, pushed by `Ket.Obs.ProductMetrics` in the install's `metrics_temporality`). The
   buffering, sampling and retries live in `Ket.Otel.Export`; this module only knows the wire: `post/3` sends one
-  `Export*ServiceRequest`, given as an OTLP/JSON map, to `<endpoint>/v1/traces` or `/v1/logs` as `http/protobuf`
+  `Export*ServiceRequest`, given as an OTLP/JSON map, to `<endpoint>/v1/traces`, `/v1/logs` or `/v1/metrics` as `http/protobuf`
   (the gpb modules `opentelemetry_exporter` ships, `proto/1` converts) or `http/json`, gzip-compressed by default,
   with the install's `headers` (a credential: Grafana Cloud's `Authorization: Basic <instance-id:token>`, Honeycomb's
   `x-honeycomb-team`, ...).
@@ -14,13 +15,14 @@ defmodule Ket.Integrations.Kinds.Otlp do
   """
   @behaviour Ket.Integrations.Kind
 
-  @signals ~w(script_spans ai_spans script_logs crash_logs request_traces)
+  @signals ~w(script_spans ai_spans script_logs crash_logs request_traces ket_product_metrics)
   @default_signals ~w(script_spans ai_spans script_logs request_traces)
   @retryable [429, 502, 503, 504]
   @timeout 10_000
   @mods %{
     "traces" => {:opentelemetry_exporter_trace_service_pb, :export_trace_service_request},
-    "logs" => {:opentelemetry_exporter_logs_service_pb, :export_logs_service_request}
+    "logs" => {:opentelemetry_exporter_logs_service_pb, :export_logs_service_request},
+    "metrics" => {:opentelemetry_exporter_metrics_service_pb, :export_metrics_service_request}
   }
   @ints ~w(startTimeUnixNano endTimeUnixNano timeUnixNano observedTimeUnixNano count bucketCounts zeroCount intValue)
   @ids ~w(traceId spanId parentSpanId)
@@ -74,8 +76,15 @@ defmodule Ket.Integrations.Kinds.Otlp do
           "type" => "array",
           "title" => "Signals",
           "items" => %{"type" => "string", "enum" => @signals},
-          "maxItems" => 5,
-          "default" => @default_signals
+          "maxItems" => 6,
+          "default" => @default_signals,
+          "description" => "ket_product_metrics: the environment's product metrics every interval"
+        },
+        "metrics_temporality" => %{
+          "type" => "string",
+          "title" => "Product metrics temporality",
+          "enum" => ["cumulative", "delta"],
+          "default" => "cumulative"
         },
         "sample_ratio" => %{
           "type" => "number",
@@ -113,6 +122,28 @@ defmodule Ket.Integrations.Kinds.Otlp do
   @doc "The signals an install exports (`signals`, default script spans, AI spans, script logs and request traces)."
   @spec signals(map()) :: [String.t()]
   def signals(install), do: install.config["signals"] || @default_signals
+
+  @doc """
+  The `signals` setting of a `telemetry_sink` install that exports Ket's own data: the choices among those that
+  travel on `otel` signals (`traces`, `logs`), default the ones it can carry of script spans, AI spans, script logs
+  and kept request traces (21 §5.1). The observability kinds merge it into their settings.
+  """
+  @spec signals_property([String.t()]) :: map() | nil
+  def signals_property(otel) do
+    choices =
+      Enum.filter(@signals, fn s ->
+        if s in ~w(script_logs crash_logs), do: "logs" in otel, else: "traces" in otel
+      end)
+
+    if choices != [],
+      do: %{
+        "type" => "array",
+        "title" => "Ket data sent",
+        "items" => %{"type" => "string", "enum" => choices},
+        "maxItems" => length(choices),
+        "default" => Enum.filter(@default_signals, &(&1 in choices))
+      }
+  end
 
   @impl true
   def test(install, _opts) do
@@ -164,7 +195,7 @@ defmodule Ket.Integrations.Kinds.Otlp do
   end
 
   @doc """
-  Posts one export request of `signal` (`"traces"` or `"logs"`, an OTLP/JSON map). `:ok` on 2xx; `{:retry,
+  Posts one export request of `signal` (`"traces"`, `"logs"` or `"metrics"`, an OTLP/JSON map). `:ok` on 2xx; `{:retry,
   after_ms | nil}` on 429/502/503/504 (with the `Retry-After` delay when the collector sent one) and on transport
   errors (the OTLP spec's retryable cases); `{:error, message}` otherwise.
   """
@@ -207,11 +238,15 @@ defmodule Ket.Integrations.Kinds.Otlp do
 
   defp encode("http/json", _signal, req), do: {"application/json", Jason.encode_to_iodata!(req)}
 
-  defp encode(_protobuf, signal, req) do
+  defp encode(_protobuf, signal, req), do: {"application/x-protobuf", protobuf(signal, req)}
+
+  @doc "An OTLP/JSON export request of `signal` (`traces` or `logs`) as its `http/protobuf` body."
+  @spec protobuf(String.t(), map()) :: binary()
+  def protobuf(signal, req) do
     {mod, msg} = Map.fetch!(@mods, signal)
     # loaded first: `proto/1` maps keys to the field atoms the module defines
     Code.ensure_loaded!(mod)
-    {"application/x-protobuf", mod.encode_msg(proto(req), msg)}
+    mod.encode_msg(proto(req), msg)
   end
 
   defp compress("none", body), do: {[], body}

@@ -3,13 +3,15 @@
 // error tone and spans an AI proxy request came from carry an AI chip. Arrow keys move between rows, Enter or a click
 // opens the span drawer (`SpanDrawer`), Left/Right collapse and expand. `decor` (the request trace page, 13 §19) recolors
 // bars (critical path), fades cached spans, hatches work after the response, adds marks after the name, draws a
-// marker on the time axis and hands opening a span to the caller's drawer.
+// marker on the time axis and hands opening a span to the caller's drawer. A federated trace (21 §4.5) marks each span
+// that came from another source with that source's chip.
 // shortcut: every row renders (no virtualization); a 5000-span trace is the cap, virtualize if that gets slow.
 import { Link, useParams } from "@tanstack/react-router";
 import { Bot, ChevronRight, ScrollText } from "lucide-react";
 import { type KeyboardEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { Mono } from "@/components/ai-obs/parts";
 import { AttributeList, AttributesSection } from "@/components/otel/attributes";
+import { SourceChip, sourceLabel } from "@/components/otel/sources";
 import { FactsList } from "@/components/page";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
@@ -76,6 +78,14 @@ export function Waterfall({ trace, decor }: { trace: Trace; decor?: WaterfallDec
     for (const r of trace.ai_requests ?? []) if (r.span_id) m.set(r.span_id, r.id);
     return m;
   }, [trace.ai_requests]);
+  // chips only when the trace really spans more than Ket's own tables
+  const sourceKinds = useMemo(
+    () =>
+      (trace.sources?.length ?? 0) > 1
+        ? new Map(trace.sources?.map((x) => [x.name, x.kind]))
+        : undefined,
+    [trace.sources],
+  );
   const list = useRef<HTMLDivElement>(null);
   const track = useRef<HTMLDivElement>(null);
   const [trackPx, setTrackPx] = useState(600);
@@ -177,7 +187,7 @@ export function Waterfall({ trace, decor }: { trace: Trace; decor?: WaterfallDec
                 onKeyDown={(e) => onKey(e, i)}
                 onClick={() => openSpan(s.span_id)}
                 className={cn(
-                  "grid h-7 cursor-default grid-cols-[minmax(14rem,34%)_minmax(0,1fr)] items-center outline-none hover:bg-gray-200 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
+                  "group grid h-7 cursor-default grid-cols-[minmax(14rem,34%)_minmax(0,1fr)] items-center outline-none hover:bg-gray-200 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
                   open === s.span_id && "bg-gray-200",
                 )}
               >
@@ -224,6 +234,14 @@ export function Waterfall({ trace, decor }: { trace: Trace; decor?: WaterfallDec
                     {s.name}
                   </span>
                   {decor?.badges?.(s)}
+                  {s.source && s.source !== "local" && sourceKinds && (
+                    // on hover or selection only, so the span name keeps the room (the span sheet names it too)
+                    <SourceChip
+                      name={s.source}
+                      kind={sourceKinds.get(s.source)}
+                      className="hidden group-hover:inline-flex group-focus-visible:inline-flex group-aria-selected:inline-flex"
+                    />
+                  )}
                   {air && (
                     <span
                       title={t("otel.ai_requests")}
@@ -261,7 +279,12 @@ export function Waterfall({ trace, decor }: { trace: Trace; decor?: WaterfallDec
                   <span
                     className={cn(
                       "absolute top-1/2 -translate-y-1/2 whitespace-nowrap px-1.5 text-micro tabular-nums",
-                      side === "inside" ? "text-white" : "text-muted-foreground",
+                      side !== "inside"
+                        ? "text-muted-foreground"
+                        : // a decor fill is a tint on the card: ink reads on it, white does not
+                          decor?.color
+                          ? "text-foreground"
+                          : "text-white",
                     )}
                     style={
                       side === "after"
@@ -352,6 +375,9 @@ function SpanDrawer({
                   { label: t("otel.span_id"), value: span.span_id, mono: true },
                   { label: t("otel.parent"), value: parent?.name ?? span.parent_span_id ?? "—" },
                   { label: t("otel.scope"), value: span.scope ?? "—" },
+                  ...(span.source
+                    ? [{ label: t("otel.source"), value: sourceLabel(span.source) }]
+                    : []),
                   {
                     label: t("otel.user"),
                     value: span.user_id ? (

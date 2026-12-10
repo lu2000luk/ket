@@ -757,6 +757,240 @@ const adSpend = {
   },
 };
 
+// ───────── utils.annotations (22 §20) ─────────
+const iso = (t: number | null | undefined) =>
+  t === undefined ? undefined : t === null ? null : new Date(t).toISOString();
+const epoch = (t: unknown) => (typeof t === "string" ? Date.parse(t) : null);
+const annotation = (a: Obj) => ({
+  id: a.id,
+  text: a.text,
+  at: epoch(a.starts_at),
+  endAt: epoch(a.ends_at),
+  kind: a.kind,
+  scope: a.scope,
+  scopeId: a.scope_id ?? null,
+  env: a.env_id ?? null,
+  tags: a.tags ?? [],
+});
+
+/** Bridge ops annotations.create / list / update / delete; times are epoch ms here, ISO to the Op. */
+const annotations = {
+  create: async (a: {
+    text: string;
+    at?: number;
+    endAt?: number;
+    scope?: string;
+    scopeId?: string;
+    env?: string | null;
+    tags?: readonly string[];
+  }) =>
+    annotation(
+      await cur().call<Obj>("annotations.create", {
+        text: a.text,
+        starts_at: iso(a.at),
+        ends_at: iso(a.endAt),
+        scope: a.scope,
+        scope_id: a.scopeId,
+        ...(a.env === undefined ? {} : { env_id: a.env }),
+        tags: a.tags,
+      }),
+    ),
+  list: async (
+    q: {
+      from?: number;
+      to?: number;
+      kinds?: readonly string[];
+      scope?: string;
+      scopeId?: string;
+      tags?: readonly string[];
+    } = {},
+  ) =>
+    (
+      await cur().call<{ annotations: Obj[] }>("annotations.list", {
+        from: iso(q.from),
+        to: iso(q.to),
+        kinds: q.kinds,
+        scope: q.scope,
+        scope_id: q.scopeId,
+        tags: q.tags,
+      })
+    ).annotations.map(annotation),
+  update: async (
+    id: string,
+    p: { text?: string; at?: number; endAt?: number | null; tags?: readonly string[] },
+  ) =>
+    annotation(
+      await cur().call<Obj>("annotations.update", {
+        id,
+        text: p.text,
+        starts_at: iso(p.at),
+        ...(p.endAt === undefined ? {} : { ends_at: iso(p.endAt) }),
+        tags: p.tags,
+      }),
+    ),
+  delete: async (id: string) => {
+    await cur().call("annotations.delete", { id });
+  },
+};
+
+// ───────── utils.metrics (26 §15.2) ─────────
+
+type KrmMonitor = {
+  id: string;
+  name: string;
+  state: string;
+  last_seen_at?: string | null;
+  agent_version?: string | null;
+  os?: string | null;
+  arch?: string | null;
+  labels?: Record<string, string>;
+};
+const monitor = (m: KrmMonitor) => ({
+  id: m.id,
+  name: m.name,
+  state: m.state,
+  lastSeenAt: epoch(m.last_seen_at),
+  version: m.agent_version ?? null,
+  os: m.os ?? null,
+  arch: m.arch ?? null,
+  labels: m.labels ?? {},
+});
+
+type MetricsQ = {
+  metric: string;
+  monitors?: readonly string[];
+  labels?: Record<string, string>;
+  aggregation?: string;
+  groupBy?: readonly string[];
+  since?: number;
+  until?: number;
+  stepMs?: number;
+};
+
+/** Bridge ops krm_metrics.query / krm_metrics.latest / obs.promql / krm_monitors.list|get (capability metrics: "read"). */
+const metrics = {
+  query: async (q: MetricsQ) => {
+    const r = await cur().call<{
+      series: {
+        monitor: string | null;
+        labels: Record<string, string>;
+        points: [number, number | null][];
+      }[];
+    }>("krm_metrics.query", {
+      metric: q.metric,
+      monitors: q.monitors,
+      labels: q.labels,
+      aggregation: q.aggregation,
+      group_by: q.groupBy,
+      from: iso(q.since),
+      to: iso(q.until),
+      step_s: q.stepMs === undefined ? undefined : Math.max(1, Math.round(q.stepMs / 1000)),
+    });
+    // gaps (null buckets) are left out of points
+    return r.series.map((s) => ({
+      metric: q.metric,
+      monitor: s.monitor ?? "",
+      labels: s.labels,
+      points: s.points.filter((p) => p[1] !== null).map(([ts, value]) => ({ ts, value })),
+    }));
+  },
+  latest: async (q: Omit<MetricsQ, "since" | "until" | "stepMs">) =>
+    (
+      await cur().call<{
+        points: {
+          metric: string;
+          monitor: string | null;
+          labels: Record<string, string>;
+          ts: number;
+          value: number;
+        }[];
+      }>("krm_metrics.latest", { metric: q.metric, monitors: q.monitors, labels: q.labels })
+    ).points.map((p) => ({
+      metric: p.metric,
+      monitor: p.monitor ?? "",
+      labels: p.labels,
+      ts: p.ts,
+      value: p.value,
+    })),
+  promql: (
+    query: string,
+    o: { at?: number; since?: number; until?: number; stepMs?: number } = {},
+  ) =>
+    cur().call(
+      "obs.promql",
+      o.since === undefined
+        ? { kind: "query", query, time: iso(o.at) }
+        : {
+            kind: "query_range",
+            query,
+            start: iso(o.since),
+            end: iso(o.until),
+            step_s: o.stepMs === undefined ? undefined : o.stepMs / 1000,
+          },
+    ),
+  monitors: {
+    list: async (q: { state?: string; label?: string } = {}) =>
+      (
+        await cur().call<{ monitors: KrmMonitor[] }>("krm_monitors.list", {
+          state: q.state,
+          label: q.label,
+          limit: 200,
+        })
+      ).monitors.map(monitor),
+    get: async (name: string) => {
+      try {
+        return monitor(await cur().call<KrmMonitor>("krm_monitors.get", { monitor: name }));
+      } catch (e) {
+        if ((e as { code?: string }).code === "not_found") return null;
+        throw e;
+      }
+    },
+  },
+};
+
+// ───────── utils.railway (27 §18.1) ─────────
+type Layout = Readonly<Record<string, number>>;
+
+/** Bridge ops railway.status / railway.replicas / railway_edge.http_log / railway_scale.* (capability railway: "read";
+ *  scale.apply needs railway: "admin"). */
+const railwayUtils = {
+  status: () => cur().call("railway.status", {}),
+  replicas: (q: { service?: string } = {}) =>
+    cur().call("railway.replicas", { service: q.service }),
+  edgeLog: async (requestId: string) => {
+    try {
+      return await cur().call("railway_edge.http_log", { request_id: requestId });
+    } catch (e) {
+      if ((e as { code?: string }).code === "not_found") return null;
+      throw e;
+    }
+  },
+  scale: {
+    get: (q: { service?: string } = {}) => cur().call("railway_scale.get", { service: q.service }),
+    preview: (layout: Layout, q: { service?: string } = {}) =>
+      cur().call("railway_scale.preview", { layout, service: q.service }),
+    apply: (layout: Layout, q: { service?: string; reason?: string } = {}) =>
+      cur().call("railway_scale.apply", { layout, service: q.service, reason: q.reason }),
+  },
+};
+
+// ───────── utils.surveys (14 §10.4) ─────────
+/** Bridge op surveys.link: a user's own link to a linked survey's platform form. */
+const surveys = {
+  link: async (
+    survey: string,
+    o: { userId?: string; anonymousId?: string; params?: Record<string, string> } = {},
+  ) =>
+    (
+      await cur().call<{ url: string }>("surveys.link", {
+        survey_id: survey,
+        app_user_id: o.userId,
+        anonymous_id: o.anonymousId,
+        params: o.params,
+      })
+    ).url,
+};
+
 export const utils = {
   trace,
   now: () => Date.now(),
@@ -823,6 +1057,10 @@ export const utils = {
   verifyHmac,
   scratchpad,
   adSpend,
+  annotations,
+  metrics,
+  railway: railwayUtils,
+  surveys,
   ext: new Proxy(
     {},
     {
@@ -926,6 +1164,23 @@ export const crash = defs(
 export const feedback = defs(
   {},
   { submitted: "feedback.submitted", surveyResponse: "feedback.surveyResponse" },
+);
+export const krm = defs(
+  {},
+  {
+    statusChanged: "krm.statusChanged",
+    checkChanged: "krm.checkChanged",
+    configApplied: "krm.configApplied",
+  },
+);
+
+export const railway = defs(
+  {},
+  {
+    deployChanged: "railway.deployChanged",
+    replicasChanged: "railway.replicasChanged",
+    scaleApplied: "railway.scaleApplied",
+  },
 );
 
 export const ai = defs(

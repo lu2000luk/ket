@@ -25,7 +25,7 @@ import type {
 } from "@/lib/insights/types";
 import { ChoiceField, Labelled, NumberField, SuggestField, TextField, ToggleRow } from "./fields";
 import { FilterList } from "./filters";
-import type { Vocab } from "./vocab";
+import { sourceLabel, type Vocab } from "./vocab";
 
 type Patch = (patch: Partial<InsightQuery>) => void;
 
@@ -108,7 +108,18 @@ export function DateRangeField({
 
 const COMPARE = ["none", "previous_period", "-7d", "-4w", "-1M", "-1y"] as const;
 
-export function CommonOptions({ q, set, vocab }: { q: InsightQuery; set: Patch; vocab: Vocab }) {
+export function CommonOptions({
+  q,
+  set,
+  vocab,
+  sources = [],
+}: {
+  q: InsightQuery;
+  set: Patch;
+  vocab: Vocab;
+  /** the env's event-import sources (`useImportSources`); the Source picker shows only with one */
+  sources?: string[];
+}) {
   const compare = q.compare_to ?? q.compare ?? "none";
   const bd = q.breakdown;
   return (
@@ -227,6 +238,20 @@ export function CommonOptions({ q, set, vocab }: { q: InsightQuery; set: Patch; 
             onChange={(sampling) => set({ sampling })}
             className="w-28"
           />
+          {(sources.length > 0 || q.source) && (
+            <ChoiceField
+              label={t("insights.source")}
+              value={q.source ?? "default"}
+              options={[
+                { value: "default", label: t("insights.source_default") },
+                ...[...new Set(["sdk", "all", ...sources, ...(q.source ? [q.source] : [])])].map(
+                  (s) => ({ value: s, label: sourceLabel(s) }),
+                ),
+              ]}
+              onChange={(v) => set({ source: v === "default" ? undefined : v })}
+              className="w-44"
+            />
+          )}
           {q.kind !== "paths" && vocab.groupTypes.length > 0 && (
             <ChoiceField
               label={t("insights.aggregation")}

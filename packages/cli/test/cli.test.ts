@@ -176,6 +176,17 @@ describe("against a fake server", () => {
       "POST /api/v1/environments/:env_id/scripts/dead_letters/:id/retry": () => ({
         body: { id: 42 },
       }),
+      "POST /api/v1/projects/:project_id/annotations": (r) => ({
+        status: 201,
+        body: { id: "ann_1", starts_at: r.body.starts_at ?? "2026-12-01T10:00:00.000Z", ...r.body },
+      }),
+      "GET /api/v1/projects/:project_id/annotations": () => ({
+        body: {
+          annotations: [
+            { id: "ann_1", starts_at: "t1", kind: "api", tags: ["ci", "v2"], text: "Deployed" },
+          ],
+        },
+      }),
       "GET /.well-known/oauth-authorization-server": () => ({ status: 404, body: {} }),
     });
   });
@@ -275,6 +286,45 @@ describe("against a fake server", () => {
       srv.reqs.at(-1)?.path,
       "/api/v1/environments/env_dev/scripts/dead_letters/42/retry",
     );
+  });
+
+  test("ket annotate and ket annotations list (22 §20)", async () => {
+    const dir = project(srv.url, "annotate");
+    let r = await ket(
+      [
+        "annotate",
+        "Deployed v2",
+        "--at",
+        "1795168800",
+        "--env",
+        "production",
+        "--tag",
+        "ci",
+        "--tag=v2",
+      ],
+      dir,
+    );
+    assert.equal(r.code, 0, r.err);
+    const post = srv.reqs.at(-1);
+    assert.equal(post?.path, "/api/v1/projects/prj_1/annotations");
+    assert.deepEqual(post?.body, {
+      text: "Deployed v2",
+      starts_at: "2026-11-20T10:00:00.000Z",
+      env_id: "production",
+      tags: ["ci", "v2"],
+    });
+    assert.match(r.out, /^ann_1\t/);
+
+    r = await ket(["annotate", "Every env", "--env", "all"], dir);
+    assert.equal(srv.reqs.at(-1)?.body.env_id, null);
+
+    r = await ket(["annotations", "list", "--tag", "a,b"], dir);
+    assert.equal(r.code, 0, r.err);
+    assert.equal(srv.reqs.at(-1)?.query.tags, '["a,b"]');
+    assert.match(r.out, /ann_1\tt1\tapi\tci,v2\tDeployed/);
+
+    r = await ket(["annotate"], dir);
+    assert.equal(r.code, 1);
   });
 
   test("API errors and usage errors exit non-zero with a message", async () => {

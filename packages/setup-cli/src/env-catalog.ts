@@ -75,6 +75,11 @@ export const ENV_GROUPS: { group: string; vars: EnvVar[] }[] = [
         "help": "admin listener: /_health/live, /_health/ready, /metrics, POST /_admin/roles/<role>/restart (loopback only) fixed: the healthcheck probes container port 9090; change KET_ADMIN_HOST_PORT instead"
       },
       {
+        "name": "KET_OTLP_GRPC_PORT",
+        "def": "",
+        "help": ""
+      },
+      {
         "name": "KET_AUTO_MIGRATE",
         "def": "true",
         "help": ""
@@ -297,7 +302,7 @@ export const ENV_GROUPS: { group: string; vars: EnvVar[] }[] = [
       {
         "name": "KET_TRUSTED_PROXIES",
         "def": "cloudflare,10.0.0.0/8",
-        "help": "IPs/CIDRs and presets (cloudflare, fastly, cloudfront, vercel, akamai, private) whose forwarding headers the whole public listener honours; check the result with GET /_ket/whoami"
+        "help": "IPs/CIDRs and presets (cloudflare, fastly, cloudfront, vercel, akamai, railway, private) whose forwarding headers the whole public listener honours; check the result with GET /_ket/whoami"
       },
       {
         "name": "KET_INGEST_TRUSTED_PROXIES",
@@ -392,6 +397,31 @@ export const ENV_GROUPS: { group: string; vars: EnvVar[] }[] = [
     ]
   },
   {
+    "group": "cluster and rolling upgrades (01 §7.1, 08 §6)",
+    "vars": [
+      {
+        "name": "KET_CLUSTER_STRATEGY",
+        "def": "none",
+        "help": "private networking; chosen when unset on Railway unless the app DB is a local SQLite file or the backend DuckDB)"
+      },
+      {
+        "name": "KET_CLUSTER_QUERY",
+        "def": "",
+        "help": "k8s_dns: the headless service (ket-headless); epmd: comma-separated node names"
+      },
+      {
+        "name": "KET_DIST_PORT",
+        "def": "",
+        "help": "fixed Erlang distribution port, set by bin/ket-entry (9100 on Railway; unset: the OTP range)"
+      },
+      {
+        "name": "KET_DRAIN_DELAY_MS",
+        "def": "5000",
+        "help": "on SIGTERM: readiness and new ingest answer 503 this long before the node stops (single node: 0)"
+      }
+    ]
+  },
+  {
     "group": "crash reporting (06 §2.3)",
     "vars": [
       {
@@ -432,6 +462,16 @@ export const ENV_GROUPS: { group: string; vars: EnvVar[] }[] = [
       {
         "name": "KET_SYMCACHE_MAX_BYTES",
         "def": "10737418240",
+        "help": ""
+      },
+      {
+        "name": "KET_KRM_BIN",
+        "def": "/opt/ket/krm/krm",
+        "help": "the KRM self-monitor (26 §10, \"Install KRM on this node\"): the binary it runs (the image bundles it) and its local socket (default $KET_DATA_DIR/krm/krm.sock); host metrics need the krm-host override (krm-host.yml)"
+      },
+      {
+        "name": "KET_KRM_SOCKET",
+        "def": "/var/lib/ket/krm/krm.sock",
         "help": ""
       }
     ]
@@ -567,6 +607,26 @@ export const ENV_GROUPS: { group: string; vars: EnvVar[] }[] = [
     ]
   },
   {
+    "group": "Ket's own telemetry (08 §8; metrics are always on at the admin port's /metrics)",
+    "vars": [
+      {
+        "name": "KET_TELEMETRY_OTLP_ENDPOINT",
+        "def": "",
+        "help": "OTLP/HTTP base URL for Ket's own traces (e.g. http://otel-collector:4318); unset = no export. The standard OTEL_EXPORTER_OTLP_HEADERS / OTEL_EXPORTER_OTLP_COMPRESSION / OTEL_SERVICE_NAME vars apply on top"
+      },
+      {
+        "name": "KET_TELEMETRY_SAMPLE_RATIO",
+        "def": "0.01",
+        "help": "share of root requests traced (0-1); AI proxy requests under /ai/ use their own ratio"
+      },
+      {
+        "name": "KET_TELEMETRY_AI_SAMPLE_RATIO",
+        "def": "0.001",
+        "help": ""
+      }
+    ]
+  },
+  {
     "group": "egress (01 §13; loopback and metadata addresses stay blocked)",
     "vars": [
       {
@@ -583,6 +643,26 @@ export const ENV_GROUPS: { group: string; vars: EnvVar[] }[] = [
         "name": "KET_CONNECTORS_ALLOW_LOCAL_FILES",
         "def": "false",
         "help": "sqlite app-DB connectors may open local files (mount them into the container first)"
+      }
+    ]
+  },
+  {
+    "group": "Railway (27 §4, §5, §21)",
+    "vars": [
+      {
+        "name": "KET_RAILWAY",
+        "def": "auto",
+        "help": "auto: detect Railway from RAILWAY_* (PORT, the :: bind, the railway proxy preset, public health paths); off: never"
+      },
+      {
+        "name": "KET_RAILWAY_TOKEN",
+        "def": "",
+        "help": "a Railway API token (a project token is enough) stored as the instance connection on first boot"
+      },
+      {
+        "name": "KET_RAILWAY_API_URL",
+        "def": "https://backboard.railway.com/graphql/v2",
+        "help": ""
       }
     ]
   }

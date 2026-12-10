@@ -1,0 +1,325 @@
+{
+  "collectors": [
+    {
+      "default_enabled": true,
+      "description": "Railway service and replica metrics pulled from Railway's API (27 \u00a77.2); no agent",
+      "filters": [],
+      "max_items": 0,
+      "name": "railway",
+      "platforms": [
+        "railway"
+      ]
+    }
+  ],
+  "common_labels": [
+    "monitor"
+  ],
+  "metrics": [
+    {
+      "collector": "railway",
+      "default_interval_ms": 60000,
+      "description": "vCPUs a Railway replica uses (the service monitor: the sum of its replicas)",
+      "kind": "gauge",
+      "labels": [
+        "railway.project",
+        "railway.environment",
+        "railway.service",
+        "railway.service_id",
+        "railway.region",
+        "railway.replica_id",
+        "railway.deployment_id"
+      ],
+      "name": "container.cpu.usage",
+      "platforms": [
+        "railway"
+      ],
+      "prometheus": "container_cpu_usage",
+      "stability": "development",
+      "unit": "{cpu}"
+    },
+    {
+      "collector": "railway",
+      "default_interval_ms": 60000,
+      "description": "vCPU limit of a Railway replica (the service monitor: the sum)",
+      "kind": "gauge",
+      "labels": [
+        "railway.project",
+        "railway.environment",
+        "railway.service",
+        "railway.service_id",
+        "railway.region",
+        "railway.replica_id",
+        "railway.deployment_id"
+      ],
+      "name": "railway.cpu.limit",
+      "platforms": [
+        "railway"
+      ],
+      "prometheus": "railway_cpu_limit",
+      "stability": "development",
+      "unit": "{cpu}"
+    },
+    {
+      "collector": "railway",
+      "default_interval_ms": 60000,
+      "description": "Memory a Railway replica uses (the service monitor: the sum of its replicas)",
+      "kind": "gauge",
+      "labels": [
+        "railway.project",
+        "railway.environment",
+        "railway.service",
+        "railway.service_id",
+        "railway.region",
+        "railway.replica_id",
+        "railway.deployment_id"
+      ],
+      "name": "container.memory.usage",
+      "platforms": [
+        "railway"
+      ],
+      "prometheus": "container_memory_usage_bytes",
+      "stability": "development",
+      "unit": "By"
+    },
+    {
+      "collector": "railway",
+      "default_interval_ms": 60000,
+      "description": "Memory limit of a Railway replica (the service monitor: the sum)",
+      "kind": "gauge",
+      "labels": [
+        "railway.project",
+        "railway.environment",
+        "railway.service",
+        "railway.service_id",
+        "railway.region",
+        "railway.replica_id",
+        "railway.deployment_id"
+      ],
+      "name": "railway.memory.limit",
+      "platforms": [
+        "railway"
+      ],
+      "prometheus": "railway_memory_limit_bytes",
+      "stability": "development",
+      "unit": "By"
+    },
+    {
+      "collector": "railway",
+      "default_interval_ms": 60000,
+      "description": "Memory used over the memory limit of a Railway replica or service",
+      "kind": "gauge",
+      "labels": [
+        "railway.project",
+        "railway.environment",
+        "railway.service",
+        "railway.service_id",
+        "railway.region",
+        "railway.replica_id",
+        "railway.deployment_id"
+      ],
+      "name": "railway.memory.utilization",
+      "platforms": [
+        "railway"
+      ],
+      "prometheus": "railway_memory_utilization_ratio",
+      "stability": "development",
+      "unit": "1"
+    },
+    {
+      "collector": "railway",
+      "default_interval_ms": 60000,
+      "description": "Bytes a Railway replica received and sent",
+      "kind": "counter",
+      "labels": [
+        "railway.project",
+        "railway.environment",
+        "railway.service",
+        "railway.service_id",
+        "railway.region",
+        "railway.replica_id",
+        "railway.deployment_id",
+        "network.io.direction"
+      ],
+      "name": "container.network.io",
+      "platforms": [
+        "railway"
+      ],
+      "prometheus": "container_network_io_bytes_total",
+      "stability": "development",
+      "unit": "By"
+    },
+    {
+      "collector": "railway",
+      "default_interval_ms": 60000,
+      "description": "Ephemeral disk a Railway replica uses (the service monitor: the largest)",
+      "kind": "gauge",
+      "labels": [
+        "railway.project",
+        "railway.environment",
+        "railway.service",
+        "railway.service_id",
+        "railway.region",
+        "railway.replica_id",
+        "railway.deployment_id"
+      ],
+      "name": "container.filesystem.usage",
+      "platforms": [
+        "railway"
+      ],
+      "prometheus": "container_filesystem_usage_bytes",
+      "stability": "development",
+      "unit": "By"
+    },
+    {
+      "collector": "railway",
+      "default_interval_ms": 300000,
+      "description": "Bytes used on a Railway volume",
+      "kind": "gauge",
+      "labels": [
+        "railway.project",
+        "railway.environment",
+        "railway.service",
+        "railway.service_id",
+        "railway.region",
+        "railway.volume",
+        "railway.volume_id"
+      ],
+      "name": "railway.volume.usage",
+      "platforms": [
+        "railway"
+      ],
+      "prometheus": "railway_volume_usage_bytes",
+      "stability": "development",
+      "unit": "By"
+    },
+    {
+      "collector": "railway",
+      "default_interval_ms": 300000,
+      "description": "Size of a Railway volume",
+      "kind": "gauge",
+      "labels": [
+        "railway.project",
+        "railway.environment",
+        "railway.service",
+        "railway.service_id",
+        "railway.region",
+        "railway.volume",
+        "railway.volume_id"
+      ],
+      "name": "railway.volume.size",
+      "platforms": [
+        "railway"
+      ],
+      "prometheus": "railway_volume_size_bytes",
+      "stability": "development",
+      "unit": "By"
+    },
+    {
+      "collector": "railway",
+      "default_interval_ms": 300000,
+      "description": "Used share of a Railway volume (0..1)",
+      "kind": "gauge",
+      "labels": [
+        "railway.project",
+        "railway.environment",
+        "railway.service",
+        "railway.service_id",
+        "railway.region",
+        "railway.volume",
+        "railway.volume_id"
+      ],
+      "name": "railway.volume.utilization",
+      "platforms": [
+        "railway"
+      ],
+      "prometheus": "railway_volume_utilization_ratio",
+      "stability": "development",
+      "unit": "1"
+    },
+    {
+      "collector": "railway",
+      "default_interval_ms": 300000,
+      "description": "Bytes Railway's volume backups take",
+      "kind": "gauge",
+      "labels": [
+        "railway.project",
+        "railway.environment",
+        "railway.service",
+        "railway.service_id",
+        "railway.region",
+        "railway.volume",
+        "railway.volume_id"
+      ],
+      "name": "railway.backup.usage",
+      "platforms": [
+        "railway"
+      ],
+      "prometheus": "railway_backup_usage_bytes",
+      "stability": "development",
+      "unit": "By"
+    },
+    {
+      "collector": "railway",
+      "default_interval_ms": 300000,
+      "description": "Requests Railway's edge served for a service, by status code",
+      "kind": "counter",
+      "labels": [
+        "railway.project",
+        "railway.environment",
+        "railway.service",
+        "railway.service_id",
+        "railway.region",
+        "http.response.status_code"
+      ],
+      "name": "railway.http.requests",
+      "platforms": [
+        "railway"
+      ],
+      "prometheus": "railway_http_requests_total",
+      "stability": "development",
+      "unit": "{request}"
+    },
+    {
+      "collector": "railway",
+      "default_interval_ms": 300000,
+      "description": "Request duration quantiles at Railway's edge (quantile 0.5, 0.9, 0.95, 0.99)",
+      "kind": "gauge",
+      "labels": [
+        "railway.project",
+        "railway.environment",
+        "railway.service",
+        "railway.service_id",
+        "railway.region",
+        "quantile"
+      ],
+      "name": "railway.http.duration",
+      "platforms": [
+        "railway"
+      ],
+      "prometheus": "railway_http_duration_milliseconds",
+      "stability": "development",
+      "unit": "ms"
+    },
+    {
+      "collector": "railway",
+      "default_interval_ms": 3600000,
+      "description": "Railway's estimated cost of the month so far",
+      "kind": "gauge",
+      "labels": [
+        "railway.project",
+        "railway.environment",
+        "railway.service",
+        "railway.service_id",
+        "railway.region"
+      ],
+      "name": "railway.cost.estimated",
+      "platforms": [
+        "railway"
+      ],
+      "prometheus": "railway_cost_estimated_USD",
+      "stability": "development",
+      "unit": "USD"
+    }
+  ],
+  "version": 1
+}

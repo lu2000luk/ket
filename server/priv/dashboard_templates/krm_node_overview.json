@@ -1,0 +1,173 @@
+{
+  "name": "Node overview",
+  "description": "CPU, load, memory, disks, network, temperatures and the busiest processes of a node",
+  "category": "nodes",
+  "params": [
+    {
+      "name": "monitor",
+      "label": "Node",
+      "default": "",
+      "source": {
+        "kind": "krm_monitor",
+        "multi": true
+      }
+    }
+  ],
+  "variables": {
+    "range": "1h"
+  },
+  "live": {
+    "step": 5,
+    "window_s": 900
+  },
+  "tiles": [
+    {
+      "type": "node_status",
+      "title": "Node",
+      "config": {
+        "monitor": "${monitor}"
+      },
+      "w": 12,
+      "h": 2
+    },
+    {
+      "type": "metric",
+      "title": "CPU by state",
+      "config": {
+        "signal": "krm",
+        "name": "system.cpu.utilization",
+        "aggregation": "avg",
+        "by": ["monitor", "state"],
+        "matchers": [["monitor", "=~", "${monitor}"], ["state", "!=", "idle"]]
+      },
+      "w": 6,
+      "h": 3
+    },
+    {
+      "type": "metric",
+      "title": "CPU per core",
+      "config": {
+        "signal": "krm",
+        "name": "krm.cpu.core.utilization",
+        "aggregation": "avg",
+        "by": ["cpu"],
+        "matchers": [["monitor", "=~", "${monitor}"], ["state", "!=", "idle"]]
+      },
+      "w": 6,
+      "h": 3
+    },
+    {
+      "type": "metric",
+      "title": "Load",
+      "config": {
+        "signal": "krm",
+        "name": "system.cpu.load_average.1m",
+        "aggregation": "avg",
+        "by": ["monitor"],
+        "matchers": [["monitor", "=~", "${monitor}"]]
+      },
+      "w": 6,
+      "h": 3
+    },
+    {
+      "type": "metric",
+      "title": "Memory",
+      "config": {
+        "signal": "krm",
+        "name": "system.memory.usage",
+        "aggregation": "avg",
+        "by": ["monitor", "state"],
+        "matchers": [["monitor", "=~", "${monitor}"]]
+      },
+      "w": 6,
+      "h": 3
+    },
+    {
+      "type": "metric",
+      "title": "Swap",
+      "config": {
+        "signal": "krm",
+        "name": "system.paging.usage",
+        "aggregation": "avg",
+        "by": ["monitor", "state"],
+        "matchers": [["monitor", "=~", "${monitor}"]]
+      },
+      "w": 6,
+      "h": 3
+    },
+    {
+      "type": "metric",
+      "title": "Disk usage",
+      "config": {
+        "signal": "krm",
+        "name": "system.filesystem.utilization",
+        "aggregation": "max",
+        "by": ["monitor", "mountpoint"],
+        "matchers": [["monitor", "=~", "${monitor}"]]
+      },
+      "w": 6,
+      "h": 3
+    },
+    {
+      "type": "metric",
+      "title": "Disk IO",
+      "config": {
+        "signal": "krm",
+        "name": "system.disk.io",
+        "aggregation": "rate",
+        "by": ["monitor", "direction"],
+        "matchers": [["monitor", "=~", "${monitor}"]]
+      },
+      "w": 6,
+      "h": 3
+    },
+    {
+      "type": "metric",
+      "title": "Network",
+      "config": {
+        "signal": "krm",
+        "name": "system.network.io",
+        "aggregation": "rate",
+        "by": ["monitor", "direction"],
+        "matchers": [["monitor", "=~", "${monitor}"]]
+      },
+      "w": 6,
+      "h": 3
+    },
+    {
+      "type": "metric",
+      "title": "Temperatures",
+      "config": {
+        "signal": "krm",
+        "name": "hw.temperature",
+        "aggregation": "max",
+        "by": ["monitor", "sensor"],
+        "matchers": [["monitor", "=~", "${monitor}"]]
+      },
+      "w": 6,
+      "h": 3
+    },
+    {
+      "type": "top_processes",
+      "title": "Top processes by CPU",
+      "config": {
+        "monitor": "${monitor}",
+        "by": "cpu",
+        "limit": 10
+      },
+      "w": 6,
+      "h": 4
+    },
+    {
+      "type": "top_processes",
+      "title": "Top processes by memory",
+      "config": {
+        "monitor": "${monitor}",
+        "by": "memory",
+        "limit": 10
+      },
+      "w": 6,
+      "h": 4
+    }
+  ]
+}

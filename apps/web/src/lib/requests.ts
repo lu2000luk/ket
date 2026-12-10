@@ -52,6 +52,53 @@ export interface RequestTrace {
   node: string;
   ket_version: string;
   retention_days: number;
+  /** `railway` when it came through Railway's edge (27 §9.2); the rest is empty off an edge */
+  edge_kind?: string | null;
+  edge_request_id?: string | null;
+  edge_region?: string | null;
+  edge_queue_us?: number | null;
+  replica_id?: string | null;
+  replica_region?: string | null;
+  deployment_id?: string | null;
+}
+
+/** Railway's HTTP log of a request (`railway_edge.*`, the `edge` of `request_traces.get`; 27 §10.1). */
+export interface EdgeHttpLog {
+  edge_request_id: string;
+  /** Ket's `req_`; null: edge only */
+  request_id: string | null;
+  ts: string;
+  service_id: string | null;
+  deployment_id: string | null;
+  replica_id: string | null;
+  method: string;
+  path: string;
+  host: string | null;
+  /** what the client got from the edge */
+  status: number;
+  total_ms: number;
+  upstream_ms: number;
+  edge_region: string | null;
+  upstream_address: string | null;
+  upstream_proto: string | null;
+  downstream_proto: string | null;
+  upstream_errors: string | null;
+  response_details: string | null;
+  ip: string | null;
+  user_agent: string | null;
+  rx_bytes: number;
+  tx_bytes: number;
+  edge_only: boolean;
+}
+
+export interface TraceEdge {
+  source: "railway";
+  /** false: the log is not indexed yet or past Railway's retention */
+  available: boolean;
+  http_log: EdgeHttpLog | null;
+  spans_imported: number;
+  fetched_at: string | null;
+  console_url?: string | null;
 }
 
 export interface ReqSpan {
@@ -94,7 +141,24 @@ export interface RequestTraceDetail {
   links: TraceLink[];
   spans: ReqSpan[];
   invocations: TraceInvocation[];
+  /** Railway's view of the request; null or absent when it did not come through an edge */
+  edge?: TraceEdge | null;
   tree: string | null;
+  /** the customer's span that called Ket, found through the federated sources (21 §4.5) */
+  customer_parent?: CustomerParent | null;
+}
+
+export interface CustomerParent {
+  span_id: string;
+  name: string;
+  service: string;
+  kind: string;
+  status: string;
+  duration_us: number;
+  /** relative to the request's start; negative when the caller started first */
+  start_us: number;
+  attributes: Record<string, unknown>;
+  source: string;
 }
 
 export interface TraceSettings {
@@ -260,12 +324,126 @@ export function selfTime(span: ReqSpan, spans: ReqSpan[]): number {
   return Math.max(0, span.duration_us - covered);
 }
 
-/** The offset (µs) where the client got its last byte: the root's `response.end` event, else the summary's duration. */
-export function responseEnd(spans: ReqSpan[], trace: Pick<RequestTrace, "duration_us">): number {
-  const root = spans.find((s) => !s.parent_span_id) ?? spans[0];
-  const ev = root?.events.find((e) => e.name === "response.end");
-  return ev ? root.start_us + ev.offset_us : trace.duration_us;
+/** The root of a span set: the first span whose parent is not in the set (Ket's root adopts the edge's traceparent). */
+export function rootOf(spans: ReqSpan[]): ReqSpan | undefined {
+  const ids = new Set(spans.map((s) => s.span_id));
+  return spans.find((s) => !s.parent_span_id || !ids.has(s.parent_span_id)) ?? spans[0];
 }
+
+/**
+ * The offset (µs) where the client got its last byte: the root's `response.end` event (event offsets count from the
+ * set's start, like span starts), else the root's start plus the summary's duration.
+ */
+export function responseEnd(spans: ReqSpan[], trace: Pick<RequestTrace, "duration_us">): number {
+  const root = rootOf(spans);
+  const ev = root?.events.find((e) => e.name === "response.end");
+  return ev ? ev.offset_us : (root?.start_us ?? 0) + trace.duration_us;
+}
+
+/** A span Railway recorded (imported, `ket.source = railway`) or one drawn from its HTTP log (`ket.synthetic`). */
+export const isEdgeSpan = (s: Pick<ReqSpan, "attributes">) =>
+  s.attributes["ket.source"] === "railway" || s.attributes["ket.synthetic"] === true;
+
+const shift = (s: ReqSpan, by: number): ReqSpan =>
+  by === 0
+    ? s
+    : {
+        ...s,
+        start_us: s.start_us + by,
+        events: s.events.map((e) => ({ ...e, offset_us: e.offset_us + by })),
+      };
+
+/** Ket's own spans (the flamegraph's: edge time is not Ket's time), starting at 0. */
+export function ketSpans(spans: ReqSpan[]): ReqSpan[] {
+  const own = spans.filter((s) => !isEdgeSpan(s));
+  const t0 = Math.min(...own.map((s) => s.start_us));
+  return Number.isFinite(t0) ? own.map((s) => shift(s, -t0)) : own;
+}
+
+const synthetic = (
+  id: string,
+  parent: string | null,
+  name: string,
+  start: number,
+  duration: number,
+  error: boolean,
+  attributes: Record<string, unknown>,
+): ReqSpan => ({
+  span_id: id,
+  parent_span_id: parent,
+  name,
+  kind: "server",
+  status: error ? "error" : "ok",
+  status_message: null,
+  start_us: start,
+  duration_us: Math.max(0, Math.round(duration)),
+  cached: false,
+  phase: "pre_response",
+  aggregate: null,
+  attributes: { "ket.synthetic": true, ...attributes },
+  events: [],
+  links: [],
+});
+
+export const EDGE_SPAN = "edge.synthetic";
+
+/**
+ * The waterfall's spans (27 §11.2) and how far Ket's spans moved right (`offsetUs`, for the response marker). Real
+ * Railway spans are drawn as stored. Without them, a request with an edge log gets synthetic bars around Ket's root,
+ * laid out from the root's start (not the log's timestamp, so clock skew cannot move them): `railway.edge` for the
+ * time at the edge, `edge.queue` (the edge queue time) before Ket's root, and `edge.upstream` (Railway's upstream
+ * time) holding Ket's root. Everything is shifted so the earliest bar starts at 0.
+ */
+export function waterfallSpans(d: Pick<RequestTraceDetail, "spans" | "edge" | "trace">): {
+  spans: ReqSpan[];
+  offsetUs: number;
+} {
+  if (d.spans.some((s) => s.attributes["ket.source"] === "railway")) {
+    const root = rootOf(ketSpans(d.spans));
+    const own = d.spans.find((s) => s.span_id === root?.span_id);
+    return { spans: d.spans, offsetUs: own?.start_us ?? 0 };
+  }
+  const own = ketSpans(d.spans);
+  const log = d.edge?.http_log;
+  const root = rootOf(own);
+  if (!log || !root) return { spans: own, offsetUs: 0 };
+  const queue = Math.max(0, d.trace.edge_queue_us ?? 0);
+  const up = Math.max(0, log.upstream_ms * 1000);
+  const total = Math.max(log.total_ms * 1000, queue + up);
+  const region = log.edge_region ?? d.trace.edge_region;
+  const err = log.status >= 500;
+  const upId = `${EDGE_SPAN}.upstream`;
+  const out: ReqSpan[] = [
+    synthetic(
+      EDGE_SPAN,
+      null,
+      region ? `railway.edge ${region}` : "railway.edge",
+      -queue,
+      total,
+      err,
+      {
+        "railway.request_id": log.edge_request_id,
+        "railway.edge": region,
+        "http.response.status_code": log.status,
+      },
+    ),
+    ...(queue > 0
+      ? [synthetic(`${EDGE_SPAN}.queue`, EDGE_SPAN, "edge.queue", -queue, queue, false, {})]
+      : []),
+    synthetic(upId, EDGE_SPAN, "edge.upstream", 0, up, false, {
+      "server.address": log.upstream_address,
+      "network.protocol.name": log.upstream_proto,
+    }),
+    ...own.map((s) => (s.span_id === root.span_id ? { ...s, parent_span_id: upId } : s)),
+  ];
+  return { spans: out.map((s) => shift(s, queue)), offsetUs: queue };
+}
+
+/** The edge's status differs from Ket's: the client got the edge's (a 502 while Ket answered 200, say). */
+export const edgeMismatch = (ket: number, edge: number) => ket !== edge;
+
+/** A Railway id shortened for chips (the first 8 characters of a UUID). */
+export const shortRailwayId = (id: string) => (id.length > 12 ? id.slice(0, 8) : id);
 
 /** The spans after the response (`phase: post_response`) and the ones before it. */
 export function splitPhase(spans: ReqSpan[]): { pre: ReqSpan[]; post: ReqSpan[] } {
@@ -287,6 +465,7 @@ export const SPAN_CATEGORIES = [
   "cache",
   "queue",
   "hooks",
+  "edge",
 ] as const;
 export type SpanCategory = (typeof SPAN_CATEGORIES)[number];
 
@@ -304,6 +483,10 @@ export function spanCategory(name: string): SpanCategory {
   if (["http", "net", "fetch", "outbound", "connector", "webhooks"].includes(head)) return "http";
   return "ket";
 }
+
+/** A span's color group: Railway's spans (imported or drawn from the HTTP log) are the edge, the rest by name. */
+export const categoryOf = (s: Pick<ReqSpan, "name" | "attributes">): SpanCategory =>
+  isEdgeSpan(s) ? "edge" : spanCategory(s.name);
 
 /** The resolved link of a span (`ket.link.kind` / `ket.link.id`), matched against the API's links. */
 export function spanLink(s: ReqSpan, links: TraceLink[]): TraceLink | undefined {
@@ -349,7 +532,7 @@ export function flame(spans: ReqSpan[], from: number, to: number): FlameBox[] {
   return out;
 }
 
-/** Request spans in the #237 waterfall's span shape (µs → ns; one service "ket"). */
+/** Request spans in the #237 waterfall's span shape (µs → ns; service "ket", or "railway" for edge spans). */
 export function asOtelSpans(spans: ReqSpan[], ts: string): Span[] {
   return spans.map((s) => ({
     span_id: s.span_id,
@@ -358,8 +541,8 @@ export function asOtelSpans(spans: ReqSpan[], ts: string): Span[] {
     kind: s.kind,
     status: s.status,
     status_message: s.status_message,
-    service: "ket",
-    scope: "ket.request",
+    service: isEdgeSpan(s) ? "railway" : "ket",
+    scope: isEdgeSpan(s) ? "railway" : "ket.request",
     ts,
     offset_ns: s.start_us * 1000,
     duration_ns: s.duration_us * 1000,
@@ -402,4 +585,19 @@ export function idKind(raw: string): "request" | "trace" | "client" | null {
 export function normalizeId(raw: string): string {
   const v = raw.trim();
   return idKind(v) === "client" ? v : v.toLowerCase();
+}
+
+/**
+ * The other node a span ran on (a shard owner call recorded with `ket.node`, its replica and region, 27 §15), or
+ * null for a span of the request's own node.
+ */
+export function remoteNode(
+  span: Pick<ReqSpan, "attributes">,
+  ownNode: string | null | undefined,
+): { node: string; replica: string | null; region: string | null } | null {
+  const a = span.attributes ?? {};
+  const node = typeof a["ket.node"] === "string" ? a["ket.node"] : null;
+  if (!node || node === ownNode) return null;
+  const str = (v: unknown) => (typeof v === "string" && v !== "" ? v : null);
+  return { node, replica: str(a["ket.replica_id"]), region: str(a["ket.replica_region"]) };
 }

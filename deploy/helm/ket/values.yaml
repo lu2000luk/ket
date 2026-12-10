@@ -1,0 +1,170 @@
+# Ket Helm chart (08 §5.2, 01 §10.2). ClickHouse, the app DB (Postgres) and object storage are external.
+
+image:
+  # the image is published as ghcr.io/<org>/ket; set the repository to yours
+  repository: ket
+  # defaults to the chart's appVersion
+  tag: ""
+  pullPolicy: IfNotPresent
+imagePullSecrets: []
+
+# the one public hostname (OD-86): dashboard, API, ingest, flags, AI proxy
+publicUrl: https://ket.example.com
+# KET_EDGE_PUBLIC_URL; empty: the public URL
+edgePublicUrl: ""
+
+# each role group becomes a workload with its own replicas, resources, HPA and PDB
+roles:
+  edge:
+    enabled: true
+    # StatefulSet: each pod keeps its WAL volume across restarts and upgrades (the next pod replays it)
+    replicas: 2
+    roles: edge,state
+    wal:
+      size: 50Gi
+      storageClass: ""
+    resources: {}
+    # no HPA: scaling down would leave unflushed WAL segments on the removed pod's volume; set replicas instead
+    pdb: { enabled: true, maxUnavailable: 1 }
+    nodeSelector: {}
+    tolerations: []
+    affinity: {}
+  api:
+    enabled: true
+    replicas: 2
+    roles: api,query,ai
+    resources: {}
+    hpa: { enabled: false, minReplicas: 2, maxReplicas: 10, targetCPUUtilizationPercentage: 70 }
+    pdb: { enabled: true, maxUnavailable: 1 }
+    nodeSelector: {}
+    tolerations: []
+    affinity: {}
+  scripts:
+    enabled: true
+    replicas: 2
+    roles: scripts,state
+    # workerd runs inside the scripts container (KET_WORKERD_MODE nocgroup); these limits bound it
+    workerd: { processes: 1 }
+    resources: {}
+    hpa: { enabled: false, minReplicas: 2, maxReplicas: 6, targetCPUUtilizationPercentage: 70 }
+    pdb: { enabled: true, maxUnavailable: 1 }
+    nodeSelector: {}
+    tolerations: []
+    affinity: {}
+  jobs:
+    enabled: true
+    replicas: 1
+    roles: jobs
+    resources: {}
+    hpa: { enabled: false, minReplicas: 1, maxReplicas: 3, targetCPUUtilizationPercentage: 70 }
+    pdb: { enabled: false, maxUnavailable: 1 }
+    nodeSelector: {}
+    tolerations: []
+    affinity: {}
+  # small clusters: one StatefulSet with KET_ROLES=all (and its WAL volume) instead of the four groups above
+  all:
+    enabled: false
+    replicas: 1
+    wal:
+      size: 50Gi
+      storageClass: ""
+    resources: {}
+    pdb: { enabled: false, maxUnavailable: 1 }
+    nodeSelector: {}
+    tolerations: []
+    affinity: {}
+
+appDb:
+  # postgres://user:pass@host:5432/ket; or a key of existingSecret
+  url: ""
+  existingSecret: ""
+  existingSecretKey: KET_APP_DB_URL
+
+clickhouse:
+  # http://host:8123/ket (credentials in KET_CH_USER/KET_CH_PASSWORD of the secret)
+  url: ""
+  # KET_CH_CLUSTER: the ClickHouse cluster name of a replicated setup
+  cluster: ""
+  existingSecret: ""
+
+storage:
+  # s3://bucket/prefix (credentials in the secret); file:// paths need a shared volume
+  url: ""
+  existingSecret: ""
+
+valkey:
+  url: ""
+
+# a Secret with KET_SECRET_KEY_BASE, KET_ENCRYPTION_KEYS, KET_ERLANG_COOKIE and optionally KET_APP_DB_URL,
+# KET_CH_USER, KET_CH_PASSWORD, KET_STORAGE_* credentials (created by you: kubectl create secret generic ket-secrets ...)
+secrets:
+  existingSecret: ket-secrets
+
+# extra env for every Ket container (e.g. KET_TRUSTED_PROXIES, KET_SMTP_URL)
+env: {}
+envFrom: []
+
+ingress:
+  enabled: true
+  className: ""
+  host: ket.example.com
+  annotations: {}
+  tls: []
+  # paths routed to the edge pods (OD-86); everything else, /ai/ included, goes to the api pods
+  edgePaths: ["/i", "/f", "/c", "/ofrep", "/otlp", "/r", "/l", "/u"]
+
+service:
+  type: ClusterIP
+  httpPort: 8080
+
+# Erlang distribution between the pods (01 §7.1): libcluster Kubernetes.DNS over the headless service
+cluster:
+  enabled: true
+  # fixed distribution port, so the NetworkPolicy can allow it
+  distPort: 9100
+
+# rolling upgrades (08 §6): on SIGTERM a pod fails readiness and refuses new ingest for drainDelayMs, then stops;
+# edge pods flush the WAL within the grace period
+upgrade:
+  drainDelayMs: 5000
+  terminationGracePeriodSeconds: 60
+  # Deployments: a new pod must be ready before an old one drains (N and N-1 minors interoperate, 08 §6);
+  # the edge StatefulSet replaces one pod at a time, each draining its WAL first
+  maxSurge: 1
+  maxUnavailable: 0
+
+migrations:
+  # a Job running `ket schema up` before install and upgrade; the pods then start with KET_AUTO_MIGRATE=false
+  enabled: true
+  hook: pre-install,pre-upgrade
+  backoffLimit: 3
+  activeDeadlineSeconds: 1800
+  resources: {}
+
+monitoring:
+  serviceMonitor: false
+  prometheusRule: false
+  # ConfigMaps labelled grafana_dashboard=1 for the Grafana sidecar
+  grafanaDashboards: false
+  interval: 30s
+
+networkPolicy:
+  enabled: true
+  # also let this namespace's Prometheus reach the admin port (metrics); empty: only pods in the release namespace
+  metricsNamespace: ""
+
+podSecurityContext:
+  runAsNonRoot: true
+  fsGroup: 999
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: false
+  capabilities: { drop: [ALL] }
+
+serviceAccount:
+  create: true
+  name: ""
+  annotations: {}
+
+podAnnotations: {}
+podLabels: {}

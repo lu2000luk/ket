@@ -144,9 +144,15 @@ async function mock(page: Page, shot: Shot) {
           auth_methods: ["password"],
           setup_required: false,
           source_url: "https://example.com/ket",
+          ...shot.instance,
         }),
       );
-    if (url.pathname === "/api/v1/me") return route.fulfill(json(200, shot.me ?? ME));
+    if (url.pathname === "/api/v1/me")
+      return route.fulfill(
+        shot.me === null
+          ? json(401, { error: { code: "unauthenticated", message: "Sign in" } })
+          : json(200, shot.me ?? ME),
+      );
     const sse = Object.entries(shot.sse ?? {}).find(([suffix]) => url.pathname.endsWith(suffix));
     if (sse) return route.fulfill({ status: 200, contentType: "text/event-stream", body: sse[1] });
     const fixed = shot.requests?.[`${req.method()} ${url.pathname.replace(/^\/api\/v1/, "")}`];
@@ -174,6 +180,11 @@ for (const shot of SHOTS) {
         // reduced motion: no enter animations caught half-way; the theme follows the OS setting ("system")
         await page.emulateMedia({ colorScheme: theme, reducedMotion: "reduce" });
         await mock(page, shot);
+        // a fulfilled body ends the stream: the end's error event (and so the reconnect state) is not shown
+        if (shot.sseOpen)
+          await page.addInitScript(() => {
+            Object.defineProperty(EventSource.prototype, "onerror", { set() {}, get: () => null });
+          });
         if (shot.storage)
           await page.addInitScript((entries) => {
             for (const [k, v] of Object.entries(entries)) localStorage.setItem(k, v);

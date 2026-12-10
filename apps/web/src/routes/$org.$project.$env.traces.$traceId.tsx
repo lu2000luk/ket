@@ -1,21 +1,26 @@
 // `/traces/$traceId` (12 §6.4): one trace through otel_traces.get: the header's facts (duration, spans, errors,
 // services, start), the waterfall with its span drawer, the AI proxy requests and crashes that carry the trace id,
-// and the trace's logs (otel_logs.search).
+// and the trace's logs (otel_logs.search). The read is federated (21 §4.5): a trace missing here, or missing spans,
+// is merged from the peers and federated integrations; the header lists each source with its status and a span from
+// another source carries that source's chip. A trace an integration holds can be imported into Ket's own tables.
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { Bot, Bug, ScrollText } from "lucide-react";
+import { Bot, Bug, ChevronDown, Download, ScrollText } from "lucide-react";
 import { Ago, Mono } from "@/components/ai-obs/parts";
 import { LogsGrid } from "@/components/otel/parts";
+import { SourceChip, sourceLabel } from "@/components/otel/sources";
 import { Waterfall } from "@/components/otel/waterfall";
 import { ListRow, Page, PageHeader, Section } from "@/components/page";
 import { EmptyState, PageSkeleton, QueryError } from "@/components/states";
 import { StatusBadge } from "@/components/status-badge";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { ApiError, useOpQuery } from "@/lib/api";
+import { Menu, MenuItem, MenuPopup, MenuTrigger } from "@/components/ui/menu";
+import { ApiError, useOpMutation, useOpQuery } from "@/lib/api";
 import { useOpPages } from "@/lib/data";
 import { formatDateTime, formatNumber, t } from "@/lib/i18n";
-import { fmtDuration, type LogRecord, type Trace } from "@/lib/otel";
+import { fmtDuration, type LogRecord, type ObsSourceStatus, type Trace } from "@/lib/otel";
 import { can } from "@/lib/session";
+import { toast } from "@/lib/toast";
 
 export const Route = createFileRoute("/$org/$project/$env/traces/$traceId")({
   component: TracePage,
@@ -26,7 +31,11 @@ function TracePage() {
   const { traceId } = Route.useParams();
   const params = { org: org.slug, project: project.slug, env: env.slug };
   const base = `/${org.slug}/${project.slug}/${env.slug}`;
-  const q = useOpQuery<Trace>("otel_traces.get", { env_id: env.id, trace_id: traceId });
+  const q = useOpQuery<Trace>("otel_traces.get", {
+    env_id: env.id,
+    trace_id: traceId,
+    federated: true,
+  });
   const logs = useOpPages<{ logs: LogRecord[]; next: string | null }>(
     "otel_logs.search",
     {
@@ -60,6 +69,10 @@ function TracePage() {
   const root = tr.spans.find((s) => !s.parent_span_id) ?? tr.spans[0];
   const logRows = logs.data?.pages.flatMap((p) => p.logs);
   const linked = (tr.ai_requests?.length ?? 0) + (tr.crashes?.length ?? 0) > 0;
+  const sources = tr.sources ?? [];
+  const importable = can(project, "integrations:write")
+    ? sources.filter((s) => s.type === "integration" && s.status === "ok" && s.items > 0)
+    : [];
 
   return (
     <Page>
@@ -88,22 +101,45 @@ function TracePage() {
             <span title={formatDateTime(tr.start)}>
               <Ago iso={tr.start} />
             </span>
+            {sources.length > 1 &&
+              sources.map((s) => (
+                <span
+                  key={s.name}
+                  className="inline-flex items-center gap-1"
+                  title={s.error ?? undefined}
+                >
+                  <SourceChip name={s.name} kind={s.type === "local" ? undefined : s.kind} />
+                  {s.status !== "ok" && (
+                    <span className="text-warning-foreground">{t(`obs.status.${s.status}`)}</span>
+                  )}
+                </span>
+              ))}
           </>
         }
         actions={
-          <Button
-            variant="outline"
-            render={
-              <Link
-                to="/$org/$project/$env/logs"
-                params={params}
-                search={{ trace_id: tr.trace_id } as never}
+          <>
+            {importable.length > 0 && (
+              <ImportTrace
+                envId={env.id}
+                traceId={tr.trace_id}
+                sources={importable}
+                onDone={() => q.refetch()}
               />
-            }
-          >
-            <ScrollText aria-hidden />
-            {t("otel.view_logs")}
-          </Button>
+            )}
+            <Button
+              variant="outline"
+              render={
+                <Link
+                  to="/$org/$project/$env/logs"
+                  params={params}
+                  search={{ trace_id: tr.trace_id } as never}
+                />
+              }
+            >
+              <ScrollText aria-hidden />
+              {t("otel.view_logs")}
+            </Button>
+          </>
         }
       />
       {tr.truncated && (
@@ -179,5 +215,52 @@ function TracePage() {
         </Section>
       )}
     </Page>
+  );
+}
+
+/** Import this trace: copies the spans an integration holds into Ket's own tables (`obs.import_trace`). */
+function ImportTrace({
+  envId,
+  traceId,
+  sources,
+  onDone,
+}: {
+  envId: string;
+  traceId: string;
+  sources: ObsSourceStatus[];
+  onDone: () => void;
+}) {
+  const imp = useOpMutation<{ written: number }>("obs.import_trace", {
+    onSuccess: (r) => {
+      toast.success(
+        r.written > 0 ? t("obs.imported", { n: formatNumber(r.written) }) : t("obs.imported_none"),
+      );
+      onDone();
+    },
+    onError: (e) => toast.error(e),
+  });
+  const run = (source: string) => imp.mutate({ env_id: envId, trace_id: traceId, source });
+  if (sources.length === 1)
+    return (
+      <Button variant="outline" disabled={imp.isPending} onClick={() => run(sources[0].name)}>
+        <Download aria-hidden />
+        {t("obs.import_trace")}
+      </Button>
+    );
+  return (
+    <Menu>
+      <MenuTrigger render={<Button variant="outline" disabled={imp.isPending} />}>
+        <Download aria-hidden />
+        {t("obs.import_trace")}
+        <ChevronDown aria-hidden />
+      </MenuTrigger>
+      <MenuPopup align="end">
+        {sources.map((s) => (
+          <MenuItem key={s.name} onClick={() => run(s.name)}>
+            {t("obs.import_from", { source: sourceLabel(s.name) })}
+          </MenuItem>
+        ))}
+      </MenuPopup>
+    </Menu>
   );
 }

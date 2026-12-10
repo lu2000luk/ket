@@ -231,6 +231,45 @@ defmodule KetWeb.RequestIdTest do
              Jason.decode!(conn.resp_body)
   end
 
+  test "an SDK call with the customer's traceparent: client_traced, client_sampled and customer_trace (21 §6.5)" do
+    {:ok, org} = Tenancy.create_org(%{slug: "acme", name: "Acme"})
+    m = Repo.insert!(%Member{email: "o@example.com", name: "Owner"})
+    Repo.insert!(%Membership{org_id: org.id, member_id: m.id, role: "owner"})
+
+    {:ok, pat, _} =
+      Keys.issue(%{
+        kind: :pat,
+        org_id: org.id,
+        member_id: m.id,
+        name: "p",
+        expires_at: DateTime.utc_now() |> DateTime.add(86_400) |> DateTime.truncate(:second),
+        surfaces: ["rest"]
+      })
+
+    path = "/api/v1/orgs/#{org.id}/admin/request-traces/settings"
+    auth = [{"authorization", "Bearer " <> pat}, {"ket-trace", "force"}]
+    unsampled = String.replace_suffix(@parent, "-01", "-00")
+
+    for {headers, traced, sampled} <- [
+          {[{"traceparent", @parent}], true, true},
+          {[{"traceparent", unsampled}], true, false},
+          {[], false, false}
+        ] do
+      conn = req(:get, path, auth ++ headers)
+      rid = header(conn, "ket-request-id")
+
+      assert_received {[:ket, :trace, :kept], _, _, %{trace: %{request_id: ^rid} = trace}}
+
+      assert trace.vars["trace.client_traced"] == traced
+      assert trace.vars["trace.client_sampled"] == sampled
+
+      if traced do
+        assert Base.encode16(trace.trace_id, case: :lower) == "4bf92f3577b34da6a3ce929d0e0e4736"
+        assert "customer_trace:4bf92f3577b34da6a3ce929d0e0e4736" in trace.links
+      end
+    end
+  end
+
   test "KET_TRACES=off: ids and headers stay, nothing is recorded or decided" do
     Application.put_env(
       :ket,

@@ -1,0 +1,1 @@
+{"size": 1, "limit": 1, "isLastPage": false, "start": 0, "nextPageStart": 1, "values": [{"slug": "core", "project": {"key": "PLAT"}, "public": false, "links": {"self": [{"href": "https://bitbucket.example.com/projects/PLAT/repos/core/browse"}]}}]}

@@ -204,6 +204,14 @@ defmodule Ket.Ops.Surveys.Item do
       type: %Schema{type: :string, nullable: true, description: "the first question's type"},
       questions: %Schema{type: :array, items: Question},
       ui: Ui.output(),
+      external: %Schema{
+        type: :object,
+        nullable: true,
+        additionalProperties: true,
+        description:
+          "the linked form (surveys.link_form): integration, platform, form_id, mapping, respondent, link_url, " <>
+            "import status; null for a native survey"
+      },
       archived: %Schema{type: :boolean},
       states: %Schema{
         type: :array,
@@ -247,6 +255,7 @@ defmodule Ket.Ops.Surveys.Item do
           type: "nps",
           questions: questions(),
           ui: nil,
+          external: nil,
           archived: false,
           inserted_at: "2026-11-21T10:00:00.000000Z",
           updated_at: "2026-11-21T10:00:00.000000Z"
@@ -288,6 +297,17 @@ defmodule Ket.Ops.Surveys.Wire do
       name: %Schema{type: :string},
       description: %Schema{type: :string, nullable: true},
       questions: %Schema{type: :array, items: Question},
+      kind: %Schema{
+        type: :string,
+        enum: ["external"],
+        description:
+          "set for a survey linked to a form platform: open `url` instead of rendering the questions"
+      },
+      url: %Schema{
+        type: :string,
+        description: "external surveys: the caller's per-user form link"
+      },
+      platform: %Schema{type: :string, description: "external surveys: the form platform kind"},
       feedback_config: %Schema{
         type: :object,
         additionalProperties: true,

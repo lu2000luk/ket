@@ -56,6 +56,10 @@ lint:
     pnpm lint
     pnpm turbo run typecheck
 
+# Helm chart: lint --strict, render three value sets and check them (helm pinned in deploy/helm/mise.toml)
+helm-check:
+    cd deploy/helm && mise install && mise x -- node check.mjs
+
 # Web bundle + prod OTP release (the Docker image wraps this)
 release:
     pnpm turbo run build --filter=web

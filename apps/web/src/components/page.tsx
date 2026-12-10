@@ -288,9 +288,13 @@ export function SectionHeader({
   id?: string;
   className?: string;
 }) {
+  // min-h-7: a section with a small action button and one without line up side by side
   return (
     <div
-      className={cn("flex min-w-0 flex-wrap items-end justify-between gap-x-4 gap-y-2", className)}
+      className={cn(
+        "flex min-h-7 min-w-0 flex-wrap items-end justify-between gap-x-4 gap-y-2",
+        className,
+      )}
     >
       <div className="flex min-w-0 flex-col gap-0.5">
         <h2 id={id} className="min-w-0 break-words text-section">
@@ -463,9 +467,11 @@ export function FactsList({
               )}
             >
               {f.mono && typeof f.value === "string" && f.value !== "" ? (
+                // the copy button goes before the value, so right-aligned values share one edge
                 <CopyValue
                   value={f.value}
                   label={typeof f.label === "string" ? f.label : undefined}
+                  className="flex-row-reverse"
                 />
               ) : (
                 f.value

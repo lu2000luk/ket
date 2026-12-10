@@ -41,7 +41,7 @@ defmodule Ket.Analytics.DorisMigrationsTest do
 
   test "every ClickHouse version has a Doris file with the same name" do
     assert names(@doris) == names(@ch)
-    assert length(names(@doris)) == 43
+    assert length(names(@doris)) == 49
   end
 
   test "DDL goldens: every Doris version renders to its golden statements" do

@@ -17,6 +17,9 @@ machine without Docker, and with `ket-setup`, a host-side installer that builds 
   verification, restore (API, `ket backup`, `ket-setup restore`), maintenance mode
 - [`.ketbak` format](../../reference/backup-format.md): the backup file at byte level, with the version rules
 - [Operating Ket](../operations.md): health, metrics, role restarts, WAL recovery
+- [Kubernetes and rolling upgrades](kubernetes.md): the Helm chart, draining on SIGTERM, version skew
 - [Profiling a node and deciding native offloads](profiling.md)
+- [Running Ket on Railway](railway.md): deploying, connect and tokens, metrics, edge data and tracing, clustering,
+  regions, scaling and autoscaling, recommended settings, limits, preview APIs
 
 Every setting is an env var; `deploy/compose/.env.example` lists them all with their defaults.

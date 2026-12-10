@@ -7,6 +7,10 @@ defmodule Ket.Traces.Store do
   batchers write, so traces get the WAL's durability, backpressure and analytics-outage buffering. Env-less requests
   are stored under the zero env id.
 
+  Edge (27 §9.2, #566): the summary's `edge_*`, `replica_*` and `deployment_id` columns come from the trace's `edge`
+  (`Ket.Trace.Edge.read/3`, set by `KetWeb.RequestId.finish/1`) and this node's Railway facts; span resources gain
+  `ket.platform` and `cloud.region` on Railway.
+
   Privacy (13 §20.1), per the env's ingest config (`Ket.Ingest.EnvConfig`; env-less requests: the defaults): the
   client IP per `ip_mode` (`drop`: not stored, `truncate`: IPv4 /24, IPv6 /48, `full`), geo at `geo_precision`,
   and span attributes, events and status messages through the env's PII policy like event properties.
@@ -28,6 +32,7 @@ defmodule Ket.Traces.Store do
   alias Ket.Compliance.PII
   alias Ket.Ingest.{EnvConfig, WAL}
   alias Ket.Otel.Export
+  alias Ket.Trace.Edge
   alias Ket.Traces.Vars
 
   @max_bytes 262_144
@@ -103,7 +108,9 @@ defmodule Ket.Traces.Store do
     end_ns = trace.response_end_ns || trace.duration_ns
 
     summary =
-      Map.merge(geo, %{
+      geo
+      |> Map.merge(Edge.columns(Map.get(trace, :edge)))
+      |> Map.merge(%{
         ts: div(trace.start_unix_ns, 1_000_000),
         request_id: rid,
         trace_id: hex(trace.trace_id),
@@ -144,6 +151,8 @@ defmodule Ket.Traces.Store do
         ket_version: version(),
         retention_days: meta[:ttl_days] || 7,
         source: str(v["request.source"] || Vars.source(v)),
+        client_traced: flag(v["trace.client_traced"] == true),
+        client_sampled: flag(v["trace.client_sampled"] == true),
         identity_verified: flag(v["user.verified"] == true)
       })
 
@@ -304,7 +313,10 @@ defmodule Ket.Traces.Store do
       status_message: s.message,
       scope_name: "ket.request",
       scope_version: summary.ket_version,
-      resource_attrs: Jason.encode!(%{"service.name" => "ket", "ket.node" => summary.node}),
+      resource_attrs:
+        Jason.encode!(
+          Map.new([{"service.name", "ket"}, {"ket.node", summary.node} | Edge.resource()])
+        ),
       attrs: Jason.encode!(s.attrs),
       events: Jason.encode!(Enum.map(s.events, &Map.put(&1, "dropped", 0))),
       links: Jason.encode!(s.links),

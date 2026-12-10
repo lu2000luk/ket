@@ -12,6 +12,8 @@ config :ket, start_runtime: false
 
 # the ket-symbolizer sidecar of jobs nodes; Ket.Crashes.SymbolizerTest starts its own against the built binary
 config :ket, start_symbolizer: false
+# the KRM self-monitor runs only where a test starts it (Ket.Krm.LocalTest)
+config :ket, start_krm_local: false
 
 # the public listener would collide on the fixed port; edge tests start their own on port 0
 config :ket, start_public: false
@@ -25,6 +27,9 @@ config :ket, Ket.Flags.Snapshot, recheck_ms: :infinity
 
 # the edge role's crash issue writer flushes only when a test calls Ket.Crashes.IssueWriter.flush/0
 config :ket, Ket.Crashes.IssueWriter, flush_ms: :infinity
+
+# KRM contact times: tests call Ket.Krm.Presence.flush/0 (26 §9.1)
+config :ket, Ket.Krm.Presence, tick_ms: :infinity
 
 # tests that need the script_invocations / script_logs writer start their own (Ket.Scripts.ObserveTest)
 config :ket, Ket.Scripts.Observe, writer: false

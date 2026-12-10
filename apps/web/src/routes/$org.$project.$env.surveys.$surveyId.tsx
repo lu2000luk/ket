@@ -2,10 +2,11 @@
 // averages, distributions, stored sentiment; test responses only when shown), the question editor with its live
 // preview (`components/feedback/survey-editor.tsx`, owner item 3h), and targeting per environment
 // (`surveys.set_state`: status, KEX condition, percentage, window); "Take test survey" runs the real renderer
-// against this environment (`surveys.submit_test`); archive and delete.
+// against this environment (`surveys.submit_test`); archive and delete. Source (14 §12): the form platform the
+// survey imports from (`components/feedback/survey-source.tsx`).
 
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { Ellipsis, Play, Trash2 } from "lucide-react";
+import { Ellipsis, Play, Trash2, Unlink } from "lucide-react";
 import { useState } from "react";
 import { AgentChangeLine } from "@/components/agent/change-line";
 import { Bars } from "@/components/charts/bars";
@@ -14,6 +15,7 @@ import { Choice, Confirm } from "@/components/data/parts";
 import { useFeedbackSettings } from "@/components/feedback/parts";
 import { SurveyEditor } from "@/components/feedback/survey-editor";
 import { TestSurveyDialog } from "@/components/feedback/survey-run";
+import { SurveySource } from "@/components/feedback/survey-source";
 import { KexInput } from "@/components/flags/kex-input";
 import { KpiCard, KpiStrip } from "@/components/kpi";
 import { Page, PageHeader, Panel, Section } from "@/components/page";
@@ -56,7 +58,7 @@ import { formatDateTime, formatNumber, type MessageKey, t } from "@/lib/i18n";
 import { can, envSwitch } from "@/lib/session";
 import { toast } from "@/lib/toast";
 
-const TABS = ["results", "questions", "targeting"] as const;
+const TABS = ["results", "questions", "targeting", "source"] as const;
 type Tab = (typeof TABS)[number];
 
 export const Route = createFileRoute("/$org/$project/$env/surveys/$surveyId")({
@@ -75,7 +77,7 @@ function SurveyPage() {
 }
 
 function SurveyDetail() {
-  const { project, env } = Route.useRouteContext();
+  const { org, project, env } = Route.useRouteContext();
   const params = Route.useParams();
   const { tab = "results" } = Route.useSearch();
   const navigate = useNavigate({ from: Route.fullPath });
@@ -136,6 +138,7 @@ function SurveyDetail() {
           <TabsTab value="results">{t("fb.results")}</TabsTab>
           <TabsTab value="questions">{t("fb.questions")}</TabsTab>
           <TabsTab value="targeting">{t("fb.targeting")}</TabsTab>
+          <TabsTab value="source">{t("sf.tab")}</TabsTab>
         </TabsList>
         <TabsPanel value="results">
           <Results s={s} />
@@ -147,6 +150,19 @@ function SurveyDetail() {
         <TabsPanel value="targeting">
           <Targeting s={s} />
         </TabsPanel>
+        <TabsPanel value="source">
+          <SurveySource
+            s={s}
+            place={{
+              orgId: org.id,
+              projectId: project.id,
+              envId: env.id,
+              params: { org: params.org, project: params.project, env: params.env },
+              writable: can(project, "surveys:write"),
+              integrations: can(project, "integrations:read"),
+            }}
+          />
+        </TabsPanel>
       </Tabs>
     </Page>
   );
@@ -157,6 +173,14 @@ function SurveyActions({ s, dirty }: { s: Survey; dirty: boolean }) {
   const params = Route.useParams();
   const navigate = useNavigate();
   const [confirm, setConfirm] = useState(false);
+  const [unlinking, setUnlinking] = useState(false);
+  const unlink = useOpMutation<Survey>("surveys.unlink_form", {
+    onSuccess: () => {
+      toast.success(t("sf.unlinked"));
+      setUnlinking(false);
+    },
+    onError: (e) => toast.error(e),
+  });
   const archive = useOpMutation<Survey>("surveys.update", {
     onSuccess: (r) => toast.success(r.archived ? t("fb.survey_archived") : t("fb.survey_restored")),
     onError: (e) => toast.error(e),
@@ -205,6 +229,12 @@ function SurveyActions({ s, dirty }: { s: Survey; dirty: boolean }) {
           <Ellipsis aria-hidden />
         </MenuTrigger>
         <MenuPopup align="end">
+          {s.external && (
+            <MenuItem onClick={() => setUnlinking(true)}>
+              <Unlink aria-hidden />
+              {t("sf.unlink")}
+            </MenuItem>
+          )}
           <MenuItem variant="destructive" onClick={() => setConfirm(true)}>
             <Trash2 aria-hidden />
             {t("fb.delete")}
@@ -219,6 +249,15 @@ function SurveyActions({ s, dirty }: { s: Survey; dirty: boolean }) {
         action={t("fb.delete")}
         loading={del.isPending}
         onConfirm={() => del.mutate({ project_id: project.id, id: s.id })}
+      />
+      <Confirm
+        open={unlinking}
+        onOpenChange={setUnlinking}
+        title={t("sf.unlink_title", { name: s.name })}
+        description={t("sf.unlink_body")}
+        action={t("sf.unlink")}
+        loading={unlink.isPending}
+        onConfirm={() => unlink.mutate({ project_id: project.id, id: s.id })}
       />
     </div>
   );

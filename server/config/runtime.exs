@@ -37,6 +37,10 @@ env =
     do: Map.put_new(env, "KET_ALLOW_DASHBOARD_UPLOAD_ELIXIR_PLUGINS", "true"),
     else: env
 
+# Railway (27 §4): detected from RAILWAY_* unless KET_RAILWAY=off; PORT and Railway's OTLP receiver fill unset vars
+railway = Ket.Railway.Env.read(env)
+{env, railway_adapted} = Ket.Railway.Env.adapt(env, railway)
+
 result =
   with {:ok, env} <- Ket.Config.with_secrets_dir(env),
        :ok <- first_run.(env),
@@ -47,6 +51,17 @@ result =
 case result do
   {:ok, boot} ->
     config :ket, :boot, boot
+
+    # Ket's own traces (08 §8.2): exported only when KET_TELEMETRY_OTLP_ENDPOINT is set
+    {otel, otel_exporter} = Ket.Telemetry.Otel.config(boot)
+    config :opentelemetry, otel
+    if otel_exporter != [], do: config(:opentelemetry_exporter, otel_exporter)
+
+    config :ket, Ket.Railway,
+      env: railway,
+      adaptations: railway_adapted ++ Ket.Railway.Env.boot_adaptations(railway, env, boot),
+      api_url: boot[:railway_api_url],
+      bootstrap_token: boot[:railway_token]
 
     config :ket, :ingest,
       max_inflight: boot[:ingest_max_inflight],

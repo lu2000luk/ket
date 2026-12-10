@@ -942,34 +942,6 @@ export function init(key: `ket_pk_${string}`, o: KetOptions): Ket {
     else resolved(b);
   };
 
-  type TcData = {
-    eventStatus?: string;
-    gdprApplies?: boolean;
-    tcString?: string;
-    purpose?: { consents?: Record<string, boolean> };
-  };
-  /** IAB TCF v2 (`tcf: true`): the CMP's purposes 1+8/9, 1+7, 1+10 become a decision. */
-  const listenTcf = () => {
-    const tcf = (globalThis as { __tcfapi?: (...a: unknown[]) => void }).__tcfapi;
-    if (typeof tcf !== "function") return log("tcf: no __tcfapi on the page");
-    tcf("addEventListener", 2, (d: TcData | null, ok: boolean) => {
-      if (!ok || !d || !["tcloaded", "useractioncomplete"].includes(d.eventStatus ?? "")) return;
-      tcString = d.tcString;
-      if (d.gdprApplies === false || !d.tcString || cs.live()?.tc === d.tcString) return;
-      const c = d.purpose?.consents ?? {};
-      const p1 = !!c[1];
-      decide(
-        {
-          analytics: p1 && (!!c[8] || !!c[9]),
-          marketing: p1 && !!c[7],
-          personalization: p1 && !!c[10],
-        },
-        { source: "tcf" },
-        d.tcString,
-      );
-    });
-  };
-
   const every = (v: boolean) =>
     Object.fromEntries(PURPOSES.map((p) => [p, v])) as Record<Purpose, boolean>;
   const consent: KetConsent = {
@@ -1553,8 +1525,22 @@ export function init(key: `ket_pk_${string}`, o: KetOptions): Ket {
   save();
   if (fixed || co.bootstrap) readyDone();
   else void fetchBoot();
-  if (co.tcf) listenTcf();
+  if (co.tcf)
+    void import("./tcf.ts").then((m) =>
+      m.listenTcf(log, (tc, p) => {
+        tcString = tc;
+        if (p && cs.live()?.tc !== tc) decide(p, { source: "tcf" }, tc);
+      }),
+    );
   if (cs.live()) gcm(cs.get());
+  // 21 §6.2: the tracing chunk loads once the bootstrap says so (or fetches it when consent is fixed)
+  if (o.tracing !== false)
+    void ready
+      .then(() => {
+        const b = cs.boot();
+        if (!b || b.tracing?.enabled) return import("./tracing.ts").then((m) => m.start(api(), b));
+      })
+      .catch((e) => log("tracing failed to load", e));
   for (const p of o.plugins ?? []) ket.use(p);
   const ac = normalizeAutocapture(o.autocapture);
   if (Object.values(ac).some(Boolean))

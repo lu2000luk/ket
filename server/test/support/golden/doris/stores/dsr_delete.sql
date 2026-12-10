@@ -46,6 +46,10 @@ SELECT count(*) FROM deliveries WHERE env_id = '00000000-0000-0000-0000-00000000
 
 DELETE FROM deliveries WHERE `env_id` = '00000000-0000-0000-0000-000000000001' AND `user_id` IN ('e423a905-040e-829a-b814-279eee8d71c9', 'e57ba07e-68a0-89f9-8133-c7bcaef92353');
 
+SELECT count(*) FROM edge_http_logs WHERE env_id = '00000000-0000-0000-0000-000000000001' AND (array_contains(['e423a905-040e-829a-b814-279eee8d71c9', 'e57ba07e-68a0-89f9-8133-c7bcaef92353'], user_id));
+
+DELETE FROM edge_http_logs WHERE env_id = '00000000-0000-0000-0000-000000000001' AND (array_contains(['e423a905-040e-829a-b814-279eee8d71c9', 'e57ba07e-68a0-89f9-8133-c7bcaef92353'], user_id));
+
 SELECT count(*) FROM events WHERE env_id = '00000000-0000-0000-0000-000000000001' AND (array_contains(['e423a905-040e-829a-b814-279eee8d71c9', 'e57ba07e-68a0-89f9-8133-c7bcaef92353'], user_id) OR array_contains(['u_1'], app_user_id) OR array_contains(['a_1'], anonymous_id) OR array_contains(['u_1', 'a_1'], distinct_id));
 
 DELETE FROM events WHERE env_id = '00000000-0000-0000-0000-000000000001' AND (array_contains(['e423a905-040e-829a-b814-279eee8d71c9', 'e57ba07e-68a0-89f9-8133-c7bcaef92353'], user_id) OR array_contains(['u_1'], app_user_id) OR array_contains(['a_1'], anonymous_id) OR array_contains(['u_1', 'a_1'], distinct_id));

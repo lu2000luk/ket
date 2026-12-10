@@ -1,0 +1,105 @@
+# krm service install (systemd)
+install /tmp/krm -> /usr/local/bin/krm
+unless `id -u krm`: run useradd --system --user-group --no-create-home --home-dir /var/lib/krm --shell /usr/sbin/nologin krm
+run usermod -aG docker krm
+mkdir /etc/krm (0755)
+write /etc/krm/krm.toml (0640)
+  | name = "web-1"
+  | endpoint = "https://ket.example.com"
+  | token_file = "/var/lib/krm/token"
+run chown root:krm /etc/krm/krm.toml
+mkdir /var/lib/krm (0750)
+write /var/lib/krm/token (0600)
+  | <secret>
+run chown -R krm:krm /var/lib/krm
+write /etc/systemd/system/krm.service (0644)
+  | # KetResourceMonitor as a systemd service (26 §11.2), written by `krm service install`
+  | [Unit]
+  | Description=KetResourceMonitor (krm)
+  | After=network-online.target
+  | Wants=network-online.target
+  | 
+  | [Service]
+  | Type=notify
+  | NotifyAccess=main
+  | WatchdogSec=60
+  | ExecStart=/usr/local/bin/krm --config /etc/krm/krm.toml run
+  | User=krm
+  | Group=krm
+  | SupplementaryGroups=docker
+  | AmbientCapabilities=CAP_DAC_READ_SEARCH CAP_SYS_PTRACE
+  | CapabilityBoundingSet=CAP_DAC_READ_SEARCH CAP_SYS_PTRACE
+  | Restart=always
+  | RestartSec=5
+  | ProtectSystem=strict
+  | ProtectHome=read-only
+  | PrivateTmp=true
+  | NoNewPrivileges=true
+  | ReadWritePaths=/var/lib/krm
+  | 
+  | [Install]
+  | WantedBy=multi-user.target
+run systemctl daemon-reload
+run systemctl enable --now krm
+
+# krm service install (systemd)
+install /tmp/krm -> /usr/local/bin/krm
+unless `id -u krm`: run useradd --system --user-group --no-create-home --home-dir /var/lib/krm --shell /usr/sbin/nologin krm
+run usermod -aG docker krm
+mkdir /etc/krm (0755)
+write /etc/krm/krm.toml (0640)
+  | name = "web-1"
+  | endpoint = "https://ket.example.com"
+  | token = "ket_krm_enroll_key_abcd"
+run chown root:krm /etc/krm/krm.toml
+mkdir /var/lib/krm (0750)
+run chown -R krm:krm /var/lib/krm
+write /etc/systemd/system/krm.service (0644)
+  | # KetResourceMonitor as a systemd service (26 §11.2), written by `krm service install`
+  | [Unit]
+  | Description=KetResourceMonitor (krm)
+  | After=network-online.target
+  | Wants=network-online.target
+  | 
+  | [Service]
+  | Type=notify
+  | NotifyAccess=main
+  | WatchdogSec=60
+  | ExecStart=/usr/local/bin/krm --config /etc/krm/krm.toml run
+  | User=krm
+  | Group=krm
+  | SupplementaryGroups=docker
+  | AmbientCapabilities=CAP_DAC_READ_SEARCH CAP_SYS_PTRACE
+  | CapabilityBoundingSet=CAP_DAC_READ_SEARCH CAP_SYS_PTRACE
+  | Restart=always
+  | RestartSec=5
+  | ProtectSystem=strict
+  | ProtectHome=read-only
+  | PrivateTmp=true
+  | NoNewPrivileges=true
+  | ReadWritePaths=/var/lib/krm
+  | 
+  | [Install]
+  | WantedBy=multi-user.target
+run systemctl daemon-reload
+run systemctl enable --now krm
+
+# krm service uninstall (systemd)
+run systemctl disable --now krm (may fail)
+remove /etc/systemd/system/krm.service
+run systemctl daemon-reload
+remove /etc/krm/krm.toml
+remove /etc/krm
+remove /var/lib/krm
+
+# krm service status (systemd)
+run systemctl status krm --no-pager (may fail)
+
+# krm service start (systemd)
+run systemctl start krm
+
+# krm service stop (systemd)
+run systemctl stop krm
+
+# krm service restart (systemd)
+run systemctl restart krm

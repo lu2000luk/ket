@@ -1,0 +1,91 @@
+{{- $root := . -}}
+{{- range $g := splitList "," (include "ket.groups" .) }}
+{{- $v := index $root.Values.roles $g }}
+{{- if and (hasKey $v "pdb") $v.pdb.enabled }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "ket.fullname" $root }}-{{ $g }}
+  labels:
+    {{- include "ket.labels" $root | nindent 4 }}
+spec:
+  maxUnavailable: {{ $v.pdb.maxUnavailable }}
+  selector:
+    matchLabels:
+      {{- include "ket.selector" $root | nindent 6 }}
+      app.kubernetes.io/component: {{ $g }}
+{{- end }}
+{{- /* never for edge: a scaled-down pod's PVC would strand WAL segments no node replays */ -}}
+{{- if and (ne $g "edge") (hasKey $v "hpa") $v.hpa.enabled }}
+---
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: {{ include "ket.fullname" $root }}-{{ $g }}
+  labels:
+    {{- include "ket.labels" $root | nindent 4 }}
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: {{ if eq $g "edge" }}StatefulSet{{ else }}Deployment{{ end }}
+    name: {{ include "ket.fullname" $root }}-{{ $g }}
+  minReplicas: {{ $v.hpa.minReplicas }}
+  maxReplicas: {{ $v.hpa.maxReplicas }}
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target: { type: Utilization, averageUtilization: {{ $v.hpa.targetCPUUtilizationPercentage }} }
+{{- end }}
+{{- end }}
+{{- if .Values.networkPolicy.enabled }}
+---
+# public traffic on 8080; the admin port (health, metrics, role restarts) and Erlang distribution only from inside
+# the namespace and from the other Ket pods
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "ket.fullname" . }}
+  labels:
+    {{- include "ket.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "ket.selector" . | nindent 6 }}
+  policyTypes: [Ingress]
+  ingress:
+    - ports:
+        - { port: 8080, protocol: TCP }
+    - from:
+        - podSelector: {}
+        {{- with .Values.networkPolicy.metricsNamespace }}
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: {{ . }} }
+        {{- end }}
+      ports:
+        - { port: 9090, protocol: TCP }
+    {{- if .Values.cluster.enabled }}
+    - from:
+        - podSelector:
+            matchLabels:
+              {{- include "ket.selector" . | nindent 14 }}
+      ports:
+        - { port: 4369, protocol: TCP }
+        - { port: {{ .Values.cluster.distPort }}, protocol: TCP }
+    {{- end }}
+{{- end }}
+{{- if .Values.serviceAccount.create }}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: {{ include "ket.serviceAccount" . }}
+  labels:
+    {{- include "ket.labels" . | nindent 4 }}
+  {{- with .Values.serviceAccount.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+automountServiceAccountToken: false
+{{- end }}

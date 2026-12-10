@@ -39,15 +39,21 @@ what it can provide. Ket ships these today:
 | `s3` | backup target | Bucket, prefix, region, endpoint (empty for AWS), path style, storage class, access key (credential); see [Backups](../self-hosting/backups.md#s3-and-s3-compatible-stores-s3) |
 | `r2` | backup target | Account ID, jurisdiction, bucket, prefix, R2 access key (credential); see [Backups](../self-hosting/backups.md#cloudflare-r2-r2) |
 | `hf_bucket` | backup target | Namespace, bucket, prefix, HFAK S3 key from a Hugging Face token (credential); see [Backups](../self-hosting/backups.md#hugging-face-storage-buckets-hf_bucket) |
+| `grafana` | alert source, annotation sink, notifications | Grafana URL, service-account token (credential), dashboard UID, annotated events, extra tags, forward, signature and timestamp headers, IRM webhook URL (credential); see [Grafana](grafana.md) |
+| `posthog` | event source | Inbound destination URL (bearer secret), environment, overlap, consent basis, include/exclude/rename; history from a batch export bucket (access key credentials) or HogQL (personal API key credential); see [Ket as a non-collector](../ket-as-non-collector.md) |
 | `otlp` | telemetry sink | Endpoint, protocol, compression, headers (credential), signals, sample ratio, bridge spans, AI content, service name; see [OpenTelemetry](../opentelemetry.md#exporting-to-your-own-backend) |
+| `prometheus`, `loki`, `tempo` | data source | Base URL, tenant (`X-Scope-OrgID`), bearer token or username/password (credentials); see [Prometheus, Loki and Tempo](prometheus-loki-tempo.md) |
 | `google_ads` | ad spend | OAuth client ID and secret, developer token, refresh token (credentials), manager account ID; see [Ad spend](../ad-spend-and-roas.md) |
 | `meta_ads` | ad spend | App ID, app secret and access token (credentials); connect with `integrations.oauth_start`; see [Ad spend](../ad-spend-and-roas.md) |
 | `linkedin_ads` | ad spend | Client ID, client secret, refresh or access token (credentials); see [Ad spend](../ad-spend-and-roas.md) |
+| `sentry` | crash import, notifications | Base URL, organization, projects, auth token and DSN (credentials); see [Crash import](crash-imports.md) |
+| `glitchtip` | crash import, notifications | Same settings as `sentry`; see [Crash import](crash-imports.md) |
+| `typeform`, `google_forms`, `tally`, `jotform`, `surveymonkey`, `formbricks`, `limesurvey`, `fillout`, `form_webhook` | survey source | Each platform's API key or token (credential); see [Form platforms](../form-platforms.md) |
 
 Every notification kind answers HTTP 429 by waiting the `Retry-After` it got (Discord: `X-RateLimit-Reset-After`)
 before the next attempt. Ops alert rules ([alerts guide](../alerts.md)), crash alert rules (`{"integration": "<name>"}`
-actions) and scripts (`utils.notify`) send through these installs by name. More kinds (analytics and crash
-imports, forges, form platforms) arrive with their own features; they use the same pages and Ops.
+actions) and scripts (`utils.notify`) send through these installs by name. More kinds (analytics imports,
+forges, form platforms) arrive with their own features; they use the same pages and Ops.
 
 ## Credentials
 

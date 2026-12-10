@@ -42,7 +42,19 @@ service:
     metrics: { receivers: [otlp], exporters: [otlphttp/ket] }
 ```
 
-gRPC (`:4317`) is not served yet (roadmap #236): use `otlphttp`.
+gRPC is served when `KET_OTLP_GRPC_PORT` is set (usually `4317`; unset starts no listener) on edge nodes. It is
+plaintext HTTP/2 (put TLS in front, as for HTTP), takes the same keys (`authorization: Bearer ket_sk_...` or
+`x-ket-key`), gzip and the same limits. Overload answers `RESOURCE_EXHAUSTED` with a `RetryInfo` delay, which the
+Collector's `otlp` exporter honors.
+
+```yaml
+exporters:
+  otlp/ket:
+    endpoint: ket.example.com:4317
+    tls: { insecure: true }   # or your TLS terminator
+    headers:
+      authorization: Bearer ${env:KET_SECRET_KEY}
+```
 
 ## Linking to users, sessions, crashes and AI calls
 
@@ -94,6 +106,11 @@ exporters retry both.
 
 The same reads are Ops (REST, MCP, scripts): `otel_traces.list`, `otel_traces.get`, `otel_logs.search`,
 `otel_metrics.names` and `otel_metrics.query`, all with `analytics:read`.
+
+Grafana: the `grafana` connect snippet provisions Prometheus, Loki and Tempo data sources with the uids
+`ket-prom-<env>`, `ket-loki-<env>` and `ket-tempo-<env>`. Snippets from before this release named the Prometheus
+source `ket-prometheus-<env>`: delete that data source (or change its uid to `ket-prom-<env>`) after provisioning
+the new snippet, and repoint saved dashboards that still use the old uid.
 
 ## Storage, privacy and retention
 

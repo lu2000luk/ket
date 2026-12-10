@@ -1089,8 +1089,8 @@ describe("DB connectors", () => {
       "/acme/app/production/connectors",
       { api: a },
     );
-    expect(await findByRole("heading", { name: "DB connectors" })).toBeTruthy();
-    expect(await findByText("No DB connectors yet")).toBeTruthy();
+    expect(await findByRole("heading", { name: "Connectors" })).toBeTruthy();
+    expect(await findByText("No connectors yet")).toBeTruthy();
     await waitFor(() => expect(getAllByRole("button", { name: "Add connector" })).toHaveLength(1));
     await user.click(getAllByRole("button", { name: "Add connector" })[0]);
     const dlg = await findByRole("dialog");
@@ -1125,13 +1125,62 @@ describe("DB connectors", () => {
     expect(
       (await findByText("fancydb")).closest("[data-slot=kind-label]")?.querySelector("svg"),
     ).toBeNull();
-    const table = getByRole("table", { name: "DB connectors" });
+    const table = getByRole("table", { name: "Connectors" });
     expect(table.closest("[data-slot=data-grid]")).toBeTruthy();
     expect(queryByRole("columnheader", { name: "Description" })).toBeNull();
     await user.click(await findByText("PostgreSQL"));
     await waitFor(() =>
       expect(router.state.location.pathname).toBe("/acme/app/production/connectors/con_1"),
     );
+  });
+});
+
+describe("observability connector", () => {
+  it("has a tenant field instead of mode and pool; saving keeps the stored settings", async () => {
+    let sent: OpInput | null = null;
+    const a = api({
+      "connectors.get": () => ({
+        id: "con_1",
+        name: "metrics",
+        kind: "prometheus",
+        description: null,
+        environments: [
+          {
+            env_id: "env_production",
+            status: "ok",
+            breaker: "closed",
+            mode: "read_only",
+            pool_size: 2,
+            max_concurrency: 4,
+            private_network: true,
+            has_credentials: false,
+            version: 1,
+            settings: { base_url: "https://mimir.internal/prometheus", tenant: "team-a" },
+          },
+        ],
+      }),
+      "connectors.configure": (i) => {
+        sent = i;
+        return {};
+      },
+    });
+    const { findByLabelText, findByRole, queryByText, user } = renderRoute(
+      "/acme/app/production/connectors/con_1",
+      { api: a },
+    );
+    const tenant = await findByLabelText("Tenant (X-Scope-OrgID)");
+    expect((tenant as HTMLInputElement).value).toBe("team-a");
+    expect(queryByText("Mode")).toBeNull();
+    expect(queryByText("Pool size")).toBeNull();
+    await user.clear(tenant);
+    await user.type(tenant, "team-b");
+    await user.click(await findByRole("button", { name: "Save" }));
+    await waitFor(() =>
+      expect(sent).toMatchObject({
+        settings: { base_url: "https://mimir.internal/prometheus", tenant: "team-b" },
+      }),
+    );
+    expect(sent).not.toHaveProperty("mode");
   });
 });
 

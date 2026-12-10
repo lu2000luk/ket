@@ -1,0 +1,96 @@
+{
+  "name": "Fleet",
+  "description": "Every node's state, load, memory and disk",
+  "category": "nodes",
+  "params": [
+    {
+      "name": "monitor",
+      "label": "Node",
+      "default": "",
+      "source": {
+        "kind": "krm_monitor",
+        "multi": true
+      }
+    }
+  ],
+  "variables": {
+    "range": "1h"
+  },
+  "live": {
+    "step": 5,
+    "window_s": 900
+  },
+  "tiles": [
+    {
+      "type": "node_status",
+      "title": "Nodes",
+      "config": {
+        "monitor": "${monitor}"
+      },
+      "w": 12,
+      "h": 2
+    },
+    {
+      "type": "metric",
+      "title": "Load (1 min)",
+      "config": {
+        "signal": "krm",
+        "name": "system.cpu.load_average.1m",
+        "aggregation": "avg",
+        "by": ["monitor"],
+        "matchers": [["monitor", "=~", "${monitor}"]]
+      },
+      "w": 6,
+      "h": 3
+    },
+    {
+      "type": "metric",
+      "title": "Memory used",
+      "config": {
+        "signal": "krm",
+        "name": "system.memory.utilization",
+        "aggregation": "avg",
+        "by": ["monitor"],
+        "matchers": [["monitor", "=~", "${monitor}"]]
+      },
+      "w": 6,
+      "h": 3
+    },
+    {
+      "type": "metric",
+      "title": "Fullest disk",
+      "config": {
+        "signal": "krm",
+        "name": "system.filesystem.utilization",
+        "aggregation": "max",
+        "by": ["monitor"],
+        "matchers": [["monitor", "=~", "${monitor}"]]
+      },
+      "w": 6,
+      "h": 3
+    },
+    {
+      "type": "metric",
+      "title": "Network",
+      "config": {
+        "signal": "krm",
+        "name": "system.network.io",
+        "aggregation": "rate",
+        "by": ["monitor"],
+        "matchers": [["monitor", "=~", "${monitor}"]]
+      },
+      "w": 6,
+      "h": 3
+    },
+    {
+      "type": "node_status",
+      "title": "Offline",
+      "config": {
+        "monitor": "${monitor}",
+        "state": "offline"
+      },
+      "w": 12,
+      "h": 2
+    }
+  ]
+}

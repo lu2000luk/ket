@@ -3,7 +3,7 @@ defmodule Ket.Actor do
   Who is acting (01 §4.5). `scopes` and `env_ids` are `:all` or a list. `key_kind` is the `api_keys.kind`
   an api-key actor came from (`:pk` and `:sk` are both `kind: :api_key`); nil for other actors. `key_id` is the `api_keys.id` of the key that authenticated (also for PATs, whose `id` is the member).
   `grants` is `:all` (no key-level restriction) or the R-19 grants compiled by `Ket.Keys.Grants.compile/2`; `via`
-  the surface the key authenticated on (`:rest | :mcp | :git | :sdk`, nil when not over a key; `:scratchpad` for the
+  the surface the key authenticated on (`:rest | :mcp | :git | :sdk | :obs`, nil when not over a key; `:scratchpad` for the
   calls of a scratch run, 03 §22).
   """
   use Boundary, deps: [], exports: []
@@ -33,7 +33,15 @@ defmodule Ket.Actor do
 
   @type t :: %__MODULE__{
           kind:
-            :member | :service_account | :api_key | :agent | :mcp | :script | :system | :share,
+            :member
+            | :service_account
+            | :api_key
+            | :agent
+            | :mcp
+            | :script
+            | :system
+            | :share
+            | :krm,
           id: String.t(),
           org_id: String.t() | nil,
           on_behalf_of: String.t() | nil,
@@ -42,7 +50,7 @@ defmodule Ket.Actor do
           request_id: String.t() | nil,
           key_kind: atom() | nil,
           key_id: String.t() | nil,
-          via: :rest | :mcp | :git | :sdk | :cli | :scratchpad | nil,
+          via: :rest | :mcp | :git | :sdk | :obs | :cli | :scratchpad | nil,
           grants: :all | map()
         }
 end

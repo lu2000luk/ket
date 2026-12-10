@@ -10,4 +10,5 @@ defmodule Ket.Foo do
   def d, do: ~r/FINAL/
   def e, do: ?"
   def f, do: "SELECT 1 SETTINGS readonly = 2"
+  def g, do: %{"metric" => "system.cpu.utilization", "attr" => "db.system.name"}
 end

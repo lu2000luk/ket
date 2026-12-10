@@ -197,7 +197,7 @@ defmodule Ket.Otel.ReadTest do
              run(c, "otel_traces.get", c.owner, %{"trace_id" => String.duplicate("z", 32)})
   end
 
-  test "otel_logs.search: severity, text, trace and attributes", c do
+  test "otel_logs.search: severity, text, trace, attributes and resource", c do
     {:ok, %{logs: logs, next: nil}} = run(c, "otel_logs.search", c.owner, window(c))
 
     assert [
@@ -214,7 +214,10 @@ defmodule Ket.Otel.ReadTest do
           {%{"trace_id" => @trace}, 1},
           {%{"service" => "checkout"}, 2},
           {%{"attributes" => [%{"key" => "user.id", "value" => "user-42"}]}, 1},
-          {%{"attributes" => [%{"key" => "user.id", "value" => "user-7"}]}, 0}
+          {%{"attributes" => [%{"key" => "user.id", "value" => "user-7"}]}, 0},
+          {%{"resource" => [%{"key" => "deployment.environment.name", "value" => "production"}]},
+           2},
+          {%{"resource" => [%{"key" => "deployment.environment.name", "value" => "staging"}]}, 0}
         ] do
       {:ok, p} = run(c, "otel_logs.search", c.owner, Map.merge(window(c), filter))
       assert length(p.logs) == n, inspect(filter)
