@@ -89,7 +89,9 @@ export function OpRunner({
     run.mutate(parsed as Record<string, unknown>);
   }
 
-  const [method, path, summary] = valid ? OPS[name] : [];
+  // widened: indexing the literal OPS with a name unions every entry, too complex for tsc past ~1000 Ops
+  const ops: Record<string, readonly [string, string, string]> = OPS;
+  const [method, path, summary] = valid ? (ops[name] ?? []) : [];
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>

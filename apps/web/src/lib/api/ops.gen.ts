@@ -739,6 +739,7 @@ export const OPS = {
   "obs_api.settings_update": ["PATCH", "/environments/{env_id}/obs/api_settings", "Change an environment's observability query API settings"],
   "obs.es_search": ["POST", "/environments/{env_id}/obs/es_search", "Search Ket's data with the Elasticsearch query DSL"],
   "obs.logql": ["POST", "/environments/{env_id}/obs/logql", "Query logs with LogQL"],
+  "obs.promql": ["POST", "/environments/{env_id}/obs/promql", "Query metrics with PromQL"],
   "obs.traceql": ["POST", "/environments/{env_id}/obs/traceql", "Query traces with TraceQL"],
   "offers.archive": ["POST", "/projects/{project_id}/offers/{id}/archive", "Archive an offer"],
   "offers.create": ["POST", "/projects/{project_id}/offers", "Create an offer"],
