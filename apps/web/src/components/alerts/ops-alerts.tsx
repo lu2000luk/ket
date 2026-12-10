@@ -9,7 +9,7 @@ import { kindIcon } from "@/components/brand-icons";
 import { TimeSeries } from "@/components/charts/time-series";
 import { Choice, Confirm } from "@/components/data/parts";
 import { type Column, DataGrid, TwoLine } from "@/components/data-grid";
-import { FilterBar, useUrlFilter } from "@/components/filter-bar";
+import { FilterBar, useUrlFilter, useUrlSearch } from "@/components/filter-bar";
 import { OptionalField, OptionalFields } from "@/components/optional-field";
 import { HideWhenEmpty, PageHeader } from "@/components/page";
 import { EmptyState, QueryError } from "@/components/states";
@@ -65,7 +65,18 @@ import { cn } from "@/lib/utils";
 
 export function OpsAlerts({ scope, writable }: { scope: AlertScope; writable: boolean }) {
   const [tab, setTab] = useUrlFilter("tab");
-  const [editing, setEditing] = useState<OpsRule | "new" | null>(null);
+  const { search, set: setSearch } = useUrlSearch();
+  // "Create alert" links (a node chart): `?new=<metric>&f.<filter>=<value>&name=` open a filled-in new rule once
+  const [seed, setSeed] = useState(() => (writable ? seedOf(search) : null));
+  const [editing, setEditing] = useState<OpsRule | "new" | null>(() => (seed ? "new" : null));
+  const closeRule = () => {
+    setEditing(null);
+    if (!seed) return;
+    setSeed(null);
+    const clear: Record<string, undefined> = { new: undefined, name: undefined };
+    for (const k of Object.keys(search)) if (k.startsWith("f.")) clear[k] = undefined;
+    setSearch(clear);
+  };
   const current = tab ?? "rules";
   return (
     <>
@@ -99,7 +110,12 @@ export function OpsAlerts({ scope, writable }: { scope: AlertScope; writable: bo
           <SettingsTab scope={scope} writable={writable} />
         </TabsPanel>
       </Tabs>
-      <RuleSheet scope={scope} rule={editing} onOpenChange={(o) => !o && setEditing(null)} />
+      <RuleSheet
+        scope={scope}
+        rule={editing}
+        seed={seed ?? undefined}
+        onOpenChange={(o) => !o && closeRule()}
+      />
     </>
   );
 }
@@ -487,13 +503,28 @@ function PromQueryFields({
   );
 }
 
+/** A new rule filled in from the URL (`new` = metric, `f.<key>` = filters, `name`), or null. */
+function seedOf(search: Record<string, unknown>): Partial<Draft> | null {
+  if (typeof search.new !== "string" || !search.new) return null;
+  const filters = Object.entries(search)
+    .filter(([k, v]) => k.startsWith("f.") && v != null && v !== "")
+    .map(([k, v]): [string, string] => [k.slice(2), String(v)]);
+  return {
+    metric: search.new,
+    filters,
+    ...(typeof search.name === "string" ? { name: search.name } : {}),
+  };
+}
+
 function RuleSheet({
   scope,
   rule,
+  seed,
   onOpenChange,
 }: {
   scope: AlertScope;
   rule: OpsRule | "new" | null;
+  seed?: Partial<Draft>;
   onOpenChange: (o: boolean) => void;
 }) {
   return (
@@ -504,6 +535,7 @@ function RuleSheet({
             key={rule === "new" ? "new" : rule.id}
             scope={scope}
             rule={rule === "new" ? null : rule}
+            seed={rule === "new" ? seed : undefined}
             onDone={() => onOpenChange(false)}
           />
         )}
@@ -515,13 +547,15 @@ function RuleSheet({
 function RuleForm({
   scope,
   rule,
+  seed,
   onDone,
 }: {
   scope: AlertScope;
   rule: OpsRule | null;
+  seed?: Partial<Draft>;
   onDone: () => void;
 }) {
-  const [d, setD] = useState<Draft>(() => draftOf(rule));
+  const [d, setD] = useState<Draft>(() => ({ ...draftOf(rule), ...seed }));
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setD((x) => ({ ...x, [k]: v }));
   const metricsQ = useOpQuery<{ metrics: OpsMetric[] }>("alert_rules.metrics", {
     org_id: scope.org_id,

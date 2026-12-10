@@ -197778,7 +197778,7 @@
     "/api/v1/environments/{env_id}/otel/logs/search": {
       "post": {
         "callbacks": {},
-        "description": "Searches the log records the environment received over OTLP (POST /otlp/v1/logs), newest first (default 100, at\nmost 500 per page; pass `next` as `after`). Window from/to (default the last hour). Filters: severity (minimum:\ntrace, debug, info, warn, error, fatal), service, q (case-insensitive text in the body), trace_id and span_id\n(a trace's logs), user_id (`usr_`) and attributes (`[{key, value}]`, all must equal). Each record: time,\nseverity, body, event name, service, trace and span ids, attributes and resource attributes; distinct_id is null\nwithout pii:read.\n",
+        "description": "Searches the log records the environment received over OTLP (POST /otlp/v1/logs), newest first (default 100, at\nmost 500 per page; pass `next` as `after`). Window from/to (default the last hour). Filters: severity (minimum:\ntrace, debug, info, warn, error, fatal), service, q (case-insensitive text in the body), trace_id and span_id\n(a trace's logs), user_id (`usr_`), attributes and resource (record and resource attributes, `[{key, value}]`,\nall must equal; a KRM node's logs: service krm, resource ket.krm.monitor). Each record: time,\nseverity, body, event name, service, trace and span ids, attributes and resource attributes; distinct_id is null\nwithout pii:read.\n",
         "operationId": "otel_logs.search",
         "parameters": [
           {
@@ -197859,6 +197859,39 @@
                     "description": "case-insensitive text in the body",
                     "maxLength": 1000,
                     "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "resource": {
+                    "description": "resource attributes that must equal these values (e.g. ket.krm.monitor)",
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "key": {
+                          "maxLength": 255,
+                          "minLength": 1,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "value": {
+                          "maxLength": 4096,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        }
+                      },
+                      "required": [
+                        "key",
+                        "value"
+                      ],
+                      "title": "OtelAttributeFilter",
+                      "type": "object",
+                      "x-struct": "Elixir.Ket.Ops.Otel.AttributeFilter",
+                      "x-validate": null
+                    },
+                    "maxItems": 10,
+                    "type": "array",
                     "x-struct": null,
                     "x-validate": null
                   },

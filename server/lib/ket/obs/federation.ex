@@ -25,7 +25,15 @@ defmodule Ket.Obs.Federation do
   """
   use Boundary,
     top_level?: true,
-    deps: [Ket.Compliance, Ket.Error, Ket.Ingest, Ket.Integrations, Ket.Obs.Query, Ket.Otel],
+    deps: [
+      Ket.Compliance,
+      Ket.Error,
+      Ket.Ingest,
+      Ket.Integrations,
+      Ket.Obs,
+      Ket.Obs.Query,
+      Ket.Otel
+    ],
     exports: [Peers]
 
   import Cachex.Spec, only: [hook: 1]

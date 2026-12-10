@@ -556,6 +556,15 @@ export const ALERT_SHOTS: Shot[] = [
   },
   { name: "new-rule", area: AREA, route: BASE, ops: ops(RULES), click: "New rule", widths: WIDTHS },
   {
+    // "Create alert" on a node chart (#557): the new rule filled in from the URL
+    name: "new-rule-from-node",
+    area: AREA,
+    route: `${BASE}?new=krm.metric&f.metric=system.cpu.utilization&f.monitor=web-1&name=web-1%20CPU`,
+    ops: ops(RULES),
+    waitFor: "New rule",
+    widths: WIDTHS,
+  },
+  {
     name: "krm-rule-sheet",
     area: AREA,
     route: BASE,

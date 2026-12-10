@@ -126,6 +126,9 @@ import { Route as OrgProjectEnvMessagingDeliveriesRouteImport } from './routes/$
 import { Route as OrgProjectEnvMessagingLinksRouteImport } from './routes/$org.$project.$env.messaging.links'
 import { Route as OrgProjectEnvMessagingListsRouteImport } from './routes/$org.$project.$env.messaging.lists'
 import { Route as OrgProjectEnvMessagingPreferencesRouteImport } from './routes/$org.$project.$env.messaging.preferences'
+import { Route as OrgProjectEnvNodesIndexRouteImport } from './routes/$org.$project.$env.nodes.index'
+import { Route as OrgProjectEnvNodesMonitorIdRouteImport } from './routes/$org.$project.$env.nodes.$monitorId'
+import { Route as OrgProjectEnvNodesProfilesRouteImport } from './routes/$org.$project.$env.nodes.profiles'
 import { Route as OrgProjectEnvOffersIndexRouteImport } from './routes/$org.$project.$env.offers.index'
 import { Route as OrgProjectEnvOffersOfferIdRouteImport } from './routes/$org.$project.$env.offers.$offerId'
 import { Route as OrgProjectEnvPoliciesIndexRouteImport } from './routes/$org.$project.$env.policies.index'
@@ -210,6 +213,16 @@ import { Route as OrgProjectEnvMessagingJourneysIndexRouteImport } from './route
 import { Route as OrgProjectEnvMessagingJourneysJourneyIdRouteImport } from './routes/$org.$project.$env.messaging.journeys.$journeyId'
 import { Route as OrgProjectEnvMessagingTemplatesIndexRouteImport } from './routes/$org.$project.$env.messaging.templates.index'
 import { Route as OrgProjectEnvMessagingTemplatesTemplateIdRouteImport } from './routes/$org.$project.$env.messaging.templates.$templateId'
+import { Route as OrgProjectEnvNodesMonitorIdIndexRouteImport } from './routes/$org.$project.$env.nodes.$monitorId.index'
+import { Route as OrgProjectEnvNodesMonitorIdChecksRouteImport } from './routes/$org.$project.$env.nodes.$monitorId.checks'
+import { Route as OrgProjectEnvNodesMonitorIdConfigRouteImport } from './routes/$org.$project.$env.nodes.$monitorId.config'
+import { Route as OrgProjectEnvNodesMonitorIdContainersRouteImport } from './routes/$org.$project.$env.nodes.$monitorId.containers'
+import { Route as OrgProjectEnvNodesMonitorIdGpusRouteImport } from './routes/$org.$project.$env.nodes.$monitorId.gpus'
+import { Route as OrgProjectEnvNodesMonitorIdKetRouteImport } from './routes/$org.$project.$env.nodes.$monitorId.ket'
+import { Route as OrgProjectEnvNodesMonitorIdLogsRouteImport } from './routes/$org.$project.$env.nodes.$monitorId.logs'
+import { Route as OrgProjectEnvNodesMonitorIdProcessesRouteImport } from './routes/$org.$project.$env.nodes.$monitorId.processes'
+import { Route as OrgProjectEnvNodesMonitorIdRuntimesRouteImport } from './routes/$org.$project.$env.nodes.$monitorId.runtimes'
+import { Route as OrgProjectEnvNodesMonitorIdTokenRouteImport } from './routes/$org.$project.$env.nodes.$monitorId.token'
 import { Route as OrgProjectEnvReportsReportIdIndexRouteImport } from './routes/$org.$project.$env.reports.$reportId.index'
 import { Route as OrgProjectEnvScriptsScriptIdIndexRouteImport } from './routes/$org.$project.$env.scripts.$scriptId.index'
 import { Route as OrgProjectEnvScriptsScriptIdDeploymentsRouteImport } from './routes/$org.$project.$env.scripts.$scriptId.deployments'
@@ -865,6 +878,23 @@ const OrgProjectEnvMessagingPreferencesRoute =
     path: '/messaging/preferences',
     getParentRoute: () => OrgProjectEnvRoute,
   } as any)
+const OrgProjectEnvNodesIndexRoute = OrgProjectEnvNodesIndexRouteImport.update({
+  id: '/nodes/',
+  path: '/nodes/',
+  getParentRoute: () => OrgProjectEnvRoute,
+} as any)
+const OrgProjectEnvNodesMonitorIdRoute =
+  OrgProjectEnvNodesMonitorIdRouteImport.update({
+    id: '/nodes/$monitorId',
+    path: '/nodes/$monitorId',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
+const OrgProjectEnvNodesProfilesRoute =
+  OrgProjectEnvNodesProfilesRouteImport.update({
+    id: '/nodes/profiles',
+    path: '/nodes/profiles',
+    getParentRoute: () => OrgProjectEnvRoute,
+  } as any)
 const OrgProjectEnvOffersIndexRoute =
   OrgProjectEnvOffersIndexRouteImport.update({
     id: '/offers/',
@@ -1365,6 +1395,66 @@ const OrgProjectEnvMessagingTemplatesTemplateIdRoute =
     path: '/messaging/templates/$templateId',
     getParentRoute: () => OrgProjectEnvRoute,
   } as any)
+const OrgProjectEnvNodesMonitorIdIndexRoute =
+  OrgProjectEnvNodesMonitorIdIndexRouteImport.update({
+    id: '/',
+    path: '/',
+    getParentRoute: () => OrgProjectEnvNodesMonitorIdRoute,
+  } as any)
+const OrgProjectEnvNodesMonitorIdChecksRoute =
+  OrgProjectEnvNodesMonitorIdChecksRouteImport.update({
+    id: '/checks',
+    path: '/checks',
+    getParentRoute: () => OrgProjectEnvNodesMonitorIdRoute,
+  } as any)
+const OrgProjectEnvNodesMonitorIdConfigRoute =
+  OrgProjectEnvNodesMonitorIdConfigRouteImport.update({
+    id: '/config',
+    path: '/config',
+    getParentRoute: () => OrgProjectEnvNodesMonitorIdRoute,
+  } as any)
+const OrgProjectEnvNodesMonitorIdContainersRoute =
+  OrgProjectEnvNodesMonitorIdContainersRouteImport.update({
+    id: '/containers',
+    path: '/containers',
+    getParentRoute: () => OrgProjectEnvNodesMonitorIdRoute,
+  } as any)
+const OrgProjectEnvNodesMonitorIdGpusRoute =
+  OrgProjectEnvNodesMonitorIdGpusRouteImport.update({
+    id: '/gpus',
+    path: '/gpus',
+    getParentRoute: () => OrgProjectEnvNodesMonitorIdRoute,
+  } as any)
+const OrgProjectEnvNodesMonitorIdKetRoute =
+  OrgProjectEnvNodesMonitorIdKetRouteImport.update({
+    id: '/ket',
+    path: '/ket',
+    getParentRoute: () => OrgProjectEnvNodesMonitorIdRoute,
+  } as any)
+const OrgProjectEnvNodesMonitorIdLogsRoute =
+  OrgProjectEnvNodesMonitorIdLogsRouteImport.update({
+    id: '/logs',
+    path: '/logs',
+    getParentRoute: () => OrgProjectEnvNodesMonitorIdRoute,
+  } as any)
+const OrgProjectEnvNodesMonitorIdProcessesRoute =
+  OrgProjectEnvNodesMonitorIdProcessesRouteImport.update({
+    id: '/processes',
+    path: '/processes',
+    getParentRoute: () => OrgProjectEnvNodesMonitorIdRoute,
+  } as any)
+const OrgProjectEnvNodesMonitorIdRuntimesRoute =
+  OrgProjectEnvNodesMonitorIdRuntimesRouteImport.update({
+    id: '/runtimes',
+    path: '/runtimes',
+    getParentRoute: () => OrgProjectEnvNodesMonitorIdRoute,
+  } as any)
+const OrgProjectEnvNodesMonitorIdTokenRoute =
+  OrgProjectEnvNodesMonitorIdTokenRouteImport.update({
+    id: '/token',
+    path: '/token',
+    getParentRoute: () => OrgProjectEnvNodesMonitorIdRoute,
+  } as any)
 const OrgProjectEnvReportsReportIdIndexRoute =
   OrgProjectEnvReportsReportIdIndexRouteImport.update({
     id: '/reports/$reportId/',
@@ -1578,6 +1668,8 @@ export interface FileRoutesByFullPath {
   '/$org/$project/$env/messaging/links': typeof OrgProjectEnvMessagingLinksRoute
   '/$org/$project/$env/messaging/lists': typeof OrgProjectEnvMessagingListsRoute
   '/$org/$project/$env/messaging/preferences': typeof OrgProjectEnvMessagingPreferencesRoute
+  '/$org/$project/$env/nodes/$monitorId': typeof OrgProjectEnvNodesMonitorIdRouteWithChildren
+  '/$org/$project/$env/nodes/profiles': typeof OrgProjectEnvNodesProfilesRoute
   '/$org/$project/$env/offers/$offerId': typeof OrgProjectEnvOffersOfferIdRoute
   '/$org/$project/$env/policies/$policyId': typeof OrgProjectEnvPoliciesPolicyIdRoute
   '/$org/$project/$env/releases/$version': typeof OrgProjectEnvReleasesVersionRoute
@@ -1619,6 +1711,7 @@ export interface FileRoutesByFullPath {
   '/$org/$project/$env/groups/': typeof OrgProjectEnvGroupsIndexRoute
   '/$org/$project/$env/insights/': typeof OrgProjectEnvInsightsIndexRoute
   '/$org/$project/$env/issues/': typeof OrgProjectEnvIssuesIndexRoute
+  '/$org/$project/$env/nodes/': typeof OrgProjectEnvNodesIndexRoute
   '/$org/$project/$env/offers/': typeof OrgProjectEnvOffersIndexRoute
   '/$org/$project/$env/policies/': typeof OrgProjectEnvPoliciesIndexRoute
   '/$org/$project/$env/releases/': typeof OrgProjectEnvReleasesIndexRoute
@@ -1658,6 +1751,15 @@ export interface FileRoutesByFullPath {
   '/$org/$project/$env/messaging/in-app/$messageId': typeof OrgProjectEnvMessagingInAppMessageIdRoute
   '/$org/$project/$env/messaging/journeys/$journeyId': typeof OrgProjectEnvMessagingJourneysJourneyIdRoute
   '/$org/$project/$env/messaging/templates/$templateId': typeof OrgProjectEnvMessagingTemplatesTemplateIdRoute
+  '/$org/$project/$env/nodes/$monitorId/checks': typeof OrgProjectEnvNodesMonitorIdChecksRoute
+  '/$org/$project/$env/nodes/$monitorId/config': typeof OrgProjectEnvNodesMonitorIdConfigRoute
+  '/$org/$project/$env/nodes/$monitorId/containers': typeof OrgProjectEnvNodesMonitorIdContainersRoute
+  '/$org/$project/$env/nodes/$monitorId/gpus': typeof OrgProjectEnvNodesMonitorIdGpusRoute
+  '/$org/$project/$env/nodes/$monitorId/ket': typeof OrgProjectEnvNodesMonitorIdKetRoute
+  '/$org/$project/$env/nodes/$monitorId/logs': typeof OrgProjectEnvNodesMonitorIdLogsRoute
+  '/$org/$project/$env/nodes/$monitorId/processes': typeof OrgProjectEnvNodesMonitorIdProcessesRoute
+  '/$org/$project/$env/nodes/$monitorId/runtimes': typeof OrgProjectEnvNodesMonitorIdRuntimesRoute
+  '/$org/$project/$env/nodes/$monitorId/token': typeof OrgProjectEnvNodesMonitorIdTokenRoute
   '/$org/$project/$env/scripts/$scriptId/deployments': typeof OrgProjectEnvScriptsScriptIdDeploymentsRoute
   '/$org/$project/$env/scripts/$scriptId/invocations': typeof OrgProjectEnvScriptsScriptIdInvocationsRoute
   '/$org/$project/$env/settings/environments/$envId': typeof OrgProjectEnvSettingsEnvironmentsEnvIdRoute
@@ -1681,6 +1783,7 @@ export interface FileRoutesByFullPath {
   '/$org/$project/$env/messaging/in-app/': typeof OrgProjectEnvMessagingInAppIndexRoute
   '/$org/$project/$env/messaging/journeys/': typeof OrgProjectEnvMessagingJourneysIndexRoute
   '/$org/$project/$env/messaging/templates/': typeof OrgProjectEnvMessagingTemplatesIndexRoute
+  '/$org/$project/$env/nodes/$monitorId/': typeof OrgProjectEnvNodesMonitorIdIndexRoute
   '/$org/$project/$env/reports/$reportId/': typeof OrgProjectEnvReportsReportIdIndexRoute
   '/$org/$project/$env/scripts/$scriptId/': typeof OrgProjectEnvScriptsScriptIdIndexRoute
   '/$org/$project/$env/settings/environments/': typeof OrgProjectEnvSettingsEnvironmentsIndexRoute
@@ -1792,6 +1895,7 @@ export interface FileRoutesByTo {
   '/$org/$project/$env/messaging/links': typeof OrgProjectEnvMessagingLinksRoute
   '/$org/$project/$env/messaging/lists': typeof OrgProjectEnvMessagingListsRoute
   '/$org/$project/$env/messaging/preferences': typeof OrgProjectEnvMessagingPreferencesRoute
+  '/$org/$project/$env/nodes/profiles': typeof OrgProjectEnvNodesProfilesRoute
   '/$org/$project/$env/offers/$offerId': typeof OrgProjectEnvOffersOfferIdRoute
   '/$org/$project/$env/policies/$policyId': typeof OrgProjectEnvPoliciesPolicyIdRoute
   '/$org/$project/$env/releases/$version': typeof OrgProjectEnvReleasesVersionRoute
@@ -1832,6 +1936,7 @@ export interface FileRoutesByTo {
   '/$org/$project/$env/groups': typeof OrgProjectEnvGroupsIndexRoute
   '/$org/$project/$env/insights': typeof OrgProjectEnvInsightsIndexRoute
   '/$org/$project/$env/issues': typeof OrgProjectEnvIssuesIndexRoute
+  '/$org/$project/$env/nodes': typeof OrgProjectEnvNodesIndexRoute
   '/$org/$project/$env/offers': typeof OrgProjectEnvOffersIndexRoute
   '/$org/$project/$env/policies': typeof OrgProjectEnvPoliciesIndexRoute
   '/$org/$project/$env/releases': typeof OrgProjectEnvReleasesIndexRoute
@@ -1871,6 +1976,15 @@ export interface FileRoutesByTo {
   '/$org/$project/$env/messaging/in-app/$messageId': typeof OrgProjectEnvMessagingInAppMessageIdRoute
   '/$org/$project/$env/messaging/journeys/$journeyId': typeof OrgProjectEnvMessagingJourneysJourneyIdRoute
   '/$org/$project/$env/messaging/templates/$templateId': typeof OrgProjectEnvMessagingTemplatesTemplateIdRoute
+  '/$org/$project/$env/nodes/$monitorId/checks': typeof OrgProjectEnvNodesMonitorIdChecksRoute
+  '/$org/$project/$env/nodes/$monitorId/config': typeof OrgProjectEnvNodesMonitorIdConfigRoute
+  '/$org/$project/$env/nodes/$monitorId/containers': typeof OrgProjectEnvNodesMonitorIdContainersRoute
+  '/$org/$project/$env/nodes/$monitorId/gpus': typeof OrgProjectEnvNodesMonitorIdGpusRoute
+  '/$org/$project/$env/nodes/$monitorId/ket': typeof OrgProjectEnvNodesMonitorIdKetRoute
+  '/$org/$project/$env/nodes/$monitorId/logs': typeof OrgProjectEnvNodesMonitorIdLogsRoute
+  '/$org/$project/$env/nodes/$monitorId/processes': typeof OrgProjectEnvNodesMonitorIdProcessesRoute
+  '/$org/$project/$env/nodes/$monitorId/runtimes': typeof OrgProjectEnvNodesMonitorIdRuntimesRoute
+  '/$org/$project/$env/nodes/$monitorId/token': typeof OrgProjectEnvNodesMonitorIdTokenRoute
   '/$org/$project/$env/scripts/$scriptId/deployments': typeof OrgProjectEnvScriptsScriptIdDeploymentsRoute
   '/$org/$project/$env/scripts/$scriptId/invocations': typeof OrgProjectEnvScriptsScriptIdInvocationsRoute
   '/$org/$project/$env/settings/environments/$envId': typeof OrgProjectEnvSettingsEnvironmentsEnvIdRoute
@@ -1894,6 +2008,7 @@ export interface FileRoutesByTo {
   '/$org/$project/$env/messaging/in-app': typeof OrgProjectEnvMessagingInAppIndexRoute
   '/$org/$project/$env/messaging/journeys': typeof OrgProjectEnvMessagingJourneysIndexRoute
   '/$org/$project/$env/messaging/templates': typeof OrgProjectEnvMessagingTemplatesIndexRoute
+  '/$org/$project/$env/nodes/$monitorId': typeof OrgProjectEnvNodesMonitorIdIndexRoute
   '/$org/$project/$env/reports/$reportId': typeof OrgProjectEnvReportsReportIdIndexRoute
   '/$org/$project/$env/scripts/$scriptId': typeof OrgProjectEnvScriptsScriptIdIndexRoute
   '/$org/$project/$env/settings/environments': typeof OrgProjectEnvSettingsEnvironmentsIndexRoute
@@ -2013,6 +2128,8 @@ export interface FileRoutesById {
   '/$org/$project/$env/messaging/links': typeof OrgProjectEnvMessagingLinksRoute
   '/$org/$project/$env/messaging/lists': typeof OrgProjectEnvMessagingListsRoute
   '/$org/$project/$env/messaging/preferences': typeof OrgProjectEnvMessagingPreferencesRoute
+  '/$org/$project/$env/nodes/$monitorId': typeof OrgProjectEnvNodesMonitorIdRouteWithChildren
+  '/$org/$project/$env/nodes/profiles': typeof OrgProjectEnvNodesProfilesRoute
   '/$org/$project/$env/offers/$offerId': typeof OrgProjectEnvOffersOfferIdRoute
   '/$org/$project/$env/policies/$policyId': typeof OrgProjectEnvPoliciesPolicyIdRoute
   '/$org/$project/$env/releases/$version': typeof OrgProjectEnvReleasesVersionRoute
@@ -2054,6 +2171,7 @@ export interface FileRoutesById {
   '/$org/$project/$env/groups/': typeof OrgProjectEnvGroupsIndexRoute
   '/$org/$project/$env/insights/': typeof OrgProjectEnvInsightsIndexRoute
   '/$org/$project/$env/issues/': typeof OrgProjectEnvIssuesIndexRoute
+  '/$org/$project/$env/nodes/': typeof OrgProjectEnvNodesIndexRoute
   '/$org/$project/$env/offers/': typeof OrgProjectEnvOffersIndexRoute
   '/$org/$project/$env/policies/': typeof OrgProjectEnvPoliciesIndexRoute
   '/$org/$project/$env/releases/': typeof OrgProjectEnvReleasesIndexRoute
@@ -2093,6 +2211,15 @@ export interface FileRoutesById {
   '/$org/$project/$env/messaging/in-app/$messageId': typeof OrgProjectEnvMessagingInAppMessageIdRoute
   '/$org/$project/$env/messaging/journeys/$journeyId': typeof OrgProjectEnvMessagingJourneysJourneyIdRoute
   '/$org/$project/$env/messaging/templates/$templateId': typeof OrgProjectEnvMessagingTemplatesTemplateIdRoute
+  '/$org/$project/$env/nodes/$monitorId/checks': typeof OrgProjectEnvNodesMonitorIdChecksRoute
+  '/$org/$project/$env/nodes/$monitorId/config': typeof OrgProjectEnvNodesMonitorIdConfigRoute
+  '/$org/$project/$env/nodes/$monitorId/containers': typeof OrgProjectEnvNodesMonitorIdContainersRoute
+  '/$org/$project/$env/nodes/$monitorId/gpus': typeof OrgProjectEnvNodesMonitorIdGpusRoute
+  '/$org/$project/$env/nodes/$monitorId/ket': typeof OrgProjectEnvNodesMonitorIdKetRoute
+  '/$org/$project/$env/nodes/$monitorId/logs': typeof OrgProjectEnvNodesMonitorIdLogsRoute
+  '/$org/$project/$env/nodes/$monitorId/processes': typeof OrgProjectEnvNodesMonitorIdProcessesRoute
+  '/$org/$project/$env/nodes/$monitorId/runtimes': typeof OrgProjectEnvNodesMonitorIdRuntimesRoute
+  '/$org/$project/$env/nodes/$monitorId/token': typeof OrgProjectEnvNodesMonitorIdTokenRoute
   '/$org/$project/$env/scripts/$scriptId/deployments': typeof OrgProjectEnvScriptsScriptIdDeploymentsRoute
   '/$org/$project/$env/scripts/$scriptId/invocations': typeof OrgProjectEnvScriptsScriptIdInvocationsRoute
   '/$org/$project/$env/settings/environments/$envId': typeof OrgProjectEnvSettingsEnvironmentsEnvIdRoute
@@ -2116,6 +2243,7 @@ export interface FileRoutesById {
   '/$org/$project/$env/messaging/in-app/': typeof OrgProjectEnvMessagingInAppIndexRoute
   '/$org/$project/$env/messaging/journeys/': typeof OrgProjectEnvMessagingJourneysIndexRoute
   '/$org/$project/$env/messaging/templates/': typeof OrgProjectEnvMessagingTemplatesIndexRoute
+  '/$org/$project/$env/nodes/$monitorId/': typeof OrgProjectEnvNodesMonitorIdIndexRoute
   '/$org/$project/$env/reports/$reportId/': typeof OrgProjectEnvReportsReportIdIndexRoute
   '/$org/$project/$env/scripts/$scriptId/': typeof OrgProjectEnvScriptsScriptIdIndexRoute
   '/$org/$project/$env/settings/environments/': typeof OrgProjectEnvSettingsEnvironmentsIndexRoute
@@ -2236,6 +2364,8 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/messaging/links'
     | '/$org/$project/$env/messaging/lists'
     | '/$org/$project/$env/messaging/preferences'
+    | '/$org/$project/$env/nodes/$monitorId'
+    | '/$org/$project/$env/nodes/profiles'
     | '/$org/$project/$env/offers/$offerId'
     | '/$org/$project/$env/policies/$policyId'
     | '/$org/$project/$env/releases/$version'
@@ -2277,6 +2407,7 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/groups/'
     | '/$org/$project/$env/insights/'
     | '/$org/$project/$env/issues/'
+    | '/$org/$project/$env/nodes/'
     | '/$org/$project/$env/offers/'
     | '/$org/$project/$env/policies/'
     | '/$org/$project/$env/releases/'
@@ -2316,6 +2447,15 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/messaging/in-app/$messageId'
     | '/$org/$project/$env/messaging/journeys/$journeyId'
     | '/$org/$project/$env/messaging/templates/$templateId'
+    | '/$org/$project/$env/nodes/$monitorId/checks'
+    | '/$org/$project/$env/nodes/$monitorId/config'
+    | '/$org/$project/$env/nodes/$monitorId/containers'
+    | '/$org/$project/$env/nodes/$monitorId/gpus'
+    | '/$org/$project/$env/nodes/$monitorId/ket'
+    | '/$org/$project/$env/nodes/$monitorId/logs'
+    | '/$org/$project/$env/nodes/$monitorId/processes'
+    | '/$org/$project/$env/nodes/$monitorId/runtimes'
+    | '/$org/$project/$env/nodes/$monitorId/token'
     | '/$org/$project/$env/scripts/$scriptId/deployments'
     | '/$org/$project/$env/scripts/$scriptId/invocations'
     | '/$org/$project/$env/settings/environments/$envId'
@@ -2339,6 +2479,7 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/messaging/in-app/'
     | '/$org/$project/$env/messaging/journeys/'
     | '/$org/$project/$env/messaging/templates/'
+    | '/$org/$project/$env/nodes/$monitorId/'
     | '/$org/$project/$env/reports/$reportId/'
     | '/$org/$project/$env/scripts/$scriptId/'
     | '/$org/$project/$env/settings/environments/'
@@ -2450,6 +2591,7 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/messaging/links'
     | '/$org/$project/$env/messaging/lists'
     | '/$org/$project/$env/messaging/preferences'
+    | '/$org/$project/$env/nodes/profiles'
     | '/$org/$project/$env/offers/$offerId'
     | '/$org/$project/$env/policies/$policyId'
     | '/$org/$project/$env/releases/$version'
@@ -2490,6 +2632,7 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/groups'
     | '/$org/$project/$env/insights'
     | '/$org/$project/$env/issues'
+    | '/$org/$project/$env/nodes'
     | '/$org/$project/$env/offers'
     | '/$org/$project/$env/policies'
     | '/$org/$project/$env/releases'
@@ -2529,6 +2672,15 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/messaging/in-app/$messageId'
     | '/$org/$project/$env/messaging/journeys/$journeyId'
     | '/$org/$project/$env/messaging/templates/$templateId'
+    | '/$org/$project/$env/nodes/$monitorId/checks'
+    | '/$org/$project/$env/nodes/$monitorId/config'
+    | '/$org/$project/$env/nodes/$monitorId/containers'
+    | '/$org/$project/$env/nodes/$monitorId/gpus'
+    | '/$org/$project/$env/nodes/$monitorId/ket'
+    | '/$org/$project/$env/nodes/$monitorId/logs'
+    | '/$org/$project/$env/nodes/$monitorId/processes'
+    | '/$org/$project/$env/nodes/$monitorId/runtimes'
+    | '/$org/$project/$env/nodes/$monitorId/token'
     | '/$org/$project/$env/scripts/$scriptId/deployments'
     | '/$org/$project/$env/scripts/$scriptId/invocations'
     | '/$org/$project/$env/settings/environments/$envId'
@@ -2552,6 +2704,7 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/messaging/in-app'
     | '/$org/$project/$env/messaging/journeys'
     | '/$org/$project/$env/messaging/templates'
+    | '/$org/$project/$env/nodes/$monitorId'
     | '/$org/$project/$env/reports/$reportId'
     | '/$org/$project/$env/scripts/$scriptId'
     | '/$org/$project/$env/settings/environments'
@@ -2670,6 +2823,8 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/messaging/links'
     | '/$org/$project/$env/messaging/lists'
     | '/$org/$project/$env/messaging/preferences'
+    | '/$org/$project/$env/nodes/$monitorId'
+    | '/$org/$project/$env/nodes/profiles'
     | '/$org/$project/$env/offers/$offerId'
     | '/$org/$project/$env/policies/$policyId'
     | '/$org/$project/$env/releases/$version'
@@ -2711,6 +2866,7 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/groups/'
     | '/$org/$project/$env/insights/'
     | '/$org/$project/$env/issues/'
+    | '/$org/$project/$env/nodes/'
     | '/$org/$project/$env/offers/'
     | '/$org/$project/$env/policies/'
     | '/$org/$project/$env/releases/'
@@ -2750,6 +2906,15 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/messaging/in-app/$messageId'
     | '/$org/$project/$env/messaging/journeys/$journeyId'
     | '/$org/$project/$env/messaging/templates/$templateId'
+    | '/$org/$project/$env/nodes/$monitorId/checks'
+    | '/$org/$project/$env/nodes/$monitorId/config'
+    | '/$org/$project/$env/nodes/$monitorId/containers'
+    | '/$org/$project/$env/nodes/$monitorId/gpus'
+    | '/$org/$project/$env/nodes/$monitorId/ket'
+    | '/$org/$project/$env/nodes/$monitorId/logs'
+    | '/$org/$project/$env/nodes/$monitorId/processes'
+    | '/$org/$project/$env/nodes/$monitorId/runtimes'
+    | '/$org/$project/$env/nodes/$monitorId/token'
     | '/$org/$project/$env/scripts/$scriptId/deployments'
     | '/$org/$project/$env/scripts/$scriptId/invocations'
     | '/$org/$project/$env/settings/environments/$envId'
@@ -2773,6 +2938,7 @@ export interface FileRouteTypes {
     | '/$org/$project/$env/messaging/in-app/'
     | '/$org/$project/$env/messaging/journeys/'
     | '/$org/$project/$env/messaging/templates/'
+    | '/$org/$project/$env/nodes/$monitorId/'
     | '/$org/$project/$env/reports/$reportId/'
     | '/$org/$project/$env/scripts/$scriptId/'
     | '/$org/$project/$env/settings/environments/'
@@ -3624,6 +3790,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OrgProjectEnvMessagingPreferencesRouteImport
       parentRoute: typeof OrgProjectEnvRoute
     }
+    '/$org/$project/$env/nodes/': {
+      id: '/$org/$project/$env/nodes/'
+      path: '/nodes'
+      fullPath: '/$org/$project/$env/nodes/'
+      preLoaderRoute: typeof OrgProjectEnvNodesIndexRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/nodes/$monitorId': {
+      id: '/$org/$project/$env/nodes/$monitorId'
+      path: '/nodes/$monitorId'
+      fullPath: '/$org/$project/$env/nodes/$monitorId'
+      preLoaderRoute: typeof OrgProjectEnvNodesMonitorIdRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
+    '/$org/$project/$env/nodes/profiles': {
+      id: '/$org/$project/$env/nodes/profiles'
+      path: '/nodes/profiles'
+      fullPath: '/$org/$project/$env/nodes/profiles'
+      preLoaderRoute: typeof OrgProjectEnvNodesProfilesRouteImport
+      parentRoute: typeof OrgProjectEnvRoute
+    }
     '/$org/$project/$env/offers/': {
       id: '/$org/$project/$env/offers/'
       path: '/offers'
@@ -4212,6 +4399,76 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OrgProjectEnvMessagingTemplatesTemplateIdRouteImport
       parentRoute: typeof OrgProjectEnvRoute
     }
+    '/$org/$project/$env/nodes/$monitorId/': {
+      id: '/$org/$project/$env/nodes/$monitorId/'
+      path: '/'
+      fullPath: '/$org/$project/$env/nodes/$monitorId/'
+      preLoaderRoute: typeof OrgProjectEnvNodesMonitorIdIndexRouteImport
+      parentRoute: typeof OrgProjectEnvNodesMonitorIdRoute
+    }
+    '/$org/$project/$env/nodes/$monitorId/checks': {
+      id: '/$org/$project/$env/nodes/$monitorId/checks'
+      path: '/checks'
+      fullPath: '/$org/$project/$env/nodes/$monitorId/checks'
+      preLoaderRoute: typeof OrgProjectEnvNodesMonitorIdChecksRouteImport
+      parentRoute: typeof OrgProjectEnvNodesMonitorIdRoute
+    }
+    '/$org/$project/$env/nodes/$monitorId/config': {
+      id: '/$org/$project/$env/nodes/$monitorId/config'
+      path: '/config'
+      fullPath: '/$org/$project/$env/nodes/$monitorId/config'
+      preLoaderRoute: typeof OrgProjectEnvNodesMonitorIdConfigRouteImport
+      parentRoute: typeof OrgProjectEnvNodesMonitorIdRoute
+    }
+    '/$org/$project/$env/nodes/$monitorId/containers': {
+      id: '/$org/$project/$env/nodes/$monitorId/containers'
+      path: '/containers'
+      fullPath: '/$org/$project/$env/nodes/$monitorId/containers'
+      preLoaderRoute: typeof OrgProjectEnvNodesMonitorIdContainersRouteImport
+      parentRoute: typeof OrgProjectEnvNodesMonitorIdRoute
+    }
+    '/$org/$project/$env/nodes/$monitorId/gpus': {
+      id: '/$org/$project/$env/nodes/$monitorId/gpus'
+      path: '/gpus'
+      fullPath: '/$org/$project/$env/nodes/$monitorId/gpus'
+      preLoaderRoute: typeof OrgProjectEnvNodesMonitorIdGpusRouteImport
+      parentRoute: typeof OrgProjectEnvNodesMonitorIdRoute
+    }
+    '/$org/$project/$env/nodes/$monitorId/ket': {
+      id: '/$org/$project/$env/nodes/$monitorId/ket'
+      path: '/ket'
+      fullPath: '/$org/$project/$env/nodes/$monitorId/ket'
+      preLoaderRoute: typeof OrgProjectEnvNodesMonitorIdKetRouteImport
+      parentRoute: typeof OrgProjectEnvNodesMonitorIdRoute
+    }
+    '/$org/$project/$env/nodes/$monitorId/logs': {
+      id: '/$org/$project/$env/nodes/$monitorId/logs'
+      path: '/logs'
+      fullPath: '/$org/$project/$env/nodes/$monitorId/logs'
+      preLoaderRoute: typeof OrgProjectEnvNodesMonitorIdLogsRouteImport
+      parentRoute: typeof OrgProjectEnvNodesMonitorIdRoute
+    }
+    '/$org/$project/$env/nodes/$monitorId/processes': {
+      id: '/$org/$project/$env/nodes/$monitorId/processes'
+      path: '/processes'
+      fullPath: '/$org/$project/$env/nodes/$monitorId/processes'
+      preLoaderRoute: typeof OrgProjectEnvNodesMonitorIdProcessesRouteImport
+      parentRoute: typeof OrgProjectEnvNodesMonitorIdRoute
+    }
+    '/$org/$project/$env/nodes/$monitorId/runtimes': {
+      id: '/$org/$project/$env/nodes/$monitorId/runtimes'
+      path: '/runtimes'
+      fullPath: '/$org/$project/$env/nodes/$monitorId/runtimes'
+      preLoaderRoute: typeof OrgProjectEnvNodesMonitorIdRuntimesRouteImport
+      parentRoute: typeof OrgProjectEnvNodesMonitorIdRoute
+    }
+    '/$org/$project/$env/nodes/$monitorId/token': {
+      id: '/$org/$project/$env/nodes/$monitorId/token'
+      path: '/token'
+      fullPath: '/$org/$project/$env/nodes/$monitorId/token'
+      preLoaderRoute: typeof OrgProjectEnvNodesMonitorIdTokenRouteImport
+      parentRoute: typeof OrgProjectEnvNodesMonitorIdRoute
+    }
     '/$org/$project/$env/reports/$reportId/': {
       id: '/$org/$project/$env/reports/$reportId/'
       path: '/reports/$reportId'
@@ -4396,6 +4653,45 @@ const OrgProjectEnvFlagsFlagKeyRouteWithChildren =
     OrgProjectEnvFlagsFlagKeyRouteChildren,
   )
 
+interface OrgProjectEnvNodesMonitorIdRouteChildren {
+  OrgProjectEnvNodesMonitorIdChecksRoute: typeof OrgProjectEnvNodesMonitorIdChecksRoute
+  OrgProjectEnvNodesMonitorIdConfigRoute: typeof OrgProjectEnvNodesMonitorIdConfigRoute
+  OrgProjectEnvNodesMonitorIdContainersRoute: typeof OrgProjectEnvNodesMonitorIdContainersRoute
+  OrgProjectEnvNodesMonitorIdGpusRoute: typeof OrgProjectEnvNodesMonitorIdGpusRoute
+  OrgProjectEnvNodesMonitorIdKetRoute: typeof OrgProjectEnvNodesMonitorIdKetRoute
+  OrgProjectEnvNodesMonitorIdLogsRoute: typeof OrgProjectEnvNodesMonitorIdLogsRoute
+  OrgProjectEnvNodesMonitorIdProcessesRoute: typeof OrgProjectEnvNodesMonitorIdProcessesRoute
+  OrgProjectEnvNodesMonitorIdRuntimesRoute: typeof OrgProjectEnvNodesMonitorIdRuntimesRoute
+  OrgProjectEnvNodesMonitorIdTokenRoute: typeof OrgProjectEnvNodesMonitorIdTokenRoute
+  OrgProjectEnvNodesMonitorIdIndexRoute: typeof OrgProjectEnvNodesMonitorIdIndexRoute
+}
+
+const OrgProjectEnvNodesMonitorIdRouteChildren: OrgProjectEnvNodesMonitorIdRouteChildren =
+  {
+    OrgProjectEnvNodesMonitorIdChecksRoute:
+      OrgProjectEnvNodesMonitorIdChecksRoute,
+    OrgProjectEnvNodesMonitorIdConfigRoute:
+      OrgProjectEnvNodesMonitorIdConfigRoute,
+    OrgProjectEnvNodesMonitorIdContainersRoute:
+      OrgProjectEnvNodesMonitorIdContainersRoute,
+    OrgProjectEnvNodesMonitorIdGpusRoute: OrgProjectEnvNodesMonitorIdGpusRoute,
+    OrgProjectEnvNodesMonitorIdKetRoute: OrgProjectEnvNodesMonitorIdKetRoute,
+    OrgProjectEnvNodesMonitorIdLogsRoute: OrgProjectEnvNodesMonitorIdLogsRoute,
+    OrgProjectEnvNodesMonitorIdProcessesRoute:
+      OrgProjectEnvNodesMonitorIdProcessesRoute,
+    OrgProjectEnvNodesMonitorIdRuntimesRoute:
+      OrgProjectEnvNodesMonitorIdRuntimesRoute,
+    OrgProjectEnvNodesMonitorIdTokenRoute:
+      OrgProjectEnvNodesMonitorIdTokenRoute,
+    OrgProjectEnvNodesMonitorIdIndexRoute:
+      OrgProjectEnvNodesMonitorIdIndexRoute,
+  }
+
+const OrgProjectEnvNodesMonitorIdRouteWithChildren =
+  OrgProjectEnvNodesMonitorIdRoute._addFileChildren(
+    OrgProjectEnvNodesMonitorIdRouteChildren,
+  )
+
 interface OrgProjectEnvScriptsScriptIdRouteChildren {
   OrgProjectEnvScriptsScriptIdDeploymentsRoute: typeof OrgProjectEnvScriptsScriptIdDeploymentsRoute
   OrgProjectEnvScriptsScriptIdInvocationsRoute: typeof OrgProjectEnvScriptsScriptIdInvocationsRoute
@@ -4481,6 +4777,8 @@ interface OrgProjectEnvRouteChildren {
   OrgProjectEnvMessagingLinksRoute: typeof OrgProjectEnvMessagingLinksRoute
   OrgProjectEnvMessagingListsRoute: typeof OrgProjectEnvMessagingListsRoute
   OrgProjectEnvMessagingPreferencesRoute: typeof OrgProjectEnvMessagingPreferencesRoute
+  OrgProjectEnvNodesMonitorIdRoute: typeof OrgProjectEnvNodesMonitorIdRouteWithChildren
+  OrgProjectEnvNodesProfilesRoute: typeof OrgProjectEnvNodesProfilesRoute
   OrgProjectEnvOffersOfferIdRoute: typeof OrgProjectEnvOffersOfferIdRoute
   OrgProjectEnvPoliciesPolicyIdRoute: typeof OrgProjectEnvPoliciesPolicyIdRoute
   OrgProjectEnvReleasesVersionRoute: typeof OrgProjectEnvReleasesVersionRoute
@@ -4522,6 +4820,7 @@ interface OrgProjectEnvRouteChildren {
   OrgProjectEnvGroupsIndexRoute: typeof OrgProjectEnvGroupsIndexRoute
   OrgProjectEnvInsightsIndexRoute: typeof OrgProjectEnvInsightsIndexRoute
   OrgProjectEnvIssuesIndexRoute: typeof OrgProjectEnvIssuesIndexRoute
+  OrgProjectEnvNodesIndexRoute: typeof OrgProjectEnvNodesIndexRoute
   OrgProjectEnvOffersIndexRoute: typeof OrgProjectEnvOffersIndexRoute
   OrgProjectEnvPoliciesIndexRoute: typeof OrgProjectEnvPoliciesIndexRoute
   OrgProjectEnvReleasesIndexRoute: typeof OrgProjectEnvReleasesIndexRoute
@@ -4650,6 +4949,9 @@ const OrgProjectEnvRouteChildren: OrgProjectEnvRouteChildren = {
   OrgProjectEnvMessagingListsRoute: OrgProjectEnvMessagingListsRoute,
   OrgProjectEnvMessagingPreferencesRoute:
     OrgProjectEnvMessagingPreferencesRoute,
+  OrgProjectEnvNodesMonitorIdRoute:
+    OrgProjectEnvNodesMonitorIdRouteWithChildren,
+  OrgProjectEnvNodesProfilesRoute: OrgProjectEnvNodesProfilesRoute,
   OrgProjectEnvOffersOfferIdRoute: OrgProjectEnvOffersOfferIdRoute,
   OrgProjectEnvPoliciesPolicyIdRoute: OrgProjectEnvPoliciesPolicyIdRoute,
   OrgProjectEnvReleasesVersionRoute: OrgProjectEnvReleasesVersionRoute,
@@ -4694,6 +4996,7 @@ const OrgProjectEnvRouteChildren: OrgProjectEnvRouteChildren = {
   OrgProjectEnvGroupsIndexRoute: OrgProjectEnvGroupsIndexRoute,
   OrgProjectEnvInsightsIndexRoute: OrgProjectEnvInsightsIndexRoute,
   OrgProjectEnvIssuesIndexRoute: OrgProjectEnvIssuesIndexRoute,
+  OrgProjectEnvNodesIndexRoute: OrgProjectEnvNodesIndexRoute,
   OrgProjectEnvOffersIndexRoute: OrgProjectEnvOffersIndexRoute,
   OrgProjectEnvPoliciesIndexRoute: OrgProjectEnvPoliciesIndexRoute,
   OrgProjectEnvReleasesIndexRoute: OrgProjectEnvReleasesIndexRoute,

@@ -145,7 +145,8 @@ defmodule Ket.Otel.Read do
   @doc """
   Log records of `env_id`, newest first. `filters`: `from` / `to` (DateTime, required), `severity` (minimum
   severity number, 1..24), `service`, `q` (case-insensitive text in the body), `trace_id`, `span_id`, `user_uuid`,
-  `attributes` (`[{key, value}]`, all must equal), `limit` (1..500, default 100), `after`.
+  `attributes` and `resource` (record and resource attributes, `[{key, value}]`, all must equal), `limit`
+  (1..500, default 100), `after`.
   `{:ok, %{logs, next}}`; with `opts` `time_ns: true` each record keeps its `time_ns` (the federation merges by it).
   """
   @spec logs(String.t(), map(), keyword()) :: {:ok, map()} | {:error, Error.t()}
@@ -378,13 +379,8 @@ defmodule Ket.Otel.Read do
     base = range(filters, [])
 
     attrs =
-      filters
-      |> Map.get(:attributes, [])
-      |> Enum.with_index()
-      # the key is a quoted literal (the dialect's JSON path), the value a parameter
-      |> Enum.map(fn {{k, v}, i} ->
-        {v, "#{Ket.Analytics.dialect().json_text("attrs", [k])} = {av#{i}:String}", "av#{i}"}
-      end)
+      attr_conds(filters[:attributes], "attrs", "av") ++
+        attr_conds(filters[:resource], "resource_attrs", "rv")
 
     [
       {filters[:severity], "severity_number >= {sev:UInt8}", "sev"},
@@ -397,6 +393,16 @@ defmodule Ket.Otel.Read do
     ]
     |> Enum.reject(fn {v, _, _} -> is_nil(v) or v == "" end)
     |> Enum.reduce(base, &put_cond/2)
+  end
+
+  # the key is a quoted literal (the dialect's JSON path), the value a parameter
+  defp attr_conds(pairs, column, prefix) do
+    (pairs || [])
+    |> Enum.with_index()
+    |> Enum.map(fn {{k, v}, i} ->
+      {v, "#{Ket.Analytics.dialect().json_text(column, [k])} = {#{prefix}#{i}:String}",
+       "#{prefix}#{i}"}
+    end)
   end
 
   defp put_cond({_v, clause, nil}, {cs, p}), do: {cs ++ [clause], p}
