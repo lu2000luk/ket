@@ -1,0 +1,15 @@
+{
+  "usage": [
+    {"measurement": "CPU_USAGE", "value": 4320.0, "tags": {"serviceId": "{{service_id}}"}},
+    {"measurement": "MEMORY_USAGE_GB", "value": 8640.0, "tags": {"serviceId": "{{service_id}}"}},
+    {"measurement": "NETWORK_TX_GB", "value": 2.0, "tags": {"serviceId": "{{service_id}}"}},
+    {"measurement": "CPU_USAGE", "value": 1440.0, "tags": {"serviceId": "svc-pg"}},
+    {"measurement": "DISK_USAGE_GB", "value": 43200.0, "tags": {"serviceId": "svc-pg"}}
+  ],
+  "estimatedUsage": [
+    {"measurement": "CPU_USAGE", "estimatedValue": 17280.0, "projectId": "{{project_id}}"},
+    {"measurement": "MEMORY_USAGE_GB", "estimatedValue": 25920.0, "projectId": "{{project_id}}"},
+    {"measurement": "NETWORK_TX_GB", "estimatedValue": 6.0, "projectId": "{{project_id}}"},
+    {"measurement": "DISK_USAGE_GB", "estimatedValue": 129600.0, "projectId": "{{project_id}}"}
+  ]
+}

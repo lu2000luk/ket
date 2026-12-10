@@ -126,7 +126,10 @@ defmodule KetWeb.EventsTail do
     case Accounts.authenticate(token) do
       {:ok, session, _member} ->
         actor = KetWeb.Session.in_org(Accounts.actor(session, nil), %{"env_id" => env_id})
-        {:ok, %{actor | request_id: request_id}}
+
+        # enforced SSO and required 2FA of the env's org (08 §9.3)
+        with :ok <- Accounts.gate(session, actor.org_id),
+             do: {:ok, %{actor | request_id: request_id}}
 
       :error ->
         {:error, Error.new(:unauthenticated, "the session ended")}

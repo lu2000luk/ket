@@ -6,10 +6,11 @@ defmodule Ket.Config do
   config/runtime.exs stores under `config :ket, :boot`. Errors are one line
   naming the var, what was expected and what was given.
   """
-  use Boundary, deps: [Ket.Repo, Ket.Vault], exports: [Instance]
+  use Boundary, deps: [Ket.Cluster, Ket.Repo, Ket.Vault], exports: [Instance]
 
   require Logger
 
+  alias Ket.Cluster.Railway
   alias Ket.Vault.KMS
 
   @roles ~w(edge api query ai scripts jobs state)a
@@ -50,6 +51,10 @@ defmodule Ket.Config do
     doris_udf_url: [type: {:or, [:string, nil]}],
     auto_migrate: [type: :boolean, default: true],
     stop_on_role_failure: [type: :boolean, default: true],
+    drain_delay_ms: [type: :non_neg_integer, default: 5_000],
+    cluster_strategy: [type: {:in, [:none, :gossip, :k8s_dns, :epmd, :railway]}, default: :none],
+    cluster_query: [type: {:or, [:string, nil]}],
+    dist_port: [type: {:or, [:pos_integer, nil]}],
     workerd_bin: [type: :string, default: "workerd"],
     workerd_procs: [type: :pos_integer, default: 1],
     workerd_memory_max: [type: :pos_integer, default: 1_073_741_824],
@@ -103,6 +108,8 @@ defmodule Ket.Config do
     symbolizer_threads: [type: :pos_integer, default: 2],
     symbolizer_mode: [type: {:in, [:process, :nocgroup]}, default: :process],
     symcache_dir: [type: :string, default: "/var/lib/ket/symcache"],
+    krm_bin: [type: :string, default: "/opt/ket/krm/krm"],
+    krm_socket: [type: {:or, [:string, nil]}],
     symcache_max_bytes: [type: :pos_integer, default: 10 * 1024 * 1024 * 1024],
     webhooks_allow_private_network: [type: :boolean, default: false],
     exports_allow_private_network: [type: :boolean, default: false],
@@ -122,7 +129,10 @@ defmodule Ket.Config do
     backup_staging_dir: [type: :string, default: "/var/lib/ket/backups"],
     railway: [type: {:in, [:auto, :off]}, default: :auto],
     railway_token: [type: {:or, [:string, nil]}],
-    railway_api_url: [type: :string, default: "https://backboard.railway.com/graphql/v2"]
+    railway_api_url: [type: :string, default: "https://backboard.railway.com/graphql/v2"],
+    telemetry_otlp_endpoint: [type: {:or, [:string, nil]}],
+    telemetry_sample_ratio: [type: :float, default: 0.01],
+    telemetry_ai_sample_ratio: [type: :float, default: 0.001]
   ]
 
   # {key, env var, parser, required in prod?}
@@ -170,6 +180,14 @@ defmodule Ket.Config do
     {:auto_migrate, "KET_AUTO_MIGRATE", :bool, false},
     # stop the BEAM when the role keeper gives up on a role, so the restart policy starts a fresh node (01 §12)
     {:stop_on_role_failure, "KET_STOP_ON_ROLE_FAILURE", :bool, false},
+    # rolling upgrades (08 §6): on SIGTERM readiness drops and ingest answers 503 for this long before the stop
+    {:drain_delay_ms, "KET_DRAIN_DELAY_MS", :non_neg_int, false},
+    # libcluster (01 §7.1): none, gossip, k8s_dns (KET_CLUSTER_QUERY = the headless service), epmd (KET_CLUSTER_QUERY =
+    # comma-separated node names), railway (27 §12; chosen when unset on Railway and the backends allow several nodes)
+    {:cluster_strategy, "KET_CLUSTER_STRATEGY", :cluster_strategy, false},
+    {:cluster_query, "KET_CLUSTER_QUERY", :string, false},
+    # fixed Erlang distribution listen port (27 §12.3): read by bin/ket-entry before the VM starts (9100 on Railway)
+    {:dist_port, "KET_DIST_PORT", :pos_int, false},
     # scripts runtime (03 §3.1): binary path or name on PATH, processes, cgroup memory.max in bytes
     {:workerd_bin, "KET_WORKERD_BIN", :string, false},
     {:workerd_procs, "KET_WORKERD_PROCS", :pos_int, false},
@@ -238,6 +256,9 @@ defmodule Ket.Config do
     {:symbolizer_threads, "KET_SYMBOLIZER_THREADS", :pos_int, false},
     {:symbolizer_mode, "KET_SYMBOLIZER_MODE", :workerd_mode, false},
     {:symcache_dir, "KET_SYMCACHE_DIR", :string, false},
+    # the self-monitor (26 §10): the KRM binary it runs, and its UDS listener (default <KET_DATA_DIR>/krm/krm.sock)
+    {:krm_bin, "KET_KRM_BIN", :string, false},
+    {:krm_socket, "KET_KRM_SOCKET", :string, false},
     {:symcache_max_bytes, "KET_SYMCACHE_MAX_BYTES", :pos_int, false},
     # outbound webhooks may reach RFC 1918 / CGNAT / ULA targets (01 §13; loopback and metadata stay blocked)
     {:webhooks_allow_private_network, "KET_WEBHOOKS_ALLOW_PRIVATE_NETWORK", :bool, false},
@@ -276,7 +297,12 @@ defmodule Ket.Config do
     # token stored as the instance connection on first boot, and the GraphQL endpoint (tests point it at a fake)
     {:railway, "KET_RAILWAY", :railway_mode, false},
     {:railway_token, "KET_RAILWAY_TOKEN", :secret_any, false},
-    {:railway_api_url, "KET_RAILWAY_API_URL", :url, false}
+    {:railway_api_url, "KET_RAILWAY_API_URL", :url, false},
+    # Ket's own traces (08 §8.2, Ket.Telemetry.Otel): the OTLP/HTTP base URL (off when unset) and the head sampling
+    # ratios of root requests (`/ai/` has its own; ingest, flags and admin probes are never traced per request)
+    {:telemetry_otlp_endpoint, "KET_TELEMETRY_OTLP_ENDPOINT", :url, false},
+    {:telemetry_sample_ratio, "KET_TELEMETRY_SAMPLE_RATIO", :ratio, false},
+    {:telemetry_ai_sample_ratio, "KET_TELEMETRY_AI_SAMPLE_RATIO", :ratio, false}
   ]
 
   # boot settings an instance admin may also store in the app DB (`Ket.Config.Instance`): a set env var wins, then the
@@ -323,7 +349,7 @@ defmodule Ket.Config do
   @unechoed [:secret, :secret_any, :url, :db_url, :keyring]
   @secrets [:secret_key_base, :ch_password, :doris_password, :encryption_keys, :railway_token]
   @url_keys [:app_db_url, :app_db_read_url, :ch_url, :ch_read_url, :doris_url, :doris_read_url] ++
-              [:valkey_url, :smtp_url]
+              [:valkey_url, :smtp_url, :telemetry_otlp_endpoint]
 
   @doc "Every role name, in canonical order."
   def roles, do: @roles
@@ -374,6 +400,7 @@ defmodule Ket.Config do
 
     with {:ok, parsed} <- parse_vars(data_dir_defaults(env), prod?),
          {:ok, config} <- validate(parsed),
+         config = auto_cluster(config, env),
          :ok <- distinct_ports(config),
          :ok <- single_node(config) do
       {:ok,
@@ -585,9 +612,41 @@ defmodule Ket.Config do
     end
   end
 
-  # one node owns a DuckDB file (11 §5): no ClickHouse cluster, no split roles (a second node would need the file)
-  defp single_node(config) do
+  @doc "Why `config` runs on one node only (a local SQLite app DB or DuckDB, 27 §12.1), or nil."
+  @spec single_node_reason(keyword) :: String.t() | nil
+  def single_node_reason(config) do
     cond do
+      match?("file:" <> _, config[:app_db_url]) -> "the app DB is a local SQLite file"
+      config[:analytics_db] == :duckdb -> "the analytics backend is DuckDB"
+      true -> nil
+    end
+  end
+
+  # 27 §12.1: on Railway an unset KET_CLUSTER_STRATEGY is `railway` when the backends allow several nodes, else `none`
+  # with the reason in `cluster_strategy_note` (logged at boot, shown by railway_replicas.list)
+  defp auto_cluster(config, env) do
+    cond do
+      not blank?(env["KET_CLUSTER_STRATEGY"]) or not Railway.detected?(env) ->
+        config
+
+      reason = single_node_reason(config) ->
+        Keyword.put(config, :cluster_strategy_note, "clustering is off: #{reason}")
+
+      true ->
+        Keyword.put(config, :cluster_strategy, :railway)
+    end
+  end
+
+  # one node owns a DuckDB file or a local SQLite file (11 §5, 27 §12.1): no cluster strategy; DuckDB also refuses a
+  # ClickHouse cluster and split roles (a second node would need the file)
+  defp single_node(config) do
+    reason = single_node_reason(config)
+
+    cond do
+      reason != nil and config[:cluster_strategy] != :none ->
+        {:error,
+         "KET_CLUSTER_STRATEGY: #{config[:cluster_strategy]} joins several nodes, but #{reason} (one node only)"}
+
       config[:analytics_db] != :duckdb ->
         :ok
 
@@ -869,7 +928,12 @@ defmodule Ket.Config do
     end
   end
 
-  # sidecar (k8s, 01 §10.2) arrives with the Helm chart
+  defp parse(:cluster_strategy, raw) when raw in ~w(none gossip k8s_dns epmd railway),
+    do: {:ok, String.to_existing_atom(raw)}
+
+  defp parse(:cluster_strategy, _raw), do: {:error, "none, gossip, k8s_dns, epmd or railway"}
+
+  # sidecar (k8s, 01 §10.2): see the Helm chart's README (deploy/helm/ket)
   defp parse(:workerd_mode, "process"), do: {:ok, :process}
   defp parse(:workerd_mode, "nocgroup"), do: {:ok, :nocgroup}
   defp parse(:workerd_mode, _raw), do: {:error, "process or nocgroup"}
@@ -1028,6 +1092,13 @@ defmodule Ket.Config do
 
   defp parse(:string, raw), do: {:ok, raw}
 
+  defp parse(:ratio, raw) do
+    case Float.parse(raw) do
+      {f, ""} when f >= 0 and f <= 1 -> {:ok, f}
+      _ -> {:error, "a number from 0 to 1"}
+    end
+  end
+
   defp parse(:abs_path, "/" <> _ = raw), do: {:ok, Path.expand(raw)}
   defp parse(:abs_path, _raw), do: {:error, "an absolute path"}
 
@@ -1082,8 +1153,9 @@ defmodule Ket.Config do
     URI.to_string(%{uri | userinfo: info})
   end
 
-  # state defaults on with edge or scripts (plan D19).
-  defp with_implied_state(roles) do
+  @doc "`roles` plus `state` when they include edge or scripts (plan D19); also used for Railway region roles."
+  @spec with_implied_state([atom]) :: [atom]
+  def with_implied_state(roles) do
     if Enum.any?(roles, &(&1 in [:edge, :scripts])),
       do: Enum.uniq(roles ++ [:state]),
       else: roles

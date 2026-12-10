@@ -19,6 +19,9 @@ const NAME: Record<string, string> = {
   duckdb: "DuckDB",
   doris: "Doris",
   http: "HTTP",
+  prometheus: "Prometheus",
+  loki: "Loki",
+  tempo: "Tempo",
   s3: "S3",
   r2: "Cloudflare R2",
   hf_bucket: "Hugging Face bucket",
@@ -53,7 +56,18 @@ const name = (v: string) => NAME[v] ?? v;
 
 const SETS = {
   connector: {
-    values: ["postgres", "mysql", "redis", "mongodb", "sqlite", "clickhouse", "http"] as const,
+    values: [
+      "postgres",
+      "mysql",
+      "redis",
+      "mongodb",
+      "sqlite",
+      "clickhouse",
+      "http",
+      "prometheus",
+      "loki",
+      "tempo",
+    ] as const,
     label: name,
   },
   export: { values: ["s3", "gcs", "azure", "http"] as const, label: name },

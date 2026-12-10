@@ -54,6 +54,13 @@ ARG GEOIP_MONTH=2026-11
 # each file must download, decompress and carry the mmdb metadata marker, or the build fails
 # shortcut: no sha256 pin per GEOIP_MONTH, add one when the monthly bump is scripted
 RUN mkdir -p /geoip && for e in city asn; do       curl -sSfL --retry 5 --retry-all-errors --retry-delay 5 -o /tmp/$e.gz "https://download.db-ip.com/free/dbip-$e-lite-$GEOIP_MONTH.mmdb.gz"       && gunzip -c /tmp/$e.gz > /geoip/dbip-$e-lite.mmdb && grep -q MaxMind.com /geoip/dbip-$e-lite.mmdb       && rm /tmp/$e.gz || exit 1;     done
+# KRM (26 §11.4): every binary of the krm-v$KRM_VERSION release, checked against its SHA256SUMS, for
+# /krm/v1/download and the self-monitor; the release workflow (.github/workflows/krm.yml) runs first. KRM versions follow
+# Ket's; an empty KRM_VERSION builds an image without KRM.
+ARG KRM_VERSION=""
+ARG KRM_RELEASE_URL=""
+COPY deploy/docker/krm-dist.sh /src/krm-dist.sh
+RUN sh /src/krm-dist.sh "$KRM_RELEASE_URL" "$KRM_VERSION" "$TARGETARCH" /opt/ket/krm
 
 FROM debian:trixie-20261104-slim
 # libsctp1: ERTS's socket NIF dlopens it at boot, else it logs an =ESOCK WARNING to stdout (breaks `ket eval` output)
@@ -67,10 +74,12 @@ COPY --from=build /usr/local/bin/esbuild /usr/local/bin/esbuild
 COPY --from=build /opt/tsc /opt/tsc
 COPY --from=build /usr/local/bin/tailwindcss /usr/local/bin/tailwindcss
 COPY --from=ui-vendor /opt/ket/ui-vendor /opt/ket/ui-vendor
+COPY --from=build /opt/ket/krm /opt/ket/krm
 USER ket
 # the image runs as non-root, which cannot delegate a cgroup subtree (workerd, ket-symbolizer); see README
 # "Resource limits for scripts"
 ENV LANG=C.UTF-8 KET_WORKERD_MODE=nocgroup KET_SYMBOLIZER_MODE=nocgroup KET_TSC_BIN=/opt/tsc/lib/tsc
+ENV KET_KRM_DIST_DIR=/opt/ket/krm KET_KRM_BIN=/opt/ket/krm/krm
 # container defaults so `docker run` needs only KET_SECRET_KEY_BASE and the ClickHouse credentials: KET_DATA_DIR puts the
 # embedded libSQL app DB (file:/var/lib/ket/app.db), WAL, objects, GeoIP and symcache in the volume, and ClickHouse
 # is the compose service name; never default a secret

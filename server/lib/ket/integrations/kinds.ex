@@ -1,11 +1,13 @@
 defmodule Ket.Integrations.Kinds do
   @moduledoc """
   The kinds catalog (12 §2.3): every `Ket.Integrations.Kind` module Ket ships, by key. Later rows add theirs here
-  (#232 alert channels, #233 script sources, #238 OTLP export, #239 Grafana, #242 Cap, #243 imports, R-31 backup
-  targets, R-32 forges and form platforms, R-41 ad spend: `google_ads`, `meta_ads`, `linkedin_ads`; R-46 `railway`).
+  (#232 alert channels, #233 script sources, #238 OTLP export, #239 Grafana, #241 Prometheus/Loki/Tempo data
+  sources, #397 Jaeger/Zipkin observability kinds, #242 Cap, #243 imports, R-31 backup targets, R-32 forges and
+  form platforms, R-41 ad spend: `google_ads`, `meta_ads`, `linkedin_ads`; R-46 `railway`).
   `config :ket, Ket.Integrations, kinds: %{"key" => Module}` adds kinds (tests).
   """
-  alias Ket.Integrations.Kinds.{BackupTargets, Channels, ScriptJob}
+  alias Ket.Integrations.Kinds.{BackupTargets, Channels, DataSources, ScriptJob}
+  alias Ket.Integrations.Obs
 
   @builtin %{
     "discord" => Channels.Discord,
@@ -24,6 +26,12 @@ defmodule Ket.Integrations.Kinds do
     "script_job" => ScriptJob,
     "otlp" => Ket.Integrations.Kinds.Otlp,
     "grafana" => Ket.Integrations.Kinds.Grafana,
+    "prometheus" => DataSources.Prometheus,
+    "loki" => DataSources.Loki,
+    "tempo" => DataSources.Tempo,
+    "jaeger" => Obs.Jaeger,
+    "zipkin" => Obs.Zipkin,
+    "posthog" => Ket.Integrations.Kinds.PostHog,
     "s3" => BackupTargets.S3,
     "r2" => BackupTargets.R2,
     "hf_bucket" => BackupTargets.HFBucket,
@@ -75,6 +83,7 @@ defmodule Ket.Integrations.Kinds do
       testable: true,
       syncs: function_exported?(mod, :sync, 3),
       queries: function_exported?(mod, :query, 3),
+      matrix: if(Obs.kind?(mod), do: mod.matrix()),
       docs: meta[:docs]
     }
   end

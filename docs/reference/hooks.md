@@ -62,6 +62,6 @@ call site moves on, `retry` = retried as a job. Timeouts are default / max.
 | `krm.statusChanged` | `krm.statusChanged` | krm | 5 s / 30 s | log | — | — | — | effects: — | v1 |
 | `krm.checkChanged` | `krm.checkChanged` | krm | 5 s / 30 s | log | — | — | — | effects: — | v1 |
 | `krm.configApplied` | `krm.configApplied` | krm | 5 s / 30 s | log | — | — | — | effects: — | v1 |
-| `railway.deployChanged` | `railway.deployChanged` | railway | 5 s / 30 s | log | — | — | — | effects: — | v1 |
+| `railway.deployChanged` | `railway.deployChanged` | railway | 5 s / 30 s | log | the next deploy event of the install | — | — | effects: — | v1 |
 | `railway.replicasChanged` | `railway.replicasChanged` | railway | 5 s / 30 s | log | — | — | — | effects: — | v1 |
 | `railway.scaleApplied` | `railway.scaleApplied` | railway | 5 s / 30 s | log | — | — | — | effects: — | v1 |

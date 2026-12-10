@@ -107,7 +107,8 @@ defmodule KetWeb.EdgeGovernanceTest do
                "property_allowlist" => nil,
                "pii_props" => %{},
                "strict_schema" => false,
-               "key_settings" => %{}
+               "key_settings" => %{},
+               "primary_source" => "sdk"
              }
 
       v0 = EnvConfig.get(c.env.id).config_version

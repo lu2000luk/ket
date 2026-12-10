@@ -31,10 +31,12 @@ defmodule Ket.AlertRules do
   """
   use Boundary,
     deps: [
+      Ket.Actor,
       Ket.AdSpend,
       Ket.Alerts,
       Ket.Analytics,
       Ket.Backups,
+      Ket.Connectors,
       Ket.Error,
       Ket.Health,
       Ket.ID,
@@ -47,7 +49,8 @@ defmodule Ket.AlertRules do
       Ket.Scripts,
       Ket.Telemetry,
       Ket.Tenancy,
-      Ket.Types.JSON
+      Ket.Types.JSON,
+      Ket.Webhooks
     ],
     exports: [
       Delivery,
@@ -721,6 +724,7 @@ defmodule Ket.AlertRules do
     unless was do
       notify(inc, rule, transition, now)
       annotate(inc, transition)
+      bus(inc, transition)
     end
 
     inc
@@ -741,6 +745,29 @@ defmodule Ket.AlertRules do
       %{text: text, at: at, until: until, tags: [inc.source, inc.severity]}
     )
   end
+
+  # the env events `incident.firing` / `incident.resolved` (automatic `incident` annotations, 22 §19); event
+  # alert rules cannot listen to them (`Metrics` lists their types), so an incident never opens another
+  defp bus(%Incident{env_id: env} = inc, transition) when is_binary(env) do
+    :ok =
+      Ket.Webhooks.enqueue(
+        "incident.#{transition}",
+        env,
+        %Ket.Actor{kind: :system, id: "system"},
+        %{
+          id: inc.id,
+          rule_id: inc.rule_id,
+          title: inc.title,
+          severity: inc.severity,
+          state: Atom.to_string(inc.state),
+          started_at: inc.started_at,
+          firing_at: inc.firing_at,
+          resolved_at: inc.resolved_at
+        }
+      )
+  end
+
+  defp bus(_inc, _transition), do: :ok
 
   defp stable_flaps(now) do
     for i <- Repo.all(from i in Incident, where: i.flapping and i.source == "ket_rule"),
@@ -1323,6 +1350,14 @@ defmodule Ket.AlertRules do
       "threshold" => 26,
       "group_by" => ["plan"],
       "severity" => "error"
+    },
+    # 27 §8.3: shipped disabled; Railway installs turn it on
+    %{
+      "name" => "Railway deploy failed",
+      "kind" => "event",
+      "metric" => "railway.deploy_failed",
+      "severity" => "error",
+      "enabled" => false
     }
   ]
 

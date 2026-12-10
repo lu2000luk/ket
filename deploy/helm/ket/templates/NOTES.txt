@@ -1,0 +1,7 @@
+Ket {{ .Chart.AppVersion }} is installed as {{ include "ket.fullname" . }} ({{ include "ket.groups" . }}).
+
+Dashboard: {{ .Values.publicUrl }}
+First sign-in on a fresh install:
+  kubectl -n {{ .Release.Namespace }} exec -it {{ ternary "sts" "deploy" .Values.roles.all.enabled }}/{{ include "ket.fullname" . }}-{{ ternary "all" "api" .Values.roles.all.enabled }} -- /opt/ket/bin/ket-entry admin create you@example.com
+
+Health: kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "ket.headless" . }} 9090 and GET /_health/ready

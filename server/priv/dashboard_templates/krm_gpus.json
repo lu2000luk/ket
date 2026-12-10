@@ -1,0 +1,113 @@
+{
+  "name": "GPUs",
+  "description": "Utilization, memory, temperature and power per GPU",
+  "category": "nodes",
+  "params": [
+    {
+      "name": "monitor",
+      "label": "Node",
+      "default": "",
+      "source": {
+        "kind": "krm_monitor",
+        "multi": true
+      }
+    }
+  ],
+  "variables": {
+    "range": "1h"
+  },
+  "live": {
+    "step": 5,
+    "window_s": 900
+  },
+  "tiles": [
+    {
+      "type": "metric",
+      "title": "Utilization",
+      "config": {
+        "signal": "krm",
+        "name": "hw.gpu.utilization",
+        "aggregation": "avg",
+        "by": [
+          "monitor",
+          "gpu"
+        ],
+        "matchers": [
+          [
+            "monitor",
+            "=~",
+            "${monitor}"
+          ]
+        ]
+      },
+      "w": 6,
+      "h": 3
+    },
+    {
+      "type": "metric",
+      "title": "Memory used",
+      "config": {
+        "signal": "krm",
+        "name": "hw.gpu.memory.usage",
+        "aggregation": "avg",
+        "by": [
+          "monitor",
+          "gpu"
+        ],
+        "matchers": [
+          [
+            "monitor",
+            "=~",
+            "${monitor}"
+          ]
+        ]
+      },
+      "w": 6,
+      "h": 3
+    },
+    {
+      "type": "metric",
+      "title": "Temperature",
+      "config": {
+        "signal": "krm",
+        "name": "hw.gpu.temperature",
+        "aggregation": "max",
+        "by": [
+          "monitor",
+          "gpu"
+        ],
+        "matchers": [
+          [
+            "monitor",
+            "=~",
+            "${monitor}"
+          ]
+        ]
+      },
+      "w": 6,
+      "h": 3
+    },
+    {
+      "type": "metric",
+      "title": "Power",
+      "config": {
+        "signal": "krm",
+        "name": "hw.gpu.power",
+        "aggregation": "avg",
+        "by": [
+          "monitor",
+          "gpu"
+        ],
+        "matchers": [
+          [
+            "monitor",
+            "=~",
+            "${monitor}"
+          ]
+        ]
+      },
+      "w": 6,
+      "h": 3
+    }
+  ]
+}

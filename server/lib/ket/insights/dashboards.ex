@@ -4,7 +4,7 @@ defmodule Ket.Insights.Dashboards do
 
   A dashboard is a name, a description, an ordered list of `tiles` and dashboard-level `variables`. A tile is
 
-      %{"id" => "t1a2b3c4", "type" => "insight" | "text" | "stat" | "view" | "query" | "widget" | "action",
+      %{"id" => "t1a2b3c4", "type" => "insight" | "text" | "stat" | "view" | "query" | "widget" | "action" | "external",
         "insight_id" => "ins_…", "text" => "markdown", "query" => %{AST}, "widget" => "events.top",
         "config" => %{...}, "action" => %{...}, "lock" => %{"range" => "28d"}, "title" => "…", "w" => 1..12, "h" => 1..8, "viz" => %{...}}
 
@@ -12,11 +12,22 @@ defmodule Ket.Insights.Dashboards do
   `view` is a SQL insight whose transform returns UiBlocks (until transforms run, the tile shows its untransformed
   table); `text` is markdown; `query` draws an inline insight AST or SQL insight (no saved insight); `widget` a built-in block of
   the closed catalog `Ket.Insights.Widgets` with its `config`; `action` a button that runs a script's job with a
-  small form's values as its args (`Ket.Insights.Dashboards.Action`, Op `dashboards.run_action`). `lock` pins a tile's `range`/`interval` over the
+  small form's values as its args (`Ket.Insights.Dashboards.Action`, Op `dashboards.run_action`); `external` a
+  query on a `prometheus`, `loki` or `tempo` connector (12 §7.2), `config` `{connector, op, query, step?, limit?}`
+  (`op`: `query_range`, `query`, `logs`, `search` or `trace`), drawn by the dashboard from `connectors.query` under
+  the dashboard's range with `$__interval`, `$__range` and `${param}` interpolated. The observability tiles
+  (`trace_stats`, `trace_list`, `log_volume`, `log_stream`, `metric`, `web_vitals`; 21 §7) hold their query in
+  `config` (`Ket.Insights.ObsTiles`) and are drawn from Op `obs.tile`. `lock` pins a tile's `range`/`interval` over the
   dashboard variables (15 §5.1). `w` is the width in twelfths of the grid, `h` the height in rows; the list order is
   the layout order. `variables` (`range`, `date_from`, `date_to`, `interval`, `filters`, `params`) apply to every
   tile: AST insights take the date range and interval, SQL insights get them as `{date_from}`/`{date_to}`/
-  `{interval}`/`{filters}` and `params` as their declared params.
+  `{interval}`/`{filters}` and `params` as their declared params. `param_sources` (26 §16.2) says where a param's
+  values come from: `krm_monitor` (the `$monitor` variable: monitor ids) or `krm_label` (values of a label of a KRM
+  metric), with `multi` for several values joined as `a|b`.
+
+  Live boards (26 §16.2, #558): `live` streams the dashboard's `metric` (non-PromQL), `node_status` and
+  `top_processes` tiles over `live_metrics.stream` every `live_step` seconds (1..60) over the last `live_window_s`
+  seconds (300..21600); its other tiles refresh at their normal interval.
 
   Views (15 §5): a row with a `view_key` is a layout of a built-in page (the Overview), `owner_id` set for a
   member's personal variant; such rows are never listed or read as dashboards (`view_row/3`, `put_view/5`,
@@ -33,14 +44,19 @@ defmodule Ket.Insights.Dashboards do
 
   alias Ket.{Error, Repo}
   alias Ket.Insights.Dashboards.Action
-  alias Ket.Insights.{Saved, Widgets}
+  alias Ket.Insights.{ObsTiles, Saved, Widgets}
 
   @type t :: %__MODULE__{}
 
-  @types ~w(insight text stat view query widget action)
+  @types ~w(insight text stat view query widget action external) ++ ObsTiles.types()
+  @obs ObsTiles.types()
+  @external_keys ~w(connector op query step limit)
+  @external_ops ~w(query_range query logs search trace)
+  @connector_name ~r/\A[a-z][a-z0-9_\-]{0,62}\z/
   @tile_keys ~w(id type insight_id text title w h viz query widget config lock action)
   @compared ~w(type insight_id text query widget config action)
-  @variable_keys ~w(range date_from date_to interval filters params)
+  @variable_keys ~w(range date_from date_to interval filters params param_sources)
+  @source_kinds ~w(krm_monitor krm_label)
   @intervals ~w(minute hour day week month year)
   @max_tiles 50
   @max_text 10_000
@@ -59,6 +75,9 @@ defmodule Ket.Insights.Dashboards do
     field :owner_id, :string
     field :base_version, :integer
     field :sidebar, Ket.Types.JSON
+    field :live, :boolean, default: false
+    field :live_step, :integer, default: 5
+    field :live_window_s, :integer, default: 900
     timestamps()
     field :deleted_at, :utc_datetime_usec
   end
@@ -66,10 +85,26 @@ defmodule Ket.Insights.Dashboards do
   @doc false
   def changeset(d, attrs) do
     d
-    |> cast(attrs, [:name, :description, :tiles, :variables, :icon, :sidebar, :owner_id])
+    |> cast(attrs, [
+      :name,
+      :description,
+      :tiles,
+      :variables,
+      :icon,
+      :sidebar,
+      :owner_id,
+      :live,
+      :live_step,
+      :live_window_s
+    ])
     |> validate_required([:name])
     |> validate_length(:name, min: 1, max: 200)
     |> validate_length(:description, max: 1000)
+    |> validate_number(:live_step, greater_than_or_equal_to: 1, less_than_or_equal_to: 60)
+    |> validate_number(:live_window_s,
+      greater_than_or_equal_to: 300,
+      less_than_or_equal_to: 21_600
+    )
     |> validate_pin()
   end
 
@@ -207,6 +242,18 @@ defmodule Ket.Insights.Dashboards do
 
   @spec variables(String.t(), String.t(), map) :: {:ok, t} | {:error, Error.t()}
   def variables(project_id, id, vars), do: update(project_id, id, %{variables: vars})
+
+  @doc "Turns live streaming on or off (26 §16.2); `step` (s) and `window_s` are kept when nil."
+  @spec set_live(String.t(), String.t(), boolean(), pos_integer() | nil, pos_integer() | nil) ::
+          {:ok, t} | {:error, Error.t()}
+  def set_live(project_id, id, live, step, window_s) do
+    attrs =
+      Map.reject(%{live: live, live_step: step, live_window_s: window_s}, fn {_, v} ->
+        is_nil(v)
+      end)
+
+    update(project_id, id, attrs)
+  end
 
   # the read-modify-write helpers run inside the Op's write transaction: on Postgres the row lock makes concurrent
   # edits of one dashboard serialise instead of losing one (SQLite's IMMEDIATE write transaction already does)
@@ -469,6 +516,24 @@ defmodule Ket.Insights.Dashboards do
       else: Action.check(t["action"])
   end
 
+  defp target(_project_id, %{"type" => "external"} = t) do
+    if Enum.any?(~w(insight_id text query widget action), &Map.has_key?(t, &1)),
+      do:
+        bad(
+          "an external tile holds a connector query (config) and no insight_id, text, query, widget or action"
+        ),
+      else: external_config(t["config"])
+  end
+
+  defp target(_project_id, %{"type" => type} = t) when type in @obs do
+    if Enum.any?(~w(insight_id text query widget action), &Map.has_key?(t, &1)),
+      do:
+        bad(
+          "an #{type} tile holds its query in config and no insight_id, text, query, widget or action"
+        ),
+      else: ObsTiles.check(type, Map.get(t, "config", %{}))
+  end
+
   defp target(_project_id, %{"type" => "query"} = t) do
     cond do
       Enum.any?(~w(insight_id text widget config), &Map.has_key?(t, &1)) ->
@@ -497,9 +562,41 @@ defmodule Ket.Insights.Dashboards do
     end
   end
 
+  defp external_config(c) when is_map(c) do
+    checks = [
+      {map_size(Map.drop(c, @external_keys)) == 0,
+       "an external tile's config is {connector, op, query, step?, limit?}"},
+      {is_binary(c["connector"]) and c["connector"] =~ @connector_name,
+       "an external tile names a prometheus, loki or tempo connector (config.connector)"},
+      {c["op"] in @external_ops,
+       "an external tile's config.op is one of #{Enum.join(@external_ops, ", ")}"},
+      {is_binary(c["query"]) and byte_size(c["query"]) in 1..@max_json,
+       "an external tile's config.query is a string of at most #{@max_json} bytes"},
+      {external_step?(c["step"]),
+       "an external tile's config.step is seconds (1..86400) or a duration like 1m"},
+      {is_nil(c["limit"]) or (is_integer(c["limit"]) and c["limit"] in 1..5000),
+       "an external tile's config.limit is 1..5000"}
+    ]
+
+    case Enum.find(checks, fn {ok, _} -> not ok end) do
+      nil -> :ok
+      {_, message} -> bad(message)
+    end
+  end
+
+  defp external_config(_c),
+    do: bad("an external tile's config is {connector, op, query, step?, limit?}")
+
+  defp external_step?(nil), do: true
+  defp external_step?(n) when is_number(n), do: n > 0 and n <= 86_400
+  defp external_step?(s) when is_binary(s), do: s =~ ~r/\A\d{1,5}(ms|s|m|h|d)\z/
+  defp external_step?(_), do: false
+
+  defp default_w(t) when t in @obs, do: t |> ObsTiles.size() |> elem(0)
   defp default_w("widget"), do: 12
   defp default_w(t) when t in ["stat", "action"], do: 3
   defp default_w(_), do: 6
+  defp default_h(t) when t in @obs, do: t |> ObsTiles.size() |> elem(1)
   defp default_h("stat"), do: 1
   defp default_h("action"), do: 2
   defp default_h("text"), do: 2
@@ -562,9 +659,36 @@ defmodule Ket.Insights.Dashboards do
         bad("params is an object")
 
       true ->
-        :ok
+        param_sources(vars["param_sources"])
     end
   end
+
+  # 26 §16.2: where a param's values come from: `krm_monitor` (the env's monitors, ids) or `krm_label` (values of
+  # `label` of `metric` from krm_series); `multi` joins several values as `a|b`
+  defp param_sources(nil), do: :ok
+
+  defp param_sources(%{} = sources) when map_size(sources) <= 20 do
+    if Enum.all?(sources, fn {name, src} -> param_name?(name) and param_source?(src) end),
+      do: :ok,
+      else:
+        bad(
+          ~s(param_sources maps a param to {"kind": "krm_monitor" | "krm_label", "metric"?, "label"?, "multi"?})
+        )
+  end
+
+  defp param_sources(_), do: bad("param_sources is an object of at most 20 params")
+
+  defp param_name?(n), do: Regex.match?(~r/\A\w{1,64}\z/, n)
+
+  defp param_source?(%{"kind" => kind} = src) when kind in @source_kinds do
+    map_size(Map.drop(src, ~w(kind metric label multi))) == 0 and
+      src["multi"] in [nil, true, false] and
+      (kind == "krm_monitor" or (label_name?(src["metric"]) and label_name?(src["label"])))
+  end
+
+  defp param_source?(_src), do: false
+
+  defp label_name?(s), do: is_binary(s) and byte_size(s) in 1..256
 
   defp stringify(v), do: v |> Jason.encode!() |> Jason.decode!()
 

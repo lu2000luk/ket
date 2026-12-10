@@ -149,6 +149,8 @@ Limits on top of the vendor's: ≤ 1 request in flight per install, the vendor's
   - vendor notes, for example: the Datadog Agent receives OTLP but does not forward it, so dual shipping goes through a Collector **[verify]**; Honeycomb Refinery and Elastic APM Server are fan-out points only through a Collector in front.
 - The guide pages (§18) render the same data; the dashboard's kind page shows them with copy buttons.
 
+As built (Milestone H, #397): `obs.push_guide` is a `:write` Op (a minted key is audited; `secret_output`); the endpoint is `KET_PUBLIC_URL/otlp` (a `https://<ket-host>/otlp` placeholder without one), the key placeholder is `<KET_SECRET_KEY>`, and `mint_key` issues an `sk` with surfaces `["sdk"]`, refused for models (the token never reaches a model's context) and for keys with grants (the `keys.create` ceiling).
+
 ### 4.2 Live pull import
 
 ```
@@ -165,6 +167,8 @@ vendor API → Ket.Integrations.Obs.<Kind>.pull/3 → normalized OTel items → 
 ### 4.3 Backfill
 
 `integrations.backfill {integration, signals, from, to}` starts a `backfill` run: newest window first, resumable after restarts, cancellable, with progress (items, windows, rate-limit waits). Windows shrink when a vendor page limit is hit (for example the NRQL row limit) and grow while pages stay small. The vendor's retention bounds the range (`matrix/0`); Ket's `otel.retention_days` applies to backfilled rows by their own timestamps, so a backfill older than the retention writes nothing and says so in the run.
+
+As built (Milestone H, #397): the contract is `Ket.Integrations.Obs` (`matrix/0`, `push_guide/2`, `pull/3`, `backfill/3`, `encode/3`; `query/3` stays the `Ket.Integrations.Kind` callback, which now also takes a `Ket.Obs.Query` struct, because two behaviours cannot both declare it) with the runner in `Ket.Integrations.Obs.sync/4`; the first kinds are `jaeger` and `zipkin` (new modules) and the extended `prometheus`, `loki`, `tempo` (their `data_source` passthrough is unchanged). `integrations.kinds` returns `matrix`; `integrations.query` takes a normalized query as `{shape, ...}`; `integrations.backfill` takes `signals`. **Changed:** pulled pages are not appended to the edge WAL: `Ket.Otel.Import` runs the receiver's normalization (limits, linking, PII policy, DSR suppression, series cap), the anti-join and one `Ket.Analytics.insert_encoded/3` per page with the page's token (`obs:` + SHA-256 of install, signal and window), because a WAL batcher merges records into its own batches and could not keep a per-page token; the cursor moves after that insert. The anti-join reads only the install's own rows (`integration_id`), so dual-shipped `otlp` rows and pulled rows stay separate as §4.2 "Marking" wants. Log keys compare the body itself rather than a hash (no hash function is the same on all three dialects); Doris reads point times at second precision through its compat layer, so a sub-second point can be written twice there (the token still guards a retried page). `otel_traces.source` is the max over the trace's spans (`SimpleAggregateFunction(max, String)`, DuckDB rollup `:max`, Doris `VARCHAR MAX`); CH adds `set(100)` skip indexes on `source`, Doris and DuckDB none. A pull run is started by the 1-minute job `Ket.Integrations.Jobs.Pull` for installs whose `pull_signals` is set and whose last pull is `interval_s` old (sub-minute intervals run once a minute); `max_items_per_min` × the interval bounds a run, a `429` ends it (the next one continues), and a backfill waits `Retry-After` (≤ 60 s, 5 times). Freshness is checked by the 5-minute health job (`degraded` with the age as `last_error`). Prometheus pulls evaluate `metric_selectors` on the `step_s` grid so an overlap re-read yields the same points. Export of the obs kinds goes through `Ket.Otel.Export` for every install with `telemetry_sink` (Zipkin v2, Loki push or OTLP, Prometheus remote write 1.0 or OTLP); Ket has no metrics producer yet, so Prometheus export carries nothing until product metrics (#404-#406). **Not built here (seams):** the KEX pull filter (§5.2), the `import.lag` alert metric (the 12 §4.2 metric does not exist yet; freshness only marks `degraded`), federation and `obs.query` (#400), the query-backend APIs (#403), collector forwarding (#402), product metrics (#404-#406), `ket_peer` (#411), the dashboard kind pages (#414) and the per-kind guides (#415). The other fourteen vendor kinds plug into the same contract.
 
 ### 4.4 Federated query
 
@@ -187,6 +191,33 @@ vendor API → Ket.Integrations.Obs.<Kind>.pull/3 → normalized OTel items → 
 - **Dashboard tiles** (§7): every trace, log and metric tile has a source picker.
 - **Request-trace links** (13 §15.5): the `customer_trace` link of a kept request trace resolves through federation, so a Ket request trace whose `traceparent` came from a customer backend links to the customer's spans wherever they are stored. The request detail shows the customer's parent span inline when federation returns it.
 
+**As built (#400).**
+- `Ket.Obs.Federation` is its own boundary. It runs a Task.Supervisor fan-out with `Task.yield_many` under the deadline. A timed-out source reports `timeout` and a failed one reports `error`.
+- Results are cached in Cachex `:ket_obs_federation`, keyed by (env, query, sources) and masked after the read, and only when every source answered `ok`. The TTL is the otel settings limit `federation_cache_s` (default 30, 0..600). That limit is in the `otel_settings` Op, not a separate `federation.cache_s`.
+- At most 8 sources and 10,000 merged items. `trace_search` rows carry `sources` (every holder), and `labels` answers are a union.
+- `local` (`Ket.Obs.Federation.Local`) reads `Ket.Otel.Read`/`Metrics`. It marks itself `partial` for filters its tables cannot express: attribute filters, a non-error status, regex, non-`=` matchers and limits above the local caps.
+- Masking uses the env's PII policy for callers without `pii:read`. It applies to every source, local included, and covers names, status messages, bodies and attributes.
+- Peers are a seam only. `config :ket, Ket.Obs.Federation, peers: Mod` (behaviour `Ket.Obs.Federation.Peers`) lists them. The Ket-to-Ket connector (#411) fills it, and the tests use a fake peer.
+- Ops:
+  - `obs.query` (`analytics:read`, `timeout_ms` 100..60000).
+  - `obs.sources` (each source has `type`, `kind`, `signals`, `status` and `importable`, plus `max_sources`).
+  - [added] `obs.import_trace {trace_id, source}` (`integrations:write`) copies one trace from a federated install into `otel_spans` through `Ket.Otel.Import`, with a per-trace token. A repeat run dedupes.
+  - [added] `otel_traces.get {federated: true}` merges the missing trace or missing parents (local wins on `span_id`). Each span then carries `source`, the output carries `sources[]`, and a trace no source has stays `not_found`.
+- `request_traces.get` returns `customer_parent` (the root span's parent from a federated `trace_get`, ±1 h, 3 s), or nil when nothing answers.
+- The dashboard has:
+  - a Sources picker and a Source column on `/traces` and `/logs` (federated rows come from `obs.query` with no paging; the `/traces` histogram stays local);
+  - a partial notice;
+  - the trace header's source statuses;
+  - span source chips and a Source fact in the span drawer;
+  - an "Import trace" button or menu;
+  - "Called from" on the request detail.
+- Not built here:
+  - tile source pickers (#410);
+  - `utils.obs` (#413);
+  - the dashboard Federation tab (#414);
+  - the §14 DSR "data not held by Ket" list;
+  - docs (#415).
+
 ## 5. Provide
 
 ### 5.1 Export of request traces
@@ -194,6 +225,8 @@ vendor API → Ket.Integrations.Obs.<Kind>.pull/3 → normalized OTel items → 
 - **Continuous.** Kept request traces (13 §17.1) are spans in `otel_spans`; every `telemetry_sink` install (12 §6.3 `otlp` and each vendor kind with export) exports them with the env's other Ket spans when its signal selection includes `ket_request_traces` (default on). The vendor encoder (§3.4) is applied: OTLP for most kinds, Zipkin v2 JSON for `zipkin`, the Datadog APIs for `datadog` logs and metrics.
 - **Attributes.** As 13 §15.5: `ket.link.*` and `ket.link.url`, plus `ket.request_id`. Resource attributes `service.name = ket`, `service.instance.id = <node>`, `deployment.environment.name = <env slug>`.
 - **On demand.** Op `request_traces.export {request_id | trace_id, format: "otlp_json" | "otlp_proto" | "zipkin_json" | "jaeger_json", destination?}` returns the file, or sends it to an install with `telemetry_sink` (a "Send to …" menu on the request detail). Export includes the merged customer spans of §4.5 when `include_federated: true`.
+
+As built (Milestone H, #401): the signal is named `request_traces` (the #258 name the `otlp` kind already used), not `ket_request_traces`; every observability kind that exports traces or logs now has the same `signals` setting (`Ket.Integrations.Kinds.Otlp.signals_property/1`: the Ket data it can carry, default on), so zipkin, jaeger, tempo, loki and later kinds select it like `otlp` does. `ket.request_id` is set on every exported span (not only the root) and every export resource has `service.instance.id` (the node) and `deployment.environment.name` (the env slug) next to `service.name` and `ket.env_id`. A Datadog destination is the `otlp` kind pointed at Datadog's OTLP intake with the `dd-api-key` header **[verify `dd-otlp-source`]**, until the `datadog` kind (#399) brings its own encoder through `Ket.Integrations.Obs.encode/3`. `request_traces.export` takes `id` like `request_traces.get` (req_, air_, trace or client id) at `POST /api/v1/environments/:env_id/request-traces/:id/export`; it is a `:read` Op with `audit_read` (an export leaves an audit row; with a `destination` it also needs `integrations:read`, and sends only to the env's enabled `telemetry_sink` installs that already receive this data continuously, so no egress confirmation); the output carries the file as `content` (`base64` for `otlp_proto`), `filename` `<request id>.<otlp.json|otlp.pb|zipkin.json|jaeger.json>`, or `sent` with a destination (posted once, in the install's own wire format, through `Ket.Otel.Export.deliver/3`). The spans are what `request_traces.get` shows the caller (PII masked without `pii:read`, link kinds it may not open stripped). `jaeger_json` is the Jaeger query API reply (`Ket.Integrations.Obs.Wire.jaeger/1`, span links as `FOLLOWS_FROM`), which Jaeger UI opens. **Seam (#400):** `include_federated` reads the customer's spans of the same trace from Ket's own store (pushed, pulled, SDK-traced; source `local`, placed on the request's clock through its root span); the vendor and peer sources join in `Ket.Traces.Export.customer_spans/4` through `Ket.Obs.Federation` (`trace_get`) when #400 merges. The request detail (env pages; env-less instance requests have no export) has an Export menu: four downloads, "Send to" the env's export integrations (with `integrations:read`), "Include customer spans".
 
 ### 5.2 Collector forwarding
 
@@ -451,6 +484,14 @@ No new area. The insights dashboards (02 §10, #99, #155) gain tile kinds, each 
 - Tiles reuse the External-query normalisation of 12 §7.2 for vendor results.
 - R-45 adds live (streaming) boards, the `node_status` and `top_processes` tiles, KRM templates and Grafana JSON export and import (26 §16, §19).
 
+As built (Milestone H, #410): one Op `obs.tile` (`analytics:read`, `POST /api/v1/environments/:env_id/obs/tile`, context `Ket.Obs.Tiles` on top of `Ket.Otel.Stats` and the federation) answers every tile kind with `{type, result, sources, partial, step_s}`, so a tile is a dashboard tile like any other (`Ket.Insights.ObsTiles` checks its config; `dashboards.view` lists `analytics:read` for it). Decisions the plan left open or changed:
+- **Aggregates.** `trace_stats` and `log_volume` are exact over Ket's own tables (one bucketed `GROUP BY` per dialect, goldens for CH, DuckDB and Doris) and, for a federated source, counted from a sample of its search results (2,000 traces, 5,000 log lines); each group carries `source` and `sampled`, the dashboard says "Federated sources are sampled". The step aims at 120 buckets (at most 500). `trace_list` and `log_stream` are `obs.query` searches; `trace_search` gained `order: latest | slowest` (slowest has no cursor).
+- **Query languages.** TraceQL (`trace_stats` with a metrics pipeline, `trace_list`) and PromQL (`metric`) run on Ket's own data through their compilers (#403, #405); a remote source is refused for them and `all` lists the remote sources as `skipped`. LogQL is not built (#404 owns the LogQL API); `log_volume` and `log_stream` take filters only.
+- **Variables.** Template params live in the dashboard's `variables.params` (any dashboard can carry them; the page shows them as a params bar, Enter applies, "Save as default" stores them) and fill `${name}` in any string of a tile config before it is checked; an empty value drops the filter.
+- **Templates.** `dashboards.create_from_template` takes `params` (not `variables`) and an optional `name`; the seven JSON files are compiled in and checked by the dashboard tile checks in a test, and each TraceQL and PromQL in them parses.
+- **Web vitals** read spans named `web_vital.<lcp|inp|cls|fcp|ttfb>` with a numeric `web_vital.value` attribute and `url.path`, `device.type`, `geo.country.iso_code`, with the web-vitals.dev thresholds; they are local only.
+- **Not built here (seams):** live log streams on live boards (R-45), vitals emitted by `@ket/js` (#407), the forwarding metrics the Collector forwarding template reads (`ket.forward.items`, `ket.forward.lag`, `ket.forward.dropped`, #402), product metrics for the AI template (#404-#406), breakdown by an arbitrary attribute (it would surface PII values), and External-query normalisation of vendor tile results (vendor results arrive through the federation's normal shapes).
+
 # Part B — Ket-to-Ket connectors
 
 ## 8. Model
@@ -635,6 +676,7 @@ All are in the Op registry (REST, MCP, the agent's tools, scripts where noted), 
 | `product_metrics.list/get/create/update/delete`, `product_metrics.preview`, `product_metrics.sources` | `analytics:read` / `analytics:write` | `/api/v1/environments/:env_id/product_metrics` | §5.4 |
 | `tracing_settings.get`, `tracing_settings.update` | `analytics:read` / `analytics:write` | `…/tracing_settings` | §6.1 |
 | `dashboards.templates`, `dashboards.create_from_template` | `insights:read` / `insights:write` | `/api/v1/projects/:prj/dashboards/templates` | §7 |
+| `obs.tile` | `analytics:read` | `POST /api/v1/environments/:env_id/obs/tile` | §7 (as built) |
 | `shares.list/get/create/update/revoke/rotate_key/usage` | `shares:read` / `shares:admin` | `/api/v1/orgs/:org/shares` | §8.1–§8.2; `create` and `rotate_key` are `rest`-only (the key never reaches a model) |
 | `peering_requests.list/get/approve/reject` | `shares:admin` | `/api/v1/orgs/:org/peering/requests` | §8.3 |
 | `peering_settings.get/update` | `instance:admin` | `/api/v1/admin/peering` | `requests: off \| window \| on`, `open_window` |

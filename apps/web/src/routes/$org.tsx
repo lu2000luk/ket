@@ -1,22 +1,26 @@
-import { createFileRoute, notFound, Outlet, useMatch } from "@tanstack/react-router";
+import { createFileRoute, Link, notFound, Outlet, useMatch } from "@tanstack/react-router";
 import {
   Cable,
   DatabaseBackup,
   FolderGit2,
   KeyRound,
+  LockKeyhole,
   PlugZap,
   ScrollText,
   Server,
   Share2,
+  ShieldCheck,
   SlidersHorizontal,
   UsersRound,
   Webhook,
 } from "lucide-react";
 import { AppShell, NavGroup, NavLink } from "@/components/shell/app-shell";
+import { EmptyState } from "@/components/states";
+import { Button } from "@/components/ui/button";
 import { requireMe } from "@/lib/guards";
 import { t } from "@/lib/i18n";
 import { defaultEnv, RESERVED } from "@/lib/paths";
-import { can, type MeOrg } from "@/lib/session";
+import { can, type Me, type MeOrg, ssoStartUrl } from "@/lib/session";
 
 export const Route = createFileRoute("/$org")({
   beforeLoad: async ({ context, params, location }) => {
@@ -35,11 +39,47 @@ export const Route = createFileRoute("/$org")({
 function OrgLayout() {
   const { me, org } = Route.useRouteContext();
   const inProject = useMatch({ from: "/$org/$project", shouldThrow: false });
+  const gate = me.org_gates?.[org.slug];
+  if (gate)
+    return (
+      <AppShell scope={{ me, org }} sidebar={<OrgNav org={org} />}>
+        <OrgGate gate={gate} org={org} />
+      </AppShell>
+    );
   if (inProject) return <Outlet />;
   return (
     <AppShell scope={{ me, org }} sidebar={<OrgNav org={org} />}>
       <Outlet />
     </AppShell>
+  );
+}
+
+/** The org refuses this session until it signs in with SSO or the member turns 2FA on (08 §2.8, §9.3). */
+function OrgGate({ gate, org }: { gate: NonNullable<Me["org_gates"]>[string]; org: MeOrg }) {
+  return (
+    <div className="flex flex-1 items-center justify-center p-6">
+      {gate === "sso_required" ? (
+        <EmptyState
+          icon={<LockKeyhole aria-hidden />}
+          title={t("gate.sso_title", { org: org.name })}
+          description={t("gate.sso_body")}
+          action={
+            <Button render={<a href={ssoStartUrl(org.slug, window.location.pathname)} />}>
+              {t("login.sso")}
+            </Button>
+          }
+        />
+      ) : (
+        <EmptyState
+          icon={<ShieldCheck aria-hidden />}
+          title={t("gate.two_factor_title", { org: org.name })}
+          description={t("gate.two_factor_body")}
+          action={
+            <Button render={<Link to="/account/security" />}>{t("gate.two_factor_action")}</Button>
+          }
+        />
+      )}
+    </div>
   );
 }
 
@@ -79,6 +119,16 @@ function OrgNav({ org }: { org: MeOrg }) {
           {can(org, "members:read") && (
             <NavLink href={`/${org.slug}/settings/members`} icon={<UsersRound aria-hidden />}>
               {t("settings.members")}
+            </NavLink>
+          )}
+          {can(org, "members:read") && (
+            <NavLink href={`/${org.slug}/settings/security`} icon={<ShieldCheck aria-hidden />}>
+              {t("nav.org_security")}
+            </NavLink>
+          )}
+          {can(org, "members:read") && (
+            <NavLink href={`/${org.slug}/settings/sso`} icon={<LockKeyhole aria-hidden />}>
+              {t("nav.sso")}
             </NavLink>
           )}
           {can(org, "pipelines:read") && (

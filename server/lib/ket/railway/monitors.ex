@@ -14,8 +14,11 @@ defmodule Ket.Railway.Monitors do
   - **Ket's own replicas** (`adopt/4`): the replica monitor of a Ket node is its self-monitor `ket@<hostname>`
     (26 §10), matched by `RAILWAY_REPLICA_ID` or, failing that, by region (and deployment) and the first sight
     closest to the node's start. A `ket@<hostname>` monitor that already exists (KRM enabled on the node) takes
-    the Railway fields and the replica monitor is deleted; else the replica monitor is renamed. `local_nodes/0` is
-    this node; #572 adds the other nodes through the node info `:pg` group.
+    the Railway fields and the replica monitor is deleted; else the replica monitor is renamed. The adopted monitor
+    keeps the node's Erlang name and roles in `platform_ref` (`node`, `roles`). `cluster_nodes/0` lists every Ket
+    node of the cluster from the node info `:pg` group (`Ket.Cluster.NodeInfo`, 27 §15), so the poller on any
+    node adopts every replica without an API call; `own_replicas/1` gives Ket's replica monitors to
+    `railway_replicas.list`.
   - **Churn**: retired monitors do not count toward `max_monitors` and are deleted after `railway.retired_keep`
     days (default 30, `delete_retired/2`); their series stay until their own retention.
   """
@@ -23,8 +26,10 @@ defmodule Ket.Railway.Monitors do
 
   require Logger
 
+  alias Ket.Cluster.NodeInfo
   alias Ket.Krm
   alias Ket.Krm.Monitor
+  alias Ket.Railway.Env
   alias Ket.Railway.Hooks
   alias Ket.Repo
 
@@ -255,16 +260,22 @@ defmodule Ket.Railway.Monitors do
   def adopt(target, svc, nodes, replicas) do
     Enum.reduce(nodes, replicas, fn node, acc ->
       case match(node, acc) do
-        nil ->
-          acc
-
-        {iid, m} ->
-          case adopt_one(target, svc, node, m) do
-            {:ok, adopted} -> Map.put(acc, iid, adopted)
-            _ -> acc
-          end
+        nil -> acc
+        {iid, m} -> adopt_into(acc, iid, target, svc, node, m)
       end
     end)
+  end
+
+  defp adopt_into(acc, iid, target, svc, node, m) do
+    case adopt_one(target, svc, node, m) do
+      {:ok, adopted} -> Map.put(acc, iid, put_ref(adopted, node_facts(adopted, node)))
+      _ -> acc
+    end
+  end
+
+  defp node_facts(m, node) do
+    facts = drop_nil(%{"node" => node[:node] && to_string(node[:node]), "roles" => node[:roles]})
+    Map.merge(m.platform_ref || %{}, facts)
   end
 
   @doc "The replica of `node`: by replica id, else in its region (and deployment) first seen closest to its start."
@@ -335,16 +346,81 @@ defmodule Ket.Railway.Monitors do
     |> Repo.update()
   end
 
+  @doc """
+  Every Ket node of the cluster as a replica for `adopt/4`, from the node info `:pg` group (one ETS read, no API
+  call): `[%{node, replica_id, region, deployment_id, roles, hostname, started_ms}]` of the nodes that run on
+  Railway. `[]` off Railway; `local_nodes/0` while the group is empty (the node info process is not up).
+  """
+  @spec cluster_nodes() :: [map()]
+  def cluster_nodes do
+    if Env.current() do
+      case NodeInfo.all() do
+        infos when infos == %{} -> local_nodes()
+        infos -> from_infos(infos)
+      end
+    else
+      []
+    end
+  end
+
+  @doc false
+  # node info entries that carry Railway facts, as `adopt/4` nodes
+  def from_infos(infos) do
+    for {n, info} <- infos, info[:replica_id] || info[:region] do
+      info
+      |> Map.take([:replica_id, :region, :deployment_id, :roles, :hostname, :started_ms])
+      |> Map.put(:node, n)
+    end
+    |> Enum.sort_by(&to_string(&1.node))
+  end
+
+  @doc """
+  Ket's own replica monitors in `org_id` that are not retired (the group of `RAILWAY_SERVICE_ID`), for
+  `railway_replicas.list`: `[%{replica_id, monitor_id, monitor_name, status, region, deployment_id, first_seen_ms,
+  live}]`, `live` while Railway reports the replica running or starting. `[]` off Railway.
+  """
+  @spec own_replicas(String.t()) :: [map()]
+  def own_replicas(org_id) do
+    case Env.current() do
+      %{service_id: sid} when is_binary(sid) ->
+        gk = group_key(sid)
+
+        from(m in Monitor,
+          where: m.org_id == ^org_id and m.group_key == ^gk and m.state != "retired"
+        )
+        |> Repo.all()
+        |> Enum.filter(&(kind(&1) == "replica"))
+        |> Enum.map(fn m ->
+          ref = m.platform_ref
+
+          %{
+            replica_id: ref["replica_id"],
+            monitor_id: m.id,
+            monitor_name: m.name,
+            status: ref["status"],
+            region: ref["region"],
+            deployment_id: ref["deployment_id"],
+            first_seen_ms: ref["first_seen_ms"],
+            live: ref["status"] in ~w(RUNNING INITIALIZING RESTARTING CREATED)
+          }
+        end)
+
+      _ ->
+        []
+    end
+  end
+
   @doc "This node as a Ket replica (`adopt/4`), or `[]` off Railway."
   @spec local_nodes() :: [map()]
   def local_nodes do
-    case Ket.Railway.Env.current() do
+    case Env.current() do
       %{} = rw ->
         {:ok, host} = :inet.gethostname()
         {up_ms, _} = :erlang.statistics(:wall_clock)
 
         [
           %{
+            node: node(),
             replica_id: rw[:replica_id],
             region: rw[:region],
             deployment_id: rw[:deployment_id],

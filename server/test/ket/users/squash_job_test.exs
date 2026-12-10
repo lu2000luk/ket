@@ -104,6 +104,7 @@ defmodule Ket.Users.Jobs.SquashJobTest do
              {"23 * * * *", Ket.Analytics.Janitor},
              {"43 2 * * *", Ket.Analytics.Jobs.Backup},
              {"*/5 * * * *", Ket.Integrations.Jobs.Health},
+             {"* * * * *", Ket.Integrations.Jobs.Pull},
              {"29 4 * * *", Ket.Proxy.Jobs.RefreshRanges},
              {"* * * * *", Ket.AlertRules.Jobs.Evaluate},
              {"*/5 * * * *", Ket.Backups.Jobs.Reap},
@@ -117,7 +118,10 @@ defmodule Ket.Users.Jobs.SquashJobTest do
              {"* * * * *", Ket.Obs.Jobs.ProductMetrics},
              {"* * * * *", Ket.Krm.Rollup},
              {"* * * * *", Ket.Railway.Poller},
-             {"11 * * * *", Ket.Grafana.Sync}
+             {"* * * * *", Ket.Railway.Jobs.Autoscale},
+             {"*/5 * * * *", Ket.Railway.Jobs.OAuthRefresh},
+             {"11 * * * *", Ket.Grafana.Sync},
+             {"47 3 * * *", Ket.Annotations.Jobs.Prune}
            ] =
              Keyword.fetch!(opts[:plugins], Oban.Cron)[:crontab]
 

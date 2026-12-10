@@ -85,7 +85,9 @@ defmodule Ket.Webhooks do
                   ai.budget.threshold feedback.created dsr.logically_complete dsr.completed dsr.failed
                   dsr.export_ready message.sent crm_sync.failing crm_sync.recovered broadcast.run_planned
                   broadcast.run_started broadcast.winner_selected broadcast.run_completed broadcast.run_failed
-                  ad_spend.sync_failed ad_spend.source_degraded ad_spend.api_version_sunsetting)
+                  ad_spend.sync_failed ad_spend.source_degraded ad_spend.api_version_sunsetting
+                  release.deployed flag.changed script.deployed incident.firing incident.resolved
+                  ai.routing_changed railway.deploy_changed railway.deploy_failed railway.deploy_succeeded)
 
   # org events (OD-84): sent only to org-level endpoints (`env_id` nil), `project_id`/`env_id` null in the body
   @broadcast_run_example %{
@@ -117,7 +119,8 @@ defmodule Ket.Webhooks do
   @org_event_types ~w(member.added member.removed member.role_changed project.created project.deleted
                       environment.created environment.deleted sso.connection_changed integration.failing
                       integration.recovered backup.succeeded backup.failed backup.verify_failed
-                      restore.started restore.finished restore.failed ad_spend.token_refresh_failed)
+                      restore.started restore.finished restore.failed ad_spend.token_refresh_failed
+                      release.created annotation.created annotation.updated annotation.deleted)
 
   @member_example %{
     member_id: "mem_01h455vb4pex5vsknk084sn02q",
@@ -186,6 +189,29 @@ defmodule Ket.Webhooks do
     error: nil
   }
 
+  @annotation_example %{
+    id: "ann_01h455vb4pex5vsknk084sn02q",
+    project_id: "prj_01h455vb4pex5vsknk084sn02q",
+    env_id: "env_01h455vb4pex5vsknk084sn02q",
+    scope: "project",
+    scope_id: nil,
+    starts_at: "2026-12-10T09:00:00.000000Z",
+    ends_at: nil,
+    open: false,
+    text: "Launched the new checkout",
+    kind: "api",
+    source: "cli",
+    source_ref: nil,
+    tags: ["launch"],
+    color: "chart-1",
+    url: nil,
+    created_by: "key_01h455vb4pex5vsknk084sn02q",
+    hidden: false,
+    visible: true,
+    created_at: "2026-12-10T09:00:01.000000Z",
+    updated_at: "2026-12-10T09:00:01.000000Z"
+  }
+
   @org_catalog %{
     "ad_spend.token_refresh_failed" => %{
       description:
@@ -201,6 +227,34 @@ defmodule Ket.Webhooks do
         token_expires_at: "2026-12-10T08:00:00Z",
         error: "the token has expired: reconnect"
       }
+    },
+    "release.created" => %{
+      description:
+        "A new release was created with releases.create (06, 14 §5); `project_id` is its project. Releases " <>
+          "created implicitly by crashes or sessions send no event.",
+      example: %{
+        id: "rel_01h455vb4pex5vsknk084sn02q",
+        project_id: "prj_01h455vb4pex5vsknk084sn02q",
+        version: "web@1.4.3",
+        semver: true,
+        first_seen_at: "2026-11-20T10:00:00.000000Z",
+        deploys: []
+      }
+    },
+    "annotation.created" => %{
+      description:
+        "A member, an API key, an SDK, the CLI or a script added a chart annotation (22 §20). Automatic " <>
+          "annotations send no events. `project_id` is its project, `env_id` its env (null: every env).",
+      example: @annotation_example
+    },
+    "annotation.updated" => %{
+      description: "A manual or API annotation changed (text, time, tags, scope or env).",
+      example: @annotation_example
+    },
+    "annotation.deleted" => %{
+      description:
+        "A manual or API annotation was deleted; the object is the row before deletion.",
+      example: @annotation_example
     },
     "restore.started" => %{
       description:
@@ -308,6 +362,87 @@ defmodule Ket.Webhooks do
   }
 
   @catalog %{
+    "release.deployed" => %{
+      description:
+        "A deploy of a release to this environment was recorded (releases.deploy, `ket releases deploy`); " <>
+          "the same marker crash and release-health charts show.",
+      example: %{
+        id: "0193f1c2-5a2b-7c3d-8e4f-123456789abc",
+        release_id: "rel_01h455vb4pex5vsknk084sn02q",
+        version: "web@1.4.3",
+        env_id: "env_01h455vb4pex5vsknk084sn02q",
+        deployed_at: "2026-11-21T08:00:00.000000Z",
+        url: "https://app.example.com"
+      }
+    },
+    "flag.changed" => %{
+      description:
+        "A flag's state in this environment changed (05): `change` says what (enabled, disabled, rules, " <>
+          "default, targets, …), `changes` lists the fields, `version` is the new state version.",
+      example: %{
+        flag_id: "flg_01h455vb4pex5vsknk084sn02q",
+        flag_key: "new-checkout",
+        version: 7,
+        enabled: true,
+        change: "rules",
+        changes: ["rules"]
+      }
+    },
+    "script.deployed" => %{
+      description:
+        "A script version went live in this environment (scripts.deploy, an approved deploy request, a git " <>
+          "deploy or scripts.rollback with `rollback` true).",
+      example: %{
+        deployment_id: "dpl_01h455vb4pex5vsknk084sn02q",
+        script_id: "scr_01h455vb4pex5vsknk084sn02q",
+        script_version_id: "scv_01h455vb4pex5vsknk084sn02q",
+        slug: "welcome",
+        version: 4,
+        track: "stable",
+        rollout_bp: 10_000,
+        rollback: false,
+        reason: nil
+      }
+    },
+    "incident.firing" => %{
+      description:
+        "An alert rule's incident in this environment started firing, or fired again (12 §4.2). Event alert " <>
+          "rules cannot listen to incident events.",
+      example: %{
+        id: "inc_01h455vb4pex5vsknk084sn02q",
+        rule_id: "alr_01h455vb4pex5vsknk084sn02q",
+        title: "Checkout errors",
+        severity: "critical",
+        state: "firing",
+        started_at: "2026-12-10T09:00:00.000000Z",
+        firing_at: "2026-12-10T09:02:00.000000Z",
+        resolved_at: nil
+      }
+    },
+    "incident.resolved" => %{
+      description: "An alert rule's incident in this environment resolved.",
+      example: %{
+        id: "inc_01h455vb4pex5vsknk084sn02q",
+        rule_id: "alr_01h455vb4pex5vsknk084sn02q",
+        title: "Checkout errors",
+        severity: "critical",
+        state: "resolved",
+        started_at: "2026-12-10T09:00:00.000000Z",
+        firing_at: "2026-12-10T09:02:00.000000Z",
+        resolved_at: "2026-12-10T09:40:00.000000Z"
+      }
+    },
+    "ai.routing_changed" => %{
+      description:
+        "The AI routing of this environment changed (04): a routing rule was created, updated, deleted or " <>
+          "reordered, or a model alias's targets were set. `summary` says what in one line.",
+      example: %{
+        change: "rule_updated",
+        id: "rtr_01h455vb4pex5vsknk084sn02q",
+        name: "cheap-for-free-users",
+        summary: "rule cheap-for-free-users updated"
+      }
+    },
     "ad_spend.sync_failed" => %{
       description:
         "A spend source's sync or backfill failed (22 §9.2): nothing of the failed window was written; " <>
@@ -975,6 +1110,69 @@ defmodule Ket.Webhooks do
         payload_omitted: false
       }
     },
+    "railway.deploy_changed" => %{
+      description:
+        "A deployment of a tracked Railway service changed status (27 §16 idea 1, #573), from the project's " <>
+          "Railway webhook or the poller's fallback: once per deployment and status. `env_id` is the Ket env the " <>
+          "service maps to; `id` is the service id (the subject of alert incidents); `previous_status` is null when " <>
+          "Ket had not seen the deployment before.",
+      example: %{
+        id: "5d7e9f1a-2b3c-4d5e-8f60-718293a4b5c6",
+        integration_id: "int_01h455vb4pex5vsknk084sn02q",
+        service_id: "5d7e9f1a-2b3c-4d5e-8f60-718293a4b5c6",
+        service: "api",
+        deployment_id: "3f2a1c9e-0b1d-4e7f-a8c9-0d1e2f3a4b5c",
+        status: "SUCCESS",
+        previous_status: "DEPLOYING",
+        commit_sha: "3f2a1c94d0e1b2a3c4d5e6f708192a3b4c5d6e7f",
+        commit_message: "Fix checkout totals",
+        branch: "main",
+        url: "https://api-production.up.railway.app",
+        at: "2026-12-10T09:00:00Z",
+        source: "webhook"
+      }
+    },
+    "railway.deploy_failed" => %{
+      description:
+        "A deployment of a tracked Railway service failed or crashed (status FAILED or CRASHED): the " <>
+          "railway.deploy_failed alert metric fires on it; railway.deploy_succeeded resolves the incident. The " <>
+          "object is railway.deploy_changed's.",
+      example: %{
+        id: "5d7e9f1a-2b3c-4d5e-8f60-718293a4b5c6",
+        integration_id: "int_01h455vb4pex5vsknk084sn02q",
+        service_id: "5d7e9f1a-2b3c-4d5e-8f60-718293a4b5c6",
+        service: "api",
+        deployment_id: "3f2a1c9e-0b1d-4e7f-a8c9-0d1e2f3a4b5c",
+        status: "FAILED",
+        previous_status: "BUILDING",
+        commit_sha: nil,
+        commit_message: nil,
+        branch: nil,
+        url: nil,
+        at: "2026-12-10T09:00:00Z",
+        source: "poll"
+      }
+    },
+    "railway.deploy_succeeded" => %{
+      description:
+        "A deployment of a tracked Railway service reached SUCCESS; it resolves railway.deploy_failed incidents. " <>
+          "The object is railway.deploy_changed's.",
+      example: %{
+        id: "5d7e9f1a-2b3c-4d5e-8f60-718293a4b5c6",
+        integration_id: "int_01h455vb4pex5vsknk084sn02q",
+        service_id: "5d7e9f1a-2b3c-4d5e-8f60-718293a4b5c6",
+        service: "api",
+        deployment_id: "3f2a1c9e-0b1d-4e7f-a8c9-0d1e2f3a4b5c",
+        status: "SUCCESS",
+        previous_status: "DEPLOYING",
+        commit_sha: nil,
+        commit_message: nil,
+        branch: nil,
+        url: nil,
+        at: "2026-12-10T09:00:00Z",
+        source: "webhook"
+      }
+    },
     "webhook.test" => %{
       description:
         "Sent by webhooks.test only; every endpoint receives it regardless of its events.",
@@ -1439,10 +1637,14 @@ defmodule Ket.Webhooks do
           Dispatch.new(args)
       end
 
-    {:ok, job} = Oban.insert(job)
+    # like `enqueue_org/5`: only a bare test or boot without an Oban instance has nobody to dispatch to
+    if Oban.whereis(Oban) do
+      {:ok, job} = Oban.insert(job)
 
-    # 13 §15.5 `job`: the dispatch job this request enqueued (a coalesced or deduped insert names the kept one)
-    if is_integer(job.id), do: Ket.Trace.link("job", Integer.to_string(job.id))
+      # 13 §15.5 `job`: the dispatch job this request enqueued (a coalesced or deduped insert names the kept one)
+      if is_integer(job.id), do: Ket.Trace.link("job", Integer.to_string(job.id))
+    end
+
     :ok
   end
 

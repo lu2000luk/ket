@@ -1,0 +1,1 @@
+{"estimatedUsage": [{"measurement": "CPU_USAGE", "estimatedValue": 43200, "projectId": "{{project_id}}"}, {"measurement": "MEMORY_USAGE_GB", "estimatedValue": 86400, "projectId": "{{project_id}}"}, {"measurement": "NETWORK_TX_GB", "estimatedValue": 12, "projectId": "{{project_id}}"}]}

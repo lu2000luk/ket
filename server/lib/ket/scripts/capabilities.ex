@@ -15,7 +15,8 @@ defmodule Ket.Scripts.Capabilities do
   (`utils.adSpend`). As built (#554, 26 §15.2): `metrics: "read"` grants `metrics:read` (`utils.metrics`: KRM
   series, PromQL and the monitors, each bridge op adding the Op permission it runs with). As built (#565, 27 §18.1):
   `railway: "read" | "admin"` grants `railway:read` / `railway:admin` (`utils.railway`); `all` includes `read` only,
-  `admin` (it changes the deployment) must be named.
+  `admin` (it changes the deployment) must be named. As built (#431): `annotations: "read" | "write"` grants
+  `annotations:read` / `annotations:write` (`utils.annotations`, 22 §20).
 
   `capabilities("all")` (R-26) is stored as `%{"all" => true}` and must stand alone: every capability at its widest
   level, including ones a later Ket version adds (`all?/1`; `Ket.Scripts.Bridge.Grants` passes every fine-grained
@@ -36,7 +37,8 @@ defmodule Ket.Scripts.Capabilities do
     "sql" => ~w(read),
     "adSpend" => @rw,
     "metrics" => ~w(read),
-    "railway" => ~w(read admin)
+    "railway" => ~w(read admin),
+    "annotations" => @rw
   }
   # never part of `all` (R-46: scaling changes the deployment, so it is granted by name)
   @by_name_only ~w(railway:admin)
@@ -58,6 +60,7 @@ defmodule Ket.Scripts.Capabilities do
     "adSpend" => "write",
     "metrics" => "read",
     "railway" => "read",
+    "annotations" => "write",
     "events" => "*",
     "connectors" => %{"*" => "write"},
     "notify" => "*",

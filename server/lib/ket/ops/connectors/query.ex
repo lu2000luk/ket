@@ -30,13 +30,13 @@ defmodule Ket.Ops.Connectors.Query do
             type: :string,
             maxLength: 64,
             description:
-              "postgres, mysql, sqlite, clickhouse: sql.query; redis: a command helper (get, mget, hgetall, scan, set, ...), command or pipeline; mongodb: collection.<method> (find, findOne, countDocuments, aggregate, insertOne, updateOne, deleteOne, ...); http: request, get, head, post, put, patch, delete"
+              "postgres, mysql, sqlite, clickhouse: sql.query; redis: a command helper (get, mget, hgetall, scan, set, ...), command or pipeline; mongodb: collection.<method> (find, findOne, countDocuments, aggregate, insertOne, updateOne, deleteOne, ...); http: request, get, head, post, put, patch, delete; prometheus: query, query_range, series, labels, label_values; loki: query, query_range, labels, label_values; tempo: trace, search, tags, tag_values"
           },
           payload: %Schema{
             type: :object,
             additionalProperties: true,
             description:
-              "sql.query: {sql, params}; redis: {args: [...]}; mongodb: {collection, args: [...]}; http: {args: [path, ...]} or {method, path, query, headers, json}"
+              "sql.query: {sql, params}; redis: {args: [...]}; mongodb: {collection, args: [...]}; http: {args: [path, ...]} or {method, path, query, headers, json}; prometheus, loki, tempo: {query, start, end, step, limit} (times unix seconds or ISO 8601), {match}, {label}, {id} (tempo trace)"
           },
           access: %Schema{
             type: :string,
@@ -67,7 +67,7 @@ defmodule Ket.Ops.Connectors.Query do
       properties: %{
         result: %Schema{
           description:
-            "the kind's result: sql.query {columns, rows, rowCount, truncated, command}; redis the reply; mongodb documents or a count / write summary; http {status, headers, body, truncated}"
+            "the kind's result: sql.query {columns, rows, rowCount, truncated, command}; redis the reply; mongodb documents or a count / write summary; http {status, headers, body, truncated}; prometheus and loki metric queries {result_type, series: [{labels, points: [[unix_seconds, value]]}], truncated}; loki logs {streams: [{labels, entries}]}; tempo a trace {trace_id, spans, ...} or {traces}"
         }
       }
     })
@@ -82,7 +82,10 @@ defmodule Ket.Ops.Connectors.Query do
     4 MiB with truncated true). redis: a command helper with {args} (read allowlist). mongodb:
     collection.<method> with {collection, args} (find, findOne, countDocuments, distinct, aggregate read;
     insert/update/replace/delete write). http: get/head/post/... with {args: [path, ...]} ({status, headers,
-    body}; read sends GET and HEAD only). Read access stays read-only even on a read_write connector. Errors:
+    body}; read sends GET and HEAD only). prometheus: query, query_range, series, labels, label_values; loki:
+    query, query_range, labels, label_values; tempo: trace, search, tags, tag_values; payload {query, start, end,
+    step, limit} (series and log streams normalised; 500 series, 5000 lines, 100 traces). Read access stays
+    read-only even on a read_write connector. Errors:
     forbidden (read-only, not allowed), connector_error, deadline_exceeded, rate_limited (connector_busy),
     unavailable (not configured, disabled, circuit open). For MCP and the agent only when the project enabled
     model queries; read only, 200 rows.
@@ -151,6 +154,36 @@ defmodule Ket.Ops.Connectors.Query do
           }
         },
         note: "http GET under the base URL"
+      },
+      %{
+        input: %{
+          env_id: "env_01h455vb4pex5vsknk084sn02q",
+          id: "metrics",
+          kind_op: "query_range",
+          payload: %{
+            "query" => "sum(rate(http_requests_total[5m])) by (job)",
+            "start" => "2026-01-01T00:00:00Z",
+            "end" => "2026-01-01T01:00:00Z",
+            "step" => "5m"
+          }
+        },
+        output: %{
+          result: %{
+            result_type: "matrix",
+            series: [
+              %{
+                labels: %{"job" => "api"},
+                points: [[1_767_225_600, 12.5], [1_767_225_900, 13.1]]
+              }
+            ],
+            truncated: false,
+            warnings: [],
+            start: 1_767_225_600.0,
+            end: 1_767_229_200.0,
+            step: 300.0
+          }
+        },
+        note: "a PromQL range query on a prometheus connector"
       }
     ]
 

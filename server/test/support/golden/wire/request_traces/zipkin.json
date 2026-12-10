@@ -1,0 +1,44 @@
+[
+  {
+    "duration": 4215,
+    "id": "eee19b7ec3c1b174",
+    "kind": "SERVER",
+    "localEndpoint": {
+      "serviceName": "ket"
+    },
+    "name": "POST /ai/v1/chat/completions",
+    "parentId": "a1b2c3d4e5f60718",
+    "tags": {
+      "http.response.status_code": "200",
+      "ket.request_id": "req_01jf8x2m4kq7w3v9b5n6t0r1yz"
+    },
+    "timestamp": 1793491200000000,
+    "traceId": "5b8efff798038103d269b633813fc60c"
+  },
+  {
+    "annotations": [
+      {
+        "timestamp": 1793491200000900,
+        "value": "first_byte"
+      }
+    ],
+    "duration": 4000,
+    "id": "eee19b7ec3c1b175",
+    "kind": "CLIENT",
+    "localEndpoint": {
+      "serviceName": "ket"
+    },
+    "name": "ai.upstream",
+    "parentId": "eee19b7ec3c1b174",
+    "tags": {
+      "error": "upstream 529",
+      "ket.link.id": "air_01jf8x2m4kq7w3v9b5n6t0r1yz",
+      "ket.link.kind": "ai_request",
+      "ket.link.url": "https://ket.example.com/acme/app/prod/ai/requests/air_01jf8x2m4kq7w3v9b5n6t0r1yz",
+      "ket.request_id": "req_01jf8x2m4kq7w3v9b5n6t0r1yz",
+      "otel.status_code": "ERROR"
+    },
+    "timestamp": 1793491200000120,
+    "traceId": "5b8efff798038103d269b633813fc60c"
+  }
+]

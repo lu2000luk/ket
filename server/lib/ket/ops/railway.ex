@@ -562,6 +562,7 @@ defmodule Ket.Ops.Railway.MetricsSchemas do
   @moduledoc false
   # shared inputs, views and examples of the #564 Ops (tracked services and the metrics streams, 27 §6–§7)
   alias Ket.Ops.Integrations.Schemas, as: I
+  alias Ket.Railway.Mapping
   alias OpenApiSpex.Schema
 
   @nstr %Schema{type: :string, nullable: true}
@@ -615,9 +616,23 @@ defmodule Ket.Ops.Railway.MetricsSchemas do
         type: :boolean,
         description: "read its volume and backup usage (default true)"
       },
+      logs: %Schema{
+        type: :boolean,
+        description:
+          "import its deploy logs into otel_logs with source railway (default false: log volume)"
+      },
+      build_logs: %Schema{
+        type: :boolean,
+        description: "import its build logs too (default false)"
+      },
+      allow_writes: %Schema{
+        type: :boolean,
+        description:
+          "let Ket scale the service and change its settings and limits (default false; needs integrations:admin)"
+      },
       measurements: %Schema{
         type: :array,
-        items: %Schema{type: :string, enum: Ket.Railway.Mapping.measurements()},
+        items: %Schema{type: :string, enum: Mapping.measurements()},
         description: "the Railway measurements to store (default all)"
       },
       project_id: %Schema{
@@ -642,6 +657,9 @@ defmodule Ket.Ops.Railway.MetricsSchemas do
           :http_metrics,
           :volumes,
           :measurements,
+          :logs,
+          :build_logs,
+          :allow_writes,
           :project_id,
           :environment_id,
           :backfill_days
@@ -662,6 +680,12 @@ defmodule Ket.Ops.Railway.MetricsSchemas do
         http_metrics: %Schema{type: :boolean},
         volumes: %Schema{type: :boolean},
         measurements: %Schema{type: :array, items: %Schema{type: :string}},
+        logs: %Schema{type: :boolean, description: "deploy logs imported into otel_logs"},
+        build_logs: %Schema{type: :boolean, description: "build logs imported too"},
+        allow_writes: %Schema{
+          type: :boolean,
+          description: "Ket may scale it and change its settings and limits"
+        },
         project_id: @nstr,
         environment_id: @nstr,
         monitor_id: %Schema{
@@ -699,7 +723,10 @@ defmodule Ket.Ops.Railway.MetricsSchemas do
           sample_s: 30,
           http_metrics: true,
           volumes: true,
-          measurements: Ket.Railway.Mapping.measurements(),
+          measurements: Mapping.measurements(),
+          logs: false,
+          build_logs: false,
+          allow_writes: false,
           project_id: "8b2f6c1e-4d0a-4b7e-9a51-3f1c2d9e7a10",
           environment_id: "c3e1a9f0-7b2d-4c5e-8f16-2a9d0b4e6c71",
           monitor_id: "krm_01h455vb4pex5vsknk084sn02q",
@@ -712,6 +739,19 @@ defmodule Ket.Ops.Railway.MetricsSchemas do
         },
         over
       )
+
+  @doc false
+  # allow_writes lets Ket write to a service Ket was only reading (27 §16 idea 8): integrations:admin only
+  def writes_allowed(actor, input, opts) do
+    if is_nil(Map.get(input, :allow_writes)) or
+         Ket.Authz.can?(actor, "integrations:admin", opts[:target]),
+       do: :ok,
+       else:
+         {:error,
+          Ket.Error.new(:forbidden, "allow_writes needs integrations:admin", %{
+            permission: "integrations:admin"
+          })}
+  end
 
   @doc false
   # the railway install of the Op's target
@@ -727,6 +767,7 @@ end
 defmodule Ket.Ops.Railway.ServicesList do
   @moduledoc "Op `railway_services.list` (27 §6.1)."
   alias Ket.Ops.Railway.MetricsSchemas, as: S
+  alias Ket.Railway.Services
 
   defmodule Input do
     @moduledoc false
@@ -806,7 +847,7 @@ defmodule Ket.Ops.Railway.ServicesList do
   @impl true
   def run(_actor, input, opts) do
     with {:ok, i} <- S.install(opts, input.id),
-         {:ok, %{reachable: r, services: rows}} <- Ket.Railway.Services.list(i),
+         {:ok, %{reachable: r, services: rows}} <- Services.list(i),
          {:ok, {rows, next}} <-
            Ket.Repo.Page.list(
              rows,
@@ -822,6 +863,7 @@ end
 defmodule Ket.Ops.Railway.ServicesTrack do
   @moduledoc "Op `railway_services.track` (27 §6.1, §7.4)."
   alias Ket.Ops.Railway.MetricsSchemas, as: S
+  alias Ket.Railway.Services
 
   defmodule Input do
     @moduledoc false
@@ -860,8 +902,9 @@ defmodule Ket.Ops.Railway.ServicesTrack do
     Tracks a Railway service of a railway install (e.g. the app's Postgres or the customer's app): its CPU, memory,
     network, ephemeral disk, volume, backup and HTTP metrics are stored as KRM metrics under a service monitor
     rw.<service> and one monitor per replica, in env_id (default the install's env, else the first production env).
-    Settings: sample_s, http_metrics, volumes, measurements; project_id / environment_id for a service outside the
-    install's project (workspace or account token). Reads backfill_days (default 7, at most 30) of history in the
+    Settings: sample_s, http_metrics, volumes, measurements, allow_writes (Ket may scale it and change its settings
+    and limits; needs integrations:admin); project_id / environment_id for a service outside the install's project
+    (workspace or account token). Reads backfill_days (default 7, at most 30) of history in the
     background. Tracking a tracked service changes its settings. At most 50 per install.
     """,
     permission: "monitors:write",
@@ -897,16 +940,17 @@ defmodule Ket.Ops.Railway.ServicesTrack do
     ]
 
   @impl true
-  def run(_actor, input, opts) do
-    with {:ok, i} <- S.install(opts, input.id),
+  def run(actor, input, opts) do
+    with :ok <- S.writes_allowed(actor, input, opts),
+         {:ok, i} <- S.install(opts, input.id),
          {:ok, i, changes} <-
-           Ket.Railway.Services.track(
+           Services.track(
              i,
              input.service_id,
              S.attrs(input),
              System.system_time(:millisecond)
            ) do
-      {:ok, Ket.Railway.Services.entry(i, input.service_id, nil, true), changes}
+      {:ok, Services.entry(i, input.service_id, nil, true), changes}
     end
   end
 end
@@ -914,6 +958,7 @@ end
 defmodule Ket.Ops.Railway.ServicesUpdate do
   @moduledoc "Op `railway_services.update` (27 §6.1)."
   alias Ket.Ops.Railway.MetricsSchemas, as: S
+  alias Ket.Railway.Services
 
   defmodule Input do
     @moduledoc false
@@ -942,8 +987,11 @@ defmodule Ket.Ops.Railway.ServicesUpdate do
     description: """
     Changes how a tracked Railway service is read: env_id (the Ket env receiving its metrics; new points go there,
     stored ones stay), sample_s (Railway's sample rate, 10..300 s), http_metrics, volumes, measurements (the
-    Railway measurements stored), project_id / environment_id. Absent fields keep their value. not_found when the
-    service is not tracked (railway_services.track).
+    Railway measurements stored), logs / build_logs (import its deploy / build logs into otel_logs with source
+    railway, read with otel_logs.search), allow_writes (Ket may scale it and change its settings and limits through
+    railway_scale.*, railway_settings.apply_recommended, railway_limits.update and autoscale; needs
+    integrations:admin), project_id / environment_id. Absent fields keep their value. not_found
+    when the service is not tracked (railway_services.track).
     """,
     permission: "monitors:write",
     scope: :org,
@@ -966,10 +1014,11 @@ defmodule Ket.Ops.Railway.ServicesUpdate do
     ]
 
   @impl true
-  def run(_actor, input, opts) do
-    with {:ok, i} <- S.install(opts, input.id),
-         {:ok, i, changes} <- Ket.Railway.Services.update(i, input.service_id, S.attrs(input)) do
-      {:ok, Ket.Railway.Services.entry(i, input.service_id, nil, true), changes}
+  def run(actor, input, opts) do
+    with :ok <- S.writes_allowed(actor, input, opts),
+         {:ok, i} <- S.install(opts, input.id),
+         {:ok, i, changes} <- Services.update(i, input.service_id, S.attrs(input)) do
+      {:ok, Services.entry(i, input.service_id, nil, true), changes}
     end
   end
 end
@@ -977,6 +1026,7 @@ end
 defmodule Ket.Ops.Railway.ServicesUntrack do
   @moduledoc "Op `railway_services.untrack` (27 §6.1)."
   alias Ket.Ops.Railway.MetricsSchemas, as: S
+  alias Ket.Railway.Services
 
   defmodule Input do
     @moduledoc false
@@ -1026,7 +1076,7 @@ defmodule Ket.Ops.Railway.ServicesUntrack do
   @impl true
   def run(_actor, input, opts) do
     with {:ok, i} <- S.install(opts, input.id),
-         {:ok, _i, changes} <- Ket.Railway.Services.untrack(i, input.service_id) do
+         {:ok, _i, changes} <- Services.untrack(i, input.service_id) do
       {:ok, %{service_id: input.service_id, tracked: false}, changes}
     end
   end
@@ -1035,6 +1085,7 @@ end
 defmodule Ket.Ops.Railway.MetricsStreams do
   @moduledoc "Op `railway_metrics.streams` (27 §7.1, §7.3)."
   alias Ket.Ops.Railway.MetricsSchemas, as: S
+  alias Ket.Railway.Poller
 
   defmodule Input do
     @moduledoc false
@@ -1081,7 +1132,15 @@ defmodule Ket.Ops.Railway.MetricsStreams do
             properties: %{
               name: %Schema{
                 type: :string,
-                enum: ["instances", "ket_metrics", "service_metrics", "volumes", "http"]
+                enum: [
+                  "instances",
+                  "ket_metrics",
+                  "service_metrics",
+                  "volumes",
+                  "http",
+                  "usage",
+                  "logs"
+                ]
               },
               priority: %Schema{
                 type: :integer,
@@ -1134,7 +1193,8 @@ defmodule Ket.Ops.Railway.MetricsStreams do
     name: "railway_metrics.streams",
     summary: "Railway metrics polling: streams, budget, backfills",
     description: """
-    How a railway install reads Railway: each stream (instances, ket_metrics, service_metrics, volumes, http) with
+    How a railway install reads Railway: each stream (instances, ket_metrics, service_metrics, volumes, http, usage,
+    logs) with
     its priority, interval, the stretch the API budget gives it (throttled when any stream is stretched: the
     background share of the token's hourly limit would be passed), effective interval, requests per run, last run
     and last error; the token's budget; and per tracked service its Ket env, per_replica grouping, replica count,
@@ -1199,13 +1259,14 @@ defmodule Ket.Ops.Railway.MetricsStreams do
 
   @impl true
   def run(_actor, input, opts) do
-    with {:ok, i} <- S.install(opts, input.id), do: {:ok, Ket.Railway.Poller.view(i)}
+    with {:ok, i} <- S.install(opts, input.id), do: {:ok, Poller.view(i)}
   end
 end
 
 defmodule Ket.Ops.Railway.MetricsBackfill do
   @moduledoc "Op `railway_metrics.backfill` (27 §7.4)."
   alias Ket.Ops.Railway.MetricsSchemas, as: S
+  alias Ket.Railway.Poller
 
   defmodule Input do
     @moduledoc false
@@ -1287,8 +1348,8 @@ defmodule Ket.Ops.Railway.MetricsBackfill do
 
     with {:ok, i} <- S.install(opts, input.id),
          {:ok, sids} <- services(i, input.service_id),
-         {:ok, i} <- Ket.Railway.Poller.backfill(i, sids, days, now) do
-      Ket.Railway.Poller.enqueue(i.id)
+         {:ok, i} <- Poller.backfill(i, sids, days, now) do
+      Poller.enqueue(i.id)
 
       {:ok,
        %{

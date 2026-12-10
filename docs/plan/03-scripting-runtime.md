@@ -600,7 +600,7 @@ Timeouts are default / max and apply to the sync variant.
 | `krm.statusChanged` | `krm.statusChanged` | a KRM monitor went online, degraded, offline or disabled, after the change commits (26 §15.3) | — (trigger; `.background` too) | 5 s / 30 s | logged | — | v1 |
 | `krm.checkChanged` | `krm.checkChanged` | a health check of a monitor's status report turned up or down (26 §15.3) | — (trigger; `.background` too) | 5 s / 30 s | logged | — | v1 |
 | `krm.configApplied` | `krm.configApplied` | a KRM agent acked or rejected a config version (26 §15.3) | — (trigger; `.background` too) | 5 s / 30 s | logged | — | v1 |
-| `railway.deployChanged` | `railway.deployChanged` | the latest deployment of a tracked Railway service changed id or status, with the previous status, commit and author (27 §18.2) | — (trigger; `.background` too) | 5 s / 30 s | logged | — | v1 |
+| `railway.deployChanged` | `railway.deployChanged` | a tracked Railway service's deployment changed status: Railway's notification webhook or the poller (railway, 27 §16 idea 1; added #573) | — (after the annotation and webhook events are written) | 5 s / 30 s | logged | — | v1 |
 | `railway.replicasChanged` | `railway.replicasChanged` | a replica of a tracked Railway service appeared, changed status, retired, or joined or left the cluster (27 §18.2) | — (trigger; `.background` too) | 5 s / 30 s | logged | — | v1 |
 | `railway.scaleApplied` | `railway.scaleApplied` | a Railway scale change finished (`done`, `failed`, `rolled_back`), manual or autoscale (27 §18.2) | — (trigger; `.background` too) | 5 s / 30 s | logged | — | v1 |
 
@@ -740,7 +740,7 @@ declare global {
     type FeedbackSource = Open<RegOf<"feedbackSources", "widget" | "api" | "crash_dialog" | "survey" | "estimated" | "email">>;
     /** Time windows (01 §4.9): calendar-aligned in the project timezone, week starts Monday. */
     type WindowUnit = "minute" | "hour" | "day" | "week" | "month" | "year";
-    type ConnectorKind = "postgres" | "mysql" | "redis" | "mongodb" | "sqlite" | "clickhouse" | "http";
+    type ConnectorKind = "postgres" | "mysql" | "redis" | "mongodb" | "sqlite" | "clickhouse" | "http" | "prometheus" | "loki" | "tempo";
     /** "untyped" (no generated types) resolves to the intersection client, checked at runtime. */
     type ConnectorMap = RegOf<"connectors", Record<string, "untyped">>;
     type UserKvShape = RegOf<"userKv", Record<string, JsonValue>>;
@@ -822,6 +822,7 @@ declare global {
       adSpend?: "read" | "write";                         // utils.adSpend: read = query, write = upsert and the source's state (22 §9.4)
       metrics?: "read";                                   // utils.metrics: KRM series, PromQL and monitors (26 §15.2)
       railway?: "read" | "admin";                         // utils.railway: read = status, replicas, edge logs, scale preview; admin = scale.apply (27 §18.1; `all` gives read)
+      annotations?: "read" | "write";                     // utils.annotations: read = list, write = create/update/delete (22 §20)
       // No net or secrets entries: any host and any project secret are allowed (R-1, §5.5, §11).
     }
 
@@ -1798,6 +1799,26 @@ declare global {
       };
     }
 
+    // ───────── Railway (27 §16 idea 1, §18.2) ─────────
+    /** ctx of railway.deployChanged: a tracked Railway service's deployment changed status (webhook or poll). */
+    interface RailwayDeployContext extends BaseContext {
+      readonly deployment: {
+        readonly id: string; readonly serviceId: string; readonly service: string | null;
+        /** BUILDING, DEPLOYING, SUCCESS, FAILED, CRASHED, REMOVED, SLEEPING … */
+        readonly status: string; readonly previousStatus: string | null;
+        readonly commitSha: string | null; readonly commitMessage: string | null; readonly author: string | null; readonly branch: string | null;
+        readonly url: string | null; readonly at: EpochMs;
+        /** webhook: Railway's notification rule; poll: the poller saw the change. */
+        readonly source: "webhook" | "poll";
+      };
+      /** The railway install (`int_…`) that saw it. */
+      readonly integrationId: string;
+    }
+    interface RailwayHooksApi {
+      /** Hook railway.deployChanged (logged on failure; the annotation and webhook events are written first). */
+      get deployChanged(): HookPoint<RailwayDeployContext>; set deployChanged(h: HookSlot<RailwayDeployContext>);
+    }
+
     // ───────── Experiments (05 §8) ─────────
     /** Objects are the experiments.* Op outputs (snake_case). Reads need experiments: "read"; analyze/start/stop/conclude "write". */
     type ExperimentStatus = "draft" | "running" | "stopped" | "concluded" | "archived";
@@ -2150,10 +2171,64 @@ declare global {
       put(path: string, json?: JsonValue, opts?: HttpRequestOptions): Promise<HttpResult>;
       patch(path: string, json?: JsonValue, opts?: HttpRequestOptions): Promise<HttpResult>;
     }
+    /** prometheus, loki and tempo connectors (12 §7.2). Times are unix seconds (values above 1e11 are read as ms) or ISO 8601. */
+    type ObsTime = number | string;
+    /** A metric series: [unix seconds, value] points; NaN and infinities are null. */
+    interface PromSeries { readonly labels: Readonly<Record<string, string>>; readonly points: ReadonlyArray<readonly [number, number | null]> }
+    /** At most 500 series and 200 000 points per call (truncated). */
+    interface PromResult {
+      readonly result_type: "matrix" | "vector" | "scalar" | "string"; readonly series: ReadonlyArray<PromSeries>;
+      readonly truncated: boolean; readonly warnings: ReadonlyArray<string>;
+    }
+    interface PrometheusClient {
+      /** Instant query (`GET api/v1/query`). */
+      query(expr: string, opts?: { time?: ObsTime }): Promise<PromResult>;
+      /** Range query; end defaults to now, start to an hour before, step (seconds or "1m") to range / 250; ≤ 11 000 steps. */
+      queryRange(expr: string, opts?: { start?: ObsTime; end?: ObsTime; step?: number | string }): Promise<PromResult & { readonly start: number; readonly end: number; readonly step: number }>;
+      series(match: string | ReadonlyArray<string>, opts?: { start?: ObsTime; end?: ObsTime }): Promise<{ readonly series: ReadonlyArray<Readonly<Record<string, string>>>; readonly truncated: boolean }>;
+      labels(opts?: { match?: string | ReadonlyArray<string>; start?: ObsTime; end?: ObsTime }): Promise<{ readonly labels: ReadonlyArray<string>; readonly truncated: boolean }>;
+      labelValues(label: string, opts?: { match?: string | ReadonlyArray<string>; start?: ObsTime; end?: ObsTime }): Promise<{ readonly values: ReadonlyArray<string>; readonly truncated: boolean }>;
+    }
+    /** Log lines as [unix seconds, line], at most 5000 in all per call. */
+    interface LokiLogs {
+      readonly result_type: "streams"; readonly truncated: boolean;
+      readonly streams: ReadonlyArray<{ readonly labels: Readonly<Record<string, string>>; readonly entries: ReadonlyArray<readonly [number, string]> }>;
+    }
+    /** limit 1..5000 lines (default 100), direction backward (default) or forward. */
+    interface LokiOptions { limit?: number; direction?: "backward" | "forward" }
+    interface LokiClient {
+      /** Log queries answer streams, metric queries (rate, count_over_time) series. */
+      query(expr: string, opts?: LokiOptions & { time?: ObsTime }): Promise<LokiLogs | PromResult>;
+      queryRange(expr: string, opts?: LokiOptions & { start?: ObsTime; end?: ObsTime; step?: number | string }): Promise<LokiLogs | PromResult>;
+      logs(expr: string, opts?: LokiOptions & { start?: ObsTime; end?: ObsTime }): Promise<LokiLogs>;
+      labels(opts?: { start?: ObsTime; end?: ObsTime }): Promise<{ readonly labels: ReadonlyArray<string>; readonly truncated: boolean }>;
+      labelValues(label: string, opts?: { start?: ObsTime; end?: ObsTime }): Promise<{ readonly values: ReadonlyArray<string>; readonly truncated: boolean }>;
+    }
+    interface TempoSpan {
+      readonly span_id: string; readonly parent_span_id: string | null; readonly name: string; readonly kind: string;
+      readonly status: "unset" | "ok" | "error"; readonly status_message: string | null; readonly service: string;
+      readonly scope: string | null; readonly ts: string; readonly offset_ns: number; readonly duration_ns: number;
+      readonly attributes: Readonly<Record<string, JsonValue>>; readonly resource: Readonly<Record<string, JsonValue>>;
+    }
+    /** The shape of Ket's own trace view; at most 5000 spans (truncated). */
+    interface TempoTrace {
+      readonly trace_id: string; readonly start: string; readonly duration_ms: number; readonly span_count: number;
+      readonly error_count: number; readonly services: ReadonlyArray<string>; readonly spans: ReadonlyArray<TempoSpan>;
+      readonly truncated: boolean;
+    }
+    interface TempoClient {
+      /** not_found for an unknown id. */
+      trace(id: string): Promise<TempoTrace>;
+      /** TraceQL search; limit 1..100 traces (default 20). */
+      search(traceql: string, opts?: { start?: ObsTime; end?: ObsTime; limit?: number; spss?: number }): Promise<{ readonly traces: ReadonlyArray<{ readonly trace_id: string; readonly root_service: string | null; readonly root_name: string | null; readonly start: number | null; readonly duration_ms: number | null }> }>;
+      tags(opts?: { scope?: "resource" | "span" | "intrinsic" | "event" | "link" }): Promise<{ readonly scopes: ReadonlyArray<{ readonly name: string; readonly tags: ReadonlyArray<string> }> }>;
+      tagValues(tag: string, opts?: { q?: string }): Promise<{ readonly values: ReadonlyArray<{ readonly type: string; readonly value: string }>; readonly truncated: boolean }>;
+    }
     type ConnectorClient<K> =
       K extends "postgres" | "mysql" | "sqlite" | "clickhouse" ? SqlClient :
       K extends "redis" ? RedisClient : K extends "mongodb" ? MongoClient : K extends "http" ? HttpConnectorClient :
-      SqlClient & RedisClient & MongoClient & HttpConnectorClient;   // untyped project: everything, checked at runtime
+      K extends "prometheus" ? PrometheusClient : K extends "loki" ? LokiClient : K extends "tempo" ? TempoClient :
+      SqlClient & RedisClient & MongoClient & HttpConnectorClient & PrometheusClient & LokiClient & TempoClient;   // untyped project: everything, checked at runtime
 
     // ───────── Secrets & files ─────────
     /** Placeholder string "https://ket-secret.invalid/<name>": a syntactically valid URL (`.invalid` is reserved, RFC 6761), so
@@ -2247,6 +2322,8 @@ declare global {
       adSpend: AdSpendUtils;
       /** KRM series, PromQL and monitors of the env (26 §15.2); needs capabilities({ metrics: "read" }). */
       metrics: MetricsApi;
+      /** Chart annotations of the script's project (22 §20); needs capabilities({ annotations: "read" | "write" }). */
+      annotations: AnnotationsUtils;
       /** Ket on Railway (27 §18.1); needs capabilities({ railway: "read" }), scale.apply needs railway: "admin". */
       railway: RailwayApi;
     }
@@ -2364,6 +2441,21 @@ declare global {
       setState(source: string, value: JsonValue): Promise<void>;
     }
 
+    // ───────── annotations (22 §20) ─────────
+    interface Annotation {
+      id: string; text: string; at: EpochMs; endAt: EpochMs | null; kind: string;
+      scope: "project" | "dashboard" | "insight"; scopeId: string | null; env: string | null; tags: ReadonlyArray<string>;
+    }
+    interface AnnotationsUtils {
+      /** A moment (at, default now) or a range (endAt); env defaults to the script's env, null = every env. Needs annotations: "write". */
+      create(a: { text: string; at?: EpochMs; endAt?: EpochMs; scope?: "project" | "dashboard" | "insight"; scopeId?: string; env?: string | null; tags?: ReadonlyArray<string> }): Promise<Annotation>;
+      /** Visible annotations overlapping from..to, newest first (one page). Needs annotations: "read". */
+      list(q?: { from?: EpochMs; to?: EpochMs; kinds?: ReadonlyArray<string>; scope?: string; scopeId?: string; tags?: ReadonlyArray<string> }): Promise<ReadonlyArray<Annotation>>;
+      /** Manual and API annotations only; automatic ones are hidden, not edited. Needs annotations: "write". */
+      update(id: string, patch: { text?: string; at?: EpochMs; endAt?: EpochMs | null; tags?: ReadonlyArray<string> }): Promise<Annotation>;
+      delete(id: string): Promise<void>;
+    }
+
     // ───────── scratchpad (§22) ─────────
     type ScratchKind = "user" | "event" | "flag" | "cohort" | "insight" | "crash" | "session" | "dataset";
     interface ScratchContext { readonly kind: ScratchKind; readonly id: string; readonly data: JsonValue }
@@ -2419,6 +2511,7 @@ declare global {
   const policies: Ket.PoliciesApi;
   const insights: Ket.InsightsApi;
   const ui: Ket.UiApi;
+  const railway: Ket.RailwayHooksApi;
 }
 ```
 

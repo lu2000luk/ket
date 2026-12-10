@@ -1,0 +1,15 @@
+#!/sbin/openrc-run
+# KetResourceMonitor under OpenRC (26 §11.2), written by `krm service install`
+description="KetResourceMonitor (krm)"
+command="{{bin}}"
+command_args="--config {{config}} run"
+command_user="{{user}}:{{group}}"
+supervisor="supervise-daemon"
+respawn_delay=5
+respawn_max=0
+output_log="/var/log/krm.log"
+error_log="/var/log/krm.log"
+
+depend() {
+	need net
+}

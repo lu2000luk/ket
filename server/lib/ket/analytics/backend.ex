@@ -57,6 +57,10 @@ defmodule Ket.Analytics.Backend do
   @callback progress(query_id_prefix :: String.t(), opts :: keyword) :: map
   @callback describe(table, opts :: keyword) :: {:ok, [[String.t()]]} | {:error, term}
 
+  # the backend's own health for the KRM self-report (26 §10.3): `{metric, labels, value}` in the `ket.analytics.*`
+  # namespace; what cannot be read is left out (never an error)
+  @callback health(opts :: keyword) :: [{String.t(), %{String.t() => String.t()}, number}]
+
   # a backup copy of an embedded database (`Ket.Analytics.backup/1`); `{:ok, :none}` on a server backend
   @callback backup(opts :: keyword) :: {:ok, term} | {:error, term}
 

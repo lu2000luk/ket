@@ -29,8 +29,11 @@ defmodule Ket.Flags.RulesWebhookTest do
     %{org: org.id, prj: prj.id, env: env.id}
   end
 
+  # without flag.changed, which every change also sends (22 §19)
   defp jobs(worker),
-    do: Repo.all(from(j in Job, where: j.worker == ^inspect(worker), order_by: j.id))
+    do:
+      Repo.all(from(j in Job, where: j.worker == ^inspect(worker), order_by: j.id))
+      |> Enum.reject(&(&1.args["type"] == "flag.changed"))
 
   defp subscribe!(c, events) do
     {:ok, e} =

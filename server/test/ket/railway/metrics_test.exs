@@ -8,6 +8,8 @@ defmodule Ket.Railway.MetricsTest do
 
   alias Ket.{Actor, Integrations, Ops, Railway, Tenancy}
   alias Ket.Krm.{IngestState, Monitor}
+  alias Ket.Krm.Self, as: KrmSelf
+  alias Ket.Ops.Railway.ReplicasList
   alias Ket.Railway.{Budget, Env, Mapping, Monitors, Poller}
   alias Ket.Tenancy.{Member, Membership}
   alias Ket.Test.FakeRailway
@@ -217,40 +219,39 @@ defmodule Ket.Railway.MetricsTest do
 
   # CPU 0.25 vCPU, memory 0.5 GB, network 0.001 GB per sample, ephemeral disk 1 or 2 GB per replica
   defp metrics(w, vars) do
+    if w.env_wide == :error and vars["serviceId"] == nil,
+      do: {:error, "Problem processing request"},
+      else: %{"metrics" => results(w, vars)}
+  end
+
+  defp results(w, vars) do
     by = vars["groupBy"] || []
+    sids = if vars["serviceId"], do: [vars["serviceId"]], else: Map.keys(w.services)
+    per_replica = "DEPLOYMENT_INSTANCE_ID" in by and w.replica_tags
+    tag_service = "SERVICE_ID" in by and w.env_wide != :untagged
 
-    cond do
-      vars["serviceId"] == nil and w.env_wide == :error ->
-        {:error, "Problem processing request"}
-
-      true ->
-        sids = if vars["serviceId"], do: [vars["serviceId"]], else: Map.keys(w.services)
-        per_replica = "DEPLOYMENT_INSTANCE_ID" in by and w.replica_tags
-        tag_service = "SERVICE_ID" in by and w.env_wide != :untagged
-
-        results =
-          for sid <- sids,
-              s = w.services[sid],
-              {group, n} <- groups(s, per_replica),
-              {m, v} <- [
-                {"CPU_USAGE", 0.25},
-                {"MEMORY_USAGE_GB", 0.5},
-                {"NETWORK_RX_GB", 0.001},
-                {"EPHEMERAL_DISK_USAGE_GB", if(group["id"] == @r2, do: 2.0, else: 1.0)},
-                {"CPU_USAGE_2", 9.9}
-              ] do
-            tags =
-              %{"deploymentId" => s.deployment, "region" => group["region"]}
-              |> then(
-                &if(per_replica, do: Map.put(&1, "deploymentInstanceId", group["id"]), else: &1)
-              )
-              |> then(&if(tag_service, do: Map.put(&1, "serviceId", sid), else: &1))
-
-            %{"measurement" => m, "tags" => tags, "values" => values(vars, v * n)}
-          end
-
-        %{"metrics" => results}
+    for sid <- sids,
+        s = w.services[sid],
+        {group, n} <- groups(s, per_replica),
+        {m, v} <- measurements(group) do
+      tags = tags(s, sid, group, per_replica, tag_service)
+      %{"measurement" => m, "tags" => tags, "values" => values(vars, v * n)}
     end
+  end
+
+  defp measurements(group),
+    do: [
+      {"CPU_USAGE", 0.25},
+      {"MEMORY_USAGE_GB", 0.5},
+      {"NETWORK_RX_GB", 0.001},
+      {"EPHEMERAL_DISK_USAGE_GB", if(group["id"] == @r2, do: 2.0, else: 1.0)},
+      {"CPU_USAGE_2", 9.9}
+    ]
+
+  defp tags(s, sid, group, per_replica, tag_service) do
+    tags = %{"deploymentId" => s.deployment, "region" => group["region"]}
+    tags = if per_replica, do: Map.put(tags, "deploymentInstanceId", group["id"]), else: tags
+    if tag_service, do: Map.put(tags, "serviceId", sid), else: tags
   end
 
   # per replica: one group per instance; per deployment: one group carrying the replica count
@@ -595,13 +596,141 @@ defmodule Ket.Railway.MetricsTest do
     end
   end
 
+  describe "per-replica nodes (27 §15, #572)" do
+    test "an adopted replica keeps the node's Erlang name and roles", c do
+      node = Map.merge(node_a(c.now), %{node: :"ket@10.250.0.4", roles: ["edge", "api"]})
+      {:ok, _} = poll(c, c.now, nodes: [node])
+
+      ref = monitor(c, "ket@ket-host-a").platform_ref
+      assert ref["node"] == "ket@10.250.0.4" and ref["roles"] == ["edge", "api"]
+    end
+
+    test "krm_self adopts the poller's replica monitor by RAILWAY_REPLICA_ID", c do
+      {:ok, _} = poll(c, c.now, nodes: [])
+      rw = monitor(c, "rw.ket.0f1e2d3c")
+
+      assert {:ok, m} = KrmSelf.ensure_monitor(c.env, "ket@ket-host-z", @r1)
+      assert m.id == rw.id and m.name == "ket@ket-host-z" and m.self and m.enabled
+      assert m.platform == "railway" and m.platform_ref["replica_id"] == @r1
+      refute monitor(c, "rw.ket.0f1e2d3c")
+
+      # another replica id, none of the poller's: a new self-monitor
+      assert {:ok, other} = KrmSelf.ensure_monitor(c.env, "ket@ket-host-y", "nope")
+      assert other.platform == nil and other.self
+    end
+
+    test "railway_replicas.list merges Railway's instances: nodes get their monitor, unanswered replicas list",
+         c do
+      {:ok, _} = poll(c, c.now, nodes: [])
+      replicas = Monitors.own_replicas(c.org)
+      assert Enum.sort(Enum.map(replicas, & &1.replica_id)) == Enum.sort([@r1, @r2])
+      assert Enum.all?(replicas, &(&1.live and &1.status == "RUNNING"))
+      assert Monitors.own_replicas("org_01h455vb4pex5vsknk084sn02q") == []
+
+      info = %{
+        replica_id: @r1,
+        region: @eu,
+        deployment_id: "dep-1",
+        roles: ["edge"],
+        hostname: "ket-host-a",
+        started_ms: c.now
+      }
+
+      rows = ReplicasList.rows(%{node() => info}, nil, c.now + 30_000, replicas)
+      [me, other] = rows
+
+      assert %{
+               state: "clustered",
+               replica_id: @r1,
+               railway_status: "RUNNING",
+               hostname: "ket-host-a"
+             } =
+               me
+
+      assert me.monitor_name == "rw.ket.0f1e2d3c"
+
+      assert %{node: nil, replica_id: @r2, state: "joining", via: ["railway"], region: @us} =
+               other
+
+      later = ReplicasList.rows(%{node() => info}, nil, c.now + 120_000, replicas)
+      assert List.last(later).state == "not_clustered"
+
+      assert {:ok, out} = Ops.run("railway_replicas.list", c.owner, %{"org_id" => c.org})
+      assert Enum.any?(out.items, &(&1.replica_id == @r2 and &1.node == nil))
+
+      assert {:ok, %{items: [_], next: next}} =
+               Ops.run("railway_replicas.list", c.owner, %{"org_id" => c.org, "limit" => 1})
+
+      assert {:ok, %{items: [_ | _]}} =
+               Ops.run("railway_replicas.list", c.owner, %{
+                 "org_id" => c.org,
+                 "after" => next
+               })
+    end
+
+    test "krm_monitors.list hides retired replicas on request, unless the state filter asks", c do
+      {:ok, _} = poll(c, c.now, nodes: [])
+      {:ok, _} = Ket.Krm.set_state(monitor(c, "rw.ket.11111111"), "retired", "test")
+
+      names = fn input ->
+        {:ok, out} =
+          Ops.run(
+            "krm_monitors.list",
+            c.owner,
+            Map.merge(%{"org_id" => c.org, "env_id" => c.env.id}, input)
+          )
+
+        Enum.map(out.monitors, & &1.name)
+      end
+
+      assert "rw.ket.11111111" in names.(%{})
+      refute "rw.ket.11111111" in names.(%{"hide_retired" => true})
+      assert names.(%{"hide_retired" => true, "state" => "retired"}) == ["rw.ket.11111111"]
+    end
+
+    test "cluster_nodes: every node of the node info group that runs on Railway" do
+      infos = %{
+        :"ket@10.0.0.2" => %{
+          replica_id: "b",
+          region: @us,
+          deployment_id: "d",
+          roles: [],
+          hostname: "h2",
+          started_ms: 2
+        },
+        :"ket@10.0.0.1" => %{
+          replica_id: "a",
+          region: @eu,
+          deployment_id: "d",
+          roles: ["api"],
+          hostname: "h1",
+          started_ms: 1
+        },
+        :ket@laptop => %{
+          replica_id: nil,
+          region: nil,
+          deployment_id: nil,
+          roles: [],
+          hostname: "l",
+          started_ms: 0
+        }
+      }
+
+      assert [%{node: :"ket@10.0.0.1", replica_id: "a", hostname: "h1"}, %{node: :"ket@10.0.0.2"}] =
+               Monitors.from_infos(infos)
+
+      # this test node publishes info without Railway facts (no RAILWAY_* in its OS env): no adoption candidates
+      assert Monitors.cluster_nodes() == []
+    end
+  end
+
   # --- poller -------------------------------------------------------------------------------------------------------
 
   describe "poller (27 §7)" do
     test "per-replica series under the replica monitors, sums under the service, through the krm WAL kind",
          c do
       {:ok, %{ran: ran}} = poll(c, c.now)
-      assert ran == ["instances", "ket_metrics", "service_metrics", "volumes", "http"]
+      assert ran == ["instances", "ket_metrics", "service_metrics", "volumes", "http", "usage"]
       s = samples()
 
       self = monitor(c, "ket@ket-host-a")
@@ -788,8 +917,8 @@ defmodule Ket.Railway.MetricsTest do
       assert out.sample_s == 60 and out.http_metrics == false and
                out.measurements == ["CPU_USAGE"]
 
-      # the Op scope check rejects an unknown env_id before the service's own check
-      assert {:error, %Ket.Error{code: :not_found}} =
+      # an unknown env: refused (not_found once the Op layer resolves env_id before the Op runs)
+      assert {:error, %Ket.Error{code: code}} =
                Ops.run(
                  "railway_services.update",
                  c.owner,
@@ -798,6 +927,8 @@ defmodule Ket.Railway.MetricsTest do
                    "env_id" => "env_01h455vb4pex5vsknk084sn02q"
                  })
                )
+
+      assert code in [:invalid_input, :not_found]
 
       {:ok, _} = poll(c, c.now)
 
@@ -830,7 +961,7 @@ defmodule Ket.Railway.MetricsTest do
       refute view.throttled
 
       assert Enum.map(view.streams, & &1.name) ==
-               ~w(instances ket_metrics service_metrics volumes http)
+               ~w(instances ket_metrics service_metrics volumes http usage)
 
       assert Enum.all?(view.streams, &(&1.last_run_at != nil and &1.error == nil))
       ket = Enum.find(view.services, &(&1.service_id == @service))

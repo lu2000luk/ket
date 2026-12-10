@@ -58,6 +58,11 @@ case result do
       api_url: boot[:railway_api_url],
       bootstrap_token: boot[:railway_token]
 
+    # Ket's own traces (08 §8.2): exported only when KET_TELEMETRY_OTLP_ENDPOINT is set
+    {otel, otel_exporter} = Ket.Telemetry.Otel.config(boot)
+    config :opentelemetry, otel
+    if otel_exporter != [], do: config(:opentelemetry_exporter, otel_exporter)
+
     config :ket, :ingest,
       max_inflight: boot[:ingest_max_inflight],
       trusted_proxies: boot[:ingest_trusted_proxies],

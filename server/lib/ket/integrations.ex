@@ -31,10 +31,14 @@ defmodule Ket.Integrations do
     deps: [
       Ket.Actor,
       Ket.Alerts,
+      Ket.Analytics,
+      Ket.Connectors,
       Ket.Egress,
       Ket.Error,
       Ket.ID,
+      Ket.Ingest,
       Ket.ObjectStore,
+      Ket.Obs.Query,
       Ket.Repo,
       Ket.Secrets,
       Ket.Tenancy,
@@ -47,16 +51,21 @@ defmodule Ket.Integrations do
       AdSpend.Versions,
       Annotations,
       EnvOverride,
+      Imports,
       Integration,
       Kind,
       Kinds,
       Kinds.BackupTargets,
       Kinds.Grafana,
       Kinds.Otlp,
+      Obs,
+      Obs.Otlp,
+      Obs.Wire,
       Run,
       Schema,
       Jobs.Annotate,
       Jobs.Health,
+      Jobs.Pull,
       Jobs.Receive,
       Jobs.Run
     ]
@@ -68,12 +77,14 @@ defmodule Ket.Integrations do
   alias Ket.{Actor, Error, Repo, Vault, Webhooks}
   alias Ket.Integrations.{Annotations, EnvOverride, Integration, Kinds, Run, Schema}
   alias Ket.Integrations.Jobs.Health
+  alias Ket.Integrations.Jobs.Pull
   alias Ket.Integrations.Jobs.Receive
   alias Ket.Integrations.Jobs.Run, as: RunJob
 
   @capabilities ~w(notification_channel alert_sink alert_source script_source data_source event_source annotation_sink
     telemetry_sink status_target backup_target benchmark_source release_source artifact_source git_source
-    survey_source ad_spend dashboard_sink platform_metrics platform_edge platform_scale platform_events)
+    survey_source ad_spend dashboard_sink platform_metrics platform_edge platform_scale platform_events otel_pull
+    otel_backfill otel_federated)
   @failing_after 3
   @secret_ref ~r"\Ahttps://ket-secret\.invalid/([A-Za-z_][A-Za-z0-9_-]{0,63})\z"
   @min_mask 6
@@ -89,7 +100,7 @@ defmodule Ket.Integrations do
   def capabilities, do: @capabilities
 
   @doc "Oban queue `integrations` (import runs, inbound requests) and the 5-minute health check (`Ket.Jobs`)."
-  def jobs, do: [queues: [integrations: 5], crontab: [Health.cron()]]
+  def jobs, do: [queues: [integrations: 5], crontab: [Health.cron(), Pull.cron()]]
 
   @doc "Children of every node: the annotations listener on the internal event bus (12 §7.4)."
   def child_specs,
@@ -626,11 +637,12 @@ defmodule Ket.Integrations do
     error = if ok?, do: nil, else: elem(result, 1)
     failures = if ok?, do: 0, else: i.failures + 1
 
-    status =
+    # a pulling observability install whose data is stale is `degraded` (21 §4.2)
+    {status, error} =
       cond do
-        ok? -> :ok
-        failures >= @failing_after -> :failing
-        true -> i.status
+        ok? -> fresh(i)
+        failures >= @failing_after -> {:failing, error}
+        true -> {i.status, error}
       end
 
     Repo.transact_write(fn ->
@@ -659,6 +671,15 @@ defmodule Ket.Integrations do
       {:ok, updated}
     end)
     |> elem(1)
+  end
+
+  defp fresh(i) do
+    with {:ok, mod} <- Kinds.fetch(i.kind),
+         {:degraded, msg} <- Ket.Integrations.Obs.freshness(mod, i) do
+      {:degraded, msg}
+    else
+      _ -> {:ok, nil}
+    end
   end
 
   defp transition(:failing, :ok, i), do: event("integration.recovered", i)
@@ -706,6 +727,32 @@ defmodule Ket.Integrations do
       )
 
     a + b
+  end
+
+  @doc """
+  Starts the due live pulls (the 1-minute `Ket.Integrations.Jobs.Pull`, 21 §4.2): a `sync` run of every enabled,
+  not failing install with `otel_pull` whose `pull_signals` is set and whose last pull is `interval_s` old. Returns
+  how many started (an install with a running import run is skipped).
+  """
+  @spec start_due_pulls(non_neg_integer()) :: non_neg_integer()
+  def start_due_pulls(now \\ System.system_time(:millisecond)) do
+    from(i in Integration,
+      where: i.enabled and is_nil(i.deleted_at) and i.status != :failing,
+      order_by: i.id
+    )
+    |> Repo.all()
+    |> Enum.filter(&pull_due?(&1, now))
+    |> Enum.count(fn i ->
+      target = %{org_id: i.org_id, project_id: i.project_id, env_id: i.env_id}
+      match?({:ok, _}, start_run(target, i.id, :sync, %{"pull" => true}, "system"))
+    end)
+  end
+
+  defp pull_due?(i, now) do
+    pulled = (i.cursor || %{})["pulled_at"]
+
+    "otel_pull" in (i.provides || []) and (i.config["pull_signals"] || []) != [] and
+      (not is_integer(pulled) or now - pulled >= Ket.Integrations.Obs.interval_ms(i) - 5_000)
   end
 
   # --- runs ---------------------------------------------------------------------------------------------------------
@@ -860,10 +907,16 @@ defmodule Ket.Integrations do
     with {:ok, i} <- get(target, ref),
          {:ok, mod} <- Kinds.fetch(i.kind),
          :ok <- supports(mod, :query, i.kind),
+         {:ok, query} <- normalized(query),
          {:ok, inst} <- resolved(i, Map.get(target, :env_id)) do
       fn -> mod.query(inst, query, []) end |> safe() |> queried(inst)
     end
   end
+
+  # `{shape: "trace_search", ...}` is a normalized query (`Ket.Obs.Query`, 21 §4.3); anything else the kind's own
+  defp normalized(%{"shape" => shape} = q), do: Ket.Obs.Query.new(shape, Map.delete(q, "shape"))
+  defp normalized(%{shape: shape} = q), do: Ket.Obs.Query.new(shape, Map.delete(q, :shape))
+  defp normalized(q), do: {:ok, q}
 
   defp queried({:ok, result}, _inst) when is_map(result), do: {:ok, result}
 
@@ -895,6 +948,33 @@ defmodule Ket.Integrations do
       _ -> nil
     end
   end
+
+  @doc """
+  `i`'s live inbound endpoint, created first when its kind receives but it has none (an install made before its kind
+  gained `meta.inbound`, e.g. a railway connection before #573). `{:ok, install, endpoint}`.
+  """
+  @spec ensure_inbound(Integration.t()) ::
+          {:ok, Integration.t(), Webhooks.Incoming.t()} | {:error, Error.t()}
+  def ensure_inbound(%Integration{} = i) do
+    with {:ok, mod} <- Kinds.fetch(i.kind), do: ensure_inbound(i, mod, inbound(i))
+  end
+
+  defp ensure_inbound(i, mod, nil) do
+    if mod.meta()[:inbound],
+      do: fn -> attach_endpoint(i, mod) end |> Repo.transact_write() |> attached(),
+      else:
+        {:error,
+         Error.new(:invalid_input, "#{i.kind} installs receive nothing", %{reason: "no_inbound"})}
+  end
+
+  defp ensure_inbound(i, _mod, e), do: {:ok, i, e}
+
+  defp attach_endpoint(i, mod) do
+    with {:ok, i, _secret} <- attach_inbound(i, mod), do: {:ok, {i, inbound(i)}}
+  end
+
+  defp attached({:ok, {i, e}}), do: {:ok, i, e}
+  defp attached(error), do: error
 
   @doc "The last `limit` requests to `i`'s inbound endpoint (`Ket.Webhooks.IncomingDelivery`)."
   @spec inbound_deliveries(Integration.t(), pos_integer()) :: list()
@@ -1005,6 +1085,23 @@ defmodule Ket.Integrations do
     |> Ecto.Changeset.change(cursor: cursor, status: status, last_error: error)
     |> Repo.update()
   end
+
+  @doc """
+  Stores `cursor` on install `id` in the middle of an import run (12 §9.6), so a run that dies or is cancelled
+  resumes from the last durable page; the run's final cursor is stored when it ends (`perform_run/1`).
+  """
+  @spec save_cursor(String.t(), map()) :: :ok
+  def save_cursor(id, cursor) when is_map(cursor) do
+    from(x in Integration, where: x.id == ^id)
+    |> Repo.update_all(set: [cursor: stringify(cursor)])
+
+    :ok
+  end
+
+  @doc "Whether an enabled install of one of `kinds` is visible from `target` (an env target: what applies there)."
+  @spec any_enabled?(target(), [String.t()]) :: boolean()
+  def any_enabled?(target, kinds),
+    do: Repo.exists?(from i in visible(target), where: i.kind in ^kinds and i.enabled == true)
 
   # --- helpers ------------------------------------------------------------------------------------------------------
 

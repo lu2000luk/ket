@@ -20,7 +20,10 @@ defmodule Ket.Krm do
       profiles, labels, max uses): a hello with one creates (or adopts a `pending`) monitor and returns that
       monitor's own new token once.
     * **Agent API** (`KetWeb.Krm`, `/krm/v1/*`): `hello/2`, `config_poll/3` (long poll), `config_ack/2`,
-      `status_report/2`, `krm.ingest` (`Ket.Krm.Ingest`). The local socket of the self-monitor is #553's.
+      `status_report/2`, `krm.ingest` (`Ket.Krm.Ingest`), on the listener and on the self-monitor's local socket.
+    * **Self-monitor** (#553, 26 §10): `Ket.Krm.Self` (instance settings, `ket@<hostname>` monitors),
+      `Ket.Krm.Local` (the local socket and the supervised KRM per `api` node) and `Ket.Krm.SelfReport` (Ket's
+      internals under the same monitor).
     * **Storage** (#552): `krm_samples`, `krm_rollups` and `krm_series` on every analytics backend through the edge
       WAL (`Ket.Krm.Ingest`, also for OTLP-mode agents: `Ket.Krm.Otlp`), rolled up each minute
       (`Ket.Krm.Rollup`, `Ket.Krm.Sketch`) and read by step (`Ket.Krm.Read`); `Ket.Krm.Metrics` is what queries,
@@ -33,14 +36,18 @@ defmodule Ket.Krm do
     deps: [
       Ket.Actor,
       Ket.Analytics,
+      Ket.Cluster,
       Ket.Error,
       Ket.Flags,
       Ket.ID,
       Ket.Ingest,
       Ket.Keys,
+      Ket.Krm.Sketch,
+      Ket.Live,
       Ket.Otel,
       Ket.Repo,
       Ket.Scripts,
+      Ket.Telemetry,
       Ket.Tenancy,
       Ket.Types.JSON,
       Ket.Wire
@@ -52,6 +59,7 @@ defmodule Ket.Krm do
       Ingest,
       IngestState,
       Install,
+      Local,
       Metrics,
       Monitor,
       Otlp,
@@ -60,7 +68,8 @@ defmodule Ket.Krm do
       Read,
       Retention,
       Rollup,
-      Sketch
+      Self,
+      SelfReport
     ]
 
   import Ecto.Query
@@ -134,12 +143,19 @@ defmodule Ket.Krm do
 
   @doc """
   Monitors of `env_ids`, by name, paged. Opts: `state`, `label` (`key` or `key=value`), `profile_id`, `os`,
-  `platform`, `group_key`, `q` (name, description, hostname), `limit`, `after`.
+  `platform`, `group_key`, `hide_retired` (no `retired` rows unless `state` asks), `q` (name, description,
+  hostname), `limit`, `after`.
   """
   @spec list_monitors([String.t()], keyword()) :: {:ok, Page.page()} | {:error, Error.t()}
   def list_monitors(env_ids, opts) do
     q = from(m in Monitor, where: m.env_id in ^env_ids)
     q = if opts[:state], do: from(m in q, where: m.state == ^opts[:state]), else: q
+
+    q =
+      if opts[:hide_retired] == true and is_nil(opts[:state]),
+        do: from(m in q, where: m.state != "retired"),
+        else: q
+
     q = if opts[:os], do: from(m in q, where: m.os == ^opts[:os]), else: q
     q = if opts[:platform], do: from(m in q, where: m.platform == ^opts[:platform]), else: q
     q = if opts[:group_key], do: from(m in q, where: m.group_key == ^opts[:group_key]), else: q

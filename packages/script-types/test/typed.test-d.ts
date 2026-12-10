@@ -10,6 +10,20 @@ events.event("eventId").trigger = async (ctx) => {
   sink(ctx.config.notDefined);
 };
 
+// observability connector kinds (12 §7.2) narrow to their own clients
+expectType<Equal<Ket.ConnectorClient<"prometheus">, Ket.PrometheusClient>>();
+expectType<Equal<Ket.ConnectorClient<"loki">, Ket.LokiClient>>();
+expectType<Equal<Ket.ConnectorClient<"tempo">, Ket.TempoClient>>();
+async function observability(prom: Ket.PrometheusClient, tempo: Ket.TempoClient) {
+  const r = await prom.queryRange("sum(rate(http_requests_total[5m]))", { step: "1m" });
+  expectType<Equal<typeof r.step, number>>();
+  const t = await tempo.trace("4bf92f3577b34da6a3ce929d0e0e4736");
+  sink(r.series[0]?.points[0]?.[1], t.spans.length);
+  // @ts-expect-error a trace id is a string
+  await tempo.trace(42);
+}
+sink(observability);
+
 crash.report = async (ctx) => {
   // known slugs autocomplete; others are still accepted (Open<...>) and checked at runtime
   sink(ctx.clients("server"), ctx.clients("staging-box"));

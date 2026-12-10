@@ -758,8 +758,9 @@ const adSpend = {
 };
 
 // ───────── utils.metrics (26 §15.2) ─────────
-const iso = (ms: number | undefined) => (ms === undefined ? undefined : new Date(ms).toISOString());
-const epoch = (v: unknown) => (typeof v === "string" ? Date.parse(v) : null);
+const iso = (t: number | null | undefined) =>
+  t === undefined ? undefined : t === null ? null : new Date(t).toISOString();
+const epoch = (t: unknown) => (typeof t === "string" ? Date.parse(t) : null);
 
 type KrmMonitor = {
   id: string;
@@ -899,6 +900,79 @@ const railwayUtils = {
   },
 };
 
+// ───────── utils.annotations (22 §20) ─────────
+const annotation = (a: Obj) => ({
+  id: a.id,
+  text: a.text,
+  at: epoch(a.starts_at),
+  endAt: epoch(a.ends_at),
+  kind: a.kind,
+  scope: a.scope,
+  scopeId: a.scope_id ?? null,
+  env: a.env_id ?? null,
+  tags: a.tags ?? [],
+});
+
+/** Bridge ops annotations.create / list / update / delete; times are epoch ms here, ISO to the Op. */
+const annotations = {
+  create: async (a: {
+    text: string;
+    at?: number;
+    endAt?: number;
+    scope?: string;
+    scopeId?: string;
+    env?: string | null;
+    tags?: readonly string[];
+  }) =>
+    annotation(
+      await cur().call<Obj>("annotations.create", {
+        text: a.text,
+        starts_at: iso(a.at),
+        ends_at: iso(a.endAt),
+        scope: a.scope,
+        scope_id: a.scopeId,
+        ...(a.env === undefined ? {} : { env_id: a.env }),
+        tags: a.tags,
+      }),
+    ),
+  list: async (
+    q: {
+      from?: number;
+      to?: number;
+      kinds?: readonly string[];
+      scope?: string;
+      scopeId?: string;
+      tags?: readonly string[];
+    } = {},
+  ) =>
+    (
+      await cur().call<{ annotations: Obj[] }>("annotations.list", {
+        from: iso(q.from),
+        to: iso(q.to),
+        kinds: q.kinds,
+        scope: q.scope,
+        scope_id: q.scopeId,
+        tags: q.tags,
+      })
+    ).annotations.map(annotation),
+  update: async (
+    id: string,
+    p: { text?: string; at?: number; endAt?: number | null; tags?: readonly string[] },
+  ) =>
+    annotation(
+      await cur().call<Obj>("annotations.update", {
+        id,
+        text: p.text,
+        starts_at: iso(p.at),
+        ...(p.endAt === undefined ? {} : { ends_at: iso(p.endAt) }),
+        tags: p.tags,
+      }),
+    ),
+  delete: async (id: string) => {
+    await cur().call("annotations.delete", { id });
+  },
+};
+
 export const utils = {
   trace,
   now: () => Date.now(),
@@ -967,6 +1041,7 @@ export const utils = {
   adSpend,
   metrics,
   railway: railwayUtils,
+  annotations,
   ext: new Proxy(
     {},
     {
@@ -1549,6 +1624,8 @@ export const computed = {
 export const http = { route: (spec: string) => defs({}, { handle: `http.route:${spec}` }) };
 // UI Kit (19 §8): script-driven props of a custom UI, keyed by the item's repo path
 export const ui = { item: (path: string) => defs({}, { props: `ui.props:${path}` }) };
+// 27 §18.2: a tracked Railway service's deployment changed status
+export const railway = defs({}, { deployChanged: "railway.deployChanged" });
 export const webhooks = {
   incoming: (name: string) => defs({}, { receive: `webhooks.receive:${name}` }),
 };

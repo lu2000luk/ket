@@ -933,8 +933,8 @@ var adSpend = {
     await cur().call("ad_spend_sources.set_state", { id: source, state: value });
   }
 };
-var iso = (ms) => ms === void 0 ? void 0 : new Date(ms).toISOString();
-var epoch = (v) => typeof v === "string" ? Date.parse(v) : null;
+var iso = (t) => t === void 0 ? void 0 : t === null ? null : new Date(t).toISOString();
+var epoch = (t) => typeof t === "string" ? Date.parse(t) : null;
 var monitor = (m) => ({
   id: m.id,
   name: m.name,
@@ -1014,6 +1014,50 @@ var railwayUtils = {
     apply: (layout, q = {}) => cur().call("railway_scale.apply", { layout, service: q.service, reason: q.reason })
   }
 };
+var annotation = (a) => ({
+  id: a.id,
+  text: a.text,
+  at: epoch(a.starts_at),
+  endAt: epoch(a.ends_at),
+  kind: a.kind,
+  scope: a.scope,
+  scopeId: a.scope_id ?? null,
+  env: a.env_id ?? null,
+  tags: a.tags ?? []
+});
+var annotations = {
+  create: async (a) => annotation(
+    await cur().call("annotations.create", {
+      text: a.text,
+      starts_at: iso(a.at),
+      ends_at: iso(a.endAt),
+      scope: a.scope,
+      scope_id: a.scopeId,
+      ...a.env === void 0 ? {} : { env_id: a.env },
+      tags: a.tags
+    })
+  ),
+  list: async (q = {}) => (await cur().call("annotations.list", {
+    from: iso(q.from),
+    to: iso(q.to),
+    kinds: q.kinds,
+    scope: q.scope,
+    scope_id: q.scopeId,
+    tags: q.tags
+  })).annotations.map(annotation),
+  update: async (id, p) => annotation(
+    await cur().call("annotations.update", {
+      id,
+      text: p.text,
+      starts_at: iso(p.at),
+      ...p.endAt === void 0 ? {} : { ends_at: iso(p.endAt) },
+      tags: p.tags
+    })
+  ),
+  delete: async (id) => {
+    await cur().call("annotations.delete", { id });
+  }
+};
 var utils = {
   trace,
   now: () => Date.now(),
@@ -1068,6 +1112,7 @@ var utils = {
   adSpend,
   metrics,
   railway: railwayUtils,
+  annotations,
   ext: new Proxy(
     {},
     {
@@ -1525,6 +1570,7 @@ var computed = {
 };
 var http = { route: (spec) => defs({}, { handle: `http.route:${spec}` }) };
 var ui = { item: (path) => defs({}, { props: `ui.props:${path}` }) };
+var railway = defs({}, { deployChanged: "railway.deployChanged" });
 var webhooks = {
   incoming: (name) => defs({}, { receive: `webhooks.receive:${name}` })
 };
@@ -1633,7 +1679,8 @@ Object.assign(globalThis, {
       "policies",
       "http",
       "webhooks",
-      "ui"
+      "ui",
+      "railway"
     ].map((k) => [k, rest[k]])
   ),
   utils: utils2,

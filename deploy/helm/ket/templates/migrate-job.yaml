@@ -1,0 +1,51 @@
+{{- if .Values.migrations.enabled }}
+# app DB and analytics migrations before the pods roll (08 §6): `ket schema up`, under the migrate lock
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ include "ket.fullname" . }}-migrate-{{ .Release.Revision }}
+  labels:
+    {{- include "ket.labels" . | nindent 4 }}
+    app.kubernetes.io/component: migrate
+  annotations:
+    helm.sh/hook: {{ .Values.migrations.hook }}
+    helm.sh/hook-weight: "0"
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  backoffLimit: {{ .Values.migrations.backoffLimit }}
+  activeDeadlineSeconds: {{ .Values.migrations.activeDeadlineSeconds }}
+  template:
+    metadata:
+      labels:
+        {{- include "ket.selector" . | nindent 8 }}
+        app.kubernetes.io/component: migrate
+    spec:
+      restartPolicy: OnFailure
+      # the chart's ServiceAccount does not exist yet on a first install's pre-install hook
+      automountServiceAccountToken: false
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- toYaml .Values.podSecurityContext | nindent 8 }}
+      containers:
+        - name: migrate
+          image: {{ include "ket.image" . }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args: ["schema", "up"]
+          securityContext:
+            {{- toYaml .Values.securityContext | nindent 12 }}
+          env:
+            {{- include "ket.env" . | nindent 12 }}
+            - name: KET_ROLES
+              value: jobs
+          {{- with .Values.envFrom }}
+          envFrom:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- with .Values.migrations.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+{{- end }}

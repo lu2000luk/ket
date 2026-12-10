@@ -9,11 +9,23 @@ defmodule KetWeb.Session do
   | `POST /api/v1/session` `{email, password}` | none | signs in: sets cookie `ket_session`, answers the `/me` document |
   | `DELETE /api/v1/session` | cookie + CSRF | signs out, clears the cookie (204) |
   | `POST /api/v1/session/reauth` `{password}` | cookie + CSRF | sudo mode for 10 minutes |
-  | `GET /api/v1/me` | cookie or member token | member, orgs → projects → environments with roles and permissions, `socket_token`; with the cookie also `csrf_token`, `session` |
+  | `GET /api/v1/me` | cookie or member token | member, orgs → projects → environments with roles and permissions, `socket_token`; with the cookie also `csrf_token`, `session` (with `auth_method`), `two_factor` and `org_gates` (slug → `sso_required` \| `two_factor_required`) |
   | `PATCH /api/v1/me` `{name}` | cookie + CSRF | profile |
   | `POST /api/v1/me/password` `{current_password, new_password}` | cookie + CSRF | password; ends the other sessions |
   | `GET /api/v1/me/sessions` | cookie | the member's sessions (`current` marks this one) |
   | `DELETE /api/v1/me/sessions/:id` | cookie + CSRF | revokes one (204) |
+  | `POST /api/v1/me/2fa/setup` | cookie + CSRF + sudo | starts TOTP enrolment: `secret`, `uri` (otpauth), `enrollment` |
+  | `POST /api/v1/me/2fa/enable` `{enrollment, code}` | cookie + CSRF | turns 2FA on; answers `recovery_codes` (shown once) |
+  | `POST /api/v1/me/2fa/disable` `{code \| recovery_code}` | cookie + CSRF + sudo | turns 2FA off (204) |
+  | `POST /api/v1/me/2fa/recovery-codes` | cookie + CSRF + sudo | new `recovery_codes` (the old ones stop working) |
+  | `POST /api/v1/session/sso/discover` `{email}` | none | `{org_slug, connection}` of the email's verified domain, 404 when none |
+  | `GET /api/v1/session/sso/:org_slug?next=&login_hint=` | none | 302 to the org's IdP; sets the short `ket_sso` state cookie |
+  | `GET /oauth/oidc/callback` | `ket_sso` cookie | finishes SSO: sets `ket_session`, 302 to `next`; a failure 302s to `/login?sso_error=<code>` |
+
+  `POST /api/v1/session` also takes `code` (TOTP) or `recovery_code` for a member with 2FA: without one it answers
+  `401 totp_required`, with a wrong one `401 invalid_totp`. Enforced SSO answers `403 sso_required` with
+  `details.org_slug`. `/me` adds `two_factor` (`enabled`, `recovery_codes_left`, `required_by`) and
+  `session.auth_method`.
 
   Cookie: `ket_session`, `HttpOnly; Secure; SameSite=Lax; Path=/`, 14 days (`Secure` is dropped only when
   `KET_PUBLIC_URL` is `http://`, since browsers discard Secure cookies on plain-HTTP origins). Mutations need header `x-ket-csrf` =
@@ -30,10 +42,13 @@ defmodule KetWeb.Session do
   import Plug.Conn
 
   alias Ket.{Accounts, Error, Keys}
+  alias Ket.Accounts.{SSO, TwoFactor}
   alias KetWeb.{EventsTail, Problem}
   alias KetWeb.Plugs.ClientIP
 
   @cookie "ket_session"
+  @sso_cookie "ket_sso"
+  @callback_path "/oauth/oidc/callback"
   @max_age 14 * 86_400
   @max_body 16_384
 
@@ -50,7 +65,7 @@ defmodule KetWeb.Session do
   defp route("GET", ["instance"], conn) do
     json(conn, 200, %{
       version: to_string(Application.spec(:ket, :vsn)),
-      auth_methods: ["password"],
+      auth_methods: if(SSO.any?(), do: ["password", "sso"], else: ["password"]),
       setup_required: not Ket.Tenancy.any_member?(),
       source_url: Application.get_env(:ket, :boot, [])[:source_url]
     })
@@ -59,15 +74,73 @@ defmodule KetWeb.Session do
   defp route("POST", ["session"], conn) do
     with {:ok, body, conn} <- body(conn),
          {:ok, token, session, member} <-
-           Accounts.login(body["email"], body["password"], meta(conn)) do
+           Accounts.login(
+             body["email"],
+             body["password"],
+             Map.merge(meta(conn), %{code: body["code"], recovery_code: body["recovery_code"]})
+           ) do
       conn
-      |> put_resp_cookie(@cookie, token,
+      |> session_cookie(token)
+      |> json(200, me(token, session, member))
+    end
+  end
+
+  # SSO (08 §9.3): the org of an email's verified domain, for the login page
+  defp route("POST", ["session", "sso", "discover"], conn) do
+    with {:ok, body, conn} <- body(conn) do
+      case SSO.discover(body["email"]) do
+        {:ok, found} -> json(conn, 200, found)
+        :none -> {:error, Error.new(:not_found, "no single sign-on for this email")}
+      end
+    end
+  end
+
+  defp route("GET", ["session", "sso", slug], conn) do
+    conn = fetch_query_params(conn)
+    q = conn.query_params
+
+    case SSO.start(slug,
+           redirect_uri: callback_url(conn),
+           next: q["next"],
+           login_hint: q["login_hint"],
+           connection_id: q["connection_id"]
+         ) do
+      {:ok, url, sealed} ->
+        conn
+        |> put_resp_cookie(@sso_cookie, sealed,
+          http_only: true,
+          secure: secure?(),
+          # Lax: the IdP's redirect back is a top-level GET, which Lax cookies ride along
+          same_site: "Lax",
+          path: @callback_path,
+          max_age: 600
+        )
+        |> redirect(url)
+
+      {:error, %Error{} = e} ->
+        redirect(conn, "/login?sso_error=" <> to_string(e.code))
+    end
+  end
+
+  defp route("GET", ["sso", "callback"], conn) do
+    conn = conn |> fetch_query_params() |> fetch_cookies()
+
+    result =
+      with {:ok, member, %{next: next}} <-
+             SSO.finish(conn.query_params, conn.req_cookies[@sso_cookie], callback_url(conn)),
+           {:ok, token, _session, _member} <- Accounts.sso_login(member, meta(conn)),
+           do: {:ok, token, next}
+
+    conn =
+      delete_resp_cookie(conn, @sso_cookie,
         http_only: true,
         secure: secure?(),
-        same_site: "Lax",
-        max_age: @max_age
+        path: @callback_path
       )
-      |> json(200, me(token, session, member))
+
+    case result do
+      {:ok, token, next} -> conn |> session_cookie(token) |> redirect(next)
+      {:error, %Error{} = e} -> redirect(conn, "/login?sso_error=" <> to_string(e.code))
     end
   end
 
@@ -161,7 +234,75 @@ defmodule KetWeb.Session do
     end
   end
 
+  # 2FA (08 §2.8): enrolment, recovery codes, turning it off; all but `enable` need sudo mode
+  defp route("POST", ["me", "2fa", "setup"], conn) do
+    with {:ok, _token, session, member} <- authed(conn, :write),
+         :ok <- sudo(session),
+         {:ok, out} <- TwoFactor.setup(member, issuer()) do
+      json(conn, 200, out)
+    end
+  end
+
+  defp route("POST", ["me", "2fa", "enable"], conn) do
+    with {:ok, _token, _session, member} <- authed(conn, :write),
+         {:ok, body, conn} <- body(conn),
+         {:ok, codes} <- TwoFactor.enable(member, body["enrollment"], body["code"]) do
+      json(conn, 200, %{recovery_codes: codes})
+    end
+  end
+
+  defp route("POST", ["me", "2fa", "disable"], conn) do
+    with {:ok, _token, session, member} <- authed(conn, :write),
+         :ok <- sudo(session),
+         {:ok, body, conn} <- body(conn),
+         :ok <- Accounts.check_second_factor(member, body, meta(conn).ip) do
+      TwoFactor.disable(member)
+      send_resp(conn, 204, "")
+    end
+  end
+
+  defp route("POST", ["me", "2fa", "recovery-codes"], conn) do
+    with {:ok, _token, session, member} <- authed(conn, :write),
+         :ok <- sudo(session),
+         {:ok, codes} <- TwoFactor.regenerate(member) do
+      json(conn, 200, %{recovery_codes: codes})
+    end
+  end
+
   defp route(_method, _path, _conn), do: {:error, Error.new(:not_found, "no such route")}
+
+  defp sudo(session) do
+    if Accounts.sudo?(session),
+      do: :ok,
+      else: {:error, Error.new(:reauth_required, "confirm your password to continue")}
+  end
+
+  defp issuer do
+    case URI.parse(Application.get_env(:ket, :boot, [])[:public_url] || "") do
+      %URI{host: h} when is_binary(h) and h not in ["", "localhost"] -> "Ket (#{h})"
+      _ -> "Ket"
+    end
+  end
+
+  defp session_cookie(conn, token) do
+    put_resp_cookie(conn, @cookie, token,
+      http_only: true,
+      secure: secure?(),
+      same_site: "Lax",
+      max_age: @max_age
+    )
+  end
+
+  defp callback_url(conn), do: KetWeb.OAuth.base_url(conn) <> @callback_path
+
+  # `to` is the IdP URL from the connection's discovery or a relative path checked by Ket.Accounts.SSO
+  # sobelow_skip ["XSS.SendResp"]
+  defp redirect(conn, to) do
+    conn
+    |> put_resp_header("location", to)
+    |> put_resp_header("referrer-policy", "no-referrer")
+    |> send_resp(302, "")
+  end
 
   defp profile(member, body) do
     case Accounts.update_profile(member, body) do
@@ -204,11 +345,22 @@ defmodule KetWeb.Session do
       session: %{
         id: session.id,
         expires_at: session.expires_at,
-        sudo_until: Accounts.sudo_until(session)
+        sudo_until: Accounts.sudo_until(session),
+        auth_method: session.auth_method || "password"
       },
+      two_factor: TwoFactor.status(member),
+      # orgs this session may not act in yet (`sso_required` | `two_factor_required`), by slug: the shell says why
+      org_gates: org_gates(session, member),
       # dashboard feature flags (08 §2.6); none yet
       features: %{}
     })
+  end
+
+  defp org_gates(session, member) do
+    for {org, _role} <- Ket.Tenancy.member_orgs(member.id),
+        {:error, %Error{code: code}} <- [Accounts.gate(session, org.id)],
+        into: %{},
+        do: {org.slug, code}
   end
 
   # browsers drop Secure cookies on http:// origins, so a plain-HTTP install could never keep a session
@@ -233,6 +385,26 @@ defmodule KetWeb.Session do
       :none
     end
   end
+
+  @doc """
+  `in_org/2` plus the org's sign-in rules for a cookie session (`Ket.Accounts.gate/2`: enforced SSO, required 2FA):
+  `{:ok, actor}` or the gate's error. Other actors pass unchanged.
+  """
+  @spec place(Plug.Conn.t(), Ket.Actor.t(), map()) :: {:ok, Ket.Actor.t()} | {:error, Error.t()}
+  def place(conn, %Ket.Actor{kind: :member, org_id: nil, key_id: nil} = actor, input)
+      when is_map(input) do
+    actor = in_org(actor, input)
+
+    case Accounts.authenticate(fetch_cookies(conn).req_cookies[@cookie]) do
+      {:ok, session, _member} ->
+        with :ok <- Accounts.gate(session, actor.org_id), do: {:ok, actor}
+
+      :error ->
+        {:error, Error.new(:unauthenticated, "sign in first")}
+    end
+  end
+
+  def place(_conn, actor, input), do: {:ok, in_org(actor, input)}
 
   @doc """
   A session actor (`org_id` nil) placed in the org of the resource `input` names (`env_id`, `project_id` or

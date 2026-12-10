@@ -317,6 +317,21 @@ defmodule Ket.Analytics do
   @spec backup(keyword) :: {:ok, term} | {:error, term}
   def backup(opts \\ []), do: backend().backup(opts)
 
+  @doc """
+  The backend's own health as `{metric, labels, value}` (`ket.analytics.*`, 26 §10.3; the KRM self-report): ClickHouse
+  running queries, merges, memory tracking, connections, parts per table (top 20) and replication queue; DuckDB file
+  and WAL size, memory against `memory_limit` and the owner's queue; Doris frontends and backends (alive, version,
+  tablets, disk use). `opts`: `conn`, `database` (and DuckDB `path`, `owner`). What cannot be read is left out.
+  """
+  @spec health(keyword) :: [{String.t(), %{String.t() => String.t()}, number}]
+  def health(opts \\ []) do
+    backend().health(opts)
+  rescue
+    _ -> []
+  catch
+    :exit, _ -> []
+  end
+
   @doc "This context's `Ket.Jobs` contribution: the hourly TTL janitor and the daily embedded backup (`ch_maint`)."
   def jobs, do: [crontab: [Janitor.cron(), Backup.cron()]]
 

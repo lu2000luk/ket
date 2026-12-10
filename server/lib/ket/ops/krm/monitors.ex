@@ -34,7 +34,12 @@ defmodule Ket.Ops.Krm.MonitorsList do
               "one platform group, e.g. `railway:<service id>` (a service and its replicas)"
           },
           label: %Schema{type: :string, description: "`key` (has the label) or `key=value`"},
-          profile_id: %Schema{type: :string, description: "monitors using this `krp_` profile"}
+          profile_id: %Schema{type: :string, description: "monitors using this `krp_` profile"},
+          hide_retired: %Schema{
+            type: :boolean,
+            description:
+              "leave out retired platform replicas (the Nodes page default); ignored with state"
+          }
         }),
       required: [:org_id],
       additionalProperties: false
@@ -62,7 +67,9 @@ defmodule Ket.Ops.Krm.MonitorsList do
     Filters: state (pending = never connected, online, degraded = collector errors, buffer drops, a rejected config
     or clock skew > 30 s, offline = silent past offline_after, disabled, retired = a platform replica that is gone),
     os, label (`key` or `key=value`), profile_id, platform (railway: monitors fed by Railway, no agent), group_key,
-    q (name, description, hostname). Each row has its agent version, update_available, config_version
+    q (name, description, hostname), hide_retired (leave out replicas that are gone). Railway rows carry
+    platform_ref (service, replica id, region, deployment, Railway status; on Ket's replicas the Erlang node and
+    roles) and group_key (a service and its replicas). Each row has its agent version, update_available, config_version
     and applied_version. Live collector states and the inventory: krm_monitors.status.
     """,
     permission: "monitors:read",
@@ -93,7 +100,8 @@ defmodule Ket.Ops.Krm.MonitorsList do
           label: input.label,
           profile_id: input.profile_id,
           platform: input.platform,
-          group_key: input.group_key
+          group_key: input.group_key,
+          hide_retired: Map.get(input, :hide_retired) == true
         ]
 
     with {:ok, {rows, next}} <- Ket.Krm.list_monitors(env_ids, opts) do

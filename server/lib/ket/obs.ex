@@ -1,6 +1,11 @@
 defmodule Ket.Obs do
   @moduledoc """
-  Ket as an observability query backend (21 §5.3, R-40): read-only Tempo and Jaeger APIs over the OTLP span store
+  Observability integrations both ways (R-40, plan 21).
+
+  Normalized queries (`Ket.Obs.Query`, 21 §3.2) are the only contract between the federation layer
+  (`Ket.Obs.Federation`, #400), the query APIs and the observability kinds (`Ket.Integrations.Obs`).
+
+  Ket as an observability query backend (21 §5.3): read-only Tempo and Jaeger APIs over the OTLP span store
   (`otel_spans`, `otel_traces`: pushed, pulled, SDK and Ket request-trace spans) and the Prometheus API (with
   remote read) over `otel_metrics` under `/obs/v1/`, served by `KetWeb.Obs`. TraceQL (the 21 §5.3.2 subset)
   parses in `Ket.Obs.TraceQL.Parser`, compiles to `Ket.Analytics` statements in `Ket.Obs.TraceQL.Compile`

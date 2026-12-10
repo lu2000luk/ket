@@ -55,5 +55,5 @@ ENGINE = {engine}ReplacingMergeTree(last_seen)
 ORDER BY (env_id, metric, series_hash)
 TTL toDateTime(least(last_seen + toIntervalHour(retention_h), toDateTime64(4294967295, 3, 'UTC')));
 
--- 26 §7.4: KRM logs live in otel_logs with source = 'krm' ('' for everything the OTLP receiver stored before).
+-- 26 §7.4: KRM logs live in otel_logs with source = 'krm' (0397 gives every other row 'otlp'; this ALTER is a no-op after it).
 ALTER TABLE {database}.otel_logs {on_cluster} ADD COLUMN IF NOT EXISTS source LowCardinality(String) DEFAULT '';

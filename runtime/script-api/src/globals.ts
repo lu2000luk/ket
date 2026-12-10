@@ -28,6 +28,7 @@ Object.assign(globalThis, {
       "http",
       "webhooks",
       "ui",
+      "railway",
     ].map((k) => [k, (rest as Record<string, unknown>)[k]]),
   ),
   utils,

@@ -6,6 +6,9 @@ on:
       jobs:
         description: "comma list of jobs to run (all = every job): run only what a change needs"
         default: all
+      krm_version:
+        description: "image job: bundle the KRM binaries of the release krm-v<version> (krm.yml; empty: none)"
+        default: ""
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -146,6 +149,19 @@ jobs:
       - run: pnpm turbo run lint typecheck test build ${{ github.event_name == 'pull_request' && '--affected' || '' }}
       - name: SDK size budgets
         run: node scripts/ci/sdk-size.mjs
+
+  # 08 §5.2 (#126): the Helm chart lints and renders (helm pinned in deploy/helm/mise.toml, no cluster)
+  helm:
+    if: inputs.jobs == 'all' || contains(format(',{0},', inputs.jobs), ',helm,')
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: jdx/mise-action@v5.2.10
+        with:
+          working_directory: deploy/helm
+          install_args: node helm
+      - run: mise x -- node check.mjs
+        working-directory: deploy/helm
 
   # SDK_SPEC §5: the Elixir SDK runs the wire and flag vectors (and its copy of Ket.Flags.Eval) against the shared files
   sdk-elixir:
@@ -340,6 +356,9 @@ jobs:
           file: deploy/docker/Dockerfile
           load: true
           tags: ket:scan
+          build-args: |
+            KRM_VERSION=${{ inputs.krm_version }}
+            KRM_RELEASE_URL=${{ github.server_url }}/${{ github.repository }}/releases/download
           cache-from: type=gha
           cache-to: type=gha,mode=max
       - uses: aquasecurity/trivy-action@v0.36.0
@@ -357,6 +376,20 @@ jobs:
           docker run --rm -e KET_SECRET_KEY_BASE="$(head -c 48 /dev/urandom | base64 -w0)" -e KET_CH_PASSWORD=x \
             ket:scan doctor --offline
           docker run --rm ket:scan migrate clickhouse sqlite && exit 1 || test $? -eq 2
+      # 26 §11.4: every bundled KRM binary matches the release's SHA256SUMS, and KET_KRM_BIN is executable
+      - name: KRM binaries in the image
+        if: inputs.krm_version != ''
+        env:
+          V: ${{ inputs.krm_version }}
+        run: |
+          docker run --rm --entrypoint sh -e V="$V" ket:scan -c '
+            cd "$KET_KRM_DIST_DIR" && n=0
+            for d in */; do
+              d=${d%/}; f=$(ls "$d"); s=$(sha256sum "$d/$f" | cut -d" " -f1)
+              grep -Eq "^$s [ *]krm-$V-$d(\.exe)?\$" SHA256SUMS || { echo "$d/$f does not match SHA256SUMS"; exit 1; }
+              n=$((n + 1))
+            done
+            test "$n" -eq 9 && "$KET_KRM_BIN" version'
       - uses: anchore/sbom-action@v0.24.3
         with:
           image: ket:scan
@@ -376,6 +409,9 @@ jobs:
           file: deploy/docker/Dockerfile
           platforms: linux/amd64,linux/arm64
           push: true
+          build-args: |
+            KRM_VERSION=${{ inputs.krm_version }}
+            KRM_RELEASE_URL=${{ github.server_url }}/${{ github.repository }}/releases/download
           sbom: true
           provenance: mode=max
           tags: ${{ steps.meta.outputs.tags }}

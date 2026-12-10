@@ -13,6 +13,7 @@ defmodule KetWeb.Krm do
 
   Bodies are JSON (≤ 512 KiB); fields an Op does not know are dropped, so a newer agent keeps working. An ingest
   body is a `krm.v1` Batch (protobuf or JSON, zstd or gzip, ≤ 8 MiB), decoded here by `Ket.Krm.Ingest.decode/3`.
+  The self-monitor's local socket serves the same routes without a token (`call_local/3`, `KetWeb.Krm.Local`, #553).
   Downloads (`/krm/v1/download`, #550) are not served yet.
   """
   import Plug.Conn
@@ -27,8 +28,20 @@ defmodule KetWeb.Krm do
 
   @spec call(Plug.Conn.t(), [String.t()]) :: Plug.Conn.t()
   def call(conn, path) do
+    ip = ClientIP.ip(conn)
+    dispatch(conn, path, ip, fn conn -> Ket.Krm.authenticate(EventsTail.bearer(conn), ip) end)
+  end
+
+  @doc """
+  The same routes on the self-monitor's local socket (`KetWeb.Krm.Local`, 26 §10.1): no token; every request acts
+  as `auth`, this node's self-monitor (`Ket.Krm.Local.auth/1`).
+  """
+  @spec call_local(Plug.Conn.t(), [String.t()], map()) :: Plug.Conn.t()
+  def call_local(conn, path, auth), do: dispatch(conn, path, nil, fn _conn -> {:ok, auth} end)
+
+  defp dispatch(conn, path, ip, authenticate) do
     case route(conn.method, path) do
-      {op, scope} -> serve(conn, op, scope)
+      {op, scope} -> serve(conn, op, scope, ip, authenticate)
       nil -> Problem.send(conn, Error.new(:not_found, "no such KRM route"))
     end
   end
@@ -40,11 +53,10 @@ defmodule KetWeb.Krm do
   defp route("POST", ["ingest"]), do: {"krm.ingest", "ingest"}
   defp route(_method, _path), do: nil
 
-  defp serve(conn, name, scope) do
+  defp serve(conn, name, scope, ip, authenticate) do
     {conn, rid} = RequestId.put(conn)
-    ip = ClientIP.ip(conn)
 
-    with {:ok, auth} <- Ket.Krm.authenticate(EventsTail.bearer(conn), ip),
+    with {:ok, auth} <- authenticate.(conn),
          :ok <- scope_ok(auth, name, scope),
          {:ok, params, conn, extra} <- body(conn, name),
          {:ok, op} <- found(Ket.Ops.fetch(name)),

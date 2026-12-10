@@ -267,7 +267,12 @@ defmodule Ket.Otel.Export.Build do
   """
   @spec request_spans(String.t(), [map()], boolean(), String.t() | nil) :: [map()]
   def request_spans(env_id, spans, error?, dashboard) do
+    # 21 §5.1: every exported span names its request, not only the root
+    rid = Enum.find_value(spans, & &1.attrs["ket.request_id"])
+
     for s <- spans do
+      attrs = if rid, do: Map.put_new(s.attrs, "ket.request_id", rid), else: s.attrs
+
       json = %{
         "traceId" => hex(s.trace_id),
         "spanId" => hex(s.span_id),
@@ -277,7 +282,7 @@ defmodule Ket.Otel.Export.Build do
         "kind" => s.kind,
         "startTimeUnixNano" => Integer.to_string(s.start_ns),
         "endTimeUnixNano" => Integer.to_string(s.end_ns),
-        "attributes" => attrs(Enum.sort(Map.to_list(link_url(s.attrs, dashboard)))),
+        "attributes" => attrs(Enum.sort(Map.to_list(link_url(attrs, dashboard)))),
         "events" =>
           Enum.map(s.events, fn e ->
             %{
@@ -368,11 +373,12 @@ defmodule Ket.Otel.Export.Build do
   end
 
   @doc """
-  The export requests of `items` (one signal): one resource per env (`service.name`, `ket.env_id`) and one scope
+  The export requests of `items` (one signal): one resource per env (`service.name`, `ket.env_id` and the
+  `resource` attributes given: `service.instance.id`, `deployment.environment.name`, 21 §5.1) and one scope
   `ket`. `signal` `"traces"` or `"logs"`.
   """
-  @spec request(String.t(), [map()], String.t()) :: map()
-  def request(signal, items, service) do
+  @spec request(String.t(), [map()], String.t(), map()) :: map()
+  def request(signal, items, service, resource \\ %{}) do
     {res_key, scope_key, list_key} =
       if signal == "traces",
         do: {"resourceSpans", "scopeSpans", "spans"},
@@ -382,7 +388,8 @@ defmodule Ket.Otel.Export.Build do
       for {env_id, group} <- Enum.group_by(items, & &1.env_id) do
         %{
           "resource" => %{
-            "attributes" => attrs([{"service.name", service}, {"ket.env_id", env_id}])
+            "attributes" =>
+              attrs([{"service.name", service}, {"ket.env_id", env_id} | Enum.sort(resource)])
           },
           scope_key => [
             %{
