@@ -76,6 +76,7 @@ defmodule Ket.Ops do
       Ket.Integrations,
       Ket.Keys,
       Ket.Krm,
+      Ket.Live,
       Ket.Maintenance,
       Ket.Messaging,
       Ket.Messaging.Sync,
@@ -438,7 +439,6 @@ defmodule Ket.Ops do
     Ket.Ops.ConsentConfigs.Get,
     Ket.Ops.CrashSettings.Get,
     Ket.Ops.CrashSettings.Update,
-<<<<<<< HEAD
     Ket.Ops.Krm.MonitorsList,
     Ket.Ops.Krm.MonitorsGet,
     Ket.Ops.Krm.MonitorsStatus,
@@ -475,7 +475,6 @@ defmodule Ket.Ops do
     Ket.Ops.Krm.ConfigAck,
     Ket.Ops.Krm.StatusReport,
     Ket.Ops.Krm.Ingest,
-=======
     Ket.Ops.Obs.ApiSettingsGet,
     Ket.Ops.Obs.ApiSettingsUpdate,
     Ket.Ops.Obs.ConnectSnippet,
@@ -486,7 +485,6 @@ defmodule Ket.Ops do
     Ket.Ops.Obs.Sources,
     Ket.Ops.Obs.Tile,
     Ket.Ops.Obs.TraceQL,
->>>>>>> m/ti410
     Ket.Ops.OtelSettings.Get,
     Ket.Ops.OtelSettings.Update,
     Ket.Ops.Otel.LogsSearch,
@@ -525,6 +523,7 @@ defmodule Ket.Ops do
     Ket.Ops.Dashboards.Templates,
     Ket.Ops.Dashboards.Update,
     Ket.Ops.Dashboards.VariablesUpdate,
+    Ket.Ops.Dashboards.SetLive,
     Ket.Ops.Dashboards.View,
     Ket.Ops.Dashboards.ViewReset,
     Ket.Ops.Dashboards.Views,
@@ -1105,6 +1104,8 @@ defmodule Ket.Ops do
     Ket.Ops.Links.List,
     Ket.Ops.Links.Stats,
     Ket.Ops.Links.Update,
+    Ket.Ops.LiveMetrics.Stream,
+    Ket.Ops.LiveMetrics.VariableValues,
     Ket.Ops.Offers.Archive,
     Ket.Ops.Offers.Create,
     Ket.Ops.Offers.Get,

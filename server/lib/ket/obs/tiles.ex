@@ -11,14 +11,16 @@ defmodule Ket.Obs.Tiles do
   `source: "all"` the federated sources are listed as `skipped`. `web_vitals` reads Ket's SDK spans only.
 
   `${param}` placeholders in the config's strings are filled from `params.vars` (the dashboard's params); a filter
-  left empty is dropped.
+  left empty is dropped, and so is a matcher whose placeholder value is left empty. KRM tiles (`metric` with
+  `signal: "krm"`, `node_status`, `top_processes`; 26 §16.2) read Ket's KRM tables (`Ket.Obs.Tiles.Krm`).
   """
   use Boundary,
     top_level?: true,
-    deps: [Ket.Error, Ket.Obs, Ket.Obs.Federation, Ket.Otel]
+    deps: [Ket.Error, Ket.Krm, Ket.Live, Ket.Obs, Ket.Obs.Federation, Ket.Otel]
 
   alias Ket.Error
   alias Ket.Obs.{Federation, PromQL, Query, TraceQL}
+  alias Ket.Obs.Tiles.Krm, as: KrmTiles
   alias Ket.Otel.{Read, Stats}
 
   @trace_sample 2000
@@ -26,6 +28,7 @@ defmodule Ket.Obs.Tiles do
   @steps [10, 30, 60, 300, 600, 1800, 3600, 10_800, 21_600, 43_200, 86_400]
   @max_buckets 500
   @local_only "runs on Ket's own data only"
+  @local %{"source" => "local"}
 
   @doc """
   Runs tile `type` with checked `config` over `params` (`from_ms`, `to_ms`, optional `step_s`, `vars`) for env
@@ -197,6 +200,19 @@ defmodule Ket.Obs.Tiles do
 
     federated(target, c, "log_search", query, opts)
   end
+
+  # KRM node metrics, monitors and processes (26 §16.2): Ket's own tables only
+  defp tile("metric", %{"signal" => "krm"} = c, w, target, opts),
+    do: timed_local(target, @local, fn -> KrmTiles.metric(target.env_id, c, w, ro(opts)) end)
+
+  defp tile("node_status", c, _w, target, _opts),
+    do: timed_local(target, @local, fn -> KrmTiles.node_status(target.env_id, c) end)
+
+  defp tile("top_processes", c, w, target, opts),
+    do:
+      timed_local(target, @local, fn ->
+        KrmTiles.top_processes(target.env_id, c, w, ro(opts))
+      end)
 
   defp tile("metric", %{"promql" => q} = c, w, target, opts) do
     with :ok <- local_only(c) do
@@ -519,6 +535,8 @@ defmodule Ket.Obs.Tiles do
 
   defp prom_num(_v), do: nil
 
+  defp ro(opts), do: Keyword.take(opts[:read_opts] || [], [:conn, :database])
+
   defp window(w),
     do: %{
       from: DateTime.from_unix!(w.from_ms, :millisecond),
@@ -535,9 +553,26 @@ defmodule Ket.Obs.Tiles do
   @doc false
   def fill(config, vars) do
     config
-    |> Map.new(fn {k, v} -> {k, fill_value(v, vars)} end)
+    |> Map.new(fn
+      {"matchers", ms} when is_list(ms) -> {"matchers", fill_matchers(ms, vars)}
+      {k, v} -> {k, fill_value(v, vars)}
+    end)
     |> Map.reject(fn {_, v} -> is_binary(v) and String.trim(v) == "" end)
   end
+
+  # a matcher whose `${param}` value is left empty is dropped (an unset variable matches everything)
+  defp fill_matchers(ms, vars) do
+    for m <- ms, filled = fill_matcher(m, vars), filled != nil, do: filled
+  end
+
+  defp fill_matcher([l, op, v], vars) when is_binary(v) do
+    case fill_value(v, vars) do
+      "" -> if String.contains?(v, "${"), do: nil, else: [l, op, ""]
+      filled -> [l, op, filled]
+    end
+  end
+
+  defp fill_matcher(m, vars), do: fill_value(m, vars)
 
   defp fill_value(s, vars) when is_binary(s),
     do:

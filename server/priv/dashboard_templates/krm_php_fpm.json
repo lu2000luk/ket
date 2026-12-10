@@ -1,0 +1,171 @@
+{
+  "name": "PHP-FPM",
+  "description": "Pool processes, queue and slow requests of PHP-FPM targets",
+  "category": "nodes",
+  "params": [
+    {
+      "name": "monitor",
+      "label": "Node",
+      "default": "",
+      "source": {
+        "kind": "krm_monitor",
+        "multi": true
+      }
+    },
+    {
+      "name": "target",
+      "label": "Target",
+      "default": "",
+      "source": {
+        "kind": "krm_label",
+        "metric": "php.fpm.processes",
+        "label": "target",
+        "multi": true
+      }
+    }
+  ],
+  "variables": {
+    "range": "1h"
+  },
+  "live": {
+    "step": 5,
+    "window_s": 900
+  },
+  "tiles": [
+    {
+      "type": "metric",
+      "title": "Processes",
+      "config": {
+        "signal": "krm",
+        "name": "php.fpm.processes",
+        "aggregation": "avg",
+        "by": [
+          "target",
+          "state"
+        ],
+        "matchers": [
+          [
+            "monitor",
+            "=~",
+            "${monitor}"
+          ],
+          [
+            "target",
+            "=~",
+            "${target}"
+          ]
+        ]
+      },
+      "w": 6,
+      "h": 3
+    },
+    {
+      "type": "metric",
+      "title": "Listen queue",
+      "config": {
+        "signal": "krm",
+        "name": "php.fpm.listen_queue",
+        "aggregation": "max",
+        "by": [
+          "monitor",
+          "target"
+        ],
+        "matchers": [
+          [
+            "monitor",
+            "=~",
+            "${monitor}"
+          ],
+          [
+            "target",
+            "=~",
+            "${target}"
+          ]
+        ]
+      },
+      "w": 6,
+      "h": 3
+    },
+    {
+      "type": "metric",
+      "title": "Accepted connections",
+      "config": {
+        "signal": "krm",
+        "name": "php.fpm.accepted_connections",
+        "aggregation": "rate",
+        "by": [
+          "monitor",
+          "target"
+        ],
+        "matchers": [
+          [
+            "monitor",
+            "=~",
+            "${monitor}"
+          ],
+          [
+            "target",
+            "=~",
+            "${target}"
+          ]
+        ]
+      },
+      "w": 6,
+      "h": 3
+    },
+    {
+      "type": "metric",
+      "title": "Max children reached",
+      "config": {
+        "signal": "krm",
+        "name": "php.fpm.max_children_reached",
+        "aggregation": "increase",
+        "by": [
+          "monitor",
+          "target"
+        ],
+        "matchers": [
+          [
+            "monitor",
+            "=~",
+            "${monitor}"
+          ],
+          [
+            "target",
+            "=~",
+            "${target}"
+          ]
+        ]
+      },
+      "w": 6,
+      "h": 3
+    },
+    {
+      "type": "metric",
+      "title": "Slow requests",
+      "config": {
+        "signal": "krm",
+        "name": "php.fpm.slow_requests",
+        "aggregation": "increase",
+        "by": [
+          "monitor",
+          "target"
+        ],
+        "matchers": [
+          [
+            "monitor",
+            "=~",
+            "${monitor}"
+          ],
+          [
+            "target",
+            "=~",
+            "${target}"
+          ]
+        ]
+      },
+      "w": 6,
+      "h": 3
+    }
+  ]
+}

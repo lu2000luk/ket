@@ -21,7 +21,13 @@ defmodule Ket.Insights.Dashboards do
   dashboard variables (15 §5.1). `w` is the width in twelfths of the grid, `h` the height in rows; the list order is
   the layout order. `variables` (`range`, `date_from`, `date_to`, `interval`, `filters`, `params`) apply to every
   tile: AST insights take the date range and interval, SQL insights get them as `{date_from}`/`{date_to}`/
-  `{interval}`/`{filters}` and `params` as their declared params.
+  `{interval}`/`{filters}` and `params` as their declared params. `param_sources` (26 §16.2) says where a param's
+  values come from: `krm_monitor` (the `$monitor` variable: monitor ids) or `krm_label` (values of a label of a KRM
+  metric), with `multi` for several values joined as `a|b`.
+
+  Live boards (26 §16.2, #558): `live` streams the dashboard's `metric` (non-PromQL), `node_status` and
+  `top_processes` tiles over `live_metrics.stream` every `live_step` seconds (1..60) over the last `live_window_s`
+  seconds (300..21600); its other tiles refresh at their normal interval.
 
   Views (15 §5): a row with a `view_key` is a layout of a built-in page (the Overview), `owner_id` set for a
   member's personal variant; such rows are never listed or read as dashboards (`view_row/3`, `put_view/5`,
@@ -49,7 +55,8 @@ defmodule Ket.Insights.Dashboards do
   @connector_name ~r/\A[a-z][a-z0-9_\-]{0,62}\z/
   @tile_keys ~w(id type insight_id text title w h viz query widget config lock action)
   @compared ~w(type insight_id text query widget config action)
-  @variable_keys ~w(range date_from date_to interval filters params)
+  @variable_keys ~w(range date_from date_to interval filters params param_sources)
+  @source_kinds ~w(krm_monitor krm_label)
   @intervals ~w(minute hour day week month year)
   @max_tiles 50
   @max_text 10_000
@@ -68,6 +75,9 @@ defmodule Ket.Insights.Dashboards do
     field :owner_id, :string
     field :base_version, :integer
     field :sidebar, Ket.Types.JSON
+    field :live, :boolean, default: false
+    field :live_step, :integer, default: 5
+    field :live_window_s, :integer, default: 900
     timestamps()
     field :deleted_at, :utc_datetime_usec
   end
@@ -75,10 +85,26 @@ defmodule Ket.Insights.Dashboards do
   @doc false
   def changeset(d, attrs) do
     d
-    |> cast(attrs, [:name, :description, :tiles, :variables, :icon, :sidebar, :owner_id])
+    |> cast(attrs, [
+      :name,
+      :description,
+      :tiles,
+      :variables,
+      :icon,
+      :sidebar,
+      :owner_id,
+      :live,
+      :live_step,
+      :live_window_s
+    ])
     |> validate_required([:name])
     |> validate_length(:name, min: 1, max: 200)
     |> validate_length(:description, max: 1000)
+    |> validate_number(:live_step, greater_than_or_equal_to: 1, less_than_or_equal_to: 60)
+    |> validate_number(:live_window_s,
+      greater_than_or_equal_to: 300,
+      less_than_or_equal_to: 21_600
+    )
     |> validate_pin()
   end
 
@@ -216,6 +242,18 @@ defmodule Ket.Insights.Dashboards do
 
   @spec variables(String.t(), String.t(), map) :: {:ok, t} | {:error, Error.t()}
   def variables(project_id, id, vars), do: update(project_id, id, %{variables: vars})
+
+  @doc "Turns live streaming on or off (26 §16.2); `step` (s) and `window_s` are kept when nil."
+  @spec set_live(String.t(), String.t(), boolean(), pos_integer() | nil, pos_integer() | nil) ::
+          {:ok, t} | {:error, Error.t()}
+  def set_live(project_id, id, live, step, window_s) do
+    attrs =
+      Map.reject(%{live: live, live_step: step, live_window_s: window_s}, fn {_, v} ->
+        is_nil(v)
+      end)
+
+    update(project_id, id, attrs)
+  end
 
   # the read-modify-write helpers run inside the Op's write transaction: on Postgres the row lock makes concurrent
   # edits of one dashboard serialise instead of losing one (SQLite's IMMEDIATE write transaction already does)
@@ -621,9 +659,36 @@ defmodule Ket.Insights.Dashboards do
         bad("params is an object")
 
       true ->
-        :ok
+        param_sources(vars["param_sources"])
     end
   end
+
+  # 26 §16.2: where a param's values come from: `krm_monitor` (the env's monitors, ids) or `krm_label` (values of
+  # `label` of `metric` from krm_series); `multi` joins several values as `a|b`
+  defp param_sources(nil), do: :ok
+
+  defp param_sources(%{} = sources) when map_size(sources) <= 20 do
+    if Enum.all?(sources, fn {name, src} -> param_name?(name) and param_source?(src) end),
+      do: :ok,
+      else:
+        bad(
+          ~s(param_sources maps a param to {"kind": "krm_monitor" | "krm_label", "metric"?, "label"?, "multi"?})
+        )
+  end
+
+  defp param_sources(_), do: bad("param_sources is an object of at most 20 params")
+
+  defp param_name?(n), do: Regex.match?(~r/\A\w{1,64}\z/, n)
+
+  defp param_source?(%{"kind" => kind} = src) when kind in @source_kinds do
+    map_size(Map.drop(src, ~w(kind metric label multi))) == 0 and
+      src["multi"] in [nil, true, false] and
+      (kind == "krm_monitor" or (label_name?(src["metric"]) and label_name?(src["label"])))
+  end
+
+  defp param_source?(_src), do: false
+
+  defp label_name?(s), do: is_binary(s) and byte_size(s) in 1..256
 
   defp stringify(v), do: v |> Jason.encode!() |> Jason.decode!()
 
