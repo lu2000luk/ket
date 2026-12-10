@@ -8,7 +8,9 @@
   "scripts": {
     "build": "turbo run build",
     "typecheck": "turbo run typecheck",
-    "lint": "biome check ."
+    "lint": "biome check .",
+    "docs:gen": "node scripts/docs/gen-script-ref.mjs",
+    "docs:check": "node scripts/docs/gen-script-ref.mjs --check && node scripts/docs/check-docs.mjs && node scripts/docs/check-snippets.mjs"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.8",

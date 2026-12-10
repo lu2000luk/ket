@@ -10,7 +10,7 @@
 The same kind on both sides is allowed (moving to another server). The command never writes to or deletes the
 source; when it is done you switch the env and restart Ket yourself.
 
-```
+```text
 ket migrate <from> <to> [--from-url URL] [--to-url URL] [--from-password-file F] [--to-password-file F]
                         [--tables a,b] [--batch-rows N] [--resume | --restart] [--yes] [--verify-only]
                         [--accept-rollup-loss] [--json]

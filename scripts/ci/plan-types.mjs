@@ -1,4 +1,4 @@
-// plan-types (01 §3.4): every ```ts block in docs/**/*.md, except ```ts nocheck, must pass `tsc --strict --noEmit`
+// plan-types (01 §3.4): every ```ts block in docs/plan/*.md, except ```ts nocheck, must pass `tsc --strict --noEmit`
 // against @ket/script-types. The plan's own `interface Register` block is the fixture env.d.ts (03 §7).
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -16,7 +16,8 @@ export function checkTypes(root, dts = join(root, "packages/script-types/index.d
   const files = [dts];
   try {
     let n = 0;
-    for (const doc of walk(join(root, "docs"), ".md")) {
+    // the rest of docs/ is check-snippets.mjs (scripts/docs), which also knows browser and TSX blocks
+    for (const doc of walk(join(root, "docs", "plan"), ".md")) {
       for (const b of fences(doc)) {
         if (b.info !== "ts") continue; // "ts nocheck <reason>" is skipped
         if (b.body.startsWith(D_TS_MARK)) {

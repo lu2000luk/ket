@@ -163,6 +163,20 @@ jobs:
       - run: mise x -- node check.mjs
         working-directory: deploy/helm
 
+  # 08 §4.4: the script API reference is current, ts/tsx snippets type-check, relative links and anchors resolve,
+  # files ≤ 100 KB with language-tagged fences. The REST and MCP references are checked by Ket.MCP.ReferenceTest.
+  docs:
+    if: inputs.jobs == 'all' || contains(format(',{0},', inputs.jobs), ',docs,')
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: jdx/mise-action@v5.2.10
+        with:
+          install_args: node pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm docs:check
+      - run: node --test scripts/docs/test/docs.test.mjs
+
   # SDK_SPEC §5: the Elixir SDK runs the wire and flag vectors (and its copy of Ket.Flags.Eval) against the shared files
   sdk-elixir:
     if: inputs.jobs == 'all' || contains(format(',{0},', inputs.jobs), ',sdk-elixir,')
