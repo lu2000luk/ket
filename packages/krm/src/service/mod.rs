@@ -488,6 +488,12 @@ pub fn scm_params(layout: &Layout, config: &Path, account: &str) -> ScmParams {
 fn windows_install(plan: &mut Plan, layout: &Layout, opts: &InstallOpts, config: &Path, toml: &str, account: &str) {
     let config_dir = parent(config);
     plan.steps.push(Step::Mkdir { path: layout.state.clone(), mode: 0o750 });
+    // lock the state directory (buffer, token, krm.toml) to SYSTEM and Administrators before any secret lands in it:
+    // ProgramData grants Users read by inheritance
+    let state = path_str(&layout.state);
+    let mut lock = vec![s("icacls"), state.clone(), s("/inheritance:r"), s("/grant:r")];
+    lock.extend(WIN_ADMINS.iter().map(|g| s(g)));
+    plan.steps.push(Step::Run { argv: lock, allow_fail: false });
     if config_dir != layout.state {
         plan.steps.push(Step::Mkdir { path: config_dir, mode: 0o755 });
     }
@@ -503,13 +509,13 @@ fn windows_install(plan: &mut Plan, layout: &Layout, opts: &InstallOpts, config:
     let params = scm_params(layout, config, account);
     let grantee = params.account.clone();
     plan.steps.push(Step::Scm(Scm::Create(Box::new(params))));
-    // the state directory (buffer, token, krm.toml) only for SYSTEM, Administrators and the service account
-    let mut icacls = vec![path_str(&layout.state), s("/inheritance:r"), s("/grant:r")];
-    icacls.extend(WIN_ADMINS.iter().map(|g| s(g)));
+    // the service's virtual account resolves only once the service exists
     if let Some(a) = grantee {
-        icacls.push(format!("{a}:(OI)(CI)M"));
+        plan.steps.push(Step::Run {
+            argv: vec![s("icacls"), state, s("/grant:r"), format!("{a}:(OI)(CI)M")],
+            allow_fail: false,
+        });
     }
-    plan.steps.push(Step::Run { argv: [vec![s("icacls")], icacls].concat(), allow_fail: false });
     if opts.start {
         plan.steps.push(Step::Scm(Scm::Start));
     }
@@ -703,10 +709,7 @@ fn exec(step: &Step) -> Result<(), String> {
             std::fs::create_dir_all(path).map_err(|e| format!("{}: {e}", path.display()))?;
             set_mode(path, *mode)
         }
-        Step::Write { path, mode, contents, .. } => {
-            std::fs::write(path, contents).map_err(|e| format!("{}: {e}", path.display()))?;
-            set_mode(path, *mode)
-        }
+        Step::Write { path, mode, contents, .. } => write_file(path, *mode, contents),
         Step::Ensure { check, create } => {
             let present = std::process::Command::new(&check[0])
                 .args(&check[1..])
@@ -743,6 +746,29 @@ fn set_mode(path: &Path, mode: u32) -> Result<(), String> {
         .map_err(|e| format!("{}: {e}", path.display()))
 }
 
+// created with its final mode, and an existing file narrowed before the new contents land
+#[cfg(unix)]
+fn write_file(path: &Path, mode: u32, contents: &str) -> Result<(), String> {
+    use std::io::Write;
+    use std::os::unix::fs::OpenOptionsExt;
+    if path.exists() {
+        set_mode(path, mode)?;
+    }
+    std::fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .mode(mode)
+        .open(path)
+        .and_then(|mut f| f.write_all(contents.as_bytes()))
+        .map_err(|e| format!("{}: {e}", path.display()))
+}
+
+#[cfg(not(unix))]
+fn write_file(path: &Path, _mode: u32, contents: &str) -> Result<(), String> {
+    std::fs::write(path, contents).map_err(|e| format!("{}: {e}", path.display()))
+}
+
 // Windows: the state directory's ACL (icacls step) is the boundary, not mode bits
 #[cfg(not(unix))]
 fn set_mode(_path: &Path, _mode: u32) -> Result<(), String> {
@@ -775,6 +801,24 @@ pub fn read_token_file(path: &Path) -> Result<String, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn write_file_never_widens_the_mode() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("krm-write-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("krm.toml");
+        std::fs::write(&path, "old").unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).unwrap();
+        write_file(&path, 0o640, "new").unwrap();
+        assert_eq!(std::fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o640);
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "new");
+        let fresh = dir.join("token");
+        write_file(&fresh, 0o600, "t").unwrap();
+        assert_eq!(std::fs::metadata(&fresh).unwrap().permissions().mode() & 0o777, 0o600);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 
     fn opts(credential: Credential) -> InstallOpts {
         InstallOpts {
