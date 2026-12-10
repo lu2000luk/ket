@@ -108,6 +108,8 @@ defmodule Ket.Config do
     symbolizer_threads: [type: :pos_integer, default: 2],
     symbolizer_mode: [type: {:in, [:process, :nocgroup]}, default: :process],
     symcache_dir: [type: :string, default: "/var/lib/ket/symcache"],
+    krm_bin: [type: :string, default: "/opt/ket/krm/krm"],
+    krm_socket: [type: {:or, [:string, nil]}],
     symcache_max_bytes: [type: :pos_integer, default: 10 * 1024 * 1024 * 1024],
     webhooks_allow_private_network: [type: :boolean, default: false],
     exports_allow_private_network: [type: :boolean, default: false],
@@ -254,6 +256,9 @@ defmodule Ket.Config do
     {:symbolizer_threads, "KET_SYMBOLIZER_THREADS", :pos_int, false},
     {:symbolizer_mode, "KET_SYMBOLIZER_MODE", :workerd_mode, false},
     {:symcache_dir, "KET_SYMCACHE_DIR", :string, false},
+    # the self-monitor (26 §10): the KRM binary it runs, and its UDS listener (default <KET_DATA_DIR>/krm/krm.sock)
+    {:krm_bin, "KET_KRM_BIN", :string, false},
+    {:krm_socket, "KET_KRM_SOCKET", :string, false},
     {:symcache_max_bytes, "KET_SYMCACHE_MAX_BYTES", :pos_int, false},
     # outbound webhooks may reach RFC 1918 / CGNAT / ULA targets (01 §13; loopback and metadata stay blocked)
     {:webhooks_allow_private_network, "KET_WEBHOOKS_ALLOW_PRIVATE_NETWORK", :bool, false},

@@ -764,6 +764,79 @@ defmodule Ket.Analytics.Doris do
   @impl true
   def backup(_opts), do: {:ok, :none}
 
+  # 26 §10.3: frontends and backends alive with their versions, tablets and disk use per backend
+  # [verify] compaction score and load errors need the BE HTTP metrics and SHOW LOAD per database (not read yet)
+  @impl true
+  def health(opts) do
+    opts = [conn: Keyword.get(opts, :conn, :read), raw: true]
+
+    show = fn sql ->
+      case query({sql, %{}}, opts) do
+        {:ok, %Result{} = r} -> r
+        _ -> %Result{}
+      end
+    end
+
+    health_rows(show.("SHOW FRONTENDS"), show.("SHOW BACKENDS"))
+  end
+
+  @doc false
+  # the metrics of `SHOW FRONTENDS` and `SHOW BACKENDS` results (pure: the goldens feed recorded rows)
+  def health_rows(%Result{} = fe, %Result{} = be) do
+    nodes = fn %Result{columns: cols, rows: rows}, role ->
+      for row <- rows || [], is_list(row) do
+        r = Map.new(Enum.zip(cols || [], row))
+
+        {Map.get(r, "Host", ""),
+         %{
+           "role" => role,
+           "host" => to_string(Map.get(r, "Host", "")),
+           "version" => to_string(Map.get(r, "Version", ""))
+         }, r}
+      end
+    end
+
+    alive = &if(to_string(&1["Alive"]) == "true", do: 1, else: 0)
+
+    fes =
+      for {_h, labels, r} <- nodes.(fe, "frontend"),
+          do: {"ket.analytics.node.alive", labels, alive.(r)}
+
+    bes =
+      for {host, labels, r} <- nodes.(be, "backend"),
+          {name, value} <- [
+            {"ket.analytics.node.alive", alive.(r)},
+            {"ket.analytics.tablets", number(r["TabletNum"])},
+            {"ket.analytics.disk.used_ratio", pct(r["MaxDiskUsedPct"] || r["UsedPct"])}
+          ],
+          value != nil do
+        {name,
+         if(name == "ket.analytics.node.alive", do: labels, else: %{"host" => to_string(host)}),
+         value}
+      end
+
+    fes ++ bes
+  end
+
+  defp number(n) when is_number(n), do: n
+
+  defp number(s) when is_binary(s) do
+    case Float.parse(s) do
+      {f, _} -> f
+      :error -> nil
+    end
+  end
+
+  defp number(_), do: nil
+
+  defp pct(s) when is_binary(s),
+    do: s |> String.trim_trailing("%") |> String.trim() |> number() |> ratio()
+
+  defp pct(n), do: n |> number() |> ratio()
+
+  defp ratio(nil), do: nil
+  defp ratio(n), do: n / 100
+
   # Exports (`Ket.Pipelines.Export.Local`): `{:object, dest, path}` is written by Doris itself for a Parquet export
   # to S3/GCS (`INTO OUTFILE`, `{:ok, %{files: names}}`), else `{:error, :unsupported}` (Ket pages and uploads); a
   # local `path` gets the rows paged through Ket (`Ket.Analytics.Doris.Export.file/5`, ordered by `:order`)

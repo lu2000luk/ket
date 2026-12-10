@@ -11,6 +11,7 @@ defmodule Ket.Roles do
       Ket.Shard,
       Ket.Scripts,
       Ket.Ingest,
+      Ket.Krm,
       Ket.Otel,
       Ket.UserKV
     ],
@@ -20,6 +21,7 @@ defmodule Ket.Roles do
   alias Ket.AI.Cache
   alias Ket.Crashes.Pipeline
   alias Ket.Crashes.Symbolizer
+  alias Ket.Krm
   alias Ket.Roles.{Keeper, Member}
 
   alias Ket.Ingest.{Geo, UA, WAL}
@@ -123,7 +125,17 @@ defmodule Ket.Roles do
 
   # api and query serve from the shared endpoint and Repo: the member is their whole subtree, so the role shows as
   # running in `Ket.Cluster` (admin.status, the per-node rate limit shares) while this node runs it
-  defp children(role) when role in [:api, :query], do: [{Member, role}]
+  defp children(:query), do: [{Member, :query}]
+
+  # the KRM self-monitor of this node (26 §10.1): idle until enabled in the instance settings
+  defp children(:api) do
+    if Krm.Local.enabled?(),
+      do: [
+        {Member, :api},
+        {Krm.Local, cgroup_delegate: &Runtime.Cgroup.delegate/1}
+      ],
+      else: [{Member, :api}]
+  end
 
   defp children(:scripts) do
     boot = Application.get_env(:ket, :boot, [])

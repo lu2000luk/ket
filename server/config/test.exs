@@ -12,6 +12,8 @@ config :ket, start_runtime: false
 
 # the ket-symbolizer sidecar of jobs nodes; Ket.Crashes.SymbolizerTest starts its own against the built binary
 config :ket, start_symbolizer: false
+# the KRM self-monitor runs only where a test starts it (Ket.Krm.LocalTest)
+config :ket, start_krm_local: false
 
 # the public listener would collide on the fixed port; edge tests start their own on port 0
 config :ket, start_public: false
