@@ -1,0 +1,98 @@
+{{- /*
+KRM on every node (26 §11.3, #550), off by default. Each pod enrolls its node with the enrollment key from a Secret
+(26 §9.2): the first hello creates the monitor `$(NODE_NAME)` and saves its own revocable token in the host's
+/var/lib/krm, so a restarted pod keeps its token. Values (all optional but the Secret):
+  krm.daemonset.enabled                 false
+  krm.daemonset.enrollmentKeySecret     Secret holding the enrollment key (required when enabled)
+  krm.daemonset.enrollmentKeySecretKey  key in that Secret [key]
+  krm.daemonset.endpoint                Ket base URL [publicUrl]
+  krm.daemonset.image.repository        [ket-krm; published as ghcr.io/<org>/ket-krm]
+  krm.daemonset.image.tag               [the chart's appVersion: KRM versions follow Ket's]
+  krm.daemonset.resources, nodeSelector, tolerations [every taint], priorityClassName, podAnnotations, env
+The pods use their own app.kubernetes.io/name, so Ket's services, cluster DNS and NetworkPolicy never select them.
+*/ -}}
+{{- $krm := .Values.krm | default dict -}}
+{{- $ds := get $krm "daemonset" | default dict -}}
+{{- if $ds.enabled }}
+{{- $image := $ds.image | default dict }}
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: {{ include "ket.fullname" . }}-krm
+  labels:
+    {{- include "ket.labels" . | nindent 4 }}
+    app.kubernetes.io/component: krm
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: {{ include "ket.name" . }}-krm
+      app.kubernetes.io/instance: {{ .Release.Name }}
+  updateStrategy:
+    type: RollingUpdate
+    rollingUpdate: { maxUnavailable: 1 }
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: {{ include "ket.name" . }}-krm
+        app.kubernetes.io/instance: {{ .Release.Name }}
+        app.kubernetes.io/component: krm
+      {{- with $ds.podAnnotations }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+    spec:
+      # the host's processes and interfaces, not the pod's
+      hostPID: true
+      hostNetwork: true
+      dnsPolicy: ClusterFirstWithHostNet
+      automountServiceAccountToken: false
+      {{- with $ds.priorityClassName }}
+      priorityClassName: {{ . }}
+      {{- end }}
+      tolerations:
+        {{- toYaml ($ds.tolerations | default (list (dict "operator" "Exists"))) | nindent 8 }}
+      {{- with $ds.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      containers:
+        - name: krm
+          image: "{{ $image.repository | default "ket-krm" }}:{{ $image.tag | default .Chart.AppVersion }}"
+          imagePullPolicy: {{ $image.pullPolicy | default "IfNotPresent" }}
+          args: ["run"]
+          env:
+            - name: NODE_NAME
+              valueFrom: { fieldRef: { fieldPath: spec.nodeName } }
+            - name: KRM_NAME
+              value: "$(NODE_NAME)"
+            - name: KRM_ENDPOINT
+              value: {{ $ds.endpoint | default .Values.publicUrl | quote }}
+            - name: KRM_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ required "krm.daemonset.enrollmentKeySecret is required with krm.daemonset.enabled" $ds.enrollmentKeySecret }}
+                  key: {{ $ds.enrollmentKeySecretKey | default "key" }}
+            - name: KRM_HOST_ROOT
+              value: /host
+            {{- range $k, $v := $ds.env }}
+            - name: {{ $k }}
+              value: {{ $v | quote }}
+            {{- end }}
+          securityContext:
+            runAsUser: 0
+            readOnlyRootFilesystem: true
+            allowPrivilegeEscalation: false
+            # other users' /proc/<pid>/fd and runtime attach (26 §3)
+            capabilities: { drop: [ALL], add: [DAC_READ_SEARCH, SYS_PTRACE] }
+          resources:
+            {{- toYaml ($ds.resources | default (dict "requests" (dict "cpu" "20m" "memory" "32Mi") "limits" (dict "memory" "128Mi"))) | nindent 12 }}
+          volumeMounts:
+            - { name: host, mountPath: /host, readOnly: true, mountPropagation: HostToContainer }
+            - { name: state, mountPath: /var/lib/krm }
+      volumes:
+        - name: host
+          hostPath: { path: / }
+        # the offline buffer and the node's saved token
+        - name: state
+          hostPath: { path: /var/lib/krm, type: DirectoryOrCreate }
+{{- end }}

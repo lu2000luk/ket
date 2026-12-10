@@ -455,6 +455,20 @@ defmodule Ket.Tenancy do
   def get_environment(id), do: fetch(Environment, id)
   def list_environments(project_id), do: list(Environment, project_id: project_id)
 
+  @doc "The first production environment of the oldest project, or nil (the KRM self-monitor's default, 26 §28)."
+  @spec first_production_environment() :: struct() | nil
+  def first_production_environment do
+    Repo.one(
+      from(e in live(Environment),
+        join: p in ^live(Project),
+        on: p.id == e.project_id,
+        where: e.kind == :production,
+        order_by: [p.inserted_at, p.id, e.inserted_at, e.id],
+        limit: 1
+      )
+    )
+  end
+
   @doc "Every behaviour switch of `env` (`Ket.Tenancy.EnvBehaviour`): the stored ones over its kind's."
   @spec env_behaviour(map()) :: %{String.t() => boolean()}
   defdelegate env_behaviour(env), to: Ket.Tenancy.EnvBehaviour, as: :effective

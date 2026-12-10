@@ -19,7 +19,10 @@ defmodule Ket.Krm do
       profiles, labels, max uses): a hello with one creates (or adopts a `pending`) monitor and returns that
       monitor's own new token once.
     * **Agent API** (`KetWeb.Krm`, `/krm/v1/*`): `hello/2`, `config_poll/3` (long poll), `config_ack/2`,
-      `status_report/2`, `krm.ingest` (`Ket.Krm.Ingest`). The local socket of the self-monitor is #553's.
+      `status_report/2`, `krm.ingest` (`Ket.Krm.Ingest`), on the listener and on the self-monitor's local socket.
+    * **Self-monitor** (#553, 26 §10): `Ket.Krm.Self` (instance settings, `ket@<hostname>` monitors),
+      `Ket.Krm.Local` (the local socket and the supervised KRM per `api` node) and `Ket.Krm.SelfReport` (Ket's
+      internals under the same monitor).
     * **Storage** (#552): `krm_samples`, `krm_rollups` and `krm_series` on every analytics backend through the edge
       WAL (`Ket.Krm.Ingest`, also for OTLP-mode agents: `Ket.Krm.Otlp`), rolled up each minute
       (`Ket.Krm.Rollup`, `Ket.Krm.Sketch`) and read by step (`Ket.Krm.Read`).
@@ -31,6 +34,7 @@ defmodule Ket.Krm do
     deps: [
       Ket.Actor,
       Ket.Analytics,
+      Ket.Cluster,
       Ket.Error,
       Ket.Flags,
       Ket.ID,
@@ -38,6 +42,7 @@ defmodule Ket.Krm do
       Ket.Keys,
       Ket.Otel,
       Ket.Repo,
+      Ket.Telemetry,
       Ket.Tenancy,
       Ket.Types.JSON,
       Ket.Wire
@@ -48,6 +53,7 @@ defmodule Ket.Krm do
       Ingest,
       IngestState,
       Install,
+      Local,
       Monitor,
       Otlp,
       Presence,
@@ -55,6 +61,8 @@ defmodule Ket.Krm do
       Read,
       Retention,
       Rollup,
+      Self,
+      SelfReport,
       Sketch
     ]
 

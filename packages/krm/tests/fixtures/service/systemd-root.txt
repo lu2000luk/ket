@@ -1,0 +1,37 @@
+# krm service install (systemd)
+# warning: the service runs as root: every collector can read everything; prefer the krm user plus the capabilities or groups a collector reports as permission_denied
+install /tmp/krm -> /usr/local/bin/krm
+mkdir /opt/krm (0755)
+write /opt/krm/krm.toml (0640)
+  | name = "web-1"
+  | endpoint = "https://ket.example.com"
+  | token = "ket_krm_enroll_key_abcd"
+run chown root:root /opt/krm/krm.toml
+mkdir /var/lib/krm (0750)
+run chown -R root:root /var/lib/krm
+write /etc/systemd/system/krm.service (0644)
+  | # KetResourceMonitor as a systemd service (26 §11.2), written by `krm service install`
+  | [Unit]
+  | Description=KetResourceMonitor (krm)
+  | After=network-online.target
+  | Wants=network-online.target
+  | 
+  | [Service]
+  | Type=notify
+  | NotifyAccess=main
+  | WatchdogSec=60
+  | ExecStart=/usr/local/bin/krm --config /opt/krm/krm.toml run
+  | User=root
+  | Group=root
+  | Restart=always
+  | RestartSec=5
+  | ProtectSystem=strict
+  | ProtectHome=read-only
+  | PrivateTmp=true
+  | NoNewPrivileges=true
+  | ReadWritePaths=/var/lib/krm
+  | 
+  | [Install]
+  | WantedBy=multi-user.target
+run systemctl daemon-reload
+run systemctl enable krm

@@ -443,6 +443,28 @@ As built (#551): `Ket.Krm` holds `krm_monitors` (`krm_`), `krm_profiles` (`krp_`
 
 They appear on the Nodes page as a "Ket" tab of the self-monitor and as the shipped "Ket self" board (§16.3) and Grafana dashboard (§17.2).
 
+**As built (#553, self-monitor).**
+- **Ops and settings.** `krm_self.get`, `krm_self.enable` (`env_id?`, `node?`), `krm_self.disable` (`node?`), `krm_instance_settings.get` and `krm_instance_settings.update` (`public_downloads`, `self_env_id`). They are admin Ops (`instance:admin`) on org-scoped paths `/api/v1/orgs/:org_id/admin/krm[/self[/enable|/disable]]`, since the registry has no unscoped admin path; an env from another org is `not_found`. The settings are the `instance_settings` row `krm`: `{"public_downloads", "self": {"enabled", "env_id", "nodes": {node => bool}}}`. A whole-instance toggle clears the node overrides. Without `env_id`, the first production environment (oldest project) is used. Moving the env retires the old node monitor (disabled, data kept) and adopts or creates `ket@<host>` in the new one. An existing monitor of that name is adopted and marked `self`. `public_downloads` is stored only: no Op serves downloads yet (neither #550 nor #553 owns `krm_downloads.*`), and `download_source` is not stored.
+- **Names.** `ket@` + the hostname lowercased, runs of characters outside `[a-z0-9._-]` replaced by `-`, at most 63 characters.
+- **`Ket.Krm.Local`** (`api` role, `config :ket, start_krm_local:`, off in tests) is in the process group `:ket_krm_local`, so a toggle reaches every node (`Local.apply_all/1`, 30 s per node). States: `off`, `starting`, `running`, `backoff`, `crashed`, `no_binary`. MuonTrap runs KRM **without output capture**: MuonTrap's output acknowledgements go through the child's stdin, which `--parent-watch` reads as the parent's liveness. KRM's stderr goes to Ket's stderr. The cgroup is `ket/krm` (64 MiB `memory.max`, `memory.oom.group`, 0.5 core) when `Ket.Scripts.Runtime.Cgroup.delegate/1` succeeds, else no cgroup. The Port mode (Windows, and the `--parent-watch` test) logs KRM's output lines. Backoff is 1, 2, 4, 8, 16, 32, 60 s; a run of 60 s resets it. The fifth exit within 10 min stops restarts, sets the monitor `degraded` with the reason, and waits for `krm_self.enable` (which resets the count). A missing or non-executable `KET_KRM_BIN` (default `/opt/ket/krm/krm`) gives `no_binary`, and SelfReport still runs.
+- **Local socket.** A Bandit listener on `{:local, KET_KRM_SOCKET}` (default `<data_dir>/krm/krm.sock`, mode 0600, removed on disable) serves `KetWeb.Krm.Local`. That plug routes `/krm/v1/*` like the network listener, with a fixed `:krm` actor for the node's monitor (scopes `ingest logs config otlp`, no key). The bootstrap `krm.toml` (0600) holds `name`, `endpoint = "unix://<socket>"` and `buffer_dir`. The plug module comes from `config :ket, Ket.Krm.Local, plug:` because `Ket.Krm` cannot depend on `KetWeb`. There is no Windows named-pipe listener (no native Windows server build).
+- **Windows Job Object: not built.** A job that KRM puts itself in kills only KRM's own children when KRM exits. Killing KRM when Ket dies would need Ket to create the job, and `--parent-watch` (stdin EOF) already covers that.
+- **Self profile.** Built-in profile `ket-self` with `{"labels": {"ket_self": "true"}}`. The default process watches of §10.2 wait for the process collector (#547).
+- **krm-host** is the override file `deploy/compose/krm-host.yml`, not a compose profile: a profile cannot change an existing service. It sets `pid: host` and `KRM_HOST_ROOT=/host`, and mounts `/` at `/host` read-only (`rslave`) with `/proc` and `/sys` at `/host/proc` and `/host/sys`. KRM reads `<host_root>/etc`, `/proc` and `/sys`, so the root is `/host`, not `/host/root`.
+- **SelfReport.** Points are written straight through `Ket.Krm.Ingest` under the self-monitor every `report_ms` (10 s), followed by a contact. Scheduler utilization comes from `:erlang.statistics(:scheduler_wall_time_all)` deltas (`runtime_tools` is not in the release), with `scheduler` labels plus `total`. The largest message queue is labelled with a hash of the pid. The Ket group is every Peep metric (counters as totals; distributions as `<name>.p95` over the 10 s delta plus `<name>.count`), `ket.roles.up{role}` and `ket.oban.queue.oldest_age{queue}`. workerd processes and inflight per pool and state, and open breakers, became Peep metrics (`ket.workerd.processes`, `ket.workerd.inflight`, `ket.scripts.breakers.open`, polled every 10 s), so Prometheus shows them too. The App DB group on Postgres reports connections, max connections, transaction and rollback totals, deadlocks, cache hit ratio, size and replay lag; on SQLite it reports file and `-wal` size. The analytics group is the new `Ket.Analytics.Backend.health/1`, labelled `backend`:
+  - ClickHouse: `system.metrics` and `system.asynchronous_metrics`, parts per table (top 20), replication queue.
+  - DuckDB: file and WAL size, `duckdb_memory()` against `memory_limit`, owner mailbox.
+  - Doris: `SHOW FRONTENDS` and `SHOW BACKENDS` alive and version, tablets, and disk used ratio.
+- **Not built.** These remain **[verify]**:
+  - Doris compaction score and load errors.
+  - ClickHouse insert and query errors.
+  - SQLite busy timeouts.
+  - workerd isolates, restarts and per-process RSS and CPU (the process watch, #547).
+  - Ecto pool queue time p95 (it is in the Peep repo metrics when present).
+
+  The Nodes page toggle and "Ket" tab are #557. Railway replica adoption by name is #572.
+- **Tests.** `test/ket/krm/local_test.exs` covers enable and hello over the socket with a fake escript KRM, toggling off and on, backoff, the crash cap, the `--parent-watch` exit, `no_binary`, settings and node overrides, local auth, names, the krm-host file, and the real binary under `:krm_binary`. `test/ket/krm/self_report_test.exs` checks every group on the test node. `test/ket/analytics/health_test.exs` covers health on each configured backend.
+
 ## 11. CLI, service install and distribution
 
 ### 11.1 CLI
@@ -486,6 +508,60 @@ The Helm chart (#126) gains `krm.daemonset.enabled` (off): a DaemonSet with host
 - **Bundled with Ket:** the Ket Docker image copies every KRM binary (the seven targets and the two Linux GPU variants of §27) and `SHA256SUMS` into `/opt/ket/krm/<os>-<arch>/` (`KET_KRM_DIST_DIR`) from the matching KRM release; the Linux binary of the image's own architecture is also `KET_KRM_BIN` for the self-monitor. Single-file Ket binaries (#202) embed only their own platform's KRM; downloads for other platforms are fetched on first request from the GitHub release of the same version and cached in `KET_KRM_DIST_DIR` (open default 9).
 - **Served by Ket:** `GET /krm/v1/download/<os>/<arch>` returns the binary bundled with this Ket version with its sha256 in a header and at `…/sha256`; `krm_downloads.list` returns versions, platforms, sizes and checksums. Public by default and rate-limited (60/h per IP), or key-protected with `krm.public_downloads = false` (open default 10).
 - **Versioning:** KRM versions follow Ket's (`krm 1.4.0` ships with Ket 1.4.0); the agent API supports the current and previous protocol (§9.3). **No auto-update:** the Nodes page shows "Update available" and the command for that OS (§13.1).
+
+**As built (#550, service install and distribution).**
+- **Plans.** Every `krm service` and `krm docker` command builds a plan of steps (install the binary, ensure the user, write files, run commands, SCM actions). `--print` shows it and changes nothing; secrets are masked. The goldens in `packages/krm/tests/fixtures/service/` pin each init's unit, script, plist and SCM parameters, its uninstall and its controls, and the docker commands. Every platform renders on any OS.
+- **Init.** It is picked by OS: systemd when `/run/systemd/system` exists, else OpenRC (now built, small). Without either, KRM says to run `krm run` under your own supervisor. `--init systemd|openrc|launchd|windows|rcd` overrides the choice.
+- **Credentials.**
+  - `--token` and `--token-file` (`-` or `/dev/stdin` reads stdin) write the token to `<state>/token` (mode 0600, owned by the service user), and krm.toml gets `token_file`. The token never appears in krm.toml or a command line.
+  - `--enroll KEY` keeps the key as `token` in krm.toml (mode 0640, `root:<user>`). The agent saves the minted token to `<state>/token` (§9.2).
+  - An existing krm.toml keeps its other keys. `KRM_*` variables of the installing shell are not written into it.
+  - The resulting bootstrap is validated before anything changes.
+- **Paths.**
+  - Linux: `/usr/local/bin/krm`, `/etc/krm/krm.toml`, state `/var/lib/krm`.
+  - FreeBSD: `/usr/local/etc/krm/krm.toml`, state `/var/db/krm`.
+  - macOS: state and krm.toml both in `/Library/Application Support/krm`; logs in `/Library/Logs/krm.log`.
+  - Windows: `%ProgramFiles%\krm\krm.exe`, state and krm.toml in `%ProgramData%\krm`.
+  - The state directory holds the buffer and the token.
+- **Users.**
+  - systemd: a `krm` system user and group (`useradd --system --user-group`).
+  - OpenRC: `addgroup -S` and `adduser -S`. rc.d: `pw useradd`.
+  - macOS defaults to root (the GPU and temperature readers need it). `--run-as` on macOS names an existing user.
+  - Options: `--run-as root` (with a warning), `--group G` (repeatable, e.g. `docker`) and `--cap CAP` (repeatable; systemd `AmbientCapabilities` and `CapabilityBoundingSet` only).
+- **systemd.** `Type=notify`, `NotifyAccess=main`, `WatchdogSec=60` and `Restart=always`. The agent sends `READY=1` when it starts and `WATCHDOG=1` at half the watchdog interval (`sd-notify` 0.5.0, Linux only). `krm run` now also stops on SIGTERM.
+- **Windows.**
+  - `windows-service` 0.8.1 creates the `krm` service with automatic start, the virtual account `NT SERVICE\krm`, an unrestricted service SID, and restarts after 5 s for the first three failures (count reset after a day), also on non-crash exits.
+  - `icacls` limits the state directory to SYSTEM, Administrators and the service account. SYSTEM and Administrators are named by SID, so this works in every Windows language.
+  - The SCM starts `krm --config <path> run --windows-service`. A stop or shutdown control stops the agent like Ctrl-C does.
+  - Stop waits up to 30 s.
+- **launchd and rc.d.** Stop unloads the launchd daemon (`bootout`), because KeepAlive would restart a killed one. rc.d runs KRM under `daemon(8) -R 5` with the supervisor's pidfile.
+- **Uninstall.** It stops and removes the service. `--purge` also removes krm.toml, its own `krm` directory and the state directory. The binary and the user stay.
+- **Docker.**
+  - `krm docker install` runs `ghcr.io/<owner>/ket-krm:<version>` (`KRM_IMAGE` at build time; `ket-krm` in local builds).
+  - It always mounts a `ket-krm` volume at `/var/lib/krm`, so the buffer and the saved enrollment token survive a recreated container.
+  - `KRM_NAME`, `KRM_ENDPOINT` and `KRM_TOKEN` reach the container through the docker process environment (`-e NAME` with no value). `--print` prints them as `export` lines with the token masked.
+  - The image (`packages/krm/dist/Dockerfile`) is `scratch` with the static binary, a CA bundle (`SSL_CERT_FILE`) and that volume.
+- **`--parent-watch`.** Already in #545; a test now checks the exit when stdin closes. KRM placing itself in a Windows Job Object stays with #553.
+- **Release (`krm.yml`, manual).**
+  - Native tests run on Linux, macOS and Windows.
+  - The musl and glibc 2.28 GPU builds use cargo-zigbuild. The GPU variant is the same code until the NVML collector (#547).
+  - macOS builds are native on the Apple Silicon runner and ad-hoc signed.
+  - Windows builds natively with MSVC.
+  - FreeBSD 15 builds run in `vmactions/freebsd-vm` 1.5.9: x86_64 with rustup, aarch64 with the ports `rust` **[verify that it is at least 1.100 and the QEMU runner time]**.
+  - Assets are named `krm-<v>-<os>-<arch>[-gpu][.exe]`, nine in total. The job also writes `SHA256SUMS` and the CycloneDX SBOM `krm-sbom-<v>.cdx.json` (`cargo-cyclonedx` 0.5.10).
+  - Everything goes to release `krm-v<v>`, and the multi-arch image is pushed. `publish: false` only builds.
+  - ring stays the rustls provider; the C parts of ring and zstd are built by zig and by the FreeBSD VM.
+- **Ket image.**
+  - `deploy/docker/krm-dist.sh` downloads release `krm-v$KRM_VERSION` and checks every file against `SHA256SUMS`, which must list nine binaries.
+  - It lays out `/opt/ket/krm/<os>-<arch>[-gpu]/krm[.exe]`, puts `SHA256SUMS` at the top, and links `/opt/ket/krm/krm` to the image architecture's Linux binary (`KET_KRM_DIST_DIR`, `KET_KRM_BIN`).
+  - The CI `image` job takes the input `krm_version`, which is empty by default and then builds no KRM. When set, the job checks each bundled binary against `SHA256SUMS`.
+- **Helm.**
+  - `deploy/helm/ket/templates/krm-daemonset.yaml` uses the #126 chart's helpers. Its values are `krm.daemonset.{enabled, enrollmentKeySecret, enrollmentKeySecretKey, endpoint, image, resources, nodeSelector, tolerations, priorityClassName, podAnnotations, env}`, with defaults in the template.
+  - The pods run as root with only `DAC_READ_SEARCH` and `SYS_PTRACE` and a read-only root.
+  - They use hostPID, the host network, `/` read-only at `/host`, a `/var/lib/krm` hostPath (the saved token survives restarts), every-taint tolerations and `KRM_NAME=$(NODE_NAME)`.
+  - Their own `app.kubernetes.io/name` (`ket-krm`) keeps Ket's services, cluster DNS and NetworkPolicy from selecting them.
+  - `deploy/helm/check-krm.mjs` lint- and template-checks it with the pinned helm 4.3.2. It was checked against the #126 chart. When #126 merges, add the `krm` block to `values.yaml` and run `check-krm.mjs` next to `check.mjs`.
+- **Left to later rows.** Serving `GET /krm/v1/download/<os>/<arch>`, `…/sha256` and `krm_downloads.list` from `KET_KRM_DIST_DIR` belongs in `KetWeb.Krm`, which comes with #551 and is not in this branch's base. It reads the layout above. The fetch-on-first-request for single-file Ket binaries comes with #202. The published image name replaces #551's `config :ket, Ket.Krm, image:` default. The docs pages come with #561.
 
 # Part C — Storage, queries, alerts
 
