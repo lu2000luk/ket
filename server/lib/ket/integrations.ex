@@ -34,6 +34,7 @@ defmodule Ket.Integrations do
       Ket.Egress,
       Ket.Error,
       Ket.ID,
+      Ket.Keys,
       Ket.ObjectStore,
       Ket.Repo,
       Ket.Secrets,
@@ -65,7 +66,7 @@ defmodule Ket.Integrations do
 
   require Logger
 
-  alias Ket.{Actor, Error, Repo, Vault, Webhooks}
+  alias Ket.{Actor, Error, Keys, Repo, Vault, Webhooks}
   alias Ket.Integrations.{Annotations, EnvOverride, Integration, Kinds, Run, Schema}
   alias Ket.Integrations.Jobs.Health
   alias Ket.Integrations.Jobs.Receive
@@ -354,6 +355,7 @@ defmodule Ket.Integrations do
         })
         |> Ecto.Changeset.change(credentials_enc: enc, kid: kid)
         |> status_on_toggle(i.enabled, enabled)
+        |> drop_grafana_keys(i, provides)
 
       changes =
         %{
@@ -365,8 +367,28 @@ defmodule Ket.Integrations do
         }
         |> Map.reject(fn {_k, [a, b]} -> a == b end)
 
-      save(cs, i.config, mod, changes)
+      cs |> save(i.config, mod, changes) |> after_save(i, cs)
     end
+  end
+
+  defp after_save({:ok, _new, _changes} = ok, i, cs) do
+    if Ecto.Changeset.changed?(cs, :cursor), do: revoke_grafana_keys(i)
+    ok
+  end
+
+  defp after_save(error, _i, _cs), do: error
+
+  # the Grafana data source read keys (`Ket.Grafana`, cursor `grafana_keys`) end with the install's dashboard_sink
+  defp drop_grafana_keys(cs, i, provides) do
+    if "dashboard_sink" in (i.provides || []) and "dashboard_sink" not in provides and
+         is_map((i.cursor || %{})["grafana_keys"]),
+       do: Ecto.Changeset.put_change(cs, :cursor, Map.delete(i.cursor, "grafana_keys")),
+       else: cs
+  end
+
+  defp revoke_grafana_keys(i) do
+    for {_env, id} <- (i.cursor || %{})["grafana_keys"] || %{}, do: Keys.revoke(id)
+    :ok
   end
 
   # the row and its inbound endpoint's header settings change together
@@ -469,6 +491,7 @@ defmodule Ket.Integrations do
           do: finish_cancelled(r)
 
       if i.whk_id, do: Webhooks.delete_incoming(endpoint_target(i), i.whk_id)
+      revoke_grafana_keys(i)
       i |> Ecto.Changeset.change(deleted_at: now) |> Repo.update() |> changed()
     end
   end

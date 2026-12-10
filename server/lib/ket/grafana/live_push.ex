@@ -10,7 +10,8 @@ defmodule Ket.Grafana.LivePush do
   env of their generated dashboards) reload every minute (`Ket.Grafana.live_targets/0`).
 
   A line: `<metric as a Prometheus name>,monitor=<name>,<label>=<value>… value=<float> <ns>`; tag keys are the
-  sanitized label keys, tag values escape `,`, `=` and spaces.
+  sanitized label keys, tag values escape `,`, `=` and spaces and drop line breaks. An env whose previous push is
+  still running (Grafana slow or down) is skipped on a tick; its newest points stay buffered.
   """
   use GenServer
 
@@ -51,7 +52,9 @@ defmodule Ket.Grafana.LivePush do
     "#{Compile.sanitize(d.name)},#{tags} value=#{float(value)} #{ts * 1_000_000}"
   end
 
-  defp escape(v), do: v |> to_string() |> String.replace(~r/([,= ])/, "\\\\\\1")
+  defp escape(v),
+    do:
+      v |> to_string() |> String.replace(~r/[\r\n]/, "") |> String.replace(~r/([,= ])/, "\\\\\\1")
 
   defp float(v) when is_float(v), do: Float.to_string(v)
   defp float(v) when is_integer(v), do: Float.to_string(v * 1.0)
@@ -83,7 +86,7 @@ defmodule Ket.Grafana.LivePush do
     :telemetry.attach({__MODULE__, :points}, @event, &__MODULE__.handle_event/4, nil)
     if Keyword.get(opts, :load, true), do: Process.send_after(self(), :refresh, 5_000)
     Process.send_after(self(), :tick, @tick_ms)
-    {:ok, %{targets: %{}}}
+    {:ok, %{targets: %{}, inflight: %{}}}
   end
 
   @impl true
@@ -97,15 +100,27 @@ defmodule Ket.Grafana.LivePush do
   def handle_call({:targets, targets}, _from, state), do: {:reply, :ok, set(state, targets)}
 
   def handle_call(:flush, _from, state) do
-    {:reply, state.targets |> pushes() |> Enum.map(fn f -> f.() end) |> List.flatten(), state}
+    {:reply, state.targets |> pushes() |> Enum.map(fn {_env, f} -> f.() end) |> List.flatten(),
+     state}
   end
 
   @impl true
   def handle_info(:tick, state) do
-    for f <- pushes(state.targets), do: Task.start(f)
+    # one push in flight per env: a slow Grafana must not pile up tasks
+    idle = Map.drop(state.targets, Map.values(state.inflight))
+
+    inflight =
+      for {env, f} <- pushes(idle), into: state.inflight do
+        {_pid, ref} = spawn_monitor(f)
+        {ref, env}
+      end
+
     Process.send_after(self(), :tick, @tick_ms)
-    {:noreply, state}
+    {:noreply, %{state | inflight: inflight}}
   end
+
+  def handle_info({:DOWN, ref, :process, _pid, _reason}, state),
+    do: {:noreply, %{state | inflight: Map.delete(state.inflight, ref)}}
 
   def handle_info(:refresh, state) do
     Process.send_after(self(), :refresh, @refresh_ms)
@@ -136,7 +151,7 @@ defmodule Ket.Grafana.LivePush do
     for {env, insts} <- targets, lines = take(env), lines != [] do
       body = Enum.join(lines, "\n")
       stream = Generate.stream(env)
-      fn -> Enum.map(insts, &{env, &1.name, post(&1, stream, body)}) end
+      {env, fn -> Enum.map(insts, &{env, &1.name, post(&1, stream, body)}) end}
     end
   end
 

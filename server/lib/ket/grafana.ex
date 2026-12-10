@@ -372,9 +372,22 @@ defmodule Ket.Grafana do
     end
   end
 
+  # Grafana resolves a save by title within the folder: the `copy` policy's `<uid>-ket` needs its own title, or it
+  # takes over (overwrite) or is refused next to the user's edited dashboard
+  defp copy_title(json, uid) do
+    if String.ends_with?(uid, "-ket"),
+      do: Map.update(json, "title", "Ket", &(&1 <> " (Ket)")),
+      else: json
+  end
+
   defp push(inst, row, json, hash, folder, extra) do
     body = %{
-      "dashboard" => json |> Map.put("uid", row.uid) |> Map.delete("id") |> Generate.canonical(),
+      "dashboard" =>
+        json
+        |> Map.put("uid", row.uid)
+        |> copy_title(row.uid)
+        |> Map.delete("id")
+        |> Generate.canonical(),
       "folderUid" => folder,
       "overwrite" => true,
       "message" => "Updated by Ket"
@@ -618,9 +631,8 @@ defmodule Ket.Grafana do
   end
 
   defp provisioned({:ok, done}, inst, env, key, base) do
-    previous = get_in(inst.cursor || %{}, ["grafana_keys", env.id])
+    previous = remember_key(inst.id, env.id, key.id)
     if previous && previous != key.id, do: Keys.revoke(previous)
-    remember_key(inst.id, env.id, key.id)
     {:ok, %{datasources: done, key_id: key.id, url: "#{base}/obs/v1/e/#{env.id}"}}
   end
 
@@ -661,11 +673,24 @@ defmodule Ket.Grafana do
   defp member("member:" <> id), do: id
   defp member(_author), do: nil
 
+  # read-modify-write of the cursor under a row lock (Postgres) / immediate transaction (SQLite): concurrent
+  # provisions of two envs keep both key ids; returns the env's previous key id
   defp remember_key(int_id, env_id, key_id) do
-    i = Repo.get!(Integration, int_id)
-    cursor = i.cursor || %{}
-    keys = Map.put(cursor["grafana_keys"] || %{}, env_id, key_id)
-    i |> Ecto.Changeset.change(cursor: Map.put(cursor, "grafana_keys", keys)) |> Repo.update!()
+    {:ok, previous} =
+      Repo.transact_write(fn ->
+        i =
+          if Repo.dialect() == :postgres,
+            do: Repo.one!(from(i in Integration, where: i.id == ^int_id, lock: "FOR UPDATE")),
+            else: Repo.get!(Integration, int_id)
+
+        cursor = i.cursor || %{}
+        keys = cursor["grafana_keys"] || %{}
+        cursor = Map.put(cursor, "grafana_keys", Map.put(keys, env_id, key_id))
+        i |> Ecto.Changeset.change(cursor: cursor) |> Repo.update!()
+        {:ok, keys[env_id]}
+      end)
+
+    previous
   end
 
   @doc false

@@ -92,23 +92,39 @@ defmodule Ket.Test.FakeGrafana do
     %{"dashboard" => json, "folderUid" => folder} = Jason.decode!(body)
     uid = json["uid"]
 
-    if Agent.get(agent, &Map.has_key?(&1.folders, folder)) do
-      v =
-        Agent.get_and_update(agent, fn s ->
-          v = (get_in(s, [:dashboards, uid, :version]) || 0) + 1
-          d = %{json: Map.put(json, "version", v), version: v, folder: folder}
-          {v, put_in(s, [:dashboards, uid], d)}
+    # Grafana matches a save by title within the folder too: another uid with this title is a name clash
+    clash? =
+      Agent.get(agent, fn s ->
+        Enum.any?(s.dashboards, fn {u, d} ->
+          u != uid and d.folder == folder and d.json["title"] == json["title"]
         end)
+      end)
 
-      reply(conn, 200, %{
-        "id" => 1,
-        "uid" => uid,
-        "url" => "/d/#{uid}/slug",
-        "status" => "success",
-        "version" => v
-      })
-    else
-      reply(conn, 400, %{"message" => "folder not found"})
+    cond do
+      clash? ->
+        reply(conn, 412, %{
+          "status" => "name-exists",
+          "message" => "A dashboard with the same name in the folder already exists"
+        })
+
+      Agent.get(agent, &Map.has_key?(&1.folders, folder)) ->
+        v =
+          Agent.get_and_update(agent, fn s ->
+            v = (get_in(s, [:dashboards, uid, :version]) || 0) + 1
+            d = %{json: Map.put(json, "version", v), version: v, folder: folder}
+            {v, put_in(s, [:dashboards, uid], d)}
+          end)
+
+        reply(conn, 200, %{
+          "id" => 1,
+          "uid" => uid,
+          "url" => "/d/#{uid}/slug",
+          "status" => "success",
+          "version" => v
+        })
+
+      true ->
+        reply(conn, 400, %{"message" => "folder not found"})
     end
   end
 
