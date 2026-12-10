@@ -26,6 +26,9 @@ config :ket, Ket.Flags.Snapshot, recheck_ms: :infinity
 # the edge role's crash issue writer flushes only when a test calls Ket.Crashes.IssueWriter.flush/0
 config :ket, Ket.Crashes.IssueWriter, flush_ms: :infinity
 
+# KRM contact times: tests call Ket.Krm.Presence.flush/0 (26 §9.1)
+config :ket, Ket.Krm.Presence, tick_ms: :infinity
+
 # tests that need the script_invocations / script_logs writer start their own (Ket.Scripts.ObserveTest)
 config :ket, Ket.Scripts.Observe, writer: false
 

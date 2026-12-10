@@ -1,0 +1,196 @@
+[
+ {
+  "cpu": {
+   "usage": 0.2,
+   "core_usage": [
+    0.1,
+    0.2,
+    0.3,
+    0.2
+   ],
+   "logical_count": 4,
+   "load": [
+    2.5,
+    2,
+    1.5
+   ]
+  },
+  "memory": {
+   "total": 34359738368,
+   "free": 1073741824,
+   "available": 17179869184,
+   "swap_total": 2147483648,
+   "swap_free": 2147483648
+  },
+  "mounts": [
+   [
+    {
+     "device": "/dev/disk3s1s1",
+     "mountpoint": "/",
+     "fstype": "apfs"
+    },
+    {
+     "total": 994662584320,
+     "free": 500000000000,
+     "avail": 500000000000,
+     "inodes_total": 4882452880,
+     "inodes_free": 4880000000
+    }
+   ],
+   [
+    {
+     "device": "devfs",
+     "mountpoint": "/dev",
+     "fstype": "devfs"
+    },
+    {
+     "total": 200000,
+     "free": 0,
+     "avail": 0
+    }
+   ]
+  ],
+  "disk_io": [
+   {
+    "device": "/dev/disk3s1s1",
+    "read_bytes": 5000000,
+    "write_bytes": 6000000
+   }
+  ],
+  "net_io": [
+   {
+    "interface": "en0",
+    "rx_bytes": 7000,
+    "tx_bytes": 8000,
+    "rx_packets": 70,
+    "tx_packets": 80,
+    "rx_errors": 0,
+    "tx_errors": 0
+   },
+   {
+    "interface": "lo0",
+    "rx_bytes": 1,
+    "tx_bytes": 1,
+    "rx_packets": 1,
+    "tx_packets": 1,
+    "rx_errors": 0,
+    "tx_errors": 0
+   }
+  ],
+  "uptime": {
+   "seconds": 7200,
+   "boot_time": 1733500000
+  },
+  "temperatures": [
+   {
+    "sensor": "PMU tdie1",
+    "celsius": 48.5
+   },
+   {
+    "sensor": "Battery",
+    "celsius": 30
+   }
+  ],
+  "fds": {
+   "open": 4500,
+   "max": 245760
+  }
+ },
+ {
+  "cpu": {
+   "usage": 0.4,
+   "core_usage": [
+    0.5,
+    0.3,
+    0.4,
+    0.4
+   ],
+   "logical_count": 4,
+   "load": [
+    2.5,
+    2,
+    1.5
+   ]
+  },
+  "memory": {
+   "total": 34359738368,
+   "free": 1073741824,
+   "available": 17179869184,
+   "swap_total": 2147483648,
+   "swap_free": 2147483648
+  },
+  "mounts": [
+   [
+    {
+     "device": "/dev/disk3s1s1",
+     "mountpoint": "/",
+     "fstype": "apfs"
+    },
+    {
+     "total": 994662584320,
+     "free": 500000000000,
+     "avail": 500000000000,
+     "inodes_total": 4882452880,
+     "inodes_free": 4880000000
+    }
+   ],
+   [
+    {
+     "device": "devfs",
+     "mountpoint": "/dev",
+     "fstype": "devfs"
+    },
+    {
+     "total": 200000,
+     "free": 0,
+     "avail": 0
+    }
+   ]
+  ],
+  "disk_io": [
+   {
+    "device": "/dev/disk3s1s1",
+    "read_bytes": 5000000,
+    "write_bytes": 6000000
+   }
+  ],
+  "net_io": [
+   {
+    "interface": "en0",
+    "rx_bytes": 7000,
+    "tx_bytes": 8000,
+    "rx_packets": 70,
+    "tx_packets": 80,
+    "rx_errors": 0,
+    "tx_errors": 0
+   },
+   {
+    "interface": "lo0",
+    "rx_bytes": 1,
+    "tx_bytes": 1,
+    "rx_packets": 1,
+    "tx_packets": 1,
+    "rx_errors": 0,
+    "tx_errors": 0
+   }
+  ],
+  "uptime": {
+   "seconds": 7200,
+   "boot_time": 1733500000
+  },
+  "temperatures": [
+   {
+    "sensor": "PMU tdie1",
+    "celsius": 48.5
+   },
+   {
+    "sensor": "Battery",
+    "celsius": 30
+   }
+  ],
+  "fds": {
+   "open": 4500,
+   "max": 245760
+  }
+ }
+]

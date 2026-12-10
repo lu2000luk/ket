@@ -6,14 +6,15 @@ defmodule KetWeb.Edge.Otlp do
   an in-flight slot and the body read has the ingest deadline. `Ket.Otel.export/1` does the rest.
 
   An OTel SDK or Collector points its `otlphttp` exporter at `https://<edge>/otlp` with the header
-  `Authorization: Bearer <key>`. Errors are problem+json with the HTTP status OTLP clients retry on (429 and 503
-  carry `Retry-After`).
+  `Authorization: Bearer <key>`; a KRM agent in OTLP mode sends its `ket_krm_` token (`Ket.Krm.Otlp`). Errors are
+  problem+json with the HTTP status OTLP clients retry on (429 and 503 carry `Retry-After`).
   """
   import Plug.Conn
 
   alias Ket.Error
   alias Ket.Ingest
   alias Ket.Ingest.Inflight
+  alias Ket.Krm.Otlp, as: KrmOtlp
 
   @read_opts [read_length: 262_144, read_timeout: 5_000]
 
@@ -23,7 +24,7 @@ defmodule KetWeb.Edge.Otlp do
     signal = String.to_existing_atom(signal)
     ip = Ingest.client_ip(conn.remote_ip, header(conn, "x-forwarded-for"))
 
-    with {:ok, auth} <- Ket.Otel.authenticate(token(conn), signal, ip),
+    with {:ok, auth} <- authenticate(token(conn), signal, ip),
          :ok <- length_ok(conn, Ket.Otel.max_bytes(auth)),
          %Plug.Conn{} = conn <- Inflight.run(fn -> run(conn, signal, auth, ip) end) do
       conn
@@ -34,6 +35,13 @@ defmodule KetWeb.Edge.Otlp do
       {:error, %Error{} = e} ->
         close(conn, e)
     end
+  end
+
+  # a KRM agent in OTLP mode (26 §8.3) sends its monitor token
+  defp authenticate(token, signal, ip) do
+    if KrmOtlp.token?(token),
+      do: KrmOtlp.authenticate(token, signal, ip),
+      else: Ket.Otel.authenticate(token, signal, ip)
   end
 
   defp length_ok(conn, max) do

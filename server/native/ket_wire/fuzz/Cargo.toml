@@ -27,6 +27,13 @@ test = false
 doc = false
 bench = false
 
+[[bin]]
+name = "decode_krm"
+path = "fuzz_targets/decode_krm.rs"
+test = false
+doc = false
+bench = false
+
 # Not a member of any parent workspace.
 [workspace]
 members = ["."]
