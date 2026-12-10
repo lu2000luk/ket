@@ -326,7 +326,7 @@ describe("observability tiles on a dashboard", () => {
     const errors = await r.findByRole("button", { name: /Error rate/ });
     await r.user.click(errors);
     expect(errors.getAttribute("aria-pressed")).toBe("true");
-    const input = r.getByRole("textbox", { name: "service" });
+    const input = r.getByRole("textbox", { name: "Service" });
     await r.user.clear(input);
     await r.user.type(input, "payments{Enter}");
     await waitFor(() =>
@@ -354,13 +354,15 @@ describe("observability tiles on a dashboard", () => {
     await r.user.click(within(dlg).getByRole("combobox", { name: "Shows" }));
     await r.user.click(await r.findByRole("option", { name: "Trace list" }));
     await r.user.click(within(dlg).getByRole("button", { name: "TraceQL" }));
+    // the query language reads Ket's own data: no source to pick
+    expect(within(dlg).queryByRole("combobox", { name: "Source" })).toBeNull();
     await r.user.type(within(dlg).getByRole("textbox", { name: "TraceQL" }), "{{ duration > 1s }");
     await r.user.click(within(dlg).getByRole("button", { name: "Save" }));
     await waitFor(() =>
       expect(api.calls.find((c) => c.name === "dashboards.add_tile")?.input).toEqual({
         project_id: "prj_app",
         id: "dsh_1",
-        tile: { type: "trace_list", config: { traceql: "{ duration > 1s }" } },
+        tile: { type: "trace_list", config: { source: "local", traceql: "{ duration > 1s }" } },
       }),
     );
   });

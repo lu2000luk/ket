@@ -46,8 +46,8 @@ function ParamInput({
   }
   return (
     <div className="flex items-center gap-2 text-sm">
-      <label htmlFor={id} className="font-mono text-mono text-muted-foreground">
-        {name}
+      <label htmlFor={id} className="font-medium text-muted-foreground">
+        {paramLabel(name)}
       </label>
       <Input
         id={id}
@@ -64,6 +64,12 @@ function ParamInput({
     </div>
   );
 }
+
+/** A param's name as a label (`page_path` → "Page path"); the dashboard stores names only. */
+export const paramLabel = (name: string) => {
+  const s = name.replace(/_/g, " ");
+  return s.charAt(0).toUpperCase() + s.slice(1);
+};
 
 /** A dashboard's params as strings (the API stores any JSON scalar). */
 export const paramStrings = (p: Record<string, unknown> | undefined): Record<string, string> =>

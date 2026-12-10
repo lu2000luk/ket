@@ -391,6 +391,9 @@ function VolumeView({
     sorted.map((g) => ({ label: groupLabel(g, groups), points: g.points })),
     (p) => p[1],
   );
+  const colorTokens = sorted.map(
+    (g) => SEVERITY_TOKEN[severityTone(g.key)] ?? SEVERITY_TOKEN.neutral,
+  );
   if (asTable)
     return (
       <DataTable
@@ -408,9 +411,18 @@ function VolumeView({
       height={Math.max(height - legendPx(cols.labels.length), 60)}
       legend={cols.labels.length > 1}
       format={fmtCompact}
+      colorTokens={out.result.breakdown === "severity" ? colorTokens : undefined}
     />
   );
 }
+
+// a severity breakdown in the status colors the log stream's badges use
+const SEVERITY_TOKEN: Record<string, string> = {
+  error: "--destructive",
+  warning: "--warning",
+  info: "--info",
+  neutral: "--muted-foreground",
+};
 
 const SEVERITY_ORDER = ["fatal", "error", "warn", "info", "debug", "trace", "unspecified"];
 
@@ -711,6 +723,8 @@ function ObsForm({
     const c: ObsConfig = {};
     if (type !== "web_vitals" && source !== "all") c.source = source;
     if (lang) {
+      // the query languages run on Ket's own data only
+      c.source = "local";
       if (type === "metric") c.promql = query.trim();
       else c.traceql = query.trim();
       if (type === "trace_list" && f.limit) c.limit = num(f.limit);
@@ -791,7 +805,7 @@ function ObsForm({
               onChange={(v) => setType(v as ObsTileType)}
             />
           </Field>
-          {type !== "web_vitals" && (
+          {type !== "web_vitals" && !lang && (
             <Field className="min-w-44 flex-1">
               <FieldLabel>{t("obs_tile.source")}</FieldLabel>
               <Picker

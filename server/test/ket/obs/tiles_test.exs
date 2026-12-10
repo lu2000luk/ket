@@ -196,6 +196,14 @@ defmodule Ket.Obs.TilesTest do
     parity(out.result["totals"]["count"], :red_totals)
   end
 
+  test "filter tiles are held to the query APIs' range limit", c do
+    assert {:error, %{code: :invalid_input, message: "the range is longer than " <> _}} =
+             tile(c, "trace_stats", %{"source" => "local"}, %{"from_ms" => 0})
+
+    assert {:error, %{code: :invalid_input}} =
+             tile(c, "log_volume", %{"source" => "local"}, %{"from_ms" => 0})
+  end
+
   test "trace_stats with source all adds the fake Tempo's sampled groups", c do
     assert {:ok, out} =
              tile(c, "trace_stats", %{"service" => "${svc}"}, %{"params" => %{"svc" => ""}})
@@ -333,6 +341,11 @@ defmodule Ket.Obs.TilesTest do
              "s" => "api"
            }) ==
              %{"service" => "api", "limit" => 5}
+
+    # a param in TraceQL/PromQL text stays one string literal; filter fields keep it as is
+    assert Tiles.fill(%{"promql" => ~S|up{service_name="${s}"}|, "service" => "${s}"}, %{
+             "s" => ~S|a"b\c|
+           }) == %{"promql" => ~S|up{service_name="a\"b\\c"}|, "service" => ~S|a"b\c|}
 
     assert Tiles.step(nil, 3600) == 30
     assert Tiles.step(nil, 86_400) == 1800
