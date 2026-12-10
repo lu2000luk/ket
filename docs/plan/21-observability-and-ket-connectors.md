@@ -309,7 +309,7 @@ As built (Milestone H, #405): `KetWeb.Obs.Prometheus` next to the Tempo and Jaeg
 - **The subset as parsed.** Also accepted: `idelta`, `deriv`, `present_over_time`, `stdvar*`, `group`, `sgn`, the math and date functions, `timestamp`, `label_replace` with `$1`, `atan2`, and `@ start()`/`@ end()`. Refused with `details.unsupported` (a 400 `bad_data`): the table's right column, `double_exponential_smoothing`, and `histogram_count`/`sum`/`avg`/`fraction`/`stddev`/`stdvar`. Execution errors (duplicate label sets, many-to-one without `group_left`) are 422 `execution`.
 - **Masking** as §5.3.2: identity attributes and PII-tagged keys read `[masked]` without `pii:read`, and a matcher on one is `403`.
 - **Remote read.** Snappy, the `prompb` messages, CRC32C frames and Gorilla XOR chunks (≤ 120 samples each) are encoded by hand in `Ket.Obs.RemoteRead`, with the decoders a client uses (the tests decode both response types). Answers are snappy literal blocks.
-- **Not built here.** Product metrics (#406) land in `otel_metrics` and so in this API unchanged; `query_exemplars`, `format_query` and KRM series, metadata and resolution routing (#555) add routes to `KetWeb.Obs.Prometheus` and kinds to `obs.promql`.
+- **Not built here.** Product metrics (#406) land in `otel_metrics` and so in this API unchanged; `query_exemplars`, `format_query` and KRM series, metadata and resolution routing (#555) add routes to `KetWeb.Obs.Prometheus` and kinds to `obs.promql`. Built by #555: see 26 §15.4 (as built).
 
 #### 5.3.5 Elasticsearch `_search` subset
 
