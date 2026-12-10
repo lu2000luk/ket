@@ -336,11 +336,13 @@ defmodule Ket.Ingest.Rows do
   defp rows(table, _env_id, env, {kind, %{} = columns}) when is_map_key(@otel, kind) do
     # 0262's source and 0566's edge columns: absent from request_trace WAL records written before them; 0397's
     # source and integration_id: absent from receiver entries (`otlp`, zero install), set by pulls
-    # (`Ket.Otel.Import`)
+    # (`Ket.Otel.Import`); KRM's own tables take neither
     columns =
-      if kind == :request_trace,
-        do: Map.merge(@trace_defaults, columns),
-        else: Map.merge(@otel_defaults, columns)
+      cond do
+        kind == :request_trace -> Map.merge(@trace_defaults, columns)
+        kind in [:krm_sample, :krm_series] -> columns
+        true -> Map.merge(@otel_defaults, columns)
+      end
 
     times = for k <- @otel_times, is_map_key(columns, k), into: %{}, do: {k, dt(columns[k])}
     [values(table, columns |> Map.merge(times) |> Map.put(:env_id, env), %{})]
