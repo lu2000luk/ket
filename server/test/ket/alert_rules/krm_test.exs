@@ -8,6 +8,7 @@ defmodule Ket.AlertRules.KrmTest do
 
   alias Ket.AlertRules
   alias Ket.AlertRules.{Incident, Rule}
+  alias Ket.AlertRules.Railway, as: RailwayRules
   alias Ket.Ingest.Rows
   alias Ket.Krm.{Ingest, IngestState, Monitor}
   alias Ket.Ops
@@ -347,5 +348,18 @@ defmodule Ket.AlertRules.KrmTest do
     # the newest estimate is under the threshold
     :ok = eval(c, rule)
     assert open(rule) == []
+  end
+
+  # per service (series) and per connection/project (usage) are two modes: mixing them is refused, not dropped
+  test "railway.cost refuses service together with connection or project" do
+    now = DateTime.utc_now()
+
+    for rule <- [
+          %Rule{metric: "railway.cost", group_by: ["service", "project"], filters: %{}},
+          %Rule{metric: "railway.cost", group_by: ["connection"], filters: %{"service" => "api"}}
+        ] do
+      assert {:error, %Ket.Error{code: :invalid_input}} =
+               RailwayRules.values(rule, [], now, [])
+    end
   end
 end

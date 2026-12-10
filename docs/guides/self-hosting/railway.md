@@ -305,7 +305,8 @@ Limits of the integration:
   `capabilities({ railway: "admin" })` ([script reference](../../reference/scripts/railway.md)). The hook families
   `railway.deployChanged`, `railway.replicasChanged` and `railway.scaleApplied` fire after the change is saved
   ([hook reference](../../reference/hooks.md)).
-  For example, add a replica in the busiest region when a deploy of the app service crashed, and post the result:
+  For example, add a replica in the busiest region when a deploy of the app service crashed, up to three
+  replicas in all, and post the result:
 
   ```ts
   capabilities({ railway: "admin", notify: ["ops-ntfy"] });
@@ -314,7 +315,9 @@ Limits of the integration:
     if (ctx.status !== "CRASHED" || ctx.service.own) return;
     const { layout, max } = await utils.railway.scale.get({ service: ctx.service.id });
     const [region, n] = Object.entries(layout).sort((a, b) => b[1] - a[1])[0] ?? ["us-west2", 0];
-    if (max !== null && n + 1 > max) return;
+    // a fixed cap: each scale change is a new deployment, so a crash loop would otherwise grow toward `max`
+    const total = Object.values(layout).reduce((a, b) => a + b, 0);
+    if (total >= 3 || (max !== null && n + 1 > max)) return;
     const change = await utils.railway.scale.apply(
       { ...layout, [region]: n + 1 },
       { service: ctx.service.id, reason: `deploy ${ctx.deploymentId} crashed` },

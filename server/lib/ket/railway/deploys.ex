@@ -332,6 +332,13 @@ defmodule Ket.Railway.Deploys do
     end
 
     opts = [trigger_id: "railway:#{ev.deployment_id}:#{ev.status}"]
+
+    # off the caller (the inbound webhook request, the poller's instances stream), as Ket.Railway.Hooks fires
+    {:ok, _} = Task.start(fn -> dispatch(env_id, ctx, opts) end)
+    :ok
+  end
+
+  defp dispatch(env_id, ctx, opts) do
     Dispatch.run(env_id, @hook <> ".background", ctx, opts)
 
     # the sync variant's result is ignored (logged on failure); wait for it within its 30 s maximum
@@ -339,8 +346,6 @@ defmodule Ket.Railway.Deploys do
       %Task{} = t -> Task.yield(t, 30_000) || Task.shutdown(t)
       _ -> nil
     end
-
-    :ok
   rescue
     e -> Logger.warning("railway.deployChanged: #{Exception.message(e)}")
   end
