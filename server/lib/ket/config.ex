@@ -50,6 +50,9 @@ defmodule Ket.Config do
     doris_udf_url: [type: {:or, [:string, nil]}],
     auto_migrate: [type: :boolean, default: true],
     stop_on_role_failure: [type: :boolean, default: true],
+    drain_delay_ms: [type: :non_neg_integer, default: 5_000],
+    cluster_strategy: [type: {:in, [:none, :gossip, :k8s_dns, :epmd]}, default: :none],
+    cluster_query: [type: {:or, [:string, nil]}],
     workerd_bin: [type: :string, default: "workerd"],
     workerd_procs: [type: :pos_integer, default: 1],
     workerd_memory_max: [type: :pos_integer, default: 1_073_741_824],
@@ -170,6 +173,12 @@ defmodule Ket.Config do
     {:auto_migrate, "KET_AUTO_MIGRATE", :bool, false},
     # stop the BEAM when the role keeper gives up on a role, so the restart policy starts a fresh node (01 §12)
     {:stop_on_role_failure, "KET_STOP_ON_ROLE_FAILURE", :bool, false},
+    # rolling upgrades (08 §6): on SIGTERM readiness drops and ingest answers 503 for this long before the stop
+    {:drain_delay_ms, "KET_DRAIN_DELAY_MS", :non_neg_int, false},
+    # libcluster (01 §7.1): none, gossip, k8s_dns (KET_CLUSTER_QUERY = the headless service), epmd (KET_CLUSTER_QUERY =
+    # comma-separated node names)
+    {:cluster_strategy, "KET_CLUSTER_STRATEGY", :cluster_strategy, false},
+    {:cluster_query, "KET_CLUSTER_QUERY", :string, false},
     # scripts runtime (03 §3.1): binary path or name on PATH, processes, cgroup memory.max in bytes
     {:workerd_bin, "KET_WORKERD_BIN", :string, false},
     {:workerd_procs, "KET_WORKERD_PROCS", :pos_int, false},
@@ -869,7 +878,12 @@ defmodule Ket.Config do
     end
   end
 
-  # sidecar (k8s, 01 §10.2) arrives with the Helm chart
+  defp parse(:cluster_strategy, raw) when raw in ~w(none gossip k8s_dns epmd),
+    do: {:ok, String.to_existing_atom(raw)}
+
+  defp parse(:cluster_strategy, _raw), do: {:error, "none, gossip, k8s_dns or epmd"}
+
+  # sidecar (k8s, 01 §10.2): see the Helm chart's README (deploy/helm/ket)
   defp parse(:workerd_mode, "process"), do: {:ok, :process}
   defp parse(:workerd_mode, "nocgroup"), do: {:ok, :nocgroup}
   defp parse(:workerd_mode, _raw), do: {:error, "process or nocgroup"}

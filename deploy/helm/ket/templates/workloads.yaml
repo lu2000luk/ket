@@ -1,0 +1,146 @@
+{{- $root := . -}}
+{{- range $g := splitList "," (include "ket.groups" .) }}
+{{- $v := index $root.Values.roles $g }}
+{{- $sts := or (eq $g "edge") (eq $g "all") }}
+{{- $hpa := and (hasKey $v "hpa") $v.hpa.enabled }}
+---
+apiVersion: apps/v1
+kind: {{ if $sts }}StatefulSet{{ else }}Deployment{{ end }}
+metadata:
+  name: {{ include "ket.fullname" $root }}-{{ $g }}
+  labels:
+    {{- include "ket.labels" $root | nindent 4 }}
+    app.kubernetes.io/component: {{ $g }}
+spec:
+  {{- if not $hpa }}
+  replicas: {{ $v.replicas }}
+  {{- end }}
+  {{- if $sts }}
+  serviceName: {{ include "ket.headless" $root }}
+  podManagementPolicy: OrderedReady
+  # one pod at a time: each drains (readiness down, ingest 503, WAL flushed) before the next is replaced
+  updateStrategy:
+    type: RollingUpdate
+  {{- else }}
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: {{ $root.Values.upgrade.maxSurge }}
+      maxUnavailable: {{ $root.Values.upgrade.maxUnavailable }}
+  {{- end }}
+  selector:
+    matchLabels:
+      {{- include "ket.selector" $root | nindent 6 }}
+      app.kubernetes.io/component: {{ $g }}
+  template:
+    metadata:
+      labels:
+        {{- include "ket.selector" $root | nindent 8 }}
+        app.kubernetes.io/component: {{ $g }}
+        ket.dev/cluster: {{ include "ket.fullname" $root }}
+        {{- with $root.Values.podLabels }}{{ toYaml . | nindent 8 }}{{ end }}
+      {{- with $root.Values.podAnnotations }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+    spec:
+      serviceAccountName: {{ include "ket.serviceAccount" $root }}
+      terminationGracePeriodSeconds: {{ $root.Values.upgrade.terminationGracePeriodSeconds }}
+      {{- with $root.Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        {{- toYaml $root.Values.podSecurityContext | nindent 8 }}
+      containers:
+        - name: ket
+          image: {{ include "ket.image" $root }}
+          imagePullPolicy: {{ $root.Values.image.pullPolicy }}
+          args: ["start"]
+          securityContext:
+            {{- toYaml $root.Values.securityContext | nindent 12 }}
+          ports:
+            - { name: http, containerPort: 8080 }
+            - { name: admin, containerPort: 9090 }
+            {{- if $root.Values.cluster.enabled }}
+            - { name: dist, containerPort: {{ $root.Values.cluster.distPort }} }
+            - { name: epmd, containerPort: 4369 }
+            {{- end }}
+          env:
+            {{- include "ket.env" $root | nindent 12 }}
+            - name: KET_ROLES
+              value: {{ if eq $g "all" }}all{{ else }}{{ $v.roles | quote }}{{ end }}
+            - name: KET_AUTO_MIGRATE
+              value: {{ if $root.Values.migrations.enabled }}"false"{{ else }}"true"{{ end }}
+            {{- if $sts }}
+            - name: KET_WAL_DIR
+              value: /var/lib/ket/wal
+            {{- end }}
+            {{- if $root.Values.cluster.enabled }}
+            - name: POD_IP
+              valueFrom: { fieldRef: { fieldPath: status.podIP } }
+            - name: RELEASE_DISTRIBUTION
+              value: name
+            - name: RELEASE_NODE
+              value: ket@$(POD_IP)
+            - name: RELEASE_COOKIE
+              valueFrom: { secretKeyRef: { name: {{ $root.Values.secrets.existingSecret }}, key: KET_ERLANG_COOKIE } }
+            - name: KET_ERLANG_COOKIE
+              valueFrom: { secretKeyRef: { name: {{ $root.Values.secrets.existingSecret }}, key: KET_ERLANG_COOKIE } }
+            - name: ELIXIR_ERL_OPTIONS
+              value: "-kernel inet_dist_listen_min {{ $root.Values.cluster.distPort }} inet_dist_listen_max {{ $root.Values.cluster.distPort }}"
+            - name: KET_CLUSTER_STRATEGY
+              value: k8s_dns
+            - name: KET_CLUSTER_QUERY
+              value: {{ include "ket.headless" $root }}.{{ $root.Release.Namespace }}.svc.cluster.local
+            {{- end }}
+          {{- with $root.Values.envFrom }}
+          envFrom:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          startupProbe:
+            httpGet: { path: /_health/live, port: admin }
+            periodSeconds: 5
+            failureThreshold: 60
+          livenessProbe:
+            httpGet: { path: /_health/live, port: admin }
+            periodSeconds: 10
+            failureThreshold: 6
+          readinessProbe:
+            httpGet: { path: /_health/ready, port: admin }
+            periodSeconds: 5
+            failureThreshold: 2
+          {{- with $v.resources }}
+          resources:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          {{- if $sts }}
+          volumeMounts:
+            - { name: wal, mountPath: /var/lib/ket/wal }
+          {{- end }}
+      {{- with $v.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $v.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with $v.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+  {{- if $sts }}
+  volumeClaimTemplates:
+    - metadata:
+        name: wal
+      spec:
+        accessModes: [ReadWriteOnce]
+        {{- with $v.wal.storageClass }}
+        storageClassName: {{ . | quote }}
+        {{- end }}
+        resources:
+          requests:
+            storage: {{ $v.wal.size }}
+  {{- end }}
+{{- end }}

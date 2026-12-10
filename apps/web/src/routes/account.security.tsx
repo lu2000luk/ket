@@ -1,5 +1,5 @@
-// `/account/security` (08 §2.5, §2.8): password and the session list with revoke (one or all others). 2FA and
-// passkeys arrive with #126 (their server side does not exist yet).
+// `/account/security` (08 §2.5, §2.8): password, two-factor sign-in (TOTP enrolment with a QR code, recovery codes,
+// turning it off) and the session list with revoke (one or all others).
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
@@ -10,11 +10,23 @@ import { Ago, ConfirmButton, Section, SettingsPage } from "@/components/settings
 import { QueryError } from "@/components/states";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
+import { CopyValue } from "@/components/ui/copy-value";
+import {
+  Dialog,
+  DialogClose,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogPanel,
+  DialogPopup,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { ApiError, useApi } from "@/lib/api";
-import { t } from "@/lib/i18n";
-import { type SessionRow, sessionsQuery } from "@/lib/session";
+import { formatDateTime, t } from "@/lib/i18n";
+import { qrEncode, qrPath } from "@/lib/qr";
+import { meQuery, type SessionRow, sessionsQuery } from "@/lib/session";
 import { errorMessage, toast } from "@/lib/toast";
 
 export const Route = createFileRoute("/account/security")({ component: Security });
@@ -23,6 +35,7 @@ function Security() {
   return (
     <SettingsPage title={t("account.security")}>
       <PasswordSection />
+      <TwoFactorSection />
       <SessionsSection />
     </SettingsPage>
   );
@@ -115,6 +128,323 @@ function PasswordSection() {
         </div>
       </form>
     </Section>
+  );
+}
+
+interface Enrollment {
+  secret: string;
+  uri: string;
+  enrollment: string;
+}
+
+/** The authenticator app's QR code of an `otpauth://` URI; nothing when it is too long for one. */
+function QrImage({ uri }: { uri: string }) {
+  const qr = qrEncode(uri);
+  if (!qr) return null;
+  // 4 modules of quiet zone; dark on white in both themes so every camera reads it
+  return (
+    <svg
+      role="img"
+      aria-label={t("tfa.qr")}
+      viewBox={`-4 -4 ${qr.size + 8} ${qr.size + 8}`}
+      className="size-44 shrink-0 rounded-md border bg-white"
+      shapeRendering="crispEdges"
+    >
+      <path d={qrPath(qr)} fill="#000" />
+    </svg>
+  );
+}
+
+function RecoveryCodes({ codes, onDone }: { codes: string[]; onDone: () => void }) {
+  return (
+    <div className="flex flex-col gap-3 rounded-xl border border-warning/40 bg-warning/8 p-4">
+      <p className="font-medium text-body">{t("tfa.codes_title")}</p>
+      <p className="text-meta text-muted-foreground">{t("tfa.codes_body")}</p>
+      <ul className="grid grid-cols-2 gap-x-6 gap-y-1 font-mono text-mono sm:w-fit">
+        {codes.map((c) => (
+          <li key={c}>{c}</li>
+        ))}
+      </ul>
+      <div className="flex gap-2">
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={async () => {
+            try {
+              await navigator.clipboard.writeText(codes.join("\n"));
+              toast.success(t("settings.copied"));
+            } catch {
+              toast.error(new Error(t("keys.copy_failed")));
+            }
+          }}
+        >
+          {t("tfa.codes_copy")}
+        </Button>
+        <Button size="sm" onClick={onDone}>
+          {t("tfa.codes_done")}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+function TwoFactorSection() {
+  const api = useApi();
+  const qc = useQueryClient();
+  const me = useQuery(meQuery(api));
+  const status = me.data?.two_factor;
+  const [enrol, setEnrol] = useState<Enrollment | null>(null);
+  const [codes, setCodes] = useState<string[] | null>(null);
+  const [turningOff, setTurningOff] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const refresh = () => qc.refetchQueries({ queryKey: meQuery(api).queryKey });
+
+  const setup = useMutation({
+    mutationFn: () => api.request<Enrollment>("POST", "/me/2fa/setup", {}),
+    onSuccess: (e) => {
+      setError(null);
+      setEnrol(e);
+    },
+    onError: (e) => toast.error(e),
+  });
+  const enable = useMutation({
+    mutationFn: (code: string) =>
+      api.request<{ recovery_codes: string[] }>("POST", "/me/2fa/enable", {
+        enrollment: enrol?.enrollment,
+        code,
+      }),
+    onSuccess: (r) => {
+      setEnrol(null);
+      setCodes(r.recovery_codes);
+      toast.success(t("tfa.enabled"));
+      void refresh();
+    },
+    onError: (e) =>
+      setError(
+        e instanceof ApiError && e.code === "invalid_totp"
+          ? t("login.invalid_totp")
+          : errorMessage(e),
+      ),
+  });
+  const regenerate = useMutation({
+    mutationFn: () =>
+      api.request<{ recovery_codes: string[] }>("POST", "/me/2fa/recovery-codes", {}),
+    onSuccess: (r) => {
+      setCodes(r.recovery_codes);
+      void refresh();
+    },
+    onError: (e) => toast.error(e),
+  });
+
+  const required = status?.required_by ?? [];
+  return (
+    <Section title={t("tfa.title")}>
+      <div className="flex flex-col gap-4">
+        <div className="flex flex-wrap items-center gap-3">
+          <StatusBadge
+            status={status?.enabled ? "enabled" : "disabled"}
+            label={status?.enabled ? t("tfa.on") : t("tfa.off")}
+          />
+          {status?.enabled && status.enabled_at && (
+            <span className="text-meta text-muted-foreground">
+              {t("tfa.since", { date: formatDateTime(status.enabled_at) })}
+            </span>
+          )}
+          {status?.enabled && (
+            <span className="text-meta text-muted-foreground">
+              {t("tfa.codes_left", { n: status.recovery_codes_left })}
+            </span>
+          )}
+          {required.length > 0 && (
+            <span className="text-meta text-muted-foreground">
+              {t("tfa.required_by", { orgs: required.join(", ") })}
+            </span>
+          )}
+        </div>
+        {codes && <RecoveryCodes codes={codes} onDone={() => setCodes(null)} />}
+        {enrol ? (
+          <form
+            className="flex flex-col gap-4"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const code = String(new FormData(e.currentTarget).get("code")).replace(/\s/g, "");
+              enable.mutate(code);
+            }}
+          >
+            <p className="text-body">{t("tfa.scan")}</p>
+            <div className="flex flex-wrap items-start gap-6">
+              <QrImage uri={enrol.uri} />
+              <div className="flex min-w-0 flex-1 flex-col gap-4">
+                <Field>
+                  <FieldLabel>{t("tfa.key")}</FieldLabel>
+                  <span className="flex items-start gap-1">
+                    {/* whole and in groups of four: it is typed by hand when the camera fails */}
+                    <code className="min-w-0 break-all font-mono text-mono">
+                      {enrol.secret.match(/.{1,4}/g)?.join(" ")}
+                    </code>
+                    <CopyValue value={enrol.secret} label={t("tfa.key")}>
+                      {""}
+                    </CopyValue>
+                  </span>
+                  <FieldDescription>
+                    <a className="underline underline-offset-4" href={enrol.uri}>
+                      {t("tfa.open_app")}
+                    </a>
+                  </FieldDescription>
+                </Field>
+                <Field>
+                  <FieldLabel>{t("tfa.code")}</FieldLabel>
+                  <Input
+                    name="code"
+                    autoComplete="one-time-code"
+                    inputMode="numeric"
+                    pattern="[0-9 ]{6,7}"
+                    maxLength={7}
+                    required
+                    className="max-w-40"
+                  />
+                </Field>
+                {error && (
+                  <p role="alert" className="text-body text-destructive-foreground">
+                    {error}
+                  </p>
+                )}
+                <div className="flex gap-2">
+                  <Button type="submit" loading={enable.isPending}>
+                    {t("tfa.confirm")}
+                  </Button>
+                  <Button type="button" variant="ghost" onClick={() => setEnrol(null)}>
+                    {t("tfa.cancel")}
+                  </Button>
+                </div>
+              </div>
+            </div>
+          </form>
+        ) : (
+          status && (
+            <div className="flex flex-wrap gap-2">
+              {status.enabled ? (
+                <>
+                  <ConfirmButton
+                    label={t("tfa.regenerate")}
+                    title={t("tfa.regenerate_title")}
+                    description={t("tfa.regenerate_body")}
+                    confirmLabel={t("tfa.regenerate")}
+                    variant="outline"
+                    pending={regenerate.isPending}
+                    onConfirm={() => regenerate.mutate()}
+                  />
+                  <Button
+                    size="sm"
+                    variant="destructive-outline"
+                    onClick={() => setTurningOff(true)}
+                  >
+                    {t("tfa.turn_off")}
+                  </Button>
+                </>
+              ) : (
+                <Button size="sm" loading={setup.isPending} onClick={() => setup.mutate()}>
+                  {t("tfa.turn_on")}
+                </Button>
+              )}
+            </div>
+          )
+        )}
+      </div>
+      {turningOff && (
+        <TurnOffDialog
+          required={required}
+          onClose={() => setTurningOff(false)}
+          onDone={() => {
+            setTurningOff(false);
+            setCodes(null);
+            toast.success(t("tfa.disabled"));
+            void refresh();
+          }}
+        />
+      )}
+    </Section>
+  );
+}
+
+function TurnOffDialog({
+  required,
+  onClose,
+  onDone,
+}: {
+  required: string[];
+  onClose: () => void;
+  onDone: () => void;
+}) {
+  const api = useApi();
+  const [recovery, setRecovery] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const off = useMutation({
+    mutationFn: (value: string) =>
+      api.request("POST", "/me/2fa/disable", recovery ? { recovery_code: value } : { code: value }),
+    onSuccess: onDone,
+    onError: (e) =>
+      setError(
+        e instanceof ApiError && e.code === "invalid_totp"
+          ? t("login.invalid_totp")
+          : errorMessage(e),
+      ),
+  });
+  return (
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogPopup>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            const v = String(new FormData(e.currentTarget).get("code")).trim();
+            off.mutate(recovery ? v : v.replace(/\s/g, ""));
+          }}
+        >
+          <DialogHeader>
+            <DialogTitle>{t("tfa.off_title")}</DialogTitle>
+            <DialogDescription>{t("tfa.off_body")}</DialogDescription>
+          </DialogHeader>
+          <DialogPanel className="flex flex-col gap-4">
+            {required.length > 0 && (
+              <p className="text-body text-warning-foreground">
+                {t("tfa.off_required", { orgs: required.join(", ") })}
+              </p>
+            )}
+            <Field>
+              <FieldLabel>{recovery ? t("login.recovery") : t("login.code")}</FieldLabel>
+              <Input
+                key={String(recovery)}
+                name="code"
+                autoComplete="one-time-code"
+                inputMode={recovery ? "text" : "numeric"}
+                required
+                autoFocus
+              />
+              <FieldDescription>
+                <button
+                  type="button"
+                  className="underline underline-offset-4"
+                  onClick={() => setRecovery(!recovery)}
+                >
+                  {recovery ? t("login.use_code") : t("login.use_recovery")}
+                </button>
+              </FieldDescription>
+            </Field>
+            {error && (
+              <p role="alert" className="text-body text-destructive-foreground">
+                {error}
+              </p>
+            )}
+          </DialogPanel>
+          <DialogFooter>
+            <DialogClose render={<Button variant="ghost" />}>{t("tfa.cancel")}</DialogClose>
+            <Button type="submit" variant="destructive" loading={off.isPending}>
+              {t("tfa.turn_off")}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogPopup>
+    </Dialog>
   );
 }
 
