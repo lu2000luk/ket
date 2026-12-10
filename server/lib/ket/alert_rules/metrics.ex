@@ -649,45 +649,6 @@ defmodule Ket.AlertRules.Metrics do
     if multi?, do: Map.put(labels, "env", env.id), else: labels
   end
 
-  # -- connector_query
-
-  defp connector_query(_rule, [], _now), do: {:ok, []}
-
-  defp connector_query(rule, envs, now) do
-    f = rule.filters || %{}
-    payload = %{"query" => f["query"], "time" => DateTime.to_unix(now, :millisecond) / 1000}
-    multi? = by_env?(rule)
-
-    results =
-      for env <- envs do
-        target = %{project_id: env.project_id, env_id: env.id}
-
-        with {:ok, %{series: series}} <-
-               Ket.Connectors.query(target, f["connector"], "query", payload, timeout_ms: 10_000) do
-          {:ok, for(s <- series, v = last_value(s), do: {series_labels(s, env, multi?), v})}
-        end
-      end
-
-    case Enum.split_with(results, &match?({:ok, _}, &1)) do
-      {[], [err | _]} -> err
-      {ok, _failed} -> {:ok, Enum.flat_map(ok, &elem(&1, 1))}
-    end
-  end
-
-  defp last_value(%{points: [_ | _] = points}) do
-    case List.last(points) do
-      [_t, v] when is_number(v) -> v * 1.0
-      _ -> nil
-    end
-  end
-
-  defp last_value(_series), do: nil
-
-  defp series_labels(s, env, multi?) do
-    labels = Map.new(s.labels, fn {k, v} -> {to_string(k), to_string(v)} end)
-    if multi?, do: Map.put(labels, "env", env.id), else: labels
-  end
-
   # -- analytics
 
   defp analytics(_rule, _m, _agg, [], _now, _opts), do: {:ok, []}
