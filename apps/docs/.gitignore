@@ -6,3 +6,4 @@
 /public/_search/
 # Playwright screenshot reviews
 /e2e/shots/
+/public/bundles/

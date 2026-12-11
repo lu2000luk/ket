@@ -1,6 +1,6 @@
 // check:size (30 §16): file-size budgets of a built `docker` target, gzip level 9. A CI file check, not a timing:
 // initial JS of a prose page ≤ 90 KB gz, CSS ≤ 20 KB gz, prerendered HTML of a reference page ≤ 150 KB, search index
-// per version ≤ 600 KB gz, `llms-full.txt` ≤ 5 MB.
+// per version ≤ 600 KB gz, `llms-full.txt` ≤ 5 MB, a docs bundle ≤ 64 MB.
 //   pnpm --filter @ket/docs build && pnpm --filter @ket/docs check:size
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -45,6 +45,10 @@ const llmsFull = resolve(
 const full = existsSync(llmsFull) ? statSync(llmsFull).size : 0;
 if (!full) problems.push("no .data/latest/llms/llms-full.txt");
 if (full > 5 * KB * KB) problems.push(`llms-full.txt ${(full / KB / KB).toFixed(2)} MB > 5 MB`);
+
+for (const f of files.filter((f) => /[\\/]bundles[\\/]ket-docs-[^\\/]+\.tar\.gz$/.test(f)))
+  if (statSync(f).size > 64 * KB * KB)
+    problems.push(`${f}: ${(statSync(f).size / KB / KB).toFixed(1)} MB > 64 MB`);
 
 console.log(
   `check:size: llms-full.txt ${(full / KB / KB).toFixed(2)} MB, initial JS ${(js / KB).toFixed(1)} KB gz, CSS ${(css / KB).toFixed(1)} KB gz, search index ${(index / KB).toFixed(1)} KB gz`,
