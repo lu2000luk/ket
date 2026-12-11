@@ -128,15 +128,17 @@ const memberKind = (m) =>
         ? "accessor"
         : "property";
 
-/** Usage lines of `needle` in the sources: up to 12 lines from the match's statement start. */
-function usage(sources, needle) {
-  const re = new RegExp(`(^|[^\\w.])${needle.replace(/\./g, "\\.")}\\b`);
+/** Usage lines of `needle` (a dotted path, or a regex source with `raw`) in the sources: up to 12 lines from the
+ * match's statement start. */
+function usage(sources, needle, raw = false) {
+  const re = new RegExp(`(^|[^\\w.])${raw ? needle : needle.replace(/\./g, "\\.")}\\b`);
   for (const { file, text } of sources) {
     const lines = text.split("\n");
     const i = lines.findIndex((l) => re.test(l) && !/^\s*(\/\/|\*|import )/.test(l));
     if (i < 0) continue;
     let start = i;
-    while (start > 0 && i - start < 3 && /^\s*[.)\]}]|,\s*$|[({[=]\s*$/.test(lines[start - 1])) start--;
+    while (start > 0 && i - start < 3 && /^\s*[.)\]}]|,\s*$|[({[=]\s*$/.test(lines[start - 1]))
+      start--;
     const code = lines.slice(start, Math.min(lines.length, start + 12));
     // cut where the statement's indentation ends
     const indent = /^\s*/.exec(code[0])[0].length;
@@ -154,9 +156,14 @@ export function exampleSources(root) {
   if (existsSync(exDir))
     for (const f of readdirSync(exDir).sort())
       if (f.endsWith(".ts"))
-        out.push({ file: `packages/script-types/examples/${f}`, text: readFileSync(join(exDir, f), "utf8") });
+        out.push({
+          file: `packages/script-types/examples/${f}`,
+          text: readFileSync(join(exDir, f), "utf8"),
+        });
   const walk = (dir, rel) => {
-    for (const e of readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+    for (const e of readdirSync(dir, { withFileTypes: true }).sort((a, b) =>
+      a.name.localeCompare(b.name),
+    )) {
       const r = `${rel}/${e.name}`;
       if (e.isDirectory()) {
         if (!["docs/plan", "docs/spikes", "docs/reference"].includes(r)) walk(join(dir, e.name), r);
@@ -171,18 +178,50 @@ export function exampleSources(root) {
   return out;
 }
 
-/** script-api.json: sections (as the pages show them) and every global with its API members and examples. */
-export function apiData(dtsText, sources = []) {
+const memberData = (dtsText, mem) => ({
+  name: mem.name?.getText() ?? "",
+  kind: memberKind(mem),
+  optional: !!mem.questionToken,
+  type: mem.type ? mem.type.getText().replace(/\s+/g, " ") : null,
+  signature: mem.getText().replace(/\s+/g, " ").replace(/;$/, ""),
+  doc: prose(dtsText, mem, true),
+});
+
+// `events.event(name).trigger` → a regex for its uses (`events.event("signup").trigger`)
+const apiPattern = (api) =>
+  api
+    .split(/(\([^)]*\))/)
+    .map((part, i) => (i % 2 ? "\\([^)]*\\)" : part.replace(/\./g, "\\.")))
+    .join("");
+
+/** The first use of each hook family's API path in the sources (an assignment of the hook), by hook id. */
+function hookExamples(hooks, sources) {
+  const out = {};
+  for (const f of hooks?.families ?? []) {
+    const ex = usage(sources, apiPattern(f.api), true);
+    if (ex) out[f.id] = ex;
+  }
+  return out;
+}
+
+/** script-api.json: sections (as the pages show them), every global with its API members and examples, every
+ * interface of the `Ket` namespace with its members (hook ctx types), and an example per hook family. */
+export function apiData(dtsText, sources = [], hooks = null) {
   const m = model(dtsText);
   const sf = ts.createSourceFile("index.d.ts", dtsText, ts.ScriptTarget.Latest, true);
-  const global = sf.statements.find((s) => ts.isModuleDeclaration(s) && s.name.getText() === "global");
-  const ns = global.body.statements.find((s) => ts.isModuleDeclaration(s) && s.name.getText() === "Ket");
+  const global = sf.statements.find(
+    (s) => ts.isModuleDeclaration(s) && s.name.getText() === "global",
+  );
+  const ns = global.body.statements.find(
+    (s) => ts.isModuleDeclaration(s) && s.name.getText() === "Ket",
+  );
   const ifaces = new Map();
   for (const s of ns.body.statements)
     if (ts.isInterfaceDeclaration(s))
       ifaces.set(s.name.getText(), [...(ifaces.get(s.name.getText()) ?? []), ...s.members]);
   const where = new Map();
-  for (const sec of m.sections) for (const d of sec.decls) where.set(d.name, `${sec.slug}.md#${anchor(d.name)}`);
+  for (const sec of m.sections)
+    for (const d of sec.decls) where.set(d.name, `${sec.slug}.md#${anchor(d.name)}`);
 
   const globals = [];
   for (const s of global.body.statements) {
@@ -212,7 +251,7 @@ export function apiData(dtsText, sources = []) {
           examples: ex ? [ex] : [],
         });
       }
-      const ex = usage(sources, ts.isFunctionDeclaration(d) ? `${name}(` .slice(0, -1) : name);
+      const ex = usage(sources, ts.isFunctionDeclaration(d) ? `${name}(`.slice(0, -1) : name);
       globals.push({
         name,
         kind: ts.isFunctionDeclaration(d) ? "function" : "const",
@@ -225,8 +264,27 @@ export function apiData(dtsText, sources = []) {
       });
     }
   }
+  const interfaces = {};
+  for (const st of ns.body.statements)
+    if (ts.isInterfaceDeclaration(st)) {
+      const name = st.name.getText();
+      const prev = interfaces[name];
+      interfaces[name] = {
+        doc: prev?.doc || prose(dtsText, st),
+        extends: [
+          ...(prev?.extends ?? []),
+          ...(st.heritageClauses ?? []).flatMap((h) => h.types.map((t) => t.expression.getText())),
+        ],
+        members: [
+          ...(prev?.members ?? []),
+          ...st.members.filter((x) => x.name).map((x) => memberData(dtsText, x)),
+        ],
+      };
+    }
   return {
     version: m.version,
+    interfaces,
+    hooks: hookExamples(hooks, sources),
     sections: m.sections.map((sec) => ({
       slug: sec.slug,
       title: sec.title,
@@ -283,7 +341,8 @@ export function generate(root, { write = false } = {}) {
   const pages = render(model(dts));
   const dir = join(root, OUT_DIR);
   const problems = [];
-  const data = `${JSON.stringify(apiData(dts, exampleSources(root)), null, 2)}\n`;
+  const hooks = JSON.parse(readFileSync(join(root, "packages/script-types/hooks.json"), "utf8"));
+  const data = `${JSON.stringify(apiData(dts, exampleSources(root), hooks), null, 2)}\n`;
   const dataPath = join(root, DATA_FILE);
   if (!existsSync(dataPath) || readFileSync(dataPath, "utf8") !== data) {
     if (write) {

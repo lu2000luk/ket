@@ -78,7 +78,7 @@ declare global {
   }
   const utils: Ket.Utils;
 }`,
-    [{ file: "docs/a.md", text: "const h = utils.hash(\"x\");\nlog(h);" }],
+    [{ file: "docs/a.md", text: 'const h = utils.hash("x");\nlog(h);' }],
   );
   const [g] = d.globals;
   assert.equal(g.name, "utils");
@@ -92,6 +92,8 @@ declare global {
       ["app", "property", ""],
     ],
   );
-  assert.deepEqual(g.members[1].examples, [{ source: "docs/a.md", code: 'const h = utils.hash("x");\nlog(h);' }]);
+  assert.deepEqual(g.members[1].examples, [
+    { source: "docs/a.md", code: 'const h = utils.hash("x");\nlog(h);' },
+  ]);
   assert.deepEqual(g.members[0].examples, []);
 });
