@@ -73,6 +73,10 @@ cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test
 
 The dashboard lives in `apps/web`. From the repo root: `pnpm --filter web dev`, `pnpm --filter web build`, `pnpm --filter web e2e` (build first; needs Playwright browsers).
 
+## Docs site
+
+`apps/docs` renders the markdown in `docs/` (except `plan/` and `spikes/`). `pnpm --filter @ket/docs build` checks every link and anchor, then prerenders every page; `pnpm --filter @ket/docs start` serves it at http://localhost:3000/docs. `pnpm --filter @ket/docs test` runs the pipeline tests and `pnpm --filter @ket/docs shots` the browser tests against a build. The sidebar comes from each folder's `README.md` link list, so a new page goes into its folder's README. [`apps/docs/README.md`](../apps/docs/README.md) lists the settings.
+
 ## Lint and typecheck
 
 JS: `pnpm lint` (Biome) and `pnpm typecheck`. Server: `cd server && mix format --check-formatted && mix credo --strict && mix sobelow --config && mix deps.audit`.
