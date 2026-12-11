@@ -1,0 +1,7 @@
+# build outputs (react-router build, scripts/data.mjs, copied doc assets, typegen)
+/build/
+/.data/
+/.react-router/
+/public/_files/
+# Playwright screenshot reviews
+/e2e/shots/

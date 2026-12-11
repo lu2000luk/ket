@@ -1,0 +1,430 @@
+@import "tailwindcss";
+@import "@fontsource-variable/inter/opsz.css";
+@import "@fontsource-variable/geist-mono";
+/* the dashboard's theme tokens, one source for both apps (30 §4) */
+@import "../../../packages/ui/styles/tokens.css";
+
+@custom-variant dark (&:is(.dark *));
+
+/* no shadows anywhere (DESIGN.md): layers float by surface tone and a 1px border */
+@theme {
+  --shadow-*: initial;
+  --inset-shadow-*: initial;
+  --drop-shadow-*: initial;
+  --text-shadow-*: initial;
+}
+
+/* DESIGN.md's scale for chrome, nav and tables; prose has its own reading sizes below (30 §7 "Type") */
+@theme inline {
+  --text-section: 0.875rem;
+  --text-section--line-height: 1.25rem;
+  --text-section--font-weight: 600;
+  --text-body: 0.8125rem;
+  --text-body--line-height: 1.25rem;
+  --text-meta: 0.75rem;
+  --text-meta--line-height: 1rem;
+  --font-sans: "Inter Variable", "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Geist Mono Variable", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  --color-gray-100: var(--gray-100);
+  --color-gray-200: var(--gray-200);
+  --color-gray-300: var(--gray-300);
+  --color-gray-400: var(--gray-400);
+  --color-gray-500: var(--gray-500);
+  --color-gray-600: var(--gray-600);
+  --color-gray-900: var(--gray-900);
+  --color-gray-1000: var(--gray-1000);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-border: var(--border);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-popover: var(--popover);
+  --color-popover-border: var(--popover-border);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-brand-text: var(--brand-text);
+  --color-ring: var(--ring);
+  --radius-sm: 4px;
+  --radius-lg: 6px;
+  --radius-xl: 8px;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --default-transition-duration: 120ms;
+  --default-transition-timing-function: cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+:root {
+  color-scheme: light;
+  /* code colors: shiki's theme (content/highlight.ts) names these, so one render serves both themes */
+  --code-fg: var(--gray-1000);
+  --code-comment: var(--gray-900);
+  --code-key: var(--syntax-key);
+  --code-string: var(--syntax-string);
+  --code-number: var(--syntax-number);
+  --code-type: var(--syntax-boolean);
+}
+.dark {
+  color-scheme: dark;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    @apply font-sans;
+    font-optical-sizing: auto;
+    scrollbar-width: thin;
+    scrollbar-color: var(--gray-500) transparent;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+  body {
+    @apply bg-background text-body text-foreground;
+  }
+  code,
+  kbd,
+  samp,
+  pre {
+    font-family: var(--font-mono);
+    font-weight: 400;
+  }
+  ::selection {
+    background: color-mix(in srgb, var(--brand) 28%, transparent);
+  }
+}
+
+/* switched-off features hide their controls (30 §12.4); copy buttons need JavaScript */
+html:not(.js) [data-copy],
+html[data-f-copy="off"] [data-feature="copy"],
+html[data-f-search="off"] [data-feature="search"],
+html[data-f-try-it="off"] [data-feature="try-it"],
+html[data-f-open-in="off"] [data-feature="open-in"],
+html[data-f-versions="off"] [data-feature="versions"],
+html[data-f-edit="off"] [data-feature="edit"],
+html[data-f-last-updated="off"] [data-feature="last-updated"],
+html[data-f-feedback="off"] [data-feature="feedback"] {
+  display: none;
+}
+
+/* the mobile navigation sheet slides from its edge (DESIGN.md: drawers 180ms) */
+dialog.sheet {
+  translate: -100% 0;
+  transition:
+    translate 180ms var(--ease-out),
+    display 180ms allow-discrete,
+    overlay 180ms allow-discrete;
+}
+dialog.sheet[open] {
+  translate: 0 0;
+}
+@starting-style {
+  dialog.sheet[open] {
+    translate: -100% 0;
+  }
+}
+
+/* rendered markdown (content/markdown.ts): 15/26 for reading */
+.prose {
+  font-size: 0.9375rem;
+  line-height: 1.625rem;
+  overflow-wrap: break-word;
+}
+.prose > :first-child {
+  margin-top: 0;
+}
+.prose :is(p, ul, ol, blockquote, figure, .table-wrap, .callout, details) {
+  margin-block: 1rem;
+}
+.prose h1 {
+  font-size: 1.75rem;
+  line-height: 2.25rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  margin-bottom: 1rem;
+}
+.prose h2 {
+  font-size: 1.25rem;
+  line-height: 1.75rem;
+  font-weight: 600;
+  letter-spacing: -0.33px;
+  margin-top: 2.5rem;
+  margin-bottom: 0.75rem;
+}
+.prose h3 {
+  font-size: 1rem;
+  line-height: 1.5rem;
+  font-weight: 600;
+  letter-spacing: -0.1px;
+  margin-top: 2rem;
+  margin-bottom: 0.5rem;
+}
+.prose :is(h4, h5, h6) {
+  font-size: 0.9375rem;
+  font-weight: 600;
+  margin-top: 1.5rem;
+  margin-bottom: 0.5rem;
+}
+.prose :is(h1, h2, h3, h4, h5, h6) {
+  scroll-margin-top: 4.5rem;
+}
+.prose .heading-link {
+  color: inherit;
+  text-decoration: none;
+}
+.prose .heading-link:hover::after {
+  content: "#";
+  margin-left: 0.4em;
+  color: var(--muted-foreground);
+  font-weight: 400;
+}
+.prose a:not(.heading-link) {
+  color: var(--brand-text);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--brand-text) 35%, transparent);
+  text-underline-offset: 3px;
+}
+.prose a:not(.heading-link):hover {
+  text-decoration-color: currentColor;
+}
+.prose a:focus-visible,
+.prose button:focus-visible,
+.prose pre:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+.prose strong {
+  font-weight: 600;
+}
+.prose ul {
+  list-style: disc;
+  padding-left: 1.375rem;
+}
+.prose ol {
+  list-style: decimal;
+  padding-left: 1.375rem;
+}
+.prose li + li,
+.prose li > :is(ul, ol) {
+  margin-top: 0.25rem;
+}
+.prose li > :is(ul, ol) {
+  margin-bottom: 0;
+}
+.prose li::marker {
+  color: var(--muted-foreground);
+}
+.prose li > p {
+  margin-block: 0.25rem;
+}
+.prose ul.contains-task-list {
+  list-style: none;
+  padding-left: 0;
+}
+.prose hr {
+  margin-block: 2rem;
+  border-color: var(--gray-400);
+}
+.prose blockquote {
+  border-left: 2px solid var(--gray-500);
+  padding-left: 1rem;
+  color: var(--muted-foreground);
+}
+.prose img {
+  max-width: 100%;
+  height: auto;
+}
+.prose :not(pre) > code {
+  font-size: 0.8125rem;
+  padding: 0.0625rem 0.25rem;
+  border-radius: 4px;
+  background: var(--gray-300);
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+/* code in a heading reads as the heading's own text */
+.prose :is(h1, h2, h3, h4) code {
+  font-size: inherit;
+  padding: 0;
+  background: none;
+}
+.prose kbd {
+  font-size: 0.75rem;
+  padding: 0.0625rem 0.375rem;
+  border: 1px solid var(--gray-500);
+  border-radius: 4px;
+}
+
+/* tables scroll inside their box, never the page */
+.prose .table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--gray-400);
+  border-radius: 8px;
+}
+.prose table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+  font-variant-numeric: tabular-nums;
+}
+.prose th {
+  text-align: left;
+  font-weight: 500;
+  color: var(--muted-foreground);
+  background: var(--gray-200);
+  white-space: nowrap;
+}
+.prose :is(th, td) {
+  padding: 0.5rem 0.75rem;
+  border-bottom: 1px solid var(--gray-400);
+  vertical-align: top;
+}
+.prose tr:last-child td {
+  border-bottom: 0;
+}
+.prose td code {
+  white-space: nowrap;
+}
+/* a header row with no labels (`| | |`) is markdown syntax, not content */
+.prose thead:not(:has(th:not(:empty))) {
+  display: none;
+}
+
+/* code blocks: one frame, a caption row with the label and copy, then the code (30 §7 "Code") */
+.prose figure.code {
+  border: 1px solid var(--gray-400);
+  border-radius: 8px;
+  background: var(--gray-200);
+  overflow: hidden;
+}
+.prose figure.code figcaption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  height: 2.25rem;
+  padding: 0 0.25rem 0 0.75rem;
+  border-bottom: 1px solid var(--gray-400);
+  font-size: 0.75rem;
+  line-height: 1rem;
+  color: var(--muted-foreground);
+}
+.prose .code-label {
+  font-family: var(--font-mono);
+}
+.prose figure.code pre {
+  margin: 0;
+  padding: 0.75rem 1rem;
+  overflow-x: auto;
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+  tab-size: 2;
+}
+.prose figure.code .line.hl {
+  display: inline-block;
+  min-width: calc(100% + 2rem);
+  margin-inline: -1rem;
+  padding-inline: 1rem;
+  background: color-mix(in srgb, var(--brand) 10%, transparent);
+}
+.prose .code-copy {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 6px;
+  color: var(--muted-foreground);
+}
+.prose .code-copy:hover {
+  color: var(--foreground);
+  background: var(--gray-300);
+}
+.prose .code-copy .icon-check,
+.prose .code-copy[data-copied] .icon-copy {
+  display: none;
+}
+.prose .code-copy[data-copied] .icon-check {
+  display: block;
+  color: var(--success-foreground);
+}
+.prose .code-tablist {
+  display: flex;
+  align-self: stretch;
+  gap: 1rem;
+  overflow-x: auto;
+}
+.prose .code-tablist [role="tab"] {
+  position: relative;
+  font-weight: 500;
+  color: var(--muted-foreground);
+  white-space: nowrap;
+}
+.prose .code-tablist [role="tab"]:hover,
+.prose .code-tablist [role="tab"][aria-selected="true"] {
+  color: var(--foreground);
+}
+.prose .code-tablist [role="tab"][aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  bottom: -1px;
+  height: 2px;
+  background: var(--foreground);
+}
+
+/* GitHub alerts as callouts: a tinted box, the kind's icon and name (status color paired with text) */
+.prose .callout {
+  --tone: var(--info);
+  --tone-text: var(--info-foreground);
+  border: 1px solid color-mix(in srgb, var(--tone) 30%, var(--gray-400));
+  background: color-mix(in srgb, var(--tone) 6%, transparent);
+  border-radius: 8px;
+  padding: 0.75rem 1rem;
+}
+.dark .prose .callout {
+  background: color-mix(in srgb, var(--tone) 12%, transparent);
+}
+.prose .callout-tip {
+  --tone: var(--success);
+  --tone-text: var(--success-foreground);
+}
+.prose .callout-important {
+  --tone: var(--brand);
+  --tone-text: var(--brand-text);
+}
+.prose .callout-warning {
+  --tone: var(--warning);
+  --tone-text: var(--warning-foreground);
+}
+.prose .callout-caution {
+  --tone: var(--destructive);
+  --tone-text: var(--destructive-foreground);
+}
+.prose .callout > :first-child {
+  margin-top: 0;
+}
+.prose .callout > :last-child {
+  margin-bottom: 0;
+}
+.prose .callout > * {
+  margin-block: 0.5rem;
+}
+.prose .callout-title {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--tone-text);
+}
+.prose .callout-icon {
+  flex-shrink: 0;
+}
+
+@media print {
+  header,
+  aside,
+  nav[aria-label="Pages"] {
+    display: none;
+  }
+}

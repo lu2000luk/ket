@@ -1,0 +1,42 @@
+// check:size (30 §16): file-size budgets of a built `docker` target, gzip level 9. A CI file check, not a timing:
+// initial JS of a prose page ≤ 90 KB gz, CSS ≤ 20 KB gz, prerendered HTML of a reference page ≤ 150 KB.
+//   pnpm --filter @ket/docs build && pnpm --filter @ket/docs check:size
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { gzipSync } from "node:zlib";
+
+const client = resolve(fileURLToPath(new URL("../build/client", import.meta.url)));
+const KB = 1024;
+const gz = (file) => gzipSync(readFileSync(file), { level: 9 }).length;
+const walk = (dir) =>
+  readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+    e.isDirectory() ? walk(join(dir, e.name)) : [join(dir, e.name)],
+  );
+const files = walk(client);
+const html = files.filter((f) => f.endsWith("index.html"));
+const problems = [];
+
+// the scripts a prose page loads up front: its module preloads and entry imports
+const prose = html.find((f) => /[\\/]guides[\\/][^\\/]+[\\/]index\.html$/.test(f)) ?? html[0];
+const page = readFileSync(prose, "utf8");
+const srcs = new Set(
+  [...page.matchAll(/(?:href|src)="([^"]+\.js)"/g)]
+    .map((m) => m[1])
+    .filter((s) => s.includes("/assets/")),
+);
+const js = [...srcs].reduce((n, s) => n + gz(join(client, s.slice(s.indexOf("assets/")))), 0);
+if (js > 90 * KB) problems.push(`initial JS ${(js / KB).toFixed(1)} KB gz > 90 KB (${prose})`);
+const css = files.filter((f) => f.endsWith(".css")).reduce((n, f) => n + gz(f), 0);
+if (css > 20 * KB) problems.push(`CSS ${(css / KB).toFixed(1)} KB gz > 20 KB`);
+for (const f of html.filter((f) => /[\\/]reference[\\/]/.test(f)))
+  if (statSync(f).size > 150 * KB)
+    problems.push(`${f}: ${(statSync(f).size / KB).toFixed(1)} KB > 150 KB`);
+
+console.log(
+  `check:size: initial JS ${(js / KB).toFixed(1)} KB gz, CSS ${(css / KB).toFixed(1)} KB gz`,
+);
+if (problems.length) {
+  console.error(problems.join("\n"));
+  process.exit(1);
+}
