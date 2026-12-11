@@ -260,6 +260,11 @@ export const ENV_GROUPS: { group: string; vars: EnvVar[] }[] = [
         "help": "true: the docs tools of /mcp answer without a token"
       },
       {
+        "name": "KET_DOCS_UPSTREAM",
+        "def": "",
+        "help": "the ket-docs container (http://ket-docs:3000): /docs is streamed to it; unset, Ket serves the bundled markdown"
+      },
+      {
         "name": "KET_VALKEY_URL",
         "def": "",
         "help": "optional Valkey/Redis for the L2 response cache (redis://[user:pass@]host:6379[/db])"

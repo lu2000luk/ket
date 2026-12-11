@@ -17,7 +17,7 @@ defmodule KetWeb.PathDispatch do
   (`KetWeb.Session`), the MCP server `/mcp` (`KetWeb.MCP`, 07 §4.3), the KRM agent API `/krm/v1/*` (`KetWeb.Krm`, 26 §9.3), its OAuth server `/oauth/{authorize,token,register,revoke}`, the Sign in with Railway callback `/oauth/railway/callback` (`KetWeb.RailwayOAuth`, 27 §16)
   and `/.well-known/*` (`KetWeb.OAuth`, 07 §4.10), the shadcn registry items `/r/<name>.json` (static files of the release, e.g. the consent
   banner, 06 §5.3.5), the bundled Doris UDAF jar `GET /_ket/doris/ket-udf.jar` (11 §7.6), the proxy debug answer `GET /_ket/whoami` (`KetWeb.Whoami`, 12 §3.4), the Tempo and Jaeger query APIs `/obs/v1/` (`KetWeb.Obs`, 21 §5.3), the rest of `/api/v1` (`KetWeb.OpsRouter`: every Op, the live tail stream, batch, the OpenAPI
-  document) and git smart HTTP `/<org>/<project>.git/...` (`KetWeb.Git`, 03 §21.5). A prefix whose role does not run on this node (`edge` for the
+  document), the docs `/docs`, `/docs/*`, `/llms.txt` and `/llms-full.txt` (`KetWeb.Docs`, 30 §13.2) and git smart HTTP `/<org>/<project>.git/...` (`KetWeb.Git`, 03 §21.5). A prefix whose role does not run on this node (`edge` for the
   edge prefixes, `ai` for `/ai/`, `api` for the rest) answers `misdirected_request` (421, a load balancer
   misconfiguration). Plug opts: `roles:` (default: all three).
   """
@@ -28,6 +28,7 @@ defmodule KetWeb.PathDispatch do
   alias Ket.Error
 
   alias KetWeb.{
+    Docs,
     Edge.Router,
     Git,
     Icons,
@@ -228,6 +229,14 @@ defmodule KetWeb.PathDispatch do
 
   defp route(%{path_info: ["api", "v1" | _]} = conn, roles),
     do: serve(conn, roles, :api, fn -> OpsRouter.call(conn, []) end)
+
+  # the docs (30 §13.2): raw bundled markdown, or a stream to the docs container (KET_DOCS_UPSTREAM); the root
+  # `llms.txt` files are always this node's own
+  defp route(%{path_info: ["docs" | _]} = conn, roles),
+    do: serve(conn, roles, :api, fn -> Docs.call(conn) end)
+
+  defp route(%{path_info: [file]} = conn, roles) when file in ["llms.txt", "llms-full.txt"],
+    do: serve(conn, roles, :api, fn -> Docs.call(conn) end)
 
   # git smart HTTP (03 §21.5): `/<org>/<project>.git/...`; project slugs never contain a dot
   defp route(%{path_info: [org, repo | rest]} = conn, roles)
