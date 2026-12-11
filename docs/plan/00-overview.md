@@ -1,6 +1,6 @@
 # 00 — Ket overview
 
-> **Updated 2026-11-21:** tiers merged into v1 (R-2). Owner rulings and answers in [10-decisions.md](10-decisions.md) Part 2 override anything below — notably self-host only with no cloud or billing (R-1), AGPL-3.0, markdown-only docs, `.background` hooks and 4 vCPU / 8 GB reference hardware.
+> **Updated 2026-11-21:** tiers merged into v1 (R-2). Owner rulings and answers in [10-decisions.md](10-decisions.md) Part 2 override anything below — notably self-host only with no cloud or billing (R-1), AGPL-3.0, markdown docs in the repo rendered by a docs site (R-4 as amended by R-50), `.background` hooks and 4 vCPU / 8 GB reference hardware.
 
 Status: draft v1 · 2026-11-20 · entry point to the plan set. Binding registry: [01-architecture](01-architecture.md). Decisions log: [10-decisions](10-decisions.md). Roadmap: [09-roadmap](09-roadmap.md).
 
@@ -26,6 +26,7 @@ Ket is a self-hostable product-analytics and growth platform for teams that ship
 | [13-backups-and-request-analysis](13-backups-and-request-analysis.md) | Ket-made backups (scopes, the `.ketbak` format with its plaintext header, S3/R2/HF/download destinations, schedules, retention, restore, maintenance mode, `ket backup`) and request analysis (request ids, tail-sampled request traces, flamegraph views) (R-31) |
 | [12-connectors-and-integrations](12-connectors-and-integrations.md) | integrations with other tools (notifications, n8n-style script sources, OpenTelemetry, Grafana, analytics/crash imports, Cap, Uptime Kuma, Alertmanager), ops alert rules, reverse-proxy/CDN configuration (R-30) |
 | [14-forges-forms-and-data-requests](14-forges-forms-and-data-requests.md) | git forges (GitHub, GitLab, Bitbucket, Gitea, Forgejo) as release, debug-artifact and primary git sources with write-back and PR-based deploy approvals; form platforms (Google Forms, Typeform, Tally, Jotform, SurveyMonkey, Formbricks, LimeSurvey, Fillout) as survey sources; the data request form generator (R-32) |
+| [30-docs-site](30-docs-site.md) | the docs site `apps/docs` (React Router 8 framework mode): content pipeline from `docs/` and the generated references, tabs, Mintlify-like minimal design on DESIGN.md tokens, in-browser mock and try-it panels, search, the site's docs MCP, `llms.txt` and markdown twins, versions, Cloudflare Pages/Vercel/Netlify/Docker, the hidden `[docs]` table of `bill.toml` and Ket's `/docs` proxy, the agent's docs sources and docs bundles (R-50) |
 | [15-insight-charts-views-and-export](15-insight-charts-views-and-export.md) | the time heatmap insight (punch card, calendar) and share/target vizzes; customizable area views built on dashboards; CSV/XLSX/PNG/PDF export of insights, dashboards and report runs; the visual query builder and agent help in the SQL editor (R-33) |
 
 ## Feature matrix
@@ -122,7 +123,8 @@ Source column: **owner** = in the owner's spec; **[added]** = added for competit
 | | TCF/Google Consent Mode, children's mode, compliance center, tamper-evident audit | v1 | [added] | 06 |
 | | Data residency (cells) | later | [added] | 06 §5.7 |
 | Platform | Dashboard (TanStack Start SPA, coss ui), command palette, env switcher | v1 | owner | 08 §2 |
-| | Docs site + generated API, script, MCP references; `llms.txt` | v1 | owner | 08 §4, 07 §7 |
+| | Docs site (`apps/docs`, R-50): generated API, script, MCP, hook, webhook, env and `bill.toml` references with try-it against an in-browser mock; search, docs MCP, `llms.txt`, versions; Pages/Vercel/Netlify or Docker | v1 | owner | 30, 08 §4, 07 §7 |
+| | Agent docs offline from the bundled markdown, optional docs MCP, docs refresh into the instance (R-50) | v1 | owner | 30 §14, 07 §7 |
 | | REST API + OpenAPI + `@ket/api` client | v1 | [added] | 08 §3 |
 | | Fine-grained API keys: grants, optional expiry, IP allowlist, surfaces REST/MCP/git, rotation (R-19) | v1 | owner | 01 §4.3–§4.5 |
 | | Native offload rule and the `ket_native` crate (R-17) | v1 | owner | 01 §11.4 |

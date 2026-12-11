@@ -1,6 +1,6 @@
 # Ket — notes for agents
 
-Layout (docs/plan/01-architecture.md §3.1): `server/` is the single Mix project (OTP app `:ket`, contexts in `lib/ket/`, transport in `lib/ket_web/`); `apps/web` is the TanStack Start SPA; `packages/*` and `runtime/*` are pnpm workspace packages; `deploy/` holds Docker/compose/Helm; `docs/` is markdown only. Empty directories carry a one-line README naming the roadmap step (docs/plan/09-roadmap.md) that fills them.
+Layout (docs/plan/01-architecture.md §3.1): `server/` is the single Mix project (OTP app `:ket`, contexts in `lib/ket/`, transport in `lib/ket_web/`); `apps/web` is the TanStack Start SPA and `apps/docs` the docs site (React Router 8, plan 30); `packages/*` and `runtime/*` are pnpm workspace packages; `deploy/` holds Docker/compose/Helm; `docs/` is markdown only. Empty directories carry a one-line README naming the roadmap step (docs/plan/09-roadmap.md) that fills them.
 
 ## Toolchain
 
@@ -26,7 +26,7 @@ Layout (docs/plan/01-architecture.md §3.1): `server/` is the single Mix project
 - Self-host only, trusted: one owner per install, all script authors and members are trusted admins; no cloud, billing or tenant sandboxing. End users of customer apps stay untrusted.
 - No MVP tier: only v1 and later.
 - Every feature usable by scripts or the dashboard is also in the app API (same Op registry).
-- Docs are markdown in the repo only; no docs site. Docker is the main distribution; single-file binaries and the setup CLI come from manual workflows (R-25).
+- Docs are markdown in the repo, the source of truth for prose; the docs site `apps/docs` (React Router 8, plan 30) renders them (R-50 reverses the old "no docs site"). Try-it panels run only against an in-browser mock. Docker is the main distribution; single-file binaries, the setup CLI and the `ket-docs` image come from manual workflows (R-25).
 - License AGPL-3.0.
 
 ## Rules

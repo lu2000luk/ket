@@ -1,0 +1,580 @@
+# 30 — Docs site
+
+Status: v1 plan · 2026-12-11. Owner ruling R-50 (10-decisions Part 2), which reverses R-4's "no docs site". Roadmap **Milestone H** (09, #600–#614). This file is binding for the Ket docs site: the `apps/docs` app (React Router 8 framework mode), how it renders the repo's markdown and the generated references, its design, the in-browser mock that runs every "try it" panel, search, the site's docs MCP server, `llms.txt`, versioning, the deploy targets (Cloudflare Pages, Vercel, Netlify, Docker), the hidden `[docs]` table of `bill.toml`, Ket's `/docs` proxy, and the agent's docs sources and settings.
+
+Why a new file: 07 §7 and 08 §4 designed docs as markdown read on GitHub, in the dashboard help sheet and through the docs MCP of each instance. R-50 adds a rendered site with interactive references, a second docs MCP (the site's), per-release versions and ways for an instance to pick its docs source. Those cut across 01, 07, 08 and 11, so they are designed here once and the other files point here.
+
+**Markdown in the repo stays the source of truth for prose** (R-50). The site renders it; nothing is written for the site only. Every reference page is generated from a source that already exists (§5.2). **Try-it panels always run against a mock in the browser, never a real Ket** (owner ruling, §8). No type sketch in this file is type-checked: blocks are `text`, `toml` or `json`.
+
+## 1. Goals and non-goals
+
+Goals
+
+- **G1 One site from the repo.** `docs/**` (minus `docs/plan` and `docs/spikes`) renders as a fast, static-first site with navigation, search and versions. A page reads the same on GitHub and on the site.
+- **G2 Extensive references, generated.** Every Op (its REST route and its MCP tool on one page), every script global and util, every hook and its ctx type, every webhook event, every env var and every `bill.toml` key has a page or a table row with field-level coverage (type, required, default, enum, constraints, description), at least one example and a try-it panel. All of it comes from the sources of §5.2.
+- **G3 Try it, safely.** Each reference has an interactive panel that runs in the reader's browser against a mock built from the OpenAPI document and the Op examples. Nothing leaves the browser.
+- **G4 Two ways to run.** The same app deploys to Cloudflare Pages, Vercel and Netlify (static pages plus one function), and ships as its own Docker image `ghcr.io/<org>/ket-docs`. A hidden `[docs]` table in `bill.toml` makes `ket-setup` run that container next to Ket, reached at `<KET_PUBLIC_URL>/docs` (§13).
+- **G5 Modern wiki features, each switchable** (§12.4): full-text search, a docs MCP server, `llms.txt`/`llms-full.txt`, a markdown twin of every page, copy-as-markdown, "open in AI", versions per Ket release, edit links, and the extras of §15.
+- **G6 Agent docs offline by default.** The image keeps bundling the docs markdown with a local search index (07 §7); the agent gains a "list sections" tool. Settings can point the agent at a docs MCP (the instance's own docs container or the public site) and can download or refresh the docs markdown into the instance. Every one of these is an Op (R-3).
+- **G7 Extremely minimal design.** Mintlify-like structure, `apps/web/DESIGN.md` tokens and look: hairlines, one accent, no shadows, no decoration (§7).
+
+Non-goals
+
+- No CMS and no in-browser editing: edit links open the repo (§11.3).
+- No try-it against a real instance, not even "your own" (owner ruling). The panels show how to call a real instance as copyable code only.
+- No MDX or JSX in content: pages stay plain GitHub-flavored markdown. Interactive parts attach to generated data or to fence info strings that GitHub shows as normal code blocks (§6.3).
+- No translations in v1 (Later). No comments or discussions. No tracking by default (§15, analytics off).
+- No change to the instance's own bundle rule: an instance's bundled docs still match its own code (07 §7); the site adds versions, the instance does not serve them.
+- No live Cloudflare, Vercel, Netlify or GitHub in tests; Docker images are built only by manual workflows (R-25). No benchmarks run by agents (owner rule); size budgets are file sizes checked in CI.
+
+## 2. What exists today
+
+| Piece | State | Plan |
+|---|---|---|
+| Generated references | Built (#121): `mix ket.docs.gen` writes `docs/reference/api/<tag>/<operationId>.md` (1 185 Ops) and `docs/reference/mcp/<toolset>.md` from `server/priv/openapi/ket.json` and `Ket.Ops.Catalog`; `pnpm docs:gen` (`scripts/docs/gen-script-ref.mjs`) writes `docs/reference/scripts/*.md` from `@ket/script-types`; `mix ket.gen.hooks`, `mix ket.gen.webhooks`, `mix ket.gen.ai_params` write `hooks.md`, `webhook-events.md`, `ai-parameters.md`; CI job `docs` runs `pnpm docs:check` (staleness, links, snippets) | 08 §4.3, §4.4 |
+| OpenAPI | `server/priv/openapi/ket.json` (8 MB, committed, kept current by CI's `openapi` job): every Op with `x-ket-examples` (1 130 of 1 185), `x-ket-errors`, `x-ket-permission`, `x-ket-scope`, `x-ket-risk`, `x-ket-confirm`, `x-ket-page`, `x-ket-idempotent`, `x-ket-long-running`, `x-ket-dry-run` | 08 §3.1 |
+| Script types | `packages/script-types/index.d.ts`, `hooks.json` (51 families with `ctx_schema`, `sync`, `background`, `ops_allowed`), `examples/owner-*.ts` | 03 §7 |
+| Env catalog | `deploy/compose/.env.example` and the generated `packages/setup-cli/src/env-catalog.ts`; `Ket.Config` (NimbleOptions) | 01 §10.4 |
+| `bill.toml` | `packages/setup-cli/src/{toml,bill,plan}.ts` (zero-dependency TypeScript; `plan.ts` is pure: answers → Docker steps); hand-written `docs/reference/bill-toml.md` | 11 §12 |
+| Bundled docs | `deploy/docker/Dockerfile` copies `docs/` (without `docs/plan`) to `priv/docs`; `Ket.Docs` reads it (BM25 index per root in `persistent_term`, `llms_txt/0`, `script_api/1`) | 07 §7 |
+| Docs Ops and MCP | `docs.search`, `docs.read`, `docs.script_api` (permission `mcp:connect`, toolset `docs`); MCP tools `docs_search`, `docs_read`, `docs_script_api`; resources `ket://docs/llms.txt`, `ket://docs/{+path}`; `/mcp?profile=docs`; `KET_MCP_PROFILE`, `KET_MCP_PUBLIC_DOCS` | 07 §3.11, §4.4 |
+| Raw markdown over HTTP | Not built: `GET /docs/<path>.md`, `/llms.txt`, `/llms-full.txt` of 07 §7 and 08 §4.5 are planned but `KetWeb.PathDispatch` has no `/docs` route yet. `KET_DOCS_URL` (default `<KET_PUBLIC_URL>/docs`) is registered | built by #609 |
+| Help sheet | 08 §4.5: `?` links open the bundled `.md` in a sheet | unchanged; gains "Open in docs" (§14.6) |
+| #122 recipes, #123 llms.txt and docs MCP | Not built | folded into #613 and #605/#609/#611 (§19) |
+
+## 3. Framework and versions
+
+React Router v8 in **framework mode** (the Vite plugin `@react-router/dev`, route modules with loaders, prerendering, server builds per platform) is the React successor of Remix. Remix 3 is not used. Facts read from npm on 2026-12-11:
+
+- `react-router` latest is 8.5.4 (published 2026-12-09); **pin 8.5.3** (2026-11-24), the newest release at least two weeks old, for every `@react-router/*` package. 8.x has shipped a minor about monthly since 8.3.0 (2026-07-22).
+- `@react-router/dev@8.5.3`: engines `node >=22.22.0` (repo pins Node 24.22.3), peers `vite ^7 || ^8` (repo pins 8.3.8), `typescript ^5.1 || ^6 || ^7`, optional `wrangler ^4`, `@vitejs/plugin-rsc` and `react-server-dom-webpack` (RSC mode, not used). Config keys used: `ssr`, `prerender`, `basename`, `buildEnd`, `presets`, `routeDiscovery`.
+- `@react-router/cloudflare@8.5.3` exports `createPagesFunctionHandler` and `createRequestHandler`.
+- `@vercel/react-router@1.3.7` (2026-09-29, latest) peers `@react-router/dev 7` and `@react-router/node 7`: **not v8-ready**. Decision: own Build Output API writer (§12.2).
+- `@netlify/vite-plugin-react-router@4.0.0` (2026-06-18; 4.0.1 is from 2026-12-07) peers `react-router >=7.9.0`, `vite >=6`. **[verify]** that its output works with 8.5.3 in #607; fallback: the same kind of own writer as Vercel.
+- `@cloudflare/vite-plugin` (2.0.0 published 2026-12-08) targets Workers, not Pages, and is too new: not used.
+
+Pins (exact; checked on npm 2026-12-11; each at least two weeks old):
+
+| Package | Version | Use |
+|---|---|---|
+| `react-router`, `@react-router/dev`, `@react-router/node`, `@react-router/serve`, `@react-router/cloudflare` | 8.5.3 | framework, Node server (Docker), Pages function |
+| `react`, `react-dom` | 19.3.1 | same as `apps/web` |
+| `vite` | 8.3.8 | same as `apps/web` |
+| `tailwindcss`, `@tailwindcss/vite` | 4.3.5 | same as `apps/web` |
+| `typescript` | 7.0.2 | same as `apps/web` |
+| `isbot` | 5.2.4 | `entry.server` bot detection (React Router default) |
+| `unified` | 11.0.5 | markdown pipeline |
+| `remark-parse`, `remark-gfm`, `remark-rehype` | 11.0.0, 4.0.1, 11.1.2 | markdown → HAST |
+| `rehype-slug` | 6.0.0 | GitHub-style heading ids (same slugs as `Ket.Docs.read/2` sections) |
+| `hast-util-to-jsx-runtime` | 2.3.7 | HAST → React with house components |
+| `shiki` | 4.6.0 | build-time highlighting, CSS-variable themes, no runtime highlighter |
+| `minisearch` | 7.2.0 | search index (build and browser, and the site's MCP) |
+| `ajv` | 8.20.0 | build only: standalone validators for the mock (no Ajv in the browser) |
+| `sucrase` | 3.35.1 | lazy: strips TypeScript in the script try-it |
+| `wrangler` | 4.168.0 | dev only: `wrangler pages dev` local smoke and the deploy workflow |
+| `@netlify/vite-plugin-react-router` | 4.0.0 | Netlify target |
+| `vitest` | 5.1.1 | unit tests |
+| `@playwright/test` | 1.65.1 | e2e and screenshot reviews |
+| `@modelcontextprotocol/client` | 2.4.0 | tests only: MCP conformance (already used by `packages/cli`) |
+
+The site's MCP server is in-house (§10), like Ket's (07 A3): three tools over stateless JSON-RPC need no SDK, and an SDK transport tied to Node would not run in a Pages or Netlify function.
+
+## 4. App location and layout
+
+`apps/docs`, pnpm workspace package `@ket/docs` (private, AGPL-3.0). It reads content from the repo root at build time and never copies it into `apps/docs`.
+
+```text
+apps/docs/
+├─ react-router.config.ts     # ssr, prerender list from the page tree, basename from DOCS_BASE, buildEnd → adapters
+├─ vite.config.ts
+├─ app/
+│  ├─ root.tsx                # shell: top bar, sidebar, content, TOC; <script src="_config.js"> (§12.4)
+│  ├─ routes.ts               # page routes from the page tree; resource routes below
+│  ├─ routes/
+│  │  ├─ page.tsx             # every docs page (hand-written and generated) by path
+│  │  ├─ page-md.ts           # <path>.md: raw markdown twin
+│  │  ├─ llms.ts              # llms.txt, llms-full.txt, <tab>/llms-full.txt
+│  │  ├─ search-api.ts        # api/search (no-JS search, MCP)
+│  │  ├─ mcp.ts               # mcp (Streamable HTTP, §10)
+│  │  ├─ bundles.ts           # bundles/index.json and bundle files (§14.3)
+│  │  ├─ config-js.ts         # _config.js (feature switches)
+│  │  └─ health.ts            # _health (Docker)
+│  ├─ components/             # Shell, Nav, Toc, Callout, Tabs, CodeBlock, FieldTable, Badge, SearchDialog, VersionSelect, TryIt*
+│  ├─ content/                # pipeline: tree, nav, markdown → HAST, references, search index, versions
+│  ├─ mock/                   # mock engine, worker, store, samplers, MCP shim (§8)
+│  └─ tryit/                  # panels: REST, MCP, script, hook, webhook, bill, env (§8.4–§8.8)
+├─ adapters/                  # vercel.ts (Build Output API), netlify check, pages.ts (_routes.json, _headers)
+├─ functions/[[path]].ts      # Cloudflare Pages function (createPagesFunctionHandler)
+├─ scripts/                   # data.mjs (sources → .data/), versions.mjs, check-*.mjs
+├─ test/                      # vitest; e2e/ (Playwright)
+└─ .data/                     # build output of scripts/data.mjs, gitignored
+deploy/docker/docs.Dockerfile # the ket-docs image (§12.3)
+```
+
+Tokens: #600 moves the token block of `apps/web/src/styles.css` (between its theme markers) into `packages/ui/styles/tokens.css`, imported by both apps, so the docs site and the dashboard share one source. The theme editor and derivation stay in `apps/web`; the site uses the two default themes.
+
+## 5. Content pipeline
+
+### 5.1 Build steps
+
+1. `scripts/versions.mjs` resolves the versions to build (§11) and, for each non-current version, extracts that ref's sources with `git archive` into `.versions/<x.y>/`.
+2. `scripts/data.mjs` reads the sources of §5.2 per version and writes `.data/<version>/`: the page tree, nav, per-page HAST (JSON), reference data split per tag, the mock spec and validators, the search index, `llms*.txt`, the bundle tarball.
+3. `react-router build` prerenders every page route of every version from `.data/` (`prerender` returns the full path list) and builds the server for the target (§12).
+4. `buildEnd` runs the target adapter and the output checks (§16).
+
+Static hosts' builders have Node and no Elixir, so every input is a committed file: step 2 never calls `mix`.
+
+### 5.2 Sources (nothing written twice)
+
+| Content | Source (committed) | Generator |
+|---|---|---|
+| Prose pages | `docs/**/*.md` except `docs/plan/`, `docs/spikes/` | hand-written |
+| Navigation and order | the link lists of each folder's `README.md` (title, link, one-line description) | hand-written once; also what GitHub readers see |
+| REST + MCP per Op | `docs/reference/api/**` markdown (#121) plus `server/priv/openapi/ket.json` for fields, examples, errors and metadata | `mix ket.docs.gen` |
+| MCP tool facts | **new** `docs/reference/data/mcp.json`: tool name, toolset, exposure, read-only, input schema, resources, prompts | `mix ket.docs.gen` (#601) |
+| Script API | `docs/reference/scripts/**` plus **new** `docs/reference/data/script-api.json` (symbols, signatures, JSDoc, members, examples) | `pnpm docs:gen` (#601) |
+| Hooks and ctx types | `packages/script-types/hooks.json` (ids, sync/background, `ctx_schema`, `ops_allowed`, deadlines) and `index.d.ts` | `mix ket.gen.hooks` |
+| Webhook events | `docs/reference/webhook-events.md` plus **new** `docs/reference/data/webhook-events.json` (payload schema and example per event) | `mix ket.gen.webhooks` (#601) |
+| AI parameters | `docs/reference/ai-parameters.md` | `mix ket.gen.ai_params` |
+| Env vars | **new** `docs/reference/env-vars.md` and `docs/reference/data/config.json` from `Ket.Config` (name, type, default, enum, live or restart, secret, group, meaning) joined with `.env.example` comments | `mix ket.docs.gen` (#601) |
+| `bill.toml` | `packages/setup-cli/src/bill.ts` gains a key table (key, type, default, derived, values, text) that both its validator and the generator read; `docs/reference/bill-toml.md` keeps its prose and gets its tables regenerated between markers | `pnpm --filter setup-cli docs:gen` (#601) |
+| Errors, permissions | **new** `docs/reference/errors.md`, `permissions.md` from `Ket.Error` and `Ket.Authz` (08 §4.3 planned them) | `mix ket.docs.gen` (#601) |
+| Owner example scripts | `packages/script-types/examples/owner-*.ts`, recipes `docs/recipes/<slug>/` (#613) | hand-written, tested |
+
+The `docs` CI job's drift check (`git diff --exit-code`) covers every new generated file. `docs/reference/data/` is marked `linguist-generated`.
+
+### 5.3 Markdown rules
+
+- GitHub-flavored markdown only. Title = the first `# H1`; description = the first paragraph. No YAML front-matter (GitHub would show it as a table). Optional page metadata goes in one HTML comment on the first line, invisible on GitHub: `<!-- ket: aliases=guides/old.md order=3 hidden -->`.
+- Callouts use GitHub's alert syntax (`> [!NOTE]`, `[!TIP]`, `[!WARNING]`, `[!CAUTION]`, `[!IMPORTANT]`), rendered as the site's Callout.
+- Tabs: consecutive fences with a `tab="…"` info string become one tab group (GitHub shows them in a row).
+- Interactive embeds are fence info strings that GitHub shows as plain code: ` ```tryit op=flags.list ` (REST panel with the body as the prefilled request), ` ```tryit hook=ai.onRequest.initialPickModel ` (script runner with the body as the script). Generated reference pages need none: their panels attach by page kind.
+- Links stay relative `.md` links (they work on GitHub); the pipeline rewrites them to site URLs and fails the build on a broken link or anchor.
+- Heading anchors use GitHub's slug rules (`rehype-slug`), the same as `Ket.Docs.read(path, section)`, so `docs_read` sections and site anchors agree.
+
+### 5.4 URLs
+
+A page's URL is its path under `docs/` without `.md`, with `README` dropped: `docs/hosting/docker.md` → `<base>/hosting/docker`, `docs/reference/api/flags/flags.list.md` → `<base>/reference/api/flags/flags.list`. `<url>.md` is its markdown twin. `<base>` is `DOCS_BASE`: `/docs` in Docker and behind Ket, `/` on a public domain (§12.1). Aliases answer `301` to the new path (static targets: generated redirect files; Docker: the server).
+
+## 6. Information architecture
+
+### 6.1 Tabs
+
+The top bar has six tabs; each is a folder of `docs/` with its own sidebar.
+
+| Tab | Folder | Content |
+|---|---|---|
+| Get started | `get-started/` | what Ket is, the 5-minute self-host quickstart, first event, first flag, first script, SDK setup per language, features tour, architecture |
+| Scripts | `scripts/` | concepts (hooks sync and `.background` (R-5), ctx, effects, capabilities, deadlines, durable jobs, cron, imports), writing, testing (`@ket/script-test`, Test panel), deploying (dashboard, CLI, git, branch flags), recipes (owner examples and more), limits, debugging |
+| Hosting | `hosting/` | Docker, `ket-setup`, binaries, backends, `ket migrate`, Kubernetes, Railway, reverse proxy and CDN, backups and restore, upgrades, operations, KRM, profiling, script limits, the docs site and the `[docs]` table |
+| Admin | `admin/` | members, roles and keys, SSO and 2FA, integrations, alerts, compliance (consent, DSR, retention, DPA and the rest of `docs/compliance`), the agent and MCP clients, instance settings, docs settings |
+| Guides | `guides/` | product guides: analytics, query builder, custom views, exporting, request analysis, OpenTelemetry, imports and Ket as a non-collector, forges, form platforms, growth, ad spend, AI satisfaction, time heatmaps, UI Kit |
+| API reference | `reference/` | REST and MCP per Op, script API, hooks, webhook events, AI parameters, env vars, `bill.toml`, `.ketbak`, UI Kit files, errors, permissions |
+
+The home page (`docs/README.md`) is a short list of the six tabs with their one-line descriptions and the search box; no hero, no marketing copy.
+
+### 6.2 Moves of today's pages (#613)
+
+Each moved file keeps its old path in `aliases`, so old links, `Ket.Docs.read` on old paths, dashboard help links and the README keep working.
+
+| Today | On the site |
+|---|---|
+| `docs/features.md`, `docs/architecture.md` | `get-started/features.md`, `get-started/architecture.md` |
+| `docs/guides/self-hosting/*` (README, analytics-backends, backups, binaries, cli, docker, kubernetes, migrate, profiling, railway, script-limits, setup-cli) | `hosting/*` (same names) |
+| `docs/guides/reverse-proxy.md`, `operations.md`, `krm/platform-monitors.md` | `hosting/reverse-proxy.md`, `hosting/operations.md`, `hosting/krm/platform-monitors.md` |
+| `docs/guides/sso-and-2fa.md`, `agent.md`, `mcp.md`, `alerts.md`, `connectors.md`, `consent.md`, `integrations/*` | `admin/` (same names; `integrations/` stays a folder) |
+| `docs/compliance/*` | `admin/compliance/*` |
+| `docs/guides/` rest: ad-spend-and-roas, ai-satisfaction, custom-views, exporting, forges, form-platforms, growth, ket-as-non-collector, opentelemetry, query-builder, request-analysis, time-heatmaps, `ui-kit/*` | stay in `guides/` |
+| `docs/reference/**` | stays; gains `env-vars.md`, `errors.md`, `permissions.md` and `data/` |
+| `docs/development.md` | stays; linked from the footer ("Contributing") |
+| `docs/spikes/*`, `docs/plan/*` | not on the site, not in bundles (records, not docs) |
+| `README.md` links (features, the self-hosting pages, reverse-proxy, mcp, opentelemetry, operations, guides and reference indexes, architecture, development, plan overview) | rewritten to the new paths in #613; one line added for the docs site; the plan link stays |
+
+### 6.3 Page kinds
+
+| Kind | Layout | Interactive |
+|---|---|---|
+| Prose | content column + TOC | callouts, tabs, `tryit` fences |
+| Op | title = Op name; badges method + path, permission, scope, risk, confirm, idempotent, long-running, deprecated; MCP tool name and toolset; script binding when there is one; field tables for path, query, body and response (nested objects expand, enums as chips, constraints, defaults); errors table from `x-ket-errors`; examples | REST panel and MCP panel side by side on wide screens (§8.4, §8.5) |
+| MCP toolset | the tools of a toolset with arguments | MCP panel |
+| Script global / util | signature, every member with its JSDoc, capability needed, Op it calls, examples | script runner (§8.6) |
+| Hook | id, sync and `.background` variants, deadline, ctx type field table, allowed ops, effects, example | hook runner with fixture ctx (§8.6) |
+| Webhook event | payload field table, example, signature headers | sign and verify panel (§8.7) |
+| Env vars | one table per group: name, type, default, live or restart, secret, meaning; anchors per var | `.env` validator (§8.8) |
+| `bill.toml` | one table per bill table | bill validator and dry-run (§8.8) |
+
+"Extensive content" (owner) is written in #613: every tab gets concept pages, task pages and troubleshooting pages, and each generated page is only as good as its source's descriptions, so #601 adds a coverage check that fails on an Op, field, util, hook, event, env var or bill key without a description or example (§16).
+
+## 7. Design system
+
+Inspired by Mintlify's minimal docs, built on `apps/web/DESIGN.md` where it fits.
+
+- **Structure.** Top bar 48 px: wordmark "Ket docs", tabs, search button (`⌘K`), version select, theme toggle, repo link. Left sidebar 260 px: the tab's groups from its README lists, collapsible, active item in `sidebar-accent` tone, no icons. Content column 720 px for prose, 1 120 px for reference pages (fields left, try-it right, sticky). Right "On this page" TOC (h2/h3) from 1 280 px. Prev/next links at the bottom. Footer one line.
+- **Look.** DESIGN.md tokens (shared file, §4): neutral grays, one accent (indigo), hairline borders, **no shadows**, no gradients, no illustrations, no hero. Floating layers (search dialog, menus) use the popover surface plus a 1 px border.
+- **Type.** Inter (opsz) and Geist Mono, self-hosted as in `apps/web`. DESIGN.md's 13 px dense body is for the app; prose here is 15/26 for reading, while chrome, nav, tables and badges stay at DESIGN.md's 13 px sizes and weights. Tabular numbers in tables. Code 13/20 Geist Mono.
+- **Code.** Shiki at build with a CSS-variable theme mapped to the tokens, light and dark from one render. Copy button on hover and focus. Language label. Line highlights from `{1,3-5}` info strings.
+- **Themes.** System preference, toggle stored per viewer (`localStorage` in try/catch, page works without it). Default dark = DESIGN.md's stone with indigo.
+- **Motion.** Only the search dialog and menus (scale .96 + fade 140 ms from their trigger, DESIGN.md `popupMotion`); nothing on scroll, nothing with `prefers-reduced-motion`.
+- **No useless text** (DESIGN.md rule): no page descriptions under titles beyond the page's own first paragraph, no "coming soon".
+- **Responsive.** Unlike the dashboard (desktop only, OD-16), the site works at phone width: sidebar becomes a sheet under 1 024 px, try-it panels stack under the fields, 16 px gutters, no horizontal page scroll (tables scroll inside their box).
+- **Accessibility.** WCAG 2.2 AA: skip link, landmarks, visible focus, keyboard-only search and try-it, labels on every input, contrast from the tokens. Pages work without JavaScript except search, try-it and copy buttons.
+- **Screenshot review** before done: Playwright, light and dark, 390, 1 024 and 1 440 px, per DESIGN.md's process.
+
+## 8. Mock and try-it engine
+
+### 8.1 Principles
+
+- Runs entirely in the browser in a dedicated Web Worker, loaded on the first panel opened. The page's CSP has `connect-src 'self'`; the worker makes no network request except loading its own chunks and spec files from the same origin.
+- Built from the version's own `ket.json` and data files (§5.2), so the mock never drifts from the API it documents; `check:mock` (§16) runs every Op through it.
+- Every panel shows "Mock" in its header next to a Reset button. Code samples show how to call a real instance with `<your-ket-url>` and `<ket_sk_...>` placeholders; they are never sent.
+
+### 8.2 Spec and validation
+
+`scripts/data.mjs` turns `ket.json` into a mock spec per tag: route templates, params, body and response schema ids, `x-ket-examples`, `x-ket-errors`, `x-ket-page`, `x-ket-confirm`, `x-ket-dry-run`, `x-ket-idempotent`, `x-ket-long-running`, `x-ket-scope`. Schemas are deduplicated and compiled with Ajv standalone into one ES module per tag, loaded lazily. A request that fails validation gets Ket's own `400 invalid_input` problem+json shape (RFC 9457, `type: "urn:ket:error:invalid_input"`, field errors in `details`).
+
+### 8.3 Answers
+
+In order:
+
+1. **Stateful store.** Ops named `<resource>.list|get|create|update|delete` (and `*_list`, `*_get` forms) whose response carries a prefixed id act on an in-memory store per tab, seeded from the union of the Op examples' response objects, so a create shows up in the next list. Ids are valid TypeIDs with the resource's prefix (01 §4.2). Pagination follows `x-ket-page` (`limit`, `after`, `next`). The store persists in `sessionStorage` (try/catch) and Reset clears it.
+2. **Matching example.** The `x-ket-examples` pair whose request matches best.
+3. **Schema sample.** A deterministic sample (seeded by `operationId`): enums take their first value, formats and id patterns get valid values, arrays one item.
+
+Behaviours the mock reproduces: `ket-request-id: req_...` header; auth (clearing the key gives `401 unauthenticated`; a key scoped to another env gives `403 forbidden`); `Idempotency-Key` replay for idempotent Ops (same key and body: same answer; other body: `409`); confirmation-required answers for `x-ket-confirm` Ops unless confirmed; dry-run diffs; long-running Ops answering a job that completes over a few simulated seconds; an error picker that returns any code of the Op's `x-ket-errors` exactly as documented; optional simulated latency.
+
+### 8.4 REST panel
+
+A form generated from the Op's params and body schema (typed inputs, enum selects, required marks, defaults prefilled from the first example, a JSON editor for nested bodies), a Send button, and the answer: status, headers, body as a collapsible JSON tree, time. Under it, the same request as code in tabs: curl, `@ket/api` (TypeScript), Python, Go and HTTPie, generated from the request, plus a "copy" per tab.
+
+### 8.5 MCP panel
+
+A JSON-RPC console: `tools/list` (with `?toolsets=` and `read_only` toggles to show filtering, 07 §4.4) and `tools/call` with an arguments form from the tool's input schema. The shim maps the tool to its Op, calls the mock engine and formats the result the way `Ket.MCP` does (text content and `structuredContent`; confirmation and error mapping per 07 §4.7 and §4.13), checked against golden responses exported from Ket's MCP tests into `docs/reference/data/mcp.json`. Under it, the client config snippets (Claude Code, Cursor, VS Code) with `<your-ket-url>/mcp`.
+
+### 8.6 Script and hook runners
+
+- Code area: a plain `<textarea>` with a highlighted read view (no editor dependency); prefilled from the page's example.
+- Run: Sucrase strips TypeScript, the module runs in a Web Worker with the real script shim `runtime/script-api` built for the browser (#603). The shim's `BridgeEnv` interface (`call`, `batch`) is implemented by the mock engine: each bridge op maps to its Op through `hooks.json`'s `ops` table. `AsyncLocalStorage` gets a one-invocation browser shim **[verify]** that the shim needs nothing else from `node:*`.
+- Hook pages pick a fixture ctx generated from the hook's `ctx_schema` and its examples (several fixtures per hook, e.g. a verified and an anonymous user); utils pages run in a minimal ctx.
+- Output: the return value, effects (`{"t":"<family>.<snake_verb>","v":…}`), logs, bridge calls with their spans (the shim records them), and errors with the line. The worker is terminated after 2 s (the "script limits" message names the real deadline of the hook).
+- The owner examples (`packages/script-types/examples`) and every recipe run here as they do in CI.
+
+### 8.7 Webhook panel
+
+Per event: the example payload (editable), a test secret (`whsec_` plus random, generated in the browser), "Sign" computing the Standard Webhooks headers with WebCrypto HMAC-SHA256, and "Verify" taking pasted headers, body and secret and showing each check (timestamp tolerance, signature match). Verification code in Node, Python and Go next to it. Test vectors are shared with `Ket.Webhooks.Verify`'s tests (one fixture file), so the panel and the server agree.
+
+### 8.8 `bill.toml` and env panels
+
+- `bill.toml`: an editor prefilled with the reference example; Validate runs `packages/setup-cli/src/toml.ts` and the bill validation bundled for the browser (errors with line, column and key, exit-2 messages as the CLI prints them); "Show Docker commands" runs the pure `planInstall` of `plan.ts` and prints the `docker` commands `ket-setup --bill … --dry-run` would run, secrets shown as `<from secrets volume>`.
+- Env vars: paste a `.env`; each line is checked against `docs/reference/data/config.json` (unknown var, wrong type, value not in enum, secret in plain env flagged) and the effective configuration is listed with defaults filled in.
+
+## 9. Search
+
+- **Index.** Built per version at step 2 with MiniSearch: one document per heading section (≤ 400 words) of prose pages, and one per reference entry (Op: name, summary, path, MCP tool name, parameter names; util and hook: id and signature; event; env var; bill key). Fields `title`, `headings`, `body`, `kind`, `tab`; stored `path`, `anchor`, `title`, snippet source. Serialized and gzipped; budget ≤ 600 KB gz per version (§16).
+- **UI.** `⌘K` or `/` opens the dialog (focus in the input); the index loads on first open (prefetched on hover or focus of the search button). Results grouped by kind with the tab as a chip; filters by tab and kind; arrows and Enter; recent searches per viewer. An "Ask AI" row opens the open-in-AI targets (§10.4) with the query.
+- **No-JS and API.** `GET <base>/api/search?q=&version=&tab=&kind=&limit=` answers JSON from the same index in the server or function; the search page works without JavaScript through it.
+
+## 10. Docs MCP, `llms.txt`, markdown twins
+
+### 10.1 The site's MCP server
+
+- `POST <base>/mcp`: Streamable HTTP, stateless, JSON responses only (every tool answers in milliseconds; no SSE, no session id); `GET` answers `405`. Protocol versions: the same set `Ket.MCP` accepts (07 §4.3).
+- **Same tool names and shapes as an instance's docs profile**, so the agent's remote client works against either (§14.2):
+
+| Tool | Arguments | Result |
+|---|---|---|
+| `docs_search` | `query`, `limit` (8), `version`, `tab`, `kind` | `[{path, title, snippet, score, url}]` |
+| `docs_read` | `path`, `section`, `version` | the page markdown (or one section) |
+| `docs_sections` | `path` (a folder or tab; root when absent), `version` | the nav tree: `[{path, title, description, children}]` |
+| `docs_script_api` | `symbol`, `version` | the symbol's declaration and JSDoc |
+| `ops_describe` | `name`, `version` | the Op's metadata, fields and examples (read-only) |
+
+- Resources: `ket://docs/llms.txt` and the template `ket://docs/{+path}`, as on instances.
+- No auth (public docs). Rate limits: the platform's on static hosts; 10 req/s per IP in the Docker server (as `KET_MCP_PUBLIC_DOCS`).
+- Instances get `docs_sections` too (#611), so the instance profile and the site expose the same five tools.
+
+### 10.2 `llms.txt`
+
+Per version (llmstxt.org): `<base>/llms.txt` (H1, a blockquote summary, one `##` section per tab listing `- [Title](<url>.md): description`, references under `## Optional`), `<base>/llms-full.txt` (all prose concatenated), `<base>/<tab>/llms-full.txt`, and `<base>/reference/api/<tag>/llms-full.txt` per API tag. `llms-full.txt` ≤ 5 MB; generated references are only in the per-tag files. The same generator writes the bundle's `llms.txt` (§14.3), replacing `Ket.Docs.llms_txt/0`'s fallback when a bundle is active.
+
+### 10.3 Markdown twins
+
+Every page answers `<url>.md` as `text/markdown; charset=utf-8`: the source markdown with relative links rewritten to absolute site URLs, plus, for reference pages, the examples appended as fenced blocks. `Accept: text/markdown` on a page URL answers the twin too.
+
+### 10.4 Copy and open in AI
+
+- "Copy page" copies the twin to the clipboard; a menu offers "Copy link to markdown" and "View as markdown".
+- "Open in" targets (switchable list, `DOCS_OPEN_IN`): ChatGPT and Claude by default (Perplexity and others addable); each opens a new tab with a prompt naming the page's `.md` URL **[verify]** the query parameter of each target in #605. On a site whose `DOCS_PUBLIC=false` (Docker behind an instance, not reachable by the AI service) the button copies the markdown and opens the target with a "paste the page" prompt instead.
+- "Connect to MCP" copies client configs for the site's `/mcp`.
+
+## 11. Versioning, edit links, other metadata
+
+### 11.1 Versions
+
+- A version is a release line `x.y`. Its content comes from the head of branch `release/x.y` when it exists (so docs fixes after a release reach that line), else from the newest tag `vx.y.z`. `next` is `master` (public builds only, off by default).
+- `scripts/versions.mjs` lists them with `git for-each-ref` and writes `versions.json` (`[{version, ref, commit, date, latest}]`). The kept set (`DOCS_VERSIONS`): `all-current-major` (default: every minor of the current major plus the last minor of each earlier major), `latest`, or a list. A shallow clone (git-connected host builds) builds the checkout only and logs it.
+- URLs: latest at `<base>/<path>`; others at `<base>/v/<x.y>/<path>`; `next` at `<base>/next/<path>`. The select keeps the path and falls back to the version's home when the page does not exist there. Older versions show a one-line banner with the latest version and a link. `rel=canonical` points at the latest.
+- The renderer is the current one for every version; the pipeline tolerates missing data files, so a version that predates a data file renders without the panels that need it.
+- Search, `llms.txt`, the MCP server and bundles are per version (`version` argument; default latest).
+- The Docker image of release `x.y.z` holds its own line only (§12.3), with the version select linking to the public site when `DOCS_PUBLIC_URL` is set.
+
+This supersedes OD-78 ("latest only") for the site; instances still bundle their own version only.
+
+### 11.2 Last updated
+
+The date of the newest commit touching the page in that version (from `git log` at build; absent on shallow builds).
+
+### 11.3 Edit links
+
+`DOCS_EDIT_URL` is a template like `https://github.com/<owner>/ket/edit/{ref}/{path}`. Hand-written pages link to their file on the version's branch. Generated pages read their `<!-- generated by … from … -->` first line and link to the source instead (the Op module, `index.d.ts`, `hooks.json`, `bill.ts`) with the command that regenerates the page. No template set: no edit links.
+
+## 12. Build targets and deploys
+
+### 12.1 Targets
+
+`DOCS_TARGET` selects the server build and adapter; `DOCS_BASE` the base path (`/docs` default, `/` for a public domain).
+
+| Target | Pages | Dynamic routes (`mcp`, `api/search`) | Output |
+|---|---|---|---|
+| `static` | prerendered | none (MCP and no-JS search off) | `build/client` for any static host |
+| `cloudflare` | prerendered, served by Pages | Pages Function `functions/[[path]].ts` with `createPagesFunctionHandler`; `_routes.json` includes only the dynamic routes, so pages never invoke the function | `build/client` + `functions/` |
+| `netlify` | prerendered | `@netlify/vite-plugin-react-router` function | the plugin's output |
+| `vercel` | prerendered, static | one Node.js function | `.vercel/output` (§12.2) |
+| `docker` | prerendered, served by the Node server | in-process | `build/` for `react-router-serve` |
+
+Headers (Pages `_headers`, Netlify `netlify.toml`, Vercel `config.json`, the Docker server): hashed assets `immutable`, HTML and `.md` 5 minutes, `.md` as `text/markdown; charset=utf-8`, `.txt` as `text/plain`, CSP (`default-src 'self'`, `connect-src 'self'`, `frame-ancestors 'self'`), `X-Content-Type-Options: nosniff`.
+
+### 12.2 Vercel writer
+
+`adapters/vercel.ts`, run from `buildEnd`, writes Build Output API v3: `.vercel/output/static` from `build/client`, `functions/docs-api.func` (Node.js runtime, `.vc-config.json`, the server build wrapped with `@react-router/node`'s request handler), and `config.json` routes (filesystem first, then the dynamic routes to the function, then the 404 page). `shortcut: own writer because @vercel/react-router 1.3.7 peers React Router 7; switch to the preset once it supports 8.x.` The output is checked against the Build Output API schema in CI.
+
+### 12.3 Docker image `ghcr.io/<org>/ket-docs`
+
+- `deploy/docker/docs.Dockerfile`: build stage `node:24.22.3-bookworm-slim` with pnpm 10.34.9 (`DOCS_TARGET=docker`, `DOCS_BASE=/docs`, `DOCS_VERSIONS` = the release's own line); run stage `node:24.22.3-bookworm-slim` as a non-root user, `react-router-serve build/server/index.js` on port 3000, read-only root filesystem, `HEALTHCHECK` on `/docs/_health`. Multi-arch amd64 and arm64. Budget ≤ 150 MB compressed.
+- Tag = the Ket release tag; built and pushed only by the manual release workflow that builds `ghcr.io/<org>/ket` (R-25), as a second job. CI builds the `docker` target and runs `react-router-serve` from it without Docker (§17).
+- Runtime env (read by the server and `_config.js`): the feature switches of §12.4, `DOCS_PUBLIC_URL`, `DOCS_PUBLIC` (default `false` in the image), `DOCS_EDIT_URL`, `PORT`.
+- compose: profile `docs` adds service `ket-docs` and sets `KET_DOCS_UPSTREAM=http://ket-docs:3000` on Ket. Helm: `docs.enabled` adds a Deployment and Service; the Ingress sends `/docs` straight to it, and Ket's `KET_DOCS_UPSTREAM` points at the Service for the agent (§14).
+
+### 12.4 Feature switches
+
+One mechanism for every target: `<base>/_config.js` sets `window.__KET_DOCS__` and `data-f-*` attributes on `<html>` before the body paints (a blocking 1 KB script in `<head>`, so nothing flickers); CSS hides switched-off controls. Static targets prerender it from the build env; the Docker server renders it from its env at request time. Server routes check the same switches.
+
+| Switch (`DOCS_FEATURE_<NAME>`) | Default | Effect |
+|---|---|---|
+| `SEARCH` | on | search dialog, index, `api/search` |
+| `MCP` | on | `<base>/mcp` (off on `static`) |
+| `LLMS` | on | `llms.txt` and `llms-full.txt` files |
+| `MARKDOWN` | on | `.md` twins and `Accept: text/markdown` |
+| `COPY` | on | copy-page menu |
+| `OPEN_IN` | on | open-in-AI targets (`DOCS_OPEN_IN` list) |
+| `TRY_IT` | on | every try-it panel |
+| `VERSIONS` | on | version select and other versions' pages |
+| `EDIT` | on when `DOCS_EDIT_URL` is set | edit links |
+| `LAST_UPDATED` | on | last-updated dates |
+| `BUNDLES` | on | `<base>/bundles/` for instance refresh (§14.3) |
+| `FEEDBACK` | off | "Was this helpful?" sent to a Ket instance (§15) |
+| `ANALYTICS` | off | pageviews to a Ket instance (§15) |
+
+Build-only switches (`VERSIONS`, `BUNDLES`) also skip the work at build when off.
+
+### 12.5 Deploy workflow
+
+`.github/workflows/docs-deploy.yml`, `workflow_dispatch` only, inputs: targets (`cloudflare`, `netlify`, `vercel`), `DOCS_BASE`, public URL, versions. It fetches full history (so all versions build), builds each target and deploys the prebuilt output (`wrangler pages deploy`, `netlify deploy --prebuilt`, `vercel deploy --prebuilt`) with tokens from repo secrets. Git-connected host builds (each host's own CI on push) also work and build the latest version only. No deploy runs in PR CI.
+
+## 13. Next to the dashboard: `bill.toml` and Ket's `/docs` proxy
+
+### 13.1 Decision: Ket proxies `/docs/` to the container
+
+Options were (a) Ket's public listener proxies `/docs/` to the docs container, (b) a separate published port, (c) a separate hostname. **(a)**, because:
+
+- the one-hostname rule (01 §2.3, OD-86) holds: no new port, TLS certificate, reverse-proxy rule or DNS name;
+- `/docs` is already Ket's (01 §2.3 lists it; `KET_DOCS_URL` defaults to `<KET_PUBLIC_URL>/docs`), so error `type` links, help links and the raw `.md` URLs of 07 §7 keep their addresses whether or not the container runs;
+- the help sheet fetches `.md` same-origin, with no CORS;
+- the container stays on the install's Docker network with no published port;
+- the cost is small: docs traffic is cached static files streamed through Finch on the `api` role.
+
+`[docs] publish_port` still offers (b) for an admin who wants the site on its own hostname behind their own proxy.
+
+### 13.2 `KetWeb.Docs` (#609)
+
+In `KetWeb.PathDispatch` on the `api` role:
+
+- **`KET_DOCS_UPSTREAM` set:** `GET` and `HEAD` on `/docs` and `/docs/*` and `POST /docs/mcp` are streamed to the upstream (Finch, no buffering). Cookies and `Authorization` are stripped (the site needs neither and must never see a session); `x-forwarded-for`, `-proto`, `-host` added; hop-by-hop headers dropped; request bodies ≤ 1 MB; timeouts 10 s (30 s for `/docs/mcp`). Any other method answers `405`. When the upstream fails or times out, a `.md` path falls back to the bundled file and anything else answers `502` with a link to the `.md` twin.
+- **Unset:** the raw markdown routes of 07 §7 (built here, they were never built): `GET /docs/<path>.md` from the active local docs tree (§14.3), `/docs/<path>` → `301` to `.md`, `/llms.txt`, `/llms-full.txt`, with `ETag` and `Cache-Control: public, max-age=300`. Unauthenticated, as 08 §4.5 decided.
+- Root `/llms.txt` is always Ket's own (the active local tree's), never proxied.
+
+### 13.3 The hidden `[docs]` table (#610)
+
+```toml
+[docs]                                # hidden: ket-setup never asks; add it by hand
+enabled = true
+image = "ghcr.io/<owner>/ket-docs"    # default: [image] repo + "-docs"
+tag = "1.0.0"                         # default: [image] tag (follows upgrades)
+container = "ket-docs"                # derived: <name>-docs
+publish_port = 0                      # 0 (default): not published; else 127.0.0.1:<port> → 3000
+memory = "256m"
+features = { feedback = false, open_in = true }   # DOCS_FEATURE_* overrides
+public_url = ""                       # DOCS_PUBLIC_URL inside the container (version links)
+edit_url = ""                         # DOCS_EDIT_URL
+```
+
+- **Hidden** = never prompted, also not in `--expert`: expert mode walks Ket's own env vars (11 §12.3 row 11), and the container adds an image pull to every install that the owner did not ask for. `KET_DOCS_UPSTREAM` is left out of the expert env list because ket-setup derives it from `[docs]`. The table is documented in `docs/reference/bill-toml.md` and the hosting docs.
+- **Create:** pulled with Ket's image (same ghcr auth), container `<name>-docs` on the install network with `--restart unless-stopped`, `--read-only`, a tmpfs `/tmp`, the memory limit, the install label and a health check; Ket gets `KET_DOCS_UPSTREAM=http://<name>-docs:3000`. No volume, no secret.
+- **Reconcile and upgrade:** compared by the `io.ket.spec` label like every container; `ket-setup upgrade` moves the tag with Ket's unless `tag` is pinned in the bill. `enabled = false` or a removed table stops the container, drops `KET_DOCS_UPSTREAM` from Ket and reports it; it is removed only by `uninstall` (11 §12.5 rule).
+- `status` lists it with health; `uninstall` removes it with the rest; `--dry-run` prints its commands; `restore` honours the table.
+
+## 14. Agent docs tools and docs sources
+
+### 14.1 Three sources
+
+| Source | What | When |
+|---|---|---|
+| Bundled | `priv/docs` of the image (07 §7) | default; offline |
+| Refreshed bundle | a docs bundle of the same release line downloaded into the instance (§14.3) | after a refresh; replaces bundled as the local tree |
+| Docs MCP | a remote docs MCP: the instance's docs container (`<KET_DOCS_UPSTREAM>/docs/mcp`), the public site, or any URL (another Ket's `/mcp?profile=docs` works too: same tools) | when `KET_DOCS_MCP` is set |
+
+`Ket.Docs` gets `Ket.Docs.Store` (the active local tree: bundled or an extracted bundle; swapped atomically on every node) and `Ket.Docs.Remote` (a small MCP client: Streamable HTTP POST, `initialize` cached 10 min, `tools/call`; 5 s timeout, 256 KB answer cap, a 60 s circuit breaker after 3 failures). Remote requests go through `Ket.Egress` with the instance's policy (the `instance` target is a private address the admin chose, allowed as in OD-29).
+
+### 14.2 Tools
+
+- The docs Ops `docs.search`, `docs.read`, `docs.script_api` gain `source` (`auto` default, `local`, `remote`) and `version` (remote only); `auto` uses the remote MCP when set and healthy, else the local tree. Every answer carries `source` and `version`.
+- **New** `docs.sections` (`mcp:connect`, read): `{path?, source?}` → the nav tree of the active source. Agent tool and MCP tool `docs_sections` (agent core set and the docs profile).
+- The agent's docs tools are `docs_search`, `docs_read`, `docs_sections`, `docs_script_api`, in the stable order of 07 §5.5; the ≤ 10k-token tool budget is re-checked.
+- Remote answers are wrapped as untrusted content for the model (07 §5.14), since the URL is admin-chosen and may be public.
+- Citations: the agent links a docs answer to the site page when the docs site is reachable (`KET_DOCS_UPSTREAM` or `KET_DOCS_PUBLIC_URL`), else to the help sheet.
+
+### 14.3 Docs bundles (download and refresh)
+
+- **Published by the site build** (switch `BUNDLES`): per version `<base>/bundles/index.json` (`[{version, commit, built_at, sha256, bytes, files}]`) and `<base>/bundles/ket-docs-<x.y>.tar.gz`, holding the same tree as `priv/docs` (prose, generated references, the bundle's `llms.txt`) without `plan/` and `spikes/`.
+- **Refresh** (`docs.refresh`, Oban job on the `jobs` role): source URL = `KET_DOCS_BUNDLE_URL`, else `<KET_DOCS_UPSTREAM>/docs/bundles`, else `<KET_DOCS_PUBLIC_URL>/bundles`. Takes only the entry for the server's own `x.y` (docs must match the code), skips when the commit is already active, downloads ≤ 64 MB, checks sha256 and bytes, and checks every tar entry (regular files only, `.md`, `.txt` and `.json`, no absolute paths, no `..`, ≤ 512 KB each as `Ket.Docs` already caps). Stored in `Ket.Storage` at `docs-bundles/<sha256>.tar.gz`; row `docs_bundles`.
+- **Activate:** on success the bundle becomes active unless `activate: false`; PubSub `docs:active` makes every node extract it to `<KET_DATA_DIR>/docs/<sha256>/` (verifying sha256 again) and swap `Ket.Docs.Store`; the BM25 index is per root, built on first use as today. A node that cannot extract stays on the bundled tree and reports it in `docs.status`. The last 3 bundles are kept; `docs.activate` with `bundled` goes back to the image's tree.
+- **Auto refresh:** `KET_DOCS_AUTO_REFRESH` = `off` (default), `daily` or `weekly`.
+
+### 14.4 Settings (instance settings, live; env var wins, 01 §10.4)
+
+| Var | Default | Meaning |
+|---|---|---|
+| `KET_DOCS_UPSTREAM` | — | URL of the docs container; set → `/docs/` is proxied (§13.2) |
+| `KET_DOCS_PUBLIC_URL` | baked at release build (empty when none) | the public docs site; offered as an agent source, version links, bundle source |
+| `KET_DOCS_MCP` | empty (off) | agent docs MCP: `instance`, `public` or an `https://` URL |
+| `KET_DOCS_AUTO_REFRESH` | `off` | `off`, `daily`, `weekly` |
+| `KET_DOCS_BUNDLE_URL` | derived (§14.3) | where refresh looks for `index.json` |
+
+They are read and written with the existing `instance_settings.get` / `instance_settings.update` Ops (`Ket.Config.Instance`), so the dashboard, the agent and the API share them.
+
+### 14.5 Ops (toolset `docs`; REST, MCP and agent, R-3)
+
+| Op | Permission | Risk | Notes |
+|---|---|---|---|
+| `docs.search`, `docs.read`, `docs.script_api` | `mcp:connect` | read | existing; gain `source`, `version` |
+| `docs.sections` | `mcp:connect` | read | new; agent core and docs profile |
+| `docs.status` | `mcp:connect` | read | active local tree (bundled or bundle id, version, commit, files), remote MCP (URL, last check, latency, tools, error), upstream site health, auto refresh (last and next run) |
+| `docs.mcp_test` | `instance:admin` | read | `{url}` → `initialize`, `tools/list`, one search: protocol version, tools, latency, error |
+| `docs.refresh` | `instance:admin` | write, long-running | `{source_url?, activate?}` → a `dcb_` bundle; audited |
+| `docs.bundles_list` | `instance:admin` | read | paged |
+| `docs.activate` | `instance:admin` | write, confirm | `{bundle_id}` or `bundled`; the inverse (undo) re-activates the previous tree; audited |
+| `docs.bundles_delete` | `instance:admin` | delete | not the active one; audited |
+
+### 14.6 Dashboard (#612)
+
+Settings → Instance → **Docs** (instance admins): agent docs source as a segmented choice (Bundled · This instance's docs site · Public docs site · Custom URL) with Test (`docs.mcp_test`) and the live status; the bundles table (version, commit, built, size, status) with Refresh now, Activate and Delete; auto refresh; the docs site's upstream health and an Open link. Choices whose target is unset are hidden, not disabled (DESIGN.md: hide what does not apply). The help sheet gains an "Open in docs" icon button when the site is reachable.
+
+## 15. Other features (features default yes)
+
+1. Sitemap (`sitemap.xml`, latest version) and `robots.txt` (`DOCS_PUBLIC=false` → disallow all).
+2. A changelog page from `CHANGELOG.md` with an Atom feed.
+3. API changelog per version from the `oasdiff` output of 08 §4.3 linked from Op pages ("changed in x.y").
+4. Deprecated badges and the replacement Op from OpenAPI `deprecated` and the Op metadata.
+5. Keyboard: `⌘K` search, `[` and `]` previous and next page, `t` theme, `c` copy page; a `?` sheet listing them.
+6. Heading anchor links with copy-on-click; deep links to a field row of a field table (`#body.flags[].key`).
+7. 404 page with search results for the missing path's words and the alias table.
+8. Page feedback (off): "Was this helpful?" yes/no plus text, sent with `@ket/js` feedback to a Ket instance named by `DOCS_KET_URL` and a `pk` key; dogfoods Ket.
+9. Analytics (off): pageviews and search queries to that same Ket instance with `@ket/js`, cookieless consent mode.
+10. Print stylesheet; `prefers-color-scheme` respected on first paint.
+11. "Copy as cURL" on every Op example block, not only in the panel.
+
+## 16. CI checks
+
+New job `docs-site` (PRs touching `docs/**`, `apps/docs/**`, `packages/script-types/**`, `packages/setup-cli/src/**`, `server/priv/openapi/**`, `runtime/script-api/**`), next to the existing `docs` job:
+
+| Check | Fails when |
+|---|---|
+| `typecheck`, `lint`, `test` (Vitest) | as usual |
+| `build` (target `docker`, latest version) | the build fails, a prerendered route errors, a markdown link or anchor is broken |
+| `check:links` | an internal link or anchor in the built HTML is broken (external links weekly, cached) |
+| `check:snippets` | runs the existing `scripts/docs/check-snippets.mjs`; plus every `tryit` fence parses and names an existing Op or hook |
+| `check:mock` | an Op's example request fails its validator, or the mock's answer fails the Op's response schema, for any Op of `ket.json` (100 % coverage) |
+| `check:coverage` | an Op, MCP tool, field, util, hook, webhook event, env var or bill key lacks a description or an example (a reasoned allowlist file names exceptions) |
+| `check:size` | a budget below is exceeded |
+| `check:mcp` | MCP conformance with `@modelcontextprotocol/client` 2.4.0 against the built server on port 0 (both protocol eras, all five tools, resources) |
+| `check:targets` | the `cloudflare`, `netlify` and `vercel` outputs miss their function, `_routes.json`, headers or Build Output API schema, or exceed the per-target file count (Pages: 20 000 files per deploy **[verify]**); runs only when `apps/docs/adapters/**` or the config changes, or on request (`gh workflow run ci.yml -f jobs=docs-site`) |
+
+Size budgets:
+
+| Item | Budget |
+|---|---|
+| Initial JS of a prose page | ≤ 90 KB gz |
+| CSS | ≤ 20 KB gz |
+| Try-it core chunk (worker, engine, panels) | ≤ 120 KB gz, plus ≤ 60 KB gz per tag's validators |
+| Script runner chunk (Sucrase and the shim) | ≤ 250 KB gz, lazy |
+| Search index per version | ≤ 600 KB gz, lazy |
+| Prerendered HTML of a reference page | ≤ 150 KB |
+| `llms-full.txt` | ≤ 5 MB |
+| Docs bundle | ≤ 64 MB |
+| `ket-docs` image | ≤ 150 MB compressed (checked by the manual workflow) |
+
+The `docs` job's drift check covers the new generated files of §5.2. `plan-registry` covers the new prefix and env vars.
+
+## 17. Test plan (mocks and fakes only)
+
+- **Content (Vitest):** nav from README lists, aliases and redirects, `<!-- ket: … -->` metadata, GitHub alerts, tab groups, `tryit` fences, link rewriting, slugs equal to `Ket.Docs` section anchors (shared fixture), versions manifest on a fixture git repo with tags and `release/*` branches, shallow-clone fallback.
+- **Mock (Vitest):** routing over the full `ket.json`; validation errors in Ket's problem shape; store create/list/get/update/delete and pagination; idempotency replay and mismatch; confirm, dry-run and long-running Ops; every error of an Op's `x-ket-errors`; determinism of samples.
+- **Panels:** MCP shim against the golden MCP responses; the script runner runs the four owner examples and every recipe against fixture ctxs with the expected effects; webhook sign and verify against the vectors shared with `Ket.Webhooks.Verify`; the bill panel against `packages/setup-cli` fixtures (valid bills, every error message, `planInstall` output equal to the CLI's dry-run test fixtures).
+- **E2E (Playwright, built `docker` target served by `react-router-serve`):** search by keyboard, every panel kind, copy page, version switch, theme, the sidebar sheet at 390 px, pages without JavaScript, `_config.js` switches hide their controls and disable their routes.
+- **MCP:** `check:mcp` above; `Ket.Docs.Remote` tested against both the built site server and Ket's own `/mcp?profile=docs`.
+- **Server (ExUnit):** `KetWeb.Docs` against a local fake upstream (Bandit on port 0): streaming, header stripping, methods, body limit, timeouts and the `.md` fallback, the unset mode's raw routes and ETags; `Ket.Docs.Remote` against a fake MCP Plug (errors, timeouts, oversize, breaker); bundles against a fake bundle server (good, wrong sha256, oversize, `..` paths, symlinks, other release line) and activation on two nodes with the cluster test helper, rollback to bundled; Op permissions; settings parsing; the `docs_bundles` table on Postgres and SQLite; backup class test.
+- **ket-setup:** the fake-docker tests for `[docs]`: create, reconcile, pinned and following tags, `enabled = false`, uninstall, dry-run, restore, parse errors, `KET_DOCS_UPSTREAM` absent from the expert list.
+- **Agent:** recorded-response evals (OD-72, $0) for "how do I" questions answered with `docs_sections` and `docs_read`, local and remote sources.
+- **Not in tests:** no deploy to Cloudflare, Vercel or Netlify, no GitHub API, no Docker image build (manual workflow, R-25), no benchmarks. `wrangler pages dev` is a manual local smoke documented in `apps/docs/README.md`.
+
+## 18. Data model, IDs, configuration
+
+- New prefix `dcb` (docs bundle), registered in 01 §4.2.
+- New app-DB table `docs_bundles` (adapter-neutral, 01 §5.3): `id` (`dcb_`), `version` (`x.y`), `commit`, `built_at`, `sha256`, `bytes`, `file_count`, `source_url`, `status` (`downloading`, `ready`, `active`, `failed`, `missing`), `error`, `fetched_at`, `activated_at`, `activated_by`. **Backup class** `{:excluded, "a download cache of docs bundles; refresh fetches it again"}`: the docs settings themselves live in `instance_settings` (class `:instance`), so a restored instance re-downloads with the same settings. Storage objects under `docs-bundles/`.
+- New env vars (01 §10.4): `KET_DOCS_UPSTREAM`, `KET_DOCS_PUBLIC_URL`, `KET_DOCS_MCP`, `KET_DOCS_AUTO_REFRESH`, `KET_DOCS_BUNDLE_URL`. The docs image's own variables use the `DOCS_` prefix (they configure a separate service, not Ket).
+- No new permission resource (`instance:admin`, `mcp:connect` exist), no new key kind, no hook, no webhook event.
+
+## 19. Roadmap fit
+
+- #121 (built) stays the generator base; #601 extends it with the data files.
+- #122 (recipes) is folded into #613, which writes the recipes with the rest of the content; the owner-examples job (#127) still tests them.
+- #123 (llms.txt and docs MCP) is split: the instance's raw markdown and `llms.txt` routes into #609, the site's `llms.txt` and MCP into #605, the agent sources into #611.
+- #128 (v1 release) depends on #600–#614.
+
+## 20. Risks
+
+- **React Router 8 still moves** (a minor about monthly). Pin exact, bump deliberately; the framework surface used is small (route modules, prerender, `buildEnd`, one handler per platform).
+- **Host adapters lag v8** (Vercel today, Netlify unverified). Own Build Output writer, an equivalent fallback for Netlify, `check:targets` on every adapter change.
+- **Static host file limits** with many versions × 1 185 Op pages. Per-target version caps, the file-count check, and Op pages rendering field tables from one per-tag data file rather than per-page data.
+- **Mock drift** from the server. The mock is generated from the version's `ket.json`; `check:mock` exercises every Op; MCP goldens come from Ket's tests.
+- **Readers mistake the mock for a real call.** Every panel says Mock; code samples carry placeholders only.
+- **Prompt injection through remote docs.** Remote answers are untrusted content for the agent (07 §5.14); the URL is admin-only (`instance:admin`).
+- **Proxy load on the `api` role.** Static, cacheable files streamed without buffering; the Helm Ingress bypasses Ket.
+- **Content volume.** "Extensive" content is the largest part of the work; #613 is split by tab when built, and the coverage check keeps generated pages honest.
+- **GitHub and site rendering diverge.** Only GitHub-compatible syntax is allowed (§5.3); the site renders GitHub alerts, tabs and `tryit` fences as enhancements of plain markdown.
+
+## 21. Open questions with proposed defaults
+
+| # | Question | Proposed default |
+|---|---|---|
+| Q1 | Public docs domain | None chosen (OD-75 still holds for Ket itself). The deploy workflow takes the URL; `KET_DOCS_PUBLIC_URL` is baked from a release workflow input, empty until the owner picks one; the "Public docs site" choice stays hidden while empty. |
+| Q2 | Base path | `/` on a public domain, `/docs` in Docker and behind Ket. |
+| Q3 | Versions kept on the public site | Every minor of the current major plus the last minor of each earlier major; `next` off. The Docker image holds its own line only. |
+| Q4 | Docs fixes after a release | `release/x.y` branches, docs-only cherry-picks; tags only until the first branch exists. |
+| Q5 | Open-in-AI targets | ChatGPT and Claude, plus "Copy prompt"; others by `DOCS_OPEN_IN`. |
+| Q6 | Does `--expert` show `[docs]`? | No (§13.3). |
+| Q7 | Site feedback and analytics through a Ket instance | Built, off by default. |
+| Q8 | Edit link target | From the deploy and release workflow input; no edit links while unset. |
+| Q9 | Auth on the site's MCP | None (public docs); host rate limits; 10 req/s per IP in Docker. |
+| Q10 | Move today's pages into tab folders | Yes, once in #613, old paths kept as aliases (§6.2). |
+| Q11 | Netlify adapter with React Router 8 | Use `@netlify/vite-plugin-react-router` 4.0.0 if #607 verifies it; else an own writer like Vercel's. |
+| Q12 | Auto refresh of docs bundles | Off; admins refresh by hand or pick daily or weekly. |

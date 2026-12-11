@@ -27,7 +27,7 @@ Marking: owner-requested features are unmarked. Features added for parity are **
 | A9 | Writes | The default run mode is **propose**: every mutating tool call becomes a proposal with a dry-run diff, and the member applies it. Undo is the Op's registered inverse, run as a new proposal. |
 | A10 | Generative UI | The model never emits HTML or JSX. It references stored results (`result_ref`) and picks from a closed set of typed UI blocks (chart, table, stat, diff, entity card) that the SPA renders with the same components as the rest of the product. MCP clients get the same blocks as MCP Apps `ui://` resources. |
 | A11 | Retrieval | No vector DB in v1. Project knowledge comes from structured catalogs (event schema, flags, scripts) assembled into a cached "project brief", plus BM25 docs search in ETS. Embeddings are optional, later. **Changed by R-44 (25 §6):** business knowledge libraries keep chunks and embeddings in the analytics backend (ClickHouse, DuckDB, Doris vector functions) with hybrid BM25 retrieval, and the agent gains `knowledge_search`/`knowledge_fetch` with citations (25 §8.4); the brief and `docs_search` over Ket's own docs stay as described here. |
-| A12 | Docs for AI | Docs are markdown files in the repo; there is no docs site and no docs domain (R-4). Every Ket instance serves `llms.txt`, `llms-full.txt` (also per section) and the raw `.md` files, and exposes them through docs tools and a docs profile on its own `/mcp` (OD-71). The repo keeps only the latest docs (OD-78); each release bundles the docs of its own commit, so a server's docs match its code. |
+| A12 | Docs for AI | Docs are markdown files in the repo, rendered by the docs site of R-50 (30); Ket has no docs domain of its own (OD-75). Every Ket instance serves `llms.txt`, `llms-full.txt` (also per section) and the raw `.md` files, and exposes them through docs tools and a docs profile on its own `/mcp` (OD-71). Each release bundles the docs of its own commit, so a server's docs match its code; R-50 adds the site's versions per release line, the site's own docs MCP with the same tools, a `docs_sections` tool, and settings that point the agent at a docs MCP or refresh the bundle to the latest of its release line (30 §14). |
 | A13 | Evals | $0/month (OD-72): CI evals replay recorded model responses; live-model runs happen only by hand with a developer's own key (§6). |
 
 ---
@@ -79,6 +79,7 @@ Parity (R-3): every product action below is an Op, so it is reachable from the s
 | Docs | `llms.txt`, `llms-full.txt`, raw `.md` served by every instance (R-4) | v1 | `Ket.Docs`, `docs/` | [llmstxt.org](https://llmstxt.org) |
 | | Docs tools in every Ket `/mcp` (`docs_search`, `docs_read`) | v1 | `Ket.Docs`, `Ket.MCP` | — |
 | | Docs MCP profile (`/mcp?profile=docs`, serves the markdown docs; OD-71) | v1 | `Ket.MCP` (docs profile) | — |
+| | Docs site's own MCP (`<docs base>/mcp`, same tools), `docs_sections`, agent docs source setting (bundled, refreshed bundle, remote docs MCP) and docs bundle refresh (R-50) | v1 | `apps/docs`, `Ket.Docs` | Mintlify MCP |
 | | "Set up Ket with your coding agent" prompt pack + `AGENTS.md` snippet **[added]** | v1 | `docs/` | PostHog wizard |
 | In-product AI | Auto event and property descriptions, naming suggestions, merge candidates, PII hints | v1 | `Ket.Events.AI` | Amplitude AI data assistant |
 | | "Explain this chart" insight summaries | v1 | `Ket.Insights.AI` | Amplitude, PostHog |
@@ -92,7 +93,7 @@ Parity (R-3): every product action below is an Op, so it is reachable from the s
 
 Answered
 - Viewer role: yes, read-only `ask` mode (OD-73, §5.7).
-- Docs MCP: yes, v1, served by every instance from its bundled markdown; there is no hosted docs endpoint (OD-71, R-4, §7).
+- Docs MCP: yes, v1, served by every instance from its bundled markdown (OD-71, R-4, §7), and by the docs site (R-50, 30 §10.1) with the same tool names.
 
 Risks
 - Scope: "agent can do everything" grows with the Ops registry. Mitigation: the agent gets nothing hand-written per Op. Quality comes from Op descriptions and examples (§2.3) and the eval suite (§6).
@@ -394,8 +395,11 @@ Legend: **Risk** R = read, W = write, D = destructive, E = egress, I = irreversi
 | `docs_search` | Op `docs.search` | MCP + agent (C) | v1 | BM25 over bundled docs: `[{path, title, snippet, score}]`. |
 | `docs_read` | Op `docs.read` | MCP + agent (C) | v1 | Markdown of one page, optional `section` anchor. |
 | `script_api_lookup` | Op `docs.script_api` | MCP + agent (C) | v1 | One symbol from `@ket/script-types` with its JSDoc. |
+| `docs_sections` | Op `docs.sections` | MCP + agent (C) | v1 | The nav tree of the active docs source: `[{path, title, description, children}]` (R-50, 30 §14.2). |
 
 As built (Milestone F, #108): the docs Ops are `docs.search`, `docs.read`, `docs.script_api` (org-scoped, permission `mcp:connect`, toolset `docs`; MCP tool names `docs_search`, `docs_read`, `docs_script_api`), reading the release's `priv/docs` (or the checkout's `docs/` when `priv/docs` holds only its README) through `Ket.Docs` (BM25 index built on first use, kept in `:persistent_term`; `llms.txt` generated from the tree when none is bundled).
+
+R-50 (30 §14, #611): `docs.search`, `docs.read` and `docs.script_api` gain `source` (`auto`, `local`, `remote`) and `version`; `auto` reads the remote docs MCP of `KET_DOCS_MCP` (the instance's docs container, the public docs site or a URL) when it is set and healthy, else the active local tree (`Ket.Docs.Store`: the bundled tree or a refreshed `dcb_` bundle of the server's own release line). Remote answers reach the model as untrusted content (§5.14). New Ops `docs.sections`, `docs.status`, `docs.mcp_test`, `docs.refresh`, `docs.bundles_list`, `docs.activate`, `docs.bundles_delete` (writes need `instance:admin`).
 | `agent_plan` | agent-local | agent | v1 | Replace the visible todo list (`[{id, text, status}]`). |
 | `agent_ask` | agent-local | agent | v1 | Ask the member a structured question (choices or free text). Pauses the run. |
 | `agent_remember` | agent-local | agent | v1 | Propose a project memory note (member confirms). |
@@ -1453,7 +1457,7 @@ Risks
 
 ## 7. AI in docs
 
-Docs are plain markdown files in the repo under `docs/` (R-4; tree layout and front-matter are 08's). There is no docs site, no static build, no docs domain (OD-75), and only the latest version is kept (OD-78). Humans read the markdown in the repo or a checkout; agents read it through `llms.txt` and the docs MCP that every Ket instance serves.
+Docs are plain markdown files in the repo under `docs/` (R-4; tree layout and front-matter are 08's). **R-50 (2026-12-11):** a docs site renders them (`apps/docs`, plan 30) with its own `llms.txt`, markdown twins and docs MCP, versions per release line and try-it panels against an in-browser mock; this section stays binding for what every instance serves and bundles, and 30 §10 and §14 extend it (the site's MCP, `docs_sections`, the agent's docs sources, docs bundles). Ket still has no docs domain of its own (OD-75). Humans read the markdown in the repo, on the site or in the help sheet; agents read it through `llms.txt` and the docs MCP of an instance or the site.
 
 | Deliverable | Implementation | Tier |
 |---|---|---|
@@ -1473,8 +1477,8 @@ CI checks (`docs` job):
 - Examples typecheck (01 §3.4).
 
 Answered / decided
-- Docs domain: none; links are relative (OD-75, R-4).
-- Docs ship inside the release image (about 30 MB), because matching the server's code is the point; with latest-only docs (OD-78) this is the only way an older install gets docs for its own version.
+- Docs domain: none of Ket's own; links are relative (OD-75, R-4); the site deploys where the owner picks (30 Q1).
+- Docs ship inside the release image (about 30 MB), because matching the server's code is the point; an install can refresh them to the latest docs of its own release line (30 §14.3), never to another line.
 
 Risks
 - Hand-written markdown drifts from the code. Mitigation: references are generated and drift-checked, snippets typecheck, and `docs_read` results in evals (§6 Docs Q&A) catch stale answers.

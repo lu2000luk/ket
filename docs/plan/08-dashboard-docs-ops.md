@@ -24,7 +24,7 @@ Binding foundation: `01-architecture.md` (conventions §15, glossary §16, perf 
 | A1 | Public API | REST + OpenAPI 3 generated from the Ops registry with `open_api_spex` (3.22.x, MPL-2.0 [verify latest]). **Every Op is on `/api/v1`** (R-3): nothing is dashboard-only or script-only. **No GraphQL.** | §3.1. |
 | A2 | API versioning | URL major (`/api/v1`), additive-only within a major (`oasdiff` gate), `Deprecation` + `Sunset` headers, ≥ 12 months overlap of majors. | Boring, cache-friendly, matches SDK major pinning. |
 | A3 | Outbound webhooks | Per environment and per org (OD-84). Standard Webhooks signing (`webhook-id`, `webhook-timestamp`, `webhook-signature: v1,<b64>`) ([spec](https://raw.githubusercontent.com/standard-webhooks/standard-webhooks/main/spec/standard-webhooks.md)); delivery implemented by `Ket.Pipelines`. | Receivers can use off-the-shelf verifier libraries. |
-| D1 | Docs | **Markdown only, in the repo** (`docs/`, R-4). No docs site, no docs domain, no Fumadocs/Starlight. References (REST from OpenAPI, script API from `.d.ts`, MCP, registries) are generated to committed markdown. `llms.txt` + the docs MCP (OD-71) serve the files. Latest version only (OD-78). | Nothing to host; agents and GitHub read markdown directly. |
+| D1 | Docs | **Markdown in the repo** (`docs/`, R-4) is the source; **R-50** adds the docs site `apps/docs` (React Router 8 framework mode, plan 30) that renders it, deployable to Cloudflare Pages, Vercel, Netlify or as the `ket-docs` container behind Ket's `/docs/`. No Fumadocs/Starlight/Mintlify product: an own minimal app on DESIGN.md tokens. References (REST from OpenAPI, script API from `.d.ts`, MCP, registries) are generated to committed markdown plus data files. `llms.txt` + the docs MCP (OD-71) serve the files. Versions per release line on the site (R-50 supersedes OD-78 there). | GitHub and agents still read markdown directly; the site adds search, try-it against a mock, versions and its own MCP without a second copy of any text. |
 | D2 | Docs-as-code | Every TS snippet type-checked; every recipe is a real script with a test run in the scripts runtime; every curl example run against compose in CI; generated references fail CI if stale. | Owner's examples become tested recipes. |
 | O1 | Self-host | **Docker only** (OD-85): docker-compose single node and Helm chart, both v1. Same image `ghcr.io/<org>/ket` (OD-83). | 01 §10. |
 | O2 | Metrics | `telemetry_metrics` definitions + **Peep** reporter (Prometheus exposition on admin port) ([peep](https://github.com/rkallos/peep)); Grafana dashboards + Prometheus alert rules shipped in `deploy/`. PromEx not used. | Peep uses histograms (no sampling), low overhead, current releases (4.x in 2026). PromEx latest dated release I found is 1.11.0 (2024) ([hex](https://www.hex.pm/packages/prom_ex)). |
@@ -66,13 +66,14 @@ Owner-listed items unmarked; everything else **[added]**. Tier: v1 / later (R-2)
 | | Deprecation / Sunset headers, version policy **[added]** | v1 |
 | | Generated clients for Python/Go **[added]** | v1 |
 | | GraphQL | not planned (§3.1) |
-| Docs | Markdown docs in the repo (`docs/`), no site or domain (R-4) | v1 |
+| Docs | Markdown docs in the repo (`docs/`, R-4), rendered by the docs site (R-50, 30) | v1 |
 | | Quickstarts per SDK, concepts, guides, recipes (owner's 4 examples as tested recipes) | v1 |
 | | Generated markdown references: REST (OpenAPI), script API (`.d.ts`), MCP tools, hooks, errors, permissions, env vars, metrics, webhook events | v1 |
 | | Self-hosting guide (compose, Helm, upgrades, backups, sizing, reverse proxy) | v1 |
 | | `llms.txt` / `llms-full.txt` and the docs MCP serving the markdown (OD-71) **[added]** | v1 |
 | | Migration guides from PostHog / Mixpanel / Sentry / LaunchDarkly **[added]** | v1 |
-| | Versioned docs | not planned (latest only, OD-78) |
+| | Docs site: tabs, search, try-it panels against an in-browser mock, docs MCP, markdown twins, copy and open in AI, edit links; Pages, Vercel, Netlify, Docker (R-50, 30) | v1 |
+| | Versioned docs: one version per release line on the site; instances bundle their own (R-50 supersedes OD-78 for the site, 30 §11) | v1 |
 | Ops | docker-compose single node | v1 |
 | | Helm chart | v1 |
 | | Setup wizard with one-time setup token **[added]** | v1 |
@@ -687,9 +688,11 @@ Risks
 
 ### 4.1 Decision
 
-Docs are plain markdown files in the repo under `docs/`. There is no docs site, no docs domain (OD-75), no static-site generator (Fumadocs, Starlight, Docusaurus and Mintlify are all out), no hosted search and no versioned docs (OD-78). Readers are: people browsing the repo (GitHub renders markdown), the dashboard help sheet (§4.5), coding agents via `llms.txt`, and the docs MCP (OD-71). Generated references are markdown files committed next to the hand-written ones.
+Docs are plain markdown files in the repo under `docs/`, the source of truth for prose. **R-50 (2026-12-11) reverses "no docs site"**: the docs site `apps/docs` renders the same files (plan 30 is binding for it: pipeline, tabs, design, mock and try-it, search, MCP, versions, targets, `[docs]` in `bill.toml`); third-party generators (Fumadocs, Starlight, Docusaurus, Mintlify) stay out. Ket has no docs domain of its own (OD-75). Readers are: people browsing the repo (GitHub renders markdown), the docs site, the dashboard help sheet (§4.5), coding agents via `llms.txt`, and the docs MCP of an instance or the site (OD-71). Generated references are markdown files committed next to the hand-written ones, plus the data files of 30 §5.2.
 
-Why: an in-house tool (R-1) does not need a marketing-grade site; markdown has zero hosting, renders everywhere, diffs cleanly in PRs, and is what agents read best.
+Why markdown stays the source: it renders everywhere, diffs cleanly in PRs and is what agents read best; the site adds what markdown cannot (search, try-it, versions) without a second copy of any text.
+
+The tree below is the original layout; the site's tab folders and the moves of today's pages are in 30 §6.
 
 ### 4.2 Layout
 
@@ -794,7 +797,8 @@ As built (#121): CI job `docs` runs `pnpm docs:check` and `node --test scripts/d
 - Phoenix serves, unauthenticated (docs contain nothing secret): `GET /docs/<path>.md` as `text/markdown; charset=utf-8`, `GET /llms.txt`, `GET /llms-full.txt`. Files are loaded into `persistent_term` at boot; ETag per file. No HTML rendering.
 - **Dashboard help sheet**: `?` links in the dashboard point to `docs/<path>.md`; they open a right-side sheet that fetches the raw file and renders it with the lazy markdown chunk already used for agent messages (`react-markdown` + `rehype-sanitize`); relative links navigate inside the sheet. When `KET_DOCS_URL` is set (e.g. the repo's file browser), help links open `<KET_DOCS_URL>/<path>.md` in a new tab instead.
 - **Docs MCP (OD-71)**: the same bundled files are MCP resources `ket://docs/<path>` plus a `docs_search` tool (BM25 index in ETS, 07 A11); the dashboard agent answers "how do I…" from them.
-- Search for humans: none built; the repo's own search and the agent cover it.
+- Search for humans: the docs site's search (30 §9); the repo's own search and the agent also cover it.
+- When `KET_DOCS_UPSTREAM` is set, `/docs/` is streamed to the docs container and the help sheet offers "Open in docs" (30 §13, §14.6); unset, the routes above serve the raw markdown as described (built by #609).
 
 ### 4.6 Docs budgets
 
@@ -804,8 +808,8 @@ As built (#121): CI job `docs` runs `pnpm docs:check` and `node --test scripts/d
 | DP2 | `GET /docs/<path>.md`, `GET /llms.txt` | p99 ≤ 5 ms (binary from `persistent_term`) | `k6/docs_raw` |
 
 Answered
-- No docs domain and no docs site (OD-75, R-4); docs are public in the repo and on each install's `/docs/*.md`.
-- Latest version only (OD-78); the image bundles the docs of its own commit.
+- No docs domain of Ket's own (OD-75); the docs site of R-50 renders the markdown (30); docs are public in the repo, on the site and on each install's `/docs/*.md`.
+- The image bundles the docs of its own commit; the site keeps one version per release line (R-50 supersedes OD-78 there).
 
 Risks
 - Generated reference quality depends on TSDoc/Op descriptions written by subsystem teams; the coverage gate forces their presence but not good prose.

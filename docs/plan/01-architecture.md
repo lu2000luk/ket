@@ -37,7 +37,7 @@ Normative words: MUST / SHOULD / MAY as in RFC 2119. Anything marked **[verify]*
 | D22 | Hook execution | Every hook path is **sync** (awaited by its caller within the hook deadline, may pull data). `<hook path>.background` registers the async variant that never blocks the request (R-5, §8.3). |
 | D23 | Packed-format decoder | **Rust NIF** (`ket_wire`, via `rustler`) from the start (OD-34). It parses untrusted end-user bytes, so it is fuzzed in CI and never panics across the NIF boundary (§13). |
 | D24 | Distribution | **Docker only** (OD-85), image `ghcr.io/<org>/ket` (OD-83). Compose for single node, Helm for clusters. R-25 adds single-file Burrito binaries (Linux x64/arm64, macOS arm64) and the `ket-setup` CLI (11 §11–§12); the image stays the main distribution. |
-| D25 | Docs | **Markdown only**, in the repo (R-4). Generated references (script API, REST/OpenAPI, MCP) are markdown files; `llms.txt` and the docs MCP serve them; latest version only (OD-78). No docs site, no domain (OD-75). |
+| D25 | Docs | **Markdown in the repo is the source**, rendered by a docs site (R-50, reverses R-4's "no site"): `apps/docs`, React Router 8 framework mode, deployable to Cloudflare Pages, Vercel and Netlify or run as the `ghcr.io/<org>/ket-docs` container behind Ket's `/docs/` (30). Generated references (script API, REST/OpenAPI, MCP, hooks, webhook events, env vars, `bill.toml`) stay committed markdown plus data files; try-it panels run against an in-browser mock only. The site keeps a version per release line; each image still bundles the docs of its own commit (07 §7). Ket itself still has no domain (OD-75). |
 | D26 | Key management | Env-var keyring default, KMS/Vault option, both v1 (OD-25, §13). |
 
 ---
@@ -125,11 +125,12 @@ Owner-listed features are unmarked; features added for competitive parity are ma
 | | Ad audience sync (Meta, Google) and ROAS (OD-52) **[added]** | later | `Ket.Messaging.Sync` | Braze, Amplitude |
 | AI-native | MCP server exposing every Op (built in parallel with the agent, OD-17) | v1 | `Ket.MCP` | PostHog MCP |
 | | Dashboard agent (can do anything the member can, incl. scripts; read-only for viewers, OD-73) | v1 | `Ket.Agent` | — |
-| | Docs MCP serving the markdown docs (OD-71) | v1 | `Ket.MCP` (`docs-only` profile) | — |
+| | Docs MCP serving the markdown docs (OD-71); the docs site's own MCP and the agent's choice of docs source (bundled, refreshed bundle, remote docs MCP; R-50, 30 §14) | v1 | `Ket.MCP` (`docs-only` profile), `Ket.Docs` | Mintlify MCP |
 | Compliance | Legal compliance (consent auto by region, EEA auto opt-in, OD-20/OD-21; DSR delete/export; retention) | v1 | `Ket.Compliance` | all |
 | | Audit log **[added]** | v1 | `Ket.Audit` | LaunchDarkly |
 | | SSO (OIDC/SAML), SCIM, 2FA/passkeys **[added]** | v1 (OIDC, 2FA, passkeys) / later (SAML, SCIM) | `Ket.Accounts` | all enterprise |
 | Platform | Markdown docs + generated markdown references (script API, REST, MCP), `llms.txt` (R-4) | v1 | `docs/`, `mix ket.docs.gen` | — |
+| | Docs site: tabs for scripts, hosting, admin, guides and the API reference, search, try-it against an in-browser mock, docs MCP, `llms.txt` and markdown twins, copy and open in AI, versions per release, edit links; Cloudflare Pages, Vercel, Netlify or Docker, hidden `[docs]` in `bill.toml` (R-50) | v1 | `apps/docs`, `KetWeb.Docs` | Mintlify |
 | | First-party ingest domain / reverse-proxy guide **[added]** | v1 | docs + `Ket.Ingest` | PostHog |
 | | Fine-grained API keys: grants (permission or role × projects/envs × name pattern), optional expiry, IP allowlist, surfaces (REST, MCP, git), rotation with grace (R-19, §4.3) | v1 | `Ket.Keys`, `Ket.Authz` | GitHub fine-grained PATs |
 | | Native offload: Rust only for measured-hot pure functions and new numeric kernels, in the `ket_native` crate (R-17, §11.4) | v1 | `Ket.Native` | — |
@@ -169,7 +170,7 @@ flowchart LR
 
   subgraph KET ["Elixir cluster: one release, roles, one public hostname routed by path"]
     EDGE[edge: KetWeb.Edge.Router<br/>/i /f /c /ofrep: ingest / flag eval / computed read]
-    API[api: KetWeb.Endpoint<br/>REST /api/v1, Channels, /mcp, SPA, /llms.txt, /docs]
+    API[api: KetWeb.Endpoint<br/>REST /api/v1, Channels, /mcp, SPA, /llms.txt, /docs → raw markdown or the ket-docs container]
     AIP[ai: KetWeb.AI.Router + Ket.AI.Proxy<br/>/ai/v1]
     Q[query: Ket.Query]
     SC[scripts: Ket.Scripts control plane<br/>+ Ket.Scripts.Runtime + Bridge]
@@ -251,7 +252,7 @@ flowchart LR
 
 ### 2.3 Request paths (normative summaries; deep designs elsewhere)
 
-**Public routing** (OD-86): every node serves one public listener (`KET_HTTP_PORT`, default 8080) behind one hostname (`KET_PUBLIC_URL`). The first plug, `KetWeb.PathDispatch`, matches the path prefix before any Phoenix session/CSRF/parsers run: `/i/`, `/f/`, `/c/`, `/ofrep/` → `KetWeb.Edge.Router`; `/ai/` → `KetWeb.AI.Router`; `/<org>/<project>.git/` → `KetWeb.Git` (git smart HTTP, R-18, 03 §21; project slugs may not end in `.git`); everything else → the `KetWeb.Endpoint` pipeline. A prefix whose role is not running on this node returns `421 misdirected_request` (a load balancer misconfiguration). In Helm the Ingress routes the same prefixes to the `ket-edge` and `ket-api` Services (§10.2). SDKs take an explicit host; there is no default Ket domain (OD-75).
+**Public routing** (OD-86): every node serves one public listener (`KET_HTTP_PORT`, default 8080) behind one hostname (`KET_PUBLIC_URL`). The first plug, `KetWeb.PathDispatch`, matches the path prefix before any Phoenix session/CSRF/parsers run: `/i/`, `/f/`, `/c/`, `/ofrep/` → `KetWeb.Edge.Router`; `/ai/` → `KetWeb.AI.Router`; `/<org>/<project>.git/` → `KetWeb.Git` (git smart HTTP, R-18, 03 §21; project slugs may not end in `.git`); `/docs` and `/docs/` → `KetWeb.Docs` on the `api` role (raw bundled markdown, or a stream to the docs container when `KET_DOCS_UPSTREAM` is set, R-50, 30 §13); everything else → the `KetWeb.Endpoint` pipeline. A prefix whose role is not running on this node returns `421 misdirected_request` (a load balancer misconfiguration). In Helm the Ingress routes the same prefixes to the `ket-edge` and `ket-api` Services (§10.2). SDKs take an explicit host; there is no default Ket domain (OD-75).
 
 **Ingest** (`POST /i/v1/batch`): Bandit → `KetWeb.PathDispatch` → `KetWeb.Edge.Router` (plain `Plug.Router`, no Phoenix session/CSRF) → `Ket.Keys.authenticate_public/1` (ETS lookup by key hash, ≤ 5 µs) → `Ket.Ingest.RateLimit` (ETS token bucket) → `Ket.Wire.decode/1` (codec from the KPK frame: deflate-raw from browsers, zstd from server SDKs, gzip accepted; then packed rows decoded by the `ket_wire` Rust NIF, OD-34; 02 §4.3) → `Ket.Ingest.Enrich` (GeoIP, UA parse, server timestamp, clock-skew correction) → `Ket.Ingest.WAL.append/2` (group-commit fsync) → sync event hooks, if any (R-5: `Ket.Shard.dispatch_events/4` per-user uuid dedupe → counter increment → awaited hook invocation within the hook deadline, fail-open; 03 §6.3) → **HTTP 200 `{accepted: n}`** → in-memory handoff to `Ket.Ingest.Batcher` (per CH table), `.background` event hooks (same dispatch, not awaited), `Ket.Shard.record_activity/2` (last-seen), and the edge-local hook WAL consumer for durable `.background` hooks (03 §10.1). Batcher → `Ket.CH.insert_rowbinary/3` → WAL checkpoint. Batches whose events have no sync hook skip the hook step entirely; P1/P2 (§11) are measured that way.
 
@@ -304,7 +305,8 @@ ket/
 │  ├─ capnp/                    # workerd config templates (EEx-rendered by Elixir)
 │  └─ test/                     # vitest + real workerd binary
 ├─ apps/
-│  └─ web/                      # TanStack Start dashboard (SPA mode, desktop only), coss ui
+│  ├─ web/                      # TanStack Start dashboard (SPA mode, desktop only), coss ui
+│  └─ docs/                     # @ket/docs: the docs site, React Router 8 framework mode; renders docs/ (R-50, 30 §4)
 ├─ packages/
 │  ├─ wire/                     # packed format spec + golden test vectors (language-neutral JSON/bin)
 │  ├─ sdk-js/                   # TypeScript; @ket/js (browser + node + workers entrypoints)
@@ -321,15 +323,16 @@ ket/
 │  ├─ krm/                      # KetResourceMonitor agent: Rust crate `krm` (Cargo, no package.json), proto/krm.proto shared with ket_wire (R-45, 26 §3)
 │  └─ cloudflare-tail/          # Cloudflare Tail Worker template forwarding TraceItems to Ket as OTLP/JSON logs (R-47, 28 §19)
 ├─ deploy/
-│  ├─ docker/                   # Dockerfile (multi-stage, builds the Rust NIF), entrypoint; image ghcr.io/<org>/ket
+│  ├─ docker/                   # Dockerfile (multi-stage, builds the Rust NIF), entrypoint; image ghcr.io/<org>/ket; docs.Dockerfile → ghcr.io/<org>/ket-docs (30 §12.3)
 │  ├─ compose/                  # docker-compose.yml (single node) + .env.example
 │  └─ helm/ket/                 # Helm chart
 ├─ bench/
 │  ├─ k6/                       # load scenarios (ingest, flags, ai-proxy, query)
 │  └─ fixtures/                 # pre-encoded KPK payloads, datasets for query benchmarks
-└─ docs/                        # ALL docs, markdown only (R-4); latest version only (OD-78)
-   ├─ guides/                   # hand-written guides (quickstart, identity verification, self-hosting, ...)
-   ├─ reference/                # GENERATED markdown: script-api.md, api/*.md (from OpenAPI), mcp.md, errors.md, config.md
+└─ docs/                        # ALL docs as markdown, the source the docs site renders (R-4, R-50); versions are release lines on the site (30 §11)
+   ├─ README.md                 # home: the six tabs (30 §6.1)
+   ├─ get-started/ scripts/ hosting/ admin/ guides/   # hand-written, one folder per site tab (30 §6.2)
+   ├─ reference/                # GENERATED markdown: api/<tag>/<op>.md (from OpenAPI), mcp/, scripts/, hooks, webhook events, env vars, errors; data/*.json for the site
    ├─ performance.md            # budget table with measured values per release (§11.3)
    └─ plan/                     # these plan files (not baked into the image)
 ```
@@ -340,7 +343,7 @@ Why SPA mode (D12): owner requirement is "server fully made in Elixir". TanStack
 
 coss ui: installed with the shadcn CLI from the `@coss` registry (`pnpm dlx shadcn@latest init @coss/style`), Base UI primitives, Tailwind v4 ([get started](https://coss.com/ui/docs/get-started)). coss ui has **no chart component** ([components list](https://coss.com/ui)); charts are a dependency decision for the UI plan (candidates: ECharts or uPlot for large series; must render 100k points at 60 fps).
 
-Docs (R-4, D25): markdown files in `docs/`, read on GitHub or in an editor; there is no docs site, no docs build and no docs domain. `mix ket.docs.gen` writes the generated references as markdown into `docs/reference/`: REST from the OpenAPI document (§9.4), the script API from `packages/script-types`, MCP tools from the Ops registry, error codes from `Ket.Error`, config from `Ket.Config`. CI fails when the committed files differ from a fresh generation. The image bakes `docs/` (without `docs/plan`) into `priv/docs`; every install serves it raw at `/docs/<path>.md` and `/llms.txt`, and the docs MCP (`ket://docs/<path>`, OD-71) reads the same files. Only the latest version exists (OD-78): the docs in an image match that image.
+Docs (R-4, R-50, D25): markdown files in `docs/`, read on GitHub, in an editor, in the dashboard help sheet and on the docs site `apps/docs` (30), which renders them and adds search, try-it panels against an in-browser mock, versions and its own docs MCP; there is still no docs domain of Ket's own (OD-75). `mix ket.docs.gen` writes the generated references as markdown into `docs/reference/`: REST from the OpenAPI document (§9.4), the script API from `packages/script-types`, MCP tools from the Ops registry, error codes from `Ket.Error`, config from `Ket.Config`. CI fails when the committed files differ from a fresh generation. The image bakes `docs/` (without `docs/plan`) into `priv/docs`; every install serves it raw at `/docs/<path>.md` and `/llms.txt`, and the docs MCP (`ket://docs/<path>`, OD-71) reads the same files. The docs in an image match that image; the site keeps one version per release line (R-50 supersedes OD-78 for the site), and an instance can refresh its docs to the latest of its own line (30 §14.3).
 
 ### 3.2 Elixir namespaces (contexts)
 
@@ -398,11 +401,13 @@ Boundary-enforced top-level contexts. A context exposes only its top module plus
 | `Ket.Git` | Git object store, refs, smart-HTTP protocol, ref-update pipeline, linked remotes (03 §21) |
 | `Ket.Native` | `ket_native` NIF wrappers; called only from owning contexts (§11.4) |
 | `Ket.MCP` | MCP server (transport + tool mapping to Ops; docs-only profile) |
+| `Ket.Docs` | Bundled docs (BM25 search, read, sections, `llms.txt`), the active local tree (`Ket.Docs.Store`: bundled or a refreshed `docs_bundles` row), the remote docs MCP client (`Ket.Docs.Remote`), refresh jobs (07 §7, 30 §14) |
 | `KetWeb.PathDispatch` | First plug on the public listener: routes by path prefix to edge, AI or endpoint (§2.3) |
 | `KetWeb.Edge` | Edge router (ingest, flags, computed, OFREP) |
 | `KetWeb.AI` | AI proxy router (`/ai/v1`, `/ai/v1beta`) |
 | `KetWeb.Endpoint` | Dashboard, `/api/v1`, `/mcp`, `/socket`, `/oauth`, `/docs`, `/llms.txt` |
 | `KetWeb.Bridge` | UDS listener for workerd → Elixir calls |
+| `KetWeb.Docs` | `/docs` and `/docs/*`: raw markdown and `llms.txt` from the active local tree, or a stream to the docs container (`KET_DOCS_UPSTREAM`, 30 §13) |
 | `KetWeb.Git` | Git smart HTTP (`/<org>/<project>.git/…`), routed by `KetWeb.PathDispatch` (03 §21.5) |
 | `KetWeb.Krm` | KRM agent API `/krm/v1/*` (hello, config long poll, ingest, status, downloads), routed by `KetWeb.PathDispatch` on the `api` role and also served on the local UDS listener `KET_KRM_SOCKET` (26 §9.3, §10.1) |
 | `KetWeb.Logpush` | Cloudflare Logpush HTTP destination `/logpush/v1/<dataset>` (validation upload, gzip NDJSON streamed into the WAL), routed by `KetWeb.PathDispatch` on the `edge` role (28 §10) |
@@ -432,6 +437,7 @@ Oban workers live inside their owning context: `Ket.Crashes.Jobs.Symbolicate`, `
 | `wire-conformance` | PR touching `packages/wire`, `server/native/**` or any SDK | every SDK encodes/decodes golden vectors; the NIF decoder round-trips them | fail |
 | `openapi` | PR | regenerate OpenAPI, `oasdiff breaking` vs `main` | fail on breaking unless label `api-break-approved` |
 | `docs` | PR | `mix ket.docs.gen` + `git diff --exit-code docs/reference` (generated markdown is current), relative-link check over `docs/**/*.md` and `llms.txt` | fail |
+| `docs-site` | PR touching `docs/**`, `apps/docs/**`, `packages/script-types/**`, `packages/setup-cli/src/**`, `server/priv/openapi/**`, `runtime/script-api/**` | `apps/docs` typecheck, lint, tests, build; links, snippets, mock coverage over every Op, reference coverage, size budgets, MCP conformance; target outputs only when adapters change (30 §16) | fail |
 | `plan-types` | PR touching `docs/**`, `packages/script-types/**` | extract every ```` ```ts ```` block from `docs/**/*.md` (except ```` ```ts nocheck ````), `tsc --strict --noEmit` against `@ket/script-types` + fixture `env.d.ts` (03 §7) | fail |
 | `plan-registry` | PR touching `docs/plan/**` | id prefixes and `KET_*` env vars used in plans must be registered in 01 §4.2 / §10.4; hook ids must exist in `hooks.json` | fail |
 | `ch-row-policy` | PR touching `priv/ch/migrations/**` | every `ket.*` table has a `ket_sql_env` row policy or `-- ket:sql_exposed: false`; every table has a `-- ket:dsr` header (06 §5.6.2) | fail |
@@ -579,7 +585,7 @@ Registered prefixes (all plan files MUST use these; add new ones here):
 | `krm` | KRM monitor: one named resource monitor agent (26 §9.1, R-45) | `krp` | KRM config profile (26 §5.2) |
 | `krv` | KRM config version: one resolved config pushed to a monitor (26 §5.2) | `gfd` | Grafana dashboard generated and synced by Ket (26 §17.3) |
 | `rsc` | Railway scale change: one replica layout change of a Railway service, manual or autoscale (27 §14.1, R-46) | `cfd` | Cloudflare OTLP destination binding: one destination Ket serves, with its bound key (28 §6, R-47) |
-| `cfj` | Cloudflare Logpush job binding: one Logpush job delivering to Ket, with its bound key (28 §12) | | |
+| `cfj` | Cloudflare Logpush job binding: one Logpush job delivering to Ket, with its bound key (28 §12) | `dcb` | docs bundle: one downloaded docs markdown tree of the server's release line (30 §14.3, R-50) |
 | `act` | action: a named event or element matcher (23 §3.1, R-42) | `tfm` | transformation step of an env's ingest pipeline (23 §4.1) |
 | `dsn` | event destination: real-time template or script destination (23 §5.1) | `dlq` | destination dead letter (23 §5.2) |
 | `drp` | destination replay run (23 §5.2) | `wst` | warehouse synced table (23 §6.1) |
@@ -1332,6 +1338,10 @@ All env vars, validated at boot by `Ket.Config` (NimbleOptions); invalid config 
 | `KET_EXPORTS_ALLOW_PRIVATE_NETWORK` | `false` | batch export destinations (02 §12.1) may be RFC 1918 / CGNAT / ULA hosts, e.g. a MinIO on the same network; loopback and metadata stay blocked (§13) |
 | `KET_SOURCE_URL` | — (not shown) | AGPL §13 source link of the running build (08 §9.8): `GET /api/v1/instance` `source_url`, login page, dashboard footer. Added (Milestone B, #98): no upstream default yet, unset hides the link |
 | `KET_DOCS_URL` | `<KET_PUBLIC_URL>/docs` | base of the bundled markdown docs for error `type` URLs and UI links (R-4, OD-75) |
+| `KET_DOCS_UPSTREAM` | — | URL of the `ket-docs` container; set → `/docs/` is streamed to it, unset → raw bundled markdown (R-50, 30 §13); `ket-setup` sets it from `[docs]` |
+| `KET_DOCS_PUBLIC_URL` | baked at release build (empty when none) | the public docs site: agent docs source `public`, version links, bundle source (30 §14.4) |
+| `KET_DOCS_MCP` | — (off) | agent docs MCP: `instance` (`<KET_DOCS_UPSTREAM>/docs/mcp`), `public` or an `https://` URL; answers fall back to the local tree (30 §14) |
+| `KET_DOCS_AUTO_REFRESH` / `KET_DOCS_BUNDLE_URL` | `off` / derived | refresh the local docs bundle of this release line `off`, `daily` or `weekly`; where refresh reads `index.json` (default: the upstream container, else the public site; 30 §14.3) |
 | `KET_AUTO_MIGRATE` | `true` | run app-DB/CH migrations at boot (08 §6) |
 | `KET_STOP_ON_ROLE_FAILURE` | `true` | stop the BEAM (exit 1) when the role keeper gives up on a role, so the restart policy starts a fresh node (§12) |
 | `KET_PHONE_HOME` | `off` | opt-in anonymous usage ping (08 §9.5) |
