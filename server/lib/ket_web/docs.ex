@@ -5,12 +5,13 @@ defmodule KetWeb.Docs do
 
   **`KET_DOCS_UPSTREAM` set** (the `ket-docs` container): `GET`/`HEAD` on `/docs` and `/docs/*` and `POST /docs/mcp`
   are streamed to `<upstream><path>?<query>` through Finch without buffering the answer. `Cookie`, `Authorization`,
-  `Host` and hop-by-hop headers are dropped (the site never sees a session), `x-forwarded-for`/`-proto`/`-host` and
-  the `x-request-id` are added; `Set-Cookie` and hop-by-hop headers of the answer are dropped. Request bodies are at
-  most 1 MB (`413`), timeouts 10 s (30 s for `/docs/mcp`), any other method `405`. When the upstream cannot be
-  reached, times out or answers 5xx before its body starts, a `.md` path (and `llms.txt`/`llms-full.txt`) falls back
-  to the bundled file and anything else answers `502 upstream_error` with the bundled `.md` twin in
-  `details.markdown` when there is one.
+  the key headers (`x-api-key`, `x-goog-api-key`, `x-ket-key`, `x-ket-csrf`), `Host` and hop-by-hop headers are
+  dropped (the site never sees a session), `x-forwarded-for`/`-proto`/`-host` and the `x-request-id` are added;
+  `Set-Cookie` and hop-by-hop headers of the answer are dropped. Request bodies are at most 1 MB (`413`), idle
+  timeouts 10 s (30 s for `/docs/mcp`), a path with a `.`/`..` segment `404`, any other method `405`. When the
+  upstream cannot be reached, times out or answers 5xx before its body starts, a `.md` path (and
+  `llms.txt`/`llms-full.txt`) falls back to the bundled file and anything else answers `502 upstream_error` with the
+  bundled `.md` twin in `details.markdown` when there is one.
 
   **Unset** (and always for the root `/llms.txt` and `/llms-full.txt`): the raw markdown of the active local tree
   (`Ket.Docs`): `/docs/<path>.md` as `text/markdown; charset=utf-8`, `/docs/llms.txt`, `/docs/llms-full.txt` and
@@ -32,6 +33,7 @@ defmodule KetWeb.Docs do
          ~w(transfer-encoding upgrade)
   @drop_req @hop ++
               ~w(host cookie authorization content-length forwarded x-request-id) ++
+              ~w(x-api-key x-goog-api-key x-ket-key x-ket-csrf) ++
               ~w(x-forwarded-for x-forwarded-proto x-forwarded-host)
   @drop_resp @hop ++ ~w(set-cookie content-length x-request-id)
 
@@ -71,8 +73,8 @@ defmodule KetWeb.Docs do
     end
   end
 
-  defp resolve(["llms.txt"]), do: text(Ket.Docs.llms_txt())
-  defp resolve(["docs", "llms.txt"]), do: text(Ket.Docs.llms_txt())
+  defp resolve(["llms.txt"]), do: text(Ket.Docs.llms_txt("/docs/"))
+  defp resolve(["docs", "llms.txt"]), do: text(Ket.Docs.llms_txt("/docs/"))
   defp resolve(["llms-full.txt"]), do: text(Ket.Docs.llms_full_txt())
   defp resolve(["docs", "llms-full.txt"]), do: text(Ket.Docs.llms_full_txt())
 
@@ -145,20 +147,30 @@ defmodule KetWeb.Docs do
 
   # -- upstream -----------------------------------------------------------------------------------------------------
 
-  defp proxy(%{method: m} = conn, base) when m in ["GET", "HEAD"],
+  defp proxy(conn, base) do
+    if dot_segments?(conn.request_path),
+      do: Problem.send(conn, Error.new(:not_found, "no such docs page")),
+      else: proxy_method(conn, base)
+  end
+
+  # only `/docs/*` is forwarded: no `.`/`..` segment, also percent-encoded (the upstream's URL parser resolves them)
+  defp dot_segments?(path),
+    do: path |> URI.decode() |> String.split(["/", "\\"]) |> Enum.any?(&(&1 in [".", ".."]))
+
+  defp proxy_method(%{method: m} = conn, base) when m in ["GET", "HEAD"],
     do: forward(conn, base, nil, timeout(@timeout))
 
-  defp proxy(%{method: "POST", path_info: ["docs", "mcp"]} = conn, base) do
+  defp proxy_method(%{method: "POST", path_info: ["docs", "mcp"]} = conn, base) do
     case body(conn) do
       {:ok, body, conn} -> forward(conn, base, body, timeout(@mcp_timeout))
       {:error, e} -> Problem.send(conn, e)
     end
   end
 
-  defp proxy(%{path_info: ["docs", "mcp"]} = conn, _base),
+  defp proxy_method(%{path_info: ["docs", "mcp"]} = conn, _base),
     do: conn |> put_resp_header("allow", "GET, HEAD, POST") |> Problem.send(not_allowed())
 
-  defp proxy(conn, _base),
+  defp proxy_method(conn, _base),
     do: conn |> put_resp_header("allow", "GET, HEAD") |> Problem.send(not_allowed())
 
   defp body(conn) do
@@ -186,7 +198,9 @@ defmodule KetWeb.Docs do
         conn.request_path <> if(conn.query_string == "", do: "", else: "?" <> conn.query_string)
 
     req = Finch.build(conn.method, url, request_headers(conn), body)
-    opts = [receive_timeout: timeout, request_timeout: timeout, pool_timeout: 5_000]
+
+    # idle timeout only: a total cap would cut a large page short for a slow reader (chunks are relayed in step)
+    opts = [receive_timeout: timeout, pool_timeout: 5_000]
 
     case Finch.stream_while(req, @finch, {:wait, conn}, &relay/2, opts) do
       {:ok, {:streaming, conn}} ->

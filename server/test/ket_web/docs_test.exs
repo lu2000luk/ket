@@ -40,6 +40,21 @@ defmodule KetWeb.DocsTest do
       Enum.reduce(["one ", "two ", "three"], conn, fn c, conn -> elem(chunk(conn, c), 1) end)
     end
 
+    # steady but slow: each gap is under the idle timeout, the whole answer is over it
+    def call(%{path_info: ["docs", "slow"]} = conn, _) do
+      conn = send_chunked(conn, 200)
+
+      Enum.reduce(["a", "b", "c", "d"], conn, fn c, conn ->
+        receive do
+          :never -> :ok
+        after
+          150 -> :ok
+        end
+
+        elem(chunk(conn, c), 1)
+      end)
+    end
+
     def call(%{path_info: ["docs" | rest]} = conn, _) do
       cond do
         "boom" in rest or "boom.md" in rest ->
@@ -177,7 +192,8 @@ defmodule KetWeb.DocsTest do
         assert conn.status == 200
         assert header(conn, "content-type") == "text/plain; charset=utf-8"
         assert conn.resp_body =~ "# Ket"
-        assert conn.resp_body =~ "guides/quick.md"
+        # absolute: the root /llms.txt must not resolve links against `/`
+        assert conn.resp_body =~ "](/docs/guides/quick.md)"
       end
 
       full = req(:get, "/llms-full.txt")
@@ -216,6 +232,10 @@ defmodule KetWeb.DocsTest do
         req(:get, "/docs/echo?q=1", [
           {"cookie", "ket_session=secret"},
           {"authorization", "Bearer ket_sk_secret"},
+          {"x-api-key", "ket_sk_a"},
+          {"x-goog-api-key", "ket_sk_b"},
+          {"x-ket-key", "ket_sk_c"},
+          {"x-ket-csrf", "csrf"},
           {"accept", "text/markdown"}
         ])
 
@@ -232,6 +252,7 @@ defmodule KetWeb.DocsTest do
       h = seen["headers"]
       refute Map.has_key?(h, "cookie")
       refute Map.has_key?(h, "authorization")
+      for k <- ~w(x-api-key x-goog-api-key x-ket-key x-ket-csrf), do: refute(Map.has_key?(h, k))
       assert h["accept"] == "text/markdown"
       assert h["x-forwarded-for"] == "127.0.0.1"
       assert h["x-forwarded-proto"] == "http"
@@ -301,6 +322,27 @@ defmodule KetWeb.DocsTest do
 
       assert %{status: 200, resp_body: "# Hang" <> _} = req(:get, "/docs/guides/hang.md")
       assert %{status: 502} = req(:get, "/docs/hang")
+    end
+
+    test "the timeout is idle, not total: a slow steady answer is not cut", ctx do
+      upstream(ctx)
+      Application.put_env(:ket, KetWeb.Docs, timeout: 400)
+      assert %{status: 200, resp_body: "abcd"} = req(:get, "/docs/slow")
+    end
+
+    test "dot segments, also percent-encoded, are 404 and never forwarded", ctx do
+      upstream(ctx)
+
+      for path <- [
+            "/docs/%2e%2e/%2e%2e/admin",
+            "/docs/%2E%2E/x",
+            "/docs/a/%2e/b",
+            "/docs/..%2fadmin"
+          ] do
+        assert %{status: 404} = req(:get, path), path
+      end
+
+      assert %{status: 200} = req(:get, "/docs/a..b.md")
     end
 
     test "an unreachable upstream falls back", ctx do
