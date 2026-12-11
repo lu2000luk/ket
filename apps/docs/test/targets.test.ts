@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { headersFile, publishLayout, walk } from "../adapters/layout.ts";
+import { headersFile, publishLayout, walk, writeTwins } from "../adapters/layout.ts";
 import { routesJson } from "../adapters/pages.ts";
 import { vercelConfig } from "../adapters/vercel.ts";
 import {
@@ -72,6 +72,36 @@ describe("publishLayout", () => {
     const client = tree({ "docs/index.html": "home" });
     expect(() => publishLayout(client, "/docs")).toThrow(/_404/);
     rmSync(client, { recursive: true });
+  });
+});
+
+describe("writeTwins", () => {
+  it("writes every version's markdown twins and llms files below the base", () => {
+    const app = tree({
+      ".data/versions.json": JSON.stringify([
+        { key: "latest", prefix: "" },
+        { key: "1.2", prefix: "v/1.2" },
+      ]),
+      ".data/latest/site.json": JSON.stringify({
+        pages: { "": {}, guides: {} },
+        llms: ["llms.txt"],
+      }),
+      ".data/latest/pages/index.json": JSON.stringify({ md: "# Home" }),
+      ".data/latest/pages/guides.json": JSON.stringify({ md: "# Guides" }),
+      ".data/latest/llms/llms.txt": "# Ket",
+      ".data/1.2/site.json": JSON.stringify({ pages: { guides: {} } }),
+      ".data/1.2/pages/guides.json": JSON.stringify({ md: "# Old guides" }),
+    });
+    const client = join(app, "client");
+    writeTwins(app, client, "/docs");
+    expect(walk(client).sort()).toEqual([
+      "docs/guides.md",
+      "docs/index.md",
+      "docs/llms.txt",
+      "docs/v/1.2/guides.md",
+    ]);
+    expect(readFileSync(join(client, "docs/v/1.2/guides.md"), "utf8")).toBe("# Old guides");
+    rmSync(app, { recursive: true });
   });
 });
 

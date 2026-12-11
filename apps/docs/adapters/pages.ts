@@ -17,7 +17,7 @@ export function routesJson(base: string) {
 
 export function writePages(app: string, base: string) {
   const client = join(app, "build", "client");
-  publishLayout(client, base);
+  publishLayout(client, base, app);
   writeFileSync(join(client, "_headers"), headersFile(base));
   writeFileSync(join(client, "_routes.json"), `${JSON.stringify(routesJson(base), null, 2)}\n`);
   const data = join(client, baseDir(base), "_data");

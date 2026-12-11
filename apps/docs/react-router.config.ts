@@ -27,8 +27,6 @@ function paths(): string[] {
     const at = (p: string) => (v.prefix ? `/${v.prefix}${p ? `/${p}` : ""}` : `/${p}`);
     const pages = Object.keys(site.pages);
     out.push(...pages.map(at), ...Object.keys(site.aliases).map(at));
-    if (target !== "docker")
-      out.push(...pages.map((p) => at(`${p || "index"}.md`)), ...(site.llms ?? []).map(at));
   }
   if (target !== "docker") out.push("/_config.js", "/sitemap.xml", "/robots.txt", "/_404");
   return out;
@@ -36,7 +34,9 @@ function paths(): string[] {
 
 export default {
   appDirectory: "app",
-  ssr: target !== "static",
+  // on for `static` too: the server build only prerenders (route `headers` and the `_health` loader are invalid with
+  // ssr off), and only `build/client` is published
+  ssr: true,
   // with the trailing slash: the preview server that prerenders requires the basename to start with Vite's `base`
   basename: base === "/" ? "/" : `${base}/`,
   prerender: { paths, concurrency: 4 },

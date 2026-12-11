@@ -74,7 +74,7 @@ export const vcConfig = {
 
 export async function writeVercel(app: string, base: string) {
   const client = join(app, "build", "client");
-  publishLayout(client, base);
+  publishLayout(client, base, app);
   const out = join(app, ".vercel", "output");
   rmSync(out, { recursive: true, force: true });
   const statics = join(out, "static");

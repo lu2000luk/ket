@@ -29,6 +29,10 @@ export async function buildData(opts: {
     "public/_files",
     "public/v",
     "public/next",
+    // an earlier target's output (#607): a stale build stalled the next prerender
+    "build",
+    ".vercel",
+    ".netlify",
   ])
     rmSync(join(app, dir), { recursive: true, force: true });
   mkdirSync(join(app, "public", "_search"), { recursive: true });

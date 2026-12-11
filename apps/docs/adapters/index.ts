@@ -11,7 +11,7 @@ export async function adapt(target: string, opts: { app: string; base: string })
   if (!(TARGETS as readonly string[]).includes(target))
     throw new Error(`DOCS_TARGET must be docker, ${TARGETS.join(", ")}; got ${target}`);
   const t = target as Exclude<Target, "docker">;
-  if (t === "static") publishLayout(join(app, "build", "client"), base);
+  if (t === "static") publishLayout(join(app, "build", "client"), base, app);
   else if (t === "cloudflare") writePages(app, base);
   else if (t === "netlify") writeNetlify(app, base);
   else await writeVercel(app, base);

@@ -12,6 +12,6 @@ export function writeNetlify(app: string, base: string) {
   if (!existsSync(join(app, NETLIFY_FUNCTION)))
     throw new Error(`adapters: ${NETLIFY_FUNCTION} is missing (is the Netlify Vite plugin on?)`);
   const client = join(app, "build", "client");
-  publishLayout(client, base);
+  publishLayout(client, base, app);
   writeFileSync(join(client, "_headers"), headersFile(base));
 }
