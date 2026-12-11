@@ -120,6 +120,10 @@ defmodule Ket.Config do
     mcp_profile: [type: {:in, [:full, :docs_only]}, default: :full],
     mcp_public_docs: [type: :boolean, default: false],
     docs_upstream: [type: {:or, [:string, nil]}],
+    docs_public_url: [type: {:or, [:string, nil]}],
+    docs_mcp: [type: {:or, [:string, nil]}],
+    docs_auto_refresh: [type: {:in, [:off, :daily, :weekly]}, default: :off],
+    docs_bundle_url: [type: {:or, [:string, nil]}],
     allow_dashboard_upload_elixir_plugins: [type: :boolean, default: false],
     allow_dashboard_restart: [type: {:or, [:boolean, nil]}],
     hook_cache_max_mb: [type: :pos_integer, default: 64],
@@ -279,6 +283,11 @@ defmodule Ket.Config do
     {:mcp_public_docs, "KET_MCP_PUBLIC_DOCS", :bool, false},
     # the ket-docs container (30 §13.2, KetWeb.Docs): set, `/docs` is streamed to it; unset, the bundled markdown
     {:docs_upstream, "KET_DOCS_UPSTREAM", :url, false},
+    # the agent's docs sources (30 §14.4): the public site, a docs MCP, bundle refresh
+    {:docs_public_url, "KET_DOCS_PUBLIC_URL", :url, false},
+    {:docs_mcp, "KET_DOCS_MCP", :docs_mcp, false},
+    {:docs_auto_refresh, "KET_DOCS_AUTO_REFRESH", :docs_auto_refresh, false},
+    {:docs_bundle_url, "KET_DOCS_BUNDLE_URL", :url, false},
     # hook output cache (03 §6.4): node-local size bound
     {:hook_cache_max_mb, "KET_HOOK_CACHE_MAX_MB", :pos_int, false},
     # request analysis (13 §22): the recording kill switch of this node and its kept-trace budget per second
@@ -329,6 +338,10 @@ defmodule Ket.Config do
     plugins_enabled: :restart,
     mcp_public_docs: :live,
     mcp_profile: :live,
+    docs_public_url: :live,
+    docs_mcp: :live,
+    docs_auto_refresh: :live,
+    docs_bundle_url: :live,
     ingest_trusted_proxies: :live,
     trusted_proxies: :live,
     client_ip_headers: :live,
@@ -352,7 +365,7 @@ defmodule Ket.Config do
   @geo_sources ~w(headers_then_geoip geoip headers)
   @geo_fields ~w(country_code region_code region city continent latitude longitude postal_code timezone metro_code)
 
-  @unechoed [:secret, :secret_any, :url, :db_url, :keyring]
+  @unechoed [:secret, :secret_any, :url, :db_url, :keyring, :docs_mcp]
   @secrets [:secret_key_base, :ch_password, :doris_password, :encryption_keys, :railway_token]
   @url_keys [:app_db_url, :app_db_read_url, :ch_url, :ch_read_url, :doris_url, :doris_read_url] ++
               [:valkey_url, :smtp_url, :telemetry_otlp_endpoint]
@@ -396,13 +409,15 @@ defmodule Ket.Config do
     cidrs: "CIDR list",
     proxies: "CIDR and preset list",
     ip_headers: "header list",
-    geo_custom_headers: "field=header list"
+    geo_custom_headers: "field=header list",
+    docs_mcp: "instance, public or URL"
   }
   @enum_values %{
     analytics_db: Enum.map(@analytics_dbs, &Atom.to_string/1),
     cluster_strategy: ~w(none gossip k8s_dns epmd railway),
     workerd_mode: ~w(process nocgroup),
     mcp_profile: ~w(full docs-only),
+    docs_auto_refresh: ~w(off daily weekly),
     railway_mode: ~w(auto off),
     wal_fsync: ~w(group interval_10ms none),
     on_off: ~w(on off),
@@ -1016,6 +1031,23 @@ defmodule Ket.Config do
   defp parse(:mcp_profile, "full"), do: {:ok, :full}
   defp parse(:mcp_profile, "docs-only"), do: {:ok, :docs_only}
   defp parse(:mcp_profile, _raw), do: {:error, "full or docs-only"}
+
+  defp parse(:docs_mcp, raw) when raw in ["instance", "public"], do: {:ok, raw}
+
+  defp parse(:docs_mcp, raw) do
+    case URI.new(raw) do
+      {:ok, %URI{scheme: s, host: h}} when s in ["http", "https"] and h not in [nil, ""] ->
+        {:ok, raw}
+
+      _ ->
+        {:error, "instance, public or an http(s) URL"}
+    end
+  end
+
+  defp parse(:docs_auto_refresh, raw) when raw in ~w(off daily weekly),
+    do: {:ok, String.to_existing_atom(raw)}
+
+  defp parse(:docs_auto_refresh, _raw), do: {:error, "off, daily or weekly"}
 
   defp parse(:on_off, raw) when raw in ~w(on true 1), do: {:ok, true}
   defp parse(:on_off, raw) when raw in ~w(off false 0), do: {:ok, false}

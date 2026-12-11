@@ -86,6 +86,7 @@ defmodule Ket.Backups.Tables do
     # only available/scheduled/retryable jobs (13 §3.2, `filter/1`)
     "oban_jobs" => :instance,
     "ai_file_parse_cache" => {:excluded, "a cache, rebuilt on use"},
+    "docs_bundles" => {:excluded, "a download cache of docs bundles; refresh fetches it again"},
     "analytics_freezes" => {:excluded, "the write freeze of a running migrate or backup"},
     "idempotency_keys" => {:excluded, "replay protection of requests, 24 h"},
     "member_sessions" => {:excluded, "sign-in sessions: members sign in again"},

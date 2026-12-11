@@ -155,6 +155,11 @@ defmodule Ket.Ops.Admin.SettingsUpdate do
                       type: :string,
                       enum: ["full", "docs-only"],
                       nullable: true
+                    },
+                    docs_auto_refresh: %Schema{
+                      type: :string,
+                      enum: ~w(off daily weekly),
+                      nullable: true
                     }
                   },
                   type,
