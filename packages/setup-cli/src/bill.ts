@@ -20,6 +20,7 @@ import {
   validSubnet,
   validVolume,
 } from "./model.ts";
+import { billKey } from "./bill-keys.ts";
 import {
   parseToml,
   TomlError,
@@ -133,7 +134,8 @@ export function toBill(a: Answers, setupVersion: string, date: string): string {
   return `${out.join("\n")}\n`;
 }
 
-/** A table of the bill with typed, validated reads; `done` rejects keys nobody read (typos). */
+/** A table of the bill with typed, validated reads; `done` rejects keys nobody read (typos). Every key read must be in
+ * BILL_KEYS (bill-keys.ts), whose defaults and value lists apply unless a call passes its own. */
 function reader(root: TomlTable, table: string, required: boolean) {
   const raw = table === "" ? root : root[table];
   if (raw === undefined && required) throw new SetupError(`bill.toml: [${table}] is missing`, 2);
@@ -146,35 +148,39 @@ function reader(root: TomlTable, table: string, required: boolean) {
     throw new SetupError(`bill.toml: ${where(k)}: ${msg}`, 2);
   };
   const get = (k: string): TomlValue | undefined => {
+    billKey(table, k);
     used.add(k);
     return t[k];
   };
+  const fallback = (k: string) => billKey(table, k).default;
   const r = {
     keys: () => Object.keys(t),
     str(k: string, def?: string, validate?: (v: string) => string | null): string {
       const v = get(k);
-      if (v === undefined && def !== undefined) return def;
+      const d = def ?? fallback(k);
+      if (v === undefined && typeof d === "string") return d;
       if (typeof v !== "string") return fail(k, "a string is required");
       const e = validate ? validate(v) : null;
       return e === null ? v : fail(k, e);
     },
-    int(k: string, def: number, validate?: (v: string) => string | null): number {
+    int(k: string, def?: number, validate?: (v: string) => string | null): number {
       const v = get(k);
-      if (v === undefined) return def;
+      const d = def ?? fallback(k);
+      if (v === undefined && typeof d === "number") return d;
       if (typeof v !== "number") return fail(k, "an integer is required");
       const e = validate ? validate(String(v)) : null;
       return e === null ? v : fail(k, e);
     },
-    bool(k: string, def: boolean): boolean {
+    bool(k: string, def?: boolean): boolean {
       const v = get(k);
-      if (v === undefined) return def;
+      const d = def ?? fallback(k);
+      if (v === undefined && typeof d === "boolean") return d;
       return typeof v === "boolean" ? v : fail(k, "true or false");
     },
-    oneOf<T extends string>(k: string, values: readonly T[], def?: T): T {
-      const v = r.str(k, def);
-      return (values as readonly string[]).includes(v)
-        ? (v as T)
-        : fail(k, `one of ${values.join(", ")}`);
+    oneOf<T extends string>(k: string): T {
+      const values = billKey(table, k).values ?? [];
+      const v = r.str(k);
+      return values.includes(v) ? (v as T) : fail(k, `one of ${values.join(", ")}`);
     },
     /** A derived name: shown in the bill, must match the install name. */
     fixed(k: string, want: string): string {
@@ -239,17 +245,17 @@ export function fromBill(text: string): Answers {
   const k = reader(root, "ket", true);
   k.fixed("container", n.ket);
   k.fixed("secrets_volume", n.secrets);
-  const publicPort = k.int("public_port", 8080, validPort);
-  const adminPort = k.int("admin_port", 9090, validPort);
-  const adminBind = k.oneOf("admin_bind", ["127.0.0.1", "0.0.0.0"] as const, "127.0.0.1");
-  const publishDb = k.bool("publish_db_ports", false);
+  const publicPort = k.int("public_port", undefined, validPort);
+  const adminPort = k.int("admin_port", undefined, validPort);
+  const adminBind = k.oneOf<"127.0.0.1" | "0.0.0.0">("admin_bind");
+  const publishDb = k.bool("publish_db_ports");
   const publicUrl = k.str("public_url", `http://localhost:${publicPort}`, validHttpUrl);
   addSecret(k.secretRef("secret_key_base", "KET_SECRET_KEY_BASE", true));
   addSecret(k.secretRef("encryption_keys", "KET_ENCRYPTION_KEYS", true));
   k.done();
 
   const st = reader(root, "storage", false);
-  const skind = st.oneOf("kind", ["volume", "existing", "bind"] as const, "volume");
+  const skind = st.oneOf<"volume" | "existing" | "bind">("kind");
   const source =
     skind === "volume"
       ? st.fixed("source", n.data)
@@ -258,19 +264,19 @@ export function fromBill(text: string): Answers {
 
   const images = { ...IMAGES };
   const an = reader(root, "analytics", true);
-  const kind = an.oneOf("kind", ["clickhouse", "duckdb", "doris"] as const) as AnalyticsKind;
+  const kind = an.oneOf<AnalyticsKind>("kind");
   const analytics = defaultAnalytics(kind);
-  if (kind !== "duckdb") analytics.managed = an.bool("managed", true);
+  if (kind !== "duckdb") analytics.managed = an.bool("managed");
   if (kind === "clickhouse" && analytics.managed) {
     images.clickhouse = an.str("image", images.clickhouse, validImage);
     an.fixed("container", n.clickhouse);
     an.fixed("volume", n.clickhouse);
-    analytics.memory = an.str("memory", "4g", validMemory);
+    analytics.memory = an.str("memory", undefined, validMemory);
   } else if (kind === "clickhouse") {
     analytics.url = an.str("url", undefined, validHttpUrl);
     analytics.user = an.str("user", "default");
-    analytics.database = an.str("database", "ket", validDbIdent);
-    analytics.cluster = an.str("cluster", "");
+    analytics.database = an.str("database", undefined, validDbIdent);
+    analytics.cluster = an.str("cluster");
   } else if (kind === "doris") {
     if (analytics.managed) {
       images.dorisFe = an.str("fe_image", images.dorisFe, validImage);
@@ -279,12 +285,14 @@ export function fromBill(text: string): Answers {
       analytics.host = `${analytics.subnet.slice(0, analytics.subnet.lastIndexOf(".") + 1)}10`;
     } else {
       analytics.host = an.str("host", undefined, validHost);
-      analytics.queryPort = an.int("query_port", 9030, validPort);
-      analytics.httpPort = an.int("http_port", 8030, validPort);
+      analytics.queryPort = an.int("query_port", undefined, validPort);
+      analytics.httpPort = an.int("http_port", undefined, validPort);
       analytics.user = an.str("user", "root");
     }
-    analytics.database = an.str("database", "ket", validDbIdent);
-    analytics.replication = an.int("replication", 1, (v) => (/^[1-9]$/.test(v) ? null : "1 to 9"));
+    analytics.database = an.str("database", undefined, validDbIdent);
+    analytics.replication = an.int("replication", undefined, (v) =>
+      /^[1-9]$/.test(v) ? null : "1 to 9",
+    );
   }
   if (kind !== "duckdb") {
     const file = kind === "clickhouse" ? "KET_CH_PASSWORD" : "KET_DORIS_PASSWORD";
@@ -293,8 +301,8 @@ export function fromBill(text: string): Answers {
   an.done();
 
   const db = reader(root, "app_db", false);
-  const appKind = db.oneOf("kind", ["sqlite", "turso", "postgres"] as const, "sqlite") as AppDbKind;
-  const appManaged = appKind !== "sqlite" && db.bool("managed", true);
+  const appKind = db.oneOf<AppDbKind>("kind");
+  const appManaged = appKind !== "sqlite" && db.bool("managed");
   if (appManaged && appKind === "postgres") {
     images.postgres = db.str("image", images.postgres, validImage);
     db.fixed("container", n.postgres);
