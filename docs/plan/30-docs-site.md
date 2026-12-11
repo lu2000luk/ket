@@ -402,6 +402,8 @@ In `KetWeb.PathDispatch` on the `api` role:
 - **Unset:** the raw markdown routes of 07 §7 (built here, they were never built): `GET /docs/<path>.md` from the active local docs tree (§14.3), `/docs/<path>` → `301` to `.md`, `/llms.txt`, `/llms-full.txt`, with `ETag` and `Cache-Control: public, max-age=300`. Unauthenticated, as 08 §4.5 decided.
 - Root `/llms.txt` is always Ket's own (the active local tree's), never proxied.
 
+As built (Milestone H, #609): `KetWeb.Docs` with its own Finch pool (`KetWeb.Docs.Finch`, 32 connections, started on every node). A 5xx status from the upstream counts as a failure (decided before any byte is sent); a failure after the answer started ends the chunked body early (`shortcut:` in the module). The answer's `Set-Cookie` and `x-request-id` are dropped too (Ket's request id stays), and the request carries Ket's `x-request-id`. A fallback answer has `x-ket-docs-fallback: bundled`; `/llms.txt` and `/llms-full.txt` fall back like `.md` paths. Unset mode also answers `/docs/llms.txt`, `/docs/llms-full.txt` and `/docs/<section>/llms-full.txt` (07 §7), sends folders and `/docs` to their `README.md`, and adds `X-Content-Type-Options: nosniff`; `llms-full.txt` is `Ket.Docs.llms_full_txt/1` (a bundled file wins, else the searchable markdown concatenated with `<!-- source: <path> -->` lines, cached per root and section). `KET_DOCS_UPSTREAM` is in `Ket.Config` and `.env.example`, and `ket-setup` treats it as managed (never asked). User docs: `docs/guides/self-hosting/docs.md`.
+
 ### 13.3 The hidden `[docs]` table (#610)
 
 ```toml
