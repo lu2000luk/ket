@@ -36,11 +36,11 @@ and id and 512 properties per event.
 With a public key, the user id an app sends is a claim: anyone can send events as `u_42`. A **user token** proves
 it. Your backend mints the token with the environment's identity secret and hands it to the app, which passes it to
 `identify`; Ket then marks that user's events and requests as verified (`ctx.user.verified` in hooks), and the
-features that must trust the id accept them.
+features that must trust the id accept them. The secret comes from
+[`environments.identity_rotate`](../../reference/api/projects/environments.identity_rotate.md) or the environment's
+settings in the dashboard.
 
-1. Create an identity secret for the environment with
-   [`environments.identity_rotate`](../../reference/api/projects/environments.identity_rotate.md) (or from the
-   environment's settings in the dashboard). It is shown once: store it with your backend's secrets.
+1. Create an identity secret for the environment. It is shown once: store it with your backend's secrets.
 2. Mint a token on sign-in:
 
    ```ts

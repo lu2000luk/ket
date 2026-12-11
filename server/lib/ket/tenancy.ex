@@ -430,13 +430,17 @@ defmodule Ket.Tenancy do
           {:ok, {struct(), [struct()]}} | {:error, Ecto.Changeset.t()}
   def create_project(attrs, envs) do
     Repo.transact(fn ->
-      with {:ok, project} <- create_project(attrs) do
-        Enum.reduce_while(envs, {:ok, {project, []}}, fn e, {:ok, {p, acc}} ->
-          case create_environment(Map.put(e, :project_id, p.id)) do
-            {:ok, env} -> {:cont, {:ok, {p, acc ++ [env]}}}
-            {:error, _} = err -> {:halt, err}
-          end
-        end)
+      with {:ok, project} <- create_project(attrs),
+           {:ok, created} <- create_environments(project, envs),
+           do: {:ok, {project, created}}
+    end)
+  end
+
+  defp create_environments(project, envs) do
+    Enum.reduce_while(envs, {:ok, []}, fn e, {:ok, acc} ->
+      case create_environment(Map.put(e, :project_id, project.id)) do
+        {:ok, env} -> {:cont, {:ok, acc ++ [env]}}
+        {:error, _} = err -> {:halt, err}
       end
     end)
   end

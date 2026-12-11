@@ -574,6 +574,8 @@ defmodule Ket.MCPTest do
       assert {:ok, "<!-- ket: aliases=compliance/toms.md -->" <> _} =
                Docs.read("compliance/toms.md")
 
+      assert Docs.moved()["guides/agent.md"] == "admin/agent.md"
+
       refute Enum.any?(Docs.files(), fn {path, _} ->
                String.starts_with?(path, "guides/self-hosting/")
              end)

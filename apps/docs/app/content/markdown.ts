@@ -341,6 +341,33 @@ export async function renderMarkdown(
     return res;
   };
 
+  // an index page's `- [Page](page.md): what it covers` list shows as a grid of cards
+  const index = file === "README.md" || file.endsWith("/README.md");
+  const cards = (ul: HElement): HElement | null => {
+    const items: HNode[] = [];
+    for (const li of ul.children) {
+      if (li.type === "text" && !li.value.trim()) continue;
+      if (li.type !== "element" || li.tagName !== "li") return null;
+      const [a, ...rest] = li.children.filter((c) => !(c.type === "text" && !c.value.trim()));
+      if (a?.type !== "element" || a.tagName !== "a" || typeof a.properties.href !== "string")
+        return null;
+      if (rest.some((c) => c.type === "element" && /^(a|ul|ol|p|pre)$/.test(c.tagName)))
+        return null;
+      const first = rest[0];
+      if (first?.type === "text") first.value = first.value.replace(/^\s*:\s*/, "");
+      const desc = first?.type === "text" && !first.value ? rest.slice(1) : rest;
+      items.push(
+        el("li", {}, [
+          el("a", { href: a.properties.href, className: ["card"] }, [
+            el("span", { className: ["card-title"] }, a.children),
+            ...(desc.length ? [el("span", { className: ["card-desc"] }, desc)] : []),
+          ]),
+        ]),
+      );
+    }
+    return items.length ? el("ul", { className: ["cards"] }, items) : null;
+  };
+
   const rewrite = (node: HNode): HNode[] => {
     if (node.type === "comment" || node.type === "doctype") return [];
     if (node.type === "raw") return node.trusted ? [node] : sanitizeRaw(node.value);
@@ -364,6 +391,8 @@ export async function renderMarkdown(
         return [node];
       case "table":
         return [el("div", { className: ["table-wrap"] }, [node])];
+      case "ul":
+        return [index ? (cards(node) ?? node) : node];
       case "p":
         if (cls(node).includes("callout-title")) {
           const kind = String(p.dataIcon);

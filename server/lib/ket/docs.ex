@@ -47,6 +47,10 @@ defmodule Ket.Docs do
   @spec files() :: [{String.t(), String.t()}]
   def files, do: index().files
 
+  @doc "Old paths of moved pages (their first-line `aliases=`), each mapped to the page's path now."
+  @spec moved() :: %{String.t() => String.t()}
+  def moved, do: index().aliases
+
   @doc "The markdown of one bundled file; with `section` only that heading's part (anchor = GitHub-style slug)."
   @spec read(String.t(), String.t() | nil) :: {:ok, String.t()} | {:error, :not_found}
   def read(path, section \\ nil) do

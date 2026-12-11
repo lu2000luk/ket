@@ -481,8 +481,11 @@ defmodule Ket.AgentEval.Runner do
           [_, p] <- Regex.scan(~r/"path":"([^"]+)"/, k.content),
           do: p
 
+    # a recorded answer may cite a page by the path it had before the docs site moved it
+    old = for {o, p} <- Ket.Docs.moved(), p in paths, do: o
+
     check(
-      paths != [] and Enum.any?(paths, &String.contains?(answer, &1)),
+      paths != [] and Enum.any?(paths ++ old, &String.contains?(answer, &1)),
       "the answer cites no path docs.search returned (#{Enum.join(Enum.uniq(paths), ", ")})"
     )
   end
