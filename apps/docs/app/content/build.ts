@@ -23,6 +23,7 @@ import { loadReference, refKind, renderReference } from "./reference.ts";
 import { buildIndex } from "./search.ts";
 import { searchDocs } from "./search-index.ts";
 import type { SearchDoc } from "./search-kinds.ts";
+import { editSource } from "./source.ts";
 import { isGenerated, listDocs, type Meta, parseMeta, pathOf } from "./tree.ts";
 import type { PageData, PageMeta, Site } from "./types.ts";
 
@@ -46,6 +47,15 @@ export interface BuildOptions {
   hooks?: string | null;
   /** the reference data of 30 §5.2 (#601); default `<docsDir>/reference/data` */
   referenceData?: string;
+  /** the version's label (`1.4`, `next`, "") and URL prefix below `DOCS_BASE` (`v/1.2`; 30 §11.1) */
+  label?: string;
+  prefix?: string;
+  /** the repository's files when the sources are a `git archive` extract: links outside `docs/` check against it */
+  repoFiles?: Set<string> | null;
+  /** repo path → date of the newest commit touching it (30 §11.2); absent on shallow builds */
+  updated?: Map<string, string> | null;
+  /** Op name → its module's file, for the edit links of generated Op pages (30 §11.3) */
+  opModules?: Map<string, string> | null;
 }
 
 export interface Built {
@@ -98,11 +108,22 @@ export async function buildSite(opts: BuildOptions): Promise<Built> {
     repoRel === "docs" || repoRel.startsWith("docs/")
       ? join(docsDir, repoRel.slice("docs".length))
       : join(repoRoot, repoRel);
+  const repoFiles = opts.repoFiles ?? null;
+  const repoDirs = new Set<string>();
+  for (const f of repoFiles ?? [])
+    for (let d = dirname(f); d !== "." && !repoDirs.has(d); d = dirname(d)) repoDirs.add(d);
+  const inDocs = (r: string) => r === "docs" || r.startsWith("docs/");
+  const exists = (r: string) =>
+    repoFiles && !inDocs(r) ? repoFiles.has(r) || repoDirs.has(r) : existsSync(abs(r));
+  const isDir = (r: string) =>
+    repoFiles && !inDocs(r)
+      ? repoDirs.has(r)
+      : existsSync(abs(r)) && statSync(abs(r)).isDirectory();
   const linkEnv: LinkEnv = {
     base,
     pages: new Set(files),
-    exists: (r) => existsSync(abs(r)),
-    isDir: (r) => existsSync(abs(r)) && statSync(abs(r)).isDirectory(),
+    exists,
+    isDir,
     repoUrl: opts.repoUrl || null,
     ref: opts.ref || "HEAD",
   };
@@ -191,6 +212,9 @@ export async function buildSite(opts: BuildOptions): Promise<Built> {
 
   const site: Site = {
     version: opts.version ?? "latest",
+    label: opts.label ?? "",
+    prefix: opts.prefix ?? "",
+    ref: opts.ref || "HEAD",
     base,
     tabs: navOut.tabs,
     nav: navOut.nav,
@@ -214,10 +238,13 @@ export async function buildSite(opts: BuildOptions): Promise<Built> {
       hidden: metas.get(f)?.hidden ?? false,
     };
     site.pages[meta.path] = meta;
+    const updated = opts.updated?.get(`docs/${f}`);
+    if (updated) meta.updated = updated;
     pages.push({
       ...meta,
       html: r.html,
       toc: r.toc,
+      source: editSource(f, text, opts.opModules ?? new Map(), exists),
       md: twinMarkdown(f, text, linkEnv, opts.publicUrl ?? ""),
     });
   }

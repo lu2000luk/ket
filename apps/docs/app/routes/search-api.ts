@@ -1,6 +1,6 @@
 import { sitePath } from "../base.ts";
 import { parseQuery, runSearch } from "../content/search.ts";
-import { getSearch, getSite } from "../content/store.server.ts";
+import { getSearch, getVersionSite } from "../content/store.server.ts";
 import { readFeatures } from "../features.ts";
 import type { Route } from "./+types/search-api";
 
@@ -26,15 +26,19 @@ export async function loader({ request }: Route.LoaderArgs) {
   const parsed = parseQuery(new URL(request.url).searchParams, 10);
   if ("errors" in parsed) return problem(400, "invalid_input", "Invalid input", parsed.errors);
   const { query } = parsed;
-  const [site, index] = await Promise.all([getSite(), getSearch(query.version)]);
-  if (!index) return problem(404, "not_found", "No such version", { version: query.version ?? "" });
+  const [site, index] = await Promise.all([
+    getVersionSite(query.version),
+    getSearch(query.version),
+  ]);
+  if (!site || !index)
+    return problem(404, "not_found", "No such version", { version: query.version ?? "" });
   const origin = (process.env.DOCS_PUBLIC_URL ?? "").replace(/\/$/, "");
   const results = runSearch(index, query.q, query).map(({ terms: _terms, ...h }) => ({
     ...h,
     url: origin + sitePath(site.base, h.path) + (h.anchor ? `#${h.anchor}` : ""),
   }));
   return Response.json(
-    { query: query.q, version: query.version ?? site.version, results },
+    { query: query.q, version: site.label || site.version, results },
     { headers: { "cache-control": "public, max-age=300" } },
   );
 }

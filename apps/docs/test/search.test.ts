@@ -16,6 +16,7 @@ const page = (p: Partial<PageData> & Pick<PageData, "path" | "file" | "html">): 
   hidden: false,
   toc: [],
   md: "",
+  source: { path: `docs/${p.file}` },
   ...p,
 });
 

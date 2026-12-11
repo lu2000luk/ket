@@ -1,27 +1,19 @@
 // The built content (`.data/<version>/`, written by scripts/data.mjs) as the server reads it. Paths come from URLs,
-// so a page or llms file is read only when the site index lists it. Other versions are siblings of the served data
-// directory; `version` absent or empty means the served one.
+// so a page is read only when the site index lists it. Other versions are siblings of the served data directory,
+// listed in `.data/versions.json` (30 §11.1); `version` absent or empty means the served one, and a version may be
+// named by its key (`latest`, `1.2`, `next`) or its label (`1.4`).
 import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import type { OpDescribe } from "./mcp-data.ts";
 import { loadIndex, type SearchIndex } from "./search.ts";
 import type { PageData, Site } from "./types.ts";
+import { findVersion, type Version } from "./versions.ts";
 
 const dataDir = () => process.env.DOCS_DATA_DIR ?? join(process.cwd(), ".data", "latest");
 
-const VERSION = /^[\w.-]{1,40}$/;
 const CACHE = 200;
 const json = <T>(file: string) => readFile(file, "utf8").then((t) => JSON.parse(t) as T);
-
-/** One version's data directory, or null when the name is invalid or that version was not built. */
-async function dirOf(version?: string | null): Promise<string | null> {
-  const served = await getSite();
-  if (!version || version === served.version) return dataDir();
-  if (!VERSION.test(version) || version.startsWith(".")) return null;
-  const dir = join(dirname(dataDir()), version);
-  return existsSync(join(dir, "site.json")) ? dir : null;
-}
 
 // one cache per (version, kind); a failed read is dropped so the next request tries again
 const cache = new Map<string, Promise<unknown>>();
@@ -44,6 +36,41 @@ export function getSite(): Promise<Site> {
   return site;
 }
 
+let versions: Promise<Version[]> | null = null;
+
+/** The built versions, `next` first, then newest first; a build without a manifest is its served version alone. */
+export function getVersions(): Promise<Version[]> {
+  versions ??= (async () => {
+    const file = join(dirname(dataDir()), "versions.json");
+    if (existsSync(file)) return json<Version[]>(file);
+    const s = await getSite();
+    return [
+      {
+        version: s.label ?? "",
+        key: s.version,
+        prefix: "",
+        ref: s.ref ?? "HEAD",
+        commit: "",
+        date: "",
+        latest: true,
+        checkout: true,
+      },
+    ];
+  })();
+  return versions;
+}
+
+/** One version's data directory, or null when the name is unknown or that version was not built. */
+async function dirOf(version?: string | null): Promise<string | null> {
+  const served = await getSite();
+  if (!version || version === served.version) return dataDir();
+  const v = findVersion(await getVersions(), version);
+  if (!v) return null;
+  if (v.key === served.version) return dataDir();
+  const dir = join(dirname(dataDir()), v.key);
+  return existsSync(join(dir, "site.json")) ? dir : null;
+}
+
 /** The site index of `version`, or null when it was not built. */
 export async function getVersionSite(version?: string | null): Promise<Site | null> {
   const dir = await dirOf(version);
@@ -52,7 +79,7 @@ export async function getVersionSite(version?: string | null): Promise<Site | nu
   return cached(`${dir}:site`, () => json<Site>(join(dir, "site.json")));
 }
 
-/** The page at site path `path` ("" = home), or null. */
+/** The page at site path `path` ("" = home) of `version`, or null. */
 export async function getPage(path: string, version?: string | null): Promise<PageData | null> {
   const [s, dir] = await Promise.all([getVersionSite(version), dirOf(version)]);
   if (!s || !dir || !Object.hasOwn(s.pages, path)) return null;
