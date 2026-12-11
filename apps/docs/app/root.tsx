@@ -21,6 +21,9 @@ export async function loader() {
   return {
     base: site.base,
     tabs: site.tabs,
+    version: site.version,
+    // the no-JS search page needs the server (30 §9, §12.1)
+    searchPage: process.env.DOCS_TARGET !== "static",
     repoUrl: process.env.DOCS_REPO_URL || null,
     contributing: Object.hasOwn(site.pages, "development") ? "development" : null,
   };
