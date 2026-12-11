@@ -965,6 +965,10 @@ html:not(.js) :is(.tryit, .tryit-open) {
   padding-top: 0.75rem;
   border-top: 1px solid var(--gray-400);
 }
+.tp-body > .tp-answer:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
 .tp-answer-head {
   display: flex;
   align-items: center;
@@ -1052,6 +1056,82 @@ html:not(.js) :is(.tryit, .tryit-open) {
 .tp-headers dd {
   margin: 0;
   overflow-wrap: anywhere;
+}
+.tryit-panel textarea.tp-editor {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  line-height: 1.125rem;
+  white-space: pre;
+  overflow-x: auto;
+}
+.tryit-panel select.tp-inline {
+  width: auto;
+}
+.tp-inline-row {
+  display: flex;
+  gap: 0.25rem;
+}
+.tp-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.75rem;
+  line-height: 1rem;
+  font-variant-numeric: tabular-nums;
+}
+.tp-table :is(th, td) {
+  padding: 0.375rem 0.5rem;
+  border-bottom: 1px solid var(--gray-400);
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+.tp-table th {
+  font-weight: 500;
+  color: var(--muted-foreground);
+}
+.tp-table tr:last-child td {
+  border-bottom: 0;
+}
+.tp-scroll {
+  max-height: 26rem;
+  overflow: auto;
+}
+.tryit-panel .tp-problems {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.75rem;
+  line-height: 1.125rem;
+}
+.tryit-panel .tp-problems > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.5rem;
+}
+.tryit-panel .tp-problems > li > .tp-meta {
+  min-width: 3.5rem;
+}
+.tryit-panel .tp-problems > li[data-level="error"] > span:last-child {
+  color: var(--destructive-foreground);
+}
+.tryit-panel .tp-problems > li[data-level="warn"] > span:last-child {
+  color: var(--warning-foreground);
+}
+.tp-mark {
+  width: 1rem;
+}
+.tryit-panel .tp-problems > li[data-level="ok"] > .tp-mark {
+  color: var(--success-foreground);
+}
+.tryit-panel .tp-problems > li[data-level="error"] > .tp-mark {
+  color: var(--destructive-foreground);
+}
+.tp-table td[data-default] {
+  color: var(--muted-foreground);
 }
 /* the panel sits inside .prose: none of its block margins apply */
 .prose .tryit-panel :is(p, ul, ol, blockquote, figure, details) {

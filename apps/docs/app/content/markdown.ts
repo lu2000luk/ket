@@ -262,7 +262,7 @@ export async function renderMarkdown(
       } else if (meta.hook) {
         if (env.validHook && !env.validHook(meta.hook))
           err(`tryit fence: no such hook ${meta.hook}`);
-        tryit = { dataTryitHook: meta.hook };
+        tryit = { dataTryitHook: meta.hook, dataTryit: "" };
         shown = "ts";
       } else err("tryit fence without op= or hook=");
     }
@@ -270,7 +270,7 @@ export async function renderMarkdown(
     const label = tryit ? String(meta.op ?? meta.hook) : (meta.title ?? lang);
     const caption = el("figcaption", {}, [
       el("span", { className: ["code-label"] }, label ? [{ type: "text", value: label }] : []),
-      ...(tryit && meta.op ? [trusted(TRYIT_OPEN)] : []),
+      ...(tryit ? [trusted(TRYIT_OPEN)] : []),
       el(
         "button",
         { type: "button", className: ["code-copy"], ariaLabel: "Copy code", dataCopy: "" },

@@ -3,22 +3,57 @@ import { createPortal } from "react-dom";
 import { useNavigate } from "react-router";
 import type { PanelSpec } from "../tryit/panel.tsx";
 
-// the try-it panel and the mock load with the first panel a reader opens (30 §8.1)
-const Panel = lazy(() => import("../tryit/panel.tsx"));
+// each panel kind and the mock load with the first panel of that kind a reader opens (30 §8.1)
+const PANELS = {
+  api: lazy(() => import("../tryit/panel.tsx")),
+  script: lazy(() => import("../tryit/script.tsx")),
+  webhook: lazy(() => import("../tryit/webhook.tsx")),
+  bill: lazy(() => import("../tryit/bill.tsx")),
+  env: lazy(() => import("../tryit/env.tsx")),
+};
+
+/** What a try-it slot asks for (30 §8.4–§8.8). */
+export type SlotSpec =
+  | { kind: "api"; spec: PanelSpec }
+  | { kind: "script"; code: string; hook?: string; source?: string; mode: "hook" | "auto" }
+  | { kind: "webhook"; event: string; payload: string }
+  | { kind: "bill"; text: string }
+  | { kind: "env" };
 
 interface OpenPanel {
   box: HTMLElement;
-  spec: PanelSpec;
+  spec: SlotSpec;
   key: number;
 }
 let panelSeq = 0;
 
-/** What a try-it slot asks for: an Op (page or `tryit op=` fence, whose body is the request to start from) or a
- * toolset. */
-function specOf(box: HTMLElement): PanelSpec {
-  const op = box.dataset.op ?? box.dataset.tryitOp;
+/** The code of the example a slot follows (reference pages put the slot right after it), or the fence's own. */
+const codeOf = (el: Element | null) =>
+  (el?.querySelector("pre")?.textContent ?? "").replace(/\n$/, "");
+
+/** What a try-it slot asks for: an Op (page or `tryit op=` fence, whose body is the request to start from), a
+ * toolset, a hook or script (the example before the slot, or a `tryit hook=` fence's body), a webhook event, the
+ * `bill.toml` or `.env` validator. */
+function specOf(box: HTMLElement): SlotSpec {
+  const d = box.dataset;
+  if (d.tryitHook !== undefined)
+    return { kind: "script", code: codeOf(box), hook: d.tryitHook, mode: "auto" };
+  if (d.hook !== undefined)
+    return { kind: "script", code: codeOf(box.previousElementSibling), hook: d.hook, mode: "hook" };
+  if (d.script !== undefined)
+    return {
+      kind: "script",
+      code: codeOf(box.previousElementSibling),
+      source: d.source,
+      mode: "auto",
+    };
+  if (d.webhook !== undefined)
+    return { kind: "webhook", event: d.webhook, payload: codeOf(box.previousElementSibling) };
+  if (d.bill !== undefined) return { kind: "bill", text: codeOf(box.previousElementSibling) };
+  if (d.env !== undefined) return { kind: "env" };
+  const op = d.op ?? d.tryitOp;
   let prefill: PanelSpec["prefill"];
-  if (box.dataset.tryitOp) {
+  if (d.tryitOp) {
     try {
       const v = JSON.parse(box.querySelector("pre")?.textContent ?? "");
       if (v && typeof v === "object" && !Array.isArray(v)) prefill = v;
@@ -26,7 +61,15 @@ function specOf(box: HTMLElement): PanelSpec {
       // not JSON: the Op's example stands
     }
   }
-  return { op, toolset: box.dataset.toolset, prefill };
+  return { kind: "api", spec: { op, toolset: d.toolset, prefill } };
+}
+
+function Slot({ spec, onClose }: { spec: SlotSpec; onClose: () => void }) {
+  if (spec.kind === "api") return <PANELS.api spec={spec.spec} onClose={onClose} />;
+  if (spec.kind === "script") return <PANELS.script spec={spec} onClose={onClose} />;
+  if (spec.kind === "webhook") return <PANELS.webhook spec={spec} onClose={onClose} />;
+  if (spec.kind === "bill") return <PANELS.bill spec={spec} onClose={onClose} />;
+  return <PANELS.env onClose={onClose} />;
 }
 
 const BASE = import.meta.env.BASE_URL;
@@ -146,7 +189,7 @@ export function Article({ html }: { html: string }) {
       {panels.map((p) =>
         createPortal(
           <Suspense fallback={<div className="tryit-panel tp-loading" aria-busy="true" />}>
-            <Panel spec={p.spec} onClose={() => close(p.box)} />
+            <Slot spec={p.spec} onClose={() => close(p.box)} />
           </Suspense>,
           p.box,
           String(p.key),

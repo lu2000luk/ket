@@ -14,10 +14,12 @@ function offOrigin(page: Page, base: string) {
   return off;
 }
 
-async function open(page: Page, path: string, closedShot?: string) {
+async function open(page: Page, path: string, closedShot?: string, slot = "") {
   await page.goto(path);
   if (closedShot) await shoot(page, closedShot);
-  await page.locator("button[data-tryit-open]").first().click();
+  const button = page.locator(`${slot} button[data-tryit-open]`.trim()).first();
+  await button.scrollIntoViewIfNeeded();
+  await button.click();
   const panel = page.locator(".tryit-panel").first();
   await expect(panel).toBeVisible();
   return panel;
@@ -25,6 +27,9 @@ async function open(page: Page, path: string, closedShot?: string) {
 
 async function shoot(page: Page, name: string) {
   if (!process.env.SHOTS) return;
+  // the run's answer (or the panel) in view
+  const inView = page.locator(".tryit-panel .tp-answer, .tryit-panel");
+  if (await inView.count()) await inView.last().scrollIntoViewIfNeeded();
   for (const theme of ["light", "dark"] as const) {
     // the theme class is set once at load (`_config.js`); switch it in place so the open panel stays
     await page.evaluate(
@@ -86,6 +91,88 @@ for (const width of process.env.SHOTS ? [1280, 768] : [1280])
       await shoot(page, "fence");
       await panel.getByRole("button", { name: "Close" }).click();
       await expect(page.locator(".tryit-panel")).toHaveCount(0);
+      expect(off).toEqual([]);
+    });
+
+    test("hook runner on the hooks page", async ({ page, baseURL }) => {
+      const off = offOrigin(page, baseURL as string);
+      const panel = await open(
+        page,
+        "/docs/reference/hooks",
+        undefined,
+        '[data-hook="crash.report"]',
+      );
+      await expect(panel.getByLabel("Code")).toHaveValue(/setPriority/);
+      await panel.getByRole("button", { name: "Run" }).click();
+      await expect(panel.locator(".tp-status")).toHaveText("ok");
+      await panel.getByRole("tab", { name: /^Effects/ }).click();
+      await expect(panel.locator(".tp-json")).toContainText("crash.set_priority");
+      await shoot(page, "hook");
+      await panel.getByRole("tab", { name: "Context" }).click();
+      await panel.getByLabel("Fixture").selectOption({ index: 1 });
+      await panel.getByRole("button", { name: "Run" }).click();
+      await expect(panel.locator(".tp-status")).toHaveText("ok");
+      await expect(panel.getByRole("tab", { name: /^Effects/ })).toHaveCount(0);
+      await shoot(page, "hook-context");
+      // a script that never ends is stopped after 2 s
+      await panel.getByRole("tab", { name: "Code" }).click();
+      await panel.getByLabel("Code").fill("crash.report = async () => {\n  while (true) {}\n};");
+      await panel.getByRole("button", { name: "Run" }).click();
+      await expect(panel.locator(".tp-status")).toHaveText("stopped", { timeout: 5000 });
+      expect(off).toEqual([]);
+    });
+
+    test("script runner on the globals page", async ({ page, baseURL }) => {
+      const off = offOrigin(page, baseURL as string);
+      const panel = await open(
+        page,
+        "/docs/reference/scripts/globals",
+        undefined,
+        '[data-script="utils"]',
+      );
+      await expect(panel.getByLabel("Code")).toHaveValue(/smartDecide/);
+      await panel.getByRole("button", { name: "Run" }).click();
+      await expect(panel.locator(".tp-status")).toHaveText("ok");
+      await shoot(page, "script");
+      expect(off).toEqual([]);
+    });
+
+    test("webhook sign and verify", async ({ page, baseURL }) => {
+      const off = offOrigin(page, baseURL as string);
+      const panel = await open(page, "/docs/reference/webhook-events", undefined, "[data-webhook]");
+      await panel.getByRole("button", { name: "Sign" }).click();
+      await expect(panel.locator(".tp-pre")).toContainText("webhook-signature: v1,");
+      await shoot(page, "webhook");
+      await panel.getByRole("button", { name: "Verify" }).click();
+      await panel.getByRole("button", { name: "Verify" }).click();
+      await expect(panel.locator(".tp-status")).toHaveText("verified");
+      await shoot(page, "webhook-verify");
+      expect(off).toEqual([]);
+    });
+
+    test("bill.toml check and dry run", async ({ page, baseURL }) => {
+      const off = offOrigin(page, baseURL as string);
+      const panel = await open(page, "/docs/reference/bill-toml", undefined, "[data-bill]");
+      await expect(panel.locator(".tp-status")).toHaveText("valid");
+      await panel.getByRole("tab", { name: "Docker" }).click();
+      await expect(panel.locator(".tp-pre")).toContainText("docker run");
+      await shoot(page, "bill");
+      await panel.getByRole("tab", { name: "Check" }).click();
+      const editor = panel.getByLabel("bill.toml");
+      await editor.fill((await editor.inputValue()).replace(/schema = 1/, "schema = 2"));
+      await expect(panel.locator(".tp-status")).toHaveText("exit 2");
+      await shoot(page, "bill-error");
+      expect(off).toEqual([]);
+    });
+
+    test(".env check", async ({ page, baseURL }) => {
+      const off = offOrigin(page, baseURL as string);
+      const panel = await open(page, "/docs/reference/env-vars", undefined, "[data-env]");
+      await expect(panel.locator(".tp-problems")).toContainText("KET_HTTP_PORT");
+      await shoot(page, "env");
+      await panel.getByRole("tab", { name: "Effective" }).click();
+      await expect(panel.locator(".tp-table")).toContainText("KET_PUBLIC_URL");
+      await shoot(page, "env-effective");
       expect(off).toEqual([]);
     });
   });

@@ -9,3 +9,5 @@
 - Tests: `pnpm --filter @ket/script-types test` type-checks the four owner examples (03 §8, `examples/`) and the
   `test/*.test-d.ts` assertions under `tsc --strict`, untyped and with the generated-types fixture
   (`test/env/env.d.ts`, the §7 example output of `ket types`), and checks that misuse fails.
+- `examples/tryit.json`: the docs site's runner presets for the owner examples (hook, mocked world, fixtures with
+  expected result, effects, fetches, ops and User Store values); `apps/docs` tests run them (30 §8.10).

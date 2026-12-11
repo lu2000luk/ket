@@ -198,7 +198,9 @@ describe("reference page kinds", () => {
     expect(refKind("reference/hooks.md")).toBe("hooks");
     expect(refKind("reference/webhook-events.md")).toBe("webhooks");
     expect(refKind("reference/scripts/globals.md")).toBe("scripts");
-    expect(refKind("reference/env-vars.md")).toBeNull();
+    expect(refKind("reference/env-vars.md")).toBe("env");
+    expect(refKind("reference/bill-toml.md")).toBe("bill");
+    expect(refKind("reference/errors.md")).toBeNull();
   });
 
   it("an Op page: endpoint, fact badges, field lists with deep-link ids, errors, examples with cURL", async () => {
@@ -275,6 +277,8 @@ describe("reference page kinds", () => {
     expect(html).toContain("docs/x.md");
     expect(html).toContain("always durable");
     expect(html).toContain("waits before the next event");
+    // the runner's slot follows each hook's example (30 §8.6)
+    expect(html).toMatch(/<\/figure>\s*<div class="tryit"[^>]* data-hook="users.created">/);
   });
 
   it("the webhook page replaces the markdown's examples with typed payloads", async () => {
@@ -284,6 +288,29 @@ describe("reference page kinds", () => {
     expect(page?.html).not.toContain("Examples");
     expect(page?.toc.map((t) => t.id)).toEqual(["org-events", "events", "flag.changed"]);
     expect(page?.html).toContain('id="flag.changed.data.object.flag_key"');
+    expect(page?.html).toMatch(/<\/figure>\s*<div class="tryit"[^>]* data-webhook="flag.changed">/);
+  });
+
+  it("the env vars and bill.toml pages get their validator: after the intro, after the example", async () => {
+    const envPage = await renderReference(
+      "env",
+      "reference/env-vars.md",
+      "# Environment variables\n\nIntro.\n\n## Required\n\nx\n",
+      data,
+      env,
+    );
+    expect(envPage?.html).toMatch(
+      /<p>Intro.<\/p>\s*<div class="tryit"[^>]* data-env=""[^>]*>[\s\S]*<h2/,
+    );
+    const bill = await renderReference(
+      "bill",
+      "reference/bill-toml.md",
+      "# bill\n\nIntro.\n\n```toml\nschema = 1\n```\n\n## Top level\n",
+      data,
+      env,
+    );
+    expect(bill?.html).toMatch(/<\/figure>\s*<div class="tryit"[^>]* data-bill=""/);
+    expect(bill?.toc.map((t) => t.id)).toEqual(["top-level"]);
   });
 
   it("the script globals page: signature, type link, members with deep-link ids and examples", async () => {
@@ -296,6 +323,7 @@ describe("reference page kinds", () => {
     expect(html).toContain('id="utils.now"');
     expect(html).toContain("<summary>Example</summary>");
     expect(html).toContain("examples/a.ts");
+    expect(html).toContain('data-script="utils"');
   });
 
   it("hook examples: the one found in the sources, else the assignment the hook registers", () => {
