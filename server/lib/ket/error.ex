@@ -119,6 +119,108 @@ defmodule Ket.Error do
     protocol_unsupported: 426
   }
 
+  # one line per code for the generated `docs/reference/errors.md` (30 §5.2); `Ket.MCP.ReferenceTest` keeps it complete
+  @meaning %{
+    invalid_input:
+      "The input failed validation; `details.errors` lists `{path, message}` per field.",
+    invalid_id: "An id is malformed or has the wrong prefix for this field.",
+    input_required: "A required input is missing.",
+    unauthenticated: "No valid key, token or session was sent.",
+    invalid_credentials: "Email or password is wrong (dashboard sign-in).",
+    totp_required: "The account has two-factor sign-in on: send the TOTP code too.",
+    invalid_totp: "The TOTP or recovery code is wrong or expired.",
+    two_factor_required:
+      "The organization requires two-factor sign-in and this member has not set it up.",
+    sso_required:
+      "The organization requires SSO for this member: sign in through the identity provider.",
+    sso_failed: "The identity provider's answer could not be verified.",
+    sso_no_account: "The SSO identity matches no member and just-in-time provisioning is off.",
+    sso_email_unverified: "The identity provider did not mark the email as verified.",
+    sso_domain_not_allowed: "The email's domain is not on the connection's allowed domains.",
+    reauth_required:
+      "The action needs a fresh sign-in (password or SSO) within the last minutes.",
+    forbidden: "The caller lacks the permission, scope or grant the Op needs on this resource.",
+    identity_unverified:
+      "The end user's identity is not verified (identity verification is required).",
+    not_found: "The resource does not exist, or the caller may not see it.",
+    conflict:
+      "The change conflicts with the current state (a unique key, a stale version, a running job).",
+    confirmation_required:
+      "A destructive Op needs `confirm` (REST) or the MCP confirmation step.",
+    approval_required:
+      "The change waits for a second member's approval (`details.approval_request`).",
+    unavailable:
+      "A backing service (database, analytics store, a node role) is unavailable; retry later.",
+    compute_failed: "A script-backed edge route could not compute its value.",
+    script_error: "The script threw or returned an invalid value.",
+    method_not_allowed: "The HTTP method is not allowed on this route.",
+    gone: "The resource existed but is gone for good (an expired link, a deleted upload).",
+    invalid_frame: "The ingest frame could not be decoded (wire format).",
+    unsupported_wire_version: "The SDK speaks a wire version this server does not.",
+    unsupported_section: "The ingest frame carries a section this server does not know.",
+    unsupported_value: "A value in the ingest frame has a type this server does not accept.",
+    batch_too_large: "The ingest batch has more events than allowed.",
+    request_timeout: "The request body did not arrive in time.",
+    payload_too_large: "The body exceeds the route's size limit.",
+    unsupported_codec: "The body's content encoding is not supported.",
+    unsupported_dict: "The compression dictionary named by the frame is unknown.",
+    misdirected_request: "The request reached a node without the role that serves it.",
+    rate_limited: "Too many requests: wait for `Retry-After`.",
+    render_busy: "Every export render slot of the node is busy; retry shortly.",
+    render_failed: "The export render worker failed on this input.",
+    connector_error: "The customer database behind a connector answered with an error.",
+    deadline_exceeded: "The work ran past its deadline (a connector query, a hook).",
+    capability_missing: "The analytics backend has no equivalent for a construct of this query.",
+    tail_limit: "Too many live tails are open.",
+    budget_exceeded: "An AI budget is spent for its period.",
+    model_not_allowed: "The key or policy does not allow this model.",
+    unknown_model: "No provider serves a model of this name.",
+    unsupported_feature: "The model or provider does not support a requested feature.",
+    guardrail_blocked: "An AI guardrail blocked the request or the response.",
+    context_length_exceeded: "The prompt is longer than the model's context window.",
+    no_healthy_target: "Every provider target of the model is failing or cooling down.",
+    upstream_timeout: "The provider did not answer in time.",
+    provider_auth_failed: "The provider rejected the stored credentials.",
+    provider_script_failed: "A provider script (convert hook) failed.",
+    upstream_error: "The provider could not be reached or broke the stream.",
+    invalid_model_variant: "The model name carries an unknown variant suffix.",
+    alias_loop: "A model alias chain is longer than 3 hops.",
+    output_expired: "The generated output is no longer stored here or at the provider.",
+    invalid_request: "OAuth: the request is malformed (RFC 6749 §5.2).",
+    invalid_client: "OAuth: the client is unknown or failed to authenticate.",
+    invalid_grant: "OAuth: the code, refresh token or verifier is invalid or expired.",
+    unauthorized_client: "OAuth: the client may not use this grant type.",
+    unsupported_grant_type: "OAuth: the grant type is not supported.",
+    unsupported_response_type: "OAuth: the response type is not supported.",
+    invalid_scope: "OAuth: a requested scope is unknown or not allowed.",
+    invalid_target: "OAuth: the `resource` indicator is not this server (RFC 8707).",
+    invalid_redirect_uri: "OAuth: the redirect URI is not registered for the client.",
+    invalid_client_metadata: "OAuth: dynamic client registration metadata is invalid (RFC 7591).",
+    access_denied: "OAuth: the member denied the authorization.",
+    precondition_failed: "An agent guard: a step this call needs has not happened in the run.",
+    read_only_cached_hook: "A hook whose result is cached tried to write.",
+    backup_format_too_new: "The backup was written by a newer format version.",
+    backup_format_unknown: "The file is not a `.ketbak` backup.",
+    backup_critical_unknown: "The backup carries a critical section this version does not know.",
+    backup_schema_too_new: "The backup's database schema is newer than this server's.",
+    backup_key_failed: "No configured key opens the encrypted backup.",
+    backup_hash_mismatch: "The backup's bytes do not match their recorded hash.",
+    restore_mismatch: "The restored rows do not match the backup's manifest.",
+    template_invalid: "A message template failed its checks (`details.errors`).",
+    maintenance: "The instance is in maintenance mode; retry after `Retry-After`.",
+    protocol_unsupported: "The KRM agent's protocol range does not overlap the server's.",
+    internal: "An unexpected server error; the `request_id` finds it in the logs."
+  }
+
+  @doc "Every registered code with its HTTP status and meaning, by code (`docs/reference/errors.md`)."
+  @spec reference() :: [%{code: String.t(), status: 400..599, meaning: String.t() | nil}]
+  def reference,
+    do:
+      for(
+        {code, status} <- Enum.sort(codes()),
+        do: %{code: Atom.to_string(code), status: status, meaning: @meaning[code]}
+      )
+
   @doc "The registered codes with their HTTP status (`internal` and unlisted codes are 500)."
   @spec codes() :: %{atom() => 400..599}
   def codes, do: Map.put(@status, :internal, 500)
