@@ -207,38 +207,52 @@ export async function renderMarkdown(
   const sanitizeRaw = (value: string): HNode[] => {
     const v = value.replace(/<!--[\s\S]*?-->/g, "");
     if (!v.trim()) return [];
-    let safe = true;
-    const rewritten = v.replace(
-      TAG,
-      (whole, close: string, name: string, attrs: string, selfClose: string) => {
-        const tag = name.toLowerCase();
-        if (!RAW_TAGS.has(tag)) {
-          safe = false;
-          return whole;
-        }
-        const kept: string[] = [];
-        for (const a of attrs.matchAll(ATTR)) {
-          const key = a[1].toLowerCase();
-          const raw = a[2];
-          const val = raw?.replace(/^["']|["']$/g, "");
-          if (
-            !RAW_ATTRS.has(key) ||
-            (val !== undefined && /^\s*(javascript|vbscript|data):/i.test(val))
-          ) {
-            safe = false;
-            continue;
-          }
-          if ((key === "id" || key === "name") && val) out.anchors.add(val.toLowerCase());
-          if (val !== undefined && key === "src" && tag === "img")
-            kept.push(`${key}="${image(val)}"`);
-          else if (val !== undefined && key === "href")
-            kept.push(`${key}="${link(val).href ?? "#"}"`);
-          else kept.push(raw === undefined ? key : `${key}=${raw}`);
-        }
-        return `<${close}${tag}${kept.length ? ` ${kept.join(" ")}` : ""}${selfClose ? " /" : ""}>`;
-      },
-    );
-    if (!safe || /<(?![A-Za-z/])/.test(v.replace(TAG, ""))) return [{ type: "text", value: v }];
+    const tag = (close: string, name: string, attrs: string, selfClose: string): string | null => {
+      const t = name.toLowerCase();
+      if (!RAW_TAGS.has(t)) return null;
+      const kept: string[] = [];
+      for (const a of attrs.matchAll(ATTR)) {
+        const key = a[1].toLowerCase();
+        const raw = a[2];
+        const val = raw?.replace(/^["']|["']$/g, "");
+        if (
+          !RAW_ATTRS.has(key) ||
+          (val !== undefined && /^\s*(javascript|vbscript|data):/i.test(val))
+        )
+          return null;
+        if ((key === "id" || key === "name") && val) out.anchors.add(val.toLowerCase());
+        const url =
+          val === undefined
+            ? undefined
+            : key === "src" && t === "img"
+              ? image(val)
+              : key === "href"
+                ? (link(val).href ?? "#")
+                : undefined;
+        if (url !== undefined) kept.push(`${key}="${url.replace(/"/g, "&quot;")}"`);
+        else kept.push(raw === undefined ? key : `${key}=${raw}`);
+      }
+      return `<${close}${t}${kept.length ? ` ${kept.join(" ")}` : ""}${selfClose ? " /" : ""}>`;
+    };
+    // Scan every `<`: each one that could open markup must be a whole allowlisted tag right there, or the block
+    // shows as text (no leftovers like `<img/src=x onerror=…>` or an unterminated tag reach the page).
+    const STICKY = new RegExp(TAG.source, "y");
+    let rewritten = "";
+    let i = 0;
+    for (let lt = v.indexOf("<"); lt >= 0; lt = v.indexOf("<", i)) {
+      rewritten += v.slice(i, lt);
+      STICKY.lastIndex = lt;
+      const m = STICKY.exec(v);
+      const r = m
+        ? tag(m[1], m[2], m[3], m[4])
+        : /[A-Za-z/!?]/.test(v[lt + 1] ?? "")
+          ? null
+          : "&lt;";
+      if (r === null) return [{ type: "text", value: v }];
+      rewritten += r;
+      i = m ? STICKY.lastIndex : lt + 1;
+    }
+    rewritten += v.slice(i);
     return [{ type: "raw", value: rewritten, trusted: true }];
   };
 

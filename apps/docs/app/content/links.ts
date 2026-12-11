@@ -31,7 +31,11 @@ const SITE_ROOTS = ["plan/", "spikes/"];
 
 /** Resolves `href` as written in `docs/<from>`. */
 export function resolveLink(from: string, href: string, env: LinkEnv): Resolved {
-  if (SCHEME.test(href) || href.startsWith("//")) return { kind: "external", href };
+  if (SCHEME.test(href))
+    return /^(https?|mailto):/i.test(href)
+      ? { kind: "external", href }
+      : { kind: "broken", reason: "only http, https and mailto links" };
+  if (href.startsWith("//")) return { kind: "external", href };
   const at = href.indexOf("#");
   const rawPath = at < 0 ? href : href.slice(0, at);
   const hash = at < 0 ? "" : href.slice(at + 1);

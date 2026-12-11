@@ -1,6 +1,6 @@
 References. The generated ones are committed and never edited by hand; CI fails when they are stale.
 
-Generated:
+APIs:
 
 - [REST API](api/README.md): one page per operation of `/api/v1/openapi.json` (`mix ket.docs.gen`)
 - [MCP](mcp/README.md): toolsets, tools with their arguments, resources and prompts (`mix ket.docs.gen`)
@@ -8,7 +8,7 @@ Generated:
 - [Hooks](hooks.md) (`mix ket.gen.hooks`), [webhook events](webhook-events.md) (`mix ket.gen.webhooks`),
   [AI parameters](ai-parameters.md) (`mix ket.gen.ai_params`)
 
-Hand-written:
+Files:
 
 - [`bill.toml`](bill-toml.md): the install file of `ket-setup`
 - [`.ketbak`](backup-format.md): the backup container format, byte level, version rules and error codes
