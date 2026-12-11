@@ -1,0 +1,11 @@
+id: docs/sections-remote
+prompt: "How do I make /docs on my instance show the docs site instead of raw markdown?"
+mode: ask
+docs_mcp: self
+expect:
+  required_ops: [docs.sections, docs.read]
+  cite_docs: true
+  tool_results_contain:
+    - { op: docs.sections, contains: '"source":"remote"' }
+    - { op: docs.read, contains: '"source":"remote"' }
+limits: { max_turns: 4, max_cost_micros: 100000 }

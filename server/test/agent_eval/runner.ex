@@ -22,6 +22,7 @@ defmodule Ket.AgentEval.Runner do
   alias Ket.Agent.{Store, Tools}
   alias Ket.AgentEval.{FixtureEnv, JSONPath}
   alias Ket.AI.AgentCall
+  alias Ket.Docs.Remote
   alias Ket.Ops.Catalog
   alias Mix.Tasks.Ket.AgentEval, as: EvalTask
 
@@ -98,7 +99,44 @@ defmodule Ket.AgentEval.Runner do
     results
   end
 
-  @doc "Runs one case; returns its result."
+  @doc """
+  Runs one case; returns its result. A case with `docs_mcp: self` runs with the agent's docs source set to this
+  instance's own `/mcp?profile=docs` (public docs, Bandit on port 0), so its docs tools answer from the remote
+  source (30 §14.1).
+  """
+  def run_case(%{"docs_mcp" => "self"} = c, opts) do
+    {:ok, server} =
+      Bandit.start_link(plug: KetWeb.PathDispatch, port: 0, ip: :loopback, startup_log: false)
+
+    {:ok, {_, port}} = ThousandIsland.listener_info(server)
+    boot = Application.get_env(:ket, :boot, [])
+    docs = Application.get_env(:ket, Ket.Docs)
+
+    Application.put_env(
+      :ket,
+      :boot,
+      Keyword.merge(boot,
+        docs_mcp: "http://127.0.0.1:#{port}/mcp?profile=docs",
+        mcp_public_docs: true
+      )
+    )
+
+    Application.put_env(:ket, Ket.Docs, Keyword.put(docs || [], :allow_hosts, ["127.0.0.1"]))
+
+    try do
+      run_case(Map.delete(c, "docs_mcp"), opts)
+    after
+      Application.put_env(:ket, :boot, boot)
+
+      if docs,
+        do: Application.put_env(:ket, Ket.Docs, docs),
+        else: Application.delete_env(:ket, Ket.Docs)
+
+      Remote.reset()
+      Supervisor.stop(server)
+    end
+  end
+
   def run_case(c, opts) do
     t0 = System.monotonic_time(:millisecond)
     fx = FixtureEnv.load(spec(c, opts[:provider]))
@@ -477,13 +515,13 @@ defmodule Ket.AgentEval.Runner do
   defp cites(answer, calls) do
     paths =
       for k <- calls,
-          k.op == "docs.search",
+          k.op in ["docs.search", "docs.sections", "docs.read"],
           [_, p] <- Regex.scan(~r/"path":"([^"]+)"/, k.content),
           do: p
 
     check(
       paths != [] and Enum.any?(paths, &String.contains?(answer, &1)),
-      "the answer cites no path docs.search returned (#{Enum.join(Enum.uniq(paths), ", ")})"
+      "the answer cites no path the docs tools returned (#{Enum.join(Enum.uniq(paths), ", ")})"
     )
   end
 

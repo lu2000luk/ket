@@ -1,0 +1,9 @@
+id: docs/sections-local
+prompt: "Which pages does the self-hosting guide have, and which one covers backups?"
+mode: ask
+expect:
+  required_ops: [docs.sections, docs.read]
+  cite_docs: true
+  tool_results_contain:
+    - { op: docs.sections, contains: '"source":"local"' }
+limits: { max_turns: 4, max_cost_micros: 100000 }
