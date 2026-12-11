@@ -62,7 +62,7 @@ this density).
   consequences ("Shortening asks first", "at most 366 days").
 - **Empty states:** one short line plus the action. **Dialogs:** no intro paragraph unless it states a consequence.
 
-## Tokens (defined once in `src/styles.css`, used everywhere; no ad-hoc values in pages)
+## Tokens (defined once in `src/styles.css` and the shared `packages/ui/styles/tokens.css`, used everywhere; no ad-hoc values in pages)
 
 - **Spacing:** 4px grid. Within a group 8 (`gap-2`), between groups 16–24 (`gap-4`/`gap-6`), between sections 32
   (`gap-8`). Page padding 24 (16 below `lg`). The gap between groups is at least 2× the gap inside them.
@@ -413,7 +413,7 @@ theme cannot break contrast or look muddy. There are two themes, light and dark:
 `ket:theme`) picks one. Each is stored as its triple (`ket:theme:light`, `ket:theme:dark`, JSON) plus its derived
 variables (`ket:theme:<slot>:css`) that `public/assets/theme.js` puts on `<html>` before first paint; `lib/theme.ts`
 does the same afterwards. Stored per browser (no member-preference Op exists yet). The defaults (`DEFAULT_LIGHT`:
-Ket's cool near-white with indigo; `DEFAULT_DARK`: stone with indigo) are written in `src/styles.css` between the
+Ket's cool near-white with indigo; `DEFAULT_DARK`: stone with indigo) are written in `packages/ui/styles/tokens.css` (shared with the docs site) between the
 `derived` markers, and a test fails when they drift from `derive()`.
 
 - **Presets** are just triples (`PRESETS`): Light, Dark, Paper, Mint, Light high contrast, Midnight, Graphite, Plum,

@@ -31,11 +31,13 @@
     "./consent-banner/react": {
       "types": "./dist/consent-banner/react.d.ts",
       "default": "./dist/consent-banner/react.js"
-    }
+    },
+    "./styles/tokens.css": "./styles/tokens.css"
   },
   "files": [
     "dist",
-    "registry"
+    "registry",
+    "styles"
   ],
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
