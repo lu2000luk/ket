@@ -75,3 +75,90 @@ test("pages work without JavaScript", async ({ browser }) => {
   await expect(page.locator("article [data-copy]").first()).toBeHidden();
   await ctx.close();
 });
+
+test("search by keyboard: an Op by operationId, a hook, an env var and a guide section", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto("/docs/guides/alerts");
+  const dialog = page.getByRole("dialog", { name: "Search docs" });
+  const input = dialog.getByRole("combobox", { name: "Search docs" });
+  const search = async (key: string, q: string, url: RegExp, downs = 0) => {
+    await page.keyboard.press(key);
+    await expect(input).toBeFocused();
+    await input.fill(q);
+    await expect(
+      dialog.getByRole("listbox", { name: "Results" }).getByRole("option").first(),
+    ).toBeVisible();
+    for (let i = 0; i < downs; i++) await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(url);
+    await expect(dialog).toBeHidden();
+  };
+  await search("Control+k", "flags.list", /\/docs\/reference\/api\/flags\/flags\.list$/);
+  await search(
+    "/",
+    "initialPickModel",
+    /\/docs\/reference\/hooks#ai\.onRequest\.initialPickModel$/,
+  );
+  await search("/", "KET_PUBLIC_URL", /\/docs\/reference\/env-vars#ket_public_url$/);
+  await expect(page.locator("#ket_public_url")).toBeInViewport();
+  await search("Control+k", "backup restore", /\/docs\/guides\/self-hosting\/backups#restore$/);
+
+  // recent searches, arrows wrap, a kind filter, Esc closes
+  await page.keyboard.press("Control+k");
+  await input.fill("");
+  const options = dialog.getByRole("listbox", { name: "Results" }).getByRole("option");
+  await expect(options.first()).toHaveText("backup restore");
+  await page.keyboard.press("ArrowUp");
+  await expect(options.last()).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("Enter");
+  await expect(input).toHaveValue("flags.list");
+  await dialog.getByRole("combobox", { name: "Type" }).selectOption("hook");
+  await input.fill("onRequest");
+  await expect(dialog.getByRole("listbox").locator("[role=presentation]").first()).toHaveText(
+    "Hooks",
+  );
+  await expect(dialog.getByRole("option", { name: /Ask ChatGPT/ })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+});
+
+test("the search page works without JavaScript; api/search answers JSON", async ({
+  browser,
+  request,
+}) => {
+  const ctx = await browser.newContext({ javaScriptEnabled: false });
+  const page = await ctx.newPage();
+  await page.goto("/docs/guides/alerts");
+  await page.getByRole("link", { name: "Search" }).click();
+  await expect(page).toHaveURL(/\/docs\/search$/);
+  await page.getByRole("searchbox", { name: "Search docs" }).fill("KET_PUBLIC_URL");
+  await page.getByRole("searchbox", { name: "Search docs" }).press("Enter");
+  await expect(page).toHaveURL(/\/docs\/search\?q=KET_PUBLIC_URL/);
+  const first = page
+    .locator("article, main")
+    .getByRole("link")
+    .filter({ hasText: "KET_PUBLIC_URL" })
+    .first();
+  await expect(first).toHaveAttribute("href", "/docs/reference/env-vars#ket_public_url");
+  await ctx.close();
+
+  const ok = await request.get("/docs/api/search?q=flags.list&kind=op&limit=3");
+  expect(ok.status()).toBe(200);
+  const body = await ok.json();
+  expect(body.results).toHaveLength(3);
+  expect(body.results[0]).toMatchObject({
+    title: "flags.list",
+    kind: "op",
+    url: "/docs/reference/api/flags/flags.list",
+  });
+  const bad = await request.get("/docs/api/search?q=x&limit=500&kind=nope");
+  expect(bad.status()).toBe(400);
+  expect(bad.headers()["content-type"]).toContain("application/problem+json");
+  expect((await bad.json()).details).toEqual({
+    kind: "unknown kind",
+    limit: "an integer from 1 to 50",
+  });
+  expect((await request.get("/docs/api/search?q=x&version=9.9")).status()).toBe(404);
+});

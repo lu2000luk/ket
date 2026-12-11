@@ -22,6 +22,8 @@ COPY server/lib lib
 COPY server/priv priv
 # the bundled docs for /docs, /llms.txt and the docs MCP (R-4, 07 §7); docs/plan is in .dockerignore
 COPY docs priv/docs
+# the docs site's reference data (30 §5.2, 7 MB of JSON) is read by apps/docs only, never by Ket.Docs
+RUN rm -rf priv/docs/reference/data
 # the ket_funnel Doris UDAF jar (11 §7.6) into priv/doris/udf, with Debian's JDK 21 (this stage only)
 COPY native/doris-udf /src/native/doris-udf
 RUN apt-get update && apt-get install -y --no-install-recommends openjdk-21-jdk-headless \

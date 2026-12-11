@@ -17,6 +17,10 @@ import { makeHighlighter } from "./highlight.ts";
 import { hrefOf, type LinkEnv, resolveLink, twinPath } from "./links.ts";
 import { type Rendered, renderMarkdown } from "./markdown.ts";
 import { buildNav } from "./nav.ts";
+import { loadReference, refKind, renderReference } from "./reference.ts";
+import { buildIndex } from "./search.ts";
+import { searchDocs } from "./search-index.ts";
+import type { SearchDoc } from "./search-kinds.ts";
 import { isGenerated, listDocs, type Meta, parseMeta, pathOf } from "./tree.ts";
 import type { PageData, PageMeta, Site } from "./types.ts";
 
@@ -36,8 +40,10 @@ export interface BuildOptions {
   version?: string;
   /** OpenAPI document for `tryit op=` checks; default `server/priv/openapi/ket.json` when present */
   openapi?: string | null;
-  /** hook catalog for `tryit hook=` checks; default `packages/script-types/hooks.json` when present */
+  /** hook catalog for `tryit hook=` checks and the hook page; default `packages/script-types/hooks.json` */
   hooks?: string | null;
+  /** the reference data of 30 §5.2 (#601); default `<docsDir>/reference/data` */
+  referenceData?: string;
 }
 
 export interface Built {
@@ -45,6 +51,8 @@ export interface Built {
   pages: PageData[];
   /** repo-relative files the pages reference */
   assets: string[];
+  /** the search index's documents (30 §9) */
+  search: SearchDoc[];
   errors: string[];
 }
 
@@ -76,7 +84,7 @@ export async function buildSite(opts: BuildOptions): Promise<Built> {
       if (l === "tryit") tryit = true;
       else if (l) langs.add(l);
     }
-  langs.add("json").add("ts");
+  langs.add("json").add("ts").add("bash");
 
   // docs/ may live outside the repo root in tests: map `docs/…` there
   const abs = (repoRel: string) =>
@@ -121,6 +129,22 @@ export async function buildSite(opts: BuildOptions): Promise<Built> {
     const r = await renderMarkdown(f, texts.get(f) ?? "", env);
     rendered.set(f, r);
     errors.push(...r.errors);
+  }
+  // reference page kinds (30 §6.3): rich HTML from the reference data replaces the generated markdown's
+  const ref = loadReference(
+    openapi && existsSync(openapi) ? openapi : null,
+    opts.referenceData ?? join(docsDir, "reference", "data"),
+    hooksFile && existsSync(hooksFile) ? hooksFile : null,
+  );
+  for (const f of files) {
+    const kind = refKind(f);
+    const r = rendered.get(f);
+    if (!kind || !r) continue;
+    const out = await renderReference(kind, f, texts.get(f) ?? "", ref, env);
+    if (!out) continue;
+    r.html = out.html;
+    r.toc = out.toc;
+    r.anchors = new Set(out.anchors);
   }
   for (const [f, r] of rendered)
     for (const l of r.links) {
@@ -190,11 +214,11 @@ export async function buildSite(opts: BuildOptions): Promise<Built> {
       md: twinMarkdown(f, text, linkEnv, opts.publicUrl ?? ""),
     });
   }
-  return { site, pages, assets: [...assets].sort(), errors };
+  return { site, pages, assets: [...assets].sort(), search: searchDocs(pages, ref), errors };
 }
 
-/** Writes a build: `<outDir>/site.json`, `<outDir>/pages/<path>.json` (home: `index.json`), and the referenced files
- * under `<filesDir>/<repo path>`. Both directories are replaced. */
+/** Writes a build: `<outDir>/site.json`, `<outDir>/search.json` (the serialized index), `<outDir>/pages/<path>.json`
+ * (home: `index.json`), and the referenced files under `<filesDir>/<repo path>`. Both directories are replaced. */
 export function writeSite(
   built: Built,
   outDir: string,
@@ -206,6 +230,7 @@ export function writeSite(
   rmSync(filesDir, { recursive: true, force: true });
   mkdirSync(join(outDir, "pages"), { recursive: true });
   writeFileSync(join(outDir, "site.json"), JSON.stringify(built.site));
+  writeFileSync(join(outDir, "search.json"), buildIndex(built.search));
   for (const p of built.pages) {
     const file = join(outDir, "pages", `${p.path || "index"}.json`);
     mkdirSync(dirname(file), { recursive: true });

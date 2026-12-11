@@ -1,10 +1,16 @@
 import { index, type RouteConfig, route } from "@react-router/dev/routes";
 
 // Every docs page goes through one module by path (30 §4); `_config.js` and `_health` are resource routes. The
-// markdown twins (`<path>.md`, `Accept: text/markdown`) are answered by the page route's middleware.
+// markdown twins (`<path>.md`, `Accept: text/markdown`) are answered by the page route's middleware. The `static`
+// target has no server, so no `api/search` and no no-JS search page (30 §12.1); its dialog reads the index file.
+const server = process.env.DOCS_TARGET !== "static";
+
 export default [
   route("_health", "routes/health.ts"),
   route("_config.js", "routes/config-js.ts"),
+  ...(server
+    ? [route("api/search", "routes/search-api.ts"), route("search", "routes/search.tsx")]
+    : []),
   index("routes/page.tsx", { id: "home" }),
   route("*", "routes/page.tsx", { id: "page" }),
 ] satisfies RouteConfig;

@@ -7,7 +7,22 @@ const PAGES = [
   ["guide", "/docs/guides/alerts"],
   ["group", "/docs/guides/self-hosting"],
   ["op", "/docs/reference/api/flags/flags.list"],
+  ["op-write", "/docs/reference/api/flags/flags.create"],
+  ["op-errors", "/docs/reference/api/flags/flags.create#errors"],
+  ["hook-section", "/docs/reference/hooks#ai.onRequest.initialPickModel"],
+  ["event-section", "/docs/reference/webhook-events#events"],
+  ["global-section", "/docs/reference/scripts/globals#utils"],
+  ["toolset", "/docs/reference/mcp/flags"],
+  ["hooks", "/docs/reference/hooks"],
+  ["webhooks", "/docs/reference/webhook-events"],
+  ["globals", "/docs/reference/scripts/globals"],
+  ["env", "/docs/reference/env-vars"],
+  ["errors", "/docs/reference/errors"],
+  ["perms", "/docs/reference/permissions"],
+  ["bill", "/docs/reference/bill-toml"],
   ["compliance", "/docs/compliance/dsr-api"],
+  ["search-page", "/docs/search?q=backup+restore"],
+  ["search-page-empty", "/docs/search?q=zzzzqqq"],
 ] as const;
 
 for (const [name, path] of PAGES)
@@ -22,4 +37,35 @@ for (const [name, path] of PAGES)
         expect(
           await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
         ).toBe(true);
+      });
+
+// the search dialog: results, filters by kind, no results, recent searches
+const DIALOG = [
+  ["search", "flags"],
+  ["search-env", "KET_PUBLIC"],
+  ["search-none", "zzzzqqq"],
+  ["search-recent", ""],
+] as const;
+for (const [name, q] of DIALOG)
+  for (const theme of ["light", "dark"] as const)
+    for (const width of [1280, 768, 390])
+      test(`${name} ${theme} ${width}`, async ({ page }) => {
+        await page.emulateMedia({ colorScheme: theme });
+        await page.setViewportSize({ width, height: 900 });
+        await page.addInitScript(() =>
+          localStorage.setItem(
+            "ket-docs:recent-searches",
+            JSON.stringify(["flags.list", "backup restore"]),
+          ),
+        );
+        await page.goto("/docs/guides/alerts");
+        await page.evaluate(() => document.fonts.ready);
+        await page.keyboard.press("Control+k");
+        const dialog = page.getByRole("dialog", { name: "Search docs" });
+        await dialog.getByRole("combobox", { name: "Search docs" }).fill(q);
+        await expect(
+          dialog.getByRole("listbox", { name: "Results" }).getByRole("option").first(),
+        ).toBeVisible();
+        await page.waitForTimeout(200);
+        await page.screenshot({ path: `e2e/shots/${name}-${theme}-${width}.png` });
       });
