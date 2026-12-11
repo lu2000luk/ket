@@ -17,6 +17,8 @@ export default defineConfig({
   projects: [
     { name: "e2e", testMatch: "site.spec.ts" },
     { name: "shots", testMatch: "shots.spec.ts", fullyParallel: true },
+    // against a build of the fixture repository with three release lines (see versions.spec.ts)
+    { name: "versions", testMatch: "versions.spec.ts" },
   ],
   webServer: {
     command: "node node_modules/@react-router/serve/dist/cli.js build/server/index.js",
@@ -25,7 +27,9 @@ export default defineConfig({
       PORT: String(port),
       HOST: "127.0.0.1",
       NODE_ENV: "production",
-      DOCS_FEATURE_LAST_UPDATED: "off",
+      // flips a default-off switch: versions.spec needs last-updated and site.spec the copy menu
+      DOCS_FEATURE_FEEDBACK: "on",
+      DOCS_EDIT_URL: "https://example.test/ket/edit/{ref}/{path}",
     },
     url: `${baseURL}/docs/_health`,
     reuseExistingServer: false,

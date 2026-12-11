@@ -9,7 +9,7 @@ test("health, config and markdown twins", async ({ request }) => {
 
   const config = await request.get("/docs/_config.js");
   expect(config.headers()["content-type"]).toContain("text/javascript");
-  expect(await config.text()).toContain('"last_updated":false');
+  expect(await config.text()).toContain('"feedback":true');
 
   const md = await request.get("/docs/guides/alerts.md");
   expect(md.headers()["content-type"]).toBe("text/markdown; charset=utf-8");
@@ -32,7 +32,7 @@ test("page, sidebar, TOC, switches and client navigation", async ({ page }) => {
   await page.goto("/docs/guides/alerts");
   await expect(page.locator("article h1")).toHaveText("Alerts");
   await expect(page).toHaveTitle(/Alerts · Ket docs/);
-  await expect(page.locator("html")).toHaveAttribute("data-f-last-updated", "off");
+  await expect(page.locator("html")).toHaveAttribute("data-f-feedback", "on");
   await expect(page.locator('aside[aria-label="Pages"] a[aria-current="page"]')).toHaveText(
     "Alerts",
   );

@@ -31,20 +31,21 @@ const focusRing =
   "outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background";
 
 type Engine = { index: SearchIndex; run: typeof import("../content/search.ts").runSearch };
-let engine: Promise<Engine> | null = null;
+const engines = new Map<string, Promise<Engine>>();
 
-/** The index of `version` and the search code, fetched once (a failure is retried on the next open). */
+/** The index of `version` and the search code, fetched once per version (a failure is retried on the next open). */
 export function loadEngine(version: string): Promise<Engine> {
-  engine ??= Promise.all([
+  let engine = engines.get(version);
+  if (engine) return engine;
+  engine = Promise.all([
     import("../content/search.ts"),
     fetch(`${BASE}_search/${encodeURIComponent(version)}.json`).then((r) => {
       if (!r.ok) throw new Error(`search index ${r.status}`);
       return r.text();
     }),
   ]).then(([m, json]) => ({ index: m.loadIndex(json), run: m.runSearch }));
-  engine.catch(() => {
-    engine = null;
-  });
+  engine.catch(() => engines.delete(version));
+  engines.set(version, engine);
   return engine;
 }
 
@@ -140,7 +141,13 @@ function config(): {
 
 const selectCls = `h-7 min-w-0 rounded-lg border border-gray-400 bg-transparent pr-6 pl-2 text-meta text-muted-foreground hover:text-foreground ${focusRing}`;
 
-export function SearchDialog(props: { version: string; tabs: Tab[]; pageHref: string | null }) {
+export function SearchDialog(props: {
+  version: string;
+  /** the version's URL prefix (`v/1.2`): hits open inside it */
+  prefix?: string;
+  tabs: Tab[];
+  pageHref: string | null;
+}) {
   const navigate = useNavigate();
   const ref = useRef<HTMLDialogElement>(null);
   const input = useRef<HTMLInputElement>(null);
@@ -239,7 +246,7 @@ export function SearchDialog(props: { version: string; tabs: Tab[]; pageHref: st
     }
     remember(q);
     if (item.type === "ask") window.open(item.url, "_blank", "noopener");
-    else navigate(hitTo(item.hit));
+    else navigate(hitTo(item.hit, props.prefix));
     hide();
   };
 

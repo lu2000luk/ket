@@ -1,7 +1,8 @@
-import { ChevronRight, ExternalLink, Menu, Moon, Sun, X } from "lucide-react";
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { ChevronDown, ChevronRight, ExternalLink, Menu, Moon, Sun, X } from "lucide-react";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useRouteLoaderData } from "react-router";
 import type { NavItem, Tab, TocItem } from "../content/types.ts";
+import { versionTo } from "../content/versions.ts";
 import type { loader as rootLoader } from "../root.tsx";
 import { SearchDialog } from "./search.tsx";
 
@@ -10,7 +11,11 @@ interface PageRef {
   title: string;
 }
 
-const to = (path: string) => `/${path}`;
+/** Page path → router `to`, inside the version being read (`/v/1.2/…`). */
+function useTo() {
+  const prefix = useRouteLoaderData<typeof rootLoader>("root")?.prefix ?? "";
+  return useCallback((path: string) => versionTo(prefix, path), [prefix]);
+}
 const holds = (i: NavItem, path: string): boolean =>
   i.path === path || (i.children ?? []).some((c) => holds(c, path));
 
@@ -66,6 +71,7 @@ function Tabs({
   active: string | null;
   className: string;
 }) {
+  const to = useTo();
   return (
     <nav aria-label="Sections" className={className}>
       {tabs.map((t) => (
@@ -110,6 +116,7 @@ function NavList({ items, current, depth }: { items: NavItem[]; current: string;
 }
 
 function NavRow({ item, current, depth }: { item: NavItem; current: string; depth: number }) {
+  const to = useTo();
   const onBranch = holds(item, current);
   const [open, setOpen] = useState(onBranch);
   useEffect(() => {
@@ -196,6 +203,7 @@ function Toc({ toc }: { toc: TocItem[] }) {
 }
 
 function PrevNext({ prev, next }: { prev: PageRef | null; next: PageRef | null }) {
+  const to = useTo();
   if (!prev && !next) return null;
   const card = `flex min-w-0 flex-1 flex-col gap-0.5 rounded-xl border border-gray-400 px-4 py-3 hover:bg-gray-200 ${focusRing}`;
   return (
@@ -226,6 +234,7 @@ function PrevNext({ prev, next }: { prev: PageRef | null; next: PageRef | null }
 }
 
 function MobileNav(props: { tabs: Tab[]; tab: string | null; nav: NavItem[]; current: string }) {
+  const to = useTo();
   const ref = useRef<HTMLDialogElement>(null);
   return (
     <>
@@ -272,6 +281,65 @@ function MobileNav(props: { tabs: Tab[]; tab: string | null; nav: NavItem[]; cur
   );
 }
 
+export interface VersionLink {
+  key: string;
+  label: string;
+  latest: boolean;
+  /** the same page in that version, or its home */
+  to: string;
+}
+
+function VersionSelect({ versions, current }: { versions: VersionLink[]; current: string }) {
+  const ref = useRef<HTMLDetailsElement>(null);
+  // closes on a click outside, Esc, or a pick (a native <details> needs no JS to open)
+  useEffect(() => {
+    const close = (e: Event) => {
+      const d = ref.current;
+      if (!d?.open) return;
+      if (e instanceof KeyboardEvent ? e.key === "Escape" : !d.contains(e.target as Node)) {
+        d.open = false;
+        if (e instanceof KeyboardEvent) d.querySelector("summary")?.focus();
+      }
+    };
+    document.addEventListener("pointerdown", close);
+    document.addEventListener("keydown", close);
+    return () => {
+      document.removeEventListener("pointerdown", close);
+      document.removeEventListener("keydown", close);
+    };
+  }, []);
+  const label = (v: VersionLink) => v.label || v.key;
+  const here = versions.find((v) => v.key === current);
+  return (
+    <details ref={ref} data-feature="versions" className="relative">
+      <summary
+        aria-label="Version"
+        className={`flex h-8 cursor-pointer list-none items-center gap-1 rounded-lg px-2 font-medium text-meta text-muted-foreground tabular-nums hover:bg-gray-300 hover:text-foreground [&::-webkit-details-marker]:hidden ${focusRing}`}
+      >
+        {here ? label(here) : current}
+        <ChevronDown size={14} aria-hidden />
+      </summary>
+      <ul className="absolute right-0 z-40 mt-1 flex min-w-36 flex-col rounded-xl border border-popover-border bg-popover p-1">
+        {versions.map((v) => (
+          <li key={v.key}>
+            <Link
+              to={v.to}
+              aria-current={v.key === current ? "true" : undefined}
+              onClick={() => {
+                if (ref.current) ref.current.open = false;
+              }}
+              className={`flex h-8 items-center justify-between gap-4 rounded-lg px-2 text-body tabular-nums hover:bg-gray-200 aria-[current=true]:font-medium aria-[current=true]:text-foreground ${v.key === current ? "" : "text-muted-foreground"} ${focusRing}`}
+            >
+              {label(v)}
+              {v.latest && <span className="text-meta text-muted-foreground">latest</span>}
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}
+
 export function Shell(props: {
   tab: string | null;
   nav: NavItem[];
@@ -279,9 +347,17 @@ export function Shell(props: {
   toc: TocItem[];
   prev: PageRef | null;
   next: PageRef | null;
+  /** the version select's entries (empty: one version, or the switch is off) */
+  versions?: VersionLink[];
+  /** last-updated date, formatted */
+  updated?: string | null;
+  edit?: { url: string; command: string | null } | null;
   children: ReactNode;
 }) {
   const root = useRouteLoaderData<typeof rootLoader>("root");
+  const to = useTo();
+  const versions = props.versions ?? [];
+  const latest = versions.find((v) => v.latest);
   const tabs = root?.tabs ?? [];
   const navigate = useNavigate();
   const { prev, next } = props;
@@ -298,7 +374,7 @@ export function Shell(props: {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [navigate, prev, next]);
+  }, [navigate, prev, next, to]);
 
   const hasNav = props.nav.length > 0;
   return (
@@ -313,7 +389,7 @@ export function Shell(props: {
         <div className="mx-auto flex h-12 max-w-[1440px] items-center gap-2 px-4 lg:gap-8 lg:px-6">
           <MobileNav tabs={tabs} tab={props.tab} nav={props.nav} current={props.current} />
           <Link
-            to="/"
+            to={to("")}
             className={`shrink-0 rounded-sm font-semibold text-body tracking-[-0.1px] ${focusRing}`}
           >
             Ket docs
@@ -328,12 +404,19 @@ export function Shell(props: {
               <span className="lg:mr-2">
                 <SearchDialog
                   version={root.version}
+                  prefix={root.prefix}
                   tabs={tabs}
-                  pageHref={root.searchPage ? `${import.meta.env.BASE_URL}search` : null}
+                  pageHref={
+                    root.searchPage
+                      ? `${import.meta.env.BASE_URL}search${root.prefix ? `?version=${encodeURIComponent(root.version)}` : ""}`
+                      : null
+                  }
                 />
               </span>
             )}
-            {/* version select slot (30 §11): filled when the build has more than one version */}
+            {versions.length > 1 && root && (
+              <VersionSelect versions={versions} current={root.version} />
+            )}
             {root?.repoUrl && (
               <IconButton label="Repository" href={root.repoUrl}>
                 <ExternalLink size={16} />
@@ -363,7 +446,47 @@ export function Shell(props: {
         <main id="content" className="min-w-0 flex-1 px-4 pt-8 pb-12 sm:px-8 lg:px-12">
           <div className="mx-auto flex max-w-[1000px] justify-center gap-12">
             <div className="min-w-0 max-w-[720px] flex-1">
+              {root?.latest && latest && (
+                <div
+                  data-feature="versions"
+                  className="mb-6 flex flex-wrap items-center gap-x-2 rounded-lg border border-gray-400 px-3 py-2 text-body text-muted-foreground"
+                >
+                  <span>
+                    {root.label === "next" ? "Unreleased docs" : `Docs for ${root.label}`}
+                  </span>
+                  <Link
+                    to={latest.to}
+                    className={`rounded-sm font-medium text-foreground underline underline-offset-4 ${focusRing}`}
+                  >
+                    Latest: {root.latest.label}
+                  </Link>
+                </div>
+              )}
               {props.children}
+              {(props.updated || props.edit) && (
+                <div className="mt-12 flex flex-wrap items-center gap-x-4 gap-y-1 text-meta text-muted-foreground">
+                  {props.edit && (
+                    <a
+                      href={props.edit.url}
+                      data-feature="edit"
+                      rel="noopener"
+                      className={`rounded-sm hover:text-foreground ${focusRing}`}
+                    >
+                      {props.edit.command ? "Edit source" : "Edit this page"}
+                    </a>
+                  )}
+                  {props.edit?.command && (
+                    <span data-feature="edit">
+                      Generated by <code className="font-mono">{props.edit.command}</code>
+                    </span>
+                  )}
+                  {props.updated && (
+                    <span data-feature="last-updated" className="sm:ml-auto">
+                      Updated {props.updated}
+                    </span>
+                  )}
+                </div>
+              )}
               <PrevNext prev={prev} next={next} />
               {root?.contributing && props.current !== root.contributing && (
                 <footer className="mt-12 border-gray-400 border-t pt-4 text-meta text-muted-foreground">

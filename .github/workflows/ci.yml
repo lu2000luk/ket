@@ -186,6 +186,13 @@ jobs:
       - run: pnpm --filter @ket/docs build
       - run: pnpm --filter @ket/docs check:mcp
       - run: pnpm --filter @ket/docs exec playwright test -c e2e/playwright.config.ts --project e2e
+      # versions (#606): a fixture repository with three release lines and next, built and checked in a browser
+      - run: node apps/docs/test/fixtures/versions-repo.ts "$RUNNER_TEMP/docs-versions"
+      - run: pnpm --filter @ket/docs build
+        env:
+          DOCS_REPO_ROOT: ${{ runner.temp }}/docs-versions
+          DOCS_VERSIONS: all,next
+      - run: pnpm --filter @ket/docs exec playwright test -c e2e/playwright.config.ts --project versions
 
   # 08 §5.2 (#126): the Helm chart lints and renders (helm pinned in deploy/helm/mise.toml, no cluster)
   helm:

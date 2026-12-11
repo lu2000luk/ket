@@ -33,17 +33,29 @@ export interface PageMeta {
   tab: string | null;
   generated: boolean;
   hidden: boolean;
+  /** date of the newest commit touching the page's file (ISO), absent on shallow builds */
+  updated?: string;
 }
 
 export interface PageData extends PageMeta {
   html: string;
   toc: TocItem[];
+  /** what the edit link opens: the markdown, or a generated page's source and its command */
+  source: { path: string; command?: string };
   /** the markdown twin: the source with relative links made absolute */
   md: string;
 }
 
 export interface Site {
+  /** the `.data/<key>/` directory: `latest`, `x.y` or `next` */
   version: string;
+  /** the release line shown in the version select (`1.4`, `next`), "" for a checkout without release lines */
+  label: string;
+  /** the URL prefix below `DOCS_BASE`: "", `v/x.y` or `next` */
+  prefix: string;
+  /** the branch or tag the content comes from (edit links) */
+  ref: string;
+  /** `DOCS_BASE` plus the prefix: links inside the content point here */
   base: string;
   tabs: Tab[];
   /** per tab path */

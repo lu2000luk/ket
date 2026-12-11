@@ -2,27 +2,35 @@ import { existsSync, readFileSync } from "node:fs";
 import type { Config } from "@react-router/dev/config";
 import { siteBase } from "./app/base.ts";
 import type { Site } from "./app/content/types.ts";
+import type { Version } from "./app/content/versions.ts";
 
-// 30 §5.1 step 3 and §12.1: every page of `.data/latest` (written by scripts/data.mjs) is prerendered, old paths
-// as redirects. `DOCS_TARGET` picks the output: `docker` (default) keeps a server for `react-router-serve`, which
+// 30 §5.1 step 3 and §12.1: every page of every version in `.data/` (written by scripts/data.mjs) is prerendered,
+// the latest at `/<path>` and the others below their prefix (`/v/1.2/<path>`, `/next/<path>`), old paths as
+// redirects. `DOCS_TARGET` picks the output: `docker` (default) keeps a server for `react-router-serve`, which
 // renders on request from the same data and answers the dynamic routes; static hosts also get the markdown twins
 // and `_config.js` as files. Other targets' adapters are #607.
 const target = process.env.DOCS_TARGET ?? "docker";
 const base = siteBase(process.env.DOCS_BASE);
 
+const read = <T>(rel: string) =>
+  JSON.parse(readFileSync(new URL(`./.data/${rel}`, import.meta.url), "utf8")) as T;
+
 function paths(): string[] {
-  const file = new URL("./.data/latest/site.json", import.meta.url);
-  if (!existsSync(file))
+  if (!existsSync(new URL("./.data/latest/site.json", import.meta.url)))
     throw new Error("run `node scripts/data.mjs` first (pnpm --filter @ket/docs build does)");
-  const site = JSON.parse(readFileSync(file, "utf8")) as Site;
-  const pages = Object.keys(site.pages);
-  const out = [...pages.map((p) => `/${p}`), ...Object.keys(site.aliases).map((a) => `/${a}`)];
-  if (target !== "docker")
-    out.push(
-      ...pages.map((p) => `/${p || "index"}.md`),
-      ...(site.llms ?? []).map((f) => `/${f}`),
-      "/_config.js",
-    );
+  const versions = existsSync(new URL("./.data/versions.json", import.meta.url))
+    ? read<Version[]>("versions.json")
+    : [{ key: "latest", prefix: "" }];
+  const out: string[] = [];
+  for (const v of versions) {
+    const site = read<Site>(`${v.key}/site.json`);
+    const at = (p: string) => (v.prefix ? `/${v.prefix}${p ? `/${p}` : ""}` : `/${p}`);
+    const pages = Object.keys(site.pages);
+    out.push(...pages.map(at), ...Object.keys(site.aliases).map(at));
+    if (target !== "docker")
+      out.push(...pages.map((p) => at(`${p || "index"}.md`)), ...(site.llms ?? []).map(at));
+  }
+  if (target !== "docker") out.push("/_config.js", "/sitemap.xml", "/robots.txt");
   return out;
 }
 

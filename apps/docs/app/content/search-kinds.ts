@@ -60,6 +60,7 @@ export interface SearchHit {
 export const isKind = (k: string): k is SearchKind =>
   (SEARCH_KINDS as readonly string[]).includes(k);
 
-/** `path#anchor` below the base, as a router `to` (`/guides/alerts#rules`). */
-export const hitTo = (h: { path: string; anchor: string }) =>
-  `/${h.path}${h.anchor ? `#${h.anchor}` : ""}`;
+/** `path#anchor` below the base, as a router `to` (`/guides/alerts#rules`; `/v/1.2/guides/alerts` with a version
+ * prefix). */
+export const hitTo = (h: { path: string; anchor: string }, prefix = "") =>
+  `/${prefix ? `${prefix}${h.path ? "/" : ""}` : ""}${h.path}${h.anchor ? `#${h.anchor}` : ""}`;
