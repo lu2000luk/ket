@@ -1,6 +1,6 @@
 # Development
 
-How to build and test Ket from source. For running Ket, see the [README](../README.md) and the [self-hosting guides](guides/self-hosting/README.md).
+How to build and test Ket from source. For running Ket, see the [README](../README.md) and the [hosting docs](hosting/README.md).
 
 ## Prerequisites
 

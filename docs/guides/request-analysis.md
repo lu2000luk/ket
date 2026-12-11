@@ -100,7 +100,7 @@ ai.cache == "miss" && ai.ttft_ms > 1500
 | `request.op` | string | Op name of an API or MCP call, else `""` |
 | `request.time` | number | start, epoch ms |
 | `request.hour`, `request.weekday` | number | 0–23 and 1–7 (ISO, Monday = 1), UTC |
-| `request.ip` | string | client IP after the [trusted-proxy rules](reverse-proxy.md); `request.ip.inCidr("…")` |
+| `request.ip` | string | client IP after the [trusted-proxy rules](../hosting/reverse-proxy.md); `request.ip.inCidr("…")` |
 | `request.user_agent` | string | User-Agent header |
 | `request.bytes_in` | number | request body bytes |
 | `request.sdk` | string | SDK name/version the request names, else `""` |
@@ -110,9 +110,9 @@ ai.cache == "miss" && ai.ttft_ms > 1500
 | `response.post_ms` | number | work after the response so far |
 | `response.bytes_out` | number | response body bytes |
 | `response.streamed`, `response.client_aborted` | bool | streamed answer; the client left before the end |
-| `geo.country`, `geo.region`, `geo.city`, `geo.continent` | string | from CDN headers or GeoIP ([reverse proxy guide](reverse-proxy.md)); computed even when the env drops IPs |
+| `geo.country`, `geo.region`, `geo.city`, `geo.continent` | string | from CDN headers or GeoIP ([reverse proxy guide](../hosting/reverse-proxy.md)); computed even when the env drops IPs |
 | `geo.asn` | number | autonomous system number |
-| `edge.kind`, `edge.region` | string | the edge the request came through (`railway`) and its region; null without a trusted edge ([reverse proxy guide](reverse-proxy.md)) |
+| `edge.kind`, `edge.region` | string | the edge the request came through (`railway`) and its region; null without a trusted edge ([reverse proxy guide](../hosting/reverse-proxy.md)) |
 | `edge.queue_ms` | number | time between the edge and Ket's start (`X-Request-Start`), clamped to 0–15 min, e.g. `edge.queue_ms > 200` |
 | `replica.id`, `replica.region` | string | the Railway replica that served the request; null off Railway |
 | `auth.kind` | string | `pk`, `sk`, `pat`, `sat`, `vk`, `session`, `oauth`, `none` |
@@ -189,10 +189,10 @@ console.log(utils.trace.requestId); // "req_…" on a request, else null
 
 ## Edge on Railway
 
-When Ket runs on Railway ([Running Ket on Railway](self-hosting/railway.md)), every request that came through
+When Ket runs on Railway ([Running Ket on Railway](../hosting/railway.md)), every request that came through
 Railway's edge records the edge's request id, its region and the time it waited between the edge and Ket, plus the
 replica, region and deployment that served it. The headers are trusted only from the edge
-([reverse proxy guide](reverse-proxy.md#railway)).
+([reverse proxy guide](../hosting/reverse-proxy.md#railway)).
 
 - **Edge section.** The request detail shows, under the facts, the status the client got at the edge next to Ket's
   status (a warning when they differ: the client got the edge's), the time at the edge, upstream, in Ket and queued
@@ -271,4 +271,4 @@ exports kept Ket spans to your own backend with their link attributes, `ket.link
 Request analysis adds no error codes of its own: every error answer carries `request_id`, and the `ket-request-id`
 header is set on it. An invalid expression in `request_trace_settings.update` answers `invalid_input` with
 `details.errors[]` (`path`, `message`, `line`, `col`, `hint`). Maintenance mode answers `maintenance` (503, see
-[backups](self-hosting/backups.md#maintenance-mode)).
+[backups](../hosting/backups.md#maintenance-mode)).

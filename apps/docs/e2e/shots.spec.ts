@@ -4,8 +4,21 @@ import { expect, test } from "@playwright/test";
 // A shot fails when the page scrolls sideways.
 const PAGES = [
   ["home", "/docs/"],
-  ["guide", "/docs/guides/alerts"],
-  ["group", "/docs/guides/self-hosting"],
+  ["guide", "/docs/admin/alerts"],
+  ["group", "/docs/hosting"],
+  ["get-started", "/docs/get-started"],
+  ["what-is-ket", "/docs/get-started/what-is-ket"],
+  ["quickstart", "/docs/get-started/quickstart"],
+  ["first-event", "/docs/get-started/first-event"],
+  ["first-flag", "/docs/get-started/first-flag"],
+  ["first-script", "/docs/get-started/first-script"],
+  ["sdks", "/docs/get-started/sdks"],
+  ["sdk-browser", "/docs/get-started/sdks/browser"],
+  ["sdk-nextjs", "/docs/get-started/sdks/nextjs"],
+  ["sdk-otel", "/docs/get-started/sdks/opentelemetry"],
+  ["troubleshooting", "/docs/get-started/troubleshooting"],
+  ["scripts-tab", "/docs/scripts"],
+  ["admin-tab", "/docs/admin"],
   ["op", "/docs/reference/api/flags/flags.list"],
   ["op-write", "/docs/reference/api/flags/flags.create"],
   ["op-errors", "/docs/reference/api/flags/flags.create#errors"],
@@ -20,7 +33,7 @@ const PAGES = [
   ["errors", "/docs/reference/errors"],
   ["perms", "/docs/reference/permissions"],
   ["bill", "/docs/reference/bill-toml"],
-  ["compliance", "/docs/compliance/dsr-api"],
+  ["compliance", "/docs/admin/compliance/dsr-api"],
 ] as const;
 
 for (const [name, path] of PAGES)

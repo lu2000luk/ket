@@ -5,7 +5,7 @@ Ket's MCP server is `POST /mcp` (Streamable HTTP) on every instance; `ket mcp` i
 Protocol versions: `2026-07-28`, `2025-11-25`, `2025-06-18`. Every tool is an Op of the registry
 (the same Op as a [REST operation](../api/README.md)); a token sees only the tools its scopes reach.
 `tools/list` shows the core tools by default: `?toolsets=all` or `?toolsets=<a>,<b>` changes that, `?read_only=true`
-keeps read tools only and `?profile=docs` serves the docs tools only. Usage: [MCP guide](../../guides/mcp.md).
+keeps read tools only and `?profile=docs` serves the docs tools only. Usage: [MCP guide](../../admin/mcp.md).
 
 ## Toolsets
 

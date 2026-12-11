@@ -1,4 +1,6 @@
-References. The generated ones are committed and never edited by hand; CI fails when they are stale.
+# API reference
+
+The generated pages are committed and never edited by hand; CI fails when they are stale.
 
 Generated:
 

@@ -1,9 +1,11 @@
 defmodule Mix.Tasks.Ket.Gen.Compliance do
-  @shortdoc "Writes the generated files of docs/compliance from the control catalog and the Op registry"
+  @shortdoc "Writes the generated files of docs/admin/compliance from the control catalog and the Op registry"
   @moduledoc """
-  Writes `docs/compliance/control-mapping.md` and `docs/compliance/toms.md` from `Ket.Compliance.Controls`, and
-  `docs/compliance/dsr-api.md` from the compliance Ops of the registry (06 §5.13). Run after changing either:
-  `mix ket.gen.compliance`. `Ket.Compliance.KitTest` fails when the committed files are stale.
+  Writes `docs/admin/compliance/control-mapping.md` and `docs/admin/compliance/toms.md` from
+  `Ket.Compliance.Controls`, and `docs/admin/compliance/dsr-api.md` from the compliance Ops of the registry
+  (06 §5.13). Run after changing either: `mix ket.gen.compliance`. `Ket.Compliance.KitTest` fails when the
+  committed files are stale. Each file starts with the docs site's alias line for its old `compliance/` path
+  (30 §6.2).
   """
   use Mix.Task
   use Boundary, classify_to: Ket.Ops
@@ -32,16 +34,17 @@ defmodule Mix.Tasks.Ket.Gen.Compliance do
 
   @doc "`{absolute path, content}` of every generated file."
   def outputs do
-    dir = Path.expand("../docs/compliance", File.cwd!())
+    dir = Path.expand("../docs/admin/compliance", File.cwd!())
 
-    [
-      {Path.join(dir, "control-mapping.md"), Controls.mapping_md()},
-      {Path.join(dir, "toms.md"), Controls.toms_md()},
-      {Path.join(dir, "dsr-api.md"), dsr_md()}
-    ]
+    for {name, text} <- [
+          {"control-mapping.md", Controls.mapping_md()},
+          {"toms.md", Controls.toms_md()},
+          {"dsr-api.md", dsr_md()}
+        ],
+        do: {Path.join(dir, name), "<!-- ket: aliases=compliance/#{name} -->\n" <> text}
   end
 
-  @doc "`docs/compliance/dsr-api.md`: the compliance Ops and the DSR webhook events."
+  @doc "`docs/admin/compliance/dsr-api.md`: the compliance Ops and the DSR webhook events."
   def dsr_md do
     ops =
       for op <- Ket.Ops.all(), op.toolset == :compliance do

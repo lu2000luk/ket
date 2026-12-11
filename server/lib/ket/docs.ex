@@ -9,6 +9,9 @@ defmodule Ket.Docs do
   `:persistent_term` per root (docs change only with a release). `script_types/0` is the `@ket/script-types`
   `index.d.ts` this server was compiled with.
 
+  A page moved by the docs site (30 §6.2) names its old paths on its first line, `<!-- ket: aliases=a.md,b.md -->`;
+  `read/2` answers those paths with the page, so old links keep working.
+
   The generated REST and MCP references (`reference/api/`, `reference/mcp/`: one page per Op and per toolset, #121)
   are readable but neither searched nor listed: they repeat `ops.describe`, and a thousand near-identical pages would
   outrank the guides.
@@ -47,7 +50,10 @@ defmodule Ket.Docs do
   @doc "The markdown of one bundled file; with `section` only that heading's part (anchor = GitHub-style slug)."
   @spec read(String.t(), String.t() | nil) :: {:ok, String.t()} | {:error, :not_found}
   def read(path, section \\ nil) do
-    case Map.fetch(index().docs, normalize(path)) do
+    %{docs: docs, aliases: aliases} = index()
+    path = normalize(path)
+
+    case Map.fetch(docs, Map.get(aliases, path, path)) do
       {:ok, %{text: text}} when section in [nil, ""] -> {:ok, text}
       {:ok, %{text: text}} -> cut(text, section)
       :error -> {:error, :not_found}
@@ -120,7 +126,7 @@ defmodule Ket.Docs do
   defp link({path, title}), do: "- [#{title}](#{path})"
 
   defp section_name([_file]), do: "Overview"
-  defp section_name([dir | _]), do: String.capitalize(dir)
+  defp section_name([dir | _]), do: dir |> String.replace("-", " ") |> String.capitalize()
 
   @doc "The `@ket/script-types` declarations (`index.d.ts`) of this server version."
   @spec script_types() :: String.t()
@@ -215,6 +221,13 @@ defmodule Ket.Docs do
          }}
       end
 
+    aliases =
+      for {path, %{text: text}} <- docs,
+          old <- aliases(text),
+          not Map.has_key?(docs, old),
+          into: %{},
+          do: {old, path}
+
     searchable = Map.reject(docs, fn {path, _} -> String.starts_with?(path, @unindexed) end)
     n = max(map_size(searchable), 1)
     total = searchable |> Map.values() |> Enum.map(& &1.len) |> Enum.sum()
@@ -222,12 +235,29 @@ defmodule Ket.Docs do
 
     %{
       docs: docs,
+      aliases: aliases,
       searchable: searchable,
       df: df,
       n: n,
       avg: max(total / n, 1),
       files: searchable |> Enum.map(fn {p, d} -> {p, d.title} end) |> Enum.sort()
     }
+  end
+
+  # the `aliases=` of the first-line metadata comment (the docs site's format, apps/docs/app/content/tree.ts)
+  defp aliases(text) do
+    case Regex.run(~r/\A\s*<!--\s*ket:(.*?)-->/, text) do
+      [_, meta] ->
+        for "aliases=" <> list <- String.split(meta),
+            a <- String.split(list, ",", trim: true),
+            old = a |> String.trim_leading("/") |> normalize(),
+            # `guides/x/README.md` is also asked for as `guides/x`
+            form <- Enum.uniq([old, String.replace_suffix(old, "/README.md", ".md")]),
+            do: form
+
+      nil ->
+        []
+    end
   end
 
   defp title(text, path) do

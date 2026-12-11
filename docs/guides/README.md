@@ -1,31 +1,30 @@
-Hand-written markdown guides (quickstart, identity verification, self-hosting, ...); filled by roadmap #122.
+# Guides
 
-- [Features](../features.md): a tour of what Ket does
-- [Architecture](../architecture.md): roles, routing and storage
-- [Self-hosting Ket](self-hosting/README.md): backends, ket-setup, binaries, `ket migrate`
-- [Operating Ket](operations.md)
-- [Kubernetes and rolling upgrades](self-hosting/kubernetes.md): the Helm chart, role groups, draining, version skew
-- [Running Ket on Railway](self-hosting/railway.md): connect, metrics, edge data, clustering, regions, scaling and autoscaling
-- [Platform monitors (Railway)](krm/platform-monitors.md): Railway services and replicas as resource monitors, states, metric names
-- [Single sign-on and two-factor sign-in](sso-and-2fa.md): TOTP, recovery codes, OIDC connections, verified domains, enforcement
-- [Backups and restore](self-hosting/backups.md): plans, S3, R2 and Hugging Face destinations, keys, `ket-setup restore`
-- [Request analysis](request-analysis.md): request ids and headers, trace settings, keep expressions, flamegraph, links, privacy
-- [Running behind a reverse proxy or CDN](reverse-proxy.md): trusted proxies, CDN presets, geo headers, `whoami`
-- [Profiling a node and deciding native offloads](self-hosting/profiling.md)
-- [Connecting app databases](connectors.md)
-- [Integrations](integrations/README.md): chat apps, incident tools, env overrides, health, inbound endpoints
-- [Ket as a non-collector](ket-as-non-collector.md): PostHog imports, `events.source`, overlap, the primary analytics source
-- [Git forges](forges.md): GitHub, GitLab, Bitbucket, Gitea and Forgejo as release and debug file sources
-- [Ad spend](ad-spend-and-roas.md): Google, Meta and LinkedIn Ads, uploads, sheets, script sources, API versions
-- [Alerts](alerts.md): ops alert rules, incidents, routes, quiet hours, `utils.notify`
-- [AI satisfaction estimation](ai-satisfaction.md)
-- [Consent and cookies](consent.md)
-- [UI Kit](ui-kit/README.md): your own surveys, consent banner, feedback widget, crash dialog, in-app UIs and React emails; [the UI Kit page](ui-kit/dashboard.md) and [the agent](ui-kit/agent.md)
-- [Connecting MCP clients](mcp.md)
-- [The Ket agent](agent.md)
-- [Time heatmaps](time-heatmaps.md)
-- [Custom views](custom-views.md): the Overview and area views, layouts, pins, private dashboards
-- [Exporting](exporting.md): CSV, XLSX, images, report attachments, share-link downloads
+Analytics:
+
 - [Query builder and agent help](query-builder.md)
+- [Custom views](custom-views.md): the Overview and area views, layouts, pins, private dashboards
+- [Time heatmaps](time-heatmaps.md)
+- [Exporting](exporting.md): CSV, XLSX, images, report attachments, share-link downloads
+- [Request analysis](request-analysis.md): request ids and headers, trace settings, keep expressions, flamegraph,
+  links, privacy
+
+Data in and out:
+
 - [OpenTelemetry (OTLP) ingest](opentelemetry.md): endpoints, SDK and Collector setup, limits, linking
-- [Offers, referrals, tracked links and attribution](growth.md): grants and redemption, share links and conversions, short links, attribution models
+- [Ket as a non-collector](ket-as-non-collector.md): PostHog imports, `events.source`, overlap, the primary
+  analytics source
+- [Git forges](forges.md): GitHub, GitLab, Bitbucket, Gitea and Forgejo as release and debug file sources
+- [Form platforms](form-platforms.md): Typeform, Tally, Google Forms and others as survey sources
+
+Growth and AI:
+
+- [Offers, referrals, tracked links and attribution](growth.md): grants and redemption, share links and
+  conversions, short links, attribution models
+- [Ad spend](ad-spend-and-roas.md): Google, Meta and LinkedIn Ads, uploads, sheets, script sources, API versions
+- [AI satisfaction estimation](ai-satisfaction.md)
+
+UI Kit:
+
+- [UI Kit](ui-kit/README.md): your own surveys, consent banner, feedback widget, crash dialog, in-app UIs and React
+  emails

@@ -3,7 +3,7 @@
 // of type-checked sources and are skipped. Two programs:
 //   script  blocks without imports: ambient @ket/script-types, webworker lib (the workerd script runtime);
 //   app     blocks with imports or JSX: DOM lib, @ket/* resolved to the workspace sources, third-party modules
-//           (motion, react-email, …) typed `any`, React a hook-only stub and intrinsic JSX elements permissive (UI Kit
+//           (motion, react-email, next, …) typed `any`, React a hook-only stub and intrinsic JSX elements permissive (UI Kit
 //           TSX is Preact: @types/react's JSX would reject `class`).
 // ```ts nocheck <reason> opts out; at most 5 % of the blocks may.
 //   node scripts/docs/check-snippets.mjs
@@ -30,6 +30,9 @@ const KET_MODULES = {
   "@ket/react": "packages/sdk-react/src/index.tsx",
   "@ket/next": "packages/next/src/index.ts",
   "@ket/next/client": "packages/next/src/client.tsx",
+  "@ket/openfeature-web": "packages/openfeature-web/src/index.ts",
+  "@ket/openfeature-server": "packages/openfeature-server/src/index.ts",
+  "@ket/otel": "packages/otel/src/index.ts",
   "@ket/ui-kit": "server/priv/ui_kit/ket-ui-kit/index.d.ts",
   "@ket/ui-kit/email": "server/priv/ui_kit/ket-ui-kit/email.d.ts",
   "@ket/ui-kit/kit": "server/priv/ui_kit/ket-ui-kit/kit.d.ts",
@@ -56,6 +59,10 @@ declare module "motion";
 declare module "motion/react";
 declare module "react-email";
 declare module "@react-email/components";
+declare module "next/headers";
+declare module "next/server";
+declare module "@openfeature/web-sdk";
+declare module "@openfeature/server-sdk";
 declare namespace JSX {
   type Element = any;
   interface IntrinsicElements { [name: string]: any }
