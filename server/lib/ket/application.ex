@@ -27,6 +27,7 @@ defmodule Ket.Application do
       Ket.ConfigVars,
       Ket.Connectors,
       Ket.Crashes,
+      Ket.Docs,
       Ket.Experiments,
       Ket.Feedback,
       Ket.Flags,
@@ -261,6 +262,8 @@ defmodule Ket.Application do
         KetWeb.Edge.ComputedStream,
         # the Finch pool of the `/docs` proxy to KET_DOCS_UPSTREAM (30 §13.2)
         KetWeb.Docs,
+        # every node: the active local docs tree, swapped on docs:active (30 §14.3)
+        {Ket.Docs.Store, load: boot[:app_db_url] != nil},
         # every node: edge nodes publish the live tail, api nodes hold the viewers (02 §6.9)
         Ket.Ingest.Tail,
         # every node: ingest folds live board points, api nodes hold the streams (26 §16.1)
@@ -318,7 +321,8 @@ defmodule Ket.Application do
       Ket.Railway.jobs(),
       Ket.Grafana.jobs(),
       Ket.Feedback.jobs(),
-      Ket.Forges.jobs()
+      Ket.Forges.jobs(),
+      Ket.Docs.jobs()
     ]
 
   # tests exercise the plug directly; the listener would collide on the fixed port

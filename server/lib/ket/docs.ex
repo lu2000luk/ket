@@ -12,8 +12,16 @@ defmodule Ket.Docs do
   The generated REST and MCP references (`reference/api/`, `reference/mcp/`: one page per Op and per toolset, #121)
   are readable but neither searched nor listed: they repeat `ops.describe`, and a thousand near-identical pages would
   outrank the guides.
+
+  Docs sources (30 §14, #611): the tree read here is the node's active local tree (`Ket.Docs.Store`: the bundled
+  one or a downloaded bundle, `Ket.Docs.Bundles`); `Ket.Docs.Source` answers the docs Ops from it or from a remote
+  docs MCP (`Ket.Docs.Remote`, `KET_DOCS_MCP`).
   """
-  use Boundary, deps: [], exports: []
+  use Boundary,
+    deps: [Ket.Egress, Ket.Error, Ket.ID, Ket.Repo, Ket.Storage],
+    exports: [Bundle, Bundles, Remote, Source, Store]
+
+  alias Ket.Docs.{Bundles, Jobs, Store}
 
   @repo_docs Path.expand("../../../docs", __DIR__)
   @types_path Path.expand("../../../packages/script-types/index.d.ts", __DIR__)
@@ -22,14 +30,35 @@ defmodule Ket.Docs do
   @max_file 512 * 1024
   @unindexed ["reference/api/", "reference/mcp/"]
 
-  @doc "The docs directory this node reads."
+  @doc "The docs directory this node reads: the active bundle's (`Ket.Docs.Store`), else the bundled one."
   @spec root() :: String.t()
   def root do
+    case Store.active() do
+      %{root: dir} -> dir
+      nil -> bundled_root()
+    end
+  end
+
+  @doc "The image's bundled docs directory (`config :ket, Ket.Docs, root:` in tests)."
+  @spec bundled_root() :: String.t()
+  def bundled_root do
     case Application.get_env(:ket, __MODULE__, [])[:root] do
       nil -> default_root()
       dir -> dir
     end
   end
+
+  @doc "The release line of the active tree: the bundle's `x.y`, else this server's."
+  @spec version() :: String.t()
+  def version do
+    case Store.active() do
+      %{version: v} -> v
+      nil -> Bundles.line()
+    end
+  end
+
+  @doc "Oban contributions: the daily auto refresh check (default queue)."
+  def jobs, do: [crontab: [Jobs.Refresh.cron()]]
 
   # a constant directory of the release (or the checkout), never a client path
   # sobelow_skip ["Traversal.FileModule"]
@@ -110,6 +139,108 @@ defmodule Ket.Docs do
 
       text ->
         {:ok, text}
+    end
+  end
+
+  @doc """
+  The nav tree under `path` (a folder such as `guides`; the root when nil or empty), two levels deep, as the docs
+  site's `docs_sections` answers it: `%{path, sections: [%{path, title, description, children | more}]}`. A
+  folder's entry is its `README.md` (title, description), a file's its H1 and first paragraph; deeper levels carry
+  `more: true`. The generated API and MCP references are not listed (`files/0`).
+  """
+  @spec sections(String.t() | nil) :: {:ok, map()} | {:error, :not_found}
+  def sections(path \\ nil) do
+    prefix =
+      (path || "")
+      |> String.trim()
+      |> String.trim("/")
+      |> String.replace_prefix("docs/", "")
+      |> String.replace_suffix("/README.md", "")
+      |> String.trim_trailing("/")
+
+    prefix = if prefix == "docs", do: "", else: prefix
+    %{docs: docs} = idx = index()
+    md = for {p, _} <- idx.files, String.ends_with?(p, ".md"), do: p
+
+    under =
+      if prefix == "", do: md, else: Enum.filter(md, &String.starts_with?(&1, prefix <> "/"))
+
+    if prefix != "" and under == [],
+      do: {:error, :not_found},
+      else: {:ok, %{path: prefix, sections: level(under, prefix, docs, 2)}}
+  end
+
+  defp level(paths, prefix, docs, depth) do
+    paths
+    |> Enum.group_by(&(&1 |> rel(prefix) |> String.split("/") |> hd()))
+    |> Enum.sort()
+    |> Enum.reject(fn {name, _} -> name == "README.md" end)
+    |> Enum.map(fn {name, ps} -> entry(join(prefix, name), ps, docs, depth) end)
+  end
+
+  defp rel(p, ""), do: p
+  defp rel(p, prefix), do: String.replace_prefix(p, prefix <> "/", "")
+
+  defp join("", name), do: name
+  defp join(prefix, name), do: prefix <> "/" <> name
+
+  defp entry(full, [full], docs, _depth),
+    do: %{path: full, title: docs[full].title, description: description(docs[full].text)}
+
+  defp entry(full, ps, docs, depth) do
+    readme = full <> "/README.md"
+    children = ps -- [readme]
+    d = docs[readme]
+
+    base = %{
+      path: full,
+      title: if(d, do: d.title, else: full |> Path.basename() |> String.capitalize()),
+      description: d && description(d.text)
+    }
+
+    cond do
+      depth > 1 -> Map.put(base, :children, level(children, full, docs, depth - 1))
+      children != [] -> Map.put(base, :more, true)
+      true -> base
+    end
+  end
+
+  # the first prose line under the title
+  defp description(text) do
+    text
+    |> String.split("\n")
+    |> Enum.map(&String.trim/1)
+    |> Enum.find(&(&1 != "" and not String.starts_with?(&1, ["#", "<!--", "|", "```", ">"])))
+    |> case do
+      nil -> nil
+      line -> String.slice(line, 0, 200)
+    end
+  end
+
+  @doc """
+  The docs site URL of docs file `path` when the site is reachable: `<KET_PUBLIC_URL>/docs/<page>` with the docs
+  container (`KET_DOCS_UPSTREAM`), else `<KET_DOCS_PUBLIC_URL>/<page>`; nil without either (the help sheet).
+  """
+  @spec site_url(String.t()) :: String.t() | nil
+  def site_url(path) do
+    boot = Application.get_env(:ket, :boot, [])
+
+    page =
+      path
+      |> normalize()
+      |> String.replace_suffix(".md", "")
+      |> String.replace_suffix("README", "")
+      |> String.trim_trailing("/")
+
+    cond do
+      boot[:docs_upstream] not in [nil, ""] and boot[:public_url] not in [nil, ""] ->
+        String.trim_trailing(boot[:public_url], "/") <> "/docs/" <> page
+
+      boot[:docs_public_url] not in [nil, ""] ->
+        String.trim_trailing(boot[:docs_public_url], "/") <> "/" <> page
+
+      true ->
+        nil
     end
   end
 
