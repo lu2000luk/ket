@@ -10,9 +10,10 @@ pnpm --filter @ket/docs test         # content pipeline (Vitest)
 pnpm --filter @ket/docs shots        # Playwright screenshots of the built site, light and dark (e2e/shots)
 pnpm --filter @ket/docs check:size   # file-size budgets of the build (llms-full.txt ≤ 5 MB included)
 pnpm --filter @ket/docs check:mcp    # the MCP TypeScript SDK client against build/server on port 0, both eras
+pnpm --filter @ket/docs check:targets [static|cloudflare|netlify|vercel]  # build and check the static-host outputs
 ```
 
-Build env: `DOCS_BASE` (`/docs`; `/` on a public domain), `DOCS_TARGET` (`docker`; `static`), `DOCS_REPO_URL`
+Build env: `DOCS_BASE` (`/docs`; `/` on a public domain), `DOCS_TARGET` (`docker`; `static`, `cloudflare`, `netlify`, `vercel`: below), `DOCS_REPO_URL`
 (links into the repo outside the site, the repository button), `DOCS_REF` (their ref for the checkout, `HEAD`),
 `DOCS_PUBLIC_URL` (absolute links in the markdown twins, canonical links, sitemap), `DOCS_VERSIONS`,
 `DOCS_NEXT_REF`, `DOCS_VERSION`, `DOCS_REPO_ROOT` (versions below). Runtime env (Docker server and `_config.js`):
@@ -42,6 +43,27 @@ commit touching the page (none on shallow builds). Also `<base>/sitemap.xml` (la
 node test/fixtures/versions-repo.ts /tmp/ket-docs-versions
 DOCS_REPO_ROOT=/tmp/ket-docs-versions DOCS_VERSIONS=all,next pnpm --filter @ket/docs build
 pnpm --filter @ket/docs exec playwright test -c e2e/playwright.config.ts --project versions
+```
+
+Targets (30 §12): `docker` (default) keeps `build/` for `react-router-serve`. The others prerender every page,
+move everything below the base so each file sits at its URL path, and turn the prerendered `<base>/_404` into
+`404.html`; a function answers only `mcp`, `api/search` and `search`.
+
+| `DOCS_TARGET` | Publish | Function | Host files |
+|---|---|---|---|
+| `static` | `build/client` | none (no MCP, no no-JS search) | `_redirects` |
+| `cloudflare` | `build/client` | `functions/[[path]].ts` (`createPagesFunctionHandler`; reads `.data` from `<base>/_data/` through `ASSETS`), `wrangler.toml` | `_routes.json`, `_headers`, `_redirects` |
+| `netlify` | `build/client` | `.netlify/v1/functions/react-router-server.mjs` from `@netlify/vite-plugin-react-router`; `netlify.toml` bundles `.data` | `_headers`, `_redirects` |
+| `vercel` | `.vercel/output` (Build Output API v3) | `functions/_ket-docs-api.func`, the server build bundled with `.data` | `config.json` routes and overrides |
+
+`check:targets` builds each target, checks the layout, host files, Build Output config and file limits (Pages:
+20 000 files, 100 route rules, 2 000 redirects) and runs each function in Node against the built files. Deploys run
+from the manual `docs-deploy.yml` workflow (`wrangler pages deploy`, `netlify deploy --no-build`, `vercel deploy
+--prebuilt`; tokens from repo secrets). Local Pages smoke, by hand (it downloads workerd, so it is not a dependency):
+
+```sh
+DOCS_TARGET=cloudflare pnpm --filter @ket/docs build
+cd apps/docs && pnpm dlx wrangler@4.168.0 pages dev build/client
 ```
 
 Routes: every page at `<base>/<path>`, its markdown twin at `<base>/<path>.md` (home: `<base>/index.md`) and on

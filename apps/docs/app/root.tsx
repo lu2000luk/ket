@@ -2,7 +2,6 @@ import { LucideProvider } from "lucide-react";
 import type { ReactNode } from "react";
 import {
   isRouteErrorResponse,
-  Link,
   Links,
   Meta,
   Outlet,
@@ -13,6 +12,7 @@ import {
 } from "react-router";
 import type { Route } from "./+types/root";
 import appCss from "./app.css?url";
+import { NotFound } from "./components/not-found.tsx";
 import { locate } from "./content/locate.server.ts";
 import { versionTo } from "./content/versions.ts";
 
@@ -74,34 +74,5 @@ export function ErrorBoundary() {
   // the page route's 404 names pages like the missing one (30 §15)
   const found: { to: string; title: string }[] =
     missing && Array.isArray(error.data?.suggestions) ? error.data.suggestions : [];
-  return (
-    <main className="mx-auto flex min-h-dvh max-w-[480px] flex-col justify-center gap-4 px-4">
-      <title>{missing ? "Page not found · Ket docs" : "Error · Ket docs"}</title>
-      <h1 className="font-semibold text-section">
-        {missing ? "Page not found" : "Something went wrong"}
-      </h1>
-      {found.length > 0 && (
-        <nav aria-label="Similar pages">
-          <ul className="flex flex-col border-gray-400 border-y py-1">
-            {found.map((s) => (
-              <li key={s.to}>
-                <Link
-                  to={s.to}
-                  className="flex min-h-8 items-center rounded-lg px-2 text-body text-muted-foreground outline-none hover:bg-gray-200 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  {s.title}
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </nav>
-      )}
-      <Link
-        to={versionTo(root?.prefix ?? "", "")}
-        className="text-body text-brand-text underline underline-offset-4"
-      >
-        Ket docs
-      </Link>
-    </main>
-  );
+  return <NotFound missing={missing} found={found} home={versionTo(root?.prefix ?? "", "")} />;
 }

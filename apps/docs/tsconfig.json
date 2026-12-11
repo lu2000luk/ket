@@ -16,6 +16,7 @@
   "include": [
     ".react-router/types/**/*",
     "app",
+    "adapters",
     "test",
     "e2e",
     "react-router.config.ts",

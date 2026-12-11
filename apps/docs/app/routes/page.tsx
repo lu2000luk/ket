@@ -5,9 +5,16 @@ import { PageActions } from "../components/page-actions.tsx";
 import { Shell } from "../components/shell.tsx";
 import { locate } from "../content/locate.server.ts";
 import { pruneNav } from "../content/nav-prune.ts";
-import { getLlms, getPage, getSearch, getSite, getVersionSite, pagePath } from "../content/store.server.ts";
 import { runSearch } from "../content/search.ts";
 import { editUrl } from "../content/source.ts";
+import {
+  getLlms,
+  getPage,
+  getSearch,
+  getSite,
+  getVersionSite,
+  pagePath,
+} from "../content/store.server.ts";
 import type { Site } from "../content/types.ts";
 import { type Version, versionTo } from "../content/versions.ts";
 import { readFeatures } from "../features.ts";
