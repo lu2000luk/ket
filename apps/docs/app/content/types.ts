@@ -53,4 +53,6 @@ export interface Site {
   pages: Record<string, PageMeta>;
   /** old path → current path */
   aliases: Record<string, string>;
+  /** the llms files of this version, site-relative (`llms.txt`, `guides/llms-full.txt`, …) */
+  llms?: string[];
 }

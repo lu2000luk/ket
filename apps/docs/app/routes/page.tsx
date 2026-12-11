@@ -1,9 +1,10 @@
 import { data, redirect } from "react-router";
 import { sitePath } from "../base.ts";
 import { Article } from "../components/article.tsx";
+import { PageActions } from "../components/page-actions.tsx";
 import { Shell } from "../components/shell.tsx";
 import { pruneNav } from "../content/nav-prune.ts";
-import { getPage, getSite, pagePath } from "../content/store.server.ts";
+import { getLlms, getPage, getSite, pagePath } from "../content/store.server.ts";
 import { readFeatures } from "../features.ts";
 import type { Route } from "./+types/page";
 
@@ -14,10 +15,21 @@ const text = (body: string, status: number) =>
   new Response(body, { status, headers: { "content-type": "text/plain; charset=utf-8" } });
 
 // Markdown twins (30 §10.3): `<path>.md` (the home page's is `index.md`), or `Accept: text/markdown` on a page URL.
+// The llms files (30 §10.2): `llms.txt`, `llms-full.txt`, `<tab>/llms-full.txt`, `reference/api/<tag>/llms-full.txt`.
 const twin: Route.MiddlewareFunction = async ({ request }, next) => {
   const url = new URL(request.url);
   const site = await getSite();
   const rel = below(url.pathname, site.base);
+  if (rel === "llms.txt" || rel === "llms-full.txt" || rel.endsWith("/llms-full.txt")) {
+    const body = readFeatures(process.env).llms ? await getLlms(rel) : null;
+    if (body === null) return text("Not found\n", 404);
+    return new Response(body, {
+      headers: {
+        "content-type": "text/plain; charset=utf-8",
+        "cache-control": "public, max-age=300",
+      },
+    });
+  }
   const accept = request.headers.get("accept") ?? "";
   const isMd = rel.endsWith(".md");
   if (!isMd && !(accept.includes("text/markdown") && !accept.includes("text/html"))) return next();
@@ -84,6 +96,7 @@ export default function Page({ loaderData }: Route.ComponentProps) {
   const { page, nav, prev, next } = loaderData;
   return (
     <Shell tab={page.tab} nav={nav} current={page.path} toc={page.toc} prev={prev} next={next}>
+      <PageActions key={page.path} path={page.path} title={page.title} />
       <Article html={page.html} />
     </Shell>
   );

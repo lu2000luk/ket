@@ -168,7 +168,8 @@ jobs:
       - run: node --test scripts/docs/test/docs.test.mjs
 
   # 30 §17 (#600): the docs site's pipeline tests, a full prerender of docs/ for the docker target, and the
-  # e2e suite against react-router-serve (Chrome is on the runner image). Size budgets: check:size, run on request.
+  # e2e suite against react-router-serve (Chrome is on the runner image), and MCP conformance of the built server
+  # (#605). Size budgets: check:size, run on request.
   docs-site:
     if: inputs.jobs == 'all' || contains(format(',{0},', inputs.jobs), ',docs-site,')
     runs-on: ubuntu-24.04
@@ -183,6 +184,7 @@ jobs:
       - run: pnpm --filter @ket/docs test
       - run: pnpm --filter @ket/docs check:coverage
       - run: pnpm --filter @ket/docs build
+      - run: pnpm --filter @ket/docs check:mcp
       - run: pnpm --filter @ket/docs exec playwright test -c e2e/playwright.config.ts --project e2e
 
   # 08 §5.2 (#126): the Helm chart lints and renders (helm pinned in deploy/helm/mise.toml, no cluster)
