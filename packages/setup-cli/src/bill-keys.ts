@@ -63,7 +63,14 @@ const CH = "existing clickhouse";
 const DORIS = "existing doris";
 
 export const BILL_KEYS: readonly BillKey[] = [
-  { table: "", key: "schema", type: "integer", required: true, values: ["1"], text: "the bill format: `1`" },
+  {
+    table: "",
+    key: "schema",
+    type: "integer",
+    required: true,
+    values: ["1"],
+    text: "the bill format: `1`",
+  },
   {
     table: "",
     key: "name",
@@ -71,7 +78,13 @@ export const BILL_KEYS: readonly BillKey[] = [
     required: true,
     text: "the install name: lower-case letters, digits, `.`, `_`, `-`, up to 40, starting with a letter or digit; prefix of every container, volume and the network",
   },
-  { table: "image", key: "repo", type: "string", required: true, text: "image repository, e.g. `ghcr.io/<owner>/ket`" },
+  {
+    table: "image",
+    key: "repo",
+    type: "string",
+    required: true,
+    text: "image repository, e.g. `ghcr.io/<owner>/ket`",
+  },
   {
     table: "image",
     key: "tag",
@@ -81,9 +94,27 @@ export const BILL_KEYS: readonly BillKey[] = [
   },
   { table: "network", key: "name", type: "string", derived: "<name>", text: "the Docker network" },
   { table: "ket", key: "container", type: "string", derived: "<name>", text: "the Ket container" },
-  { table: "ket", key: "secrets_volume", type: "string", derived: "<name>-secrets", text: "the volume holding the secret files" },
-  { table: "ket", key: "public_port", type: "integer", default: 8080, text: "host port of the public listener" },
-  { table: "ket", key: "admin_port", type: "integer", default: 9090, text: "host port of the admin listener (health, metrics)" },
+  {
+    table: "ket",
+    key: "secrets_volume",
+    type: "string",
+    derived: "<name>-secrets",
+    text: "the volume holding the secret files",
+  },
+  {
+    table: "ket",
+    key: "public_port",
+    type: "integer",
+    default: 8080,
+    text: "host port of the public listener",
+  },
+  {
+    table: "ket",
+    key: "admin_port",
+    type: "integer",
+    default: 9090,
+    text: "host port of the admin listener (health, metrics)",
+  },
   {
     table: "ket",
     key: "admin_bind",
@@ -185,7 +216,14 @@ export const BILL_KEYS: readonly BillKey[] = [
     applies: "managed clickhouse",
     text: "container memory limit, like `4g` or `512m`",
   },
-  { table: "analytics", key: "url", type: "string", required: true, applies: CH, text: "`http(s)://host:port`" },
+  {
+    table: "analytics",
+    key: "url",
+    type: "string",
+    required: true,
+    applies: CH,
+    text: "`http(s)://host:port`",
+  },
   {
     table: "analytics",
     key: "user",
@@ -202,7 +240,14 @@ export const BILL_KEYS: readonly BillKey[] = [
     applies: `${CH}, doris`,
     text: "database name",
   },
-  { table: "analytics", key: "cluster", type: "string", default: "", applies: CH, text: "`KET_CH_CLUSTER`" },
+  {
+    table: "analytics",
+    key: "cluster",
+    type: "string",
+    default: "",
+    applies: CH,
+    text: "`KET_CH_CLUSTER`",
+  },
   {
     table: "analytics",
     key: "fe_image",
@@ -227,9 +272,30 @@ export const BILL_KEYS: readonly BillKey[] = [
     applies: "managed doris",
     text: "the network's /24; FE at `.10`, BE at `.11`",
   },
-  { table: "analytics", key: "host", type: "string", required: true, applies: DORIS, text: "FE host name or IPv4 address" },
-  { table: "analytics", key: "query_port", type: "integer", default: 9030, applies: DORIS, text: "FE MySQL protocol port" },
-  { table: "analytics", key: "http_port", type: "integer", default: 8030, applies: DORIS, text: "FE HTTP (Stream Load) port" },
+  {
+    table: "analytics",
+    key: "host",
+    type: "string",
+    required: true,
+    applies: DORIS,
+    text: "FE host name or IPv4 address",
+  },
+  {
+    table: "analytics",
+    key: "query_port",
+    type: "integer",
+    default: 9030,
+    applies: DORIS,
+    text: "FE MySQL protocol port",
+  },
+  {
+    table: "analytics",
+    key: "http_port",
+    type: "integer",
+    default: 8030,
+    applies: DORIS,
+    text: "FE HTTP (Stream Load) port",
+  },
   {
     table: "analytics",
     key: "replication",
@@ -317,7 +383,7 @@ export const BILL_KEYS: readonly BillKey[] = [
     table: "env",
     key: "KET_*",
     type: "string",
-    text: 'a `KET_*` value as a string, or a secret ref whose file is the key',
+    text: "a `KET_*` value as a string, or a secret ref whose file is the key",
   },
 ];
 

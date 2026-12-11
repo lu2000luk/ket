@@ -1,6 +1,8 @@
 // bill.toml (11 §12.4): every choice of an install, never a secret. A secret is `{ secret = "<FILE>", source = … }`,
 // the file of that name in the install's secrets volume. `toBill` and `fromBill` round-trip an Answers (secret
 // values and the owner account excluded).
+
+import { billKey } from "./bill-keys.ts";
 import {
   type AnalyticsKind,
   type Answers,
@@ -20,7 +22,6 @@ import {
   validSubnet,
   validVolume,
 } from "./model.ts";
-import { billKey } from "./bill-keys.ts";
 import {
   parseToml,
   TomlError,
