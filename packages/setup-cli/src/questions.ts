@@ -52,6 +52,8 @@ export interface AskCtx {
 
 /** Settings ket-setup itself decides; expert mode does not offer them. */
 const MANAGED = new Set([
+  // derived from the hidden [docs] table, never asked (30 §13.3)
+  "KET_DOCS_UPSTREAM",
   "KET_SECRET_KEY_BASE",
   "KET_ENCRYPTION_KEYS",
   "KET_CH_PASSWORD",

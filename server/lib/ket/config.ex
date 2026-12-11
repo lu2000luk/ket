@@ -119,6 +119,7 @@ defmodule Ket.Config do
     ai_resp_cache_mb: [type: :pos_integer, default: 256],
     mcp_profile: [type: {:in, [:full, :docs_only]}, default: :full],
     mcp_public_docs: [type: :boolean, default: false],
+    docs_upstream: [type: {:or, [:string, nil]}],
     allow_dashboard_upload_elixir_plugins: [type: :boolean, default: false],
     allow_dashboard_restart: [type: {:or, [:boolean, nil]}],
     hook_cache_max_mb: [type: :pos_integer, default: 64],
@@ -276,6 +277,8 @@ defmodule Ket.Config do
     # MCP (07 §4.4, OD-71): `docs-only` nodes serve only the docs profile; public docs need no token
     {:mcp_profile, "KET_MCP_PROFILE", :mcp_profile, false},
     {:mcp_public_docs, "KET_MCP_PUBLIC_DOCS", :bool, false},
+    # the ket-docs container (30 §13.2, KetWeb.Docs): set, `/docs` is streamed to it; unset, the bundled markdown
+    {:docs_upstream, "KET_DOCS_UPSTREAM", :url, false},
     # hook output cache (03 §6.4): node-local size bound
     {:hook_cache_max_mb, "KET_HOOK_CACHE_MAX_MB", :pos_int, false},
     # request analysis (13 §22): the recording kill switch of this node and its kept-trace budget per second
