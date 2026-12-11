@@ -9,19 +9,28 @@ import {
   Scripts,
   ScrollRestoration,
   useRouteError,
+  useRouteLoaderData,
 } from "react-router";
 import type { Route } from "./+types/root";
 import appCss from "./app.css?url";
-import { getSite } from "./content/store.server.ts";
+import { locate } from "./content/locate.server.ts";
+import { versionTo } from "./content/versions.ts";
 
 export const links: Route.LinksFunction = () => [{ rel: "stylesheet", href: appCss }];
 
-export async function loader() {
-  const site = await getSite();
+export async function loader({ request }: Route.LoaderArgs) {
+  const { version, versions, site } = await locate(new URL(request.url).pathname);
+  const latest = versions.find((v) => v.latest);
   return {
     base: site.base,
     tabs: site.tabs,
+    /** the search index of this version (`latest`, `1.2`, `next`) */
     version: site.version,
+    /** links in the shell go below this prefix (`v/1.2`) */
+    prefix: version.prefix,
+    label: version.version,
+    /** the latest line, for the banner on older versions and `next` */
+    latest: version.latest || !latest ? null : { label: latest.version },
     // the no-JS search page needs the server (30 §9, §12.1)
     searchPage: process.env.DOCS_TARGET !== "static",
     repoUrl: process.env.DOCS_REPO_URL || null,
@@ -60,14 +69,37 @@ export default function App() {
 
 export function ErrorBoundary() {
   const error = useRouteError();
+  const root = useRouteLoaderData<typeof loader>("root");
   const missing = isRouteErrorResponse(error) && error.status === 404;
+  // the page route's 404 names pages like the missing one (30 §15)
+  const found: { to: string; title: string }[] =
+    missing && Array.isArray(error.data?.suggestions) ? error.data.suggestions : [];
   return (
-    <main className="mx-auto flex min-h-dvh max-w-[480px] flex-col justify-center gap-3 px-4">
+    <main className="mx-auto flex min-h-dvh max-w-[480px] flex-col justify-center gap-4 px-4">
       <title>{missing ? "Page not found · Ket docs" : "Error · Ket docs"}</title>
       <h1 className="font-semibold text-section">
         {missing ? "Page not found" : "Something went wrong"}
       </h1>
-      <Link to="/" className="text-body text-brand-text underline underline-offset-4">
+      {found.length > 0 && (
+        <nav aria-label="Similar pages">
+          <ul className="flex flex-col border-gray-400 border-y py-1">
+            {found.map((s) => (
+              <li key={s.to}>
+                <Link
+                  to={s.to}
+                  className="flex min-h-8 items-center rounded-lg px-2 text-body text-muted-foreground outline-none hover:bg-gray-200 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  {s.title}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      )}
+      <Link
+        to={versionTo(root?.prefix ?? "", "")}
+        className="text-body text-brand-text underline underline-offset-4"
+      >
         Ket docs
       </Link>
     </main>

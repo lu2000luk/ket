@@ -8,6 +8,8 @@ const server = process.env.DOCS_TARGET !== "static";
 export default [
   route("_health", "routes/health.ts"),
   route("_config.js", "routes/config-js.ts"),
+  route("sitemap.xml", "routes/sitemap.ts"),
+  route("robots.txt", "routes/robots.ts"),
   ...(server
     ? [route("api/search", "routes/search-api.ts"), route("search", "routes/search.tsx")]
     : []),

@@ -12,9 +12,32 @@ pnpm --filter @ket/docs check:size   # file-size budgets of the build
 ```
 
 Build env: `DOCS_BASE` (`/docs`; `/` on a public domain), `DOCS_TARGET` (`docker`; `static`), `DOCS_REPO_URL`
-(links into the repo outside the site, the repository button), `DOCS_REF` (their ref, `HEAD`), `DOCS_PUBLIC_URL`
-(absolute links in the markdown twins). Runtime env (Docker server and `_config.js`): `DOCS_FEATURE_<NAME>`
-switches (`on`/`off`, 30 §12.4), `DOCS_PUBLIC_URL`, `PORT`.
+(links into the repo outside the site, the repository button), `DOCS_REF` (their ref for the checkout, `HEAD`),
+`DOCS_PUBLIC_URL` (absolute links in the markdown twins, canonical links, sitemap), `DOCS_VERSIONS`,
+`DOCS_NEXT_REF`, `DOCS_VERSION`, `DOCS_REPO_ROOT` (versions below). Runtime env (Docker server and `_config.js`):
+`DOCS_FEATURE_<NAME>` switches (`on`/`off`, 30 §12.4), `DOCS_PUBLIC_URL`, `DOCS_EDIT_URL`, `DOCS_PUBLIC`, `PORT`.
+
+Versions (30 §11): one per release line `x.y`, from branch `release/x.y` when it exists, else the newest tag
+`vx.y.z`. `DOCS_VERSIONS` picks them, comma-separated: `all-current-major` (default: every minor of the newest
+major plus the last minor of each earlier major), `latest`, `all`, `x.y`, `next` (adds `DOCS_NEXT_REF`, default
+`master`, at `<base>/next/`), or `checkout` (the working tree only). The newest line is served at `<base>/<path>`,
+the others at `<base>/v/<x.y>/<path>`, each with its own search index; a version whose commit is `HEAD` builds from
+the working tree, the others from `git archive`. Without release lines, in a shallow clone or without git, the
+working tree is the only version (`DOCS_VERSION` names it). `node scripts/versions.mjs` prints the set. Old versions
+show a banner and a `rel=canonical` to the latest; the select keeps the path or opens that version's home.
+
+Page footer: "Edit this page" from `DOCS_EDIT_URL` (`https://github.com/<owner>/ket/edit/{ref}/{path}`; generated
+pages open their source, such as the Op module, with the command that regenerates them) and the date of the newest
+commit touching the page (none on shallow builds). Also `<base>/sitemap.xml` (latest version), `<base>/robots.txt`
+(`DOCS_PUBLIC=false` disallows all), a 404 page with similar pages, and every version's alias redirects as
+`public/_redirects` (Pages, Netlify) and `.data/redirects.json`.
+
+```sh
+# the versions e2e against a fixture repository with three release lines
+node test/fixtures/versions-repo.ts /tmp/ket-docs-versions
+DOCS_REPO_ROOT=/tmp/ket-docs-versions DOCS_VERSIONS=all,next pnpm --filter @ket/docs build
+pnpm --filter @ket/docs exec playwright test -c e2e/playwright.config.ts --project versions
+```
 
 Routes: every page at `<base>/<path>`, its markdown twin at `<base>/<path>.md` (home: `<base>/index.md`) and on
 `Accept: text/markdown`, `<base>/_config.js` (feature switches, theme before first paint), `<base>/_health`, and

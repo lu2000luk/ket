@@ -2,33 +2,35 @@ import { data, redirect } from "react-router";
 import { sitePath } from "../base.ts";
 import { Article } from "../components/article.tsx";
 import { Shell } from "../components/shell.tsx";
+import { locate } from "../content/locate.server.ts";
 import { pruneNav } from "../content/nav-prune.ts";
-import { getPage, getSite, pagePath } from "../content/store.server.ts";
+import { runSearch } from "../content/search.ts";
+import { editUrl } from "../content/source.ts";
+import { getPage, getSearch, getSite, getVersionSite, pagePath } from "../content/store.server.ts";
+import type { Site } from "../content/types.ts";
+import { type Version, versionTo } from "../content/versions.ts";
 import { readFeatures } from "../features.ts";
 import type { Route } from "./+types/page";
-
-const below = (pathname: string, base: string) =>
-  base === "/" ? pathname.slice(1) : pathname === base ? "" : pathname.slice(base.length + 1);
 
 const text = (body: string, status: number) =>
   new Response(body, { status, headers: { "content-type": "text/plain; charset=utf-8" } });
 
-// Markdown twins (30 §10.3): `<path>.md` (the home page's is `index.md`), or `Accept: text/markdown` on a page URL.
+// Markdown twins (30 §10.3): `<path>.md` (the home page's is `index.md`), or `Accept: text/markdown` on a page URL,
+// in every version.
 const twin: Route.MiddlewareFunction = async ({ request }, next) => {
   const url = new URL(request.url);
-  const site = await getSite();
-  const rel = below(url.pathname, site.base);
   const accept = request.headers.get("accept") ?? "";
-  const isMd = rel.endsWith(".md");
+  const isMd = url.pathname.endsWith(".md");
   if (!isMd && !(accept.includes("text/markdown") && !accept.includes("text/html"))) return next();
   if (!readFeatures(process.env).markdown) return text("Not found\n", 404);
-  const path = pagePath(isMd ? rel.slice(0, -3) : rel);
+  const { version, site, rest } = await locate(url.pathname);
+  const path = pagePath(isMd ? rest.slice(0, -3) : rest);
   const alias = site.aliases[path];
   if (alias !== undefined) {
     const to = isMd ? sitePath(site.base, `${alias || "index"}.md`) : sitePath(site.base, alias);
     return new Response(null, { status: 301, headers: { location: to } });
   }
-  const page = await getPage(path);
+  const page = await getPage(path, version.key);
   if (!page) return text("Not found\n", 404);
   return new Response(page.md, {
     headers: {
@@ -41,17 +43,70 @@ const twin: Route.MiddlewareFunction = async ({ request }, next) => {
 
 export const middleware: Route.MiddlewareFunction[] = [twin];
 
-export async function loader({ params }: Route.LoaderArgs) {
-  const site = await getSite();
-  const path = pagePath(params["*"] ?? "");
+const DATE = new Intl.DateTimeFormat("en", {
+  year: "numeric",
+  month: "short",
+  day: "numeric",
+  timeZone: "UTC",
+});
+
+/** Where the version select sends each version: the same page when it exists there, else that version's home. */
+async function alternates(versions: Version[], path: string) {
+  const out = [];
+  for (const v of versions) {
+    const s = await getVersionSite(v.key);
+    if (!s) continue;
+    const here = Object.hasOwn(s.pages, path) && !s.pages[path].hidden;
+    out.push({
+      key: v.key,
+      label: v.version,
+      latest: v.latest,
+      to: versionTo(v.prefix, here ? path : ""),
+    });
+  }
+  return out;
+}
+
+/** The 404 page's suggestions: aliases ending like the missing path, then search hits for its last segment's words,
+ * then for all its words (30 §15). */
+async function suggestions(site: Site, version: Version, path: string) {
+  const words = (p: string) => p.split(/[/._-]+/).filter((w) => w.length > 1);
+  const out = new Map<string, { to: string; title: string }>();
+  const last = path.split("/").pop() ?? "";
+  for (const [from, to] of Object.entries(site.aliases))
+    if (last && from.split("/").pop() === last && site.pages[to])
+      out.set(to, { to: versionTo(version.prefix, to), title: site.pages[to].title });
+  const index = words(path).length ? await getSearch(version.key) : null;
+  for (const q of [words(last), words(path)]) {
+    if (!index || !q.length) continue;
+    for (const h of runSearch(index, q.join(" "))) {
+      if (out.size >= 6) break;
+      if (!out.has(h.path) && !site.pages[h.path]?.hidden)
+        out.set(h.path, { to: versionTo(version.prefix, h.path), title: h.page });
+    }
+  }
+  return [...out.values()];
+}
+
+export async function loader({ request }: Route.LoaderArgs) {
+  const { version, versions, site, rest } = await locate(new URL(request.url).pathname);
+  const path = pagePath(rest);
   const alias = site.aliases[path];
-  if (alias !== undefined) throw redirect(sitePath(site.base, alias), 301);
-  const page = await getPage(path);
-  if (!page) throw data(null, { status: 404 });
+  // router-relative: React Router adds the basename to a loader's redirect
+  if (alias !== undefined) throw redirect(versionTo(version.prefix, alias), 301);
+  const page = await getPage(path, version.key);
+  if (!page) throw data({ suggestions: await suggestions(site, version, path) }, { status: 404 });
   const order = page.tab ? (site.order[page.tab] ?? []) : [];
   const at = order.indexOf(path);
   const ref = (p: string | undefined) =>
     p === undefined ? null : { path: p, title: site.pages[p]?.title ?? p };
+  const features = readFeatures(process.env);
+  const latest = await getSite();
+  const origin = (process.env.DOCS_PUBLIC_URL ?? "").replace(/\/$/, "");
+  const canonical = origin + sitePath(latest.base, Object.hasOwn(latest.pages, path) ? path : "");
+  const edit = features.edit
+    ? editUrl(process.env.DOCS_EDIT_URL, site.ref, page.source.path)
+    : null;
   return {
     page: {
       path: page.path,
@@ -64,6 +119,10 @@ export async function loader({ params }: Route.LoaderArgs) {
     nav: page.tab ? pruneNav(site.nav[page.tab] ?? [], path) : [],
     prev: at > 0 ? ref(order[at - 1]) : null,
     next: at >= 0 ? ref(order[at + 1]) : null,
+    canonical: version.latest ? null : canonical,
+    versions: features.versions && versions.length > 1 ? await alternates(versions, path) : [],
+    updated: features.last_updated && page.updated ? DATE.format(new Date(page.updated)) : null,
+    edit: edit ? { url: edit, command: page.source.command ?? null } : null,
   };
 }
 
@@ -73,17 +132,29 @@ export function headers() {
 
 export function meta({ loaderData }: Route.MetaArgs) {
   if (!loaderData) return [{ title: "Ket docs" }];
-  const { page } = loaderData;
+  const { page, canonical } = loaderData;
   return [
     { title: page.path ? `${page.title} · Ket docs` : "Ket docs" },
     ...(page.description ? [{ name: "description", content: page.description }] : []),
+    // older versions and `next` point search engines at the latest (30 §11.1)
+    ...(canonical ? [{ tagName: "link", rel: "canonical", href: canonical }] : []),
   ];
 }
 
 export default function Page({ loaderData }: Route.ComponentProps) {
-  const { page, nav, prev, next } = loaderData;
+  const { page, nav, prev, next, versions, updated, edit } = loaderData;
   return (
-    <Shell tab={page.tab} nav={nav} current={page.path} toc={page.toc} prev={prev} next={next}>
+    <Shell
+      tab={page.tab}
+      nav={nav}
+      current={page.path}
+      toc={page.toc}
+      prev={prev}
+      next={next}
+      versions={versions}
+      updated={updated}
+      edit={edit}
+    >
       <Article html={page.html} />
     </Shell>
   );
