@@ -1283,6 +1283,46 @@ defmodule Ket.Webhooks do
     """
   end
 
+  @doc """
+  `docs/reference/data/webhook-events.json` (30 §5.2, written by `mix ket.gen.webhooks`): `event_type_catalog/1`
+  with a payload schema per event inferred from its example (types, nesting, `date-time` strings, nulls), the
+  envelope, the signature headers and the retry schedule in seconds.
+  """
+  @spec reference_json() :: String.t()
+  def reference_json do
+    events =
+      for e <- event_type_catalog(),
+          do:
+            e
+            |> Map.take([:type, :scope, :subscribable, :description, :example])
+            |> Map.put(:schema, schema_of(e.example))
+
+    md_json(%{
+      envelope: %{example: envelope_example(), schema: schema_of(envelope_example())},
+      headers: ~w(webhook-id webhook-timestamp webhook-signature),
+      retries_s: Deliver.schedule(),
+      events: events
+    }) <> "\n"
+  end
+
+  defp schema_of(%{} = m) when not is_struct(m),
+    do: %{type: "object", properties: Map.new(m, fn {k, v} -> {to_string(k), schema_of(v)} end)}
+
+  defp schema_of([v | _]), do: %{type: "array", items: schema_of(v)}
+  defp schema_of([]), do: %{type: "array"}
+  defp schema_of(nil), do: %{type: "null"}
+  defp schema_of(b) when is_boolean(b), do: %{type: "boolean"}
+  defp schema_of(i) when is_integer(i), do: %{type: "integer"}
+  defp schema_of(f) when is_float(f), do: %{type: "number"}
+
+  defp schema_of(s) when is_binary(s) do
+    if s =~ ~r/^\d{4}-\d\d-\d\dT\d\d:\d\d/,
+      do: %{type: "string", format: "date-time"},
+      else: %{type: "string"}
+  end
+
+  defp schema_of(_other), do: %{type: "string"}
+
   defp envelope_example,
     do: %{
       id: "wdl_01h455vb4pex5vsknk084sn02q",
