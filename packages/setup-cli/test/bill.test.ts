@@ -3,7 +3,9 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { renderData, renderDoc } from "../scripts/gen-bill-doc.ts";
 import { fromBill, setBillTag } from "../src/bill.ts";
+import { BILL_KEYS, BILL_TABLES, billKey } from "../src/bill-keys.ts";
 import { run } from "../src/cli.ts";
 import type { Docker, RunOpts } from "../src/docker.ts";
 import { type FileIo, offerBill } from "../src/install.ts";
@@ -48,6 +50,30 @@ test("toml: the subset parses; everything else fails with line and column", () =
     ["a = [1]", /arrays hold strings only/],
   ];
   for (const [src, re] of bad) assert.throws(() => parseToml(src), re, src);
+});
+
+test("bill keys: every key has a text, tables are known, defaults apply, the docs are current", () => {
+  const tables = new Set(BILL_TABLES.map((t) => t.table));
+  for (const k of BILL_KEYS) {
+    assert.ok(tables.has(k.table), `${k.table}.${k.key}`);
+    assert.ok(k.text.length > 3, `${k.table}.${k.key} has no text`);
+  }
+  assert.throws(() => billKey("ket", "nope"), /not in BILL_KEYS/);
+  // a minimal bill gets the table's defaults
+  const a = fromBill(
+    'schema = 1\nname = "k"\n[image]\nrepo = "r"\ntag = "t"\n[ket]\nsecret_key_base = { secret = "KET_SECRET_KEY_BASE" }\nencryption_keys = { secret = "KET_ENCRYPTION_KEYS" }\n[analytics]\nkind = "duckdb"\n',
+  );
+  assert.equal(a.publicPort, billKey("ket", "public_port").default);
+  assert.equal(a.adminBind, billKey("ket", "admin_bind").default);
+  assert.equal(a.storage.kind, "volume");
+  assert.equal(a.appDb.kind, "sqlite");
+  const root = join(here, "../../..");
+  assert.equal(
+    readFileSync(join(root, "docs/reference/bill-toml.md"), "utf8"),
+    renderDoc(readFileSync(join(root, "docs/reference/bill-toml.md"), "utf8")),
+    "bill-toml.md is stale: pnpm --filter @ket/setup-cli docs:gen",
+  );
+  assert.equal(readFileSync(join(root, "docs/reference/data/bill.json"), "utf8"), renderData());
 });
 
 test("bill: the fixture parses; edits are validated with the table and key", () => {

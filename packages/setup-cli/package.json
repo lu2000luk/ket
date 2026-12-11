@@ -7,6 +7,7 @@
   "type": "module",
   "scripts": {
     "gen": "node scripts/gen-env.ts",
+    "docs:gen": "node scripts/gen-bill-doc.ts",
     "coverage": "scriptc coverage src/main.ts --fail-on blockers",
     "compile": "scriptc build src/main.ts -o dist/ket-setup",
     "compile:windows": "scriptc build src/main.ts -o dist/ket-setup --ffi scriptc-windows.ffi.json",

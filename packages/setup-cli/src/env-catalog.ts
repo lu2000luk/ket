@@ -47,12 +47,12 @@ export const ENV_GROUPS: { group: string; vars: EnvVar[] }[] = [
       {
         "name": "KET_HTTP_HOST_PORT",
         "def": "8080",
-        "help": ""
+        "help": "host port of the public listener (container port 8080)"
       },
       {
         "name": "KET_ADMIN_HOST_PORT",
         "def": "9090",
-        "help": ""
+        "help": "host port of the admin listener (container port 9090)"
       }
     ]
   },
@@ -67,7 +67,7 @@ export const ENV_GROUPS: { group: string; vars: EnvVar[] }[] = [
       {
         "name": "KET_HTTP_PORT",
         "def": "8080",
-        "help": "fixed: the port mapping and healthcheck target container port 8080; change KET_HTTP_HOST_PORT instead"
+        "help": "fixed: the port mapping and healthcheck target container port 8080; change KET_HTTP_HOST_PORT instead port of the public listener: app API, edge APIs, dashboard and /mcp"
       },
       {
         "name": "KET_ADMIN_PORT",
@@ -112,17 +112,17 @@ export const ENV_GROUPS: { group: string; vars: EnvVar[] }[] = [
       {
         "name": "KET_APP_DB_URL",
         "def": "file:/var/lib/ket/app.db",
-        "help": ""
+        "help": "the app database: file:<path> (SQLite), libsql:// (Turso) or postgres://; default <KET_DATA_DIR>/app.db"
       },
       {
         "name": "KET_APP_DB_READ_URL",
         "def": "",
-        "help": ""
+        "help": "optional read replica of the app database"
       },
       {
         "name": "KET_APP_DB_POOL_SIZE",
         "def": "20",
-        "help": ""
+        "help": "app database connections per node"
       }
     ]
   },
@@ -152,7 +152,7 @@ export const ENV_GROUPS: { group: string; vars: EnvVar[] }[] = [
       {
         "name": "KET_DUCKDB_THREADS",
         "def": "",
-        "help": ""
+        "help": "DuckDB threads (default: CPU count)"
       },
       {
         "name": "KET_DUCKDB_BACKUPS",
@@ -187,7 +187,7 @@ export const ENV_GROUPS: { group: string; vars: EnvVar[] }[] = [
       {
         "name": "KET_DORIS_PASSWORD",
         "def": "",
-        "help": ""
+        "help": "password of KET_DORIS_USER (any characters)"
       },
       {
         "name": "KET_DORIS_REPLICATION",
@@ -207,12 +207,12 @@ export const ENV_GROUPS: { group: string; vars: EnvVar[] }[] = [
       {
         "name": "KET_CH_URL",
         "def": "http://clickhouse:8123/ket",
-        "help": ""
+        "help": "ClickHouse HTTP URL with the database, http://user:pass@host:8123/ket; required with clickhouse"
       },
       {
         "name": "KET_CH_READ_URL",
         "def": "",
-        "help": ""
+        "help": "optional ClickHouse URL for reads (a replica)"
       },
       {
         "name": "KET_CH_CLUSTER",
@@ -237,7 +237,7 @@ export const ENV_GROUPS: { group: string; vars: EnvVar[] }[] = [
       {
         "name": "KET_STORAGE_URL",
         "def": "file:///var/lib/ket/objects",
-        "help": ""
+        "help": "object storage for uploads, exports and backups: file:///<absolute dir>"
       }
     ]
   },
@@ -257,7 +257,7 @@ export const ENV_GROUPS: { group: string; vars: EnvVar[] }[] = [
       {
         "name": "KET_MCP_PUBLIC_DOCS",
         "def": "false",
-        "help": ""
+        "help": "true: the docs tools of /mcp answer without a token"
       },
       {
         "name": "KET_VALKEY_URL",
@@ -282,17 +282,17 @@ export const ENV_GROUPS: { group: string; vars: EnvVar[] }[] = [
       {
         "name": "KET_HTTP_ACCEPTORS",
         "def": "256",
-        "help": ""
+        "help": "acceptor processes of the public listener"
       },
       {
         "name": "KET_HTTP_MAX_CONNECTIONS",
         "def": "16384",
-        "help": ""
+        "help": "open connections the public listener accepts"
       },
       {
         "name": "KET_INGEST_MAX_INFLIGHT",
         "def": "4096",
-        "help": ""
+        "help": "ingest requests in flight per node; past it ingest sheds load"
       }
     ]
   },
@@ -322,7 +322,7 @@ export const ENV_GROUPS: { group: string; vars: EnvVar[] }[] = [
       {
         "name": "KET_GEO_SOURCE",
         "def": "headers_then_geoip",
-        "help": ""
+        "help": "geo precedence: headers_then_geoip | geoip | headers"
       },
       {
         "name": "KET_GEO_CUSTOM_HEADERS",
@@ -342,12 +342,12 @@ export const ENV_GROUPS: { group: string; vars: EnvVar[] }[] = [
       {
         "name": "KET_INGEST_REGION_SUBDIVISION_HEADER",
         "def": "",
-        "help": ""
+        "help": "the subdivision header of that mapping, e.g. cf-region-code"
       },
       {
         "name": "KET_INGEST_SKEW_THRESHOLD_MS",
         "def": "60000",
-        "help": ""
+        "help": "client clock skew past which event timestamps are corrected (02 §4.10), ms"
       },
       {
         "name": "KET_INGEST_SYNC_HOOK_MAX_MS",
@@ -362,12 +362,12 @@ export const ENV_GROUPS: { group: string; vars: EnvVar[] }[] = [
       {
         "name": "KET_GEOIP_ASN_DB",
         "def": "/var/lib/ket/geoip/dbip-asn-lite.mmdb",
-        "help": ""
+        "help": "the ASN mmdb file"
       },
       {
         "name": "KET_GEOIP_AUTO_UPDATE",
         "def": "true",
-        "help": ""
+        "help": "monthly refresh of the default GeoIP files; false on air-gapped installs"
       },
       {
         "name": "KET_AI_CATALOG_SYNC",
@@ -442,27 +442,27 @@ export const ENV_GROUPS: { group: string; vars: EnvVar[] }[] = [
       {
         "name": "KET_SYMBOLIZER_MEMORY_MAX",
         "def": "1610612736",
-        "help": ""
+        "help": "cgroup memory.max of the symbolizer, bytes (1.5 GiB)"
       },
       {
         "name": "KET_SYMBOLIZER_THREADS",
         "def": "2",
-        "help": ""
+        "help": "symbolizer worker threads"
       },
       {
         "name": "KET_SYMBOLIZER_MODE",
         "def": "nocgroup",
-        "help": ""
+        "help": "process | nocgroup"
       },
       {
         "name": "KET_SYMCACHE_DIR",
         "def": "/var/lib/ket/symcache",
-        "help": ""
+        "help": "symbolizer work dir"
       },
       {
         "name": "KET_SYMCACHE_MAX_BYTES",
         "def": "10737418240",
-        "help": ""
+        "help": "cap on the symbol caches the symbolizer keeps mapped, bytes (10 GiB)"
       },
       {
         "name": "KET_KRM_BIN",
@@ -472,7 +472,7 @@ export const ENV_GROUPS: { group: string; vars: EnvVar[] }[] = [
       {
         "name": "KET_KRM_SOCKET",
         "def": "/var/lib/ket/krm/krm.sock",
-        "help": ""
+        "help": "the self-monitor's local socket"
       }
     ]
   },
@@ -487,7 +487,7 @@ export const ENV_GROUPS: { group: string; vars: EnvVar[] }[] = [
       {
         "name": "KET_WORKERD_PROCS",
         "def": "1",
-        "help": ""
+        "help": "workerd processes per scripts node"
       },
       {
         "name": "KET_WORKERD_MEMORY_MAX",
@@ -502,12 +502,12 @@ export const ENV_GROUPS: { group: string; vars: EnvVar[] }[] = [
       {
         "name": "KET_SCRIPTS_MAX_INFLIGHT",
         "def": "256",
-        "help": ""
+        "help": "script invocations in flight per node"
       },
       {
         "name": "KET_SCRIPTS_SANDBOX_PROCS",
         "def": "1",
-        "help": ""
+        "help": "separate workerd processes for scripts.test runs, so a test never stalls production hooks"
       },
       {
         "name": "KET_RENDER_MAX_CONCURRENCY",
@@ -522,7 +522,7 @@ export const ENV_GROUPS: { group: string; vars: EnvVar[] }[] = [
       {
         "name": "KET_SCRIPTS_WAL_HOOK_MAX_LAG_S",
         "def": "3600",
-        "help": ""
+        "help": "the lag part of that budget, seconds"
       },
       {
         "name": "KET_PLUGINS_ENABLED",
@@ -532,7 +532,7 @@ export const ENV_GROUPS: { group: string; vars: EnvVar[] }[] = [
       {
         "name": "KET_PLUGINS_DIR",
         "def": "/var/lib/ket/plugins",
-        "help": ""
+        "help": "directory compiled plugin OTP apps load from"
       },
       {
         "name": "KET_ALLOW_DASHBOARD_UPLOAD_ELIXIR_PLUGINS",
@@ -562,12 +562,12 @@ export const ENV_GROUPS: { group: string; vars: EnvVar[] }[] = [
       {
         "name": "KET_TSC_BIN",
         "def": "/opt/tsc/lib/tsc",
-        "help": ""
+        "help": "the TypeScript 7 native tsc: a path or a name on PATH"
       },
       {
         "name": "KET_ESM_URL",
         "def": "https://esm.sh",
-        "help": ""
+        "help": "esm.sh base URL for npm imports in scripts"
       },
       {
         "name": "KET_TAILWIND_BIN",
@@ -577,17 +577,17 @@ export const ENV_GROUPS: { group: string; vars: EnvVar[] }[] = [
       {
         "name": "KET_UI_VENDOR_DIR",
         "def": "/opt/ket/ui-vendor",
-        "help": ""
+        "help": "the vendored UI libraries and their lock"
       },
       {
         "name": "KET_UI_COMPILE_CONCURRENCY",
         "def": "2",
-        "help": ""
+        "help": "UI compiles at once per node"
       },
       {
         "name": "KET_UI_NPM_REGISTRY",
         "def": "https://registry.npmjs.org",
-        "help": ""
+        "help": "npm registry ui_kit.vendor_add downloads from"
       }
     ]
   },
@@ -622,7 +622,7 @@ export const ENV_GROUPS: { group: string; vars: EnvVar[] }[] = [
       {
         "name": "KET_TELEMETRY_AI_SAMPLE_RATIO",
         "def": "0.001",
-        "help": ""
+        "help": "share of AI proxy requests under /ai/ traced (0-1)"
       }
     ]
   },
@@ -662,7 +662,7 @@ export const ENV_GROUPS: { group: string; vars: EnvVar[] }[] = [
       {
         "name": "KET_RAILWAY_API_URL",
         "def": "https://backboard.railway.com/graphql/v2",
-        "help": ""
+        "help": "Railway's GraphQL endpoint"
       }
     ]
   }

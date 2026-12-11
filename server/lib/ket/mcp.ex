@@ -24,7 +24,7 @@ defmodule Ket.MCP do
   `listChanged` is false), no tasks extension and no MCP Apps `ui://` views yet.
   """
   use Boundary,
-    deps: [Ket.Actor, Ket.Authz, Ket.Docs, Ket.Error, Ket.Ops, Ket.Tenancy, Ket.Trace],
+    deps: [Ket.Actor, Ket.Authz, Ket.Config, Ket.Docs, Ket.Error, Ket.Ops, Ket.Tenancy, Ket.Trace],
     exports: [RequestState, Session]
 
   alias Ket.{Actor, Error}

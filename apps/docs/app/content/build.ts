@@ -17,6 +17,7 @@ import { makeHighlighter } from "./highlight.ts";
 import { hrefOf, type LinkEnv, resolveLink, twinPath } from "./links.ts";
 import { type Rendered, renderMarkdown } from "./markdown.ts";
 import { buildNav } from "./nav.ts";
+import { loadReference, refKind, renderReference } from "./reference.ts";
 import { isGenerated, listDocs, type Meta, parseMeta, pathOf } from "./tree.ts";
 import type { PageData, PageMeta, Site } from "./types.ts";
 
@@ -36,8 +37,10 @@ export interface BuildOptions {
   version?: string;
   /** OpenAPI document for `tryit op=` checks; default `server/priv/openapi/ket.json` when present */
   openapi?: string | null;
-  /** hook catalog for `tryit hook=` checks; default `packages/script-types/hooks.json` when present */
+  /** hook catalog for `tryit hook=` checks and the hook page; default `packages/script-types/hooks.json` */
   hooks?: string | null;
+  /** the reference data of 30 §5.2 (#601); default `<docsDir>/reference/data` */
+  referenceData?: string;
 }
 
 export interface Built {
@@ -76,7 +79,7 @@ export async function buildSite(opts: BuildOptions): Promise<Built> {
       if (l === "tryit") tryit = true;
       else if (l) langs.add(l);
     }
-  langs.add("json").add("ts");
+  langs.add("json").add("ts").add("bash");
 
   // docs/ may live outside the repo root in tests: map `docs/…` there
   const abs = (repoRel: string) =>
@@ -121,6 +124,22 @@ export async function buildSite(opts: BuildOptions): Promise<Built> {
     const r = await renderMarkdown(f, texts.get(f) ?? "", env);
     rendered.set(f, r);
     errors.push(...r.errors);
+  }
+  // reference page kinds (30 §6.3): rich HTML from the reference data replaces the generated markdown's
+  const ref = loadReference(
+    openapi && existsSync(openapi) ? openapi : null,
+    opts.referenceData ?? join(docsDir, "reference", "data"),
+    hooksFile && existsSync(hooksFile) ? hooksFile : null,
+  );
+  for (const f of files) {
+    const kind = refKind(f);
+    const r = rendered.get(f);
+    if (!kind || !r) continue;
+    const out = await renderReference(kind, f, texts.get(f) ?? "", ref, env);
+    if (!out) continue;
+    r.html = out.html;
+    r.toc = out.toc;
+    r.anchors = new Set(out.anchors);
   }
   for (const [f, r] of rendered)
     for (const l of r.links) {
