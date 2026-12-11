@@ -278,6 +278,8 @@ export function Shell(props: {
   toc: TocItem[];
   prev: PageRef | null;
   next: PageRef | null;
+  /** a reference page with a try-it column: 1 120 px of content, no TOC (30 §7) */
+  wide?: boolean;
   children: ReactNode;
 }) {
   const root = useRouteLoaderData<typeof rootLoader>("root");
@@ -351,8 +353,10 @@ export function Shell(props: {
           </aside>
         )}
         <main id="content" className="min-w-0 flex-1 px-4 pt-8 pb-12 sm:px-8 lg:px-12">
-          <div className="mx-auto flex max-w-[1000px] justify-center gap-12">
-            <div className="min-w-0 max-w-[720px] flex-1">
+          <div
+            className={`mx-auto flex justify-center gap-12 ${props.wide ? "max-w-[1120px]" : "max-w-[1000px]"}`}
+          >
+            <div className={`min-w-0 flex-1 ${props.wide ? "" : "max-w-[720px]"}`}>
               {props.children}
               <PrevNext prev={prev} next={next} />
               {root?.contributing && props.current !== root.contributing && (
@@ -366,7 +370,7 @@ export function Shell(props: {
                 </footer>
               )}
             </div>
-            {props.toc.length > 1 && (
+            {props.toc.length > 1 && !props.wide && (
               <aside className="sticky top-20 hidden max-h-[calc(100dvh-112px)] w-[200px] shrink-0 self-start overflow-y-auto xl:block">
                 <Toc toc={props.toc} />
               </aside>

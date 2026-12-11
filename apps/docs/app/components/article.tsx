@@ -1,5 +1,33 @@
-import type { KeyboardEvent, MouseEvent } from "react";
+import { type KeyboardEvent, lazy, type MouseEvent, Suspense, useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { useNavigate } from "react-router";
+import type { PanelSpec } from "../tryit/panel.tsx";
+
+// the try-it panel and the mock load with the first panel a reader opens (30 §8.1)
+const Panel = lazy(() => import("../tryit/panel.tsx"));
+
+interface OpenPanel {
+  box: HTMLElement;
+  spec: PanelSpec;
+  key: number;
+}
+let panelSeq = 0;
+
+/** What a try-it slot asks for: an Op (page or `tryit op=` fence, whose body is the request to start from) or a
+ * toolset. */
+function specOf(box: HTMLElement): PanelSpec {
+  const op = box.dataset.op ?? box.dataset.tryitOp;
+  let prefill: PanelSpec["prefill"];
+  if (box.dataset.tryitOp) {
+    try {
+      const v = JSON.parse(box.querySelector("pre")?.textContent ?? "");
+      if (v && typeof v === "object" && !Array.isArray(v)) prefill = v;
+    } catch {
+      // not JSON: the Op's example stands
+    }
+  }
+  return { op, toolset: box.dataset.toolset, prefill };
+}
 
 const BASE = import.meta.env.BASE_URL;
 
@@ -39,9 +67,28 @@ function selectTab(tab: HTMLElement, focus = false) {
  * (the HTML is built once at build time, 30 §5.1, and ships as a string, not as a React tree). */
 export function Article({ html }: { html: string }) {
   const navigate = useNavigate();
+  const [panels, setPanels] = useState<OpenPanel[]>([]);
+  // a new page drops the panels of the old one
+  // biome-ignore lint/correctness/useExhaustiveDependencies: html is the page identity
+  useEffect(() => setPanels([]), [html]);
+
+  const close = (box: HTMLElement) => {
+    delete box.dataset.open;
+    setPanels((ps) => ps.filter((p) => p.box !== box));
+    box.querySelector<HTMLElement>("[data-tryit-open]")?.focus();
+  };
 
   const onClick = (e: MouseEvent<HTMLElement>) => {
     const t = e.target as Element;
+    const opener = t.closest<HTMLElement>("button[data-tryit-open]");
+    if (opener) {
+      const box = opener.closest<HTMLElement>("[data-tryit]");
+      if (box && box.dataset.open === undefined) {
+        box.dataset.open = "";
+        setPanels((ps) => [...ps, { box, spec: specOf(box), key: ++panelSeq }]);
+      }
+      return;
+    }
     const copy = t.closest<HTMLElement>("button[data-copy]");
     if (copy) return copyCode(copy);
     const tab = t.closest<HTMLElement>('[role="tab"]');
@@ -88,12 +135,23 @@ export function Article({ html }: { html: string }) {
   };
 
   return (
-    <article
-      className="prose"
-      onClick={onClick}
-      onKeyDown={onKeyDown}
-      // biome-ignore lint/security/noDangerouslySetInnerHtml: built at build time from the repo's markdown, raw HTML limited to an allowlist (content/markdown.ts)
-      dangerouslySetInnerHTML={{ __html: html }}
-    />
+    <>
+      <article
+        className="prose"
+        onClick={onClick}
+        onKeyDown={onKeyDown}
+        // biome-ignore lint/security/noDangerouslySetInnerHtml: built at build time from the repo's markdown, raw HTML limited to an allowlist (content/markdown.ts)
+        dangerouslySetInnerHTML={{ __html: html }}
+      />
+      {panels.map((p) =>
+        createPortal(
+          <Suspense fallback={<div className="tryit-panel tp-loading" aria-busy="true" />}>
+            <Panel spec={p.spec} onClose={() => close(p.box)} />
+          </Suspense>,
+          p.box,
+          String(p.key),
+        ),
+      )}
+    </>
   );
 }

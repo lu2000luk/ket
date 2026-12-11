@@ -84,6 +84,11 @@ curl -X POST -H "authorization: Bearer $KET_TOKEN" -H 'content-type: application
 #    "truncated": false, "url": "https://ket.example.com/api/v1/objects/…", "export_id": "exr_…", "expires_at": "…"}
 ```
 
+```tryit op=insights.export
+{"env_id": "env_01h455vb4pex5vsknk084sn02q", "insight_id": "ins_01h455vb4pex5vsknk084sn02q", "format": "csv",
+ "variables": {"date_from": "-28d"}, "timezone": "Europe/Rome"}
+```
+
 Other inputs: `viz`, `theme` (`light`, `dark` or `{background, accent, contrast}`), `scale`, `width`, `height`,
 `locale`, `segment` (a time heatmap segment), `title`, `include` (`{table, chart, metadata}`), `shape`, `paper`,
 `orientation`, `params` (SQL), `inline`, and `async: true` (returns `{"status": "running", "export_id": …}`; poll

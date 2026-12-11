@@ -8,6 +8,7 @@ import {
   type LucideIcon,
   MessageSquareWarning,
   OctagonAlert,
+  Play,
   TriangleAlert,
 } from "lucide-react";
 import { createElement } from "react";
@@ -32,4 +33,8 @@ export const ICONS = {
   caution: svg(OctagonAlert, 16, "callout-icon"),
   copy: svg(Copy, 14, "icon-copy"),
   check: svg(Check, 14, "icon-check"),
+  play: svg(Play, 14, "icon-play"),
 };
+
+/** The opener of a try-it panel (30 §8): the panel chunk and the mock load on its first click. */
+export const TRYIT_OPEN = `<button type="button" class="tryit-open" data-tryit-open="" data-feature="try-it">${ICONS.play}<span>Try it</span></button>`;
