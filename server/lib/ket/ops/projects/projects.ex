@@ -7,13 +7,17 @@ defmodule Ket.Ops.Projects.Output do
     title: "Project",
     type: :object,
     properties: %{
-      id: %Schema{type: :string},
-      org_id: %Schema{type: :string},
-      slug: %Schema{type: :string},
-      name: %Schema{type: :string},
+      id: %Schema{type: :string, description: "Project id (`prj_...`)"},
+      org_id: %Schema{type: :string, description: "Org id (`org_...`)"},
+      slug: %Schema{type: :string, description: "unique in the org; part of the git clone URL"},
+      name: %Schema{type: :string, description: "display name"},
       timezone: %Schema{type: :string, description: "IANA zone of day boundaries in insights"},
-      inserted_at: %Schema{type: :string, format: :"date-time"},
-      updated_at: %Schema{type: :string, format: :"date-time"}
+      inserted_at: %Schema{
+        type: :string,
+        format: :"date-time",
+        description: "when it was created"
+      },
+      updated_at: %Schema{type: :string, format: :"date-time", description: "last change"}
     }
   })
 
@@ -202,12 +206,169 @@ defmodule Ket.Ops.Projects.Update do
          do: {:ok, Output.render(updated), OrgUpdate.changes(p, updated, Map.keys(attrs))}
   end
 
-  defp zone(nil), do: :ok
+  @doc false
+  # `:ok` for nil or a known IANA zone (projects.create checks it too)
+  def zone(nil), do: :ok
 
-  defp zone(tz) do
+  def zone(tz) do
     case DateTime.now(tz) do
       {:ok, _} -> :ok
       _ -> {:error, Error.new(:invalid_input, "unknown timezone #{inspect(tz)}")}
     end
+  end
+end
+
+defmodule Ket.Ops.Projects.Create do
+  @moduledoc "Op `projects.create` (08 §2.5 `/:org`; the quickstart's first project, 30 §6.1)."
+  alias Ket.Ops.Environments.Create.Output, as: EnvOutput
+  alias Ket.Ops.Projects.{Output, Update}
+  alias OpenApiSpex.Schema
+
+  defmodule Example do
+    @moduledoc false
+    def env(id, slug, name, kind),
+      do: %{
+        id: id,
+        project_id: "prj_01h455vb4pex5vsknk084sn02q",
+        slug: slug,
+        name: name,
+        kind: to_string(kind),
+        config_version: 0,
+        retention_days: 365,
+        identity_link_env_id: nil,
+        behaviour: Ket.Tenancy.env_behaviour(%{kind: kind}),
+        inserted_at: "2026-03-01T10:00:00.000Z",
+        updated_at: "2026-03-01T10:00:00.000Z"
+      }
+  end
+
+  defmodule Input do
+    @moduledoc false
+    require OpenApiSpex
+
+    OpenApiSpex.schema(%{
+      title: "ProjectCreateInput",
+      type: :object,
+      properties: %{
+        org_id: %Schema{type: :string, description: "Org id (`org_...`)"},
+        slug: %Schema{
+          type: :string,
+          pattern: "^[a-z0-9][a-z0-9-]*$",
+          maxLength: 63,
+          description: "unique in the org; part of the git clone URL, never changes"
+        },
+        name: %Schema{type: :string, minLength: 1, maxLength: 200, description: "display name"},
+        timezone: %Schema{
+          type: :string,
+          description: "IANA zone, e.g. `Europe/Rome`; default UTC"
+        },
+        environments: %Schema{
+          type: :array,
+          minItems: 1,
+          maxItems: 20,
+          description: "default: `dev` (development) and `prod` (production)",
+          items: %Schema{
+            type: :object,
+            properties: %{
+              slug: %Schema{
+                type: :string,
+                pattern: "^[a-z0-9][a-z0-9-]*$",
+                maxLength: 63,
+                description: "unique in the project"
+              },
+              name: %Schema{type: :string, minLength: 1, description: "display name"},
+              kind: %Schema{
+                type: :string,
+                enum: ["production", "staging", "development", "custom"],
+                description: "sets the default behaviour switches"
+              }
+            },
+            required: [:slug, :name, :kind],
+            additionalProperties: false
+          }
+        }
+      },
+      required: [:org_id, :slug, :name],
+      additionalProperties: false
+    })
+  end
+
+  defmodule CreateOutput do
+    @moduledoc false
+    require OpenApiSpex
+
+    OpenApiSpex.schema(%{
+      title: "ProjectCreateOutput",
+      type: :object,
+      properties: %{
+        project: Output,
+        environments: %Schema{type: :array, items: EnvOutput}
+      }
+    })
+  end
+
+  use Ket.Op,
+    name: "projects.create",
+    summary: "Create a project with its environments",
+    description: """
+    Creates a project in the organization with its environments in one step: by default `dev` (development) and
+    `prod` (production), or the list in environments (slug, name, kind: production, staging, development or
+    custom). The slug is unique in the org, uses lowercase letters, digits and dashes, and never changes (it is part
+    of the git clone URL). timezone (an IANA zone, default UTC) sets day boundaries in insights. Needs project
+    admin at the org level (org owner or admin). More environments later: environments.create.
+    """,
+    permission: "projects:admin",
+    scope: :org,
+    input: Input,
+    output: CreateOutput,
+    http: {:post, "/api/v1/orgs/:org_id/projects"},
+    risk: :write,
+    toolset: :projects,
+    examples: [
+      %{
+        input: %{org_id: "org_01h455vb4pex5vsknk084sn02q", slug: "app", name: "App"},
+        output: %{
+          project: Output.example(),
+          environments: [
+            Example.env("env_01h455vb4pex5vsknk084sn02q", "dev", "Development", :development),
+            Example.env("env_01h455vb4pex5vsknk084sn02r", "prod", "Production", :production)
+          ]
+        },
+        note: "a project with the default dev and prod environments"
+      }
+    ]
+
+  @impl true
+  def run(actor, input, opts) do
+    params = Ket.Op.params(input)
+    org_id = opts[:target].org_id
+
+    envs =
+      case params[:environments] do
+        list when is_list(list) and list != [] -> Enum.map(list, &env_attrs/1)
+        _ -> Ket.Tenancy.default_environments()
+      end
+
+    attrs =
+      params
+      |> Map.take([:slug, :name, :timezone])
+      |> Map.put(:org_id, org_id)
+
+    with :ok <- Update.zone(attrs[:timezone]),
+         {:ok, {project, made}} <- Ket.Tenancy.create_project(attrs, envs) do
+      environments = Enum.map(made, &EnvOutput.render/1)
+
+      # in the Op's transaction: the org events commit with the project (OD-84)
+      for e <- environments,
+          do: :ok = Ket.Webhooks.enqueue_org("environment.created", org_id, actor, e)
+
+      {:ok, %{project: Output.render(project), environments: environments}}
+    end
+  end
+
+  # the schema checked the fields; Ecto.Enum casts the kind
+  defp env_attrs(e) do
+    e = Map.new(e, fn {k, v} -> {to_string(k), v} end)
+    %{slug: e["slug"], name: e["name"], kind: e["kind"]}
   end
 end

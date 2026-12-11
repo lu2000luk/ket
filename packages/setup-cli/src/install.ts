@@ -445,7 +445,18 @@ export async function install(docker: Docker, ui: Ui, opts: InstallOpts): Promis
     const admin = a.admin;
     await ui.spin(`Owner account ${admin.email}`, async () => {
       const r = await docker(
-        ["exec", "-i", n.ket, "/opt/ket/bin/ket-entry", "admin", "create", admin.email],
+        // the first project (dev and prod environments), so the dashboard has somewhere to start
+        [
+          "exec",
+          "-i",
+          n.ket,
+          "/opt/ket/bin/ket-entry",
+          "admin",
+          "create",
+          admin.email,
+          "--project",
+          "app",
+        ],
         {
           input: `${admin.password}\n`,
         },
@@ -458,7 +469,7 @@ export async function install(docker: Docker, ui: Ui, opts: InstallOpts): Promis
   ui.say(`  doctor:  docker exec ${n.ket} /opt/ket/bin/ket-entry doctor`);
   if (!a.admin)
     ui.say(
-      `  owner:   docker exec -it ${n.ket} /opt/ket/bin/ket-entry admin create you@example.com`,
+      `  owner:   docker exec -it ${n.ket} /opt/ket/bin/ket-entry admin create you@example.com --project app`,
     );
   ui.say(`  secrets: in the Docker volume ${n.secrets} (never on the host)`);
   await offerBill(q, a, opts);

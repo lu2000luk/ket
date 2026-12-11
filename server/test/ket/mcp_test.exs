@@ -570,8 +570,14 @@ defmodule Ket.MCPTest do
       assert {:ok, hosting} = Docs.read("guides/self-hosting/README.md")
       assert {:ok, ^hosting} = Docs.read("docs/guides/self-hosting")
       assert hosting =~ "aliases=guides/self-hosting/README.md"
-      assert {:ok, "<!-- ket: aliases=compliance/toms.md -->" <> _} = Docs.read("compliance/toms.md")
-      refute Enum.any?(Docs.files(), fn {path, _} -> String.starts_with?(path, "guides/self-hosting/") end)
+
+      assert {:ok, "<!-- ket: aliases=compliance/toms.md -->" <> _} =
+               Docs.read("compliance/toms.md")
+
+      refute Enum.any?(Docs.files(), fn {path, _} ->
+               String.starts_with?(path, "guides/self-hosting/")
+             end)
+
       assert {:error, :not_found} = Docs.read("plan/07-ai-agent-and-mcp.md")
       assert {:error, :not_found} = Docs.read("../server/mix.exs")
       assert {:ok, decl} = Docs.script_api("KetEvent")

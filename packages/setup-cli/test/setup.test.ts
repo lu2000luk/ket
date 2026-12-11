@@ -575,6 +575,8 @@ test("install creates the owner account through docker exec with the password on
     "admin",
     "create",
     "me@example.com",
+    "--project",
+    "app",
   ]);
   assert.equal(exec?.opts?.input, "a-long-password!\n");
   assert.ok(!t.output().includes("a-long-password!"));

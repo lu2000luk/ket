@@ -422,6 +422,33 @@ defmodule Ket.Tenancy do
     end)
   end
 
+  @doc """
+  Creates a project with its environments in one transaction (`projects.create`, `ket admin create --project`):
+  `{:ok, {project, envs}}` with the environments in the given order.
+  """
+  @spec create_project(map(), [map()]) ::
+          {:ok, {struct(), [struct()]}} | {:error, Ecto.Changeset.t()}
+  def create_project(attrs, envs) do
+    Repo.transact(fn ->
+      with {:ok, project} <- create_project(attrs) do
+        Enum.reduce_while(envs, {:ok, {project, []}}, fn e, {:ok, {p, acc}} ->
+          case create_environment(Map.put(e, :project_id, p.id)) do
+            {:ok, env} -> {:cont, {:ok, {p, acc ++ [env]}}}
+            {:error, _} = err -> {:halt, err}
+          end
+        end)
+      end
+    end)
+  end
+
+  @doc "The environments a new project gets when none are named: `dev` (development) and `prod` (production)."
+  @spec default_environments() :: [map()]
+  def default_environments,
+    do: [
+      %{slug: "dev", name: "Development", kind: :development},
+      %{slug: "prod", name: "Production", kind: :production}
+    ]
+
   def get_project(id), do: fetch(Project, id)
   def list_projects(org_id), do: list(Project, org_id: org_id)
 

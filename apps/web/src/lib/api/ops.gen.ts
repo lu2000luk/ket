@@ -862,6 +862,7 @@ export const OPS = {
   "product_metrics.sources": ["GET", "/environments/{env_id}/product_metrics/sources", "List the product metric sources"],
   "product_metrics.update": ["PATCH", "/environments/{env_id}/product_metrics/{id}", "Change a product metric"],
   "product_metrics.values": ["GET", "/environments/{env_id}/product_metrics/values", "Read the current product metric values"],
+  "projects.create": ["POST", "/orgs/{org_id}/projects", "Create a project with its environments"],
   "projects.get": ["GET", "/projects/{project_id}", "Get a project"],
   "projects.list": ["GET", "/orgs/{org_id}/projects", "List the projects of an organization"],
   "projects.update": ["PATCH", "/projects/{project_id}", "Rename a project or change its timezone"],

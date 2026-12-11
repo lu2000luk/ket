@@ -454,6 +454,19 @@ Rename an organization or change its slug. Permission `projects:admin`, risk wri
 | `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
 | `slug` | string |  | changes every dashboard URL and git clone URL of the org |
 
+### `projects_create`
+
+Create a project with its environments. Permission `projects:admin`, risk write · REST: [`projects.create`](../api/projects/projects.create.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `environments` | object[] |  | default: `dev` (development) and `prod` (production) |
+| `name` | string | yes | display name |
+| `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
+| `slug` | string | yes | unique in the org; part of the git clone URL, never changes |
+| `timezone` | string |  | IANA zone, e.g. `Europe/Rome`; default UTC |
+
 ### `projects_get`
 
 Get a project. Permission `projects:read`, risk read (read-only, idempotent, core) · REST: [`projects.get`](../api/projects/projects.get.md).

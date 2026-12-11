@@ -1098,6 +1098,7 @@ defmodule Ket.Ops do
     Ket.Ops.Members.Update,
     Ket.Ops.Orgs.Get,
     Ket.Ops.Orgs.Update,
+    Ket.Ops.Projects.Create,
     Ket.Ops.Projects.Get,
     Ket.Ops.Projects.List,
     Ket.Ops.Projects.Update,

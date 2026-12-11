@@ -61,6 +61,29 @@ defmodule Ket.CLI.AdminTest do
     assert err =~ "name one with --org"
   end
 
+  test "--project creates the org's first project with dev and prod once" do
+    assert {0, out, _} = cli(~w(admin create p@ket.dev --project app), "long enough pass\n")
+    assert out =~ "p@ket.dev created, owner of org default, project app"
+
+    org = Repo.get_by!(Org, slug: "default")
+    project = Ket.Tenancy.get_project_by_slug(org.id, "app")
+    envs = Repo.all(Ket.Tenancy.Environment)
+
+    assert Enum.sort(Enum.map(envs, &{&1.slug, &1.kind, &1.project_id})) ==
+             [{"dev", :development, project.id}, {"prod", :production, project.id}]
+
+    # an existing project is kept as it is
+    assert {0, out, _} =
+             cli(~w(admin create p@ket.dev --project app --reset), "another long pass\n")
+
+    assert out =~ "updated, owner of org default, project app"
+    assert length(Repo.all(Ket.Tenancy.Environment)) == 2
+
+    assert {1, _, err} = cli(~w(admin create q@ket.dev --project Bad_Slug), "long enough pass\n")
+    assert err =~ "slug"
+    refute Repo.get_by(Member, email: "q@ket.dev")
+  end
+
   test "bad input: short password, bad email, no password, unknown flag" do
     assert {1, _, err} = cli(~w(admin create c@ket.dev), "short\n")
     assert err =~ "12..1024 characters"
