@@ -36,6 +36,8 @@ export interface RefData {
   script: Obj;
   webhooks: Obj | null;
   errors: Map<string, { status: number; meaning: string }>;
+  /** config.json vars, in env-vars.md order */
+  config: Obj[];
 }
 
 const readJson = (file: string): Obj | null =>
@@ -75,10 +77,11 @@ export function loadReference(
     script: readJson(join(dataDir, "script-api.json")) ?? {},
     webhooks: readJson(join(dataDir, "webhook-events.json")),
     errors,
+    config: arr(readJson(join(dataDir, "config.json"))?.vars).map(obj),
   } satisfies RefData;
 }
 
-export type RefKind = "op" | "toolset" | "hooks" | "webhooks" | "scripts";
+export type RefKind = "op" | "toolset" | "hooks" | "webhooks" | "scripts" | "env";
 
 /** The page kind of `docs/<file>`, or null for prose (and the generated indexes). */
 export function refKind(file: string): RefKind | null {
@@ -87,6 +90,7 @@ export function refKind(file: string): RefKind | null {
   if (file === "reference/hooks.md") return "hooks";
   if (file === "reference/webhook-events.md") return "webhooks";
   if (file === "reference/scripts/globals.md") return "scripts";
+  if (file === "reference/env-vars.md") return "env";
   return null;
 }
 
@@ -95,9 +99,13 @@ export function refKind(file: string): RefKind | null {
 export const esc = (s: string) =>
   s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
+/** Pointers into docs/plan, which the site does not publish: `(01 §13)`, `(plan 11 §12.4)`, `(OD-61, 04 §3.6)`. */
+export const stripPlanRefs = (s: string) =>
+  s.replace(/\s*\((?:plan:? )?(?:\d\d §|OD-\d|R-\d|ADR-\d)[^)]*\)/g, "");
+
 /** One-paragraph descriptions (field docs): `code`, **bold** and line breaks; everything else is text. */
 export function inline(md: string): string {
-  return esc(md.trim())
+  return esc(stripPlanRefs(md).trim())
     .replace(/`([^`]+)`/g, "<code>$1</code>")
     .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
     .replace(/\s*\n\s*/g, " ");
@@ -288,7 +296,9 @@ export async function renderReference(
           ? await hooksPage(file, markdown, data, env)
           : kind === "scripts"
             ? await scriptsPage(file, markdown, data, env)
-            : await webhooksPage(file, markdown, data, env);
+            : kind === "env"
+              ? await envPage(file, markdown, data, env)
+              : await webhooksPage(file, markdown, data, env);
   return out && { ...out, anchors: anchorsOf(out.html) };
 }
 
@@ -594,7 +604,9 @@ async function hooksPage(file: string, markdown: string, data: RefData, env: Ren
     const sync = obj(f.sync);
     parts.push(heading("h3", id, `<code>${esc(id)}</code>`, toc, id));
     if (f.fires) parts.push(`<p class="ref-lead">${inline(`Fires ${str(f.fires)}.`)}</p>`);
-    const chips = [chip("API", str(f.api)), chip("Call site", str(f.call_site))];
+    // the API path only when it says more than the heading (`jobs.job(name).run`)
+    const chips = str(f.api) === id ? [] : [chip("API", str(f.api))];
+    chips.push(chip("Call site", str(f.call_site)));
     const t = ms(sync.default_timeout_ms);
     if (t) chips.push(chip("Timeout", `${t} / ${ms(sync.max_timeout_ms)}`));
     if (sync.fail_mode) chips.push(chip("On error", str(sync.fail_mode)));
@@ -702,4 +714,38 @@ async function scriptsPage(file: string, markdown: string, data: RefData, env: R
     if (ex.code) parts.push(example(ex, `ge-${i}`));
   });
   return { html: parts.join("\n"), toc };
+}
+
+/** One env var as a field row: name, type and required on one line, meaning under it, then default and values. */
+function envField(v: Obj): string {
+  const id = str(v.name).toLowerCase();
+  const values = arr(v.values).map(String);
+  const req = v.required === true ? "required" : v.required ? `required ${str(v.required)}` : "";
+  const meta: string[] = [];
+  if (v.default !== null && v.default !== undefined && v.default !== "")
+    meta.push(`Default <code>${esc(str(v.default))}</code>`);
+  if (v.example) meta.push(`Example <code>${esc(str(v.example))}</code>`);
+  if (v.setting) meta.push(`setting, ${esc(str(v.setting))}`);
+  if (v.secret && v.type !== "secret") meta.push("secret");
+  if (v.compose_only) meta.push("compose only");
+  return `<div class="field" id="${esc(id)}"><div class="field-head"><a class="field-name" href="#${esc(id)}">${esc(str(v.name))}</a><span class="field-type">${esc(str(v.type))}</span>${req ? `<span class="field-required">${esc(req)}</span>` : ""}</div>${v.meaning ? `<div class="field-desc">${inline(str(v.meaning))}</div>` : ""}${meta.length ? `<div class="field-meta">${meta.join(" · ")}</div>` : ""}${values.length ? `<div class="field-enum">${values.map((x) => `<code>${esc(x)}</code>`).join("")}</div>` : ""}</div>`;
+}
+
+/** The env vars: the markdown's prose and group headings, each table replaced by field rows (a 4-column table
+ * does not fit the prose width). Groups are the markdown's `##` sections in order. */
+async function envPage(file: string, markdown: string, data: RefData, env: RenderEnv) {
+  if (!data.config.length) return null;
+  const groups: Obj[][] = [];
+  for (const v of data.config) {
+    const last = groups.at(-1);
+    if (last && last[0].group === v.group) last.push(v);
+    else groups.push([v]);
+  }
+  const r = await renderMarkdown(file, markdown.replace(/^\|.*\n?/gm, ""), env);
+  let i = 0;
+  const html = r.html.replace(/<\/h2>/g, () => {
+    const vs = groups[i++] ?? [];
+    return `</h2>${vs.length ? `<div class="fields">${vs.map(envField).join("")}</div>` : ""}`;
+  });
+  return { html, toc: r.toc };
 }

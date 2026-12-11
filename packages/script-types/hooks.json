@@ -6438,7 +6438,7 @@
         "fail_mode": "open",
         "allow_fail_closed": false,
         "fanout": "all",
-        "waits_before": "Ket sends the final bytes and emits the request row (04 §9.3)",
+        "waits_before": "Ket sends the final bytes and emits the request row",
         "result_schema": null,
         "effects_allowed": [
           "ai.tag",

@@ -146,7 +146,8 @@ defmodule Ket.Error do
     conflict:
       "The change conflicts with the current state (a unique key, a stale version, a running job).",
     confirmation_required:
-      "A destructive Op needs `confirm` (REST) or the MCP confirmation step.",
+      "A model's call (MCP or the agent) needs a human approval first; `details.confirm.policy` says how " <>
+        "(`form`, `url` on Ket's own page, or `second_member`). REST and script callers never get it.",
     approval_required:
       "The change waits for a second member's approval (`details.approval_request`).",
     unavailable:

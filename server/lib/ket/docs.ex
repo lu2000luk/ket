@@ -40,6 +40,14 @@ defmodule Ket.Docs do
     if bundled? or not File.dir?(@repo_docs), do: priv, else: @repo_docs
   end
 
+  @doc """
+  `text` without its pointers into `docs/plan` (not published): `(01 §13)`, `(plan 11 §12.4)`, `(OD-61, 04 §3.6)`,
+  `(R-25)`. For generated user text; the docs site drops the same ones from reference data (`stripPlanRefs`).
+  """
+  @spec strip_plan_refs(String.t()) :: String.t()
+  def strip_plan_refs(text),
+    do: String.replace(text, ~r/\s*\((?:plan:? )?(?:\d\d §|OD-\d|R-\d|ADR-\d)[^)]*\)/u, "")
+
   @doc "Every bundled markdown file as `{path, title}` (path relative to the root, `/`-separated), sorted by path."
   @spec files() :: [{String.t(), String.t()}]
   def files, do: index().files

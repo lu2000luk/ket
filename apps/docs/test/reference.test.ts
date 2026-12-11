@@ -12,6 +12,7 @@ import {
   type RefData,
   refKind,
   renderReference,
+  stripPlanRefs,
 } from "../app/content/reference.ts";
 // @ts-expect-error: a plain ESM script without types
 import { coverage } from "../scripts/check-coverage.mjs";
@@ -187,6 +188,28 @@ const data: RefData = {
     ],
   },
   errors: new Map([["conflict", { status: 409, meaning: "It conflicts." }]]),
+  config: [
+    {
+      name: "KET_SECRET_KEY_BASE",
+      group: "Required",
+      type: "secret",
+      required: true,
+      secret: true,
+      default: null,
+      meaning: "64+ bytes (01 §13)",
+      values: null,
+    },
+    {
+      name: "KET_ANALYTICS_DB",
+      group: "Analytics database",
+      type: "enum",
+      required: false,
+      default: "clickhouse",
+      setting: "restart",
+      meaning: "the backend",
+      values: ["clickhouse", "duckdb"],
+    },
+  ],
 };
 
 describe("reference page kinds", () => {
@@ -198,7 +221,6 @@ describe("reference page kinds", () => {
     expect(refKind("reference/hooks.md")).toBe("hooks");
     expect(refKind("reference/webhook-events.md")).toBe("webhooks");
     expect(refKind("reference/scripts/globals.md")).toBe("scripts");
-    expect(refKind("reference/env-vars.md")).toBeNull();
   });
 
   it("an Op page: endpoint, fact badges, field lists with deep-link ids, errors, examples with cURL", async () => {
@@ -275,6 +297,26 @@ describe("reference page kinds", () => {
     expect(html).toContain("docs/x.md");
     expect(html).toContain("always durable");
     expect(html).toContain("waits before the next event");
+    // the API chip only where the path differs from the id
+    expect(html).not.toContain(">users.created</span>");
+    expect(html).toContain(">jobs.job(name).run</span>");
+  });
+
+  it("the env var page: the markdown's prose and groups, each table replaced by field rows", async () => {
+    const md =
+      "# Environment variables\n\nIntro.\n\n## Required\n\n| Variable |\n|---|\n| `KET_SECRET_KEY_BASE` |\n\n## Analytics database\n\n| Variable |\n|---|\n| `KET_ANALYTICS_DB` |\n";
+    expect(refKind("reference/env-vars.md")).toBe("env");
+    const page = await renderReference("env", "reference/env-vars.md", md, data, env);
+    const html = page?.html ?? "";
+    expect(html).not.toContain("<table");
+    expect(page?.toc.map((t) => t.id)).toEqual(["required", "analytics-database"]);
+    expect(page?.anchors).toContain("ket_analytics_db");
+    expect(html.indexOf('id="ket_secret_key_base"')).toBeLessThan(
+      html.indexOf('id="analytics-database"'),
+    );
+    expect(html).toContain("64+ bytes</div>");
+    expect(html).toContain("Default <code>clickhouse</code> · setting, restart");
+    expect(html).toContain("<code>duckdb</code>");
   });
 
   it("the webhook page replaces the markdown's examples with typed payloads", async () => {
@@ -320,6 +362,12 @@ describe("reference page kinds", () => {
     ).toBe(
       `curl -X GET "$KET_URL/api/v1/envs/env_1/flags?limit=5" \\\n  -H "authorization: Bearer $KET_TOKEN"`,
     );
+  });
+
+  it("plan pointers are dropped from user text", () => {
+    expect(
+      stripPlanRefs("a (01 §13), b (plan 11 §12.4) c (OD-61, 04 §3.6) d (R-25) e (kept)"),
+    ).toBe("a, b c d e (kept)");
   });
 
   it("field text is escaped; only code and bold become markup", () => {
