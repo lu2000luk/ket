@@ -106,6 +106,16 @@ export const mock = {
     await start();
     return send({ type: "decide", id, approve });
   },
+  /** A script's bridge op as an API Op call: the bridge's answer, or null when no Op has that name. */
+  async op(
+    op: string,
+    args: Obj,
+  ): Promise<
+    { ok: true; data: unknown } | { ok: false; error: { code: string; message: string } } | null
+  > {
+    await start();
+    return send({ type: "op", op, args });
+  },
   async reset(): Promise<void> {
     await start();
     await send({ type: "reset" });

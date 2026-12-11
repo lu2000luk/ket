@@ -6,6 +6,7 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildSite, writeSite } from "../app/content/build.ts";
 import { buildMock, writeMock } from "../app/mock/build.ts";
+import { buildTryit, writeTryit } from "../app/tryit/build.ts";
 
 const app = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const repoRoot = resolve(app, "../..");
@@ -30,6 +31,8 @@ const mock = buildMock(
   built.site.version,
 );
 writeMock(mock, join(app, ".data", built.site.version, "mock"));
+// the script, hook, webhook and env panels (30 §8.6–§8.8)
+writeTryit(buildTryit(repoRoot), join(app, ".data", built.site.version, "tryit"));
 console.log(
   `docs data: ${built.pages.length} pages, ${built.site.tabs.length} tabs, ${built.assets.length} files, ${mock.index.routes.length} mock Ops, ${Date.now() - started} ms`,
 );

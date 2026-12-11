@@ -2,19 +2,28 @@ import { reactRouter } from "@react-router/dev/vite";
 import tailwindcss from "@tailwindcss/vite";
 import { defineConfig } from "vite";
 import { siteBase } from "./app/base.ts";
+import { runnerShims } from "./app/runner/shims/plugin.ts";
+
+// the script runner's worker (30 §8.6) and everything only it loads
+const RUNNER = /[\\/](?:app[\\/]runner|runtime[\\/]script-api|cli[\\/]src[\\/]local)[\\/]/;
 
 // Assets live under the docs base too (`/docs/assets/…`), so the site works behind Ket's `/docs` proxy (30 §13).
 export default defineConfig({
   base: siteBase(process.env.DOCS_BASE) === "/" ? "/" : `${siteBase(process.env.DOCS_BASE)}/`,
-  plugins: [tailwindcss(), reactRouter()],
+  plugins: [runnerShims(), tailwindcss(), reactRouter()],
   // the try-it worker (30 §8) loads each tag's spec and validators on demand, so it must stay an ES module;
-  // the prefixes let check:size find its chunks
+  // the prefixes let check:size find its chunks (`mock-`, `mock-v-`, and `runner-` for the script runner's)
   worker: {
     format: "es",
+    plugins: () => [runnerShims()],
     rolldownOptions: {
       output: {
+        entryFileNames: (c) =>
+          `assets/${RUNNER.test(c.facadeModuleId ?? "") ? "runner-" : ""}[name]-[hash].js`,
         chunkFileNames: (c) =>
-          `assets/mock-${c.facadeModuleId?.includes("/validators/") ? "v-" : ""}[name]-[hash].js`,
+          c.moduleIds.some((m) => RUNNER.test(m))
+            ? "assets/runner-[name]-[hash].js"
+            : `assets/mock-${c.facadeModuleId?.includes("/validators/") ? "v-" : ""}[name]-[hash].js`,
       },
     },
   },

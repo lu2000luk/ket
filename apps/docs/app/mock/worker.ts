@@ -1,5 +1,6 @@
 // The mock's Web Worker (30 §8.1): the engine and the MCP shim run here, loaded on the first panel opened. Every
 // input is a same-origin chunk Vite built from `.data/<version>/mock/` (no fetch, nothing leaves the origin).
+import { bridgeOp } from "./bridge-op.ts";
 import { createEngine, type Engine, type EngineState } from "./engine.ts";
 import { type Field, fieldsOf } from "./fields.ts";
 import { createMcp, type Mcp, type McpCtx } from "./mcp.ts";
@@ -22,6 +23,7 @@ export type Request =
   | { type: "describe"; op: string }
   | { type: "tool"; name: string }
   | { type: "decide"; id: string; approve: boolean }
+  | { type: "op"; op: string; args: Obj }
   | { type: "reset" };
 
 export interface Described {
@@ -117,6 +119,8 @@ async function handle(m: Request): Promise<unknown> {
     }
     case "decide":
       return mcp.decide(m.id, m.approve);
+    case "op":
+      return bridgeOp(engine, m.op, m.args);
     case "reset":
       engine.reset();
       mcp.reset();
@@ -136,7 +140,7 @@ scope.onmessage = async (e) => {
   const { id, msg } = e.data;
   try {
     const value = await handle(msg);
-    const mutates = msg.type === "rest" || msg.type === "mcp" || msg.type === "reset";
+    const mutates = ["rest", "mcp", "op", "reset"].includes(msg.type);
     scope.postMessage({
       id,
       ok: true,
