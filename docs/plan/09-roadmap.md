@@ -2,6 +2,8 @@
 
 Status: v1 plan · 2026-11-21. Generated from the Linear issue list. One v1 release built on parallel tracks, no dates (OD-88); only **v1** and **later** tiers (R-2). Work top to bottom: M0 first, then tracks A–H in parallel, following each step's dependencies. Perf gates: the named budget rows hold on the 4 vCPU / 8 GB reference runner (OD-39) for 3 consecutive nightly runs, and the PR micro-bench gate (median regression > 10 % fails) is active for those paths.
 
+**Docs rule (R-51, binding for every row from J on and every unbuilt row):** a row that adds or changes a feature also adds or updates its docs pages in the same change: the prose in `docs/guides`/`docs/reference` (rendered by the docs site, plan 30) and regenerated reference data (`mix ket.docs.gen`, `pnpm docs:gen`). "Done when" always includes "docs updated", even when the row text does not say it; the docs CI checks (links, snippets) must pass.
+
 Priority: Urgent = M0 foundation, High = core of each track, Medium = rest of v1, Low = later.
 
 ## M0 · Foundation & spikes

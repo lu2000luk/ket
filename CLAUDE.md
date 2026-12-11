@@ -27,6 +27,7 @@ Layout (docs/plan/01-architecture.md §3.1): `server/` is the single Mix project
 - No MVP tier: only v1 and later.
 - Every feature usable by scripts or the dashboard is also in the app API (same Op registry).
 - Docs are markdown in the repo, the source of truth for prose; the docs site `apps/docs` (React Router 8, plan 30) renders them (R-50 reverses the old "no docs site"). Try-it panels run only against an in-browser mock. Docker is the main distribution; single-file binaries, the setup CLI and the `ket-docs` image come from manual workflows (R-25).
+- Every feature change also updates its docs (guides/reference prose and regenerated reference data) in the same change (R-51).
 - License AGPL-3.0.
 
 ## Rules
