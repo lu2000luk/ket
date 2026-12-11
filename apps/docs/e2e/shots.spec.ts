@@ -69,3 +69,21 @@ for (const [name, q] of DIALOG)
         await page.waitForTimeout(200);
         await page.screenshot({ path: `e2e/shots/${name}-${theme}-${width}.png` });
       });
+
+// page actions (30 §10.4): the menu open, and the MCP dialog
+for (const [name, item] of [
+  ["page-actions", null],
+  ["mcp-dialog", "Connect to MCP"],
+] as const)
+  for (const theme of ["light", "dark"] as const)
+    for (const width of [1280, 768, 390])
+      test(`${name} ${theme} ${width}`, async ({ page }) => {
+        await page.emulateMedia({ colorScheme: theme });
+        await page.setViewportSize({ width, height: 900 });
+        await page.goto("/docs/guides/alerts");
+        await page.evaluate(() => document.fonts.ready);
+        await page.getByRole("button", { name: "More page actions" }).click();
+        if (item) await page.getByRole("menuitem", { name: item }).click();
+        await page.waitForTimeout(200);
+        await page.screenshot({ path: `e2e/shots/${name}-${theme}-${width}.png` });
+      });

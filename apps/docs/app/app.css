@@ -91,8 +91,11 @@
   }
 }
 
-/* switched-off features hide their controls (30 §12.4); copy buttons need JavaScript */
+/* switched-off features hide their controls (30 §12.4); copy buttons and page actions need JavaScript */
 html:not(.js) [data-copy],
+html:not(.js) [data-js],
+html[data-f-markdown="off"] [data-feature="markdown"],
+html[data-f-mcp="off"] [data-feature="mcp"],
 html[data-f-copy="off"] [data-feature="copy"],
 html[data-f-search="off"] [data-feature="search"],
 html[data-f-try-it="off"] [data-feature="try-it"],
@@ -143,7 +146,21 @@ dialog.search-dialog[open] {
     scale: 0.96;
   }
 }
+/* menus grow from their trigger (DESIGN.md popupMotion: scale .96 + fade, 140ms) */
+.menu-pop {
+  transform-origin: 100% 0;
+  animation: menu-in 140ms var(--ease-out);
+}
+@keyframes menu-in {
+  from {
+    opacity: 0;
+    scale: 0.96;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
+  .menu-pop {
+    animation: none;
+  }
   dialog.search-dialog,
   dialog.sheet {
     transition: none;
