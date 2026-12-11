@@ -2,6 +2,7 @@
 // `react-router build` prerenders from them. Env: DOCS_BASE (/docs), DOCS_REPO_URL, DOCS_REF, DOCS_PUBLIC_URL.
 // Fails (exit 1) listing every broken link, anchor, alias or `tryit` target.
 //   node scripts/data.mjs
+import { cpSync, mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildSite, writeSite } from "../app/content/build.ts";
@@ -21,7 +22,11 @@ if (built.errors.length) {
   console.error(`docs data: ${built.errors.length} problem(s)`);
   process.exit(1);
 }
-writeSite(built, join(app, ".data", built.site.version), join(app, "public", "_files"), repoRoot);
+const out = join(app, ".data", built.site.version);
+writeSite(built, out, join(app, "public", "_files"), repoRoot);
+// the dialog loads the index as a static file on every target (30 §9)
+mkdirSync(join(app, "public", "_search"), { recursive: true });
+cpSync(join(out, "search.json"), join(app, "public", "_search", `${built.site.version}.json`));
 console.log(
-  `docs data: ${built.pages.length} pages, ${built.site.tabs.length} tabs, ${built.assets.length} files, ${Date.now() - started} ms`,
+  `docs data: ${built.pages.length} pages, ${built.site.tabs.length} tabs, ${built.assets.length} files, ${built.search.length} search entries, ${Date.now() - started} ms`,
 );

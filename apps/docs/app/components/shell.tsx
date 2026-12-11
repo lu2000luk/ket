@@ -3,6 +3,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useRouteLoaderData } from "react-router";
 import type { NavItem, Tab, TocItem } from "../content/types.ts";
 import type { loader as rootLoader } from "../root.tsx";
+import { SearchDialog } from "./search.tsx";
 
 interface PageRef {
   path: string;
@@ -323,6 +324,15 @@ export function Shell(props: {
             className="hidden h-12 items-stretch gap-5 lg:flex"
           />
           <div className="ml-auto flex items-center gap-1">
+            {root && (
+              <span className="lg:mr-2">
+                <SearchDialog
+                  version={root.version}
+                  tabs={tabs}
+                  pageHref={root.searchPage ? `${import.meta.env.BASE_URL}search` : null}
+                />
+              </span>
+            )}
             {/* version select slot (30 §11): filled when the build has more than one version */}
             {root?.repoUrl && (
               <IconButton label="Repository" href={root.repoUrl}>

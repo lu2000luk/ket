@@ -121,6 +121,43 @@ dialog.sheet[open] {
   }
 }
 
+/* the search dialog grows from the top (DESIGN.md popupMotion: scale .96 + fade, 140ms in, 100ms out) */
+dialog.search-dialog {
+  opacity: 0;
+  scale: 0.96;
+  transform-origin: 50% 0;
+  transition:
+    opacity 100ms var(--ease-out),
+    scale 100ms var(--ease-out),
+    display 100ms allow-discrete,
+    overlay 100ms allow-discrete;
+}
+dialog.search-dialog[open] {
+  opacity: 1;
+  scale: 1;
+  transition-duration: 140ms;
+}
+@starting-style {
+  dialog.search-dialog[open] {
+    opacity: 0;
+    scale: 0.96;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  dialog.search-dialog,
+  dialog.sheet {
+    transition: none;
+  }
+}
+.search-hits mark {
+  background: none;
+  color: var(--brand-text);
+}
+/* in the one-line snippet a match only darkens: accent on every word would be noise */
+.search-hits .hit-snippet mark {
+  color: var(--foreground);
+}
+
 /* rendered markdown (content/markdown.ts): 15/26 for reading */
 .prose {
   font-size: 0.9375rem;
@@ -162,8 +199,14 @@ dialog.sheet[open] {
   margin-top: 1.5rem;
   margin-bottom: 0.5rem;
 }
-.prose :is(h1, h2, h3, h4, h5, h6) {
+.prose :is(h1, h2, h3, h4, h5, h6, .field) {
   scroll-margin-top: 4.5rem;
+}
+/* below lg the header has a second row (the tabs), 5.5rem in all */
+@media (width < 64rem) {
+  .prose :is(h1, h2, h3, h4, h5, h6, .field) {
+    scroll-margin-top: 6.5rem;
+  }
 }
 .prose .heading-link {
   color: inherit;
@@ -419,6 +462,198 @@ dialog.sheet[open] {
 }
 .prose .callout-icon {
   flex-shrink: 0;
+}
+
+/* reference pages (30 §6.3, content/reference.ts): lead, endpoint, fact chips, field lists */
+.prose .ref-lead {
+  color: var(--muted-foreground);
+  margin-top: -0.5rem;
+}
+.prose .ref-sub {
+  margin-block: 1rem 0.5rem;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--muted-foreground);
+}
+.prose .endpoint {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--gray-400);
+  border-radius: 8px;
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+}
+.prose .endpoint code {
+  padding: 0;
+  background: none;
+  overflow-wrap: anywhere;
+}
+.prose .method {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--info-foreground);
+}
+.prose .method-get {
+  color: var(--success-foreground);
+}
+.prose :is(.method-put, .method-patch) {
+  color: var(--warning-foreground);
+}
+.prose .method-delete {
+  color: var(--destructive-foreground);
+}
+.prose .chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  margin-block: 0.75rem 1rem;
+}
+.prose .chip {
+  display: inline-flex;
+  gap: 0.375rem;
+  align-items: center;
+  height: 1.5rem;
+  padding: 0 0.5rem;
+  border: 1px solid var(--gray-400);
+  border-radius: 6px;
+  font-size: 0.75rem;
+  line-height: 1rem;
+  white-space: nowrap;
+}
+.prose a.chip {
+  color: inherit;
+  text-decoration: none;
+}
+.prose a.chip:hover {
+  border-color: var(--gray-500);
+  background: var(--gray-200);
+}
+.prose .chip-label {
+  color: var(--muted-foreground);
+}
+.prose .chip-value {
+  font-family: var(--font-mono);
+}
+.prose .chip-warn {
+  color: var(--warning-foreground);
+}
+.prose .example-note {
+  margin-bottom: 0.5rem;
+  font-size: 0.8125rem;
+  color: var(--muted-foreground);
+}
+.prose .fields {
+  margin-block: 0.5rem 1rem;
+}
+.prose .field {
+  padding-block: 0.75rem;
+  border-top: 1px solid var(--gray-400);
+}
+.prose .fields > .field:last-child {
+  border-bottom: 1px solid var(--gray-400);
+}
+.prose .field:target {
+  background: color-mix(in srgb, var(--brand) 6%, transparent);
+}
+.prose .field-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.625rem;
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+}
+.prose a.field-name {
+  font-weight: 600;
+  color: var(--foreground);
+  text-decoration: none;
+}
+.prose .field-type {
+  color: var(--muted-foreground);
+  overflow-wrap: anywhere;
+}
+.prose .field-required {
+  font-family: var(--font-sans);
+  font-size: 0.75rem;
+  color: var(--destructive-foreground);
+}
+.prose .field-desc {
+  margin-top: 0.25rem;
+  font-size: 0.875rem;
+  line-height: 1.375rem;
+}
+.prose .field-meta {
+  margin-top: 0.25rem;
+  font-size: 0.75rem;
+  line-height: 1rem;
+  color: var(--muted-foreground);
+}
+.prose .field-deprecated {
+  color: var(--warning-foreground);
+}
+.prose .field-enum {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  margin-top: 0.375rem;
+}
+.prose .field-enum code {
+  font-size: 0.75rem;
+}
+.prose details.field-children {
+  margin-top: 0.5rem;
+}
+.prose .field > details.field-children {
+  margin-bottom: 0;
+}
+.prose details.field-children > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  height: 1.5rem;
+  padding: 0 0.5rem;
+  border: 1px solid var(--gray-400);
+  border-radius: 6px;
+  font-size: 0.75rem;
+  color: var(--muted-foreground);
+  cursor: pointer;
+  list-style: none;
+}
+.prose details.field-children > summary::-webkit-details-marker {
+  display: none;
+}
+.prose details.field-children > summary::before {
+  content: "";
+  width: 0.375rem;
+  height: 0.375rem;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  rotate: -45deg;
+  transition: rotate 120ms var(--ease-out);
+}
+.prose details.field-children[open] > summary::before {
+  rotate: 45deg;
+}
+.prose details.field-children > summary:hover {
+  color: var(--foreground);
+}
+.prose details.field-children > .fields,
+.prose details.field-children > .field-enum {
+  margin: 0.5rem 0 0 0.25rem;
+  padding-left: 0.75rem;
+  border-left: 1px solid var(--gray-400);
+}
+.prose details.field-children > .fields > .field:last-child {
+  border-bottom: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .prose details.field-children > summary::before {
+    transition: none;
+  }
 }
 
 @media print {

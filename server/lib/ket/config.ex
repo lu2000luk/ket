@@ -372,6 +372,75 @@ defmodule Ket.Config do
   @doc "The default of a config key (nil when it has none)."
   def default(key), do: get_in(@schema, [key, :default])
 
+  # how the generated env var reference (`docs/reference/env-vars.md`, 30 §5.2) names each parser
+  @type_names %{
+    roles: "role list",
+    url: "URL",
+    db_url: "database URL",
+    storage_url: "storage URL",
+    kms_uri: "KMS URI",
+    port: "port",
+    pos_int: "integer ≥ 1",
+    non_neg_int: "integer ≥ 0",
+    ratio: "number 0–1",
+    bool: "boolean",
+    string: "string",
+    ch_ident: "identifier",
+    abs_path: "absolute path",
+    secret: "secret",
+    secret_any: "secret",
+    keyring: "keyring",
+    cidrs: "CIDR list",
+    proxies: "CIDR and preset list",
+    ip_headers: "header list",
+    geo_custom_headers: "field=header list"
+  }
+  @enum_values %{
+    analytics_db: Enum.map(@analytics_dbs, &Atom.to_string/1),
+    cluster_strategy: ~w(none gossip k8s_dns epmd railway),
+    workerd_mode: ~w(process nocgroup),
+    mcp_profile: ~w(full docs-only),
+    railway_mode: ~w(auto off),
+    wal_fsync: ~w(group interval_10ms none),
+    on_off: ~w(on off),
+    geo_headers: @geo_header_modes,
+    geo_source: @geo_sources
+  }
+
+  @doc """
+  Every env var `from_env/2` reads, for the generated reference (30 §5.2, `mix ket.docs.gen`): `name`, `key`, `type`
+  (a display name, `enum` for a fixed list), `values` (enum values, or the presets a list accepts), `default` (as the
+  env value, nil when unset means off or derived), `required` (`true`, `false` or the backend it applies to),
+  `setting` (`live` / `restart` when an admin may also store it, else nil) and `secret`.
+  """
+  @spec reference() :: [map()]
+  def reference do
+    for {key, var, parser, required} <- @vars do
+      %{
+        name: var,
+        key: Atom.to_string(key),
+        type: Map.get(@type_names, parser, "enum"),
+        values: Map.get(@enum_values, parser) || if(parser == :proxies, do: @proxy_presets),
+        default: env_value(parser, default(key)),
+        required: required_text(required),
+        setting: setting_text(Keyword.get(@instance, key)),
+        secret: key in @secrets or parser in [:secret, :secret_any, :keyring]
+      }
+    end
+  end
+
+  defp setting_text(nil), do: nil
+  defp setting_text(mode), do: Atom.to_string(mode)
+
+  defp required_text({:analytics_db, db}), do: "when KET_ANALYTICS_DB=#{db}"
+  defp required_text(required), do: required
+
+  defp env_value(_parser, nil), do: nil
+  defp env_value(:on_off, v) when is_boolean(v), do: if(v, do: "on", else: "off")
+  defp env_value(:mcp_profile, :docs_only), do: "docs-only"
+  defp env_value(_parser, l) when is_list(l), do: Enum.map_join(l, ",", &to_string/1)
+  defp env_value(_parser, v), do: to_string(v)
+
   @doc """
   Parses one raw value of `key` as its env var would be: the same parser, NimbleOptions type and one-line error.
   """
