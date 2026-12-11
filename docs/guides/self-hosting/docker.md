@@ -32,6 +32,21 @@ docker compose down -v                  # stop and delete all data (the ket-data
 - The admin port is published only to loopback (`127.0.0.1:9090`).
 - Migrations run on boot (`KET_AUTO_MIGRATE=true`).
 
+### The docs site
+
+The `docs` profile adds the docs site (the `ket-docs` image) next to Ket. Put both lines in `.env`:
+
+```sh
+COMPOSE_PROFILES=docs
+KET_DOCS_UPSTREAM=http://ket-docs:3000
+```
+
+Ket then streams `/docs/` to the `ket-docs` container, which has no published port and runs with a read-only root
+filesystem. Without them Ket serves the raw bundled markdown at `/docs/`. Optional: `DOCS_EDIT_URL` (edit links,
+`https://github.com/<owner>/ket/edit/{ref}/{path}`), `DOCS_PUBLIC=true` (AI services may fetch the pages),
+`DOCS_VERSIONS_URL` (a public docs site with every version; the version select links to it) and `DOCS_MEMORY`
+(default `256m`).
+
 ## Without Compose
 
 The image exposes 8080 (public) and 9090 (admin and health) and keeps its data in the volume `/var/lib/ket`. Its defaults:
@@ -46,6 +61,12 @@ Only the secret and the ClickHouse credentials are required:
 docker run -d -p 8080:8080 -p 127.0.0.1:9090:9090 -v ket-data:/var/lib/ket \
   -e KET_SECRET_KEY_BASE="$(openssl rand -base64 64 | tr -d '\n')" \
   -e KET_CH_URL=http://<clickhouse-host>:8123/ket -e KET_CH_USER=ket -e KET_CH_PASSWORD=<password> ket:local
+```
+
+The docs site image runs on its own the same way (port 3000, health at `/docs/_health`):
+
+```sh
+docker run -d --read-only --tmpfs /tmp -e DOCS_PUBLIC_URL=https://ket.example.com ghcr.io/<owner>/ket-docs:<tag>
 ```
 
 To run without ClickHouse, see [analytics backends](analytics-backends.md) (DuckDB runs the whole system in one container).

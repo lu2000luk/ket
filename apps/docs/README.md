@@ -20,7 +20,13 @@ Build env: `DOCS_BASE` (`/docs`; `/` on a public domain), `DOCS_TARGET` (`docker
 services can fetch the pages; default off on the `docker` target, on for the others: off, "Open in" copies the page
 and asks to paste it), `DOCS_OPEN_IN` ("Open in" targets: `chatgpt`, `claude`, `perplexity`, `grok` or
 `Name=https://…?q=`; default `chatgpt,claude`), `DOCS_MCP_RATE_LIMIT` (MCP requests per second per client address,
-default 10, `0` off), `PORT`.
+default 10, `0` off), `DOCS_VERSIONS_URL` (a one-version build, such as the `ket-docs` image, links "All versions" in
+the version select to the same page there: the public site), `PORT`.
+
+Docker: `deploy/docker/docs.Dockerfile` builds the `ket-docs` image (30 §12.3) from the repo root; only the manual
+`ci` workflow builds it (job `docs-image`). `pnpm --filter @ket/docs check:serve [dir]` runs `react-router-serve`
+from a build (or from the image's layout, `pnpm --filter @ket/docs deploy --prod --legacy <dir>` plus `build/` and
+`.data/`, as CI does) and checks it without Docker.
 
 Versions (30 §11): one per release line `x.y`, from branch `release/x.y` when it exists, else the newest tag
 `vx.y.z`. `DOCS_VERSIONS` picks them, comma-separated: `all-current-major` (default: every minor of the newest

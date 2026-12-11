@@ -1,0 +1,15 @@
+# the docs image's context (deploy/docker/docs.Dockerfile): like /.dockerignore, but docs/plan stays (the docs link into it)
+.git
+**/node_modules
+**/_build
+**/deps
+**/target
+**/dist
+server/tmp
+apps/docs/build
+apps/docs/.data
+apps/docs/.react-router
+apps/docs/.versions
+apps/docs/public/_files
+apps/docs/public/_search
+apps/docs/e2e/shots

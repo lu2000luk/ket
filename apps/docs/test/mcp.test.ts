@@ -348,6 +348,7 @@ describe("llms files", () => {
       html: "",
       toc: [],
       md: `# ${path}\n`,
+      source: { path: `docs/${path}.md` },
     });
     const pages = [
       page("", false, null),
@@ -356,6 +357,9 @@ describe("llms files", () => {
     ];
     const site: Site = {
       version: "latest",
+      label: "",
+      prefix: "",
+      ref: "HEAD",
       base: "/",
       tabs: [{ title: "Reference", path: "reference", description: "" }],
       nav: {},

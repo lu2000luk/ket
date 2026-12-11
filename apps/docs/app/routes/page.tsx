@@ -86,6 +86,22 @@ async function alternates(versions: Version[], path: string) {
   return out;
 }
 
+/** A one-version build (the ket-docs image holds its own release line, 30 §11.1) with `DOCS_VERSIONS_URL` set: the
+ * select offers this version and the same page on the public site with every version. */
+function publicSite(version: Version, path: string) {
+  const site = process.env.DOCS_VERSIONS_URL?.trim().replace(/\/+$/, "");
+  if (!site || !/^https?:\/\//.test(site)) return [];
+  return [
+    {
+      key: version.key,
+      label: version.version,
+      latest: false,
+      to: versionTo(version.prefix, path),
+    },
+    { key: "", label: "All versions", latest: false, to: `${site}/${path}`, external: true },
+  ];
+}
+
 /** The 404 page's suggestions: aliases ending like the missing path, then search hits for its last segment's words,
  * then for all its words (30 §15). */
 async function suggestions(site: Site, version: Version, path: string) {
@@ -139,7 +155,11 @@ export async function loader({ request }: Route.LoaderArgs) {
     prev: at > 0 ? ref(order[at - 1]) : null,
     next: at >= 0 ? ref(order[at + 1]) : null,
     canonical: version.latest ? null : canonical,
-    versions: features.versions && versions.length > 1 ? await alternates(versions, path) : [],
+    versions: !features.versions
+      ? []
+      : versions.length > 1
+        ? await alternates(versions, path)
+        : publicSite(version, path),
     updated: features.last_updated && page.updated ? DATE.format(new Date(page.updated)) : null,
     edit: edit ? { url: edit, command: page.source.command ?? null } : null,
   };

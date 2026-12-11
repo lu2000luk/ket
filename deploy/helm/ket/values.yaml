@@ -113,6 +113,30 @@ ingress:
   # paths routed to the edge pods (OD-86); everything else, /ai/ included, goes to the api pods
   edgePaths: ["/i", "/f", "/c", "/ofrep", "/otlp", "/r", "/l", "/u"]
 
+# the docs site (30 §12.3): the ket-docs image as its own Deployment and Service; the Ingress sends /docs to it and
+# Ket's KET_DOCS_UPSTREAM points at the Service (the agent's docs MCP, raw .md fallback)
+docs:
+  enabled: false
+  image:
+    # empty: image.repository + "-docs" (ghcr.io/<org>/ket-docs)
+    repository: ""
+    # empty: image.tag, else the chart's appVersion
+    tag: ""
+  replicas: 1
+  resources:
+    limits: { memory: 256Mi }
+  # DOCS_PUBLIC_URL; empty: publicUrl
+  publicUrl: ""
+  # DOCS_EDIT_URL, e.g. https://github.com/<owner>/ket/edit/{ref}/{path}
+  editUrl: ""
+  # DOCS_VERSIONS_URL: the public docs site with every version, linked from the version select
+  versionsUrl: ""
+  # DOCS_FEATURE_<NAME> overrides, e.g. { feedback: true, open_in: false }
+  features: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
 service:
   type: ClusterIP
   httpPort: 8080
