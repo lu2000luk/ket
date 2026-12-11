@@ -188,7 +188,13 @@ function Rest({ op, prefill }: { op: string; prefill?: Obj }) {
           void send();
         }}
       >
-        <FieldList fields={d.fields} values={values} errors={parsed.errors} onChange={setValues} />
+        <FieldList
+          fields={d.fields}
+          values={values}
+          errors={parsed.errors}
+          onChange={setValues}
+          keep={prefill}
+        />
         <details className="tp-options">
           <summary>
             <ChevronRight size={14} />
@@ -243,9 +249,6 @@ function Rest({ op, prefill }: { op: string; prefill?: Obj }) {
           >
             Send
           </button>
-          <span className="tp-route">
-            <span className={`method method-${d.op.method.toLowerCase()}`}>{d.op.method}</span>
-          </span>
         </div>
       </form>
       {res && <Answer r={res.r} ms={res.ms} />}
@@ -490,69 +493,90 @@ function FieldList({
   values,
   errors,
   onChange,
+  keep,
 }: {
   fields: Field[];
   values: Record<string, string>;
   errors: Record<string, string>;
   onChange: (f: (v: Record<string, string>) => Record<string, string>) => void;
+  /** a fence's request: its fields stay in view */
+  keep?: Obj;
 }) {
   const id = useId();
   if (!fields.length) return null;
   const set = (name: string, v: string) => onChange((prev) => ({ ...prev, [name]: v }));
+  // a long form keeps Send in view: the optional fields (sorted last, mock/fields.ts) fold away
+  const foldable = (f: Field) => !f.required && !(keep && f.name in keep);
+  const fold = fields.filter(foldable).length > OPTIONAL_INLINE;
+  const shown = fold ? fields.filter((f) => !foldable(f)) : fields;
+  const folded = fold ? fields.filter(foldable) : [];
+  const input = (f: Field) => {
+    const fid = `${id}-${f.name}`;
+    const v = values[f.name] ?? "";
+    const err = errors[f.name];
+    return (
+      <div key={f.name} className="tp-field" data-wide={f.type === "json" ? "" : undefined}>
+        <label htmlFor={fid}>
+          <code>{f.name}</code>
+          {f.required ? <span className="tp-req">required</span> : null}
+          <span className="tp-type">{f.in === "body" ? f.type : `${f.in} · ${f.type}`}</span>
+        </label>
+        {f.type === "boolean" ? (
+          <select id={fid} value={v} onChange={(e) => set(f.name, e.target.value)}>
+            <option value="" />
+            <option value="true">true</option>
+            <option value="false">false</option>
+          </select>
+        ) : f.type === "enum" ? (
+          <select id={fid} value={v} onChange={(e) => set(f.name, e.target.value)}>
+            <option value="" />
+            {f.enum?.map((x) => (
+              <option key={String(x)} value={String(x)}>
+                {String(x)}
+              </option>
+            ))}
+          </select>
+        ) : f.type === "json" ? (
+          <textarea
+            id={fid}
+            value={v}
+            rows={Math.min(8, Math.max(2, v.split("\n").length))}
+            spellCheck={false}
+            aria-invalid={err ? true : undefined}
+            onChange={(e) => set(f.name, e.target.value)}
+          />
+        ) : (
+          <input
+            id={fid}
+            value={v}
+            inputMode={f.type === "string" ? undefined : "numeric"}
+            spellCheck={false}
+            aria-invalid={err ? true : undefined}
+            onChange={(e) => set(f.name, e.target.value)}
+          />
+        )}
+        {err && <span className="tp-error">{err}</span>}
+      </div>
+    );
+  };
   return (
-    <div className="tp-fields">
-      {fields.map((f) => {
-        const fid = `${id}-${f.name}`;
-        const v = values[f.name] ?? "";
-        const err = errors[f.name];
-        return (
-          <div key={f.name} className="tp-field" data-wide={f.type === "json" ? "" : undefined}>
-            <label htmlFor={fid}>
-              <code>{f.name}</code>
-              {f.required ? <span className="tp-req">required</span> : null}
-              <span className="tp-type">{f.in === "body" ? f.type : `${f.in} · ${f.type}`}</span>
-            </label>
-            {f.type === "boolean" ? (
-              <select id={fid} value={v} onChange={(e) => set(f.name, e.target.value)}>
-                <option value="" />
-                <option value="true">true</option>
-                <option value="false">false</option>
-              </select>
-            ) : f.type === "enum" ? (
-              <select id={fid} value={v} onChange={(e) => set(f.name, e.target.value)}>
-                <option value="" />
-                {f.enum?.map((x) => (
-                  <option key={String(x)} value={String(x)}>
-                    {String(x)}
-                  </option>
-                ))}
-              </select>
-            ) : f.type === "json" ? (
-              <textarea
-                id={fid}
-                value={v}
-                rows={Math.min(8, Math.max(2, v.split("\n").length))}
-                spellCheck={false}
-                aria-invalid={err ? true : undefined}
-                onChange={(e) => set(f.name, e.target.value)}
-              />
-            ) : (
-              <input
-                id={fid}
-                value={v}
-                inputMode={f.type === "string" ? undefined : "numeric"}
-                spellCheck={false}
-                aria-invalid={err ? true : undefined}
-                onChange={(e) => set(f.name, e.target.value)}
-              />
-            )}
-            {err && <span className="tp-error">{err}</span>}
-          </div>
-        );
-      })}
-    </div>
+    <>
+      {shown.length > 0 && <div className="tp-fields">{shown.map(input)}</div>}
+      {folded.length > 0 && (
+        <details className="tp-options" open={folded.some((f) => errors[f.name]) || undefined}>
+          <summary>
+            <ChevronRight size={14} />
+            Optional
+          </summary>
+          <div className="tp-fields">{folded.map(input)}</div>
+        </details>
+      )}
+    </>
   );
 }
+
+/** Optional fields shown inline; more than this fold under "Optional". */
+const OPTIONAL_INLINE = 3;
 
 function Labeled({ label, children }: { label: string; children: ReactNode }) {
   return (
