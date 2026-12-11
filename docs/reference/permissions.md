@@ -143,7 +143,7 @@ when it has grants, a grant reaching the resource. *Org-level* permissions are g
 | <a id="instance-write"></a>`instance:write` | yes | yes | yes |  |  |  |  |  | 0 |
 | <a id="instance-delete"></a>`instance:delete` | yes | yes | yes |  |  |  |  |  | 0 |
 | <a id="instance-deploy"></a>`instance:deploy` | yes | yes | yes |  |  |  |  |  | 0 |
-| <a id="instance-admin"></a>`instance:admin` | yes | yes | yes |  |  |  |  |  | 66 |
+| <a id="instance-admin"></a>`instance:admin` | yes | yes | yes |  |  |  |  |  | 71 |
 | <a id="agent-read"></a>`agent:read` |  | yes | yes |  | yes | yes | yes | yes | 10 |
 | <a id="agent-write"></a>`agent:write` |  | yes | yes |  |  | yes | yes |  | 2 |
 | <a id="agent-delete"></a>`agent:delete` |  | yes | yes |  |  | yes |  |  | 0 |
@@ -222,6 +222,6 @@ when it has grants, a grant reaching the resource. *Org-level* permissions are g
 | <a id="ai-debug"></a>`ai:debug` |  | yes | yes |  |  | yes |  |  | 0 |
 | <a id="messaging-send"></a>`messaging:send` |  | yes | yes |  |  | yes |  |  | 12 |
 | <a id="audiences-sync"></a>`audiences:sync` |  | yes | yes |  |  | yes |  |  | 6 |
-| <a id="instance-admin"></a>`instance:admin` | yes | yes | yes |  |  |  |  |  | 66 |
-| <a id="mcp-connect"></a>`mcp:connect` |  | yes | yes | yes | yes | yes | yes | yes | 12 |
+| <a id="instance-admin"></a>`instance:admin` | yes | yes | yes |  |  |  |  |  | 71 |
+| <a id="mcp-connect"></a>`mcp:connect` |  | yes | yes | yes | yes | yes | yes | yes | 14 |
 | <a id="dashboards-share"></a>`dashboards:share` |  | yes | yes |  |  | yes |  |  | 3 |

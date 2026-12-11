@@ -186,7 +186,9 @@ defmodule Ket.MCPTest do
 
       all = names.(%{toolsets: :all})
       assert length(all) > length(core) and "ai_cache_purge" in all
-      assert names.(%{toolsets: ["docs"]}) == ["docs_read", "docs_script_api", "docs_search"]
+      docs = names.(%{toolsets: ["docs"]})
+      assert ~w(docs_read docs_script_api docs_search docs_sections docs_status) -- docs == []
+      assert Enum.all?(docs, &String.starts_with?(&1, "docs_"))
 
       ro = result(c, "tools/list", %{}, %{toolsets: :all, read_only: true})["tools"]
       assert Enum.all?(ro, & &1["annotations"]["readOnlyHint"])
@@ -196,6 +198,7 @@ defmodule Ket.MCPTest do
                "docs_read",
                "docs_script_api",
                "docs_search",
+               "docs_sections",
                "ops_describe"
              ]
     end

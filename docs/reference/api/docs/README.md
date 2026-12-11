@@ -5,6 +5,13 @@
 
 | Operation | Route | Summary |
 |---|---|---|
+| [`docs.activate`](docs.activate.md) | `POST /api/v1/orgs/{org_id}/docs/activate` | Switch the local docs |
+| [`docs.bundles_delete`](docs.bundles_delete.md) | `DELETE /api/v1/orgs/{org_id}/docs/bundles/{bundle_id}` | Delete a docs bundle |
+| [`docs.bundles_list`](docs.bundles_list.md) | `GET /api/v1/orgs/{org_id}/docs/bundles` | List the downloaded docs bundles |
+| [`docs.mcp_test`](docs.mcp_test.md) | `POST /api/v1/orgs/{org_id}/docs/mcp-test` | Test a docs MCP |
 | [`docs.read`](docs.read.md) | `GET /api/v1/orgs/{org_id}/docs/read` | Read a Ket docs page |
+| [`docs.refresh`](docs.refresh.md) | `POST /api/v1/orgs/{org_id}/docs/refresh` | Refresh the local docs |
 | [`docs.script_api`](docs.script_api.md) | `GET /api/v1/orgs/{org_id}/docs/script-api` | Look up a script API symbol |
 | [`docs.search`](docs.search.md) | `GET /api/v1/orgs/{org_id}/docs/search` | Search the Ket docs |
+| [`docs.sections`](docs.sections.md) | `GET /api/v1/orgs/{org_id}/docs/sections` | Browse the Ket docs tree |
+| [`docs.status`](docs.status.md) | `GET /api/v1/orgs/{org_id}/docs/status` | Where the agent's docs come from |

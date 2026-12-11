@@ -18,15 +18,18 @@ GET /api/v1/orgs/{org_id}/docs/script-api
 | Confirmation | never |
 | MCP tool | [`docs_script_api`](../../mcp/docs.md#docs_script_api) |
 
-One symbol of `@ket/script-types` (the script runtime's typed API for this server version): its declaration and
-JSDoc. The whole file is the `ket://script-types/index.d.ts` MCP resource.
+One symbol of `@ket/script-types` (the script runtime's typed API): its declaration and JSDoc. The local source
+is this server version's; the whole file is the `ket://script-types/index.d.ts` MCP resource. Same source rules
+as docs.search.
 
 ## Parameters
 
 | Name | In | Type | Required | Description |
 |---|---|---|---|---|
 | `org_id` | path | string | yes | Org id (`org_...`) |
+| `source` | query | "auto" \| "local" \| "remote" |  | auto (default): the docs MCP when one is set and healthy, else the local tree; local: the docs this server holds; remote: the docs MCP only |
 | `symbol` | query | string | yes | a type, function or member, e.g. `KetEvent` or `utils.kv` |
+| `version` | query | string |  | release line `x.y` (remote only; default the remote's latest) |
 
 ## Example
 
@@ -44,7 +47,9 @@ Response `200`:
 ```json
 {
   "declaration": "/** Per-environment key-value store. */\nkv: KetKV;",
-  "symbol": "kv"
+  "source": "local",
+  "symbol": "kv",
+  "version": "1.0"
 }
 ```
 

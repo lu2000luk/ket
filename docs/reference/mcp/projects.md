@@ -344,6 +344,10 @@ Store instance settings. Permission `instance:admin`, risk write (idempotent) ·
 | `connectors_allow_local_files` | boolean \| null |  | KET_CONNECTORS_ALLOW_LOCAL_FILES; null clears back to the default |
 | `crash_spool_max_bytes` | integer \| null |  | KET_CRASH_SPOOL_MAX_BYTES; null clears back to the default |
 | `crash_spool_retention_s` | integer \| null |  | KET_CRASH_SPOOL_RETENTION_S; null clears back to the default |
+| `docs_auto_refresh` | "off" \| "daily" \| "weekly" \| null |  | KET_DOCS_AUTO_REFRESH; null clears back to the default |
+| `docs_bundle_url` | string \| null |  | KET_DOCS_BUNDLE_URL; null clears back to the default |
+| `docs_mcp` | string \| null |  | KET_DOCS_MCP; null clears back to the default |
+| `docs_public_url` | string \| null |  | KET_DOCS_PUBLIC_URL; null clears back to the default |
 | `esm_url` | string \| null |  | KET_ESM_URL; null clears back to the default |
 | `exports_allow_private_network` | boolean \| null |  | KET_EXPORTS_ALLOW_PRIVATE_NETWORK; null clears back to the default |
 | `geo_custom_headers` | string[] \| null |  | KET_GEO_CUSTOM_HEADERS; null clears back to the default |

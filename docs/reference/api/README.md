@@ -18,7 +18,7 @@ Ops are MCP tools: see the [MCP reference](../mcp/README.md). The machine-readab
 | [computed](computed/README.md) | 5 |  |
 | [connectors](connectors/README.md) | 11 |  |
 | [crashes](crashes/README.md) | 50 |  |
-| [docs](docs/README.md) | 3 |  |
+| [docs](docs/README.md) | 10 |  |
 | [edge](edge/README.md) | 43 | SDK and app endpoints (01 §2.3) |
 | [events](events/README.md) | 43 |  |
 | [experiments](experiments/README.md) | 52 |  |
