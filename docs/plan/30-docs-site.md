@@ -215,6 +215,13 @@ Each moved file keeps its old path in `aliases`, so old links, `Ket.Docs.read` o
 
 "Extensive content" (owner) is written in #613: every tab gets concept pages, task pages and troubleshooting pages, and each generated page is only as good as its source's descriptions, so #601 adds a coverage check that fails on an Op, field, util, hook, event, env var or bill key without a description or example (§16).
 
+### 6.4 As built (Milestone F, #601)
+
+- **Rich pages at build time.** `apps/docs/app/content/reference.ts` replaces the HTML of the generated Op, toolset and script-globals pages (and extends the hook and webhook pages) with HTML built from `ket.json`, `data/*.json` and `hooks.json`; the markdown stays the twin and what GitHub shows. Field ids are `<where>.<path>` (`body.key`, `response.items[].id`, `<tool>.arguments.<arg>`, `<hook>.ctx.<field>`, `<event>.data.object.<field>`, `<global>.<member>`); a recursive `$ref` expands once. Env vars, errors, permissions and `bill.toml` render from their generated markdown tables, with an anchor per row (`#ket_public_url`, `#not_found`, `#flags-read`). The Op page has no script binding badge: nothing maps an Op to a script util yet.
+- **Extra data files.** `data/errors.json` (code, HTTP status, meaning from `Ket.Error`) and `data/bill.json` (the `bill.ts` key table, `packages/setup-cli/src/bill-keys.ts`) join §5.2's list. `mcp.json` holds the raw `tools/list` definitions, resources, templates, prompts and the MCP goldens (`goldens.requests`: JSON-RPC requests with the replies of `Ket.MCP.handle` in both eras; `goldens.results`: tool results), replayed by `Ket.MCP.ReferenceTest`; it is about 6 MB, so the Ket image drops `docs/reference/data/` (Ket.Docs reads only markdown). `script-api.json` also has every `Ket` interface with its members and the first example found per hook. Webhook payload schemas are inferred from the committed examples.
+- **Hook examples.** A hook whose use no owner example or docs snippet shows gets the assignment it registers (`ai.onRequest.x = async (ctx) => {…}` with its ctx type) as its example.
+- **check:coverage.** `apps/docs/scripts/check-coverage.mjs` with `apps/docs/coverage-allowlist.json`: groups `ops`, `script`, `other` list gap ids with a reason, `routes.match` exempts the transport routes (`edge.*`, `api.*`), and `fields.max_undocumented` is a ceiling on schema fields without a description (13 714 of 24 723 at #601). `--update` rewrites the lists; an allowlisted item that is covered now fails the check, so the lists and the ceiling only shrink. It runs in the `docs-site` job before the build.
+
 ## 7. Design system
 
 Inspired by Mintlify's minimal docs, built on `apps/web/DESIGN.md` where it fits.
