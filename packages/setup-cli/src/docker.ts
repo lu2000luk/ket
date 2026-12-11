@@ -51,11 +51,5 @@ export function realDocker(bin = "docker"): Docker {
     });
 }
 
-/** Quotes one argument for display as a POSIX shell word. */
-export function shellWord(a: string): string {
-  return /^[A-Za-z0-9_./:=@,+%-]+$/.test(a) ? a : `'${a.replaceAll("'", `'"'"'`)}'`;
-}
-
-export function commandLine(args: string[]): string {
-  return ["docker", ...args].map(shellWord).join(" ");
-}
+// pure display helpers live in plan.ts (the docs site's bill panel bundles it for the browser)
+export { commandLine, shellWord } from "./plan.ts";

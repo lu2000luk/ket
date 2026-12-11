@@ -15,6 +15,27 @@ export type Step =
 
 export const SPEC_LABEL = "io.ket.spec";
 
+/** Quotes one argument for display as a POSIX shell word. */
+export function shellWord(a: string): string {
+  return /^[A-Za-z0-9_./:=@,+%-]+$/.test(a) ? a : `'${a.replaceAll("'", `'"'"'`)}'`;
+}
+
+export function commandLine(args: string[]): string {
+  return ["docker", ...args].map(shellWord).join(" ");
+}
+
+/** The first line of `ket-setup --bill`. */
+export const billHeader = (a: Answers, setupVersion: string, dryRun: boolean): string =>
+  `ket-setup ${setupVersion} · bill ${a.name} · ${a.image}${dryRun ? " (dry run: nothing is changed, existing objects are not compared)" : ""}`;
+
+/** The lines `--dry-run` prints for `steps` (secrets go on stdin, so they are never in a line). */
+export const planLines = (steps: Step[]): string[] =>
+  steps.map((s) =>
+    s.kind === "docker"
+      ? `${commandLine(s.args)}${s.input === undefined ? "" : "   # stdin: secret, not shown"}`
+      : `# wait until ${s.container} is healthy (docker inspect -f '{{.State.Health.Status}}')`,
+  );
+
 /**
  * FNV-1a of a container's `docker run` arguments without the setup-version label: the `io.ket.spec` label a
  * reconcile compares to decide keep or recreate (11 §12.5).

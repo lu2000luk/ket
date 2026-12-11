@@ -3,9 +3,9 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { toBill } from "./bill.ts";
-import { commandLine, type Docker } from "./docker.ts";
+import type { Docker } from "./docker.ts";
 import { type Answers, MIN_DOCKER_MAJOR, names } from "./model.ts";
-import { planInstall, type Step } from "./plan.ts";
+import { planInstall, planLines, type Step } from "./plan.ts";
 import { type AskCtx, ask, type ConnCheck, summary } from "./questions.ts";
 import { SetupError, type Ui } from "./tui.ts";
 
@@ -358,17 +358,7 @@ export async function apply(
 }
 
 export function printPlan(ui: Ui, steps: Step[]): void {
-  for (const s of steps) {
-    if (s.kind === "docker") {
-      ui.say(
-        `${commandLine(s.args)}${s.input === undefined ? "" : "   # stdin: secret, not shown"}`,
-      );
-    } else {
-      ui.say(
-        `# wait until ${s.container} is healthy (docker inspect -f '{{.State.Health.Status}}')`,
-      );
-    }
-  }
+  for (const l of planLines(steps)) ui.say(l);
 }
 
 /** Accept every default; a prompt without one is an error (install --yes). */

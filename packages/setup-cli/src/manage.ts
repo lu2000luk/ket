@@ -13,7 +13,7 @@ import {
   pull,
 } from "./install.ts";
 import { type Answers, names, VERSION, validKeyBase, validKeyring } from "./model.ts";
-import { ketOneOff, planInstall, runName, SPEC_LABEL, type Step } from "./plan.ts";
+import { billHeader, ketOneOff, planInstall, runName, SPEC_LABEL, type Step } from "./plan.ts";
 import { genKeyBase, genKeyring, genPassword, managedAppSecrets } from "./secrets.ts";
 import { SetupError, type Ui } from "./tui.ts";
 
@@ -288,9 +288,7 @@ export async function billInstall(docker: Docker, ui: Ui, opts: BillOpts): Promi
     throw new SetupError(`--name ${opts.name} differs from the bill's name ${a.name}`, 2);
   }
   const n = names(a.name);
-  ui.say(
-    `ket-setup ${opts.setupVersion} · bill ${a.name} · ${a.image}${opts.dryRun ? " (dry run: nothing is changed, existing objects are not compared)" : ""}`,
-  );
+  ui.say(billHeader(a, opts.setupVersion, opts.dryRun));
   if (opts.dryRun) {
     await resolveSecrets(ui, a, emptyState(), true);
     printPlan(ui, planInstall(a, opts.setupVersion));
