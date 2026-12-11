@@ -28,3 +28,52 @@ Set `KET_DOCS_UPSTREAM` to the URL of a `ket-docs` container (for example `http:
   copy (the answer carries `X-Ket-Docs-Fallback: bundled`); other pages answer `502 upstream_error` with the `.md`
   twin in `details.markdown`.
 - `/llms.txt` and `/llms-full.txt` at the root always come from the bundled docs.
+
+## The agent's docs
+
+The agent and the docs tools (`docs.search`, `docs.read`, `docs.sections`, `docs.script_api`; in MCP `docs_search`
+and the rest) read one of three sources:
+
+| Source | What | When |
+|---|---|---|
+| Bundled | the docs inside the Ket image, of this server's release line | default; works offline |
+| Refreshed bundle | the docs of the same release line downloaded from a docs site | after `docs.refresh` |
+| Docs MCP | the docs MCP of the docs container, the public docs site or any URL | `KET_DOCS_MCP` is set |
+
+Each tool takes `source`: `auto` (default) asks the docs MCP when one is set and healthy and reads the local docs
+otherwise or when the MCP fails; `local` and `remote` pick one. `version` (`x.y`) asks the docs MCP for another
+release line. Every answer says which `source` and `version` it came from, and links the docs site page (`url`)
+when the site is reachable. Callers without a token (public docs) always get the local docs. The agent treats docs
+MCP answers as untrusted data.
+
+### Settings
+
+Instance settings (`instance_settings.update`, or Settings → Instance), each overridden by its environment variable:
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `KET_DOCS_MCP` | unset | `instance` (`<KET_DOCS_UPSTREAM>/docs/mcp`), `public` (`<KET_DOCS_PUBLIC_URL>/mcp`) or an `http(s)://` URL; another Ket's `/mcp?profile=docs` with public docs on works too |
+| `KET_DOCS_PUBLIC_URL` | unset | the public docs site: a docs MCP choice, page links, bundle source |
+| `KET_DOCS_AUTO_REFRESH` | `off` | `daily` or `weekly`: refresh the local docs at 04:29 UTC |
+| `KET_DOCS_BUNDLE_URL` | derived | the folder holding `index.json`; default `<KET_DOCS_UPSTREAM>/docs/bundles`, else `<KET_DOCS_PUBLIC_URL>/bundles` |
+
+`docs.mcp_test` tries a docs MCP before you set it (`server/discover`, `tools/list`, one search) and `docs.status`
+shows every source: the local tree on each node, the docs MCP's last check, latency and error, the docs container's
+health and the next auto refresh. Calls to the docs MCP time out after 5 seconds, answers over 256 KB are refused, and
+after 3 failures in a row the agent reads the local docs for 60 seconds.
+
+### Refreshing the local docs
+
+A docs site build publishes `bundles/index.json` and `bundles/ket-docs-<x.y>.tar.gz` (switch `DOCS_FEATURE_BUNDLES`).
+`docs.refresh` (instance admins) reads the index, takes the entry of this server's release line only (docs must match
+the code) and downloads it unless that commit is already active. The tarball must match the index's size and sha256
+and hold only `.md`, `.txt` and `.json` files of at most 512 KB, with no links and no paths leaving the tree.
+Unless `activate` is `false`, every node then reads the new tree: search, read, sections and the `/docs` routes.
+
+- `docs.bundles_list` lists the downloaded bundles (`downloading`, `ready`, `active`, `failed`, `missing`); the 3
+  newest are kept.
+- `docs.activate` switches to a bundle, or back to the image's docs with `bundled`; its answer names the previous
+  tree. A node that cannot read the bundle keeps the image's docs and reports it in `docs.status`.
+- `docs.bundles_delete` removes a bundle that is not active.
+
+Bundles are a download cache: backups leave them out, and a restored instance downloads them again.
