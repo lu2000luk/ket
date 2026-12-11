@@ -1,6 +1,6 @@
 // Search (30 §9): the `⌘K` / `/` dialog over the version's index, loaded on first open (prefetched on hover or focus
 // of the trigger), results grouped by kind with the tab as a chip, tab and kind filters, keyboard, recent searches
-// and "Ask AI". Without JavaScript the trigger is a link to the server's search page.
+// and "Ask AI". The trigger and the shortcuts live in search-trigger.tsx, which lazy-loads this module.
 import { History, MessageSquare, Search, X } from "lucide-react";
 import {
   type KeyboardEvent,
@@ -30,20 +30,21 @@ const focusRing =
   "outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background";
 
 type Engine = { index: SearchIndex; run: typeof import("../content/search.ts").runSearch };
-let engine: Promise<Engine> | null = null;
+const engines = new Map<string, Promise<Engine>>();
 
-/** The index of `version` and the search code, fetched once (a failure is retried on the next open). */
+/** The index of `version` and the search code, fetched once per version (a failure is retried on the next open). */
 export function loadEngine(version: string): Promise<Engine> {
-  engine ??= Promise.all([
+  const cached = engines.get(version);
+  if (cached) return cached;
+  const engine = Promise.all([
     import("../content/search.ts"),
     fetch(`${BASE}_search/${encodeURIComponent(version)}.json`).then((r) => {
       if (!r.ok) throw new Error(`search index ${r.status}`);
       return r.text();
     }),
   ]).then(([m, json]) => ({ index: m.loadIndex(json), run: m.runSearch }));
-  engine.catch(() => {
-    engine = null;
-  });
+  engines.set(version, engine);
+  engine.catch(() => engines.delete(version));
   return engine;
 }
 
@@ -66,11 +67,12 @@ function writeRecent(list: string[]) {
 
 const reEscape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-/** `text` with the matched terms marked (word starts, case-insensitive). */
+/** `text` with the matched terms marked (word starts, case-insensitive); `KET_PUBLIC` is one mark, not two. */
 export function Highlighted({ text, terms }: { text: string; terms: string[] }) {
   const words = [...new Set(terms.filter((t) => t.length > 1))].sort((a, b) => b.length - a.length);
   if (!words.length) return <>{text}</>;
-  const re = new RegExp(`(?<![\\p{L}\\p{N}])(${words.map(reEscape).join("|")})`, "giu");
+  const w = `(?:${words.map(reEscape).join("|")})`;
+  const re = new RegExp(`(?<![\\p{L}\\p{N}])${w}(?:_${w})*`, "giu");
   const out: ReactNode[] = [];
   let last = 0;
   for (const m of text.matchAll(re)) {
@@ -106,7 +108,12 @@ export function HitText({ hit, tabTitle }: { hit: SearchHit; tabTitle?: string }
         </span>
         {(context || hit.snippet) && (
           <span className="hit-snippet truncate text-meta text-muted-foreground">
-            {context && <span className="text-foreground/80">{context} · </span>}
+            {context && (
+              <span className="text-foreground/80">
+                {context}
+                {hit.snippet && " · "}
+              </span>
+            )}
             <Highlighted text={hit.snippet} terms={hit.terms} />
           </span>
         )}
@@ -137,7 +144,10 @@ function config(): { features?: Record<string, boolean>; publicUrl?: string } {
 
 const selectCls = `h-7 min-w-0 rounded-lg border border-gray-400 bg-transparent pr-6 pl-2 text-meta text-muted-foreground hover:text-foreground ${focusRing}`;
 
-export function SearchDialog(props: { version: string; tabs: Tab[]; pageHref: string | null }) {
+/** What the trigger asks for: `toggle` (⌘K) closes an open dialog, otherwise it opens; a new object each time. */
+export type SearchRequest = { toggle: boolean };
+
+export function SearchDialog(props: { version: string; tabs: Tab[]; request: SearchRequest }) {
   const navigate = useNavigate();
   const ref = useRef<HTMLDialogElement>(null);
   const input = useRef<HTMLInputElement>(null);
@@ -149,9 +159,6 @@ export function SearchDialog(props: { version: string; tabs: Tab[]; pageHref: st
   const [eng, setEng] = useState<Engine | null>(null);
   const [failed, setFailed] = useState(false);
   const [recent, setRecent] = useState<string[]>([]);
-  const [mac, setMac] = useState<boolean | null>(null);
-
-  useEffect(() => setMac(/Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent)), []);
 
   const show = () => {
     setRecent(readRecent());
@@ -164,25 +171,16 @@ export function SearchDialog(props: { version: string; tabs: Tab[]; pageHref: st
   };
   const hide = () => ref.current?.close();
 
-  // `⌘K` / `Ctrl K` anywhere, `/` when not typing (30 §9)
-  // biome-ignore lint/correctness/useExhaustiveDependencies: show reads the latest props through refs and setters
+  // biome-ignore lint/correctness/useExhaustiveDependencies: runs once per request from the trigger
   useEffect(() => {
-    const onKey = (e: globalThis.KeyboardEvent) => {
-      if (e.defaultPrevented) return;
-      if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "k") {
-        e.preventDefault();
-        if (ref.current?.open) hide();
-        else show();
-        return;
-      }
-      if (e.key !== "/" || e.metaKey || e.ctrlKey || e.altKey) return;
-      const t = e.target as HTMLElement | null;
-      if (t?.closest("input, textarea, select, [contenteditable=true], dialog[open]")) return;
-      e.preventDefault();
-      show();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    if (ref.current?.open) {
+      if (props.request.toggle) hide();
+    } else show();
+  }, [props.request]);
+  // the version changed under an open dialog (client navigation): search the new version's index
+  useEffect(() => {
+    if (!ref.current?.open) return;
+    loadEngine(props.version).then(setEng, () => setFailed(true));
   }, [props.version]);
 
   const hits = useMemo(
@@ -282,12 +280,6 @@ export function SearchDialog(props: { version: string; tabs: Tab[]; pageHref: st
 
   return (
     <>
-      <Trigger
-        href={props.pageHref}
-        mac={mac}
-        onOpen={show}
-        onPrefetch={() => void loadEngine(props.version).catch(() => {})}
-      />
       {/* biome-ignore lint/a11y/useKeyWithClickEvents: Esc closes natively */}
       <dialog
         ref={ref}
@@ -456,58 +448,5 @@ function GroupLabel({ label, extra }: { label: string; extra?: ReactNode }) {
       <span className="font-medium text-meta text-muted-foreground">{label}</span>
       {extra}
     </div>
-  );
-}
-
-function Trigger(props: {
-  href: string | null;
-  mac: boolean | null;
-  onOpen: () => void;
-  onPrefetch: () => void;
-}) {
-  const common = {
-    "data-feature": "search",
-    onPointerEnter: props.onPrefetch,
-    onFocus: props.onPrefetch,
-    onClick: (e: { preventDefault: () => void }) => {
-      e.preventDefault();
-      props.onOpen();
-    },
-  };
-  const body = (
-    <>
-      <Search size={16} aria-hidden className="shrink-0" />
-      <span className="hidden flex-1 text-left lg:inline">Search</span>
-      {props.mac !== null && (
-        <kbd className="hidden h-5 items-center rounded-sm border border-gray-400 px-1.5 font-sans text-[11px] lg:inline-flex">
-          {props.mac ? "⌘K" : "Ctrl K"}
-        </kbd>
-      )}
-    </>
-  );
-  // the static target has no search page: without JavaScript there is nothing to open
-  const nojs = props.href ? "" : "[html:not(.js)_&]:hidden ";
-  const cls = `${nojs}inline-flex h-8 shrink-0 items-center gap-2 rounded-lg text-body text-muted-foreground transition-colors hover:text-foreground max-lg:w-8 max-lg:justify-center max-lg:hover:bg-gray-300 lg:w-[220px] lg:border lg:border-gray-400 lg:pr-1.5 lg:pl-2.5 lg:hover:bg-gray-200 ${focusRing}`;
-  // without JavaScript the link opens the server's search page; with it, the dialog
-  return props.href ? (
-    <a
-      href={props.href}
-      aria-label="Search"
-      aria-keyshortcuts="Meta+K Control+K /"
-      className={cls}
-      {...common}
-    >
-      {body}
-    </a>
-  ) : (
-    <button
-      type="button"
-      aria-label="Search"
-      aria-keyshortcuts="Meta+K Control+K /"
-      className={cls}
-      {...common}
-    >
-      {body}
-    </button>
   );
 }

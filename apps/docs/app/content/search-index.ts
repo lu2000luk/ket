@@ -50,26 +50,33 @@ const words = (s: string, n = WORDS) => {
   const w = s.split(" ");
   return w.length > n ? w.slice(0, n).join(" ") : s;
 };
+/** A doc comment's first sentence, the snippet of a script global (never its declaration: noise in a result row). */
+const firstSentence = (s: string) => s.match(/^[\s\S]*?[.!?](?=\s|$)/)?.[0] ?? s;
 const snippet = (s: string) => (s.length > SNIPPET ? `${s.slice(0, SNIPPET - 1).trimEnd()}…` : s);
 
 /** The page's sections: the part before the first h2/h3 (anchor "") and one per h2/h3 with its id. */
 export function sections(
   html: string,
-): { anchor: string; title: string; parent: string; text: string }[] {
+): { anchor: string; title: string; parent: string; text: string; prose: string }[] {
   const body = html.replace(/<h1\b[\s\S]*?<\/h1>/i, "");
-  const out: { anchor: string; title: string; parent: string; text: string }[] = [];
+  const out: { anchor: string; title: string; parent: string; text: string; prose: string }[] = [];
+  // the snippet skips code blocks: a declaration reads as noise in a result row (the body still indexes it)
+  const part = (h: string) => ({
+    text: textOf(h),
+    prose: textOf(h.replace(/<pre\b[\s\S]*?<\/pre>/gi, " ")),
+  });
   const head = /<(h[23])\b[^>]*\bid="([^"]+)"[^>]*>([\s\S]*?)<\/\1>/gi;
   let last = 0;
   let cur = { anchor: "", title: "", parent: "" };
   let h2 = "";
   for (const m of body.matchAll(head)) {
-    out.push({ ...cur, text: textOf(body.slice(last, m.index)) });
+    out.push({ ...cur, ...part(body.slice(last, m.index)) });
     const title = textOf(m[3]);
     if (m[1].toLowerCase() === "h2") h2 = title;
     cur = { anchor: m[2], title, parent: m[1].toLowerCase() === "h3" ? h2 : "" };
     last = (m.index ?? 0) + m[0].length;
   }
-  out.push({ ...cur, text: textOf(body.slice(last)) });
+  out.push({ ...cur, ...part(body.slice(last)) });
   return out; // the first (the page top) even when empty: the page title is searchable on its own
 }
 
@@ -148,6 +155,7 @@ export function searchDocs(pages: PageData[], ref: RefData): SearchDoc[] {
         headings: s.anchor ? [p.title, s.parent].filter(Boolean).join(" ") : "",
         body: s.text,
         anchor: s.anchor,
+        snippet: s.prose,
       });
   }
 
@@ -176,7 +184,7 @@ export function searchDocs(pages: PageData[], ref: RefData): SearchDoc[] {
         headings: str(g.signature),
         body: str(g.doc),
         anchor: anchorIn(have, name),
-        snippet: str(g.doc) || str(g.signature),
+        snippet: firstSentence(str(g.doc)),
       });
       for (const m of arr(g.members).map(obj)) {
         const id = `${name}.${str(m.name)}`;
@@ -185,7 +193,7 @@ export function searchDocs(pages: PageData[], ref: RefData): SearchDoc[] {
           headings: str(m.signature),
           body: str(m.doc),
           anchor: anchorIn(have, id),
-          snippet: str(m.doc) || str(m.signature),
+          snippet: firstSentence(str(m.doc)),
         });
       }
     }

@@ -1,7 +1,10 @@
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it, vi } from "vitest";
+import { Highlighted, loadEngine } from "../app/components/search.tsx";
 import { buildSite, writeSite } from "../app/content/build.ts";
 import type { RefData } from "../app/content/reference.ts";
 import { buildIndex, loadIndex, parseQuery, runSearch } from "../app/content/search.ts";
@@ -138,9 +141,10 @@ const ref: RefData = {
       {
         name: "utils",
         signature: "const utils: Ket.Utils",
-        doc: "Helpers",
+        doc: "Helpers for scripts. Pure functions only.",
         members: [
           { name: "sha256", signature: "sha256(s: string): string", doc: "Hex SHA-256 of `s`." },
+          { name: "uuid", signature: "uuid(): string" },
         ],
       },
     ],
@@ -185,6 +189,14 @@ describe("html to sections", () => {
     ]);
     expect(s[1].text).toBe("A threshold fires when the error rate > 5%. ket.alerts.create()");
   });
+
+  it("leaves code blocks out of a section's snippet text", () => {
+    const [s] = sections(
+      "<pre><code>interface FlagsApi { flag(): void }</code></pre><p>Reads flags.</p>",
+    );
+    expect(s.text).toBe("interface FlagsApi { flag(): void } Reads flags.");
+    expect(s.prose).toBe("Reads flags.");
+  });
 });
 
 describe("search documents", () => {
@@ -223,6 +235,11 @@ describe("search documents", () => {
     });
     expect(op?.headings).toBe("GET /api/v1/envs/{env_id}/flags flags flags_list");
     expect(op?.body).toBe("List the flags of an environment env_id limit search archived");
+  });
+
+  it("uses a script global's first doc sentence as its snippet, never its declaration", () => {
+    expect(docs.find((d) => d.title === "utils")?.snippet).toBe("Helpers for scripts.");
+    expect(docs.find((d) => d.title === "utils.uuid")?.snippet).toBe("");
   });
 
   it("caps a section at 400 words and its snippet at 160 characters", () => {
@@ -328,5 +345,43 @@ describe("identifier queries", () => {
     const idx = loadIndex(buildIndex([...docs, noise]));
     expect(runSearch(idx, "ket docs")[0].title).toBe("Ket docs upstream");
     expect(runSearch(idx, "KET_DOCS")[0].title).toBe("KET_DOCS_UPSTREAM");
+  });
+});
+
+describe("the dialog's engine", () => {
+  it("loads one index per version and retries a failed one", async () => {
+    const urls: string[] = [];
+    let fail = true;
+    vi.stubGlobal("fetch", async (url: string) => {
+      urls.push(url);
+      if (url.endsWith("broken.json") && fail) return new Response("", { status: 500 });
+      return new Response(buildIndex(docs));
+    });
+    try {
+      const a = await loadEngine("v1");
+      expect(await loadEngine("v1")).toBe(a);
+      expect(await loadEngine("v2")).not.toBe(a);
+      await expect(loadEngine("broken")).rejects.toThrow("search index 500");
+      fail = false;
+      await loadEngine("broken");
+      expect(urls.map((u) => u.replace(/^.*\//, ""))).toEqual([
+        "v1.json",
+        "v2.json",
+        "broken.json",
+        "broken.json",
+      ]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
+describe("highlighting", () => {
+  it("marks terms at word starts only, joining the parts of a snake_case name", () => {
+    const html = (text: string, terms: string[]) =>
+      renderToStaticMarkup(createElement(Highlighted, { text, terms }));
+    expect(html("KET_PUBLIC_URL", ["ket", "public"])).toBe("<mark>KET_PUBLIC</mark>_URL");
+    expect(html("FlagKey", ["flag"])).toBe("<mark>Flag</mark>Key");
+    expect(html("a FlagKey", ["key"])).toBe("a FlagKey");
   });
 });

@@ -3,7 +3,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Link, useNavigate, useRouteLoaderData } from "react-router";
 import type { NavItem, Tab, TocItem } from "../content/types.ts";
 import type { loader as rootLoader } from "../root.tsx";
-import { SearchDialog } from "./search.tsx";
+import { SearchTrigger } from "./search-trigger.tsx";
 
 interface PageRef {
   path: string;
@@ -326,7 +326,7 @@ export function Shell(props: {
           <div className="ml-auto flex items-center gap-1">
             {root && (
               <span className="lg:mr-2">
-                <SearchDialog
+                <SearchTrigger
                   version={root.version}
                   tabs={tabs}
                   pageHref={root.searchPage ? `${import.meta.env.BASE_URL}search` : null}
