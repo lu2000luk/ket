@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { anchors, checkDocs, docFiles } from "../check-docs.mjs";
 import { checkSnippets } from "../check-snippets.mjs";
-import { anchor, generate, model } from "../gen-script-ref.mjs";
+import { anchor, apiData, generate, model } from "../gen-script-ref.mjs";
 
 const fx = fileURLToPath(new URL("./fixtures/", import.meta.url));
 const repo = fileURLToPath(new URL("../../../", import.meta.url));
@@ -60,4 +60,38 @@ declare global {
     ["flags"],
   );
   assert.deepEqual(generate(repo), []);
+});
+
+test("gen-script-ref: script-api.json globals, members, kinds, docs and examples", () => {
+  const d = apiData(
+    `export {};
+declare global {
+  namespace Ket {
+    // ───────── Utils ─────────
+    interface Utils {
+      now(): number; // coarse
+      /** Hash it. */
+      hash(s: string): string;
+      get ended(): HookPoint<X>; set ended(h: HookSlot<X>);
+      app: { db(n: string): unknown };
+    }
+  }
+  const utils: Ket.Utils;
+}`,
+    [{ file: "docs/a.md", text: "const h = utils.hash(\"x\");\nlog(h);" }],
+  );
+  const [g] = d.globals;
+  assert.equal(g.name, "utils");
+  assert.equal(g.page, "utils.md#utils");
+  assert.deepEqual(
+    g.members.map((m) => [m.name, m.kind, m.doc]),
+    [
+      ["now", "method", "coarse"],
+      ["hash", "method", "Hash it."],
+      ["ended", "hook", ""],
+      ["app", "property", ""],
+    ],
+  );
+  assert.deepEqual(g.members[1].examples, [{ source: "docs/a.md", code: 'const h = utils.hash("x");\nlog(h);' }]);
+  assert.deepEqual(g.members[0].examples, []);
 });
