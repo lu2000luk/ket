@@ -159,7 +159,7 @@ Expert-mode settings that differ from their defaults: `KET_* = "value"`, or a se
 | <a id="docs-public_url"></a>`public_url` | string | `[ket] public_url` | `DOCS_PUBLIC_URL` in the container: the origin the site is served from (version links) |
 | <a id="docs-edit_url"></a>`edit_url` | string | `""` | `DOCS_EDIT_URL`: the base of the edit links; empty shows none |
 
-Hidden: ket-setup never asks for it, `--expert` included; add it by hand and run `ket-setup --bill` again. With `enabled = true` the docs site runs as `<name>-docs` on the install network (read-only, a tmpfs `/tmp`, no volume, no secret) and Ket gets `KET_DOCS_UPSTREAM=http://<name>-docs:3000`, so `<public_url>/docs` shows the site ([docs on your instance](../guides/self-hosting/docs.md)). `enabled = false` or removing the table stops the container and drops `KET_DOCS_UPSTREAM`; only `ket-setup uninstall` removes it.
+Hidden: ket-setup never asks for it, `--expert` included; add it by hand and run `ket-setup --bill` again. With `enabled = true` the docs site runs as `<name>-docs` on the install network (read-only, a tmpfs `/tmp`, no volume, no secret) and Ket gets `KET_DOCS_UPSTREAM=http://<name>-docs:3000`, so `<public_url>/docs` shows the site ([docs on your instance](../hosting/docs.md#with-ket-setup)). `enabled = false` or removing the table stops the container and drops `KET_DOCS_UPSTREAM`; only `ket-setup uninstall` removes it.
 <!-- bill-keys:end -->
 
 ## Secret files

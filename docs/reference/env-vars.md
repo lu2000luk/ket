@@ -151,6 +151,10 @@ docker compose exec ket /opt/ket/bin/ket-entry doctor
 | <a id="ket_mcp_profile"></a>`KET_MCP_PROFILE` | `full` \| `docs-only`, live | `full` | MCP server (/mcp): full \| docs-only (a node that serves only the bundled docs); public docs need no token. |
 | <a id="ket_mcp_public_docs"></a>`KET_MCP_PUBLIC_DOCS` | boolean, live | `false` | true: the docs tools of /mcp answer without a token. |
 | <a id="ket_docs_upstream"></a>`KET_DOCS_UPSTREAM` | enum |  | the ket-docs container (http://ket-docs:3000): /docs is streamed to it; unset, Ket serves the bundled markdown. |
+| <a id="ket_docs_public_url"></a>`KET_DOCS_PUBLIC_URL` | URL, live |  | the public docs site (https://docs.example.com): an agent docs source, version links, bundle source. |
+| <a id="ket_docs_mcp"></a>`KET_DOCS_MCP` | instance, public or URL, live |  | the agent's docs MCP: instance (the docs container), public (the public site) or a URL; unset, the local docs. |
+| <a id="ket_docs_auto_refresh"></a>`KET_DOCS_AUTO_REFRESH` | `off` \| `daily` \| `weekly`, live | `off` | refresh the local docs bundle of this release line: off, daily or weekly. |
+| <a id="ket_docs_bundle_url"></a>`KET_DOCS_BUNDLE_URL` | URL, live |  | where a docs refresh reads bundles/index.json (default: &lt;KET_DOCS_UPSTREAM>/docs/bundles, else &lt;KET_DOCS_PUBLIC_URL>/bundles) |
 | <a id="ket_valkey_url"></a>`KET_VALKEY_URL` | URL |  | optional Valkey/Redis for the L2 response cache (redis://[user:pass@]host:6379[/db]) |
 
 ## Alerts
