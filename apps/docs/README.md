@@ -6,7 +6,7 @@ The Ket docs site (docs/plan/30-docs-site.md): React Router 8 in framework mode 
 ```sh
 pnpm --filter @ket/docs build        # scripts/data.mjs (docs → .data/latest) then react-router build (prerenders every page)
 pnpm --filter @ket/docs start        # react-router-serve build/server/index.js (PORT, default 3000)
-pnpm --filter @ket/docs test         # content pipeline and try-it mock (Vitest)
+pnpm --filter @ket/docs test         # content pipeline, try-it mock and runner (Vitest)
 pnpm --filter @ket/docs shots        # Playwright screenshots of the built site, light and dark (e2e/shots)
 pnpm --filter @ket/docs check:size   # file-size budgets of the build (site and try-it chunks)
 pnpm --filter @ket/docs check:mock   # every Op's examples through the mock, answers checked against their schemas
@@ -16,6 +16,10 @@ Try-it panels (30 §8) answer from an in-browser mock in a Web Worker (`app/mock
 from `server/priv/openapi/ket.json` and `docs/reference/data/` into `.data/<version>/mock/`; nothing leaves the page's
 origin (the page's `<meta>` CSP is `connect-src 'self'`; the worker takes its CSP from its own response, so the
 hosting headers of 30 §12 cover it). Mock keys: `ket_sk_mock`, `ket_sk_mock_other_env`, `ket_pat_mock`.
+Scripts and hooks run in a second worker (`app/runner/`, 30 §8.10) with the real script shim and `ket dev`'s bridge
+emulator, stopped after 2 s; ```` ```tryit hook=<hook id> ```` puts a runnable script in a guide. Presets with expected
+effects: `packages/script-types/examples/tryit.json` and `docs/recipes/<slug>/tryit.json`. The webhook, `bill.toml` and
+`.env` panels use `app/tryit/webhook-sig.ts`, `packages/setup-cli` and `docs/reference/data/config.json`.
 
 Build env: `DOCS_BASE` (`/docs`; `/` on a public domain), `DOCS_TARGET` (`docker`; `static`), `DOCS_REPO_URL`
 (links into the repo outside the site, the repository button), `DOCS_REF` (their ref, `HEAD`), `DOCS_PUBLIC_URL`

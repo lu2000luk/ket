@@ -84,7 +84,7 @@ export function loadReference(
   } satisfies RefData;
 }
 
-export type RefKind = "op" | "toolset" | "hooks" | "webhooks" | "scripts" | "env";
+export type RefKind = "op" | "toolset" | "hooks" | "webhooks" | "scripts" | "env" | "bill";
 
 /** The page kind of `docs/<file>`, or null for prose (and the generated indexes). */
 export function refKind(file: string): RefKind | null {
@@ -94,6 +94,7 @@ export function refKind(file: string): RefKind | null {
   if (file === "reference/webhook-events.md") return "webhooks";
   if (file === "reference/scripts/globals.md") return "scripts";
   if (file === "reference/env-vars.md") return "env";
+  if (file === "reference/bill-toml.md") return "bill";
   return null;
 }
 
@@ -301,7 +302,9 @@ export async function renderReference(
             ? await scriptsPage(file, markdown, data, env)
             : kind === "env"
               ? await envPage(file, markdown, data, env)
-              : await webhooksPage(file, markdown, data, env);
+              : kind === "webhooks"
+                ? await webhooksPage(file, markdown, data, env)
+                : await panelPage(kind, file, markdown, env);
   return out && { ...out, anchors: anchorsOf(out.html) };
 }
 
@@ -450,6 +453,22 @@ async function opPage(file: string, data: RefData, env: RenderEnv) {
   const html =
     parts.slice(0, head).join("\n") + split(tryitBox(` data-op="${esc(id)}"`), parts.slice(head));
   return { html, toc };
+}
+
+/** The env vars page with the `.env` validator after its intro, and the `bill.toml` page with the bill validator
+ * after its example (30 §8.8); both are otherwise their generated markdown. */
+async function panelPage(kind: "env" | "bill", file: string, markdown: string, env: RenderEnv) {
+  const r = await renderMarkdown(file, markdown, env);
+  const toml = r.html.indexOf('data-lang="toml"');
+  const at =
+    kind === "env"
+      ? r.html.indexOf("<h2")
+      : toml < 0
+        ? -1
+        : r.html.indexOf("</figure>", toml) + "</figure>".length;
+  const box = tryitBox(kind === "env" ? ' data-env=""' : ' data-bill=""');
+  const html = at > 0 ? `${r.html.slice(0, at)}${box}\n${r.html.slice(at)}` : r.html + box;
+  return { html, toc: r.toc };
 }
 
 /** A try-it panel's slot (30 §8.4): the opener; the panel mounts here on click (components/article.tsx). */
@@ -665,6 +684,8 @@ async function hooksPage(file: string, markdown: string, data: RefData, env: Ren
     parts.push(
       code(env, [{ label: ex.source ?? "Example", lang: "ts", source: ex.code }], `hook-${i}`),
     );
+    // the runner (30 §8.6) starts from the example above it
+    parts.push(tryitBox(` data-hook="${esc(id)}"`));
   });
   return { html: parts.join("\n"), toc };
 }
@@ -691,6 +712,8 @@ async function webhooksPage(file: string, markdown: string, data: RefData, env: 
     parts.push(
       code(env, [{ label: "data.object", lang: "json", source: json(e.example) }], `wh-${i}`),
     );
+    // sign and verify (30 §8.7) a delivery of the example above it
+    parts.push(tryitBox(` data-webhook="${esc(type)}"`));
   });
   return { html: parts.join("\n"), toc };
 }
@@ -728,6 +751,9 @@ async function scriptsPage(file: string, markdown: string, data: RefData, env: R
       );
     const ex = obj(arr(g.examples)[0]);
     if (ex.code) parts.push(example(ex, `ge-${i}`));
+    // a client SDK snippet runs in the customer's app, not in a script
+    if (ex.code && !/\binit\(\s*["'`]ket_pk_/.test(str(ex.code)))
+      parts.push(tryitBox(` data-script="${esc(name)}" data-source="${esc(str(ex.source))}"`));
   });
   return { html: parts.join("\n"), toc };
 }
@@ -750,7 +776,7 @@ function envField(v: Obj): string {
 /** The env vars: the markdown's prose and group headings, each table replaced by field rows (a 4-column table
  * does not fit the prose width). Groups are the markdown's `##` sections in order. */
 async function envPage(file: string, markdown: string, data: RefData, env: RenderEnv) {
-  if (!data.config.length) return null;
+  if (!data.config.length) return panelPage("env", file, markdown, env);
   const groups: Obj[][] = [];
   for (const v of data.config) {
     const last = groups.at(-1);
@@ -763,5 +789,8 @@ async function envPage(file: string, markdown: string, data: RefData, env: Rende
     const vs = groups[i++] ?? [];
     return `</h2>${vs.length ? `<div class="fields">${vs.map(envField).join("")}</div>` : ""}`;
   });
-  return { html, toc: r.toc };
+  // the .env panel (30 §8.8) above the first group, as panelPage places it
+  const at = html.indexOf("<h2");
+  const box = tryitBox(' data-env=""');
+  return { html: at > 0 ? `${html.slice(0, at)}${box}\n${html.slice(at)}` : html + box, toc: r.toc };
 }

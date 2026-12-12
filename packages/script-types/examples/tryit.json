@@ -1,0 +1,98 @@
+{
+  "owner-1-smart-model-pick.ts": {
+    "hook": "ai.onRequest.initialPickModel",
+    "world": {
+      "models": [
+        { "alias": "default", "usageDescription": "general purpose" },
+        { "alias": "cheaper", "usageDescription": "fast and cheap" },
+        { "alias": "getUserHookedIntoProduct__smarterModel", "usageDescription": "the best model" }
+      ],
+      "ops": { "ai.smart_decide": { "choice": "cheaper" } }
+    },
+    "fixtures": [
+      {
+        "name": "User created 2 h ago",
+        "ctx": { "user": { "props": { "creation_date": "$ago-iso:2h" } } },
+        "expect": { "result": { "alias": "getUserHookedIntoProduct__smarterModel" } }
+      },
+      {
+        "name": "User created 3 days ago",
+        "ctx": { "user": { "createdAt": "$ago:3d" } },
+        "expect": { "result": "cheaper", "ops": ["ai.smart_decide"] }
+      }
+    ]
+  },
+  "owner-2-engagement-discount.ts": {
+    "hook": "events.trigger:eventId",
+    "world": {
+      "config": { "maxFreeUserDiscount": 20 },
+      "connectors": { "kv": { "get": "free" } }
+    },
+    "fixtures": [
+      {
+        "name": "Verified user, 11th event",
+        "ctx": {
+          "event": { "name": "eventId" },
+          "user": { "id": "usr_a1", "appId": "a1", "verified": true },
+          "userTriggerCount": 11
+        },
+        "expect": { "kv": { "suggestedDiscount": 5 }, "ops": ["appdb.query", "user.kv.cas"] }
+      },
+      {
+        "name": "Unverified user, 11th event",
+        "ctx": {
+          "event": { "name": "eventId" },
+          "user": { "id": "usr_a1", "appId": "a1", "verified": false },
+          "userTriggerCount": 11
+        },
+        "expect": { "kv": {}, "ops": [] }
+      }
+    ]
+  },
+  "owner-3-server-crash-alert.ts": {
+    "hook": "crash.report",
+    "world": {
+      "secrets": { "alertsWebhook": "https://discord.com/api/webhooks/1/abc" },
+      "fetch": [{ "url": "https://discord.com/api/webhooks/*", "status": 204 }]
+    },
+    "fixtures": [
+      {
+        "name": "Server crash",
+        "ctx": { "client": "server", "crash": { "fullContent": "boom at main" } },
+        "expect": {
+          "effects": [{ "t": "crash.set_priority", "v": 5 }],
+          "fetches": [{ "method": "POST", "url": "https://discord.com/api/webhooks/1/abc" }]
+        }
+      },
+      {
+        "name": "Web crash",
+        "ctx": { "client": "web" },
+        "expect": { "effects": [], "fetches": [] }
+      }
+    ]
+  },
+  "owner-4-long-conversations.ts": {
+    "hook": "ai.conversation.newMessage",
+    "world": { "config": { "tokenSpendingWarn": 1000 } },
+    "fixtures": [
+      {
+        "name": "11 messages",
+        "ctx": { "conversation": { "length": 11 } },
+        "expect": {
+          "effects": [{ "t": "ai.conversation.set_model", "model": "$$ket:alias=cheaper" }],
+          "triggered": ["long_conversation"]
+        }
+      },
+      {
+        "name": "Month tokens above the warning",
+        "ctx": { "conversation": { "length": 12 }, "spending": { "month": { "tokens": 5000 } } },
+        "expect": { "effects": [{ "t": "ai.conversation.set_model_reasoning_effort", "v": "low" }] }
+      },
+      {
+        "name": "3 messages",
+        "ctx": { "conversation": { "length": 3 } },
+        "expect": { "effects": [], "triggered": [] }
+      }
+    ]
+  }
+}

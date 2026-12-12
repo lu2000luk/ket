@@ -36,6 +36,40 @@ defmodule Ket.Webhooks.SigningTest do
              Verify.check(receiver(@secret), headers(@id, @ts, @expected), @body, @ts)
   end
 
+  # one vector file with the docs site's webhook panel (plan 30 §8.7), so the panel and the server agree
+  @vectors "../../fixtures/webhooks/standard_webhooks.json"
+           |> Path.expand(__DIR__)
+           |> File.read!()
+           |> Jason.decode!()
+
+  test "the shared vectors: signatures, the rotation header and every receiver verdict" do
+    for v <- @vectors["sign"] do
+      assert Webhooks.sign(v["secret"], v["id"], v["timestamp"], v["body"]) == v["signature"],
+             v["name"]
+    end
+
+    %{"secrets" => [new, old], "id" => id, "timestamp" => ts, "body" => body, "header" => h} =
+      @vectors["rotation"]
+
+    e = %Endpoint{
+      secret: new,
+      previous_secret: old,
+      previous_expires_at: DateTime.add(DateTime.utc_now(), 3600)
+    }
+
+    assert Webhooks.signatures(e, id, ts, body) == h
+
+    for v <- @vectors["verify"] do
+      got =
+        case Verify.check(receiver(v["secret"]), v["headers"], v["body"], v["now"]) do
+          {:ok, _} -> "ok"
+          {:error, reason} -> Atom.to_string(reason)
+        end
+
+      assert got == v["result"], v["name"]
+    end
+  end
+
   test "a receiver rejects a changed body, id, timestamp or secret, and stale timestamps" do
     h = headers(@id, @ts, @expected)
     r = receiver(@secret)
