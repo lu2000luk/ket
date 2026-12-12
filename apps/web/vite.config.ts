@@ -25,6 +25,10 @@ export default defineConfig({
             "/mcp",
             "/.well-known",
             "^/oauth/(authorize|token|register|revoke)",
+            // edge redirects and UI Kit files; anchored so dashboard routes like /logs stay in the SPA
+            "^/(l|r)/[^/]+$",
+            "^/l/v1/",
+            "^/u/v1/",
           ].map((p) => [p, { target: process.env.KET_DEV_API, ws: true }]),
         ),
       }
