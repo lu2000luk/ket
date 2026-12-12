@@ -118,7 +118,7 @@ Ctrl-C cancels the run.
 |---|---|
 | Wall time | 10 s by default, at most 30 s |
 | Source | 1 MiB |
-| Bridge calls | 1,500 per run (log flushes count), 20 `fetch`, 50 `appdb.query` |
+| Bridge calls | 1,500 per run (log flushes count), 20 `fetch`, 50 connector queries (`utils.app.db`), 8 MiB response data |
 | Rate | 30 runs a minute per member (then one every 2 s), 3 running at once |
 
 Each run writes one audit row (`scripts.scratch_run`) with the source's hash and size, not the source.
