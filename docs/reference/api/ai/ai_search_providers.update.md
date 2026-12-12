@@ -18,7 +18,7 @@ PATCH /api/v1/projects/{project_id}/ai/search-providers/{slug}
 | Confirmation | never |
 | MCP tool | [`ai_search_providers_update`](../../mcp/ai.md#ai_search_providers_update) |
 
-Changes a search provider of the web plugin (04 §25.2): kind, base_url, price_micros, max_results, disabled, or
+Changes a search provider of the web plugin: kind, base_url, price_micros, max_results, disabled, or
 its key (api_key rotates the value in every environment, api_key_secret points at another secret, remove_key
 drops it). The slug cannot change; create a new provider instead.
 

@@ -277,7 +277,7 @@ Symbolicate a crash event. Permission `crashes:read`, risk read (read-only, idem
 | Argument | Type | Required | Description |
 |---|---|---|---|
 | `context_lines` | integer |  | default 5 |
-| `event` | object | yes | a ket.crash item or Sentry event (06 §2.2.2), normalized first |
+| `event` | object | yes | a ket.crash item or Sentry event, normalized first |
 | `project_id` | string | yes | Project id (`prj_...`) |
 
 ### `crashes_symbolizer_status`

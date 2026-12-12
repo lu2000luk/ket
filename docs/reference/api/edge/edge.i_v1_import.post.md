@@ -10,7 +10,7 @@ Import historical events.
 POST /i/v1/import
 ```
 
-Secret key only; explicit uuids and timestamps, no hooks (02 §5.1).
+Secret key only; explicit uuids and timestamps, no hooks.
 
 ## Parameters
 

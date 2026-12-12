@@ -34,7 +34,7 @@ survey / survey_kit bindings). The key cannot change. Stored responses keep the 
 | `description` | body | string \| null |  |  |
 | `name` | body | string |  |  |
 | `questions` | body | object[] |  |  |
-| `ui` | body | object \| null |  | the survey's UI Kit template and input kit (19 §9); null clears both |
+| `ui` | body | object \| null |  | the survey's UI Kit template and input kit; null clears both |
 
 ## Example
 

@@ -18,7 +18,7 @@ GET /api/v1/projects/{project_id}/release-source
 | Confirmation | never |
 | MCP tool | [`release_sources_get`](../../mcp/crashes.md#release_sources_get) |
 
-The project's release source (14 §5): forge releases or tags become Ket releases, deployments become deploy markers: the forge install and repository, settings, whether it is enabled, the status, error
+The project's release source: forge releases or tags become Ket releases, deployments become deploy markers: the forge install and repository, settings, whether it is enabled, the status, error
 and counts of the last sync and when the next poll is due. source is null when none is set.
 
 ## Parameters

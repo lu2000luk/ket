@@ -18,7 +18,7 @@ GET /api/v1/environments/{env_id}/ai/jobs/{id}
 | Confirmation | never |
 | MCP tool | [`ai_jobs_get`](../../mcp/ai.md#ai_jobs_get) |
 
-One video generation job (04 §24.4) by its id (the request's air_ id): status and progress, the model, provider
+One video generation job by its id (the request's air_ id): status and progress, the model, provider
 and provider job id, the request params, usage, cost, the reserved estimate, outputs and the error.
 
 ## Parameters

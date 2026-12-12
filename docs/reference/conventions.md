@@ -26,7 +26,7 @@ the token can do.
 | `ket_pk_…` public key | API keys page | nothing on `/api/v1`; it sends events, reads client flags | no (edge routes only) |
 | `ket_vk_…` virtual AI key | [`ai_virtual_keys.create`](api/ai/ai_virtual_keys.create.md) | the AI proxy (`/ai/v1`) only | no |
 
-A secret key holds every project and environment permission of its environment, but never org-level ones such as
+A secret key holds every project and environment permission of its environment except `keys:*`, and never org-level ones such as
 `members:manage` or `instance:admin`. A personal token holds what you hold, narrowed by its scopes. Scopes and
 grants are explained in [permissions](permissions.md).
 

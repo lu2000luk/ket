@@ -18,7 +18,7 @@ POST /api/v1/environments/{env_id}/experiments
 | Confirmation | never |
 | MCP tool | [`experiments_create`](../../mcp/experiments.md#experiments_create) |
 
-Creates a draft experiment bound to one rule of a flag: that rule's split assigns the variants (05 §8.1), so
+Creates a draft experiment bound to one rule of a flag: that rule's split assigns the variants, so
 server SDKs assign locally. Give the primary metric (the decision), optional secondary (exploratory) and
 guardrail metrics (harm tests), an optional layer range (mutual exclusion) and the analysis settings (default
 frequentist + sequential + CUPED, OD-48; Bayesian selectable). experiments.power sizes it before
@@ -29,7 +29,7 @@ experiments.start.
 | Name | In | Type | Required | Description |
 |---|---|---|---|---|
 | `env_id` | path | string | yes | Environment id (`env_...`) |
-| `analysis` | body | object |  | Analysis settings (05 §8.4, OD-48), all optional: engine "frequentist" (default) \| "bayesian", alpha (0.05), sequential (true: confidence sequences, safe to peek), n_star (5000, sequential tuning), cuped (true), cuped_days (14), window_hours (null = each metric's own), prior_sd (0.3 on relative lift; null = flat), prior_mean (0), correction "holm" (default) \| "bh" \| "none" (primary metric across arms), difference_type "relative" \| "absolute", guardrail_alpha (0.05), srm_alpha (0.001).  |
+| `analysis` | body | object |  | Analysis settings, all optional: engine "frequentist" (default) \| "bayesian", alpha (0.05), sequential (true: confidence sequences, safe to peek), n_star (5000, sequential tuning), cuped (true), cuped_days (14), window_hours (null = each metric's own), prior_sd (0.3 on relative lift; null = flat), prior_mean (0), correction "holm" (default) \| "bh" \| "none" (primary metric across arms), difference_type "relative" \| "absolute", guardrail_alpha (0.05), srm_alpha (0.001).  |
 | `control_variant` | body | string |  | baseline variant (default: the off variant when in the split, else the first) |
 | `flag` | body | string | yes | key of the flag whose rule assigns |
 | `guardrail_metrics` | body | string[] |  | ids or keys (one-sided harm tests) |

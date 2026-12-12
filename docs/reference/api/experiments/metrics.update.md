@@ -28,7 +28,7 @@ definition from their next analysis.
 |---|---|---|---|---|
 | `project_id` | path | string | yes | Project id (`prj_...`) |
 | `id` | path | string | yes | `met_` id or the metric key |
-| `definition` | body | object |  | 05 §8.2, by kind: conversion {event, filters?, window_hours (168)}; mean {event, agg "count"\|"sum"\|"avg", property (sum/avg), filters?, window_hours}; ratio {numerator: {event, agg "count"\|"sum", property?, filters?}, denominator: {...}, window_hours (null = until the window end)}; funnel {steps: [{event, filters?}] (2..10), window_hours (24)}; quantile {event, property, quantile (0.5), window_hours}. `source` is an alias of `event` ($ai_request, $satisfaction, ...). filters are insight filters {scope, prop, op, value}.  |
+| `definition` | body | object |  | By kind: conversion {event, filters?, window_hours (168)}; mean {event, agg "count"\|"sum"\|"avg", property (sum/avg), filters?, window_hours}; ratio {numerator: {event, agg "count"\|"sum", property?, filters?}, denominator: {...}, window_hours (null = until the window end)}; funnel {steps: [{event, filters?}] (2..10), window_hours (24)}; quantile {event, property, quantile (0.5), window_hours}. `source` is an alias of `event` ($ai_request, $satisfaction, ...). filters are insight filters {scope, prop, op, value}.  |
 | `description` | body | string |  |  |
 | `direction` | body | "increase" \| "decrease" |  | which way is better (decrease: latency, cost, churn) |
 | `kind` | body | "conversion" \| "mean" \| "ratio" \| "funnel" \| "quantile" |  |  |

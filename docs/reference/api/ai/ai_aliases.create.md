@@ -18,7 +18,7 @@ POST /api/v1/projects/{project_id}/ai/aliases
 | Confirmation | never |
 | MCP tool | [`ai_aliases_create`](../../mcp/ai.md#ai_aliases_create) |
 
-Creates a model alias in the project (04 §6.2): the name clients put in `model`. It serves one kind (chat by
+Creates a model alias in the project: the name clients put in `model`. It serves one kind (chat by
 default, or embedding, rerank, image, video, tts, stt, decision); `requires` lists capabilities every target
 must have; `default_params` fill request fields the client omits; `usage_description` (≤ 500 chars) tells
 smartDecide and ket.auto when to pick it. The alias has no targets until ai_aliases.set_targets maps it in an
@@ -31,7 +31,7 @@ environment. Slugs starting with `ket.` are reserved (invalid_input, reason rese
 | `project_id` | path | string | yes | Project id (`prj_...`) |
 | `default_params` | body | object |  | request fields applied when the client omits them, by name in the ingress format (not model or stream) |
 | `description` | body | string \| null |  |  |
-| `kind` | body | "chat" \| "embedding" \| "rerank" \| "image" \| "video" \| "tts" \| "stt" \| "decision" |  | model kind served (04 §24.1), default chat |
+| `kind` | body | "chat" \| "embedding" \| "rerank" \| "image" \| "video" \| "tts" \| "stt" \| "decision" |  | model kind served, default chat |
 | `requires` | body | string[] |  | capabilities every target's catalog row must have |
 | `slug` | body | string | yes | `[A-Za-z0-9][A-Za-z0-9_.-]{0,127}`, unique in the project, case-sensitive; `ket.` is reserved |
 | `tags` | body | string[] |  |  |

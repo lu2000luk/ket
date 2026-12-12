@@ -18,7 +18,7 @@ DELETE /api/v1/environments/{env_id}/ai/guardrails/{id}
 | Confirmation | destructive |
 | MCP tool | [`ai_guardrails_delete`](../../mcp/ai.md#ai_guardrails_delete) |
 
-Removes an AI proxy guardrail from this environment; the ones after it move up (04 §14).
+Removes an AI proxy guardrail from this environment; the ones after it move up.
 
 ## Parameters
 

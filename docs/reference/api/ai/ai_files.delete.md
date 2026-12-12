@@ -18,7 +18,7 @@ DELETE /api/v1/environments/{env_id}/ai/files/{file_id}
 | Confirmation | destructive |
 | MCP tool | [`ai_files_delete`](../../mcp/ai.md#ai_files_delete) |
 
-Deletes a file of the AI Files API (04 §25.6) and its stored bytes. A batch reading it as input then fails.
+Deletes a file of the AI Files API and its stored bytes. A batch reading it as input then fails.
 
 ## Parameters
 

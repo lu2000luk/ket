@@ -19,7 +19,7 @@ GET /api/v1/environments/{env_id}/ai/online-evals
 | Paged | `limit` / `after` |
 | MCP tool | [`ai_online_evals_list`](../../mcp/ai.md#ai_online_evals_list) |
 
-Lists this environment's online evals (sampled live-request scoring, 04 §15.3). Paged by limit and after.
+Lists this environment's online evals (sampled live-request scoring). Paged by limit and after.
 
 ## Parameters
 

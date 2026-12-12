@@ -19,7 +19,7 @@ GET /api/v1/environments/{env_id}/ai/catalog
 | Paged | `limit` / `after` |
 | MCP tool | [`ai_catalog_list`](../../mcp/ai.md#ai_catalog_list) |
 
-Lists the models of every provider this environment can use (04 §6.1): kind, context window, prices (integer
+Lists the models of every provider this environment can use: kind, context window, prices (integer
 micro-USD per million tokens, per-unit prices per unit), cache mode and capabilities, from the project's
 overrides, then the daily OpenRouter sync, then the shipped catalog; origin says which. direct_access is the
 effective state, direct_access_source says whether it is a per-model choice (ai_direct_models.set) or the

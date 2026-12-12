@@ -18,7 +18,7 @@ POST /api/v1/environments/{env_id}/ai/routing-rules
 | Confirmation | production |
 | MCP tool | [`ai_routing_rules_create`](../../mcp/ai.md#ai_routing_rules_create) |
 
-Adds a routing rule to the environment (04 §7.2). `when` is KEX over the routing variables (request facts,
+Adds a routing rule to the environment. `when` is KEX over the routing variables (request facts,
 user props and cohorts, client, key, conversation, spending, `flag("key")`); `then` is `{route}` (an alias of the
 project, ket.auto or a direct `<provider>/<model>`, optionally with `params`), `{params}` (request fields set
 over the client's, not model or stream) or `{deny, message?}` (model_not_allowed, forbidden, rate_limited,

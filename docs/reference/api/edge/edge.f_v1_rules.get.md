@@ -10,4 +10,4 @@ Flag rules payload (local evaluation).
 GET /f/v1/rules
 ```
 
-Secret key; gzip, ETag / If-None-Match (05 §4.3).
+Secret key; gzip, ETag / If-None-Match.

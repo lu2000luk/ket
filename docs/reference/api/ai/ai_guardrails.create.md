@@ -18,7 +18,7 @@ POST /api/v1/environments/{env_id}/ai/guardrails
 | Confirmation | production |
 | MCP tool | [`ai_guardrails_create`](../../mcp/ai.md#ai_guardrails_create) |
 
-Adds an AI proxy guardrail to this environment (04 §14). check_kind: pii (pre or post; config detectors among
+Adds an AI proxy guardrail to this environment. check_kind: pii (pre or post; config detectors among
 email phone card iban ssn ip secret, plus custom patterns), regex_deny (patterns), max_input_tokens (pre, max),
 max_cost_micros (pre, max and the target's input/output price in USD micros per 1M tokens), json_schema (post,
 schema: the assistant text must be JSON matching it), moderation (pre or post: a classifier chat model, default

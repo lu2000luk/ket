@@ -37,7 +37,7 @@ like any journey (journeys.update_draft, journeys.test).
 | `cohort` | body | string |  | the audience: coh_ id or cohort key |
 | `connection` | body | string |  | chn_ id (default: the channel's connection) |
 | `description` | body | string |  |  |
-| `draft` | body | object |  | the journey graph (05 §11.1): schema 1, trigger, entry, exit_on, goal, on_error, start, nodes {id: node} |
+| `draft` | body | object |  | the journey graph: schema 1, trigger, entry, exit_on, goal, on_error, start, nodes {id: node} |
 | `key` | body | string | yes |  |
 | `locale` | body | string |  |  |
 | `name` | body | string | yes |  |

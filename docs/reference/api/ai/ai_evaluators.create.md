@@ -18,7 +18,7 @@ POST /api/v1/projects/{project_id}/ai/evaluators
 | Confirmation | never |
 | MCP tool | [`ai_evaluators_create`](../../mcp/ai.md#ai_evaluators_create) |
 
-Creates an evaluator (04 §15.3). kind: exact (output equals expected), regex (pattern matches), contains
+Creates an evaluator. kind: exact (output equals expected), regex (pattern matches), contains
 (values or expected found; share as score), json_schema (output is JSON matching schema), llm_judge (a judge
 model, default alias ket.judge, classifies the output with the rubric; labels map verdicts to scores; the call
 costs money and counts toward spend and run caps) or script (hook ai.eval.score of the env's scripts returns

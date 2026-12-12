@@ -18,7 +18,7 @@ PUT /api/v1/environments/{env_id}/ai/presets/{preset}/labels/{label}
 | Confirmation | production |
 | MCP tool | [`ai_presets_set_label`](../../mcp/ai.md#ai_presets_set_label) |
 
-Moves (or creates) a label of a request preset in one environment to a version (04 §25.1). Requests naming
+Moves (or creates) a label of a request preset in one environment to a version. Requests naming
 "@preset/<name>@<label>" (or preset "<name>@<label>") in this environment use that version. Moving the label
 back to the previous version is the rollback; the audit row keeps both versions.
 

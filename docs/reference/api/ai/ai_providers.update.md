@@ -34,7 +34,7 @@ model cannot pass keys.
 | `api_key` | body | string |  | the provider key (write-only): set for every environment the provider serves (or the target env_id); an org provider has one value for every project |
 | `api_key_secret` | body | string |  | use an existing project secret (name or `sec_` id) as the key (needs secrets:reveal) |
 | `api_keys` | body | object |  | per-environment keys `{env_id: key}` (project providers, write-only) |
-| `api_type` | body | "openrouter" \| "anthropic" \| "google" \| "openai" \| "custom" |  | selects the adapter; custom = a project conversion script (04 §4.4) |
+| `api_type` | body | "openrouter" \| "anthropic" \| "google" \| "openai" \| "custom" |  | selects the adapter; custom = a project conversion script |
 | `auth` | body | "default" \| "none" |  |  |
 | `base_url` | body | string |  |  |
 | `disabled` | body | boolean |  | turn the provider off; for an org provider under a project scope: for this project (or env_id) |

@@ -31,7 +31,7 @@ template's name; `private: true` keeps it to the caller.
 | `icon` | body | object \| null |  | sets the icon; null removes it. emoji: value = one emoji. icon: value = a Lucide icon name (kebab case), color? = brand, success, warning, destructive, info, chart-1, chart-2, chart-3, chart-4, chart-5, chart-6, chart-7, chart-8, chart-9, chart-10. image: data = a base64 PNG, WebP or SVG (at most 256 KB; SVGs are sanitized), or value = an image icon already uploaded.  |
 | `name` | body | string |  | the dashboard's name (default: the template's) |
 | `params` | body | object |  | values of the template's params by name (default: the template's defaults) |
-| `private` | body | boolean |  | true: only the caller (a member) lists and opens it; false: the whole project (15 §5.1) |
+| `private` | body | boolean |  | true: only the caller (a member) lists and opens it; false: the whole project |
 | `template` | body | string | yes | a dashboards.templates key |
 
 ## Example

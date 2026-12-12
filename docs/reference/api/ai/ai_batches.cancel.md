@@ -18,7 +18,7 @@ POST /api/v1/environments/{env_id}/ai/batches/{batch_id}/cancel
 | Confirmation | destructive |
 | MCP tool | [`ai_batches_cancel`](../../mcp/ai.md#ai_batches_cancel) |
 
-Stops a running AI batch (04 §25.6): the provider is asked to cancel (native batches), the batch goes to
+Stops a running AI batch: the provider is asked to cancel (native batches), the batch goes to
 cancelling and then cancelled, with the items that finished in its output and error files. A finished batch is
 returned unchanged.
 

@@ -18,7 +18,7 @@ POST /api/v1/projects/{project_id}/metrics
 | Confirmation | never |
 | MCP tool | [`metrics_create`](../../mcp/experiments.md#metrics_create) |
 
-Creates a metric experiments measure (05 §8.2): conversion (did the unit do an event), mean (count, sum or
+Creates a metric experiments measure: conversion (did the unit do an event), mean (count, sum or
 per-unit average of a property), ratio (Σnumerator / Σdenominator, delta method), funnel (completed ordered
 steps within a window) or quantile (e.g. p90 of per-unit revenue). Values count in a window after each unit's
 first exposure; `direction` says whether up or down is better, `winsorize_pct` caps outliers. Experiments
@@ -29,7 +29,7 @@ reference metrics as primary, secondary or guardrail.
 | Name | In | Type | Required | Description |
 |---|---|---|---|---|
 | `project_id` | path | string | yes | Project id (`prj_...`) |
-| `definition` | body | object | yes | 05 §8.2, by kind: conversion {event, filters?, window_hours (168)}; mean {event, agg "count"\|"sum"\|"avg", property (sum/avg), filters?, window_hours}; ratio {numerator: {event, agg "count"\|"sum", property?, filters?}, denominator: {...}, window_hours (null = until the window end)}; funnel {steps: [{event, filters?}] (2..10), window_hours (24)}; quantile {event, property, quantile (0.5), window_hours}. `source` is an alias of `event` ($ai_request, $satisfaction, ...). filters are insight filters {scope, prop, op, value}.  |
+| `definition` | body | object | yes | By kind: conversion {event, filters?, window_hours (168)}; mean {event, agg "count"\|"sum"\|"avg", property (sum/avg), filters?, window_hours}; ratio {numerator: {event, agg "count"\|"sum", property?, filters?}, denominator: {...}, window_hours (null = until the window end)}; funnel {steps: [{event, filters?}] (2..10), window_hours (24)}; quantile {event, property, quantile (0.5), window_hours}. `source` is an alias of `event` ($ai_request, $satisfaction, ...). filters are insight filters {scope, prop, op, value}.  |
 | `description` | body | string |  |  |
 | `direction` | body | "increase" \| "decrease" |  | which way is better (decrease: latency, cost, churn) |
 | `key` | body | string | yes | a-z, 0-9, _ and - |

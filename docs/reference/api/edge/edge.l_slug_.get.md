@@ -10,7 +10,7 @@ Tracked short link.
 GET /l/{slug}
 ```
 
-302 to the link's destination with its UTMs and a `$link_click` event; 404 when unknown, archived or expired (05 §14.2).
+302 to the link's destination with its UTMs and a `$link_click` event; 404 when unknown, archived or expired.
 
 ## Parameters
 

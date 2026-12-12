@@ -31,7 +31,7 @@ run (status running) refuses with conflict: wait or cancel.
 | `run_id` | path | string | yes | `agr_...` |
 | `message` | body | string | yes | the member's message |
 | `page_context` | body | object |  | {route, entity_type, entity_id, time_range, selection}: what the member is looking at |
-| `workspace` | body | object |  | the scratch, script, SQL query, builder state or UI Kit item open in the dashboard (08 §13, 15 §8.2, 19 §12): the agent reads it and edits it through its tools |
+| `workspace` | body | object |  | the scratch, script, SQL query, builder state or UI Kit item open in the dashboard: the agent reads it and edits it through its tools |
 
 ## Example
 

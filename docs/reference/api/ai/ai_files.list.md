@@ -19,7 +19,7 @@ GET /api/v1/environments/{env_id}/ai/files
 | Paged | `limit` / `after` |
 | MCP tool | [`ai_files_list`](../../mcp/ai.md#ai_files_list) |
 
-Lists the files of the environment's AI Files API (04 §25.6): batch inputs, batch outputs Ket wrote, and uploads
+Lists the files of the environment's AI Files API: batch inputs, batch outputs Ket wrote, and uploads
 for vision or user data, newest first. `purpose` narrows to one purpose. Paged with `limit` (default 50) and
 `after`.
 

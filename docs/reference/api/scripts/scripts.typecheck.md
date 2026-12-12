@@ -18,7 +18,7 @@ POST /api/v1/projects/{project_id}/script_typecheck
 | Confirmation | never |
 | MCP tool | [`scripts_typecheck`](../../mcp/scripts.md#scripts_typecheck) |
 
-Checks a script's sources without building or storing anything (07 §5.9): esbuild parses them (syntax, local
+Checks a script's sources without building or storing anything: esbuild parses them (syntax, local
 imports inside the upload) and the TypeScript 7 tsc type-checks them against @ket/script-types, npm packages
 imported by name typed any. Returns ok (no error diagnostics), the diagnostics with file, line, column and the
 TS code, and source_sha. Fix and re-check until ok, then upload the same files with script_versions.create.

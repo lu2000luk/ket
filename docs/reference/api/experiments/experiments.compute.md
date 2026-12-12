@@ -18,7 +18,7 @@ POST /api/v1/environments/{env_id}/experiments/compute
 | Confirmation | never |
 | MCP tool | [`experiments_compute`](../../mcp/experiments.md#experiments_compute) |
 
-Runs the experiment stats engine (05 §8.4) on sufficient statistics you pass, without an experiment or
+Runs the experiment stats engine on sufficient statistics you pass, without an experiment or
 ClickHouse: per metric and variant n, Σy, Σy², and Σx, Σx², Σxy (the CUPED covariate or the ratio
 denominator), quantile metrics q_n, q, q_lower, q_upper. Same analysis settings and output as
 experiments.results (SRM, effects, CIs, sequential, CUPED, Bayesian, Holm/BH, guardrails). For analyses of
@@ -29,7 +29,7 @@ data kept elsewhere, or what-if checks.
 | Name | In | Type | Required | Description |
 |---|---|---|---|---|
 | `env_id` | path | string | yes | Environment id (`env_...`) |
-| `analysis` | body | object |  | Analysis settings (05 §8.4, OD-48), all optional: engine "frequentist" (default) \| "bayesian", alpha (0.05), sequential (true: confidence sequences, safe to peek), n_star (5000, sequential tuning), cuped (true), cuped_days (14), window_hours (null = each metric's own), prior_sd (0.3 on relative lift; null = flat), prior_mean (0), correction "holm" (default) \| "bh" \| "none" (primary metric across arms), difference_type "relative" \| "absolute", guardrail_alpha (0.05), srm_alpha (0.001).  |
+| `analysis` | body | object |  | Analysis settings, all optional: engine "frequentist" (default) \| "bayesian", alpha (0.05), sequential (true: confidence sequences, safe to peek), n_star (5000, sequential tuning), cuped (true), cuped_days (14), window_hours (null = each metric's own), prior_sd (0.3 on relative lift; null = flat), prior_mean (0), correction "holm" (default) \| "bh" \| "none" (primary metric across arms), difference_type "relative" \| "absolute", guardrail_alpha (0.05), srm_alpha (0.001).  |
 | `control` | body | string | yes | the baseline variant |
 | `metrics` | body | object[] | yes |  |
 | `multi_exposed` | body | integer |  |  |

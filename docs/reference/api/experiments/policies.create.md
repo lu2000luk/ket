@@ -18,7 +18,7 @@ POST /api/v1/environments/{env_id}/policies
 | Confirmation | never |
 | MCP tool | [`policies_create`](../../mcp/experiments.md#policies_create) |
 
-Creates a draft behavior policy (05 §8.6): candidate flags and variants whose delta vectors Ket estimates in
+Creates a draft behavior policy: candidate flags and variants whose delta vectors Ket estimates in
 a behavior space, weighted targets in that space, explore/holdout shares (default Balanced: 10 % explore, 5 %
 holdout; presets conservative, balanced, aggressive) and delta_source: randomized (default; only explore-arm
 and experiment splits) or observational (also non-random switches, propensity adjusted, flagged possibly

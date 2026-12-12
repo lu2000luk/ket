@@ -209,11 +209,21 @@ defmodule Ket.MCP.ReferenceData do
     })
   end
 
-  # .env.example comments cite plan sections such as "(01 §13)"; the docs drop them
-  defp unplan(text) do
+  @cite ~S"\d{2} §[\d.]+(?:, (?:\d{2} §[\d.]+|§[\d.]+|OD-\d+|ADR-\d+|R-\d+))*"
+
+  @doc """
+  Drops plan citations such as "(01 §13)", "(05 §8.4, OD-48)", "…, 19 §12)" or a leading "05 §8.2, " from text the docs show
+  (`.env.example` comments, Op and tool descriptions): readers do not have the plan.
+  """
+  @spec unplan(String.t()) :: String.t()
+  def unplan(text) do
     text
-    |> String.replace(~r/ \(\d{2} §[\d.]+(?:, §[\d.]+)*\)/u, "")
-    |> String.replace(~r/\(\d{2} §[\d.]+(?:, §[\d.]+)*, /u, "(")
+    |> String.replace(Regex.compile!("^" <> @cite <> "[:,]? (.)", "u"), fn m ->
+      m |> String.last() |> String.upcase()
+    end)
+    |> String.replace(Regex.compile!("\\s\\(" <> @cite <> "\\)", "u"), "")
+    |> String.replace(Regex.compile!("\\(" <> @cite <> "[:,] ", "u"), "(")
+    |> String.replace(Regex.compile!(", " <> @cite <> "\\)", "u"), ")")
   end
 
   defp blank(""), do: nil
@@ -268,7 +278,7 @@ defmodule Ket.MCP.ReferenceData do
     Which value wins, first match:
 
     1. the variable, when it is set and not blank;
-    2. a file of that name in `KET_SECRETS_DIR` (secrets only, see below);
+    2. a file of that name in `KET_SECRETS_DIR`, for any `KET_*` variable (meant for secrets, see below);
     3. a value an admin stored in the instance settings (only variables marked *live* or *restart*);
     4. the default in the tables below.
 
@@ -506,7 +516,7 @@ defmodule Ket.MCP.ReferenceData do
 
     | Credential | Holds |
     |---|---|
-    | Secret key `ket_sk_` | every non-org-level permission in its environment and project, narrowed by its grants when it has any |
+    | Secret key `ket_sk_` | every non-org-level permission except `keys:*` in its environment and project, narrowed by its grants when it has any |
     | Personal token `ket_pat_` | its member's permissions, narrowed by its scopes and grants |
     | Service account token `ket_sat_` | only what its grants give |
     | Public key `ket_pk_`, virtual AI key `ket_vk_` | no app API permission: they work on the edge and AI routes only |

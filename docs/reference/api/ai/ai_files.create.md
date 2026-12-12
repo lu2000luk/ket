@@ -18,7 +18,7 @@ POST /api/v1/environments/{env_id}/ai/files
 | Confirmation | never |
 | MCP tool | [`ai_files_create`](../../mcp/ai.md#ai_files_create) |
 
-Stores a file in the environment's AI Files API (04 §25.6), as `POST /ai/v1/files` does for keys: a `batch` file
+Stores a file in the environment's AI Files API, as `POST /ai/v1/files` does for keys: a `batch` file
 (JSONL, one `{custom_id, method: "POST", url, body}` request per line, validated now) is the input of
 ai_batches.create. Content up to 8 MB inline (text, or base64 with `encoding: base64`).
 

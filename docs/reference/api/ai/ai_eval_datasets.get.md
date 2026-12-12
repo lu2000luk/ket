@@ -18,7 +18,7 @@ GET /api/v1/projects/{project_id}/ai/eval-datasets/{dataset}
 | Confirmation | never |
 | MCP tool | [`ai_eval_datasets_get`](../../mcp/ai.md#ai_eval_datasets_get) |
 
-One eval dataset of the project by id or slug, with its item count (04 §15.3).
+One eval dataset of the project by id or slug, with its item count.
 
 ## Parameters
 

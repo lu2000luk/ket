@@ -18,7 +18,7 @@ POST /api/v1/environments/{env_id}/ai/decide
 | Confirmation | never |
 | MCP tool | [`ai_decide_run`](../../mcp/ai.md#ai_decide_run) |
 
-The script API's utils.smartDecide as an Op (04 §7.5): asks the environment's decision model (alias ket.decider,
+The script API's utils.smartDecide as an Op: asks the environment's decision model (alias ket.decider,
 by default the cheapest catalog model with json_schema) to pick one of `candidates` (pickModel, aliases with a
 usage description), one of `labels` (classify) or true/false for `question` (boolean), about `input`.
 Answers are cached 10 minutes per input. `choice` is null with status timeout, error, low_confidence or

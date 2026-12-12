@@ -18,7 +18,7 @@ POST /api/v1/environments/{env_id}/ai/conversations/{conversation}/override
 | Confirmation | never |
 | MCP tool | [`ai_conversations_set_override`](../../mcp/ai.md#ai_conversations_set_override) |
 
-The app-API equivalent of a conversation hook's setModel / setModelReasoningEffort (04 §9.3): the given
+The app-API equivalent of a conversation hook's setModel / setModelReasoningEffort: the given
 overrides apply to every following request of the conversation (it may not have started yet: name it by the
 app's id). `model` must resolve in the environment; switching provider or model resets that conversation's
 provider prompt cache. Omitted fields keep their value; ai_conversations.clear_override removes them.

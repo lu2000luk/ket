@@ -29,7 +29,7 @@ Tiles whose data the caller may not read are left out and counted in hidden_tile
 | `id` | path | string | yes | `dsh_` id |
 | `env_id` | query | string |  | with include annotations: that env's and the project-wide ones (`env_...` or slug) |
 | `from` | query | string |  | with include annotations: the range start (-30d, a date or datetime; default the dashboard's range) |
-| `include` | query | "annotations"[] |  | extra data in the result: annotations = the chart annotations overlapping its date range (22 §20) |
+| `include` | query | "annotations"[] |  | extra data in the result: annotations = the chart annotations overlapping its date range |
 | `to` | query | string |  | with include annotations: the range end (default now) |
 
 ## Example

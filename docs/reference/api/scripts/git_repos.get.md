@@ -18,7 +18,7 @@ GET /api/v1/projects/{project_id}/git
 | Confirmation | never |
 | MCP tool | [`git_repos_get`](../../mcp/scripts.md#git_repos_get) |
 
-The project's git repository (03 §21): default branch, protected branch globs, the branch limit, the current
+The project's git repository: default branch, protected branch globs, the branch limit, the current
 number of branches and the clone path (`git clone <public url>/<org>/<project>.git`, HTTP Basic with the login
 email and password or an API key with the git surface). The repository is created empty on first use.
 

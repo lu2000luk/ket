@@ -18,7 +18,7 @@ POST /api/v1/projects/{project_id}/artifact-source/sync
 | Confirmation | never |
 | MCP tool | [`artifact_sources_sync_now`](../../mcp/crashes.md#artifact_sources_sync_now) |
 
-Queues a sync of the project's artifact source (14 §6): release assets, CI artifacts and Bitbucket Downloads become debug artifacts now instead of waiting for the next poll. The sync runs in the
+Queues a sync of the project's artifact source: release assets, CI artifacts and Bitbucket Downloads become debug artifacts now instead of waiting for the next poll. The sync runs in the
 background (one at a time per source); read artifact_sources.get for its status and counts, and the install's
 integrations.runs for the run history.
 

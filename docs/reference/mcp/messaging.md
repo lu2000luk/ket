@@ -279,7 +279,7 @@ Create a broadcast. Permission `messaging:write`, risk write · REST: [`broadcas
 | `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
 | `connection` | string |  | chn_ id (default: the channel's connection) |
 | `description` | string |  |  |
-| `draft` | object |  | the journey graph (05 §11.1): schema 1, trigger, entry, exit_on, goal, on_error, start, nodes {id: node} |
+| `draft` | object |  | the journey graph: schema 1, trigger, entry, exit_on, goal, on_error, start, nodes {id: node} |
 | `env_id` | string | yes | Environment id (`env_...`) |
 | `key` | string | yes |  |
 | `locale` | string |  |  |
@@ -590,7 +590,7 @@ Create an in-app message. Permission `messaging:write`, risk write · REST: [`in
 | `env_id` | string | yes | Environment id (`env_...`) |
 | `key` | string | yes |  |
 | `kind` | "banner" \| "modal" \| "slide_in" \| "tooltip" \| "fullscreen" \| "survey" \| "custom" | yes |  |
-| `spec` | object | yes | 05 §11.6 spec |
+| `spec` | object | yes | Spec |
 | `starts_at` | string (date-time) \| null (date-time) |  |  |
 
 ### `in_app_evaluate`
@@ -698,7 +698,7 @@ Create a journey. Permission `messaging:write`, risk write · REST: [`journeys.c
 |---|---|---|---|
 | `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
 | `description` | string |  |  |
-| `draft` | object |  | the journey graph (05 §11.1): schema 1, trigger, entry, exit_on, goal, on_error, start, nodes {id: node} |
+| `draft` | object |  | the journey graph: schema 1, trigger, entry, exit_on, goal, on_error, start, nodes {id: node} |
 | `env_id` | string | yes | Environment id (`env_...`) |
 | `key` | string | yes |  |
 | `name` | string | yes |  |
@@ -839,7 +839,7 @@ Save a journey's draft. Permission `messaging:write`, risk write (idempotent) ·
 |---|---|---|---|
 | `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
 | `description` | string \| null |  |  |
-| `draft` | object |  | the journey graph (05 §11.1): schema 1, trigger, entry, exit_on, goal, on_error, start, nodes {id: node} |
+| `draft` | object |  | the journey graph: schema 1, trigger, entry, exit_on, goal, on_error, start, nodes {id: node} |
 | `env_id` | string | yes | Environment id (`env_...`) |
 | `expected_rev` | integer |  | the draft_rev you edited; a newer saved draft is a conflict |
 | `id` | string | yes | `jrn_` id or the journey key |

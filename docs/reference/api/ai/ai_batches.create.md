@@ -18,7 +18,7 @@ POST /api/v1/environments/{env_id}/ai/batches
 | Confirmation | never |
 | MCP tool | [`ai_batches_create`](../../mcp/ai.md#ai_batches_create) |
 
-Starts a batch over a `batch` file (04 §25.6), as `POST /ai/v1/batches`: every line goes to the model's target,
+Starts a batch over a `batch` file, as `POST /ai/v1/batches`: every line goes to the model's target,
 through the provider's own batch API when it has one (OpenAI with supports_batch, Anthropic Message Batches,
 Gemini batch mode), else emulated by Ket one request at a time. Results arrive as output and error files; one
 AI request row per item is written when the batch completes. Line bodies are in the endpoint's format.
