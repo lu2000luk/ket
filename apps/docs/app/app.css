@@ -945,9 +945,6 @@ html:not(.js) :is(.tryit, .tryit-open) {
   opacity: 0.64;
   pointer-events: none;
 }
-.tp-route .method {
-  font-family: var(--font-mono);
-}
 .tp-meta {
   font-size: 0.75rem;
   line-height: 1rem;

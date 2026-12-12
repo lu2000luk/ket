@@ -14,7 +14,8 @@ pnpm --filter @ket/docs check:mock   # every Op's examples through the mock, ans
 
 Try-it panels (30 §8) answer from an in-browser mock in a Web Worker (`app/mock/`), built by `scripts/data.mjs`
 from `server/priv/openapi/ket.json` and `docs/reference/data/` into `.data/<version>/mock/`; nothing leaves the page's
-origin (CSP `connect-src 'self'`). Mock keys: `ket_sk_mock`, `ket_sk_mock_other_env`, `ket_pat_mock`.
+origin (the page's `<meta>` CSP is `connect-src 'self'`; the worker takes its CSP from its own response, so the
+hosting headers of 30 §12 cover it). Mock keys: `ket_sk_mock`, `ket_sk_mock_other_env`, `ket_pat_mock`.
 
 Build env: `DOCS_BASE` (`/docs`; `/` on a public domain), `DOCS_TARGET` (`docker`; `static`), `DOCS_REPO_URL`
 (links into the repo outside the site, the repository button), `DOCS_REF` (their ref, `HEAD`), `DOCS_PUBLIC_URL`

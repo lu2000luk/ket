@@ -1,4 +1,12 @@
-import { type KeyboardEvent, lazy, type MouseEvent, Suspense, useEffect, useState } from "react";
+import {
+  type KeyboardEvent,
+  lazy,
+  type MouseEvent,
+  Suspense,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { createPortal } from "react-dom";
 import { useNavigate } from "react-router";
 import type { PanelSpec } from "../tryit/panel.tsx";
@@ -30,6 +38,8 @@ function specOf(box: HTMLElement): PanelSpec {
 }
 
 const BASE = import.meta.env.BASE_URL;
+/** the two-column reference layout (app.css `.ref-split`) */
+const WIDE = "(min-width: 1280px)";
 
 function copyCode(button: HTMLElement) {
   const figure = button.closest("figure");
@@ -68,9 +78,18 @@ function selectTab(tab: HTMLElement, focus = false) {
 export function Article({ html }: { html: string }) {
   const navigate = useNavigate();
   const [panels, setPanels] = useState<OpenPanel[]>([]);
-  // a new page drops the panels of the old one
+  const ref = useRef<HTMLElement>(null);
+  // a new page drops the panels of the old one; on wide screens a reference page's panel starts open in its
+  // column (30 §7: fields left, try-it right), which also starts the mock
   // biome-ignore lint/correctness/useExhaustiveDependencies: html is the page identity
-  useEffect(() => setPanels([]), [html]);
+  useEffect(() => {
+    const boxes =
+      ref.current && window.matchMedia(WIDE).matches
+        ? [...ref.current.querySelectorAll<HTMLElement>(".ref-aside [data-tryit]")]
+        : [];
+    for (const box of boxes) box.dataset.open = "";
+    setPanels(boxes.map((box) => ({ box, spec: specOf(box), key: ++panelSeq })));
+  }, [html]);
 
   const close = (box: HTMLElement) => {
     delete box.dataset.open;
@@ -137,6 +156,7 @@ export function Article({ html }: { html: string }) {
   return (
     <>
       <article
+        ref={ref}
         className="prose"
         onClick={onClick}
         onKeyDown={onKeyDown}

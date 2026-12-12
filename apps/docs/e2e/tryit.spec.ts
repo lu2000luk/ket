@@ -17,7 +17,10 @@ function offOrigin(page: Page, base: string) {
 async function open(page: Page, path: string, closedShot?: string) {
   await page.goto(path);
   if (closedShot) await shoot(page, closedShot);
-  await page.locator("button[data-tryit-open]").first().click();
+  // wide screens open a reference page's panel by themselves (30 §7); a guide's fence waits for the opener
+  const wide = (page.viewportSize()?.width ?? 0) >= 1280;
+  if (!wide || !(await page.locator(".ref-aside").count()))
+    await page.locator("button[data-tryit-open]").first().click();
   const panel = page.locator(".tryit-panel").first();
   await expect(panel).toBeVisible();
   return panel;
