@@ -33,6 +33,7 @@ const KET_MODULES = {
   "@ket/openfeature-web": "packages/openfeature-web/src/index.ts",
   "@ket/openfeature-server": "packages/openfeature-server/src/index.ts",
   "@ket/otel": "packages/otel/src/index.ts",
+  "@ket/script-test": "packages/script-test/src/index.ts",
   "@ket/ui-kit": "server/priv/ui_kit/ket-ui-kit/index.d.ts",
   "@ket/ui-kit/email": "server/priv/ui_kit/ket-ui-kit/email.d.ts",
   "@ket/ui-kit/kit": "server/priv/ui_kit/ket-ui-kit/kit.d.ts",
@@ -63,6 +64,7 @@ declare module "next/headers";
 declare module "next/server";
 declare module "@openfeature/web-sdk";
 declare module "@openfeature/server-sdk";
+declare module "node:test";
 declare namespace JSX {
   type Element = any;
   interface IntrinsicElements { [name: string]: any }

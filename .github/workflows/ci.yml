@@ -223,7 +223,7 @@ jobs:
           install_args: erlang elixir rust node pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm turbo run build --filter=@ket/script-test^...
-      - run: node --test test/owner-examples.test.ts
+      - run: node --test test/owner-examples.test.ts test/recipes.test.ts
         working-directory: packages/script-test
       - uses: actions/cache@v6.1.0
         with:
