@@ -151,6 +151,13 @@ export async function pull(docker: Docker, ui: Ui, image: string): Promise<void>
   });
 }
 
+/** The docs site image of an enabled `[docs]` table (same ghcr auth as Ket's). */
+export async function pullDocs(docker: Docker, ui: Ui, a: Answers): Promise<void> {
+  if (!a.docs?.enabled) return;
+  await checkImage(docker, ui, a.docs.image);
+  await pull(docker, ui, a.docs.image);
+}
+
 /** Connection tests against existing databases, run from a throwaway Ket container (secrets via env names). */
 export function realChecks(
   docker: Docker,

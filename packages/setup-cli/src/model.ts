@@ -63,6 +63,42 @@ export interface Storage {
   source: string;
 }
 
+/** The hidden `[docs]` table (30 §13.3): the docs site container next to Ket. Never asked; only a bill sets it. */
+export interface Docs {
+  enabled: boolean;
+  /** `repo:tag`; the tag follows `[image] tag` unless `pinned`. */
+  image: string;
+  pinned: boolean;
+  /** 0: not published; else `127.0.0.1:<port>` → 3000. */
+  publishPort: number;
+  memory: string;
+  /** `DOCS_FEATURE_<NAME>` overrides. */
+  features: Record<string, boolean>;
+  /** DOCS_PUBLIC_URL; "" = the Ket public URL. */
+  publicUrl: string;
+  /** DOCS_EDIT_URL; "" = no edit links. */
+  editUrl: string;
+}
+
+/** The site's feature switches (apps/docs/app/features.ts; a test keeps the two lists equal). */
+export const DOCS_FEATURES = [
+  "search",
+  "mcp",
+  "llms",
+  "markdown",
+  "copy",
+  "open_in",
+  "try_it",
+  "versions",
+  "edit",
+  "last_updated",
+  "bundles",
+  "feedback",
+  "analytics",
+] as const;
+
+export const DOCS_PORT = 3000;
+
 export interface Answers {
   name: string;
   image: string;
@@ -82,6 +118,8 @@ export interface Answers {
   images: Images;
   /** First owner account, created once Ket is ready. */
   admin: { email: string; password: string } | null;
+  /** The hidden `[docs]` table; only a bill sets it (the questions never ask, 30 §13.3). */
+  docs?: Docs;
 }
 
 export function defaultAnalytics(kind: AnalyticsKind): Analytics {
@@ -111,6 +149,7 @@ export const names = (n: string) => ({
   libsql: `${n}-libsql`,
   dorisFe: `${n}-doris-fe`,
   dorisBe: `${n}-doris-be`,
+  docs: `${n}-docs`,
 });
 
 /** `a.b.c.0/24` → `a.b.c.` */

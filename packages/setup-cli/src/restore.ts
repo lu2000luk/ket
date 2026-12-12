@@ -17,6 +17,7 @@ import {
   preflight,
   printPlan,
   pull,
+  pullDocs,
   realChecks,
   realMapCount,
 } from "./install.ts";
@@ -370,6 +371,7 @@ export async function restore(docker: Docker, ui: Ui, opts: RestoreOpts): Promis
     memBytes = info.memBytes;
     await checkImage(docker, ui, image);
     await pull(docker, ui, image);
+    if (billed !== null) await pullDocs(docker, ui, billed);
     Object.assign(env, await askCredentials(ui, src, opts));
     h = await inspect(docker, ui, image, src, env);
     ui.info(

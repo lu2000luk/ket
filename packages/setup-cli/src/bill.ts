@@ -7,6 +7,7 @@ import {
   type AnalyticsKind,
   type Answers,
   type AppDbKind,
+  type Docs,
   defaultAnalytics,
   IMAGES,
   names,
@@ -53,7 +54,16 @@ const SECRET_KEYS: Record<string, [string, string]> = {
 
 const SECRET_FILE = /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$/;
 
-type Line = [string, string | number | boolean | { ref: string; source: string }];
+type Line = [
+  string,
+  (
+    | string
+    | number
+    | boolean
+    | { ref: string; source: string }
+    | { switches: Record<string, boolean> }
+  ),
+];
 
 export function toBill(a: Answers, setupVersion: string, date: string): string {
   const n = names(a.name);
@@ -116,10 +126,32 @@ export function toBill(a: Answers, setupVersion: string, date: string): string {
     else sections.env.push([file, ref(file)]);
   }
   for (const k of Object.keys(a.env).sort()) sections.env.push([k, a.env[k]]);
+  if (a.docs) {
+    const d = a.docs;
+    const [docsRepo, docsTag] = splitImage(d.image);
+    sections.docs = [
+      ["enabled", d.enabled],
+      ["image", docsRepo],
+    ];
+    if (d.pinned) sections.docs.push(["tag", docsTag]);
+    sections.docs.push(
+      ["container", n.docs],
+      ["publish_port", d.publishPort],
+      ["memory", d.memory],
+    );
+    if (Object.keys(d.features).length > 0)
+      sections.docs.push(["features", { switches: d.features }]);
+    if (d.publicUrl !== "") sections.docs.push(["public_url", d.publicUrl]);
+    if (d.editUrl !== "") sections.docs.push(["edit_url", d.editUrl]);
+  }
 
   const fmt = (v: Line[1]): string => {
     if (typeof v === "string") return tomlString(v);
     if (typeof v === "number" || typeof v === "boolean") return String(v);
+    if ("switches" in v)
+      return `{ ${Object.entries(v.switches)
+        .map(([k, on]) => `${tomlKey(k)} = ${on}`)
+        .join(", ")} }`;
     return `{ secret = ${tomlString(v.ref)}, source = ${tomlString(v.source)} }`;
   };
   const out = [
@@ -203,6 +235,22 @@ function reader(root: TomlTable, table: string, required: boolean) {
       if (source !== "generated" && source !== "pasted") fail(k, "source: generated or pasted");
       return [file as string, { value: "", source: source as Secret["source"] }];
     },
+    /** An inline table of booleans whose names are the key's `values` (the site's feature switches). */
+    switches(k: string): Record<string, boolean> {
+      const v = get(k);
+      if (v === undefined) return {};
+      if (typeof v !== "object" || Array.isArray(v))
+        return fail(k, "an inline table { name = true, … }");
+      const allowed = billKey(table, k).values ?? [];
+      const out: Record<string, boolean> = {};
+      for (const [name, on] of Object.entries(v)) {
+        if (!allowed.includes(name))
+          fail(k, `unknown switch ${name} (one of ${allowed.join(", ")})`);
+        if (typeof on !== "boolean") fail(k, `${name}: true or false`);
+        out[name] = on as boolean;
+      }
+      return out;
+    },
     done(): void {
       for (const k of Object.keys(t)) if (!used.has(k)) fail(k, "unknown key");
     },
@@ -223,7 +271,7 @@ export function fromBill(text: string): Answers {
   if (top.int("schema", 0) !== SCHEMA)
     throw new SetupError(`bill.toml: schema must be ${SCHEMA}`, 2);
   const name = top.str("name", undefined, validName);
-  const tables = ["image", "network", "ket", "storage", "analytics", "app_db", "env"];
+  const tables = ["image", "network", "ket", "storage", "analytics", "app_db", "env", "docs"];
   const n = names(name);
   const secrets: Record<string, Secret> = {};
   const addSecret = (s: [string, Secret] | null): void => {
@@ -231,12 +279,8 @@ export function fromBill(text: string): Answers {
   };
 
   const img = reader(root, "image", true);
-  const repo = img.str("repo", undefined, (v) =>
-    /^[a-z0-9][a-z0-9.:/_-]*$/.test(v) ? null : "an image repository",
-  );
-  const tag = img.str("tag", undefined, (v) =>
-    /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$/.test(v) ? null : "an image tag",
-  );
+  const repo = img.str("repo", undefined, validRepo);
+  const tag = img.str("tag", undefined, validTag);
   img.done();
 
   const net = reader(root, "network", false);
@@ -324,6 +368,8 @@ export function fromBill(text: string): Answers {
   for (const key of ev.keys()) {
     if (!/^KET_[A-Z0-9_]+$/.test(key))
       throw new SetupError(`bill.toml: [env] ${key}: not a KET_* name`, 2);
+    if (key === "KET_DOCS_UPSTREAM")
+      throw new SetupError(`bill.toml: [env] ${key}: set by the [docs] table`, 2);
     const raw = (root.env as TomlTable)[key];
     if (typeof raw === "string") {
       ev.str(key);
@@ -331,6 +377,8 @@ export function fromBill(text: string): Answers {
     } else addSecret(ev.secretRef(key, key));
   }
   ev.done();
+
+  const docs = readDocs(root, n.docs, repo, tag);
 
   for (const t of Object.keys(root)) {
     if (!["schema", "name", ...tables].includes(t))
@@ -352,10 +400,43 @@ export function fromBill(text: string): Answers {
     env,
     images,
     admin: null,
+    ...(docs === null ? {} : { docs }),
   };
 }
 
-/** Replaces the `[image] tag` of a bill's text, keeping everything else (upgrade). */
+const validRepo = (v: string): string | null =>
+  /^[a-z0-9][a-z0-9.:/_-]*$/.test(v) ? null : "an image repository";
+const validTag = (v: string): string | null =>
+  /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$/.test(v) ? null : "an image tag";
+
+/** The hidden `[docs]` table (30 §13.3); null when absent. The image tag follows Ket's unless `tag` pins it. */
+function readDocs(root: TomlTable, container: string, repo: string, tag: string): Docs | null {
+  if (root.docs === undefined) return null;
+  const d = reader(root, "docs", false);
+  d.fixed("container", container);
+  const pinned = d.keys().includes("tag");
+  const docs: Docs = {
+    enabled: d.bool("enabled"),
+    image: `${d.str("image", `${repo}-docs`, validRepo)}:${d.str("tag", tag, validTag)}`,
+    pinned,
+    publishPort: d.int("publish_port", undefined, (v) => (v === "0" ? null : validPort(v))),
+    memory: d.str("memory", undefined, validMemory),
+    features: d.switches("features"),
+    publicUrl: d.str("public_url", "", (v) => (v === "" ? null : validHttpUrl(v))),
+    editUrl: d.str("edit_url", undefined, (v) => (v === "" ? null : validHttpUrl(v))),
+  };
+  d.done();
+  return docs;
+}
+
+/** Replaces the `[image] tag` of a bill's text, keeping everything else (upgrade); a pinned `[docs] tag` stays. */
 export function setBillTag(text: string, tag: string): string {
-  return text.replace(/^(\s*tag\s*=\s*)("[^"\n]*"|'[^'\n]*')/m, `$1${tomlString(tag)}`);
+  const at = text.search(/^[ \t]*\[image\]/m);
+  if (at < 0) return text;
+  const next = text.slice(at + 1).search(/^[ \t]*\[/m);
+  const end = next < 0 ? text.length : at + 1 + next;
+  const table = text
+    .slice(at, end)
+    .replace(/^(\s*tag\s*=\s*)("[^"\n]*"|'[^'\n]*')/m, `$1${tomlString(tag)}`);
+  return text.slice(0, at) + table + text.slice(end);
 }

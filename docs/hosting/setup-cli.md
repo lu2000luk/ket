@@ -90,6 +90,8 @@ DuckDB and SQLite live in the data volume of the Ket container.
   existing objects.
 - The Doris bootstrap (root password, `CREATE DATABASE IF NOT EXISTS`) runs on every reconcile, so a re-run
   finishes a first run that failed part-way.
+- A `[docs]` table, which ket-setup never asks for, runs the docs site next to Ket
+  ([docs on your instance](docs.md#with-ket-setup)).
 
 ## Upgrade
 

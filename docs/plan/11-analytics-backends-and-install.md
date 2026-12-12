@@ -668,6 +668,8 @@ Doris "tested by fakes" and list what this build lacks (DuckDB/Doris SQL editor,
 
 Designed in 30 §13; built by #610. An optional bill table that runs the docs site container `ghcr.io/<owner>/ket-docs` (same tag as Ket unless pinned) as `<name>-docs` on the install network, with no volume, no secret and no published port by default; Ket gets `KET_DOCS_UPSTREAM=http://<name>-docs:3000` and streams `<KET_PUBLIC_URL>/docs/` to it, keeping the one-hostname rule (01 §2.3, OD-86). **Hidden:** ket-setup never asks for it, `--expert` included (expert mode walks Ket's own env vars; `KET_DOCS_UPSTREAM` is left out of its list because the CLI derives it from `[docs]`); an admin adds the table by hand and re-runs `--bill`. Keys: `enabled`, `image`, `tag`, `container` (derived), `publish_port` (0 = not published, else `127.0.0.1:<port>`), `memory`, `features` (inline table of the site's switches), `public_url`, `edit_url`. Reconcile, upgrade, status, uninstall, `--dry-run` and restore treat it like every other container; `enabled = false` stops it and drops `KET_DOCS_UPSTREAM` from Ket, and only `uninstall` removes it (§12.5). The bill's key table in `bill.ts` also generates the tables of `docs/reference/bill-toml.md` and feeds the site's bill validator (30 §5.2, §8.8).
 
+As built (Milestone H, #610): see 30 §13.3's as-built note; user docs in `docs/guides/self-hosting/docs.md` ("With ket-setup") and the generated `[docs]` table of `docs/reference/bill-toml.md`.
+
 ## 13. Dashboard
 
 - Instance health and settings pages (08 §6, `/admin/health`, instance settings) show the analytics backend, its version, capabilities (§3.3), freeze state, last Janitor and backup runs; the Op `instance.analytics_info` (permission `instance:admin`) serves it (R-3).
