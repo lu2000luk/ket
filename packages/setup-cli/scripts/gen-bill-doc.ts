@@ -29,7 +29,9 @@ function defaultOf(k: BillKey): string {
 function valuesText(k: BillKey): string {
   const parts = [k.derived ? `*derived*: \`${k.derived}\`; ${k.text}` : k.text];
   if (k.values && k.key !== "schema")
-    parts.push(`one of ${k.values.map((v) => code(v)).join(", ")}`);
+    parts.push(
+      `${k.type === "inline table" ? "names" : "one of"} ${k.values.map((v) => code(v)).join(", ")}`,
+    );
   if (k.file) parts.push(`secret ref, file \`${k.file}\``);
   else if (k.type === "secret ref") parts.push("secret ref");
   return cell(parts.join("; "));

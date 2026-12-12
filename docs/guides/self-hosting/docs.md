@@ -28,3 +28,24 @@ Set `KET_DOCS_UPSTREAM` to the URL of a `ket-docs` container (for example `http:
   copy (the answer carries `X-Ket-Docs-Fallback: bundled`); other pages answer `502 upstream_error` with the `.md`
   twin in `details.markdown`.
 - `/llms.txt` and `/llms-full.txt` at the root always come from the bundled docs.
+
+## With ket-setup
+
+An install made by [ket-setup](setup-cli.md) runs the site when its `bill.toml` has a `[docs]` table. ket-setup
+never asks for it (`--expert` included): add it by hand and run `ket-setup --bill bill.toml` again.
+
+```toml
+[docs]
+enabled = true
+features = { feedback = false }   # DOCS_FEATURE_* switches of the site
+```
+
+- The container is `<name>-docs` (image `[image] repo` + `-docs`, Ket's tag), read-only with a tmpfs `/tmp`, no
+  volume, no secret and no published port; Ket gets `KET_DOCS_UPSTREAM=http://<name>-docs:3000`.
+- `ket-setup upgrade` moves its tag with Ket's. A `tag` in `[docs]` pins it.
+- `publish_port = 3100` also publishes it on `127.0.0.1:3100`, for a separate hostname behind your own proxy.
+- `enabled = false`, or removing the table, stops the container and drops `KET_DOCS_UPSTREAM` from Ket, which then
+  serves the bundled markdown again. `ket-setup uninstall` removes the container.
+- `status` lists it with its health; `--dry-run` prints its `docker run`; `ket-setup restore --bill` honours it.
+
+Every key: [`[docs]` in the `bill.toml` reference](../../reference/bill-toml.md#docs).

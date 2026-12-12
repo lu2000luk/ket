@@ -11,6 +11,7 @@ import {
   nodeIo,
   printPlan,
   pull,
+  pullDocs,
 } from "./install.ts";
 import { type Answers, names, VERSION, validKeyBase, validKeyring } from "./model.ts";
 import { ketOneOff, planInstall, runName, SPEC_LABEL, type Step } from "./plan.ts";
@@ -299,6 +300,7 @@ export async function billInstall(docker: Docker, ui: Ui, opts: BillOpts): Promi
   await ui.spin("Checking Docker", () => checkDocker(docker));
   await checkImage(docker, ui, a.image);
   await pull(docker, ui, a.image);
+  await pullDocs(docker, ui, a);
   const state = await gather(docker, a.name, a.image, planInstall(a, opts.setupVersion));
   if (state.foreign.length > 0) {
     throw new SetupError(
@@ -330,6 +332,9 @@ export async function billInstall(docker: Docker, ui: Ui, opts: BillOpts): Promi
       const from = state.containers.get(c)?.image ?? "";
       if (from !== a.image) await upgradeCheck(docker, ui, a, from, opts.yes);
       recreate.add(c);
+    } else if (c === n.docs) {
+      // no volume, nothing to lose: a new tag (following Ket's) or setting just recreates it
+      recreate.add(c);
     } else if (
       opts.yes ||
       (await ui.confirm(
@@ -342,20 +347,25 @@ export async function billInstall(docker: Docker, ui: Ui, opts: BillOpts): Promi
       ui.warn(`${c} kept as it is`);
     }
   }
+  const stops: Step[] = [];
   for (const c of d.extra) {
+    if (c === n.docs) {
+      // [docs] enabled = false or removed: stopped (Ket loses KET_DOCS_UPSTREAM), removed only by uninstall
+      if (state.containers.get(c)?.state === "running")
+        stops.push({ kind: "docker", label: `Stop ${c}`, args: ["stop", "-t", "10", c] });
+      ui.info(`${c}: [docs] is off, the container is stopped (ket-setup uninstall removes it)`);
+      continue;
+    }
     ui.warn(
       `${c} is not in the bill: left in place (ket-setup uninstall removes the whole install)`,
     );
   }
   for (const c of d.keep) ui.info(`${c} unchanged`);
   const fresh = state.containers.size === 0 && state.volumes.size === 0;
-  await apply(docker, ui, reconcileSteps(steps, state, recreate), opts, fresh);
+  await apply(docker, ui, [...reconcileSteps(steps, state, recreate), ...stops], opts, fresh);
   const changed = [...d.create, ...recreate];
-  ui.ok(
-    changed.length === 0
-      ? `${a.name} is up to date`
-      : `Created or recreated: ${changed.join(", ")}`,
-  );
+  if (changed.length > 0) ui.ok(`Created or recreated: ${changed.join(", ")}`);
+  if (changed.length === 0 && stops.length === 0) ui.ok(`${a.name} is up to date`);
   ui.ok(`Ket is up: ${a.publicUrl}`);
   return 0;
 }
@@ -460,7 +470,9 @@ export async function status(
     const drift = [
       ...d.create.map((c) => `${c}: in the bill, not created`),
       ...d.recreate.map((c) => `${c}: differs from the bill (ket-setup --bill reconciles it)`),
-      ...d.extra.map((c) => `${c}: not in the bill`),
+      ...d.extra
+        .filter((c) => c !== names(name).docs || state.containers.get(c)?.state === "running")
+        .map((c) => `${c}: not in the bill`),
     ];
     if (drift.length === 0) ui.ok("matches the bill");
     for (const l of drift) ui.warn(`drift: ${l}`);

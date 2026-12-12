@@ -2,7 +2,7 @@
 // derived value, allowed values and meaning. `fromBill` reads keys only through it (an unlisted key is a bug, not a
 // user error) and takes defaults and value lists from it; scripts/gen-bill-doc.ts writes the tables of
 // docs/reference/bill-toml.md and docs/reference/data/bill.json from it.
-import { IMAGES } from "./model.ts";
+import { DOCS_FEATURES, IMAGES } from "./model.ts";
 
 export interface BillTable {
   /** "" = the top level */
@@ -15,7 +15,7 @@ export interface BillTable {
 export interface BillKey {
   table: string;
   key: string;
-  type: "string" | "integer" | "boolean" | "secret ref";
+  type: "string" | "integer" | "boolean" | "secret ref" | "inline table";
   /** true, or the condition it is required under */
   required?: true | string;
   /** the value when absent (as written in TOML, strings unquoted) */
@@ -55,7 +55,12 @@ export const BILL_TABLES: readonly BillTable[] = [
   {
     table: "env",
     required: false,
-    note: 'Expert-mode settings that differ from their defaults: `KET_* = "value"`, or a secret ref for a setting that carries credentials (`KET_SMTP_URL = { secret = "KET_SMTP_URL", source = "pasted" }`; the file name must be the key). Every key must be a `KET_*` name ([environment variables](env-vars.md)).',
+    note: 'Expert-mode settings that differ from their defaults: `KET_* = "value"`, or a secret ref for a setting that carries credentials (`KET_SMTP_URL = { secret = "KET_SMTP_URL", source = "pasted" }`; the file name must be the key). Every key must be a `KET_*` name ([environment variables](env-vars.md)) other than `KET_DOCS_UPSTREAM`, which `[docs]` sets.',
+  },
+  {
+    table: "docs",
+    required: false,
+    note: "Hidden: ket-setup never asks for it, `--expert` included; add it by hand and run `ket-setup --bill` again. With `enabled = true` the docs site runs as `<name>-docs` on the install network (read-only, a tmpfs `/tmp`, no volume, no secret) and Ket gets `KET_DOCS_UPSTREAM=http://<name>-docs:3000`, so `<public_url>/docs` shows the site ([docs on your instance](../guides/self-hosting/docs.md)). `enabled = false` or removing the table stops the container and drops `KET_DOCS_UPSTREAM`; only `ket-setup uninstall` removes it.",
   },
 ];
 
@@ -378,6 +383,70 @@ export const BILL_KEYS: readonly BillKey[] = [
     applies: "turso, postgres",
     file: "KET_APP_DB_URL",
     text: "the connection URL (it carries credentials)",
+  },
+  {
+    table: "docs",
+    key: "enabled",
+    type: "boolean",
+    default: true,
+    text: "run the docs site container; `false` stops it and Ket serves the bundled markdown at `/docs` again",
+  },
+  {
+    table: "docs",
+    key: "image",
+    type: "string",
+    defaultText: "[image] repo + -docs",
+    text: "the docs image repository, without a tag",
+  },
+  {
+    table: "docs",
+    key: "tag",
+    type: "string",
+    defaultText: "[image] tag",
+    text: "pins the docs image tag; without it the tag follows `[image] tag`, so `ket-setup upgrade` moves both",
+  },
+  {
+    table: "docs",
+    key: "container",
+    type: "string",
+    derived: "<name>-docs",
+    text: "the docs container",
+  },
+  {
+    table: "docs",
+    key: "publish_port",
+    type: "integer",
+    default: 0,
+    text: "`0`: not published (reached through Ket's `/docs`); else the site is also on `127.0.0.1:<port>`",
+  },
+  {
+    table: "docs",
+    key: "memory",
+    type: "string",
+    default: "256m",
+    text: "container memory limit, e.g. `256m`",
+  },
+  {
+    table: "docs",
+    key: "features",
+    type: "inline table",
+    defaultText: "{}",
+    values: DOCS_FEATURES,
+    text: "feature switches of the site as `name = true | false` (`DOCS_FEATURE_<NAME>`), e.g. `{ feedback = false, open_in = true }`",
+  },
+  {
+    table: "docs",
+    key: "public_url",
+    type: "string",
+    defaultText: "[ket] public_url",
+    text: "`DOCS_PUBLIC_URL` in the container: the origin the site is served from (version links)",
+  },
+  {
+    table: "docs",
+    key: "edit_url",
+    type: "string",
+    default: "",
+    text: "`DOCS_EDIT_URL`: the base of the edit links; empty shows none",
   },
   {
     table: "env",

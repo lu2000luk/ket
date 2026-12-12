@@ -143,7 +143,23 @@ SQLite takes no other key: it is `app.db` in the data volume.
 |---|---|---|---|
 | <a id="env-ket_"></a>`KET_*` | string |  | a `KET_*` value as a string, or a secret ref whose file is the key |
 
-Expert-mode settings that differ from their defaults: `KET_* = "value"`, or a secret ref for a setting that carries credentials (`KET_SMTP_URL = { secret = "KET_SMTP_URL", source = "pasted" }`; the file name must be the key). Every key must be a `KET_*` name ([environment variables](env-vars.md)).
+Expert-mode settings that differ from their defaults: `KET_* = "value"`, or a secret ref for a setting that carries credentials (`KET_SMTP_URL = { secret = "KET_SMTP_URL", source = "pasted" }`; the file name must be the key). Every key must be a `KET_*` name ([environment variables](env-vars.md)) other than `KET_DOCS_UPSTREAM`, which `[docs]` sets.
+
+## `[docs]`
+
+| Key | Type | Default | Value |
+|---|---|---|---|
+| <a id="docs-enabled"></a>`enabled` | boolean | `true` | run the docs site container; `false` stops it and Ket serves the bundled markdown at `/docs` again |
+| <a id="docs-image"></a>`image` | string | `[image] repo + -docs` | the docs image repository, without a tag |
+| <a id="docs-tag"></a>`tag` | string | `[image] tag` | pins the docs image tag; without it the tag follows `[image] tag`, so `ket-setup upgrade` moves both |
+| <a id="docs-container"></a>`container` | string |  | *derived*: `<name>-docs`; the docs container |
+| <a id="docs-publish_port"></a>`publish_port` | integer | `0` | `0`: not published (reached through Ket's `/docs`); else the site is also on `127.0.0.1:<port>` |
+| <a id="docs-memory"></a>`memory` | string | `256m` | container memory limit, e.g. `256m` |
+| <a id="docs-features"></a>`features` | inline table | `{}` | feature switches of the site as `name = true \| false` (`DOCS_FEATURE_<NAME>`), e.g. `{ feedback = false, open_in = true }`; names `search`, `mcp`, `llms`, `markdown`, `copy`, `open_in`, `try_it`, `versions`, `edit`, `last_updated`, `bundles`, `feedback`, `analytics` |
+| <a id="docs-public_url"></a>`public_url` | string | `[ket] public_url` | `DOCS_PUBLIC_URL` in the container: the origin the site is served from (version links) |
+| <a id="docs-edit_url"></a>`edit_url` | string | `""` | `DOCS_EDIT_URL`: the base of the edit links; empty shows none |
+
+Hidden: ket-setup never asks for it, `--expert` included; add it by hand and run `ket-setup --bill` again. With `enabled = true` the docs site runs as `<name>-docs` on the install network (read-only, a tmpfs `/tmp`, no volume, no secret) and Ket gets `KET_DOCS_UPSTREAM=http://<name>-docs:3000`, so `<public_url>/docs` shows the site ([docs on your instance](../guides/self-hosting/docs.md)). `enabled = false` or removing the table stops the container and drops `KET_DOCS_UPSTREAM`; only `ket-setup uninstall` removes it.
 <!-- bill-keys:end -->
 
 ## Secret files

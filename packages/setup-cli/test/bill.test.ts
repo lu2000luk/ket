@@ -3,8 +3,9 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { FEATURES } from "../../../apps/docs/app/features.ts";
 import { renderData, renderDoc } from "../scripts/gen-bill-doc.ts";
-import { fromBill, setBillTag } from "../src/bill.ts";
+import { fromBill, setBillTag, toBill } from "../src/bill.ts";
 import { BILL_KEYS, BILL_TABLES, billKey } from "../src/bill-keys.ts";
 import { run } from "../src/cli.ts";
 import type { Docker, RunOpts } from "../src/docker.ts";
@@ -184,13 +185,17 @@ function fakeWorld(w: World) {
       return m.has(last) ? ok("[]") : no;
     }
     if (a0 === "inspect") return ok("running 0 healthy");
-    if (a0 === "stop") return ok();
+    if (a0 === "stop") {
+      w.stopped.add(last);
+      return ok();
+    }
     if (a0 === "start") {
       w.stopped.delete(last);
       return ok();
     }
     if (a0 === "rm") {
       w.containers.delete(last);
+      w.stopped.delete(last);
       return ok();
     }
     if (a0 === "image") return ok();
@@ -588,4 +593,171 @@ test("bill: the [app_db] tables ket migrate writes are accepted", () => {
     () => fromBill(migrated('kind = "sqlite"\nmanaged = false\npath = "/var/lib/ket/app.db"')),
     (e: unknown) => e instanceof SetupError && /unknown key/.test(e.message),
   );
+});
+
+// --- the hidden [docs] table (30 §13.3, #610) -------------------------------------------------------------------
+
+const DOCS = `${FIXTURE}\n[docs]\nenabled = true\nfeatures = { feedback = false, open_in = true }\n`;
+const runOf = (calls: { args: string[] }[], name: string) =>
+  calls.find((c) => c.args[1] === "-d" && c.args[c.args.indexOf("--name") + 1] === name)?.args;
+
+test("[docs]: parsed with defaults, the tag follows [image] unless pinned, errors name the key", () => {
+  assert.deepEqual([...(billKey("docs", "features").values ?? [])], Object.keys(FEATURES));
+  assert.equal(fromBill(FIXTURE).docs, undefined);
+  const a = fromBill(DOCS);
+  assert.deepEqual(a.docs, {
+    enabled: true,
+    image: "ghcr.io/lu2000luk/ket-docs:0.1.0",
+    pinned: false,
+    publishPort: 0,
+    memory: "256m",
+    features: { feedback: false, open_in: true },
+    publicUrl: "",
+    editUrl: "",
+  });
+  assert.equal(fromBill(setBillTag(DOCS, "0.3.0")).docs?.image, "ghcr.io/lu2000luk/ket-docs:0.3.0");
+  const pinned = `${DOCS}tag = "0.1.5"\nimage = "ghcr.io/me/docs"\n`;
+  assert.equal(fromBill(pinned).docs?.image, "ghcr.io/me/docs:0.1.5");
+  // upgrade rewrites only [image] tag, even when [docs] comes first
+  const body = FIXTURE.slice(FIXTURE.indexOf("[image]"));
+  const docsFirst = `schema = 1\nname = "ket"\n\n[docs]\ntag = "0.1.5"\n\n${body}`;
+  const moved = fromBill(setBillTag(docsFirst, "0.2.0"));
+  assert.equal(moved.image, "ghcr.io/lu2000luk/ket:0.2.0");
+  assert.equal(moved.docs?.image, "ghcr.io/lu2000luk/ket-docs:0.1.5");
+  // round trip through toBill
+  for (const text of [
+    DOCS,
+    pinned,
+    `${DOCS}publish_port = 3100\nedit_url = "https://git.example.com/ket/edit/main"\n`,
+  ]) {
+    const b = fromBill(text);
+    assert.deepEqual(fromBill(toBill(b, "0.1.0", "2026-12-12")), b);
+  }
+  const broken: [string, RegExp][] = [
+    ["features = { nope = true }", /\[docs\] features: unknown switch nope/],
+    ['features = { search = "yes" }', /\[docs\] features: search: true or false/],
+    ["publish_port = 70000", /\[docs\] publish_port: a port/],
+    ['container = "docs"', /\[docs\] container: must be ket-docs/],
+    ['memory = "lots"', /\[docs\] memory: a size/],
+    ['tag = "bad tag"', /\[docs\] tag: an image tag/],
+    ['public_url = "ftp://x"', /\[docs\] public_url: an http/],
+    ["enabled = 1", /\[docs\] enabled: true or false/],
+    ['volume = "x"', /\[docs\] volume: unknown key/],
+  ];
+  for (const [line, re] of broken) {
+    const text = `${FIXTURE}\n[docs]\n${line}\n`;
+    assert.throws(
+      () => fromBill(text),
+      (e: unknown) => e instanceof SetupError && e.exit === 2 && re.test(e.message),
+      line,
+    );
+  }
+  assert.throws(
+    () =>
+      fromBill(FIXTURE.replace('KET_LOG_LEVEL = "debug"', 'KET_DOCS_UPSTREAM = "http://x:3000"')),
+    /\[env\] KET_DOCS_UPSTREAM: set by the \[docs\] table/,
+  );
+});
+
+test("[docs] create: the site container next to Ket, read-only, no volume; Ket gets KET_DOCS_UPSTREAM", async () => {
+  const w = world();
+  const io = memIo({ [BILL]: `${DOCS}publish_port = 3100\n` });
+  const r = await cli(["--bill", BILL, "--yes"], w, io);
+  assert.equal(r.code, 0, r.out);
+  assert.deepEqual(created(r.calls), ["ket-clickhouse", "ket-docs", "ket"]);
+  assert.ok(
+    r.calls.some((c) => c.args[0] === "pull" && c.args[1] === "ghcr.io/lu2000luk/ket-docs:0.1.0"),
+  );
+  const docs = runOf(r.calls, "ket-docs") ?? [];
+  for (const x of [
+    "--read-only",
+    "--tmpfs",
+    "/tmp",
+    "--memory",
+    "256m",
+    "unless-stopped",
+    "io.ket.install=ket",
+  ])
+    assert.ok(docs.includes(x), x);
+  assert.ok(docs.includes("127.0.0.1:3100:3000"));
+  assert.ok(
+    docs.includes("DOCS_FEATURE_FEEDBACK=false") && docs.includes("DOCS_FEATURE_OPEN_IN=true"),
+  );
+  assert.ok(docs.includes("DOCS_PUBLIC_URL=http://localhost:8080"));
+  assert.ok(
+    !docs.includes("-v") && !docs.some((x) => x.includes("ket-secrets")),
+    "no volume, no secret",
+  );
+  assert.equal(docs.at(-1), "ghcr.io/lu2000luk/ket-docs:0.1.0");
+  assert.ok(runOf(r.calls, "ket")?.includes("KET_DOCS_UPSTREAM=http://ket-docs:3000"));
+  assert.ok(
+    r.calls.some((c) => c.args[0] === "inspect" && c.args.at(-1) === "ket-docs"),
+    "waits for health",
+  );
+  const again = await cli(["--bill", BILL, "--yes"], w, io);
+  assert.deepEqual(created(again.calls), []);
+  assert.match(again.out, /ket is up to date/);
+  const s = await cli(["status"], w, io);
+  assert.match(
+    s.out,
+    /ket-docs {2}Up 1 minute \(healthy\) {2}ghcr\.io\/lu2000luk\/ket-docs:0\.1\.0/,
+  );
+  assert.match(s.out, /matches the bill/);
+  const dry = await cli(["--bill", BILL, "--dry-run"], world(), io);
+  assert.equal(dry.calls.length, 0);
+  assert.match(dry.out, /docker run -d --name ket-docs .*--read-only/);
+  // the plain bill has no docs container and no KET_DOCS_UPSTREAM
+  const plain = await cli(["--bill", BILL, "--dry-run"], world(), memIo({ [BILL]: FIXTURE }));
+  assert.doesNotMatch(plain.out, /ket-docs|KET_DOCS_UPSTREAM/);
+});
+
+test("[docs] upgrade: a following tag moves with Ket's, a pinned one stays", async () => {
+  const w = world();
+  const io = memIo({ [BILL]: DOCS });
+  assert.equal((await cli(["--bill", BILL, "--yes"], w, io)).code, 0);
+  const up = await cli(["upgrade", "--version", "0.2.0", "--yes"], w, io);
+  assert.equal(up.code, 0, up.out);
+  assert.deepEqual(created(up.calls).sort(), ["ket", "ket-docs"]);
+  assert.equal(w.containers.get("ket-docs")?.image, "ghcr.io/lu2000luk/ket-docs:0.2.0");
+  assert.match(io.files[BILL], /\[docs\]\nenabled = true/, "the rest of the bill is kept");
+
+  const p = world();
+  const pio = memIo({ [BILL]: `${DOCS}tag = "0.1.5"\n` });
+  assert.equal((await cli(["--bill", BILL, "--yes"], p, pio)).code, 0);
+  const docsBefore = p.containers.get("ket-docs");
+  const pup = await cli(["upgrade", "--version", "0.2.0", "--yes"], p, pio);
+  assert.equal(pup.code, 0, pup.out);
+  assert.deepEqual(created(pup.calls), ["ket"]);
+  assert.equal(p.containers.get("ket-docs"), docsBefore);
+  assert.equal(p.containers.get("ket-docs")?.image, "ghcr.io/lu2000luk/ket-docs:0.1.5");
+  assert.match(pio.files[BILL], /^tag = "0\.1\.5"$/m);
+});
+
+test("[docs] enabled = false or a removed table stops the container and drops KET_DOCS_UPSTREAM; uninstall removes it", async () => {
+  for (const off of [DOCS.replace("enabled = true", "enabled = false"), FIXTURE]) {
+    const w = world();
+    const io = memIo({ [BILL]: DOCS });
+    assert.equal((await cli(["--bill", BILL, "--yes"], w, io)).code, 0);
+    io.files[BILL] = off;
+    const r = await cli(["--bill", BILL, "--yes"], w, io);
+    assert.equal(r.code, 0, r.out);
+    assert.ok(r.calls.some((c) => c.args[0] === "stop" && c.args.at(-1) === "ket-docs"));
+    assert.ok(w.containers.has("ket-docs"), "kept until uninstall");
+    assert.ok(w.stopped.has("ket-docs"));
+    assert.deepEqual(created(r.calls), ["ket"]);
+    assert.ok(!runOf(r.calls, "ket")?.some((x) => x.startsWith("KET_DOCS_UPSTREAM")));
+    assert.match(r.out, /ket-docs: \[docs\] is off, the container is stopped/);
+    assert.doesNotMatch(r.out, /ket-docs is not in the bill/);
+    const again = await cli(["--bill", BILL, "--yes"], w, io);
+    assert.ok(!again.calls.some((c) => c.args[0] === "stop"), "already stopped");
+    assert.match((await cli(["status"], w, io)).out, /matches the bill/);
+    // enabling it again starts the kept container
+    io.files[BILL] = DOCS;
+    const on = await cli(["--bill", BILL, "--yes"], w, io);
+    assert.deepEqual(created(on.calls), ["ket"]);
+    assert.ok(on.calls.some((c) => c.args[0] === "start" && c.args.at(-1) === "ket-docs"));
+    const un = await cli(["uninstall", "--yes"], w, io);
+    assert.equal(un.code, 0, un.out);
+    assert.ok(!w.containers.has("ket-docs"));
+  }
 });
