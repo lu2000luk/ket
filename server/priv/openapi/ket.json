@@ -20293,6 +20293,25 @@
         "x-struct": "Elixir.Ket.Ops.Links.List.Output",
         "x-validate": null
       },
+      "ProjectCreateOutput": {
+        "properties": {
+          "environments": {
+            "items": {
+              "$ref": "#/components/schemas/Environment"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "project": {
+            "$ref": "#/components/schemas/Project"
+          }
+        },
+        "title": "ProjectCreateOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Projects.Create.CreateOutput",
+        "x-validate": null
+      },
       "FlagsListOverrideHistoryOutput": {
         "properties": {
           "changes": {
@@ -20797,27 +20816,32 @@
       "Project": {
         "properties": {
           "id": {
+            "description": "Project id (`prj_...`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
           },
           "inserted_at": {
+            "description": "when it was created",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
             "x-validate": null
           },
           "name": {
+            "description": "display name",
             "type": "string",
             "x-struct": null,
             "x-validate": null
           },
           "org_id": {
+            "description": "Org id (`org_...`)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
           },
           "slug": {
+            "description": "unique in the org; part of the git clone URL",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -20829,6 +20853,7 @@
             "x-validate": null
           },
           "updated_at": {
+            "description": "last change",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
@@ -104545,6 +104570,223 @@
         },
         "x-ket-permission": "projects:read",
         "x-ket-risk": "read",
+        "x-ket-scope": "org"
+      },
+      "post": {
+        "callbacks": {},
+        "description": "Creates a project in the organization with its environments in one step: by default `dev` (development) and\n`prod` (production), or the list in environments (slug, name, kind: production, staging, development or\ncustom). The slug is unique in the org, uses lowercase letters, digits and dashes, and never changes (it is part\nof the git clone URL). timezone (an IANA zone, default UTC) sets day boundaries in insights. Needs project\nadmin at the org level (org owner or admin). More environments later: environments.create.\n",
+        "operationId": "projects.create",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "environments": {
+                    "description": "default: `dev` (development) and `prod` (production)",
+                    "items": {
+                      "additionalProperties": false,
+                      "properties": {
+                        "kind": {
+                          "description": "sets the default behaviour switches",
+                          "enum": [
+                            "production",
+                            "staging",
+                            "development",
+                            "custom"
+                          ],
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "name": {
+                          "description": "display name",
+                          "minLength": 1,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "slug": {
+                          "description": "unique in the project",
+                          "maxLength": 63,
+                          "pattern": "^[a-z0-9][a-z0-9-]*$",
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        }
+                      },
+                      "required": [
+                        "slug",
+                        "name",
+                        "kind"
+                      ],
+                      "type": "object",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "maxItems": 20,
+                    "minItems": 1,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "name": {
+                    "description": "display name",
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "slug": {
+                    "description": "unique in the org; part of the git clone URL, never changes",
+                    "maxLength": 63,
+                    "pattern": "^[a-z0-9][a-z0-9-]*$",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "timezone": {
+                    "description": "IANA zone, e.g. `Europe/Rome`; default UTC",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "slug",
+                  "name"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Projects.Create.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "a project with the default dev and prod environments",
+                    "value": {
+                      "environments": [
+                        {
+                          "behaviour": {
+                            "agent_auto_mode": true,
+                            "bridge_read_only": false,
+                            "confirm_changes": false,
+                            "deploy_elsewhere_first": false,
+                            "lock_secret_redaction": false,
+                            "production_warnings": false
+                          },
+                          "config_version": 0,
+                          "id": "env_01h455vb4pex5vsknk084sn02q",
+                          "identity_link_env_id": null,
+                          "inserted_at": "2026-03-01T10:00:00.000Z",
+                          "kind": "development",
+                          "name": "Development",
+                          "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                          "retention_days": 365,
+                          "slug": "dev",
+                          "updated_at": "2026-03-01T10:00:00.000Z"
+                        },
+                        {
+                          "behaviour": {
+                            "agent_auto_mode": false,
+                            "bridge_read_only": true,
+                            "confirm_changes": true,
+                            "deploy_elsewhere_first": true,
+                            "lock_secret_redaction": true,
+                            "production_warnings": true
+                          },
+                          "config_version": 0,
+                          "id": "env_01h455vb4pex5vsknk084sn02r",
+                          "identity_link_env_id": null,
+                          "inserted_at": "2026-03-01T10:00:00.000Z",
+                          "kind": "production",
+                          "name": "Production",
+                          "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+                          "retention_days": 365,
+                          "slug": "prod",
+                          "updated_at": "2026-03-01T10:00:00.000Z"
+                        }
+                      ],
+                      "project": {
+                        "id": "prj_01h455vb4pex5vsknk084sn02q",
+                        "inserted_at": "2026-03-01T10:00:00.000Z",
+                        "name": "App",
+                        "org_id": "org_01h455vb4pex5vsknk084sn02q",
+                        "slug": "app",
+                        "timezone": "UTC",
+                        "updated_at": "2026-03-01T10:00:00.000Z"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectCreateOutput"
+                }
+              }
+            },
+            "description": "Create a project with its environments"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Create a project with its environments",
+        "tags": [
+          "projects"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "name": "App",
+              "org_id": "org_01h455vb4pex5vsknk084sn02q",
+              "slug": "app"
+            },
+            "note": "a project with the default dev and prod environments"
+          }
+        ],
+        "x-ket-permission": "projects:admin",
+        "x-ket-risk": "write",
         "x-ket-scope": "org"
       }
     },

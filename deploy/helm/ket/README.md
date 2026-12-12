@@ -2,7 +2,7 @@
 
 Ket on Kubernetes (docs/plan/08 §5.2, roadmap #126). ClickHouse, the app database (Postgres) and object storage are
 external: point the chart at them. The guide with the upgrade procedure is
-[docs/guides/self-hosting/kubernetes.md](../../../docs/guides/self-hosting/kubernetes.md).
+[docs/hosting/kubernetes.md](../../../docs/hosting/kubernetes.md).
 
 ## Install
 

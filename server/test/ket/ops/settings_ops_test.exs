@@ -87,6 +87,73 @@ defmodule Ket.Ops.SettingsOpsTest do
              Repo.all(Entry)
   end
 
+  test "projects.create: org admins make a project with dev and prod, or the environments named",
+       c do
+    admin = org_member(c, "admin")
+    dev = project_member(c, "developer")
+
+    assert {:error, %{code: :forbidden}} =
+             Ops.run("projects.create", dev, %{
+               "org_id" => c.org.id,
+               "slug" => "web",
+               "name" => "Web"
+             })
+
+    assert {:ok, %{project: %{slug: "web", timezone: "UTC"} = p, environments: envs}} =
+             Ops.run("projects.create", admin, %{
+               "org_id" => c.org.id,
+               "slug" => "web",
+               "name" => "Web"
+             })
+
+    assert Enum.map(envs, &{&1.slug, &1.kind}) == [{"dev", :development}, {"prod", :production}]
+    assert Enum.all?(envs, &(&1.project_id == p.id))
+    assert [%Entry{op: "projects.create"}] = Repo.all(Entry)
+
+    assert {:ok,
+            %{
+              project: %{timezone: "Europe/Rome"},
+              environments: [%{slug: "live", kind: :production}]
+            }} =
+             Ops.run("projects.create", admin, %{
+               "org_id" => c.org.id,
+               "slug" => "api",
+               "name" => "API",
+               "timezone" => "Europe/Rome",
+               "environments" => [%{"slug" => "live", "name" => "Live", "kind" => "production"}]
+             })
+
+    # a taken slug, a bad zone or a repeated environment slug leaves nothing behind
+    for {code, bad} <- [
+          conflict: %{"slug" => "app"},
+          invalid_input: %{"slug" => "new", "timezone" => "Mars/Base"}
+        ] do
+      assert {:error, %{code: ^code}} =
+               Ops.run(
+                 "projects.create",
+                 admin,
+                 Map.merge(%{"org_id" => c.org.id, "name" => "X"}, bad)
+               )
+    end
+
+    assert {:error, %{code: :conflict}} =
+             Ops.run("projects.create", admin, %{
+               "org_id" => c.org.id,
+               "slug" => "two",
+               "name" => "Two",
+               "environments" => [
+                 %{"slug" => "a", "name" => "A", "kind" => "staging"},
+                 %{"slug" => "a", "name" => "A again", "kind" => "staging"}
+               ]
+             })
+
+    assert Enum.sort(Enum.map(Tenancy.list_projects(c.org.id), & &1.slug)) == [
+             "api",
+             "app",
+             "web"
+           ]
+  end
+
   test "environments: list pages, get shows protection, update changes kind and retention", c do
     admin = project_member(c, "project_admin")
     viewer = project_member(c, "viewer")

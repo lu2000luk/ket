@@ -45,7 +45,8 @@ export async function loader({ params }: Route.LoaderArgs) {
   const site = await getSite();
   const path = pagePath(params["*"] ?? "");
   const alias = site.aliases[path];
-  if (alias !== undefined) throw redirect(sitePath(site.base, alias), 301);
+  // the router prefixes its basename to a loader redirect
+  if (alias !== undefined) throw redirect(`/${alias}`, 301);
   const page = await getPage(path);
   if (!page) throw data(null, { status: 404 });
   const order = page.tab ? (site.order[page.tab] ?? []) : [];

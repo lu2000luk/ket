@@ -13761,7 +13761,12 @@
       "page": "flags.md#flagsapi",
       "doc": "",
       "signature": "flags: Ket.FlagsApi",
-      "examples": [],
+      "examples": [
+        {
+          "source": "docs/get-started/sdks/openfeature.md",
+          "code": "const flags = OpenFeature.getClient();\nconst on = await flags.getBooleanValue(\"new-checkout\", false, { targetingKey: \"u_42\", plan: \"pro\" });"
+        }
+      ],
       "members": [
         {
           "name": "flag",
@@ -14088,7 +14093,12 @@
       "page": "schedules-jobs-computed-http-webhooks.md#httpapi",
       "doc": "",
       "signature": "http: Ket.HttpApi",
-      "examples": [],
+      "examples": [
+        {
+          "source": "docs/get-started/first-event.md",
+          "code": "const ket = init(\"ket_pk_…\", { host: \"http://localhost:8080\" });\nket.identify(\"u_42\", { plan: \"pro\" });\nket.track(\"signup\", { plan: \"pro\" });"
+        }
+      ],
       "members": [
         {
           "name": "route",
@@ -14360,7 +14370,7 @@
           "doc": "Sends through a notification_channel integration of the env (Discord, Slack, ntfy, Telegram, …). Background and durable hooks only:\na sync request-path hook gets forbidden_capability (reason notify). Needs capabilities({ notify: [\"<name>\"] }).",
           "examples": [
             {
-              "source": "docs/guides/alerts.md",
+              "source": "docs/admin/alerts.md",
               "code": "await utils.notify(\"ops-ntfy\", { title: \"Import done\", text: \"42 rows\", severity: \"info\" });"
             }
           ]

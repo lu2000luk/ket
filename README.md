@@ -24,7 +24,7 @@
 - **Privacy built in:** consent, data requests, retention and PII controls
 - **Everything is an API:** every action is in REST, an MCP server and the built-in agent
 
-A longer tour is in [docs/features.md](docs/features.md).
+A longer tour is in [the features tour](docs/get-started/features.md).
 
 ## Quick start
 
@@ -51,39 +51,49 @@ KET_CH_PASSWORD=       # any password; values starting with change-me are reject
 docker compose up --build -d --wait
 ```
 
-**4. Create your admin and sign in**
+**4. Create your admin and a first project, then sign in**
 
 ```sh
-docker compose exec ket /opt/ket/bin/ket-entry admin create you@example.com
+docker compose exec ket /opt/ket/bin/ket-entry admin create you@example.com --project app
 ```
 
 Open http://localhost:8080 and sign in. Health checks are on the admin port, which listens on loopback only: `curl http://127.0.0.1:9090/_health/ready`.
 
 To stop Ket, run `docker compose down`. Your data is kept in Docker volumes.
 
+Then send your [first event](docs/get-started/first-event.md), ship your [first flag](docs/get-started/first-flag.md)
+and run your [first script](docs/get-started/first-script.md).
+
 ## Next steps
 
 | I want to… | Read |
 |---|---|
-| Install with an interactive installer instead | [Installing with `ket-setup`](docs/guides/self-hosting/setup-cli.md) |
-| Run the image without Compose | [Running the Docker image](docs/guides/self-hosting/docker.md) |
-| Run it as a single binary without Docker | [Single-file binaries](docs/guides/self-hosting/binaries.md) |
-| Pick ClickHouse, DuckDB or Doris | [Analytics backends](docs/guides/self-hosting/analytics-backends.md) |
-| Put Ket behind a proxy or CDN | [Reverse proxy and CDN](docs/guides/reverse-proxy.md) |
-| Back up and restore | [Backups](docs/guides/self-hosting/backups.md) |
-| Limit memory and CPU for scripts | [Script resource limits](docs/guides/self-hosting/script-limits.md) |
-| Use the `ket` command | [The `ket` CLI](docs/guides/self-hosting/cli.md) |
-| Connect Claude or another MCP client | [MCP](docs/guides/mcp.md) |
+| Install with an interactive installer instead | [Installing with `ket-setup`](docs/hosting/setup-cli.md) |
+| Run the image without Compose | [Running the Docker image](docs/hosting/docker.md) |
+| Run it as a single binary without Docker | [Single-file binaries](docs/hosting/binaries.md) |
+| Pick ClickHouse, DuckDB or Doris | [Analytics backends](docs/hosting/analytics-backends.md) |
+| Put Ket behind a proxy or CDN | [Reverse proxy and CDN](docs/hosting/reverse-proxy.md) |
+| Back up and restore | [Backups](docs/hosting/backups.md) |
+| Limit memory and CPU for scripts | [Script resource limits](docs/hosting/script-limits.md) |
+| Use the `ket` command | [The `ket` CLI](docs/hosting/cli.md) |
+| Connect Claude or another MCP client | [MCP](docs/admin/mcp.md) |
 | Send OpenTelemetry data | [OpenTelemetry](docs/guides/opentelemetry.md) |
-| Run it day to day | [Operating Ket](docs/guides/operations.md) |
+| Run it day to day | [Operating Ket](docs/hosting/operations.md) |
 
 Every setting is an environment variable, and [`deploy/compose/.env.example`](deploy/compose/.env.example) lists them all with their defaults.
 
 ## Documentation
 
-- [Guides](docs/guides/README.md): setup, operations and every feature
-- [Reference](docs/reference/README.md): hooks, webhook events, `bill.toml`, backup format
-- [Architecture](docs/architecture.md): how the server is put together
+The docs are markdown in [`docs/`](docs/README.md); the docs site (`apps/docs`) renders them with search and
+try-it panels, and runs on Cloudflare Pages, Vercel, Netlify or as the `ket-docs` image next to Ket.
+
+- [Get started](docs/get-started/README.md): the quickstart, first event, flag and script, SDK setup
+- [Scripts](docs/scripts/README.md): hooks, writing, testing and deploying scripts
+- [Hosting](docs/hosting/README.md): Docker, `ket-setup`, binaries, backends, backups, upgrades and operations
+- [Admin](docs/admin/README.md): members and keys, SSO, integrations, alerts, compliance, the agent and MCP
+- [Guides](docs/guides/README.md): every product feature
+- [API reference](docs/reference/README.md): REST and MCP per Op, the script API, hooks, webhook events, env vars
+- [Architecture](docs/get-started/architecture.md): how the server is put together
 - [Development](docs/development.md): building, testing and the repo layout
 - [Plan and roadmap](docs/plan/00-overview.md)
 

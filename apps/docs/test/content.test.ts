@@ -254,6 +254,28 @@ describe("rendering", () => {
     expect(await html("[m](mailto:a@b.c) [h](https://x.dev)")).toContain('href="mailto:a@b.c"');
   });
 
+  it("shows an index page's link list as cards, any other list as a list", async () => {
+    const env = {
+      base: "/docs",
+      pages: new Set(["README.md", "a.md", "b.md"]),
+      exists: () => false,
+      isDir: () => false,
+      repoUrl: null,
+      ref: "HEAD",
+      highlighter: await makeHighlighter([]),
+    };
+    const list = "- [A](a.md): runs `x` fast\n- [B](b.md)\n";
+    const index = (await renderMarkdown("README.md", list, env)).html;
+    expect(index).toContain('<ul class="cards">');
+    expect(index).toContain(
+      '<a href="/docs/a" class="card"><span class="card-title">A</span><span class="card-desc">runs <code>x</code> fast</span></a>',
+    );
+    expect(index).toContain('<a href="/docs/b" class="card"><span class="card-title">B</span></a>');
+    expect((await renderMarkdown("a.md", list, env)).html).not.toContain("cards");
+    const mixed = "- [A](a.md): see [B](b.md)\n- plain\n";
+    expect((await renderMarkdown("README.md", mixed, env)).html).not.toContain("cards");
+  });
+
   it("writes markdown twins with absolute links and without the metadata line", async () => {
     const built = await build({ publicUrl: "https://docs.example.com" });
     const md = built.pages.find((p) => p.path === "guides/install")?.md ?? "";

@@ -260,6 +260,47 @@ dialog.search-dialog[open] {
 .prose li > p {
   margin-block: 0.25rem;
 }
+.prose ul.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+  gap: 0.75rem;
+  padding: 0;
+  list-style: none;
+}
+.prose ul.cards > li {
+  margin: 0;
+}
+.prose a.card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  height: 100%;
+  padding: 0.875rem 1rem;
+  border: 1px solid var(--gray-400);
+  border-radius: 12px;
+  color: inherit;
+  text-decoration: none;
+  transition:
+    background-color 150ms ease,
+    border-color 150ms ease;
+}
+.prose a.card:hover {
+  border-color: var(--gray-500);
+  background: var(--gray-200);
+}
+.prose a.card:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.prose .card-title {
+  font-weight: 500;
+  color: var(--foreground);
+}
+.prose .card-desc {
+  font-size: 0.875rem;
+  line-height: 1.375rem;
+  color: var(--muted-foreground);
+}
 .prose ul.contains-task-list {
   list-style: none;
   padding-left: 0;
@@ -517,8 +558,9 @@ dialog.search-dialog[open] {
   display: inline-flex;
   gap: 0.375rem;
   align-items: center;
-  height: 1.5rem;
-  padding: 0 0.5rem;
+  max-width: 100%;
+  min-height: 1.5rem;
+  padding: 0.25rem 0.5rem;
   border: 1px solid var(--gray-400);
   border-radius: 6px;
   font-size: 0.75rem;
@@ -537,7 +579,10 @@ dialog.search-dialog[open] {
   color: var(--muted-foreground);
 }
 .prose .chip-value {
+  min-width: 0;
   font-family: var(--font-mono);
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 .prose .chip-warn {
   color: var(--warning-foreground);
@@ -653,7 +698,8 @@ dialog.search-dialog[open] {
   border-bottom: 0;
 }
 @media (prefers-reduced-motion: reduce) {
-  .prose details.field-children > summary::before {
+  .prose details.field-children > summary::before,
+  .prose a.card {
     transition: none;
   }
 }

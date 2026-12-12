@@ -161277,6 +161277,284 @@
     },
     {
       "_meta": {
+        "io.ket/core": false,
+        "io.ket/op": "projects.create",
+        "io.ket/permission": "projects:admin",
+        "io.ket/risk": "write",
+        "io.ket/toolset": "projects"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Create a project with its environments"
+      },
+      "description": "Create a project with its environments.\n\nCreates a project in the organization with its environments in one step: by default `dev` (development) and\n`prod` (production), or the list in environments (slug, name, kind: production, staging, development or\ncustom). The slug is unique in the org, uses lowercase letters, digits and dashes, and never changes (it is part\nof the git clone URL). timezone (an IANA zone, default UTC) sets day boundaries in insights. Needs project\nadmin at the org level (org owner or admin). More environments later: environments.create.\n\nRisk: write. Permission: projects:admin.\nExample input: {\"name\":\"App\",\"org_id\":\"org_01h455vb4pex5vsknk084sn02q\",\"slug\":\"app\"}",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "confirmation_id": {
+            "description": "`prp_` id of an approved proposal: repeats a call that answered confirmation_required",
+            "type": "string"
+          },
+          "environments": {
+            "description": "default: `dev` (development) and `prod` (production)",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "kind": {
+                  "description": "sets the default behaviour switches",
+                  "enum": [
+                    "production",
+                    "staging",
+                    "development",
+                    "custom"
+                  ],
+                  "type": "string"
+                },
+                "name": {
+                  "description": "display name",
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "slug": {
+                  "description": "unique in the project",
+                  "maxLength": 63,
+                  "pattern": "^[a-z0-9][a-z0-9-]*$",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "slug",
+                "name",
+                "kind"
+              ],
+              "type": "object"
+            },
+            "maxItems": 20,
+            "minItems": 1,
+            "type": "array"
+          },
+          "name": {
+            "description": "display name",
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          },
+          "org_id": {
+            "description": "Org id (`org_...`); defaults to the token's org",
+            "type": "string"
+          },
+          "slug": {
+            "description": "unique in the org; part of the git clone URL, never changes",
+            "maxLength": 63,
+            "pattern": "^[a-z0-9][a-z0-9-]*$",
+            "type": "string"
+          },
+          "timezone": {
+            "description": "IANA zone, e.g. `Europe/Rome`; default UTC",
+            "type": "string"
+          }
+        },
+        "required": [
+          "slug",
+          "name"
+        ],
+        "type": "object"
+      },
+      "name": "projects_create",
+      "outputSchema": {
+        "properties": {
+          "environments": {
+            "items": {
+              "properties": {
+                "behaviour": {
+                  "description": "the behaviour switches in effect: the ones set on the environment over its kind's defaults",
+                  "properties": {
+                    "agent_auto_mode": {
+                      "description": "the agent may run in auto mode (no approval per change)",
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    },
+                    "bridge_read_only": {
+                      "description": "the local dev bridge only reads",
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    },
+                    "confirm_changes": {
+                      "description": "agents and MCP clients confirm every change, scratch writes need confirm, the dashboard asks before deploys and flag changes",
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    },
+                    "deploy_elsewhere_first": {
+                      "description": "the agent deploys a version here only after a deploy to a non-production environment",
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    },
+                    "lock_secret_redaction": {
+                      "description": "PII redaction of secrets cannot be turned off",
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    },
+                    "production_warnings": {
+                      "description": "the dashboard and MCP confirmations mark the environment as production",
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    }
+                  },
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
+                "config_version": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "identity_link_env_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "inserted_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "kind": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "name": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "project_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "retention_days": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "slug": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "updated_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "project": {
+            "properties": {
+              "id": {
+                "description": "Project id (`prj_...`)",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "inserted_at": {
+                "description": "when it was created",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "name": {
+                "description": "display name",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "org_id": {
+                "description": "Org id (`org_...`)",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "slug": {
+                "description": "unique in the org; part of the git clone URL",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "timezone": {
+                "description": "IANA zone of day boundaries in insights",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "updated_at": {
+                "description": "last change",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "title": "Create a project with its environments"
+    },
+    {
+      "_meta": {
         "io.ket/core": true,
         "io.ket/op": "projects.get",
         "io.ket/permission": "projects:read",
@@ -161308,30 +161586,35 @@
       "outputSchema": {
         "properties": {
           "id": {
+            "description": "Project id (`prj_...`)",
             "type": [
               "string",
               "null"
             ]
           },
           "inserted_at": {
+            "description": "when it was created",
             "type": [
               "string",
               "null"
             ]
           },
           "name": {
+            "description": "display name",
             "type": [
               "string",
               "null"
             ]
           },
           "org_id": {
+            "description": "Org id (`org_...`)",
             "type": [
               "string",
               "null"
             ]
           },
           "slug": {
+            "description": "unique in the org; part of the git clone URL",
             "type": [
               "string",
               "null"
@@ -161345,6 +161628,7 @@
             ]
           },
           "updated_at": {
+            "description": "last change",
             "type": [
               "string",
               "null"
@@ -161406,30 +161690,35 @@
             "items": {
               "properties": {
                 "id": {
+                  "description": "Project id (`prj_...`)",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "inserted_at": {
+                  "description": "when it was created",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "name": {
+                  "description": "display name",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "org_id": {
+                  "description": "Org id (`org_...`)",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "slug": {
+                  "description": "unique in the org; part of the git clone URL",
                   "type": [
                     "string",
                     "null"
@@ -161443,6 +161732,7 @@
                   ]
                 },
                 "updated_at": {
+                  "description": "last change",
                   "type": [
                     "string",
                     "null"
@@ -161510,30 +161800,35 @@
       "outputSchema": {
         "properties": {
           "id": {
+            "description": "Project id (`prj_...`)",
             "type": [
               "string",
               "null"
             ]
           },
           "inserted_at": {
+            "description": "when it was created",
             "type": [
               "string",
               "null"
             ]
           },
           "name": {
+            "description": "display name",
             "type": [
               "string",
               "null"
             ]
           },
           "org_id": {
+            "description": "Org id (`org_...`)",
             "type": [
               "string",
               "null"
             ]
           },
           "slug": {
+            "description": "unique in the org; part of the git clone URL",
             "type": [
               "string",
               "null"
@@ -161547,6 +161842,7 @@
             ]
           },
           "updated_at": {
+            "description": "last change",
             "type": [
               "string",
               "null"

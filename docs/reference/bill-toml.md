@@ -1,6 +1,6 @@
 # `bill.toml` reference
 
-`bill.toml` records every choice of an install made by [`ket-setup`](../guides/self-hosting/setup-cli.md), so
+`bill.toml` records every choice of an install made by [`ket-setup`](../hosting/setup-cli.md), so
 `ket-setup --bill bill.toml` can re-create or reconcile it without questions. It never holds a
 secret: a secret is a reference `{ secret = "<FILE>", source = "generated" | "pasted" }` to the file of that name in
 the install's secrets volume (`<name>-secrets`). `source` is a record of how it was made and decides what a re-run
@@ -159,7 +159,7 @@ Expert-mode settings that differ from their defaults: `KET_* = "value"`, or a se
 
 Ket reads the volume through `KET_SECRETS_DIR=/run/ket-secrets`, mounted read-only. To write or replace a secret,
 run `ket secrets put <NAME>` in a one-off container that mounts the volume writable (example in
-[the `ket` command](../guides/self-hosting/cli.md)), then recreate the Ket container.
+[the `ket` command](../hosting/cli.md)), then recreate the Ket container.
 
 ## Who else edits it
 

@@ -119,7 +119,7 @@ Rules every release keeps:
   made by a newer Ket is restored with that Ket or a newer one.
 - When the JSON of a too-new file still parses, the refusal names the `ketVersion` that wrote it.
 - The data inside then follows the schema rules of a restore: an older app-DB or analytics schema is migrated forward,
-  a newer one is refused (`backup_schema_too_new`). See [Backups and restore](../guides/self-hosting/backups.md#restore).
+  a newer one is refused (`backup_schema_too_new`). See [Backups and restore](../hosting/backups.md#restore).
 
 ## Limits a reader enforces
 

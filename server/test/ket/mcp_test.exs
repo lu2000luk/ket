@@ -475,7 +475,7 @@ defmodule Ket.MCPTest do
       [d] = result(c, "resources/read", %{"uri" => "ket://docs/guides/connectors.md"})["contents"]
       assert d["mimeType"] == "text/markdown" and d["text"] =~ "Connecting app databases"
       [l] = result(c, "resources/read", %{"uri" => "ket://docs/llms.txt"})["contents"]
-      assert l["text"] =~ "guides/connectors.md"
+      assert l["text"] =~ "admin/connectors.md"
 
       assert %{"code" => -32_602} = error(c, "resources/read", %{"uri" => "ket://nope"})
 
@@ -504,7 +504,7 @@ defmodule Ket.MCPTest do
 
       assert done.("env_id", "") == [c.env.id]
       assert done.("project_id", "ap") == [c.prj.id]
-      assert "guides/connectors.md" in done.("path", "connect")
+      assert "admin/connectors.md" in done.("path", "connect")
       assert done.("other", "") == []
       assert done.("env_id", %{"x" => 1}) == [c.env.id]
     end
@@ -558,13 +558,28 @@ defmodule Ket.MCPTest do
 
   describe "docs" do
     test "search, read, sections, script API" do
-      assert [%{path: "guides/connectors.md"} | _] =
+      assert [%{path: "admin/connectors.md"} | _] =
                Docs.search("connectors postgres mysql redis", 3)
 
-      assert {:ok, md} = Docs.read("guides/connectors.md", "set-one-up")
+      assert {:ok, md} = Docs.read("admin/connectors.md", "set-one-up")
       assert md =~ ~r/\A## Set one up/
       refute md =~ "\n## "
-      assert {:ok, _} = Docs.read("/docs/guides/connectors")
+      assert {:ok, _} = Docs.read("/docs/admin/connectors")
+      # pages moved by the docs site answer on their old paths (30 §6.2)
+      assert Docs.read("guides/connectors.md", "set-one-up") == {:ok, md}
+      assert {:ok, hosting} = Docs.read("guides/self-hosting/README.md")
+      assert {:ok, ^hosting} = Docs.read("docs/guides/self-hosting")
+      assert hosting =~ "aliases=guides/self-hosting/README.md"
+
+      assert {:ok, "<!-- ket: aliases=compliance/toms.md -->" <> _} =
+               Docs.read("compliance/toms.md")
+
+      assert Docs.moved()["guides/agent.md"] == "admin/agent.md"
+
+      refute Enum.any?(Docs.files(), fn {path, _} ->
+               String.starts_with?(path, "guides/self-hosting/")
+             end)
+
       assert {:error, :not_found} = Docs.read("plan/07-ai-agent-and-mcp.md")
       assert {:error, :not_found} = Docs.read("../server/mix.exs")
       assert {:ok, decl} = Docs.script_api("KetEvent")

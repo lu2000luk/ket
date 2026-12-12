@@ -39,7 +39,8 @@ defmodule Ket.CLI do
     {"doctor", "[--offline] [--json]", "check the host, the config and the databases"},
     {"secrets", "put <NAME> | list | rm <NAME>",
      "manage the files of KET_SECRETS_DIR (values from stdin)"},
-    {"admin", "create <email> [--org SLUG] [--name NAME] [--password-file F] [--reset]",
+    {"admin",
+     "create <email> [--org SLUG] [--project SLUG] [--name NAME] [--password-file F] [--reset]",
      "create an org owner (password prompted, or read from a file)"},
     {"analytics", "freeze | unfreeze | status", "the analytics write freeze of the running node"},
     {"backup",
@@ -186,7 +187,13 @@ defmodule Ket.CLI do
 
   # --- admin ------------------------------------------------------------------------------------------------------
 
-  @admin_switches [org: :string, name: :string, password_file: :string, reset: :boolean]
+  @admin_switches [
+    org: :string,
+    project: :string,
+    name: :string,
+    password_file: :string,
+    reset: :boolean
+  ]
 
   defp admin_create(email, flags, opts) do
     case OptionParser.parse(flags, strict: @admin_switches) do
@@ -202,10 +209,15 @@ defmodule Ket.CLI do
   end
 
   defp create_admin(email, password, parsed, opts) do
-    case Ket.Accounts.create_admin(email, password, Keyword.take(parsed, [:org, :name, :reset])) do
-      {:ok, %{member: m, org: org, created: created?}} ->
+    case Ket.Accounts.create_admin(
+           email,
+           password,
+           Keyword.take(parsed, [:org, :project, :name, :reset])
+         ) do
+      {:ok, %{member: m, org: org, project: project, created: created?}} ->
         verb = if created?, do: "created", else: "updated"
-        Prompt.status(:ok, "#{m.email} #{verb}, owner of org #{org.slug}", opts)
+        in_project = if project, do: ", project #{project.slug}", else: ""
+        Prompt.status(:ok, "#{m.email} #{verb}, owner of org #{org.slug}#{in_project}", opts)
         0
 
       {:error, e} ->
