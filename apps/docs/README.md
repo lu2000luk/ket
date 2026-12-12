@@ -46,7 +46,8 @@ show a banner and a `rel=canonical` to the latest; the select keeps the path or 
 Page footer: "Edit this page" from `DOCS_EDIT_URL` (`https://github.com/<owner>/ket/edit/{ref}/{path}`; generated
 pages open their source, such as the Op module, with the command that regenerates them) and the date of the newest
 commit touching the page (none on shallow builds). Also `<base>/sitemap.xml` (latest version), `<base>/robots.txt`
-(`DOCS_PUBLIC=false` disallows all), a 404 page with similar pages, and every version's alias redirects as
+(`DOCS_PUBLIC=false`, or unset on the `docker` target, disallows all; absolute URLs use `DOCS_PUBLIC_URL`, else
+`X-Forwarded-Proto`/`-Host`, else the request), a 404 page with similar pages, and every version's alias redirects as
 `public/_redirects` (Pages, Netlify) and `.data/redirects.json`.
 
 ```sh
