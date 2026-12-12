@@ -317,3 +317,29 @@ describe("a fixture repository with three release lines", () => {
     expect(existsSync(join(shallowApp, ".data/1.1"))).toBe(false);
   });
 });
+
+describe("originOf", () => {
+  it("prefers DOCS_PUBLIC_URL, then the proxy's forwarded headers, then the request", async () => {
+    const { originOf } = await import("../app/content/locate.server.ts");
+    const saved = process.env.DOCS_PUBLIC_URL;
+    delete process.env.DOCS_PUBLIC_URL;
+    try {
+      const req = (headers: Record<string, string> = {}) =>
+        new Request("http://ket-docs:3000/docs/sitemap.xml", { headers });
+      expect(originOf(req())).toBe("http://ket-docs:3000");
+      expect(
+        originOf(
+          req({ "x-forwarded-proto": "https", "x-forwarded-host": "ket.example.com, inner" }),
+        ),
+      ).toBe("https://ket.example.com");
+      expect(originOf(req({ "x-forwarded-proto": "javascript" }))).toBe("http://ket-docs:3000");
+      process.env.DOCS_PUBLIC_URL = "https://docs.example.com/";
+      expect(originOf(req({ "x-forwarded-host": "ket.example.com" }))).toBe(
+        "https://docs.example.com",
+      );
+    } finally {
+      if (saved === undefined) delete process.env.DOCS_PUBLIC_URL;
+      else process.env.DOCS_PUBLIC_URL = saved;
+    }
+  });
+});
