@@ -228,6 +228,7 @@ Each moved file keeps its old path in `aliases`, so old links, `Ket.Docs.read` o
 - **Index pages.** On a `README.md`, a list whose items are all `[Page](page.md): what it covers` (no other link, no nested list) renders as a grid of cards; any other list stays a list.
 - **First project.** A fresh install had no way to make a project, so #613 adds the `projects.create` Op (org `projects:admin`, environments `dev` and `prod` unless named, `environment.created` webhooks), `ket admin create --project SLUG` (finds or creates it) and `ket-setup`'s `--project app`. No dashboard button yet.
 - **Tabs.** Get started is complete (what Ket is, quickstart, first event, flag and script, SDK pages per language, features tour, architecture, troubleshooting). Scripts, Hosting, Admin and Guides have their indexes over today's pages; their new content comes with the later #613 parts.
+- **Guides and reference (#613).** New guides: `analytics.md` (concepts), `insights.md`, `cohorts.md`, `feature-flags.md`, `experiments.md`, `ai-gateway.md`, `crashes.md` and `troubleshooting.md`; the existing guides lose their plan references. Hand-written reference pages `conventions.md` (what every App API call shares) and `kex.md` (the expression language). The prose of `errors.md`, `permissions.md` and `env-vars.md` lives in `Ket.MCP.ReferenceData` (`errors_guide`, `permissions_guide`, `env_guide`); env var meanings drop their plan citations there, `.env.example` keeps them.
 
 ## 7. Design system
 
