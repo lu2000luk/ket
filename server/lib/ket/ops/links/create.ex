@@ -61,6 +61,6 @@ defmodule Ket.Ops.Links.Create do
     attrs = input |> Ket.Op.params() |> Map.delete(:env_id)
 
     with {:ok, l} <- Links.create(opts[:target].env_id, attrs, to_string(actor.id)),
-         do: {:ok, Links.render(l)}
+         do: {:ok, Links.render(l, opts[:target].env.settings)}
   end
 end

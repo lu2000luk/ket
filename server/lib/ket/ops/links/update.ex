@@ -55,7 +55,7 @@ defmodule Ket.Ops.Links.Update do
 
     with {:ok, {old, new}} <- Links.update(opts[:target].env_id, input.id, attrs) do
       changes = Map.new(attrs, fn {k, _} -> {k, [Map.get(old, k), Map.get(new, k)]} end)
-      {:ok, Links.render(new), changes}
+      {:ok, Links.render(new, opts[:target].env.settings), changes}
     end
   end
 end

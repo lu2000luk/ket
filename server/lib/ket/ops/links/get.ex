@@ -40,6 +40,7 @@ defmodule Ket.Ops.Links.Get do
 
   @impl true
   def run(_actor, input, opts) do
-    with {:ok, l} <- Links.get(opts[:target].env_id, input.id), do: {:ok, Links.render(l)}
+    with {:ok, l} <- Links.get(opts[:target].env_id, input.id),
+         do: {:ok, Links.render(l, opts[:target].env.settings)}
   end
 end

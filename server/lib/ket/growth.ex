@@ -11,6 +11,8 @@ defmodule Ket.Growth do
       `/r/<code>` redirect with `$referral_click`, and `Ket.Growth.Jobs.ReferralConversions` (every 10 min), which
       turns a referred user's conversion event into `$referral_converted` after the fraud checks and reward caps.
     * `Ket.Growth.Links`: tracked short links (`lnk_`, `/l/<slug>` with UTMs appended, `$link_click`).
+    * `Ket.Growth.Redirects`: the redirect and click shared by the edge and the `redirects.resolve` Op (a
+      self-hosted redirector), and the env's own redirector base URLs.
 
   As built (#119): this is its own context rather than `Ket.Messaging.{Offers, Referrals, Links}` (05 §17): none of
   it depends on the send pipeline, and journeys reach it through Ops and events.
@@ -35,6 +37,7 @@ defmodule Ket.Growth do
       Links,
       Offer,
       Offers,
+      Redirects,
       ReferralCode,
       ReferralConversion,
       ReferralProgram,

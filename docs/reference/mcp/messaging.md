@@ -910,6 +910,25 @@ List tracked links. Permission `messaging:read`, risk read (read-only, idempoten
 | `env_id` | string | yes | Environment id (`env_...`) |
 | `limit` | integer |  | page size (default 50) |
 
+### `links_settings_get`
+
+Get the short link base URLs. Permission `messaging:read`, risk read (read-only, idempotent) · REST: [`links.settings_get`](../api/messaging/links.settings_get.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `env_id` | string | yes | Environment id (`env_...`) |
+
+### `links_settings_update`
+
+Set the short link base URLs. Permission `messaging:write`, risk write (idempotent) · REST: [`links.settings_update`](../api/messaging/links.settings_update.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `links_base_url` | string \| null |  | an http(s) URL without query or fragment; null or "" clears it |
+| `referrals_base_url` | string \| null |  |  |
+
 ### `links_stats`
 
 Tracked link clicks. Permission `messaging:read`, risk read (read-only, idempotent) · REST: [`links.stats`](../api/messaging/links.stats.md).
@@ -977,6 +996,21 @@ Change an environment's messaging rules. Permission `messaging:admin`, risk writ
 | `preference_center` | object |  | branding of the hosted preference and unsubscribe pages (they show the project name) |
 | `quiet_hours` | object |  |  |
 | `sto` | object |  | broadcast send-time optimization signals: events and weights |
+
+### `redirects_resolve`
+
+Resolve a short link or referral code for your own redirector. Permission `events:write`, risk read (read-only, idempotent) · REST: [`redirects.resolve`](../api/messaging/redirects.resolve.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `code` | string |  | a referral code |
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `host` | string \| null |  | the Host the visitor asked (part of the cookieless visitor id) |
+| `ip` | string | yes | the visitor's IP address (IPv4 or IPv6), as your server saw it |
+| `record` | boolean |  | false resolves without counting a click (link previews, HEAD requests, bots) |
+| `referrer` | string \| null |  | the visitor's Referer header |
+| `slug` | string |  | a tracked link's slug (exactly one of slug and code) |
+| `user_agent` | string \| null |  | the visitor's User-Agent |
 
 ### `referrals_code`
 

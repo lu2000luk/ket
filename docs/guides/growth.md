@@ -109,6 +109,9 @@ day. After `expires_at` or `links.archive` the link answers 404.
 Clicks on both kinds of link use a cookieless daily visitor id (a hash of IP, user agent and host with a daily salt),
 so no cookie is set.
 
+To serve both kinds of link from your own domain (a route in your server or edge function that calls the
+`redirects.resolve` Op), see [Hosting short links on your own domain](self-hosted-redirects.md).
+
 ## Attribution
 
 Ket classifies every web session into a channel (`$channel_type`: Direct, Organic Search, Paid Search, Email, AI
