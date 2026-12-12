@@ -3,7 +3,7 @@ import { groupHits, HitText } from "../components/search.tsx";
 import { Shell } from "../components/shell.tsx";
 import { parseQuery, runSearch } from "../content/search.ts";
 import { hitTo, KIND_LABEL, SEARCH_KINDS } from "../content/search-kinds.ts";
-import { getSearch, getSite } from "../content/store.server.ts";
+import { getSearch, getVersionSite } from "../content/store.server.ts";
 import { readFeatures } from "../features.ts";
 import type { Route } from "./+types/search";
 
@@ -14,9 +14,22 @@ export async function loader({ request }: Route.LoaderArgs) {
   const parsed = parseQuery(new URL(request.url).searchParams, 50);
   const query =
     "query" in parsed ? parsed.query : { q: "", version: null, tab: null, kind: null, limit: 50 };
-  const [site, index] = await Promise.all([getSite(), getSearch(null)]);
+  // `version` (a key or label, 30 §11.1) searches that version; links stay inside it
+  const [site, index] = await Promise.all([
+    getVersionSite(query.version),
+    getSearch(query.version),
+  ]);
+  if (!site) throw new Response(null, { status: 404 });
   const hits = index && query.q.trim() ? runSearch(index, query.q, query) : [];
-  return { q: query.q, tab: query.tab ?? "", kind: query.kind ?? "", tabs: site.tabs, hits };
+  return {
+    q: query.q,
+    tab: query.tab ?? "",
+    kind: query.kind ?? "",
+    tabs: site.tabs,
+    hits,
+    version: site.prefix ? site.version : "",
+    prefix: site.prefix ?? "",
+  };
 }
 
 export function headers() {
@@ -35,13 +48,14 @@ const control =
   "h-8 rounded-lg border border-gray-400 bg-transparent px-2.5 text-body outline-none focus-visible:ring-2 focus-visible:ring-ring";
 
 export default function SearchPage({ loaderData }: Route.ComponentProps) {
-  const { q, tab, kind, tabs, hits } = loaderData;
+  const { q, tab, kind, tabs, hits, version, prefix } = loaderData;
   const query = q.trim();
   const tabTitle = (path: string) => tabs.find((t) => t.path === path)?.title;
   return (
     <Shell tab={null} nav={[]} current="search" toc={[]} prev={null} next={null}>
       <h1 className="mb-6 font-semibold text-[1.75rem] leading-9 tracking-[-0.02em]">Search</h1>
       <Form method="get" action="/search" role="search" className="flex flex-wrap gap-2">
+        {version && <input type="hidden" name="version" value={version} />}
         <input
           type="search"
           name="q"
@@ -91,7 +105,7 @@ export default function SearchPage({ loaderData }: Route.ComponentProps) {
               {hs.map((h) => (
                 <li key={`${h.path}#${h.anchor}`}>
                   <Link
-                    to={hitTo(h)}
+                    to={hitTo(h, prefix)}
                     className="flex min-h-10 items-center gap-3 rounded-lg px-2.5 py-2 hover:bg-gray-200 focus-visible:outline-2 focus-visible:outline-ring"
                   >
                     <HitText hit={h} tabTitle={tabTitle(h.tab)} />

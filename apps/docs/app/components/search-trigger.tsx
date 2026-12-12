@@ -12,7 +12,12 @@ const SearchDialog = lazy(() => loadDialog().then((m) => ({ default: m.SearchDia
 const focusRing =
   "outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background";
 
-export function SearchTrigger(props: { version: string; tabs: Tab[]; pageHref: string | null }) {
+export function SearchTrigger(props: {
+  version: string;
+  prefix?: string;
+  tabs: Tab[];
+  pageHref: string | null;
+}) {
   const [request, setRequest] = useState<SearchRequest | null>(null);
   const [mac, setMac] = useState<boolean | null>(null);
 
@@ -90,7 +95,12 @@ export function SearchTrigger(props: { version: string; tabs: Tab[]; pageHref: s
       )}
       {request && (
         <Suspense fallback={null}>
-          <SearchDialog version={props.version} tabs={props.tabs} request={request} />
+          <SearchDialog
+            version={props.version}
+            prefix={props.prefix}
+            tabs={props.tabs}
+            request={request}
+          />
         </Suspense>
       )}
     </>

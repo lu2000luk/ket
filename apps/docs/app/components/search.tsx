@@ -150,7 +150,13 @@ const selectCls = `h-7 min-w-0 rounded-lg border border-gray-400 bg-transparent 
 /** What the trigger asks for: `toggle` (⌘K) closes an open dialog, otherwise it opens; a new object each time. */
 export type SearchRequest = { toggle: boolean };
 
-export function SearchDialog(props: { version: string; tabs: Tab[]; request: SearchRequest }) {
+export function SearchDialog(props: {
+  version: string;
+  /** the version's URL prefix (`v/1.2`): hits open inside it */
+  prefix?: string;
+  tabs: Tab[];
+  request: SearchRequest;
+}) {
   const navigate = useNavigate();
   const ref = useRef<HTMLDialogElement>(null);
   const input = useRef<HTMLInputElement>(null);
@@ -237,7 +243,7 @@ export function SearchDialog(props: { version: string; tabs: Tab[]; request: Sea
     }
     remember(q);
     if (item.type === "ask") window.open(item.url, "_blank", "noopener");
-    else navigate(hitTo(item.hit));
+    else navigate(hitTo(item.hit, props.prefix));
     hide();
   };
 
