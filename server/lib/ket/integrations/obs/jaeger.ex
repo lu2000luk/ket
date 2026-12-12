@@ -30,7 +30,7 @@ defmodule Ket.Integrations.Obs.Jaeger do
       category: :observability,
       description:
         "Traces pulled, backfilled and searched live from Jaeger; Ket's traces sent by OTLP.",
-      docs: "docs/guides/integrations/prometheus-loki-tempo.md"
+      docs: "docs/admin/integrations/prometheus-loki-tempo.md"
     }
 
   @impl Ket.Integrations.Kind

@@ -1,7 +1,7 @@
 # Quickstart
 
-Run Ket on one machine with Docker Compose: the server, ClickHouse for analytics and SQLite for configuration,
-in about five minutes. You need Docker with Compose.
+Run Ket on one machine with Docker Compose: the server, ClickHouse for analytics and SQLite for configuration.
+You need Docker with Compose.
 
 ## 1. Get the compose file
 

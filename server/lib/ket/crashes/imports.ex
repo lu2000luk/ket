@@ -74,7 +74,7 @@ defmodule Ket.Crashes.Imports do
       category: :crashes,
       description: "Crashes from sentry.io or self-hosted Sentry: history, webhooks and polling.",
       inbound: [scheme: :hmac, signature_header: "sentry-hook-signature"],
-      docs: "docs/guides/integrations/crash-imports.md"
+      docs: "docs/admin/integrations/crash-imports.md"
     }
 
   def meta(:glitchtip),
@@ -83,7 +83,7 @@ defmodule Ket.Crashes.Imports do
       category: :crashes,
       description: "Crashes from GlitchTip: history and polling; alert webhooks trigger a poll.",
       inbound: [scheme: :none],
-      docs: "docs/guides/integrations/crash-imports.md"
+      docs: "docs/admin/integrations/crash-imports.md"
     }
 
   @doc false

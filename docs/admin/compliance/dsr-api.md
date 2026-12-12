@@ -89,7 +89,7 @@ Renames, reconfigures (config is replaced whole), rotates the secret, pauses (en
 
 The SOC 2 / ISO 27001 control catalog of the install: per control its id, Trust Services Criteria, ISO/IEC
 27001:2022 Annex A references, area, what Ket provides, whether it is built or planned, and the evidence pack
-files (compliance.evidence_export) that evidence it. The same catalog as docs/compliance/control-mapping.md
+files (compliance.evidence_export) that evidence it. The same catalog as docs/admin/compliance/control-mapping.md
 and the pack's controls.json.
 
 ### `compliance.evidence_export`
@@ -101,7 +101,7 @@ the control catalog, installed version, redacted boot config, members with roles
 inventory (never tokens), encryption keys (kids and dates, never key bytes), the window's audit entries as
 canonical JSON with the daily checkpoint roots, script deployments, compliance job runs, data subject
 requests with deadlines (never subject values), retention and consent settings per environment and the
-subprocessor list. days (default 90, at most 366) sets the window. docs/compliance/control-mapping.md maps
+subprocessor list. days (default 90, at most 366) sets the window. docs/admin/compliance/control-mapping.md maps
 each file to the controls it evidences.
 
 ### `compliance.privacy_notice`

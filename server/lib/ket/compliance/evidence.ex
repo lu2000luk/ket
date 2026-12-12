@@ -333,7 +333,7 @@ defmodule Ket.Compliance.Evidence do
     Org `#{org_id}`, generated #{DateTime.to_iso8601(now)}, window #{days} days (from #{DateTime.to_iso8601(since)}).
     `jobs.json` covers the whole install: job rows carry no org.
     #{if truncated?, do: "\naudit.jsonl holds the first #{@max_audit} entries of the window: export the rest with audit.export.\n", else: ""}
-    The control mapping is `docs/compliance/control-mapping.md` in the Ket repository. Not legal or audit advice.
+    The control mapping is `docs/admin/compliance/control-mapping.md` in the Ket repository. Not legal or audit advice.
 
     | File | Controls (SOC 2 TSC) |
     |---|---|

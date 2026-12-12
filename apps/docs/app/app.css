@@ -301,6 +301,9 @@ dialog.search-dialog[open] {
   line-height: 1.375rem;
   color: var(--muted-foreground);
 }
+.prose a.card code {
+  white-space: nowrap;
+}
 .prose ul.contains-task-list {
   list-style: none;
   padding-left: 0;

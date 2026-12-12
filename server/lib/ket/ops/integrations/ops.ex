@@ -71,7 +71,7 @@ defmodule Ket.Ops.Integrations.Kinds do
               syncs: false,
               queries: false,
               matrix: nil,
-              docs: "docs/guides/integrations/README.md"
+              docs: "docs/admin/integrations/README.md"
             }
           ]
         },

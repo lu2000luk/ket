@@ -123,7 +123,7 @@ defmodule Ket.Integrations.Kinds.DataSources do
         title: "Prometheus",
         category: :observability,
         description: "PromQL queries in dashboards, alert rules and scripts.",
-        docs: "docs/guides/integrations/prometheus-loki-tempo.md"
+        docs: "docs/admin/integrations/prometheus-loki-tempo.md"
       }
 
     @impl Ket.Integrations.Kind
@@ -187,7 +187,7 @@ defmodule Ket.Integrations.Kinds.DataSources do
         title: "Loki",
         category: :observability,
         description: "LogQL log and metric queries in dashboards and scripts.",
-        docs: "docs/guides/integrations/prometheus-loki-tempo.md"
+        docs: "docs/admin/integrations/prometheus-loki-tempo.md"
       }
 
     @impl Ket.Integrations.Kind
@@ -250,7 +250,7 @@ defmodule Ket.Integrations.Kinds.DataSources do
         title: "Tempo",
         category: :observability,
         description: "Traces by id and TraceQL search in dashboards and scripts.",
-        docs: "docs/guides/integrations/prometheus-loki-tempo.md"
+        docs: "docs/admin/integrations/prometheus-loki-tempo.md"
       }
 
     @impl Ket.Integrations.Kind

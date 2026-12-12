@@ -23,7 +23,7 @@ the control catalog, installed version, redacted boot config, members with roles
 inventory (never tokens), encryption keys (kids and dates, never key bytes), the window's audit entries as
 canonical JSON with the daily checkpoint roots, script deployments, compliance job runs, data subject
 requests with deadlines (never subject values), retention and consent settings per environment and the
-subprocessor list. days (default 90, at most 366) sets the window. docs/compliance/control-mapping.md maps
+subprocessor list. days (default 90, at most 366) sets the window. docs/admin/compliance/control-mapping.md maps
 each file to the controls it evidences.
 
 ## Parameters
