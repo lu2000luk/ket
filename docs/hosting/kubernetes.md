@@ -19,7 +19,17 @@ The pods find each other through the headless service (`KET_CLUSTER_STRATEGY=k8s
 Kubernetes: `gossip` (UDP multicast, several compose nodes on one network) and `epmd` (a fixed list of node names in
 `KET_CLUSTER_QUERY`).
 
+## Docs site
+
+`docs.enabled=true` adds the docs site: a Deployment and Service `<release>-docs` running `ghcr.io/<owner>/ket-docs`
+(the image repository plus `-docs`, same tag) with a read-only root filesystem. The Ingress sends `/docs` straight to
+it, and the Ket pods get `KET_DOCS_UPSTREAM` pointing at the Service. `docs.editUrl`, `docs.publicUrl`,
+`docs.versionsUrl` and `docs.features` (for example `{ feedback: true }`) set its options; every value is in
+[The docs site and `/docs`](docs.md#with-kubernetes).
+
 ## Upgrading
+
+Before an upgrade, take a backup and check the pending migrations: [Upgrading Ket](upgrades.md).
 
 ```sh
 helm upgrade ket deploy/helm/ket -n ket --reuse-values --set image.tag=<new version>

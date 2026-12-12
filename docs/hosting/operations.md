@@ -1,8 +1,9 @@
 <!-- ket: aliases=guides/operations.md -->
 # Operating Ket
 
-Notes for the person running an install. Every setting is an env var (`deploy/compose/.env.example` lists them all
-with their defaults; reference: `docs/plan/01-architecture.md` §10.4).
+Notes for the person running an install. Every setting is an env var: [Environment variables](../reference/env-vars.md)
+lists them with their defaults, and [Configuration](configuration.md) explains how env vars, secret files and stored
+settings combine.
 
 ## Health, metrics and role restarts (admin port 9090)
 
