@@ -58,7 +58,7 @@ defmodule Ket.MixProject do
   defp deps do
     [
       # web
-      {:phoenix, "~> 1.8.17"},
+      {:phoenix, "~> 1.8.18"},
       {:bandit, "~> 1.15.0"},
       {:open_api_spex, "~> 3.22.4"},
       # http client
@@ -75,7 +75,7 @@ defmodule Ket.MixProject do
       # mjml 6.0 asks for rustler_precompiled ~> 0.9.0; the lock already has 0.10.1 (ecto_libsql), same `use` API
       {:rustler_precompiled, "~> 0.10.1", override: true},
       # the AI relay and Ket.Egress speak HTTP/1.1 on Mint directly (04 §3.3); already locked through finch
-      {:mint, "~> 1.11.0"},
+      {:mint, "~> 1.12.0"},
       # realtime WebSocket passthrough to the provider (04 §25.7): the upstream client on the same Mint connection
       {:mint_web_socket, "~> 1.0.6"},
       # app db (§5)
@@ -134,7 +134,7 @@ defmodule Ket.MixProject do
       {:benchee, "~> 1.5.1", only: [:dev, :test]},
       {:stream_data, "~> 1.4.0", only: [:dev, :test]},
       # the agent eval cases (07 §6, bench/agent-evals/cases/*.yaml); already locked through mix_audit
-      {:yaml_elixir, "~> 2.12.2", only: [:dev, :test]}
+      {:yaml_elixir, "~> 2.13.0", only: [:dev, :test]}
     ]
   end
 end
