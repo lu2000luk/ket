@@ -11,6 +11,7 @@
     "lint": "biome check .",
     "test": "vitest run",
     "check:size": "node scripts/check-size.mjs",
+    "check:coverage": "node scripts/check-coverage.mjs",
     "shots": "playwright test -c e2e/playwright.config.ts"
   },
   "dependencies": {

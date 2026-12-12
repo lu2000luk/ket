@@ -151,8 +151,10 @@ jobs:
       - name: SDK size budgets
         run: node scripts/ci/sdk-size.mjs
 
-  # 08 §4.4: the script API reference is current, ts/tsx snippets type-check, relative links and anchors resolve,
-  # files ≤ 100 KB with language-tagged fences. The REST and MCP references are checked by Ket.MCP.ReferenceTest.
+  # 08 §4.4: the script API reference and script-api.json are current, the bill.toml tables and bill.json too
+  # (30 §5.2), ts/tsx snippets type-check, relative links and anchors resolve, files ≤ 100 KB with language-tagged
+  # fences. The REST and MCP references and the reference data written by `mix ket.docs.gen` (mcp, config, errors,
+  # webhook-events JSON, env-vars, errors and permissions pages) are checked by Ket.MCP.ReferenceTest.
   docs:
     if: inputs.jobs == 'all' || contains(format(',{0},', inputs.jobs), ',docs,')
     runs-on: ubuntu-24.04
@@ -179,6 +181,7 @@ jobs:
       - run: pnpm --filter @ket/docs lint
       - run: pnpm --filter @ket/docs typecheck
       - run: pnpm --filter @ket/docs test
+      - run: pnpm --filter @ket/docs check:coverage
       - run: pnpm --filter @ket/docs build
       - run: pnpm --filter @ket/docs exec playwright test -c e2e/playwright.config.ts --project e2e
 
