@@ -8,6 +8,58 @@ the next use, *restart* ones when the process starts). Secrets can be files in `
 `deploy/compose/.env.example` lists them all with the same comments; the setup CLI writes changed ones to
 the `[env]` table of [`bill.toml`](bill-toml.md).
 
+## Setting variables
+
+With Docker Compose, put them in `.env` next to `docker-compose.yml` (start from `.env.example`):
+
+```sh
+KET_SECRET_KEY_BASE=…            # openssl rand -base64 64 | tr -d '\n'
+KET_CH_PASSWORD=…
+KET_PUBLIC_URL=https://ket.example.com
+```
+
+With `docker run`, pass each one with `-e`. With a single-file binary, export them in the service's
+environment (a systemd `EnvironmentFile=` works).
+
+Which value wins, first match:
+
+1. the variable, when it is set and not blank;
+2. a file of that name in `KET_SECRETS_DIR` (secrets only, see below);
+3. a value an admin stored in the instance settings (only variables marked *live* or *restart*);
+4. the default in the tables below.
+
+## Secrets as files
+
+Keep secrets out of the environment: point `KET_SECRETS_DIR` at a directory holding one file per variable, named
+exactly like it. One trailing newline is ignored. `ket secrets put` writes such a file from stdin, mode 0600:
+
+```sh
+head -c 48 /dev/urandom | base64 | docker run --rm -i -e KET_SECRETS_DIR=/run/ket-secrets \
+  -v ket-secrets:/run/ket-secrets ghcr.io/<owner>/ket secrets put KET_SECRET_KEY_BASE
+```
+
+Then start Ket with the same `KET_SECRETS_DIR` and volume. Docker and Kubernetes secrets mounted as files work
+the same way.
+
+## Stored settings
+
+Variables marked *live* or *restart* can also be changed by an instance admin without touching the environment:
+**Instance admin → Instance settings** (`/admin/settings`) in the dashboard, or
+[`instance_settings.update`](api/projects/instance_settings.update.md).
+*Live* ones apply on every node within seconds; *restart* ones after
+[`instance.restart`](api/projects/instance.restart.md). A variable that is set always wins, so its stored setting is
+read-only. [`instance_settings.get`](api/projects/instance_settings.get.md) shows each setting's effective value and
+where it comes from (`env`, `instance` or `default`).
+
+## Checking the configuration
+
+An invalid value stops the boot with one line naming the variable, what it expects and what it got.
+`ket doctor` checks the configuration without starting the server, then the stores it points at:
+
+```sh
+docker compose exec ket /opt/ket/bin/ket-entry doctor
+```
+
 ## Required
 
 | Variable | Type | Default | Meaning |

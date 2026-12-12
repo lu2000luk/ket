@@ -17,6 +17,56 @@ HTTP status. MCP tools answer the same error as a result with `isError: true` an
 }
 ```
 
+| Field | What it holds |
+|---|---|
+| `code` | the stable error code; the table below lists every one |
+| `status` | the HTTP status, also the response's status |
+| `title` | a short human message; it may change between versions |
+| `details` | facts for this code: `errors` for `invalid_input`, `permission` for `forbidden`, `approval_request` for `approval_required` |
+| `request_id` | the request's `req_` id, also in the `ket-request-id` header, Ket's logs and the audit log |
+
+## Where errors appear
+
+| Surface | Shape |
+|---|---|
+| App API `/api/v1` and the edge routes (`/i`, `/f`, `/c`) | the problem body above, with `retry-after` when waiting helps |
+| MCP tools | a tool result with `isError: true` and `structuredContent` `{code, message, ...details}` |
+| Scripts | a thrown `KetError` with `code` and `details` |
+| AI proxy `/ai/v1` | the error envelope of the API format you called (OpenAI, Anthropic or Gemini), with the Ket code in it |
+| `POST /api/v1/batch` | per call: `{"ok": false, "error": <problem body>}` |
+
+## Handling errors
+
+Sort codes into four groups. The group decides what your code does next.
+
+| Group | Codes | What to do |
+|---|---|---|
+| The request is wrong | `invalid_input`, `invalid_id`, `input_required`, `payload_too_large`, `unsupported_*`, `batch_too_large` | Fix the request. `details.errors` lists each problem as `{path, message}`. Retrying the same request fails again. |
+| The caller may not do it | `unauthenticated`, `forbidden`, `not_found`, `reauth_required` | Check the token and its scopes. `forbidden` names the missing permission in `details.permission`. `not_found` also answers when the resource exists but the caller may not see it. |
+| The state is in the way | `conflict`, `approval_required`, `confirmation_required`, `gone`, `precondition_failed` | Read the current state and decide. A `conflict` on an `expected_version` or `expected_updated_at` means someone changed it first. |
+| Try again later | `rate_limited`, `unavailable`, `maintenance`, `render_busy`, `upstream_timeout`, `upstream_error`, `deadline_exceeded`, any other 5xx | Wait for `retry-after` when present, else back off (1 s, 2 s, 4 s ...). Send an `Idempotency-Key` so a retried write runs once. |
+
+A retry loop should stop on the first three groups. Ket never keeps an `Idempotency-Key` answer of the fourth
+group, so the retry runs for real.
+
+## Common errors
+
+- **`unauthenticated` (401).** No `Authorization: Bearer` header, or the token is revoked, expired or for
+  another instance. Public keys (`ket_pk_`) and virtual AI keys (`ket_vk_`) never work on `/api/v1`.
+- **`forbidden` (403).** The token is valid but lacks the permission. A personal token holds at most what its
+  member holds; a scoped token also needs a scope covering the permission (see [permissions](permissions.md)).
+  An agent or MCP client also gets `forbidden` for an Op not exposed to it.
+- **`not_found` (404).** A wrong id, a resource of another org, or a deleted one. Ids carry their kind in the
+  prefix (`prj_`, `env_`, `usr_`): check that the id is of the kind the field asks for.
+- **`approval_required` (409).** The environment needs a second member to approve this kind of change. The
+  change is stored as a request; it runs when someone approves it.
+- **`confirmation_required` (409).** An agent or MCP client called an Op that needs a person to confirm.
+- **`rate_limited` (429).** Wait `retry-after` seconds. Every answer carries `ratelimit-remaining`.
+- **`unavailable` (503).** A store Ket needs (the app database, the analytics backend, a node role) does not
+  answer. Ket's health endpoints and `ket doctor` say which.
+
+## All codes
+
 Each Op page lists the codes it can return. *Ops* counts the Ops that list a code.
 
 | Code | HTTP | Meaning | Ops |

@@ -11683,6 +11683,10 @@
       "source": "packages/script-types/examples/owner-3-server-crash-alert.ts",
       "code": "crash.report = async (ctx) => {\n  if (ctx.client === ctx.clients(\"server\")) {\n    ctx.setPriority(5);                                                // 1–5, 5 = most urgent (OD-06)\n    await utils.discordWebhook(secrets.ref(\"alertsWebhook\"), {         // ref = \"https://ket-secret.invalid/alertsWebhook\"\n      content: \"@everyone SERVER CRASHED!\",\n      allowedMentions: { parse: [\"everyone\"] },\n      files: [utils.file(\"crash.txt\", ctx.crash.fullContent)],\n    });\n  }\n};\n// Fixture: secret = \"https://discord.com/api/webhooks/1/abc\"; mock Discord (DNS-pinned in test) receives one multipart POST\n// with payload_json.content and files[0]=crash.txt; effect crash.set_priority=5; a pk-reported crash claiming \"server\" → no call."
     },
+    "crash.beforeGroup": {
+      "source": "docs/guides/crashes.md",
+      "code": "crash.beforeGroup = async (ctx) => {\n  if (ctx.crash.exceptions[0]?.type === \"ChunkLoadError\") ctx.setFingerprint([\"chunk-load\"]);\n};"
+    },
     "ai.conversation.newMessage": {
       "source": "packages/script-types/examples/owner-4-long-conversations.ts",
       "code": "ai.conversation.newMessage = async (ctx) => {\n  const c = ctx.conversation;\n  if (c.length > 10 || c.usage.tokens > 50_000) {\n    events.trigger(\"long_conversation\", ctx);   // user detected from ctx; ctx.toJSON() becomes ctx.data in that event's hooks\n    c.setModel(ctx.models(\"cheaper\"));          // prompt-cache keys are per provider+model: switching resets cache\n    if (ctx.spending.month.tokens > ctx.config.tokenSpendingWarn) {   // environment-wide spending (OD-04)\n      c.setModelReasoningEffort(\"low\");\n    }\n  }\n};\n// Fixture: request carrying 11 messages → that request and request 12 route to \"cheaper\" (sync, OD-05); event long_conversation\n// stored with data.conversation; env month tokens above tokenSpendingWarn → effort \"low\" on the same request."
@@ -11701,7 +11705,7 @@
     },
     "http.route": {
       "source": "docs/recipes/identity-verification/README.md",
-      "code": "http.route(\"GET /me/discount\").handle = hook(\r\n  { auth: \"pk_verified\", cors: { origins: [\"https://app.example.com\"] } },\r\n  async (ctx) => {\r\n    // over a public key, ctx.user is the user the token proves; a secret key names no user\r\n    if (!ctx.user) return new Response(\"this route is for signed-in users\", { status: 400 });\r\n    return { discount: utils.int(await ctx.user.kv.get(\"suggestedDiscount\")) };\r\n  },\r\n);"
+      "code": "http.route(\"GET /me/discount\").handle = hook(\n  { auth: \"pk_verified\", cors: { origins: [\"https://app.example.com\"] } },\n  async (ctx) => {\n    // over a public key, ctx.user is the user the token proves; a secret key names no user\n    if (!ctx.user) return new Response(\"this route is for signed-in users\", { status: 400 });\n    return { discount: utils.int(await ctx.user.kv.get(\"suggestedDiscount\")) };\n  },\n);"
     },
     "webhooks.receive": {
       "source": "docs/scripts/endpoints.md",
@@ -13427,7 +13431,7 @@
       "examples": [
         {
           "source": "docs/recipes/identity-verification/README.md",
-          "code": "if (!ctx.user) return new Response(\"this route is for signed-in users\", { status: 400 });\r\nreturn { discount: utils.int(await ctx.user.kv.get(\"suggestedDiscount\")) };"
+          "code": "if (!ctx.user) return new Response(\"this route is for signed-in users\", { status: 400 });\nreturn { discount: utils.int(await ctx.user.kv.get(\"suggestedDiscount\")) };"
         }
       ],
       "members": [
@@ -13570,7 +13574,12 @@
           "optional": false,
           "signature": "get beforeGroup(): HookPoint<BeforeGroupContext>",
           "doc": "",
-          "examples": []
+          "examples": [
+            {
+              "source": "docs/guides/crashes.md",
+              "code": "crash.beforeGroup = async (ctx) => {\n  if (ctx.crash.exceptions[0]?.type === \"ChunkLoadError\") ctx.setFingerprint([\"chunk-load\"]);\n};"
+            }
+          ]
         }
       ]
     },
@@ -14170,7 +14179,7 @@
           "examples": [
             {
               "source": "docs/recipes/identity-verification/README.md",
-              "code": "http.route(\"GET /me/discount\").handle = hook(\r\n  { auth: \"pk_verified\", cors: { origins: [\"https://app.example.com\"] } },\r\n  async (ctx) => {\r\n    // over a public key, ctx.user is the user the token proves; a secret key names no user\r\n    if (!ctx.user) return new Response(\"this route is for signed-in users\", { status: 400 });\r\n    return { discount: utils.int(await ctx.user.kv.get(\"suggestedDiscount\")) };\r\n  },\r\n);"
+              "code": "http.route(\"GET /me/discount\").handle = hook(\n  { auth: \"pk_verified\", cors: { origins: [\"https://app.example.com\"] } },\n  async (ctx) => {\n    // over a public key, ctx.user is the user the token proves; a secret key names no user\n    if (!ctx.user) return new Response(\"this route is for signed-in users\", { status: 400 });\n    return { discount: utils.int(await ctx.user.kv.get(\"suggestedDiscount\")) };\n  },\n);"
             }
           ]
         }
@@ -14186,7 +14195,7 @@
       "examples": [
         {
           "source": "docs/recipes/server-crash-alert/README.md",
-          "code": "test(\"a server crash pages the team\", async () => {\r\n  const discord = mockFetch({ \"https://discord.com/api/webhooks/*\": { status: 204 } });\r\n  const r = await invoke(\"crash.report\", fixtures.crash({ client: \"server\" }), {\r\n    script: \"ket/scripts/server-crash-alert/index.ts\",\r\n    secrets: { alertsWebhook: \"https://discord.com/api/webhooks/1/abc\" },\r\n  });\r\n  expect(r.effects).toContainEqual({ t: \"crash.set_priority\", v: 5 });\r\n  expect(discord.calls).toHaveLength(1);\r\n});"
+          "code": "test(\"a server crash pages the team\", async () => {\n  const discord = mockFetch({ \"https://discord.com/api/webhooks/*\": { status: 204 } });\n  const r = await invoke(\"crash.report\", fixtures.crash({ client: \"server\" }), {\n    script: \"ket/scripts/server-crash-alert/index.ts\",\n    secrets: { alertsWebhook: \"https://discord.com/api/webhooks/1/abc\" },\n  });\n  expect(r.effects).toContainEqual({ t: \"crash.set_priority\", v: 5 });\n  expect(discord.calls).toHaveLength(1);\n});"
         }
       ],
       "members": [
@@ -14694,8 +14703,8 @@
       "signature": "ui: Ket.UiApi",
       "examples": [
         {
-          "source": "docs/guides/ui-kit/csp-and-sri.md",
-          "code": "const ket = init(\"ket_pk_…\", { host: \"https://ket.example.com\", ui: true, nonce: document.querySelector(\"meta[name=csp-nonce]\")?.getAttribute(\"content\") ?? undefined });"
+          "source": "docs/guides/crashes.md",
+          "code": "}\nket.addBreadcrumb({ type: \"ui\", message: \"clicked Import\" });"
         }
       ],
       "members": [
