@@ -124,8 +124,9 @@ docker run --rm -it -v ket-data:/var/lib/ket ghcr.io/<owner>/ket schema status
 docker run --rm -it -v ket-data:/var/lib/ket ghcr.io/<owner>/ket admin create you@example.com --project app
 ```
 
-A one-off container needs the same env as the server: add `--env-file .env` (and `--network ket_default` to reach
-the compose ClickHouse). In a running container:
+A one-off container needs the same env as the server: pass the server's `--env-file`. With compose use
+`docker compose run --rm --no-deps ket <command>` instead, which also gets the compose file's `environment:` block
+and network. In a running container:
 
 ```sh
 docker exec -it ket /opt/ket/bin/ket-entry analytics status

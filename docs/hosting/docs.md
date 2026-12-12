@@ -95,32 +95,8 @@ enabled = true
 ./ket-setup --bill bill.toml
 ```
 
-Every other key is optional:
-
-```toml
-[docs]
-enabled = true
-image = "ghcr.io/<owner>/ket-docs"    # default: [image] repo + "-docs"
-tag = "1.0.0"                         # default: [image] tag, so it follows upgrades
-container = "ket-docs"                # derived: <name>-docs
-publish_port = 0                      # 0 (default): not published; else 127.0.0.1:<port> → 3000
-memory = "256m"
-features = { feedback = false, open_in = true }   # DOCS_FEATURE_* overrides
-public_url = ""                       # DOCS_PUBLIC_URL inside the container
-edit_url = ""                         # DOCS_EDIT_URL
-```
-
-| Key | Default | Meaning |
-|---|---|---|
-| `enabled` | — | `true` runs the container; `false` stops it |
-| `image` | `[image] repo` + `-docs` | the docs image repository |
-| `tag` | `[image] tag` | pin it to keep the docs on a fixed version during upgrades |
-| `container` | `<name>-docs` | derived from the install name; written for reading only |
-| `publish_port` | `0` | `0` keeps the container off the host; a port publishes it on `127.0.0.1:<port>` for your own proxy |
-| `memory` | `256m` | memory limit |
-| `features` | none | switches, as in [Feature switches](#feature-switches) (`feedback`, `open_in`, …) |
-| `public_url` | empty | `DOCS_PUBLIC_URL` in the container |
-| `edit_url` | empty | `DOCS_EDIT_URL` in the container |
+Every other key (`image`, `tag`, `container`, `publish_port`, `memory`, `features`, `public_url`, `edit_url`) is
+optional; defaults and meanings are in the [`bill.toml` reference](../reference/bill-toml.md).
 
 What `ket-setup` does with it:
 

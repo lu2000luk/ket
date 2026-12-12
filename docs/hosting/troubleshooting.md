@@ -127,9 +127,11 @@ old link fails; `exports.download` mints a new one. Export files are deleted 7 d
 
 ## `ket` commands fail
 
-**A config error in a one-off container.** Commands read the same variables as the server. Pass them:
-`docker run --rm -it --env-file .env -v ket-data:/var/lib/ket ghcr.io/<owner>/ket <command>`. With compose, add
-`--network ket_default` so the command reaches `clickhouse`.
+**A config error in a one-off container.** Commands read the same variables as the server. Pass them: with compose
+`docker compose run --rm --no-deps ket <command>` (the compose file sets `KET_CH_URL`, `KET_CH_USER` and
+`KET_APP_DB_URL` itself, so `docker run --env-file .env` misses them); with `docker run`
+`docker run --rm -it --env-file ket.env -v ket-data:/var/lib/ket ghcr.io/<owner>/ket <command>`, with the server's
+env file.
 
 **`analytics freeze` cannot reach the node.** It talks to the running node over Erlang distribution. Run it inside
 that container (`docker compose exec ket /opt/ket/bin/ket-entry analytics status`), or set the same
@@ -182,8 +184,8 @@ Ket container after setting it.
 
 **`502 upstream_error` on `/docs` pages.** Ket cannot reach the container, it timed out (10 s) or answered a 5xx.
 Check `docker ps` for `ket-docs` and its health (`/docs/_health`). Meanwhile `.md` paths keep working from the
-bundled docs, marked `X-Ket-Docs-Fallback: bundled`, and the `502` carries the page's markdown in
-`details.markdown`.
+bundled docs, marked `X-Ket-Docs-Fallback: bundled`, and the `502` names the page's bundled markdown
+(`details.markdown`, e.g. `/docs/hosting/upgrades.md`).
 
 **`405` from `/docs`.** Only `GET` and `HEAD`, plus `POST /docs/mcp`, are forwarded.
 
