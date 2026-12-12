@@ -54,7 +54,13 @@ export default function SearchPage({ loaderData }: Route.ComponentProps) {
   return (
     <Shell tab={null} nav={[]} current="search" toc={[]} prev={null} next={null}>
       <h1 className="mb-6 font-semibold text-[1.75rem] leading-9 tracking-[-0.02em]">Search</h1>
-      <Form method="get" action="/search" role="search" className="flex flex-wrap gap-2">
+      <Form
+        method="get"
+        action="/search"
+        reloadDocument
+        role="search"
+        className="flex flex-wrap gap-2"
+      >
         {version && <input type="hidden" name="version" value={version} />}
         <input
           type="search"

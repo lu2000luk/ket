@@ -89,6 +89,17 @@ async function verify(target) {
     for (const r of refs)
       if (r.startsWith("/")) assert.ok(has(r.slice(1)), `${r} is not at its URL path`);
     assert.match(readFileSync(join(publish, "404.html"), "utf8"), /Page not found/);
+    // prerendered with React Router's `http://localhost` origin unless DOCS_PUBLIC_URL is set
+    const origin = process.env.DOCS_PUBLIC_URL?.replace(/\/$/, "");
+    if (origin) {
+      const locs = [
+        ...readFileSync(join(publish, ...under("sitemap.xml").split("/")), "utf8").matchAll(
+          /<loc>([^<]+)<\/loc>/g,
+        ),
+      ].map((m) => m[1]);
+      assert.ok(locs.length > 0, "empty sitemap");
+      for (const l of locs) assert.ok(l.startsWith(`${origin}/`), `sitemap entry ${l}`);
+    }
   });
 
   if (target === "cloudflare") {
@@ -226,6 +237,12 @@ async function verify(target) {
 async function smoke(request, base) {
   const search = await request(`${at(base, "api/search")}?q=alerts`);
   assert.equal(search.status, 200, `api/search ${search.status}`);
+  // hosts do not apply their header files to function responses
+  assert.match(
+    search.headers.get("content-security-policy") ?? "",
+    /'unsafe-eval'/,
+    "api/search CSP",
+  );
   const body = await search.json();
   assert.ok(Array.isArray(body.results) && body.results.length > 0, "no search results");
   const mcp = await request(at(base, "mcp"), {
