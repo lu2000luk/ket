@@ -69,7 +69,7 @@ export default function SearchPage({ loaderData }: Route.ComponentProps) {
         </select>
         <button
           type="submit"
-          className="h-8 rounded-lg bg-foreground px-3 font-medium text-background text-body hover:opacity-90 focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-2"
+          className="h-8 rounded-lg bg-primary px-3 font-medium text-primary-foreground text-body hover:opacity-90 focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-2"
         >
           Search
         </button>
