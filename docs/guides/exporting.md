@@ -2,7 +2,7 @@
 
 Any insight, dashboard tile, dashboard, view and report run can be downloaded as a file, from the dashboard, the
 REST API, MCP and scripts. Every server export runs as the caller, masks PII the caller may not read, and writes a
-sensitive-read audit row. Plan: `docs/plan/15-insight-charts-views-and-export.md` §6.
+sensitive-read audit row.
 
 ## Formats
 

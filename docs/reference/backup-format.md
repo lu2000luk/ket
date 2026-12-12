@@ -1,8 +1,7 @@
 # The `.ketbak` backup format
 
 A Ket backup is one file, `<bkp_id>.ketbak` (media type `application/vnd.ket.backup`). This page describes format
-version 1 at byte level so that a backup can be read without Ket. The design and the rules behind it are in
-`docs/plan/13-backups-and-request-analysis.md` §5. Ket's reader is `Ket.Backups.Format`; the fixtures every Ket
+version 1 at byte level so that a backup can be read without Ket. Ket's reader is `Ket.Backups.Format`; the fixtures every Ket
 release must open are in `server/test/fixtures/backup/v1/`.
 
 All integers are unsigned and big-endian. Hashes are written `sha256:<64 lowercase hex>`; binary values in JSON

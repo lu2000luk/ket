@@ -3,7 +3,7 @@
 Replace the UIs Ket shows to your app's users (surveys, the consent banner, the feedback widget, the crash report
 dialog, in-app messages) and your email bodies with your own, written as an HTML snippet or in React (TSX). Sources
 live in the project's git repo, the Ket server compiles them, and the SDK downloads a UI and its files only when it
-is about to show. Plan: `docs/plan/19-ui-kit.md` (R-38).
+is about to show.
 
 Guides:
 
