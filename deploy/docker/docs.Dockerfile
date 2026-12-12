@@ -6,7 +6,11 @@
 FROM node:24.22.3-bookworm-slim AS build
 # the release line this image serves (`x.y`); the build has no git, so it is the checkout's only version
 ARG DOCS_VERSION=""
-ENV DOCS_TARGET=docker DOCS_BASE=/docs DOCS_VERSIONS=checkout DOCS_VERSION=$DOCS_VERSION CI=true
+# repo links outside docs/ and edit links need these (CI passes the repository URL and the commit)
+ARG DOCS_REPO_URL=""
+ARG DOCS_REF=""
+ENV DOCS_TARGET=docker DOCS_BASE=/docs DOCS_VERSIONS=checkout DOCS_VERSION=$DOCS_VERSION CI=true \
+    DOCS_REPO_URL=$DOCS_REPO_URL DOCS_REF=$DOCS_REF
 RUN npm install -g pnpm@10.34.9
 WORKDIR /src
 COPY . .
@@ -17,6 +21,9 @@ RUN pnpm install --frozen-lockfile --filter @ket/docs... \
  && test -f /out/.data/latest/site.json && test -f /out/build/server/index.js
 
 FROM node:24.22.3-bookworm-slim
+ARG DOCS_REPO_URL=""
+# the shell's repository link reads it at request time
+ENV DOCS_REPO_URL=$DOCS_REPO_URL
 ENV NODE_ENV=production PORT=3000 HOST=0.0.0.0 DOCS_BASE=/docs DOCS_TARGET=docker DOCS_PUBLIC=false
 WORKDIR /app
 COPY --from=build --chown=root:root /out /app

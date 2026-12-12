@@ -15,6 +15,12 @@ import type { Route } from "./+types/root";
 import appCss from "./app.css?url";
 import { locate } from "./content/locate.server.ts";
 import { versionTo } from "./content/versions.ts";
+import { withSecurity } from "./security.ts";
+
+// every server response, documents and resource routes alike (30 §12.1)
+export const middleware: Route.MiddlewareFunction[] = [
+  async (_, next) => withSecurity(await next()),
+];
 
 export const links: Route.LinksFunction = () => [{ rel: "stylesheet", href: appCss }];
 
