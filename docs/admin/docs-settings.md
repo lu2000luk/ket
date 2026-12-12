@@ -47,8 +47,8 @@ The docs Ops (`docs.search`, `docs.read`, `docs.sections`, `docs.script_api`; in
 ## Settings
 
 Four instance settings, each overridden by its environment variable. They are live: a change applies on every
-node at once. Change them in **Instance → Docs** (or **Instance admin → Instance settings**) or with `instance_settings.update`, as in
-[Instance settings](instance-settings.md#change-a-setting).
+node at once. Change them in **Instance → Docs** (or **Instance admin → Instance settings**) or with
+`instance_settings.update`, as in [Instance settings](instance-settings.md#change-a-setting).
 
 | Setting | Variable | Default | Meaning |
 |---|---|---|---|

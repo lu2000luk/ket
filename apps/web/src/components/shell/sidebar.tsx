@@ -742,7 +742,7 @@ function HelpMenu({ rail, onShortcuts }: { rail: boolean; onShortcuts: () => voi
   const api = useApi();
   const instance = useQuery(instanceQuery(api)).data;
   const source = instance?.source_url;
-  // the docs site when reachable (30 §14.6), else the docs in the source repository
+  // the docs site when one is set (30 §14.6), else the docs in the source repository
   const docs = instance?.docs_url || source;
   const trigger = (
     <MenuTrigger

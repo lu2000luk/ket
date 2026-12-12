@@ -68,7 +68,7 @@ defmodule KetWeb.Session do
       auth_methods: if(SSO.any?(), do: ["password", "sso"], else: ["password"]),
       setup_required: not Ket.Tenancy.any_member?(),
       source_url: Application.get_env(:ket, :boot, [])[:source_url],
-      # the docs site when it is reachable (30 §14.6: the help menu's "Open in docs"), else nil
+      # the docs site when one is configured (not probed) (30 §14.6: the help menu's "Open in docs"), else nil
       docs_url: Ket.Docs.site_url("README.md")
     })
   end
