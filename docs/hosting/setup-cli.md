@@ -139,6 +139,21 @@ confirmation (`--yes` skips it). `--volumes` also deletes the volumes: it lists 
 the install name. `--images` also removes the images the containers used. `--dry-run` prints the commands.
 `bill.toml` and the ghcr.io credentials are never touched.
 
+## The docs site (`[docs]`)
+
+`ket-setup` can run the docs site container (`ghcr.io/<owner>/ket-docs`) next to Ket, reached at
+`<public URL>/docs`. It never asks about it, not even with `--expert`: add a `[docs]` table to `bill.toml` by hand
+and run `./ket-setup --bill bill.toml`.
+
+```toml
+[docs]
+enabled = true
+```
+
+The container `<name>-docs` gets no published port, volume or secret, and Ket gets
+`KET_DOCS_UPSTREAM=http://<name>-docs:3000`. `upgrade` moves its tag with Ket's unless `tag` is pinned in the table;
+`enabled = false` stops it. Every key: [The docs site and `/docs`](docs.md#with-ket-setup).
+
 ## macOS
 
 The binary is unsigned: `xattr -d com.apple.quarantine ./ket-setup` before the first run.
