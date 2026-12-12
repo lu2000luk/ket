@@ -54,10 +54,63 @@ defmodule Ket.Docs do
     end
   end
 
-  # `docs/guides/x`, `/guides/x.md` and `guides/x.md` name the same file
+  # `docs/guides/x`, `/guides/x.md` and `guides/x.md` name the same file; `.txt` files keep their name
   defp normalize(path) do
     path = path |> String.trim() |> String.trim_leading("/") |> String.replace_prefix("docs/", "")
-    if String.ends_with?(path, ".md") or path == "llms.txt", do: path, else: path <> ".md"
+    if String.ends_with?(path, [".md", ".txt"]), do: path, else: path <> ".md"
+  end
+
+  @doc "Whether the tree holds the markdown or text file `path` (same names as `read/2`)."
+  @spec exists?(String.t()) :: boolean()
+  def exists?(path), do: Map.has_key?(index().docs, normalize(path))
+
+  @doc """
+  `llms-full.txt` (07 §7): the bundled file when the tree has one, else every searchable markdown file concatenated
+  (the generated API and MCP references stay out), each after a `<!-- source: <path> -->` line. With `section` (a top
+  directory, e.g. `guides`) only that directory's files; an unknown section is `:not_found`. Kept per root and
+  section in `:persistent_term`, like the index.
+  """
+  @spec llms_full_txt(String.t() | nil) :: {:ok, String.t()} | {:error, :not_found}
+  def llms_full_txt(section \\ nil) do
+    bundled = if section, do: section <> "/llms-full.txt", else: "llms-full.txt"
+
+    case read(bundled) do
+      {:ok, text} -> {:ok, text}
+      {:error, :not_found} -> full(section)
+    end
+  end
+
+  defp full(section) do
+    key = {__MODULE__, :full, root(), section}
+
+    case :persistent_term.get(key, nil) do
+      nil ->
+        prefix = if section, do: section <> "/", else: ""
+        %{docs: docs} = index()
+
+        paths =
+          for {path, _} <- files(),
+              String.ends_with?(path, ".md"),
+              String.starts_with?(path, prefix),
+              do: path
+
+        if section != nil and paths == [] do
+          {:error, :not_found}
+        else
+          text =
+            Enum.map_join(
+              paths,
+              "\n\n",
+              &"<!-- source: #{&1} -->\n\n#{String.trim(docs[&1].text)}\n"
+            )
+
+          :persistent_term.put(key, text)
+          {:ok, text}
+        end
+
+      text ->
+        {:ok, text}
+    end
   end
 
   @doc "The best `limit` files for `query`: `[%{path, title, snippet, score}]`, highest score first."

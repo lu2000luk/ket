@@ -259,6 +259,8 @@ defmodule Ket.Application do
       Ket.Git.child_specs() ++
       [
         KetWeb.Edge.ComputedStream,
+        # the Finch pool of the `/docs` proxy to KET_DOCS_UPSTREAM (30 §13.2)
+        KetWeb.Docs,
         # every node: edge nodes publish the live tail, api nodes hold the viewers (02 §6.9)
         Ket.Ingest.Tail,
         # every node: ingest folds live board points, api nodes hold the streams (26 §16.1)
