@@ -19,7 +19,7 @@ GET /api/v1/projects/{project_id}/ai/aliases
 | Paged | `limit` / `after` |
 | MCP tool | [`ai_aliases_list`](../../mcp/ai.md#ai_aliases_list) |
 
-Lists the project's model aliases (04 §6.2) with each environment's mapping (targets, strategy, retry,
+Lists the project's model aliases with each environment's mapping (targets, strategy, retry,
 timeouts, client-abort action). The reserved aliases default (requests without a model) and ket.decider (Ket's
 decision model) are always listed, with id null until first written. Paged by slug, `limit` (default 50) and
 `after`; `q` searches slug, description and tags, `kind` narrows to one kind, `total` counts the matches.

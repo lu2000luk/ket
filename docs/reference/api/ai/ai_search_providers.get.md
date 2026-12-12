@@ -18,7 +18,7 @@ GET /api/v1/projects/{project_id}/ai/search-providers/{slug}
 | Confirmation | never |
 | MCP tool | [`ai_search_providers_get`](../../mcp/ai.md#ai_search_providers_get) |
 
-Reads one search provider of the project's web plugin (04 §25.2), never its key.
+Reads one search provider of the project's web plugin, never its key.
 
 ## Parameters
 

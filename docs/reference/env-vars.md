@@ -24,7 +24,7 @@ environment (a systemd `EnvironmentFile=` works).
 Which value wins, first match:
 
 1. the variable, when it is set and not blank;
-2. a file of that name in `KET_SECRETS_DIR` (secrets only, see below);
+2. a file of that name in `KET_SECRETS_DIR`, for any `KET_*` variable (meant for secrets, see below);
 3. a value an admin stored in the instance settings (only variables marked *live* or *restart*);
 4. the default in the tables below.
 

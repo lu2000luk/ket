@@ -12,7 +12,7 @@ Create an AI model alias. Permission `ai:write`, risk write · REST: [`ai_aliase
 | `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
 | `default_params` | object |  | request fields applied when the client omits them, by name in the ingress format (not model or stream) |
 | `description` | string \| null |  |  |
-| `kind` | "chat" \| "embedding" \| "rerank" \| "image" \| "video" \| "tts" \| "stt" \| "decision" |  | model kind served (04 §24.1), default chat |
+| `kind` | "chat" \| "embedding" \| "rerank" \| "image" \| "video" \| "tts" \| "stt" \| "decision" |  | model kind served, default chat |
 | `project_id` | string | yes | Project id (`prj_...`) |
 | `requires` | string[] |  | capabilities every target's catalog row must have |
 | `slug` | string | yes | `[A-Za-z0-9][A-Za-z0-9_.-]{0,127}`, unique in the project, case-sensitive; `ket.` is reserved |
@@ -69,7 +69,7 @@ Set an AI alias's targets in an environment. Permission `ai:write`, risk write �
 | `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
 | `env_id` | string | yes | Environment id (`env_...`) |
 | `on_client_abort` | "cancel" \| "drain" |  |  |
-| `on_client_abort_when` | string |  | a KEX: drain when true, else cancel (04 §3.6) |
+| `on_client_abort_when` | string |  | a KEX: drain when true, else cancel |
 | `response_cache` | object |  |  |
 | `retry` | object |  |  |
 | `sticky` | boolean |  |  |
@@ -87,7 +87,7 @@ Update an AI model alias. Permission `ai:write`, risk write · REST: [`ai_aliase
 | `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
 | `default_params` | object |  | request fields applied when the client omits them, by name in the ingress format (not model or stream) |
 | `description` | string \| null |  |  |
-| `kind` | "chat" \| "embedding" \| "rerank" \| "image" \| "video" \| "tts" \| "stt" \| "decision" |  | model kind served (04 §24.1), default chat |
+| `kind` | "chat" \| "embedding" \| "rerank" \| "image" \| "video" \| "tts" \| "stt" \| "decision" |  | model kind served, default chat |
 | `project_id` | string | yes | Project id (`prj_...`) |
 | `requires` | string[] |  | capabilities every target's catalog row must have |
 | `slug` | string |  | rename (not reserved aliases) |
@@ -422,7 +422,7 @@ Turn direct access to an AI model on, off or back to the default. Permission `ai
 | `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
 | `enabled` | boolean \| null | yes | true on, false off (even with the default on), null resets to the default |
 | `env_id` | string | yes | Environment id (`env_...`) |
-| `on_client_abort` | "cancel" \| "drain" \| object |  | cancel (default) \| drain \| {when: KEX}: a KEX boolean evaluated at abort time, true → drain (04 §3.6) |
+| `on_client_abort` | "cancel" \| "drain" \| object |  | cancel (default) \| drain \| {when: KEX}: a KEX boolean evaluated at abort time, true → drain |
 | `provider_id` | string | yes | a provider of the environment's effective set (`prv_...`) |
 | `upstream_model` | string | yes | the provider's model id |
 
@@ -1237,7 +1237,7 @@ Create an AI provider. Permission `ai:admin`, risk write · REST: [`ai_providers
 | Argument | Type | Required | Description |
 |---|---|---|---|
 | `api_key_secret` | string |  | use an existing project secret (name or `sec_` id) as the key (needs secrets:reveal) |
-| `api_type` | "openrouter" \| "anthropic" \| "google" \| "openai" \| "custom" |  | selects the adapter; custom = a project conversion script (04 §4.4) |
+| `api_type` | "openrouter" \| "anthropic" \| "google" \| "openai" \| "custom" |  | selects the adapter; custom = a project conversion script |
 | `auth` | "default" \| "none" |  | none drops the apiType's default auth header (when headers carry their own) |
 | `base_url` | string |  | upstream root, e.g. https://api.openai.com/v1 |
 | `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
@@ -1373,7 +1373,7 @@ Update an AI provider. Permission `ai:admin`, risk write · REST: [`ai_providers
 | Argument | Type | Required | Description |
 |---|---|---|---|
 | `api_key_secret` | string |  | use an existing project secret (name or `sec_` id) as the key (needs secrets:reveal) |
-| `api_type` | "openrouter" \| "anthropic" \| "google" \| "openai" \| "custom" |  | selects the adapter; custom = a project conversion script (04 §4.4) |
+| `api_type` | "openrouter" \| "anthropic" \| "google" \| "openai" \| "custom" |  | selects the adapter; custom = a project conversion script |
 | `auth` | "default" \| "none" |  |  |
 | `base_url` | string |  |  |
 | `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |

@@ -216,7 +216,7 @@ Create a survey. Permission `surveys:write`, risk write · REST: [`surveys.creat
 | `name` | string | yes |  |
 | `project_id` | string | yes | Project id (`prj_...`) |
 | `questions` | object[] | yes |  |
-| `ui` | object \| null |  | the survey's UI Kit template and input kit (19 §9); null clears both |
+| `ui` | object \| null |  | the survey's UI Kit template and input kit; null clears both |
 
 ### `surveys_delete`
 
@@ -368,7 +368,7 @@ Change a survey. Permission `surveys:write`, risk write (idempotent) · REST: [`
 | `name` | string |  |  |
 | `project_id` | string | yes | Project id (`prj_...`) |
 | `questions` | object[] |  |  |
-| `ui` | object \| null |  | the survey's UI Kit template and input kit (19 §9); null clears both |
+| `ui` | object \| null |  | the survey's UI Kit template and input kit; null clears both |
 
 ### `surveys_update_mapping`
 

@@ -159,7 +159,7 @@ Preview a flag change against sample users. Permission `flags:read`, risk read (
 |---|---|---|---|
 | `app_user_ids` | string[] |  | sample real users (their overrides and User Store data are used) |
 | `changes` | object |  | a flags.update patch (state fields), optionally with enabled |
-| `contexts` | object[] |  | sample evaluation contexts (05 §3.5) |
+| `contexts` | object[] |  | sample evaluation contexts |
 | `env_id` | string | yes | Environment id (`env_...`) |
 | `from_env_id` | string |  | or: preview flags.copy_state from there |
 | `key` | string | yes | Flag key |
@@ -171,7 +171,7 @@ Evaluate flags for a context. Permission `flags:read`, risk read (read-only, ide
 
 | Argument | Type | Required | Description |
 |---|---|---|---|
-| `context` | object |  | Evaluation context (05 §3.5): user.appId, user.anonymousId, user.props, device, app, ctx, ... |
+| `context` | object |  | Evaluation context: user.appId, user.anonymousId, user.props, device, app, ctx, ... |
 | `env_id` | string | yes | Environment id (`env_...`) |
 | `hooks` | boolean |  | Run flags.evaluate:<key> hooks of hook_enabled flags (default true) |
 | `keys` | string[] |  | Flag keys to evaluate (default all) |
@@ -183,7 +183,7 @@ Explain one flag's value for a context or user. Permission `flags:read`, risk re
 | Argument | Type | Required | Description |
 |---|---|---|---|
 | `app_user_id` | string |  | A real user: sets context.user.appId, so overrides and User Store data are used |
-| `context` | object |  | Evaluation context (05 §3.5) |
+| `context` | object |  | Evaluation context |
 | `env_id` | string | yes | Environment id (`env_...`) |
 | `hooks` | boolean |  | Run the flag's flags.evaluate hook (default true; never cached, no .background) |
 | `key` | string | yes | Flag key |
@@ -455,7 +455,7 @@ Change a flag's targeting in an environment. Permission `flags:write`, risk writ
 | `key` | string | yes | Flag key |
 | `off_variant` | string |  | variant served when disabled |
 | `prerequisites` | object[] |  | `[{flag: key, variants: [k, ...]}]`; no cycles, depth ≤ 5 |
-| `rules` | object[] |  | In order: `{id?, expr: KEX, serve: k}`, `{id?, expr, rollout?, split, salt?}` or a behavior policy `{id?, expr, policy: {id: pol_ id or key, fallback: k}}` (05 §8.6.4); name/description optional |
+| `rules` | object[] |  | In order: `{id?, expr: KEX, serve: k}`, `{id?, expr, rollout?, split, salt?}` or a behavior policy `{id?, expr, policy: {id: pol_ id or key, fallback: k}}`; name/description optional |
 | `targets` | object |  | `{variant: [unit ids]}`, at most 1000 ids in total |
 | `track_exposures` | boolean |  |  |
 

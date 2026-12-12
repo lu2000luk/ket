@@ -18,7 +18,7 @@ GET /api/v1/environments/{env_id}/ai/files/{file_id}
 | Confirmation | never |
 | MCP tool | [`ai_files_get`](../../mcp/ai.md#ai_files_get) |
 
-One file of the AI Files API (04 §25.6): name, size, purpose and expiry, not its content.
+One file of the AI Files API: name, size, purpose and expiry, not its content.
 
 ## Parameters
 

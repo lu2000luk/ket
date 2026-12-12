@@ -18,7 +18,7 @@ POST /api/v1/environments/{env_id}/ai/presets/render
 | Confirmation | never |
 | MCP tool | [`ai_presets_render`](../../mcp/ai.md#ai_presets_render) |
 
-Shows what the proxy does with a request body before routing (04 §25.1), without calling a model: the preset
+Shows what the proxy does with a request body before routing, without calling a model: the preset
 it names (model "@preset/<name>[@label]" or field preset) merged in with request fields winning, the variant
 suffixes split off the model (:nitro, :floor, :free, :online, :thinking, :extended), the guardrails that will
 run (the preset's plus the request's) and the resulting body. Unknown presets or labels are unknown_model;

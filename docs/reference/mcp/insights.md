@@ -228,7 +228,7 @@ Create a dashboard. Permission `insights:write`, risk write · REST: [`dashboard
 | `description` | string |  |  |
 | `icon` | object \| null |  | sets the icon; null removes it. emoji: value = one emoji. icon: value = a Lucide icon name (kebab case), color? = brand, success, warning, destructive, info, chart-1, chart-2, chart-3, chart-4, chart-5, chart-6, chart-7, chart-8, chart-9, chart-10. image: data = a base64 PNG, WebP or SVG (at most 256 KB; SVGs are sanitized), or value = an image icon already uploaded.  |
 | `name` | string | yes |  |
-| `private` | boolean |  | true: only the caller (a member) lists and opens it; false: the whole project (15 §5.1) |
+| `private` | boolean |  | true: only the caller (a member) lists and opens it; false: the whole project |
 | `project_id` | string | yes | Project id (`prj_...`) |
 | `sidebar` | object \| null |  | pins the dashboard in everyone's sidebar (needs insights:admin; not on a private one); null unpins |
 | `tiles` | object[] |  |  |
@@ -244,7 +244,7 @@ Create a dashboard from a template. Permission `insights:write`, risk write · R
 | `icon` | object \| null |  | sets the icon; null removes it. emoji: value = one emoji. icon: value = a Lucide icon name (kebab case), color? = brand, success, warning, destructive, info, chart-1, chart-2, chart-3, chart-4, chart-5, chart-6, chart-7, chart-8, chart-9, chart-10. image: data = a base64 PNG, WebP or SVG (at most 256 KB; SVGs are sanitized), or value = an image icon already uploaded.  |
 | `name` | string |  | the dashboard's name (default: the template's) |
 | `params` | object |  | values of the template's params by name (default: the template's defaults) |
-| `private` | boolean |  | true: only the caller (a member) lists and opens it; false: the whole project (15 §5.1) |
+| `private` | boolean |  | true: only the caller (a member) lists and opens it; false: the whole project |
 | `project_id` | string | yes | Project id (`prj_...`) |
 | `template` | string | yes | a dashboards.templates key |
 
@@ -287,7 +287,7 @@ Get a dashboard. Permission `insights:read`, risk read (read-only, idempotent) �
 | `env_id` | string |  | with include annotations: that env's and the project-wide ones (`env_...` or slug) |
 | `from` | string |  | with include annotations: the range start (-30d, a date or datetime; default the dashboard's range) |
 | `id` | string | yes | `dsh_` id |
-| `include` | "annotations"[] |  | extra data in the result: annotations = the chart annotations overlapping its date range (22 §20) |
+| `include` | "annotations"[] |  | extra data in the result: annotations = the chart annotations overlapping its date range |
 | `project_id` | string | yes | Project id (`prj_...`) |
 | `to` | string |  | with include annotations: the range end (default now) |
 
@@ -384,7 +384,7 @@ Update a dashboard. Permission `insights:write`, risk write (idempotent) · REST
 | `icon` | object \| null |  | sets the icon; null removes it. emoji: value = one emoji. icon: value = a Lucide icon name (kebab case), color? = brand, success, warning, destructive, info, chart-1, chart-2, chart-3, chart-4, chart-5, chart-6, chart-7, chart-8, chart-9, chart-10. image: data = a base64 PNG, WebP or SVG (at most 256 KB; SVGs are sanitized), or value = an image icon already uploaded.  |
 | `id` | string | yes | `dsh_` id |
 | `name` | string |  |  |
-| `private` | boolean |  | true: only the caller (a member) lists and opens it; false: the whole project (15 §5.1) |
+| `private` | boolean |  | true: only the caller (a member) lists and opens it; false: the whole project |
 | `project_id` | string | yes | Project id (`prj_...`) |
 | `sidebar` | object \| null |  | pins the dashboard in everyone's sidebar (needs insights:admin; not on a private one); null unpins |
 | `tiles` | object[] |  |  |
@@ -709,7 +709,7 @@ Run an insight query. Permission `insights:read`, risk read (read-only, idempote
 |---|---|---|---|
 | `aggregation_group_type` | string \| null |  | count unique groups of this type instead of users (trends, funnel, retention, stickiness); events without that group are left out |
 | `async` | boolean |  | Return {status: running, query_id} (REST 202) when not done after wait_ms; poll insights.query_result |
-| `auto_sampling` | boolean \| null |  | default true: above the sampling threshold of estimated rows (02 §10.4) a query that may be sampled reads SAMPLE 0.1 and says so in meta (`auto_sampled`); false opts out |
+| `auto_sampling` | boolean \| null |  | default true: above the sampling threshold of estimated rows a query that may be sampled reads SAMPLE 0.1 and says so in meta (`auto_sampled`); false opts out |
 | `breakdown` | object \| null |  |  |
 | `compare` | "previous_period" \| null |  |  |
 | `compare_to` | string \| null |  | compare with the same range shifted back by a relative amount (`-1y`, `-4w`, `-1M`, `-7d`) instead of the previous period; kinds that take `compare` |
@@ -720,8 +720,8 @@ Run an insight query. Permission `insights:read`, risk read (read-only, idempote
 | `exclude_test_accounts` | boolean \| null |  |  |
 | `filters` | object[] \| null |  |  |
 | `formula` | string \| null |  | arithmetic over series letters, `A / B`; A is the first series |
-| `funnel` | object \| null |  | kind funnel: the steps are `series` (math total). `order`: ordered (other events may happen in between), strict (the next step must be the user's next event) or unordered. `window` is a rolling duration from the first step (01 §4.9: n × unit, month = 30 d, year = 365 d), inclusive. |
-| `include` | "annotations"[] |  | extra data in the result: annotations = the chart annotations overlapping its date range (22 §20) |
+| `funnel` | object \| null |  | kind funnel: the steps are `series` (math total). `order`: ordered (other events may happen in between), strict (the next step must be the user's next event) or unordered. `window` is a rolling duration from the first step (n × unit, month = 30 d, year = 365 d), inclusive. |
+| `include` | "annotations"[] |  | extra data in the result: annotations = the chart annotations overlapping its date range |
 | `interval` | "minute" \| "hour" \| "day" \| "week" \| "month" \| "year" \| null |  |  |
 | `kind` | "trends" \| "funnel" \| "retention" \| "funnel_correlation" \| "stickiness" \| "lifecycle" \| "paths" \| "time_heatmap" | yes |  |
 | `paths` | object \| null |  | kind paths (takes no series): per session, the time-ordered nodes with consecutive repeats collapsed. `types` (default all): event = every event but `$pageview`/`$screen`, page = `$pageview` by pathname, screen = `$screen` by screen_name. `start`: paths begin at the session's first `start`; `end`: paths stop at the first `end` (sessions without it are dropped); with only `end`, the last `steps` nodes up to it. `steps` (2..20, default 5), `edge_limit` (1..50, default 50) top edges and nodes per level, the rest fold into `$other`. |
@@ -729,7 +729,7 @@ Run an insight query. Permission `insights:read`, risk read (read-only, idempote
 | `retention` | object \| null |  | kind retention: `type` first_time (default) or recurring, `periods` (default 8), `cumulative` (a return in period k or later counts for k), `brackets` (sizes of the columns after period 0, in periods: [1, 2, 4] = periods 1, 2-3, 4-7; replaces `periods`) |
 | `sampling` | number \| null |  | explicit sample fraction; only for math total and sum (scaled back up) |
 | `series` | object[] |  |  |
-| `source` | string \| null |  | which collector's events count (12 §9.4): sdk (Ket's SDKs), all, import:<kind> (posthog, umami, matomo) or one import integration `int_...`; default the environment's primary analytics source |
+| `source` | string \| null |  | which collector's events count: sdk (Ket's SDKs), all, import:<kind> (posthog, umami, matomo) or one import integration `int_...`; default the environment's primary analytics source |
 | `time_heatmap` | object \| null |  | kind time_heatmap (one series; `$any` = every event): `axes` weekday_hour (default, 7 x 24), monthday_hour (31 x 24), date_hour (dates x 24, <= 92 days) or calendar (ISO weeks x 7 weekdays, <= 3 years); `aggregate` sum (default) or average (per occurrence of the cell); `timezone` project (default), viewer (the zone in date_range.timezone) or an IANA name; `segments` (<= 6, one scan): named extra filters plus `bots` exclude (default), include or only. `week_start`, `scale` and `weekend` (ISO days, default [6, 7]) are display options; `weekend` also steers the summary. |
 | `trends` | object \| null |  | kind trends display: `display` linear (default) or cumulative (running total; for unique_users and dau the distinct actors so far), `smoothing` (1..30: trailing moving average over that many buckets, default 1 = none) |
 | `wait_ms` | integer |  |  |
@@ -778,7 +778,7 @@ Run a saved insight. Permission `insights:read`, risk read (read-only, idempoten
 |---|---|---|---|
 | `env_id` | string | yes | Environment id (`env_...`) |
 | `id` | string | yes | `ins_` id |
-| `include` | "annotations"[] |  | extra data in the result: annotations = the chart annotations overlapping its date range (22 §20) |
+| `include` | "annotations"[] |  | extra data in the result: annotations = the chart annotations overlapping its date range |
 | `params` | object |  | SQL insights: values of the declared params (defaults otherwise) |
 | `refresh` | boolean |  |  |
 | `variables` | object |  | SQL insights: {date_from}, {date_to}, {interval}, {filters} |
@@ -1178,7 +1178,7 @@ Write, explain, fix, optimize or convert a query. Permission `sql:read`, risk re
 | `prompt` | string |  | write: what the query should answer |
 | `query` | string |  | the editor text |
 | `selection` | string |  | the selected text (explain a part) |
-| `state` | object |  | the builder state (15 §7.2), as sql.build takes it |
+| `state` | object |  | the builder state, as sql.build takes it |
 | `target` | "editor" \| "builder" |  | editor (default): answers KetQL; builder (write, fix): answers builder state |
 | `task` | "write" \| "explain" \| "fix" \| "optimize" \| "convert" | yes |  |
 | `to_dialect` | "ketql" \| "clickhouse" \| "duckdb" \| "doris" |  | convert: the dialect to convert to |
@@ -1191,7 +1191,7 @@ Build KetQL from a query builder state. Permission `sql:read`, risk read (read-o
 | Argument | Type | Required | Description |
 |---|---|---|---|
 | `env_id` | string | yes | Environment id (`env_...`) |
-| `state` | object | yes | the builder state: source, joins, columns, filters, summarize, sort, limit, viz (15 §7.2) |
+| `state` | object | yes | the builder state: source, joins, columns, filters, summarize, sort, limit, viz |
 | `variables` | object |  | dashboard variables for KetQL `{date_from}`, `{date_to}`, `{interval}`, `{filters}` |
 
 ### `sql_column_values`

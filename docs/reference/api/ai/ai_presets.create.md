@@ -18,7 +18,7 @@ POST /api/v1/projects/{project_id}/ai/presets
 | Confirmation | never |
 | MCP tool | [`ai_presets_create`](../../mcp/ai.md#ai_presets_create) |
 
-Creates a request preset (04 §25.1) at version 1. Template fields: model (an alias, <provider>/<model> or
+Creates a request preset at version 1. Template fields: model (an alias, <provider>/<model> or
 ket.auto, variant suffixes like :nitro allowed), provider (OpenRouter provider{} preferences), params (request
 fields used when the request omits them), system (system prompt when the request has none), plugins,
 transforms, guardrails (always applied: a request cannot remove them) and log_level (none, metadata, full).

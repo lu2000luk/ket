@@ -10,7 +10,7 @@ Evaluate flags.
 POST /f/v1/evaluate
 ```
 
-`{context, keys?, client_only?, exposures?, include?: ["surveys"]}` → `{version, flags: {key: result}, surveys?}` (05 §6.2, 06 §3.5).
+`{context, keys?, client_only?, exposures?, include?: ["surveys"]}` → `{version, flags: {key: result}, surveys?}`.
 
 ## Parameters
 

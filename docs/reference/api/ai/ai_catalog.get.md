@@ -18,7 +18,7 @@ GET /api/v1/environments/{env_id}/ai/catalog/model
 | Confirmation | never |
 | MCP tool | [`ai_catalog_get`](../../mcp/ai.md#ai_catalog_get) |
 
-Reads one model of a provider in this environment's catalog (04 §6.1), with overrides merged and its direct
+Reads one model of a provider in this environment's catalog, with overrides merged and its direct
 access state. not_found when the provider is not in the environment's effective set or no source lists the
 model (declare it with ai_catalog.override).
 

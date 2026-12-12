@@ -19,7 +19,7 @@ GET /api/v1/projects/{project_id}/ai/eval-datasets
 | Paged | `limit` / `after` |
 | MCP tool | [`ai_eval_datasets_list`](../../mcp/ai.md#ai_eval_datasets_list) |
 
-Lists the eval datasets of a project (04 §15.3) by slug with their item counts. Paged by limit (default 50) and after.
+Lists the eval datasets of a project by slug with their item counts. Paged by limit (default 50) and after.
 
 ## Parameters
 

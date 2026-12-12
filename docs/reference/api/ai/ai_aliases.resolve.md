@@ -18,7 +18,7 @@ GET /api/v1/environments/{env_id}/ai/route
 | Confirmation | never |
 | MCP tool | [`ai_aliases_resolve`](../../mcp/ai.md#ai_aliases_resolve) |
 
-Shows what the proxy would call for a model name in this environment (04 §2.2): an alias's usable targets in
+Shows what the proxy would call for a model name in this environment: an alias's usable targets in
 fallback order (priority tier, then weight, then listed order; ket.decider without a mapping uses the catalog's
 cheapest json_schema model), or a direct `<slug>/<model>` name with its toggle. Errors as the proxy: unknown_model
 (404), model_not_allowed (403), no_healthy_target (503).

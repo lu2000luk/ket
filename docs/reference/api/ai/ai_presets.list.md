@@ -19,7 +19,7 @@ GET /api/v1/projects/{project_id}/ai/presets
 | Paged | `limit` / `after` |
 | MCP tool | [`ai_presets_list`](../../mcp/ai.md#ai_presets_list) |
 
-Lists the project's request presets (04 §25.1) by name, each at its latest version with every environment's
+Lists the project's request presets by name, each at its latest version with every environment's
 labels. A preset is a named request template (model or alias, provider{} preferences, params, system prompt,
 plugins, transforms, guardrails, log level) used as model "@preset/<name>" or as the body field preset next
 to a model. Paged by `limit` and `after`; `q` searches name and description, `total` counts the matches.

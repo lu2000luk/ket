@@ -10,7 +10,7 @@ OTLP/HTTP traces.
 POST /otlp/v1/traces
 ```
 
-OpenTelemetry ExportTraceServiceRequest; gzip, deflate or zstd; public or secret key (12 §6.2).
+OpenTelemetry ExportTraceServiceRequest; gzip, deflate or zstd; public or secret key.
 
 ## Parameters
 

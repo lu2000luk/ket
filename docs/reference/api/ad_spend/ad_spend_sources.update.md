@@ -29,11 +29,11 @@ Changes an ad spend source's settings (those given): accounts, level, restatemen
 | `accounts` | body | string[] |  | ad account ids of the install (empty: every account it reaches) |
 | `api_version` | body | string |  | pinned API version (default: the kind's default) |
 | `column_map` | body | object |  | upload, sheet, object_store, table: {preset?, fields: {field: {column}\|{const}\|{expr}}, decimal?, date_format?, delimiter?}; {expr} (SQL) for table sources only |
-| `conversions` | body | object |  | platform-reported conversions (22 §9.8): Meta action_types, action_attribution_windows, use_unified_attribution_setting; Google metric (conversions\|all_conversions), conversion_actions; LinkedIn conversion_ids |
+| `conversions` | body | object |  | platform-reported conversions: Meta action_types, action_attribution_windows, use_unified_attribution_setting; Google metric (conversions\|all_conversions), conversion_actions; LinkedIn conversion_ids |
 | `credentials` | body | object |  | kind object_store: access_key_id and secret_access_key (S3, R2, GCS HMAC) or the Azure account and key; sealed in the vault, never returned |
 | `currency` | body | string |  | default currency of rows without one |
 | `enabled` | body | boolean |  |  |
-| `file` | body | object |  | kind object_store: where the spend files are (22 §9.6) |
+| `file` | body | object |  | kind object_store: where the spend files are |
 | `integration` | body | string |  | kind integration: the install (`int_` id or name) of google_ads, meta_ads or linkedin_ads |
 | `job` | body | string |  | kind script: its schedules.cron job name |
 | `level` | body | "campaign" \| "ad_group" \| "ad" |  | campaign (default), ad_group or ad |

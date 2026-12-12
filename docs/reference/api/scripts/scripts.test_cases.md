@@ -20,7 +20,7 @@ POST /api/v1/environments/{env_id}/scripts/test_cases
 | MCP tool | [`scripts_test_cases`](../../mcp/scripts.md#scripts_test_cases) |
 
 Runs a script version against many cases on the sandbox pool, as a dry run: writes (kv, events.trigger,
-net.fetch, ...) are captured in would_do, never applied (07 §5.9). Cases: sample (n stored events of the
+net.fetch, ...) are captured in would_do, never applied. Cases: sample (n stored events of the
 hook's event since `since`, ctx rebuilt from each; events.trigger hooks), recorded_invocations (captured
 invocations replayed exactly, of deployment_id or the hook) or fixtures (ctx objects). The version is
 version_id (a ready version, deployed or not, with its manifest's capabilities), version_key, or the deployed

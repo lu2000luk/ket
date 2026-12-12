@@ -18,7 +18,7 @@ GET /api/v1/projects/{project_id}/ai/evaluators/{evaluator}
 | Confirmation | never |
 | MCP tool | [`ai_evaluators_get`](../../mcp/ai.md#ai_evaluators_get) |
 
-One evaluator of the project by id or slug, with its kind and config (04 §15.3).
+One evaluator of the project by id or slug, with its kind and config.
 
 ## Parameters
 

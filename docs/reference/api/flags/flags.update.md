@@ -40,7 +40,7 @@ write is refused (conflict) when the state changed since. Turn the flag on or of
 | `hook_enabled` | body | boolean |  | run the flags.evaluate:<key> hook |
 | `off_variant` | body | string |  | variant served when disabled |
 | `prerequisites` | body | object[] |  | `[{flag: key, variants: [k, ...]}]`; no cycles, depth ≤ 5 |
-| `rules` | body | object[] |  | In order: `{id?, expr: KEX, serve: k}`, `{id?, expr, rollout?, split, salt?}` or a behavior policy `{id?, expr, policy: {id: pol_ id or key, fallback: k}}` (05 §8.6.4); name/description optional |
+| `rules` | body | object[] |  | In order: `{id?, expr: KEX, serve: k}`, `{id?, expr, rollout?, split, salt?}` or a behavior policy `{id?, expr, policy: {id: pol_ id or key, fallback: k}}`; name/description optional |
 | `targets` | body | object |  | `{variant: [unit ids]}`, at most 1000 ids in total |
 | `track_exposures` | body | boolean |  |  |
 

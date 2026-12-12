@@ -19,7 +19,7 @@ POST /api/v1/environments/{env_id}/ai/online-evals
 | MCP tool | [`ai_online_evals_create`](../../mcp/ai.md#ai_online_evals_create) |
 
 Scores a sampled share of this environment's served chat requests (sample_rate, 0 < rate ≤ 1; models limits it
-to requested models or aliases) with evaluators, asynchronously after each sampled response (04 §15.3).
+to requested models or aliases) with evaluators, asynchronously after each sampled response.
 Requests a hook set to log mode none or metadata are never sampled. llm_judge evaluators make counted judge
 calls per sample. Rows via ai_eval_results.list with online_eval_id. Takes effect within seconds.
 

@@ -36,7 +36,7 @@ Send a message to an agent run. Permission `agent:read`, risk write · REST: [`a
 | `message` | string | yes | the member's message |
 | `page_context` | object |  | {route, entity_type, entity_id, time_range, selection}: what the member is looking at |
 | `run_id` | string | yes | `agr_...` |
-| `workspace` | object |  | the scratch, script, SQL query, builder state or UI Kit item open in the dashboard (08 §13, 15 §8.2, 19 §12): the agent reads it and edits it through its tools |
+| `workspace` | object |  | the scratch, script, SQL query, builder state or UI Kit item open in the dashboard: the agent reads it and edits it through its tools |
 
 ### `agent_results_get`
 
@@ -73,7 +73,7 @@ Start an agent run. Permission `agent:read`, risk write · REST: [`agent.runs_cr
 | `page_context` | object |  | {route, entity_type, entity_id, time_range, selection}: what the member is looking at |
 | `plan_first` | boolean |  |  |
 | `title` | string |  |  |
-| `workspace` | object |  | the scratch, script, SQL query, builder state or UI Kit item open in the dashboard (08 §13, 15 §8.2, 19 §12): the agent reads it and edits it through its tools |
+| `workspace` | object |  | the scratch, script, SQL query, builder state or UI Kit item open in the dashboard: the agent reads it and edits it through its tools |
 
 ### `agent_runs_get`
 

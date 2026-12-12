@@ -18,7 +18,7 @@ POST /api/v1/projects/{project_id}/ai/prompts
 | Confirmation | never |
 | MCP tool | [`ai_prompts_create`](../../mcp/ai.md#ai_prompts_create) |
 
-Creates a prompt in a project (04 §15.1). type managed (default): with template (and model, optional
+Creates a prompt in a project. type managed (default): with template (and model, optional
 variables_schema, params, cache_breakpoints) it also creates version 1, and the output carries editor warnings,
 such as a {{variable}} inside the cached prefix. type basic: a plain versioned text; with content it creates
 version 1. Point a label at a version with ai_prompts.set_label, then call a managed prompt as model

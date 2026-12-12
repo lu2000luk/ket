@@ -35,7 +35,7 @@ variants (content overrides per flag variant). starts_at/ends_at bound when it m
 | `ends_at` | body | string (date-time) \| null |  |  |
 | `key` | body | string | yes |  |
 | `kind` | body | "banner" \| "modal" \| "slide_in" \| "tooltip" \| "fullscreen" \| "survey" \| "custom" | yes |  |
-| `spec` | body | object | yes | 05 §11.6 spec |
+| `spec` | body | object | yes | Spec |
 | `starts_at` | body | string (date-time) \| null |  |  |
 
 ## Example

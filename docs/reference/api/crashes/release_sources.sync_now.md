@@ -18,7 +18,7 @@ POST /api/v1/projects/{project_id}/release-source/sync
 | Confirmation | never |
 | MCP tool | [`release_sources_sync_now`](../../mcp/crashes.md#release_sources_sync_now) |
 
-Queues a sync of the project's release source (14 §5): forge releases or tags become Ket releases, deployments become deploy markers now instead of waiting for the next poll. The sync runs in the
+Queues a sync of the project's release source: forge releases or tags become Ket releases, deployments become deploy markers now instead of waiting for the next poll. The sync runs in the
 background (one at a time per source); read release_sources.get for its status and counts, and the install's
 integrations.runs for the run history.
 

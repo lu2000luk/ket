@@ -17,7 +17,7 @@ POST /api/v1/environments/{env_id}/agent/runs/{run_id}/proposals/{proposal_id}/u
 | Risk | write |
 | Confirmation | never |
 
-Reverts an applied card of the member's agent run (07 §5.7): its inverse call, recorded when it was applied
+Reverts an applied card of the member's agent run: its inverse call, recorded when it was applied
 (a create is archived or deleted, an archive restored, a soft delete restored within its window), runs as a new
 card approved by this request, and the original becomes undone. An inverse Op of risk destructive or
 irreversible also needs confirm = the environment slug. Refused for changes that cannot be undone, ones already

@@ -18,7 +18,7 @@ PUT /api/v1/environments/{env_id}/ai/aliases/{alias}/targets
 | Confirmation | production |
 | MCP tool | [`ai_aliases_set_targets`](../../mcp/ai.md#ai_aliases_set_targets) |
 
-Maps an alias in one environment (04 §6.2): targets `{provider_id, upstream_model, weight 0-1000, priority (0 =
+Maps an alias in one environment: targets `{provider_id, upstream_model, weight 0-1000, priority (0 =
 first tier, later tiers are fallbacks), params_override, max_rpm}`, plus strategy, retry, total_timeout_ms,
 sticky, response_cache and on_client_abort. Each provider must be in the environment's effective set and not
 disabled; each model must serve the alias kind (catalog kind, adapter formats; a decision alias also takes chat
@@ -32,7 +32,7 @@ warning. Omitted settings keep their values; an empty targets list removes the m
 | `env_id` | path | string | yes | Environment id (`env_...`) |
 | `alias` | path | string | yes | alias id (`mdl_...`) or slug |
 | `on_client_abort` | body | "cancel" \| "drain" |  |  |
-| `on_client_abort_when` | body | string |  | a KEX: drain when true, else cancel (04 §3.6) |
+| `on_client_abort_when` | body | string |  | a KEX: drain when true, else cancel |
 | `response_cache` | body | object |  |  |
 | `retry` | body | object |  |  |
 | `sticky` | body | boolean |  |  |

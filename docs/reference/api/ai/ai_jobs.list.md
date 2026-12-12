@@ -19,7 +19,7 @@ GET /api/v1/environments/{env_id}/ai/jobs
 | Paged | `limit` / `after` |
 | MCP tool | [`ai_jobs_list`](../../mcp/ai.md#ai_jobs_list) |
 
-Lists the environment's video generation jobs (04 §24.4), newest first: status (queued, in_progress,
+Lists the environment's video generation jobs, newest first: status (queued, in_progress,
 completed, failed, cancelled, expired), the model and provider, usage, cost and the reserved estimate, outputs
 (stored or at the provider) and the error. `status` and `key_id` narrow the list. Paged, `limit` (default 50)
 and `after`.

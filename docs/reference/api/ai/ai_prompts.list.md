@@ -19,7 +19,7 @@ GET /api/v1/projects/{project_id}/ai/prompts
 | Paged | `limit` / `after` |
 | MCP tool | [`ai_prompts_list`](../../mcp/ai.md#ai_prompts_list) |
 
-Lists the prompts of a project (04 §15.1) by slug, each with its type, latest version number and labels per
+Lists the prompts of a project by slug, each with its type, latest version number and labels per
 environment (production, staging, custom). Paged by slug, limit (default 50) and after. A labelled managed
 prompt is called through the AI proxy as model "ket/prompt:<slug>@<label>"; a basic prompt is included in a
 system message as %{ket:prompts:<slug>@<label>} when AI request templating is on.

@@ -75,6 +75,20 @@ defmodule Ket.MCP.ReferenceTest do
     assert Enum.any?(Docs.files(), fn {p, _} -> p == "reference/scripts/README.md" end)
   end
 
+  test "unplan/1 drops plan citations; generated pages carry none", %{outputs: outputs} do
+    assert ReferenceData.unplan("Runs it (05 §8.4, OD-48).") == "Runs it."
+    assert ReferenceData.unplan("a duration (01 §4.9: n × unit)") == "a duration (n × unit)"
+    assert ReferenceData.unplan("(the subset, 05 §3) here") == "(the subset) here"
+    assert ReferenceData.unplan("(02 §10.4, a threshold)") == "(a threshold)"
+    assert ReferenceData.unplan("Runs\n(04 §2.1, §24), e.g.") == "Runs, e.g."
+    assert ReferenceData.unplan("05 §8.2, by kind") == "By kind"
+    assert ReferenceData.unplan("05 §11.6 spec") == "Spec"
+
+    for {rel, text} <- outputs, Enum.any?(Reference.dirs(), &String.starts_with?(rel, &1)) do
+      refute text =~ ~r/\d{2} §/u, "#{rel} still cites the plan"
+    end
+  end
+
   describe "site reference data (30 §5.2, #601)" do
     setup %{outputs: outputs} do
       %{files: Map.new(outputs)}

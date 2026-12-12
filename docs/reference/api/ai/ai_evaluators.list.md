@@ -19,7 +19,7 @@ GET /api/v1/projects/{project_id}/ai/evaluators
 | Paged | `limit` / `after` |
 | MCP tool | [`ai_evaluators_list`](../../mcp/ai.md#ai_evaluators_list) |
 
-Lists the eval evaluators of a project by slug (04 §15.3). Paged by limit and after.
+Lists the eval evaluators of a project by slug. Paged by limit and after.
 
 ## Parameters
 

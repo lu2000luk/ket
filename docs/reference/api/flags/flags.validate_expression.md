@@ -18,7 +18,7 @@ POST /api/v1/projects/{project_id}/flags/validate_expression
 | Confirmation | never |
 | MCP tool | [`flags_validate_expression`](../../mcp/flags.md#flags_validate_expression) |
 
-Parses and type-checks a KEX expression (the CEL-syntax subset used in flag rules, 05 §3) without saving
+Parses and type-checks a KEX expression (the CEL-syntax subset used in flag rules) without saving
 anything. Valid: `valid: true`, the compiled KIR, its locality (`local` = server SDKs can evaluate it, `server`
 = needs data only Ket has, like geo, KV or behavioral cohorts), the regex table and referenced cohorts.
 Invalid: `valid: false` and `errors` with 1-based `line`/`col`, a message and an optional hint. Limits: 4 KB

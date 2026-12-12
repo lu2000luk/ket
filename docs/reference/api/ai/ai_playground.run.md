@@ -20,7 +20,7 @@ POST /api/v1/environments/{env_id}/ai/playground/runs
 | MCP tool | [`ai_playground_run`](../../mcp/ai.md#ai_playground_run) |
 
 Sends one conversation to 1 to 4 models side by side (aliases or <provider>/<model> with direct access on)
-and returns each answer with usage, cache tokens, cost (when the provider reports it) and latency (04 §15.2).
+and returns each answer with usage, cache tokens, cost (when the provider reports it) and latency.
 Give messages ([{role, content}]) or prompt {slug, label | version, variables} to render a managed prompt.
 Calls are real provider requests: they count toward the environment's spend and budgets
 (origin ket_feature, purpose playground); each result names its request_id in the AI request log.

@@ -29,7 +29,7 @@ publish. The key is fixed after creation and unique in the environment.
 |---|---|---|---|---|
 | `env_id` | path | string | yes | Environment id (`env_...`) |
 | `description` | body | string |  |  |
-| `draft` | body | object |  | the journey graph (05 §11.1): schema 1, trigger, entry, exit_on, goal, on_error, start, nodes {id: node} |
+| `draft` | body | object |  | the journey graph: schema 1, trigger, entry, exit_on, goal, on_error, start, nodes {id: node} |
 | `key` | body | string | yes |  |
 | `name` | body | string | yes |  |
 

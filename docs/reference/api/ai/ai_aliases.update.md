@@ -30,7 +30,7 @@ longer fit it; change those targets first. Reserved aliases can be described and
 | `alias` | path | string | yes | alias id (`mdl_...`) or slug |
 | `default_params` | body | object |  | request fields applied when the client omits them, by name in the ingress format (not model or stream) |
 | `description` | body | string \| null |  |  |
-| `kind` | body | "chat" \| "embedding" \| "rerank" \| "image" \| "video" \| "tts" \| "stt" \| "decision" |  | model kind served (04 §24.1), default chat |
+| `kind` | body | "chat" \| "embedding" \| "rerank" \| "image" \| "video" \| "tts" \| "stt" \| "decision" |  | model kind served, default chat |
 | `requires` | body | string[] |  | capabilities every target's catalog row must have |
 | `slug` | body | string |  | rename (not reserved aliases) |
 | `tags` | body | string[] |  |  |

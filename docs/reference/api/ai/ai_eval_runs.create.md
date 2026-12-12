@@ -19,8 +19,7 @@ POST /api/v1/environments/{env_id}/ai/eval-runs
 | Long-running | yes |
 | MCP tool | [`ai_eval_runs_create`](../../mcp/ai.md#ai_eval_runs_create) |
 
-Runs 1 to 4 subjects over a dataset's items in the background and scores every output with the evaluators
-(04 §15.3), e.g. "prompt v3 vs v2 on dataset X": subjects [{prompt: "x", version: 3}, {prompt: "x",
+Runs 1 to 4 subjects over a dataset's items in the background and scores every output with the evaluators, e.g. "prompt v3 vs v2 on dataset X": subjects [{prompt: "x", version: 3}, {prompt: "x",
 version: 2}]. A subject is an alias or <provider>/<model> (items need messages) or a managed prompt by label or
 version (rendered with the item's variables). Calls are real provider requests counted in spend; the run stops
 as capped before passing cost_cap_micros. Poll ai_eval_runs.get; rows via ai_eval_results.list.

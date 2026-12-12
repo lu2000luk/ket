@@ -10,7 +10,7 @@ Crash envelope (Ket SDKs).
 POST /i/v1/envelope
 ```
 
-Sentry envelope format, streamed, up to 25 MiB (06 §2.2).
+Sentry envelope format, streamed, up to 25 MiB.
 
 ## Parameters
 

@@ -29,10 +29,16 @@ defmodule Ket.MCP.Reference do
   # `root` is the checkout (the mix task's cwd, the test's __DIR__), never client input
   # sobelow_skip ["Traversal.FileModule"]
   def outputs(root) do
-    spec = root |> Path.join("server/priv/openapi/ket.json") |> File.read!() |> Jason.decode!()
+    spec =
+      root
+      |> Path.join("server/priv/openapi/ket.json")
+      |> File.read!()
+      |> Jason.decode!()
+      |> unplan()
+
     operations = operations(spec)
     tag_of = Map.new(operations, &{&1.id, &1.tag})
-    tools = Catalog.tools()
+    tools = unplan(Catalog.tools())
     toolset_of = Map.new(tools, &{&1["_meta"]["io.ket/op"], &1["_meta"]["io.ket/toolset"]})
 
     rest =
@@ -47,6 +53,17 @@ defmodule Ket.MCP.Reference do
 
     Enum.sort(rest ++ mcp ++ ReferenceData.outputs(root, spec))
   end
+
+  # plan citations in descriptions mean nothing to docs readers; examples and other values stay as they are
+  defp unplan(m) when is_map(m) do
+    Map.new(m, fn
+      {k, v} when k in ["description", "summary"] and is_binary(v) -> {k, ReferenceData.unplan(v)}
+      {k, v} -> {k, unplan(v)}
+    end)
+  end
+
+  defp unplan(l) when is_list(l), do: Enum.map(l, &unplan/1)
+  defp unplan(v), do: v
 
   # -- REST -------------------------------------------------------------------------------------------------------
 

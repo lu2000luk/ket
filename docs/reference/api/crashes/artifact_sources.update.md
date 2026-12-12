@@ -19,7 +19,7 @@ PUT /api/v1/projects/{project_id}/artifact-source
 | Idempotent | yes |
 | MCP tool | [`artifact_sources_update`](../../mcp/crashes.md#artifact_sources_update) |
 
-Creates or changes the project's artifact source (14 §6): release assets, CI artifacts and Bitbucket Downloads become debug artifacts. Settings: rules (≤ 20, first match wins: source release_asset | ci_artifact | download, match {name_glob, workflow, job, branch, path}, type bundle | sourcemap | dsym | proguard | breakpad | elf | pdb | macho | pe | wasm | auto, release and dist templates ({release}, {tag}, {branch}, {sha}), unzip), per_run_bytes (5 GiB), per_day_bytes (20 GiB), allow_external (GitLab release links off the GitLab host). A new source, or one pointed at another install or
+Creates or changes the project's artifact source: release assets, CI artifacts and Bitbucket Downloads become debug artifacts. Settings: rules (≤ 20, first match wins: source release_asset | ci_artifact | download, match {name_glob, workflow, job, branch, path}, type bundle | sourcemap | dsym | proguard | breakpad | elf | pdb | macho | pe | wasm | auto, release and dist templates ({release}, {tag}, {branch}, {sha}), unzip), per_run_bytes (5 GiB), per_day_bytes (20 GiB), allow_external (GitLab release links off the GitLab host). A new source, or one pointed at another install or
 repository, syncs at once (its cursor starts over); after that the poll runs every 5 minutes (Bitbucket 10)
 and forge webhooks to the install's inbound endpoint apply changes as they happen.
 

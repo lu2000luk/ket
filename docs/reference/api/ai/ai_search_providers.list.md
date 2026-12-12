@@ -20,7 +20,7 @@ GET /api/v1/projects/{project_id}/ai/search-providers
 | MCP tool | [`ai_search_providers_list`](../../mcp/ai.md#ai_search_providers_list) |
 
 Lists the project's search providers, which the web plugin of the AI proxy uses when the target model has no
-native web search (04 §25.2): kind (exa, tavily, brave, serper, searxng), base URL, price per search, default
+native web search: kind (exa, tavily, brave, serper, searxng), base URL, price per search, default
 result count, whether a key is set (never the key). Paged by slug, `limit` (default 50) and `after`.
 
 ## Parameters

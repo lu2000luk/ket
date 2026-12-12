@@ -31,7 +31,7 @@ is false. Records no exposure. Unknown keys are left out.
 | Name | In | Type | Required | Description |
 |---|---|---|---|---|
 | `env_id` | path | string | yes | Environment id (`env_...`) |
-| `context` | body | object |  | Evaluation context (05 §3.5): user.appId, user.anonymousId, user.props, device, app, ctx, ... |
+| `context` | body | object |  | Evaluation context: user.appId, user.anonymousId, user.props, device, app, ctx, ... |
 | `hooks` | body | boolean |  | Run flags.evaluate:<key> hooks of hook_enabled flags (default true) |
 | `keys` | body | string[] |  | Flag keys to evaluate (default all) |
 

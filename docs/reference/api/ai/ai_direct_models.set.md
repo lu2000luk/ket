@@ -26,7 +26,7 @@ disabled or overridden). on_client_abort sets what happens when the app's client
 (default, upstream closed, usage estimated), drain (read to the end, exact usage), or {when: "<KEX>"} evaluated
 at abort time, true → drain. Variables: request.model/format/stream/est_input_tokens/messages_length/has_tools,
 request.properties.<k>, client, key.id/kind, provider.slug/api_type, upstream_model, stream.elapsed_ms,
-stream.output_tokens_est (04 §3.6). Left out, the stored value is kept.
+stream.output_tokens_est. Left out, the stored value is kept.
 
 ## Parameters
 
@@ -34,7 +34,7 @@ stream.output_tokens_est (04 §3.6). Left out, the stored value is kept.
 |---|---|---|---|---|
 | `env_id` | path | string | yes | Environment id (`env_...`) |
 | `enabled` | body | boolean \| null | yes | true on, false off (even with the default on), null resets to the default |
-| `on_client_abort` | body | "cancel" \| "drain" \| object |  | cancel (default) \| drain \| {when: KEX}: a KEX boolean evaluated at abort time, true → drain (04 §3.6) |
+| `on_client_abort` | body | "cancel" \| "drain" \| object |  | cancel (default) \| drain \| {when: KEX}: a KEX boolean evaluated at abort time, true → drain |
 | `provider_id` | body | string | yes | a provider of the environment's effective set (`prv_...`) |
 | `upstream_model` | body | string | yes | the provider's model id |
 

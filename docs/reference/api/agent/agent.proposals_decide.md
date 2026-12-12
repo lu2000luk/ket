@@ -17,13 +17,13 @@ POST /api/v1/environments/{env_id}/agent/runs/{run_id}/proposals/{proposal_id}/d
 | Risk | write |
 | Confirmation | never |
 
-The run's member decides one pending card of their agent run (07 §5.7). approve applies the change as the agent
+The run's member decides one pending card of their agent run. approve applies the change as the agent
 on the member's behalf (audited with the proposal id; an irreversible change also needs confirm = the
 environment slug) and records how to undo it; reject answers the agent "not applied" with the note. Once no
 card of the turn is pending, the run continues with the results. A workspace proposal (`wsp_...`, the agent's
 workspace_propose for the SQL editor, the query builder or the UI Kit editor) changes nothing here: approve
 tells the agent the member accepted it into the page, which the dashboard applies. A dashboard-side tool card
-(`wsc_...`, ui_preview_snapshot or ui_a11y_check, 19 §12) is answered by the open editor: approve with output
+(`wsc_...`, ui_preview_snapshot or ui_a11y_check) is answered by the open editor: approve with output
 {text, image} as the tool's result, reject when it cannot run. Member dashboard sessions only: models, keys
 and tokens cannot decide.
 

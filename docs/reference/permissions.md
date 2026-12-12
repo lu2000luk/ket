@@ -40,7 +40,7 @@ by one.
 
 | Credential | Holds |
 |---|---|
-| Secret key `ket_sk_` | every non-org-level permission in its environment and project, narrowed by its grants when it has any |
+| Secret key `ket_sk_` | every non-org-level permission except `keys:*` in its environment and project, narrowed by its grants when it has any |
 | Personal token `ket_pat_` | its member's permissions, narrowed by its scopes and grants |
 | Service account token `ket_sat_` | only what its grants give |
 | Public key `ket_pk_`, virtual AI key `ket_vk_` | no app API permission: they work on the edge and AI routes only |
