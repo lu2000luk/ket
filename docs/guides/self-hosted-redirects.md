@@ -36,12 +36,20 @@ Content-Type: application/json
 A `200` answer:
 
 ```json
-{"kind": "link", "location": "https://example.com/pricing?utm_source=newsletter", "status": 302, "cache_control": "private, no-store", "recorded": true}
+{"kind": "link", "location": "https://example.com/pricing?utm_source=newsletter", "status": 302, "cache_control": "private, no-store", "recorded": true, "reason": null, "rule": null}
 ```
 
 Answer the visitor with `status`, `Location: <location>` and `Cache-Control: <cache_control>`. `recorded` is false
-when the click was not stored (with `record: false`, or when the analytics write failed). A failed click never fails
-the resolve. Errors are problem documents (`application/problem+json`):
+when no click was stored, and `reason` says why:
+
+| `reason` | |
+|---|---|
+| `filtered` | a [click filter](growth.md#click-filters) matched; `rule` names it (`{"list": "block", "type": "ua", "value": "GPTBot", "preset": "ai_crawlers"}`) and the visit is stored as `$link_click_filtered` or `$referral_click_filtered` |
+| `not_requested` | you sent `record: false` |
+| `failed` | the analytics write failed |
+
+A filtered or failed click never fails the resolve: always redirect. Ket applies the same filters to its own `/l` and
+`/r`, so you need not filter bots in your route. Errors are problem documents (`application/problem+json`):
 
 | Status | `code` | Your route answers |
 |---|---|---|
