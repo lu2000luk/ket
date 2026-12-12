@@ -100,7 +100,7 @@ Resources: `ket://projects` (your projects and environment ids), `ket://script-t
 `/mcp?profile=docs` serves this server's docs (`docs_search`, `docs_read`, `docs_sections`,
 `docs_script_api`, `ops_describe`). With `KET_MCP_PUBLIC_DOCS=true` the four docs tools need no token (10 requests per
 second per IP) and always answer from the server's local docs; `KET_MCP_PROFILE=docs-only` makes a node serve nothing
-else. Where the agent's docs come from is in [Docs on your instance](self-hosting/docs.md#the-agents-docs).
+else. Where the agent's docs come from is in [Docs for the agent](../hosting/docs.md#docs-for-the-agent).
 
 The docs site has its own docs MCP at `<docs site>/mcp` (for example `https://<host>/docs/mcp` when Ket runs the
 docs container): the same five tools, each taking a `version`,
