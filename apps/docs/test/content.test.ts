@@ -224,6 +224,36 @@ describe("rendering", () => {
     expect(r.toc.map((t) => t.id)).toEqual(cases.map(([, slug]) => slug));
   });
 
+  it("never lets script through raw HTML or link schemes", async () => {
+    const env = {
+      base: "/docs",
+      pages: new Set(["a.md"]),
+      exists: () => false,
+      isDir: () => false,
+      repoUrl: null,
+      ref: "HEAD",
+      highlighter: await makeHighlighter([]),
+    };
+    const html = async (md: string) => (await renderMarkdown("a.md", md, env)).html;
+    for (const md of [
+      '<div>\n<img/src="x"/onerror="alert(1)">\n</div>\n',
+      "<div>\n<img src=x onerror=alert(1)\n",
+      "<div>\n<a href='https://x.dev/\"onmouseover=\"alert(1)'>x</a>\n</div>\n",
+    ])
+      expect(await html(md)).not.toMatch(/<img|<[^>]*[\s"'/]on\w+\s*=\s*["']?alert/);
+    const r = await renderMarkdown(
+      "a.md",
+      "[x](javascript:alert(1)) [y](JaVaScRiPt:alert(1))",
+      env,
+    );
+    expect(r.html).not.toMatch(/javascript:/i);
+    expect(r.errors).toHaveLength(2);
+    expect(await html("<div>\n<p align=center>a < b</p>\n</div>\n")).toContain(
+      "<p align=center>a &lt; b</p>",
+    );
+    expect(await html("[m](mailto:a@b.c) [h](https://x.dev)")).toContain('href="mailto:a@b.c"');
+  });
+
   it("writes markdown twins with absolute links and without the metadata line", async () => {
     const built = await build({ publicUrl: "https://docs.example.com" });
     const md = built.pages.find((p) => p.path === "guides/install")?.md ?? "";

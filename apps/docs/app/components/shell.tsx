@@ -108,6 +108,18 @@ function NavList({ items, current, depth }: { items: NavItem[]; current: string;
   );
 }
 
+/** Long identifiers (`flags.cancel_scheduled_change`) may wrap only after `.` and `_`. */
+export function softBreaks(title: string): ReactNode[] {
+  const out: ReactNode[] = [];
+  let at = 0;
+  for (const part of title.split(/(?<=[._])/)) {
+    if (at) out.push(<wbr key={at} />);
+    out.push(part);
+    at += part.length;
+  }
+  return out;
+}
+
 function NavRow({ item, current, depth }: { item: NavItem; current: string; depth: number }) {
   const onBranch = holds(item, current);
   const [open, setOpen] = useState(onBranch);
@@ -123,9 +135,9 @@ function NavRow({ item, current, depth }: { item: NavItem; current: string; dept
           to={to(item.path)}
           prefetch="intent"
           aria-current={active ? "page" : undefined}
-          className={`flex min-h-7 w-full items-center rounded-lg py-1 pl-2 text-body [overflow-wrap:anywhere] ${group ? "pr-8" : "pr-2"} ${active ? "bg-sidebar-accent font-medium text-foreground" : "text-muted-foreground hover:text-foreground"} ${focusRing}`}
+          className={`flex min-h-7 w-full items-center rounded-lg py-1 pl-2 text-body [overflow-wrap:break-word] ${group ? "pr-8" : "pr-2"} ${active ? "bg-sidebar-accent font-medium text-foreground" : "text-muted-foreground hover:text-foreground"} ${focusRing}`}
         >
-          {item.title}
+          {softBreaks(item.title)}
         </Link>
         {item.children?.length ? (
           <button
