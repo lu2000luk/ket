@@ -23,15 +23,15 @@ Bridge calls still in flight fail with `deadline_exceeded`.
 
 ## Bridge calls per invocation
 
-Every call into Ket (`users.get`, `kv.*`, `fetch`, `utils.appdb.query`, effects that write) counts.
+Every call into Ket (`users.get`, `kv.*`, `fetch`, connector queries (`utils.app.db`), effects that write) counts.
 
-| Invocation | Bridge calls | `fetch` | `utils.appdb.query` | Response data |
+| Invocation | Bridge calls | `fetch` | connector queries (`utils.app.db`) | Response data |
 |---|---|---|---|---|
 | Sync, on the request path | 10 | 1 | 2 | 1 MiB |
 | Sync | 100 | 10 | 20 | 8 MiB |
 | `.background` | 100 | 10 | 20 | 8 MiB |
 | Durable (durable hooks, jobs, schedules) | 1,000 | 100 | 200 | 32 MiB |
-| Scratchpad | 1,500 | 20 | 50 | |
+| Scratchpad | 1,500 | 20 | 50 | 8 MiB |
 
 "Request path" hooks run while an app's request waits: the AI request and response hooks, `flags.evaluate`,
 `computed.compute`, `http.route` and a few others (the "Sync: call site waits before" column of the

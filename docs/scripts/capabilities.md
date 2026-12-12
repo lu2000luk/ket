@@ -48,7 +48,7 @@ A script that declares nothing can still log, read `ctx`, read config vars and s
 capabilities("all");
 ```
 
-`"all"` grants every capability at its widest level, including capabilities later Ket versions add. The deploy diff
+`"all"` grants every capability at its widest level, except `railway`, which gets `read` (`admin` must be named), including capabilities later Ket versions add. The deploy diff
 shows it as "all capabilities (current and future)", and the script list tags such scripts. Use it for admin
 utilities, not for scripts an agent writes.
 
