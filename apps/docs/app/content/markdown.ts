@@ -354,7 +354,11 @@ export async function renderMarkdown(
       if (rest.some((c) => c.type === "element" && /^(a|ul|ol|p|pre)$/.test(c.tagName)))
         return null;
       const first = rest[0];
-      if (first?.type === "text") first.value = first.value.replace(/^\s*:\s*/, "");
+      // the README text stays lowercase ("self-host Ket…"); a card reads as a sentence
+      if (first?.type === "text")
+        first.value = first.value
+          .replace(/^\s*:\s*/, "")
+          .replace(/^\p{Ll}/u, (c) => c.toUpperCase());
       const desc = first?.type === "text" && !first.value ? rest.slice(1) : rest;
       items.push(
         el("li", {}, [

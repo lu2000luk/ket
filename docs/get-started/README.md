@@ -1,7 +1,7 @@
 # Get started
 
 - [What Ket is](what-is-ket.md): one self-hosted server for analytics, crashes, flags, AI, messaging and scripts
-- [Quickstart](quickstart.md): run Ket with Docker Compose and sign in, in five minutes
+- [Quickstart](quickstart.md): run Ket with Docker Compose and sign in
 - [Send your first event](first-event.md): a key, one `curl`, the event in Live events
 - [Ship your first flag](first-flag.md): create a flag, turn it on in one environment, read it from code
 - [Run your first script](first-script.md): a hook that reacts to an event, from the dashboard or the `ket` CLI

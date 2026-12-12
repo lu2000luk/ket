@@ -70,7 +70,7 @@ defmodule Ket.OAuth do
       "scopes_supported" => Scopes.supported(),
       "bearer_methods_supported" => ["header"],
       "resource_name" => "Ket MCP",
-      "resource_documentation" => base <> "/docs/guides/mcp.md"
+      "resource_documentation" => base <> "/docs/admin/mcp.md"
     }
 
   @doc "RFC 8414 authorization server metadata (also served as the OIDC discovery alias, AS fields only)."

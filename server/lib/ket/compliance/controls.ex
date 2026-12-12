@@ -1,7 +1,7 @@
 defmodule Ket.Compliance.Controls do
   @moduledoc """
   The audit-readiness control catalog (06 §5.12) and the technical and organisational measures (TOMs, 06 §5.13):
-  one source for `docs/compliance/control-mapping.md`, `docs/compliance/toms.md` (both written by
+  one source for `docs/admin/compliance/control-mapping.md`, `docs/admin/compliance/toms.md` (both written by
   `mix ket.gen.compliance`; `Ket.Compliance.KitTest` fails when the committed files are stale) and the
   `controls.json` index of the evidence pack (`Ket.Compliance.Evidence`), so docs and evidence cannot drift from
   each other.
@@ -112,7 +112,7 @@ defmodule Ket.Compliance.Controls do
       iso: ["A.5.24", "A.5.26"],
       area: "Incident response",
       control:
-        "operations runbook (`docs/guides/operations.md`), status of DSR and retention jobs, health endpoints",
+        "operations runbook (`docs/hosting/operations.md`), status of DSR and retention jobs, health endpoints",
       status: :built,
       evidence: ["jobs.json"]
     },
@@ -244,7 +244,7 @@ defmodule Ket.Compliance.Controls do
   @spec index() :: [map()]
   def index, do: Enum.map(@controls, &%{&1 | status: status_text(&1.status)})
 
-  @doc "`docs/compliance/control-mapping.md`."
+  @doc "`docs/admin/compliance/control-mapping.md`."
   @spec mapping_md() :: String.t()
   def mapping_md do
     rows =
@@ -272,7 +272,7 @@ defmodule Ket.Compliance.Controls do
     """
   end
 
-  @doc "`docs/compliance/toms.md`."
+  @doc "`docs/admin/compliance/toms.md`."
   @spec toms_md() :: String.t()
   def toms_md do
     by_id = Map.new(@controls, &{&1.id, &1})

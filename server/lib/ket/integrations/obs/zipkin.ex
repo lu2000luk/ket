@@ -28,7 +28,7 @@ defmodule Ket.Integrations.Obs.Zipkin do
       category: :observability,
       description:
         "Traces pulled, backfilled and searched live from Zipkin; Ket's traces sent as Zipkin v2 spans.",
-      docs: "docs/guides/integrations/prometheus-loki-tempo.md"
+      docs: "docs/admin/integrations/prometheus-loki-tempo.md"
     }
 
   @impl Ket.Integrations.Kind

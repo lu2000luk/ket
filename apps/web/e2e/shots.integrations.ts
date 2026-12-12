@@ -31,7 +31,7 @@ const channel = (
   testable: true,
   syncs: false,
   queries: false,
-  docs: "docs/guides/integrations/README.md",
+  docs: "docs/admin/integrations/README.md",
 });
 
 export const KINDS = [

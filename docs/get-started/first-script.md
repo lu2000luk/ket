@@ -54,9 +54,11 @@ curl "http://localhost:8080/c/v1/users/u_42/kv?keys=welcomed" -H "Authorization:
 The `ket` CLI keeps scripts in a folder of your own repository, runs them locally in the same runtime and tests
 them before they deploy.
 
+`ket init` needs the project and environment ids: `GET /api/v1/me` with your token lists them.
+
 ```sh
-npx @ket/cli init --url http://localhost:8080   # writes ket/: ket.config.ts, scripts/welcome.ts and its test
-cd ket && npm i
+npx @ket/cli init --url http://localhost:8080 --project prj_… --env dev=env_…,prod=env_…
+cd ket && npm i                                   # ket/: ket.config.ts, scripts/welcome.ts and its test
 npx ket login                                     # signs in through the browser
 npx ket types                                     # types generated from your environment
 npx ket scripts test                              # runs scripts/*.test.ts locally
@@ -64,7 +66,6 @@ npx ket scripts push                              # uploads a new version
 npx ket scripts deploy welcome --env dev
 ```
 
-`ket.config.ts` names the project and its environments by id; `GET /api/v1/me` with your token lists them.
 `ket dev` runs the scripts locally while you edit, with a local stand-in for Ket's data. Each project is also a
 git repository (`http://localhost:8080/<org>/<project>.git`) whose pushes can deploy on their own.
 

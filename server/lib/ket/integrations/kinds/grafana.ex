@@ -51,7 +51,7 @@ defmodule Ket.Integrations.Kinds.Grafana do
       description:
         "Grafana alerts in as incidents; annotations out; Ket data sources and generated dashboards pushed and kept in sync.",
       inbound: [scheme: :grafana],
-      docs: "docs/guides/integrations/grafana.md"
+      docs: "docs/admin/integrations/grafana.md"
     }
 
   @impl true

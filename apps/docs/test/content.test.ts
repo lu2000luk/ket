@@ -238,7 +238,7 @@ describe("rendering", () => {
     const index = (await renderMarkdown("README.md", list, env)).html;
     expect(index).toContain('<ul class="cards">');
     expect(index).toContain(
-      '<a href="/docs/a" class="card"><span class="card-title">A</span><span class="card-desc">runs <code>x</code> fast</span></a>',
+      '<a href="/docs/a" class="card"><span class="card-title">A</span><span class="card-desc">Runs <code>x</code> fast</span></a>',
     );
     expect(index).toContain('<a href="/docs/b" class="card"><span class="card-title">B</span></a>');
     expect((await renderMarkdown("a.md", list, env)).html).not.toContain("cards");
