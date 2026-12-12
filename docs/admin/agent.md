@@ -114,3 +114,9 @@ carries the scratch or the editor's files, unsaved edits included.
 - **Script editor**: the agent type-checks a change and proposes it as a version. The card shows the diff against
   your editor; *Accept into editor* puts the files in your buffer (Save commits them, Deploy ships them) and keeps
   the version for tests, which the agent runs on real events before it may propose a deploy.
+
+## The docs it reads
+
+The agent answers questions about Ket from these docs, through its docs tools (`docs_search`, `docs_read`,
+`docs_script_api`). By default it reads the copy bundled with the server, offline. [Docs settings](docs-settings.md)
+points it at a docs MCP server or refreshes the local copy.

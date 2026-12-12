@@ -37,8 +37,8 @@ document answers. The secret is stored encrypted and never shown again.
 
 | Setting | What it does |
 |---|---|
-| Create accounts on first sign-in | an unknown email gets an account and joins with the default role; off: only invited members |
-| Role of new members | `member`, `viewer` or `admin` |
+| Create accounts on first sign-in | an unknown email gets an account and joins with the default role; off: only existing members of the organization sign in |
+| Role of new members | `member`, `viewer` or `admin`; `member` sees no project until it gets a [project role](members.md#give-a-role) |
 | Enforce SSO | password sign-in and password sessions are refused in the org (`403 sso_required`); owners keep password sign-in, which is audited (`auth.sso_bypass`) |
 | Allowed email domains | only these domains may sign in through the connection |
 | Require a verified email | refuse ID tokens whose `email_verified` is not true |
@@ -70,6 +70,6 @@ bookmark or an IdP app tile.
 All of it is in the app API (and MCP): `sso_connections.*`, `verified_domains.*`, `org_security.get|update`. The
 member's own 2FA is on the session routes (`/api/v1/me/2fa/*`), since it belongs to the signed-in browser session.
 
-## Not yet
+## Not supported
 
 SAML, SCIM provisioning, IdP-initiated sign-in, passkeys, session lifetime and IP allowlist policies.
