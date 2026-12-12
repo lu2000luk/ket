@@ -98,6 +98,7 @@ the `[env]` table of [`bill.toml`](bill-toml.md).
 | <a id="ket_ai_resp_cache_mb"></a>`KET_AI_RESP_CACHE_MB` | integer ≥ 1 | `256` | L1 response cache size per node, MB. |
 | <a id="ket_mcp_profile"></a>`KET_MCP_PROFILE` | `full` \| `docs-only`, live | `full` | MCP server (/mcp): full \| docs-only (a node that serves only the bundled docs); public docs need no token. |
 | <a id="ket_mcp_public_docs"></a>`KET_MCP_PUBLIC_DOCS` | boolean, live | `false` | true: the docs tools of /mcp answer without a token. |
+| <a id="ket_docs_upstream"></a>`KET_DOCS_UPSTREAM` | enum |  | the ket-docs container (http://ket-docs:3000): /docs is streamed to it; unset, Ket serves the bundled markdown. |
 | <a id="ket_valkey_url"></a>`KET_VALKEY_URL` | URL |  | optional Valkey/Redis for the L2 response cache (redis://[user:pass@]host:6379[/db]) |
 
 ## Alerts
