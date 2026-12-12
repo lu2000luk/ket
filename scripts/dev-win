@@ -22,6 +22,23 @@ ch="http://ket:ket@127.0.0.1:18123/"
 # psql against the dev Postgres whatever its container is called
 pg() { MSYS_NO_PATHCONV=1 docker run --rm -e PGPASSWORD=ket postgres:17.12 "$@" -h host.docker.internal -p 15432 -U ket; }
 deps_up() { curl -sf "${ch}ping" >/dev/null && pg pg_isready -q 2>/dev/null || $deps up -d --wait; }
+# UI Kit compiles need what the image bakes in (deploy/docker/Dockerfile): the vendor dir with its lock.json, built on
+# the host (the dev image has no Node) and rebuilt when its package-lock changes, and the Linux Tailwind binary
+ui_kit() {
+  v=.dev/ui-vendor src=deploy/docker/ui-vendor
+  if ! { [ -f $v/lock.json ] && cmp -s $src/package-lock.json $v/package-lock.json; }; then
+    echo "building the UI Kit vendor dir in $v"
+    rm -rf $v && mkdir -p $v && cp $src/package.json $src/package-lock.json $src/build.mjs $v/
+    (cd $v && npm ci --ignore-scripts --no-audit --no-fund >/dev/null && node build.mjs)
+  fi
+  [ -x .dev/tailwindcss ] && return
+  case "$(docker info -f '{{.Architecture}}')" in
+    aarch64 | arm64) a=arm64 tw=ffcd0d21dbd7c605dc12743ff0c0b47debc963c86b399674084c1c8f2c96ecad ;;
+    *) a=x64 tw=e47695cee3f0d90623a91f3939b08bdee610eb5ad99340adff9d4145b284d6cc ;;
+  esac
+  curl -sSfL --retry 3 -o .dev/tailwindcss.part "https://github.com/tailwindlabs/tailwindcss/releases/download/v4.3.5/tailwindcss-linux-$a"
+  echo "$tw  .dev/tailwindcss.part" | sha256sum -c --quiet - && chmod 755 .dev/tailwindcss.part && mv .dev/tailwindcss.part .dev/tailwindcss
+}
 running() { [ "$(docker inspect -f '{{.State.Running}}' $name 2>/dev/null)" = true ]; }
 rpc() { MSYS_NO_PATHCONV=1 docker exec -i $name elixir --sname "c$$" --cookie $cookie "$@"; }
 
@@ -39,6 +56,7 @@ case "${1:-up}" in
         echo "ket-symbolizer did not build (.dev/symbolizer.log): crashes stay unsymbolicated"
       # a pull can add deps the volume lacks; deps.get is a no-op when the lock is satisfied
       scripts/dmix deps.get >.dev/deps.log 2>&1 || { tail -20 .dev/deps.log; echo "mix deps.get failed"; exit 1; }
+      ui_kit
       # the WAL and stored objects live in the per-checkout _build volume, so restarts keep them
       KET_PUBLIC_URL="http://localhost:$web_port" \
       KET_APP_DB_URL="postgres://ket:ket@host.docker.internal:15432/ket_dev" \
@@ -50,6 +68,8 @@ case "${1:-up}" in
       KET_GEOIP_AUTO_UPDATE=false \
       KET_ALLOW_DASHBOARD_UPLOAD_ELIXIR_PLUGINS=true \
       KET_SYMBOLIZER_BIN=/repo/native/symbolizer/target/release/ket-symbolizer \
+      KET_UI_VENDOR_DIR=/repo/.dev/ui-vendor \
+      KET_TAILWIND_BIN=/repo/.dev/tailwindcss \
       DMIX_BIN=elixir \
       DMIX_DOCKER_ARGS="--name $name --hostname ket-dev -p 127.0.0.1:$port:8080" \
         scripts/dmix --sname ket --cookie $cookie -S mix run --no-halt >.dev/server.log 2>&1 &
