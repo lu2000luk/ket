@@ -24,3 +24,6 @@ export function secure(res: Response): Response {
     return add(new Response(res.body, res));
   }
 }
+
+/** `secure` under the name check:serve and its tests use (#608). */
+export const withSecurity = secure;

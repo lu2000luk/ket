@@ -1,8 +1,8 @@
 // check:serve (30 §12.3, §17; #608): the `docker` target as the ket-docs image runs it, without Docker. Runs
 // `react-router-serve build/server/index.js` from `dir` (default: apps/docs; CI passes the `pnpm deploy --prod`
 // layout the image copies, so production dependencies alone must suffice) on a free port with the image's env, then
-// checks the health route, a page, the version select's link to the public site (`DOCS_VERSIONS_URL`), a markdown twin,
-// `_config.js` with switched features, the asset cache headers and that nothing below `dir` was written.
+// checks the health route, the security headers, a page, the version select's link to the public site
+// (`DOCS_VERSIONS_URL`), a markdown twin, `_config.js` with switched features, the asset cache headers and that nothing below `dir` was written.
 //   pnpm --filter @ket/docs build && pnpm --filter @ket/docs check:serve [dir]
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -100,6 +100,14 @@ try {
     const html = await (await at("/docs/guides")).text();
     assert.match(html, /href="https:\/\/docs\.example\.test\/guides"/);
     assert.match(html, /All versions/);
+  });
+  await check("security headers", async () => {
+    for (const p of ["/docs", "/docs/index.md", "/docs/_config.js"]) {
+      const r = await at(p);
+      assert.match(r.headers.get("content-security-policy") ?? "", /default-src 'self'/, p);
+      assert.equal(r.headers.get("x-content-type-options"), "nosniff", p);
+      assert.equal(r.headers.get("referrer-policy"), "strict-origin-when-cross-origin", p);
+    }
   });
   await check("markdown twin", async () => {
     const r = await at("/docs/index.md");
