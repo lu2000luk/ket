@@ -278,7 +278,7 @@ defmodule Ket.Config do
     {:mcp_profile, "KET_MCP_PROFILE", :mcp_profile, false},
     {:mcp_public_docs, "KET_MCP_PUBLIC_DOCS", :bool, false},
     # the ket-docs container (30 §13.2, KetWeb.Docs): set, `/docs` is streamed to it; unset, the bundled markdown
-    {:docs_upstream, "KET_DOCS_UPSTREAM", :url, false},
+    {:docs_upstream, "KET_DOCS_UPSTREAM", :http_url, false},
     # hook output cache (03 §6.4): node-local size bound
     {:hook_cache_max_mb, "KET_HOOK_CACHE_MAX_MB", :pos_int, false},
     # request analysis (13 §22): the recording kill switch of this node and its kept-trace budget per second
@@ -352,7 +352,7 @@ defmodule Ket.Config do
   @geo_sources ~w(headers_then_geoip geoip headers)
   @geo_fields ~w(country_code region_code region city continent latitude longitude postal_code timezone metro_code)
 
-  @unechoed [:secret, :secret_any, :url, :db_url, :keyring]
+  @unechoed [:secret, :secret_any, :url, :http_url, :db_url, :keyring]
   @secrets [:secret_key_base, :ch_password, :doris_password, :encryption_keys, :railway_token]
   @url_keys [:app_db_url, :app_db_read_url, :ch_url, :ch_read_url, :doris_url, :doris_read_url] ++
               [:valkey_url, :smtp_url, :telemetry_otlp_endpoint]
@@ -970,6 +970,16 @@ defmodule Ket.Config do
     case URI.new(raw) do
       {:ok, %URI{scheme: s, host: h}} when is_binary(s) and h not in [nil, ""] -> {:ok, raw}
       _ -> {:error, "a URL like scheme://host[:port]/path"}
+    end
+  end
+
+  defp parse(:http_url, raw) do
+    case URI.new(raw) do
+      {:ok, %URI{scheme: s, host: h}} when s in ["http", "https"] and h not in [nil, ""] ->
+        {:ok, raw}
+
+      _ ->
+        {:error, "an http(s) URL like http://host[:port]/path"}
     end
   end
 

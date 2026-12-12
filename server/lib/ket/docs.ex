@@ -150,10 +150,11 @@ defmodule Ket.Docs do
 
   @doc """
   The `llms.txt` index (llmstxt.org): the bundled `llms.txt` when there is one, else generated from the files:
-  `# Ket`, a summary, then one `## <section>` list of `- [Title](<path>)` per top directory.
+  `# Ket`, a summary, then one `## <section>` list of `- [Title](<prefix><path>)` per top directory. The HTTP routes
+  pass `"/docs/"` so the links of the root `/llms.txt` resolve; the MCP resource keeps them relative.
   """
-  @spec llms_txt() :: String.t()
-  def llms_txt do
+  @spec llms_txt(String.t()) :: String.t()
+  def llms_txt(prefix \\ "") do
     case read("llms.txt") do
       {:ok, text} ->
         text
@@ -163,14 +164,16 @@ defmodule Ket.Docs do
           files()
           |> Enum.group_by(fn {path, _} -> path |> String.split("/") |> section_name() end)
           |> Enum.sort()
-          |> Enum.map(fn {name, fs} -> "## #{name}\n\n" <> Enum.map_join(fs, "\n", &link/1) end)
+          |> Enum.map(fn {name, fs} ->
+            "## #{name}\n\n" <> Enum.map_join(fs, "\n", &link(&1, prefix))
+          end)
 
         "# Ket\n\n> Self-hosted product analytics, feature flags, crash reporting, scripts and an AI proxy.\n\n" <>
           Enum.join(sections, "\n\n") <> "\n"
     end
   end
 
-  defp link({path, title}), do: "- [#{title}](#{path})"
+  defp link({path, title}, prefix), do: "- [#{title}](#{prefix}#{path})"
 
   defp section_name([_file]), do: "Overview"
   defp section_name([dir | _]), do: String.capitalize(dir)
