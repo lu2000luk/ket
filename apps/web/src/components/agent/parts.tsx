@@ -3,6 +3,7 @@
 import {
   ArrowDownToLine,
   ArrowUpRight,
+  BookOpen,
   Check,
   CircleAlert,
   Eye,
@@ -137,6 +138,66 @@ export function toolDigest(op: string, content?: string): { text: string; tone: 
     default:
       return null;
   }
+}
+
+export interface DocsCitation {
+  title: string;
+  href: string;
+}
+
+// a docs path as the instance serves it raw (`/docs/<path>`): relative, no scheme, never leaving the tree
+const SAFE_DOCS_PATH = /^(?!.*\.\.)(?!.*:)[\w./-]+$/;
+
+/**
+ * The docs pages a `docs.read` or `docs.search` answer cites (30 §14.2): the docs site page when the answer carries
+ * one (an http(s) `url`), else the raw page this instance serves at `/docs/<path>`. Remote answers are untrusted,
+ * so other URLs and odd paths are dropped. At most 5, in answer order, one per page.
+ */
+export function docsCitations(op: string, content?: string): DocsCitation[] {
+  if (!content || (op !== "docs.read" && op !== "docs.search")) return [];
+  const v = untrustedValue(content);
+  if (!v || typeof v !== "object") return [];
+  const o = v as Record<string, unknown>;
+  const hits = (op === "docs.read" ? [o] : Array.isArray(o.results) ? o.results : []) as Record<
+    string,
+    unknown
+  >[];
+  const out: DocsCitation[] = [];
+  for (const h of hits) {
+    const path = typeof h.path === "string" ? h.path.replace(/^\/+/, "") : "";
+    const url = typeof h.url === "string" && /^https?:\/\//i.test(h.url) ? h.url : null;
+    const href = url ?? (SAFE_DOCS_PATH.test(path) ? `/docs/${path}` : null);
+    if (!href || out.some((c) => c.href === href)) continue;
+    const title = typeof h.title === "string" && h.title.trim() ? h.title.trim() : path || href;
+    out.push({ title: clip(title, 60), href });
+    if (out.length === 5) break;
+  }
+  return out;
+}
+
+/** The pages a docs answer cites, as links under its tool card (opens the docs site in a new tab). */
+export function DocsCitations({ citations }: { citations: DocsCitation[] }) {
+  if (!citations.length) return null;
+  return (
+    <ul
+      aria-label={t("agent.docs_sources")}
+      className="flex min-w-0 flex-wrap gap-x-3 gap-y-1 px-1"
+    >
+      {citations.map((c) => (
+        <li key={c.href} className="min-w-0">
+          <a
+            href={c.href}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex max-w-full items-center gap-1 text-meta text-muted-foreground underline-offset-2 hover:text-foreground hover:underline focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-ring"
+          >
+            <BookOpen aria-hidden className="size-3 shrink-0" />
+            <span className="truncate">{c.title}</span>
+          </a>
+        </li>
+      ))}
+    </ul>
+  );
 }
 
 const RUN_TONE: Record<RunStatus, Tone> = {

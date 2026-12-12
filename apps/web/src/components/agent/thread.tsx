@@ -33,6 +33,8 @@ import { envSwitch, type MeEnv } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import {
   AgentMarkdown,
+  DocsCitations,
+  docsCitations,
   InputTable,
   JsonBlock,
   opSummary,
@@ -162,7 +164,8 @@ function ToolCard({ item }: { item: Extract<ThreadItem, { kind: "tool" }> }) {
   const r = item.result;
   const Icon = !r ? LoaderCircle : r.ok ? CircleCheck : CircleX;
   const digest = r?.ok ? toolDigest(item.op, r.content) : null;
-  return (
+  const cites = r?.ok ? docsCitations(item.op, r.content) : [];
+  const card = (
     <Disclosure
       className="rounded-lg border bg-card"
       triggerClassName={cn(
@@ -234,6 +237,14 @@ function ToolCard({ item }: { item: Extract<ThreadItem, { kind: "tool" }> }) {
         </>
       )}
     </Disclosure>
+  );
+  // a docs answer links the pages it read (30 §14.2), visible without opening the card
+  if (!cites.length) return card;
+  return (
+    <div className="flex min-w-0 flex-col gap-1.5">
+      {card}
+      <DocsCitations citations={cites} />
+    </div>
   );
 }
 
