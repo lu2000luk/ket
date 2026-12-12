@@ -19,8 +19,9 @@ GET /api/v1/environments/{env_id}/links/{id}/stats
 | MCP tool | [`links_stats`](../../mcp/messaging.md#links_stats) |
 
 A tracked link's clicks ($link_click) over [from, to) (default the last 30 days): total, visitors (distinct
-cookieless daily ids, summed per day) and clicks per UTC day. What visitors did after landing is in web
-analytics and campaigns.report through the link's UTMs.
+cookieless daily ids, summed per day), filtered (visits the click filters dropped, $link_click_filtered) and
+both per UTC day. What visitors did after landing is in web analytics and campaigns.report through the link's
+UTMs.
 
 ## Parameters
 
@@ -49,14 +50,17 @@ Response `200`:
   "by_day": [
     {
       "clicks": 30,
-      "day": "2026-11-21"
+      "day": "2026-11-21",
+      "filtered": 7
     },
     {
       "clicks": 12,
-      "day": "2026-11-22"
+      "day": "2026-11-22",
+      "filtered": 2
     }
   ],
   "clicks": 42,
+  "filtered": 9,
   "link": "lnk_01h455vb4pex5vsknk084sn02q",
   "slug": "aZ3kQ9x",
   "visitors": 37

@@ -47,6 +47,11 @@ defmodule Ket.Ops.Referrals.Stats do
           nullable: true,
           description: "$referral_click in the range"
         },
+        filtered_clicks: %Schema{
+          type: :integer,
+          nullable: true,
+          description: "visits the click filters dropped in the range ($referral_click_filtered)"
+        },
         conversions: %Schema{type: :integer, description: "converted referrals (all time)"},
         blocked: %Schema{
           type: :object,
@@ -75,8 +80,8 @@ defmodule Ket.Ops.Referrals.Stats do
     description: """
     A referral program's codes issued, converted referrals, referrals blocked by the fraud checks per reason
     (self_referral, same_device, capped), conversions per code, the top 20 referrers by conversions, and the
-    share-link clicks ($referral_click) over [from, to) (default the last 30 days; null when the analytics store
-    is unreachable).
+    share-link clicks ($referral_click) and the visits the click filters dropped (filtered_clicks) over [from, to)
+    (default the last 30 days; null when the analytics store is unreachable).
     """,
     permission: "messaging:read",
     scope: :environment,
@@ -93,6 +98,7 @@ defmodule Ket.Ops.Referrals.Stats do
           program_id: "rfp_01h455vb4pex5vsknk084sn02q",
           codes: 120,
           clicks: 340,
+          filtered_clicks: 25,
           conversions: 18,
           blocked: %{"self_referral" => 2},
           conversion_rate: 0.15,

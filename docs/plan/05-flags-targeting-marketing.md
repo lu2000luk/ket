@@ -1963,6 +1963,8 @@ As built (Milestone G, #119, `Ket.Growth.Links`): `tracked_links` rows have an `
 
 Added (owner request, self-hosted redirects): Op `redirects.resolve` lets a customer's own server or edge function resolve a slug or referral code and record the click with the forwarded visitor (`Ket.Growth.Redirects`, shared with `/l` and `/r`); `links.settings_get`/`links.settings_update` set per-env `links_base_url`/`referrals_base_url` so Ket shows `<base>/<slug>` and `<base>/<code>`. Guide: `docs/guides/self-hosted-redirects.md`.
 
+As built (owner request, click filters): env setting `link_filters` (UA substring or `/regex/`, IP/CIDR v4+v6, and preset allow-/blocklists; allow wins) is applied by `Ket.Growth.ClickFilters` in `Ket.Growth.Redirects` for `/l`, `/r` and `redirects.resolve` (`reason`, `rule`); filtered visits still redirect and are stored as `$link_click_filtered`/`$referral_click_filtered` (`links.stats.filtered`, `referrals.stats.filtered_clicks`); presets live in `Ket.Ingest.Bots`; Ops `links.filter_presets`, `links.filter_test`; per-link `click_filters` switch.
+
 ### 14.3 CRM sync (v1, R-28) and ad audience sync (later, OD-52)
 
 One engine, `Ket.Messaging.Sync`, runs every `audience_syncs` row on its schedule (`Ket.Messaging.Jobs.AudienceSync`, unique per row). CRM sync (kind `crm`) is v1; ad audiences (kind `ad_audience`, below) are later.

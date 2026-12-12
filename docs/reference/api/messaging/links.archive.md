@@ -44,6 +44,7 @@ Response `200`:
 ```json
 {
   "archived_at": "2026-12-01T10:00:00.000000Z",
+  "click_filters": true,
   "created_by": "mem_01h455vb4pex5vsknk084sn02q",
   "destination_url": "https://example.com/pricing",
   "env_id": "env_01h455vb4pex5vsknk084sn02q",

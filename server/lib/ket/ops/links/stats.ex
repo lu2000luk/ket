@@ -34,6 +34,10 @@ defmodule Ket.Ops.Links.Stats do
         link: %Schema{type: :string},
         slug: %Schema{type: :string},
         clicks: %Schema{type: :integer},
+        filtered: %Schema{
+          type: :integer,
+          description: "visits the click filters dropped ($link_click_filtered)"
+        },
         visitors: %Schema{
           type: :integer,
           description: "distinct daily visitor ids, summed over days"
@@ -44,12 +48,13 @@ defmodule Ket.Ops.Links.Stats do
             type: :object,
             properties: %{
               day: %Schema{type: :string, format: :date},
-              clicks: %Schema{type: :integer}
+              clicks: %Schema{type: :integer},
+              filtered: %Schema{type: :integer}
             }
           }
         }
       },
-      required: [:link, :slug, :clicks, :visitors, :by_day]
+      required: [:link, :slug, :clicks, :filtered, :visitors, :by_day]
     })
   end
 
@@ -58,8 +63,9 @@ defmodule Ket.Ops.Links.Stats do
     summary: "Tracked link clicks",
     description: """
     A tracked link's clicks ($link_click) over [from, to) (default the last 30 days): total, visitors (distinct
-    cookieless daily ids, summed per day) and clicks per UTC day. What visitors did after landing is in web
-    analytics and campaigns.report through the link's UTMs.
+    cookieless daily ids, summed per day), filtered (visits the click filters dropped, $link_click_filtered) and
+    both per UTC day. What visitors did after landing is in web analytics and campaigns.report through the link's
+    UTMs.
     """,
     permission: "messaging:read",
     scope: :environment,
@@ -76,7 +82,11 @@ defmodule Ket.Ops.Links.Stats do
           slug: "aZ3kQ9x",
           clicks: 42,
           visitors: 37,
-          by_day: [%{day: "2026-11-21", clicks: 30}, %{day: "2026-11-22", clicks: 12}]
+          filtered: 9,
+          by_day: [
+            %{day: "2026-11-21", clicks: 30, filtered: 7},
+            %{day: "2026-11-22", clicks: 12, filtered: 2}
+          ]
         },
         note: "two days of clicks"
       }

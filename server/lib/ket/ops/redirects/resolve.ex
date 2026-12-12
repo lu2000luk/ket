@@ -8,6 +8,7 @@ defmodule Ket.Ops.Redirects.Resolve do
 
   alias Ket.Error
   alias Ket.Growth.Redirects
+  alias Ket.Ops.Links.FilterRule
   alias OpenApiSpex.Schema
 
   defmodule Input do
@@ -75,9 +76,17 @@ defmodule Ket.Ops.Redirects.Resolve do
           type: :string,
           description: "the Cache-Control to answer: the redirect is never cached"
         },
-        recorded: %Schema{type: :boolean, description: "whether the click was stored"}
+        recorded: %Schema{type: :boolean, description: "whether the click was stored"},
+        reason: %Schema{
+          type: :string,
+          nullable: true,
+          enum: ["filtered", "not_requested", "failed", nil],
+          description:
+            "why no click was stored: a click filter matched (stored as <event>_filtered), record: false, or the store failed"
+        },
+        rule: FilterRule
       },
-      required: [:kind, :location, :status, :cache_control, :recorded]
+      required: [:kind, :location, :status, :cache_control, :recorded, :reason, :rule]
     })
   end
 
@@ -89,8 +98,10 @@ defmodule Ket.Ops.Redirects.Resolve do
     referral code of this environment to the Location to redirect to, and records the click ($link_click or
     $referral_click) for a cookieless daily visitor id built from the forwarded ip, user_agent and host, with
     referrer as $referrer. Answer the redirect with the returned status (302) and cache_control (never cache it).
-    Unknown, paused, archived or expired: not_found. record: false resolves without a click. Call it with a
-    server-side key that has events:write.
+    Unknown, paused, archived or expired: not_found. record: false resolves without a click. A visit the click
+    filters (links.settings_update) match still resolves, with recorded: false, reason "filtered" and the matched
+    rule; it is stored as $link_click_filtered or $referral_click_filtered. Call it with a server-side key that has
+    events:write.
     """,
     permission: "events:write",
     scope: :environment,
@@ -115,9 +126,34 @@ defmodule Ket.Ops.Redirects.Resolve do
           location: "https://example.com/pricing?utm_campaign=spring&utm_source=newsletter",
           status: 302,
           cache_control: "private, no-store",
-          recorded: true
+          recorded: true,
+          reason: nil,
+          rule: nil
         },
         note: "a visit to https://go.example.com/aZ3kQ9x"
+      },
+      %{
+        input: %{
+          env_id: "env_01h455vb4pex5vsknk084sn02q",
+          slug: "aZ3kQ9x",
+          ip: "203.0.113.7",
+          user_agent: "facebookexternalhit/1.1"
+        },
+        output: %{
+          kind: "link",
+          location: "https://example.com/pricing?utm_campaign=spring&utm_source=newsletter",
+          status: 302,
+          cache_control: "private, no-store",
+          recorded: false,
+          reason: "filtered",
+          rule: %{
+            list: "block",
+            type: "ua",
+            value: "facebookexternalhit",
+            preset: "social_previews"
+          }
+        },
+        note: "a link preview fetch, with the social media embeds preset blocked"
       }
     ]
 
@@ -128,14 +164,7 @@ defmodule Ket.Ops.Redirects.Resolve do
     with {:ok, kind, key} <- key(input),
          {:ok, ip} <- ip(input.ip),
          {:ok, hit} <- hit(kind, key, env_id) do
-      recorded =
-        input.record != false and
-          Redirects.click(hit, %{
-            ip: ip,
-            user_agent: input.user_agent,
-            host: input.host,
-            referrer: input.referrer
-          }) == :ok
+      {reason, rule} = record(input, hit, ip)
 
       {:ok,
        %{
@@ -143,8 +172,23 @@ defmodule Ket.Ops.Redirects.Resolve do
          location: hit.location,
          status: 302,
          cache_control: "private, no-store",
-         recorded: recorded
+         recorded: reason == nil,
+         reason: reason,
+         rule: rule
        }}
+    end
+  end
+
+  # `{reason, rule}` of the click: reason nil when it was stored
+  defp record(%{record: false}, _hit, _ip), do: {"not_requested", nil}
+
+  defp record(input, hit, ip) do
+    visitor = %{ip: ip, user_agent: input.user_agent, host: input.host, referrer: input.referrer}
+
+    case Redirects.click(hit, visitor) do
+      :ok -> {nil, nil}
+      {:filtered, rule} -> {"filtered", rule}
+      {:error, _} -> {"failed", nil}
     end
   end
 

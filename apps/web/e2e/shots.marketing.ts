@@ -740,6 +740,7 @@ const LINKS = [
     utm: { source: "newsletter", medium: "email", campaign: "spring" },
     expires_at: ahead(60 * 24 * 30),
     archived_at: null,
+    click_filters: true,
     created_by: "mem_1",
     inserted_at: ago(60 * 24 * 6),
     updated_at: ago(60 * 24 * 6),
@@ -779,7 +780,36 @@ const LINKS = [
 const byDay = Array.from({ length: 14 }, (_, i) => ({
   day: new Date(Date.now() - (13 - i) * 86_400_000).toISOString().slice(0, 10),
   clicks: Math.round(40 + 30 * Math.sin(i / 2)),
+  filtered: Math.round(6 + 4 * Math.cos(i / 3)),
 }));
+const FILTER_PRESETS = [
+  ["known_bots", "Known bots", []],
+  ["search_engines", "Search engines", ["Googlebot", "bingbot", "DuckDuckBot", "YandexBot"]],
+  ["ai_crawlers", "AI crawlers", ["GPTBot", "ChatGPT-User", "ClaudeBot", "PerplexityBot"]],
+  ["social_previews", "Social media embeds", ["facebookexternalhit", "Twitterbot", "Slackbot"]],
+  ["non_browser", "Non-browser UAs", ["curl/", "Wget", "python-requests", "Go-http-client"]],
+  ["monitoring", "Uptime and monitoring", ["UptimeRobot", "Pingdom", "StatusCake"]],
+  ["security_scanners", "Security scanners", ["zgrab", "masscan", "Nuclei", "sqlmap"]],
+].map(([id, name, ua]) => ({
+  id,
+  name,
+  version: 1,
+  ua,
+  empty_ua: id === "non_browser",
+  known_bots: id === "known_bots",
+}));
+const filterTest = (i: Record<string, unknown>) => {
+  const ua = String(i.user_agent ?? "");
+  const f = i.filters as { presets_block?: string[] } | undefined;
+  return /gptbot/i.test(ua) && f?.presets_block?.includes("ai_crawlers")
+    ? {
+        counted: false,
+        rule: { list: "block", type: "ua", value: "GPTBot", preset: "ai_crawlers" },
+        overridden: null,
+        link_filters: true,
+      }
+    : { counted: true, rule: null, overridden: null, link_filters: true };
+};
 const PROGRAMS = [
   {
     id: "rfp_1",
@@ -810,8 +840,31 @@ const PROGRAMS = [
 ];
 const linkOps = {
   "links.list": { links: LINKS, next: null },
-  "links.settings_get": { links_base_url: "https://go.acme.dev/l", referrals_base_url: null },
-  "links.stats": { link: "lnk_1", slug: "spring", clicks: 812, visitors: 604, by_day: byDay },
+  "links.settings_get": {
+    links_base_url: "https://go.acme.dev/l",
+    referrals_base_url: null,
+    filters: {
+      ua_block: [
+        "/^python-/",
+        "AcmeLoadTester/2.4 (internal; +https://wiki.acme.dev/load-testing)",
+      ],
+      ua_allow: [],
+      ip_block: ["10.0.0.0/8", "2001:db8:acme::/48"],
+      ip_allow: ["203.0.113.7"],
+      presets_block: ["ai_crawlers", "non_browser", "monitoring"],
+      presets_allow: [],
+    },
+  },
+  "links.filter_presets": { presets: FILTER_PRESETS },
+  "links.filter_test": filterTest,
+  "links.stats": {
+    link: "lnk_1",
+    slug: "spring",
+    clicks: 812,
+    visitors: 604,
+    filtered: 97,
+    by_day: byDay,
+  },
   "referrals.list_programs": { programs: PROGRAMS, next: null },
   "referrals.stats": {
     program: "friends",
@@ -1849,7 +1902,23 @@ export const MARKETING_SHOTS: Shot[] = [
       { fill: "utm_campaign", value: "spring" },
     ],
   }),
-  s("link-domains", "/messaging/links", linkOps, { click: "Link domains" }),
+  s("link-domains", "/messaging/links", linkOps, { click: "Link settings" }),
+  s("link", "/messaging/links", linkOps, {
+    play: async (page) => {
+      await page.getByText("Spring campaign hero").click();
+      await page.getByRole("dialog").getByText("Filtered").waitFor();
+    },
+  }),
+  s("link-filters", "/messaging/links", linkOps, {
+    click: "Link settings",
+    play: async (page) => {
+      await page.getByRole("tab", { name: "Click filters" }).click();
+      await page
+        .getByRole("textbox", { name: "User agent", exact: true })
+        .fill("Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; GPTBot/1.2)");
+      await page.getByText("Not counted").waitFor();
+    },
+  }),
   s("referrals", "/messaging/links?tab=referrals", linkOps),
   s("crm-syncs", "/messaging/crm", crmOps),
   s("crm-destinations", "/messaging/crm?tab=destinations", crmOps),

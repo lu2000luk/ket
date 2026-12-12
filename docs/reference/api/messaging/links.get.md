@@ -43,6 +43,7 @@ Response `200`:
 ```json
 {
   "archived_at": null,
+  "click_filters": true,
   "created_by": "mem_01h455vb4pex5vsknk084sn02q",
   "destination_url": "https://example.com/pricing",
   "env_id": "env_01h455vb4pex5vsknk084sn02q",

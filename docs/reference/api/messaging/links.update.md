@@ -29,6 +29,7 @@ they were recorded with.
 |---|---|---|---|---|
 | `env_id` | path | string | yes | Environment id (`env_...`) |
 | `id` | path | string | yes | `lnk_` id or slug |
+| `click_filters` | body | boolean |  | false: every visit counts, skipping the env's click filters (default true) |
 | `destination_url` | body | string |  | an http(s) URL |
 | `expires_at` | body | string (date-time) \| null |  | after this the link answers 404 |
 | `name` | body | string \| null |  |  |
@@ -51,6 +52,7 @@ Response `200`:
 ```json
 {
   "archived_at": null,
+  "click_filters": true,
   "created_by": "mem_01h455vb4pex5vsknk084sn02q",
   "destination_url": "https://example.com/pricing",
   "env_id": "env_01h455vb4pex5vsknk084sn02q",

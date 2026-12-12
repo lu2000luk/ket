@@ -104,13 +104,61 @@ Pausing a program (`status: "paused"`) makes its links answer 404 and stops the 
 `links.create` makes a short link `<KET_PUBLIC_URL>/l/<slug>` (7 random characters, or your own `slug`) that
 redirects to `destination_url` with your `utm` values added as `utm_source`, `utm_medium`, `utm_campaign`,
 `utm_term`, `utm_content` and `utm_id`. Every click records `$link_click`; `links.stats` counts clicks and visitors per
-day. After `expires_at` or `links.archive` the link answers 404.
+day, plus the visits the [click filters](#click-filters) dropped. After `expires_at` or `links.archive` the link
+answers 404.
 
 Clicks on both kinds of link use a cookieless daily visitor id (a hash of IP, user agent and host with a daily salt),
 so no cookie is set.
 
 To serve both kinds of link from your own domain (a route in your server or edge function that calls the
 `redirects.resolve` Op), see [Hosting short links on your own domain](self-hosted-redirects.md).
+
+## Click filters
+
+Click filters decide which visits of a short link or referral link count as clicks. Set them per environment in
+**Links → Link settings → Click filters**, or with `links.settings_update` (`filters`). A filtered visit still
+redirects: only the counting changes. It is recorded as `$link_click_filtered` or `$referral_click_filtered`, with the
+link's usual properties plus `filter_type` (`ua` or `ip`), `filter_value` (the entry) and `filter_preset`.
+`links.stats` reports them as `filtered` (per day too) and `referrals.stats` as `filtered_clicks`, next to the clicks.
+
+The filters are six lists:
+
+| List | Entries |
+|---|---|
+| `ua_block`, `ua_allow` | user-agent entries: a substring matched anywhere in any case (`curl/`), or `/regex/`, case-insensitive (`/^python-[a-z]+\//`) |
+| `ip_block`, `ip_allow` | IPv4 or IPv6 addresses and CIDRs (`10.0.0.0/8`, `2001:db8::/32`); an IPv4-mapped IPv6 visitor matches IPv4 entries |
+| `presets_block`, `presets_allow` | ids of the presets below |
+
+Each list holds at most 200 entries of at most 256 bytes. Regexes must compile, and run with a backtracking budget on
+the first 1024 bytes of the user agent. CIDRs are stored masked to their network.
+
+**Precedence:** a visit that matches any allow entry (user agent, IP or preset) counts, even when a block entry also
+matches. Otherwise a visit that matches a block entry is filtered. Otherwise it counts. An allowlist on its own changes
+nothing: use it for exceptions, such as your office IP or your own monitor.
+
+A preset is added by reference, so it follows Ket's updates; each has a `version`. `links.filter_presets` lists them
+with their entries:
+
+| Id | Name | Matches |
+|---|---|---|
+| `known_bots` | Known bots | every user agent on the device-detector bot list, the same list ingest uses for `is_bot` |
+| `search_engines` | Search engines | Googlebot and the other Google crawlers, bingbot, BingPreview, DuckDuckBot, YandexBot, Baiduspider, Applebot, Yahoo! Slurp, Sogou, SeznamBot, Naver Yeti, Qwant, Mojeek, PetalBot, Coc Coc and others |
+| `ai_crawlers` | AI crawlers | GPTBot, ChatGPT-User, OAI-SearchBot, ClaudeBot, Claude-User, Claude-SearchBot, anthropic-ai, PerplexityBot, Perplexity-User, Google-Extended, CCBot, Bytespider, Amazonbot, meta-externalagent, cohere-ai, Applebot-Extended, Diffbot, MistralAI-User, DuckAssistBot and others |
+| `social_previews` | Social media embeds | facebookexternalhit, Twitterbot, LinkedInBot, Slackbot, Discordbot, TelegramBot, WhatsApp, Pinterestbot, redditbot, Embedly, SkypeUriPreview, Iframely, Bluesky, Mastodon and others |
+| `non_browser` | Non-browser UAs | a missing or empty user agent, curl, Wget, python-requests, Go-http-client, okhttp, Java/, axios, node-fetch, libwww-perl, PostmanRuntime, HeadlessChrome, PhantomJS and others |
+| `monitoring` | Uptime and monitoring | UptimeRobot, Pingdom, StatusCake, Site24x7, Better Uptime, Uptime Kuma, Checkly, Datadog, New Relic, GTmetrix, Lighthouse and others |
+| `security_scanners` | Security scanners | zgrab, masscan, Nmap, Nuclei, sqlmap, Nikto, WPScan, Acunetix, Qualys, Nessus, OpenVAS, Censys and others |
+
+`links.filter_test` answers whether a visit with a given `user_agent` and `ip` would count and which entry decided
+it (`rule`, plus `overridden` when an allow entry beat a block entry), against the saved filters or a draft
+`filters`; the settings sheet runs it as you type. A link with `click_filters: false` (`links.create`,
+`links.update`, or **Apply click filters** in its sheet) counts every visit.
+
+```json
+{"env_id": "env_...", "filters": {"presets_block": ["search_engines", "ai_crawlers", "non_browser"], "ip_allow": ["203.0.113.7"]}}
+```
+
+The filters are compiled once per change and cached on each node with the redirects.
 
 ## Attribution
 
