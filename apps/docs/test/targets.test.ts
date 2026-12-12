@@ -14,6 +14,7 @@ import {
   getVersions,
   setDataReader,
 } from "../app/content/store.server.ts";
+import { secure } from "../app/security.ts";
 
 // 30 §12.1, §12.2 (#607): the static hosts' output shaping and the data reader of the function targets.
 
@@ -120,6 +121,17 @@ describe("host files", () => {
     expect(h).toMatch(/^\/\*\n {2}Content-Security-Policy: default-src 'self'/);
     expect(h).toContain("X-Content-Type-Options: nosniff");
     expect(h).toContain("/docs/assets/*\n  Cache-Control: public, max-age=31536000, immutable");
+    // the try-it script runner evaluates code in a worker
+    expect(h).toMatch(/script-src [^;]*'unsafe-eval'/);
+  });
+
+  it("adds security headers to server responses, also immutable ones, keeping their own", () => {
+    const own = secure(new Response("x", { headers: { "Referrer-Policy": "no-referrer" } }));
+    expect(own.headers.get("Content-Security-Policy")).toMatch(/^default-src 'self'/);
+    expect(own.headers.get("X-Content-Type-Options")).toBe("nosniff");
+    expect(own.headers.get("Referrer-Policy")).toBe("no-referrer");
+    const fetched = Response.redirect("https://docs.example/a", 301);
+    expect(secure(fetched).headers.get("X-Content-Type-Options")).toBe("nosniff");
   });
 
   it("builds the Vercel config: redirects, headers, files, function, 404", () => {

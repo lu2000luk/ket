@@ -59,7 +59,9 @@ move everything below the base so each file sits at its URL path, and turn the p
 `check:targets` builds each target, checks the layout, host files, Build Output config and file limits (Pages:
 20 000 files, 100 route rules, 2 000 redirects) and runs each function in Node against the built files. Deploys run
 from the manual `docs-deploy.yml` workflow (`wrangler pages deploy`, `netlify deploy --no-build`, `vercel deploy
---prebuilt`; tokens from repo secrets). Local Pages smoke, by hand (it downloads workerd, so it is not a dependency):
+--prebuilt`; tokens from repo secrets; its `public_url` input is required, since static targets prerender
+the sitemap, `robots.txt` and `llms.txt`). Static files get the security headers from the host files, server
+responses from the root middleware (`app/security.ts`). Local Pages smoke, by hand (it downloads workerd, so it is not a dependency):
 
 ```sh
 DOCS_TARGET=cloudflare pnpm --filter @ket/docs build

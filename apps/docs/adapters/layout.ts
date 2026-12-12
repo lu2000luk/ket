@@ -12,6 +12,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
+import { SECURITY } from "../app/security.ts";
 
 /** The four static-host targets; `docker` keeps the react-router-serve layout. */
 export const TARGETS = ["static", "cloudflare", "netlify", "vercel"] as const;
@@ -105,15 +106,7 @@ export function publishLayout(client: string, base: string, app?: string) {
   if (app) writeTwins(app, client, base);
 }
 
-/** Content-Security-Policy of every target (30 §12.1); React Router's hydration data is an inline script. */
-export const CSP =
-  "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; connect-src 'self'; worker-src 'self' blob:; frame-ancestors 'self'; base-uri 'self'";
-
-export const SECURITY: Record<string, string> = {
-  "Content-Security-Policy": CSP,
-  "X-Content-Type-Options": "nosniff",
-  "Referrer-Policy": "strict-origin-when-cross-origin",
-};
+export { CSP, SECURITY } from "../app/security.ts";
 
 export const IMMUTABLE = "public, max-age=31536000, immutable";
 

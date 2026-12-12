@@ -15,6 +15,10 @@ import appCss from "./app.css?url";
 import { NotFound } from "./components/not-found.tsx";
 import { locate } from "./content/locate.server.ts";
 import { versionTo } from "./content/versions.ts";
+import { secure } from "./security.ts";
+
+// every server response, resource routes included (30 §12.1)
+export const middleware: Route.MiddlewareFunction[] = [async (_args, next) => secure(await next())];
 
 export const links: Route.LinksFunction = () => [{ rel: "stylesheet", href: appCss }];
 

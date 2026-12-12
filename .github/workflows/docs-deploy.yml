@@ -14,8 +14,8 @@ on:
         description: "DOCS_BASE: / on a docs domain, /docs below a site"
         default: "/"
       public_url:
-        description: "DOCS_PUBLIC_URL: the site's origin (canonical links, sitemap, llms.txt)"
-        default: ""
+        description: "DOCS_PUBLIC_URL: the site's origin, e.g. https://docs.example.com (canonical links, sitemap, llms.txt)"
+        required: true
       versions:
         description: "DOCS_VERSIONS: all-current-major, latest, all, next or x.y lines"
         default: "all-current-major"
@@ -40,8 +40,13 @@ jobs:
       - id: targets
         env:
           TARGETS: ${{ inputs.targets }}
+          PUBLIC_URL: ${{ inputs.public_url }}
         run: |
           set -euo pipefail
+          # prerendered sitemap.xml, robots.txt and llms.txt would otherwise name http://localhost
+          if [[ ! "$PUBLIC_URL" =~ ^https?://[^/]+ ]]; then
+            echo "public_url must be the site's origin (https://docs.example.com)" >&2; exit 1
+          fi
           out=()
           IFS=',' read -ra list <<< "$TARGETS"
           for t in "${list[@]}"; do
