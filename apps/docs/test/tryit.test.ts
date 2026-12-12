@@ -18,7 +18,7 @@ import { type Expect, fixturesFor, resolveTokens } from "../app/runner/presets.t
 import { createHash as shimHash } from "../app/runner/shims/crypto.ts";
 import { checkBill, startBill } from "../app/tryit/bill-check.ts";
 import { buildTryit, type TryitData } from "../app/tryit/build.ts";
-import { checkEnv } from "../app/tryit/env-check.ts";
+import { checkEnv, DB_SCHEMES, typeError } from "../app/tryit/env-check.ts";
 import { headers, sign, verify } from "../app/tryit/webhook-sig.ts";
 
 type Obj = Record<string, unknown>;
@@ -255,6 +255,51 @@ describe("bill check", () => {
 });
 
 describe(".env check", () => {
+  it("speaks Ket.Config's messages and knows every catalog type", () => {
+    const config = readFileSync(join(repo, "server/lib/ket/config.ex"), "utf8");
+    const repoEx = readFileSync(join(repo, "server/lib/ket/repo.ex"), "utf8");
+    const schemes = /@schemes \[([^\]]*)\]/
+      .exec(repoEx)?.[1]
+      .match(/"[^"]+"/g)
+      ?.map((x) => JSON.parse(x));
+    expect(DB_SCHEMES).toEqual(schemes);
+    // one invalid value per type the check validates; the rest Ket.Config checks at boot only
+    const bad: Record<string, string> = {
+      boolean: "yes",
+      port: "70000",
+      "integer ≥ 1": "0",
+      "integer ≥ 0": "-1",
+      "number 0–1": "2",
+      "absolute path": "rel",
+      "storage URL": "s3x",
+      URL: "nope",
+      "database URL": "mysql://h/db",
+    };
+    const open = new Set([
+      "secret",
+      "keyring",
+      "KMS URI",
+      "role list",
+      "enum",
+      "string",
+      "identifier",
+      "CIDR and preset list",
+      "CIDR list",
+      "header list",
+      "field=header list",
+    ]);
+    for (const v of data.config.vars) {
+      if (v.values?.length || open.has(v.type)) continue;
+      expect(Object.keys(bad), `a new type ${v.type}: validate it in env-check.ts`).toContain(
+        v.type,
+      );
+      const msg = typeError(v, bad[v.type]);
+      expect(msg, v.name).not.toBeNull();
+      const elixir = v.type === "database URL" ? '"a URL with scheme #{' : `"${msg}"`;
+      expect(config, `${v.name}: "${msg}" is not Ket.Config's message`).toContain(elixir);
+    }
+  });
+
   it("reports unknown names, types, secrets and missing required ones", () => {
     const { vars } = data.config;
     const r = checkEnv(

@@ -1171,3 +1171,7 @@ html:not(.js) :is(.tryit, .tryit-open) {
   outline: 2px solid var(--ring);
   outline-offset: 1px;
 }
+.tryit-panel [aria-invalid="true"]:focus-visible {
+  outline-color: var(--destructive-foreground);
+  outline-offset: -1px;
+}
