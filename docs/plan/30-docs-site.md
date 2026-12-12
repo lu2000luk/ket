@@ -156,6 +156,16 @@ The `docs` CI job's drift check (`git diff --exit-code`) covers every new genera
 
 A page's URL is its path under `docs/` without `.md`, with `README` dropped: `docs/hosting/docker.md` → `<base>/hosting/docker`, `docs/reference/api/flags/flags.list.md` → `<base>/reference/api/flags/flags.list`. `<url>.md` is its markdown twin. `<base>` is `DOCS_BASE`: `/docs` in Docker and behind Ket, `/` on a public domain (§12.1). Aliases answer `301` to the new path (static targets: generated redirect files; Docker: the server).
 
+### 5.5 As built (Milestone F, #600)
+
+- **HTML, not HAST.** `scripts/data.mjs` renders each page with unified (remark-parse, remark-gfm, a GitHub-alert plugin, remark-rehype, rehype-slug, a rewrite pass) to an HTML string with Shiki already applied; `.data/<version>/pages/<path>.json` holds `{html, toc, md}` and the page renders it with `dangerouslySetInnerHTML`. Copy buttons, code tabs and internal links work through delegated handlers on the article, so `hast-util-to-jsx-runtime` is not used. Shiki 4.6 has no CSS-variables theme: `app/content/highlight.ts` defines one whose colors are `var(--code-*)`, so one render serves both themes. Raw HTML in markdown passes an allowlist; any other tag is shown as text.
+- **Twins in middleware.** The page route's middleware answers `<url>.md` and `Accept: text/markdown` (without `text/html`) for the same path list (aliases `301`, unknown `404`, `Vary: Accept`); there is no separate `page-md` route. Links in a twin point at other twins.
+- **Basename.** React Router's basename must start with Vite's `base` during prerender, so it is `/docs/` (trailing slash) and `base` is `/docs/`. Prerendered files land in `build/client/docs/…`; `react-router-serve` mounts `build/client` at `/docs/`, so in Docker pages render on the server from `.data/` and the prerendered HTML is what static targets (#607) publish.
+- **Tabs and sections.** The tabs are the folder READMEs that `docs/README.md` (new, the home page) links to. A README list item contributes every link of its first paragraph; a table contributes the first link of each row; a heading or a `Label:` paragraph before a list names a sidebar section. A page inside a folder that the same README lists is shown once, in that folder's group. Pages no README lists are appended to the nearest README's group, by `order` then title; `hidden` pages are left out. Groups with more than 60 descendants (the 1284 API pages) are collapsed unless they hold the current page, so the loader ships a pruned tree.
+- **Assets.** Images and other non-markdown files that pages link to under `docs/` are copied to `public/_files/<repo path>`; links outside `docs/` (or into `plan/`, `spikes/`) go to `DOCS_REPO_URL/blob/DOCS_REF/…` when set, else they become plain text.
+- **Tokens.** The dashboard's `:root`/`.dark` blocks moved to `packages/ui/styles/tokens.css`; both apps import that file and the theme-derive drift test reads it.
+- **Size budget.** `pnpm --filter @ket/docs check:size` checks initial JS ≤ 90 KB gz, CSS ≤ 20 KB gz and a reference page's HTML ≤ 150 KB. It was not run (no-benchmark rule); the build output shows React 19 plus React Router 8 near 110 KB gz of initial JS, over the budget: #614 decides between a higher budget and trimming.
+
 ## 6. Information architecture
 
 ### 6.1 Tabs

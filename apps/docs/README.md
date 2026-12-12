@@ -1,0 +1,24 @@
+# @ket/docs
+
+The Ket docs site (docs/plan/30-docs-site.md): React Router 8 in framework mode rendering the repo's `docs/`
+(without `docs/plan` and `docs/spikes`). Markdown in `docs/` is the only source; nothing here is content.
+
+```sh
+pnpm --filter @ket/docs build        # scripts/data.mjs (docs → .data/latest) then react-router build (prerenders every page)
+pnpm --filter @ket/docs start        # react-router-serve build/server/index.js (PORT, default 3000)
+pnpm --filter @ket/docs test         # content pipeline (Vitest)
+pnpm --filter @ket/docs shots        # Playwright screenshots of the built site, light and dark (e2e/shots)
+pnpm --filter @ket/docs check:size   # file-size budgets of the build
+```
+
+Build env: `DOCS_BASE` (`/docs`; `/` on a public domain), `DOCS_TARGET` (`docker`; `static`), `DOCS_REPO_URL`
+(links into the repo outside the site, the repository button), `DOCS_REF` (their ref, `HEAD`), `DOCS_PUBLIC_URL`
+(absolute links in the markdown twins). Runtime env (Docker server and `_config.js`): `DOCS_FEATURE_<NAME>`
+switches (`on`/`off`, 30 §12.4), `DOCS_PUBLIC_URL`, `PORT`.
+
+Routes: every page at `<base>/<path>`, its markdown twin at `<base>/<path>.md` (home: `<base>/index.md`) and on
+`Accept: text/markdown`, `<base>/_config.js` (feature switches, theme before first paint), `<base>/_health`.
+
+Navigation comes from the README link lists: `docs/README.md` lists the tabs, each tab's README its pages, a link to
+a folder's README nests that folder, and pages no README lists are appended to their folder. Optional page metadata
+is one comment on the first line: `<!-- ket: aliases=guides/old.md order=3 hidden -->`.

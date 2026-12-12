@@ -1,0 +1,14 @@
+{
+  "comment": "Heading text → anchor, shared by the docs site's rehype-slug and Ket.Docs.read/2 sections (30 §5.3)",
+  "cases": [
+    ["Getting started", "getting-started"],
+    ["`flags.list`", "flagslist"],
+    ["API & SDKs", "api--sdks"],
+    ["What's new?", "whats-new"],
+    ["Step 1: install", "step-1-install"],
+    ["snake_case_name", "snake_case_name"],
+    ["Rate limits (per key)", "rate-limits-per-key"],
+    ["KET_DOCS_UPSTREAM", "ket_docs_upstream"],
+    ["The `bill.toml` file", "the-billtoml-file"]
+  ]
+}
