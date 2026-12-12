@@ -11675,6 +11675,10 @@
       "source": "packages/script-types/examples/owner-2-engagement-discount.ts",
       "code": "events.event(\"eventId\").trigger = hook({ prefetch: { kv: [\"suggestedDiscount\"] } }, async (ctx) => {\n  // verified: a public-key client can claim any appId; only a Ket user token (01 §4.7) or a server key proves it.\n  if (ctx.user?.appId && ctx.user.verified && ctx.userTriggerCount > 10) {   // triggered more than 10 times\n    if ((await utils.app.db(\"kv\").get(`plan:${ctx.user.appId}`)) === \"free\") {   // the customer's own Redis\n      await ctx.user.kv.set(\"suggestedDiscount\", (old) =>                         // Ket User Store, CAS updater (idempotent per event uuid)\n        Math.min(utils.int(old) + 5, ctx.config.maxFreeUserDiscount));            // capped at the config value (OD-03)\n    }\n  }\n}); // sync (default): this user's later hooked events wait for it, so each sees the previous write (§6.3)\n// the app reads suggestedDiscount via GET /c/v1/users/{app_user_id}/kv?keys=suggestedDiscount (sk) or the server SDK\n// Fixture: 11 verified events → suggestedDiscount = 5; the same batch replayed to a second node + WAL replay → still 5;\n// 11 unverified (pk, no token) events → no write."
     },
+    "users.identified": {
+      "source": "docs/scripts/debugging.md",
+      "code": "users.identified = async (ctx) => {\n  ctx.log.info(\"identified\", { plan: String(ctx.user.props.plan ?? \"free\") });\n  if (!ctx.user.verified) ctx.log.warn(\"unverified identify\");\n};"
+    },
     "crash.report": {
       "source": "packages/script-types/examples/owner-3-server-crash-alert.ts",
       "code": "crash.report = async (ctx) => {\n  if (ctx.client === ctx.clients(\"server\")) {\n    ctx.setPriority(5);                                                // 1–5, 5 = most urgent (OD-06)\n    await utils.discordWebhook(secrets.ref(\"alertsWebhook\"), {         // ref = \"https://ket-secret.invalid/alertsWebhook\"\n      content: \"@everyone SERVER CRASHED!\",\n      allowedMentions: { parse: [\"everyone\"] },\n      files: [utils.file(\"crash.txt\", ctx.crash.fullContent)],\n    });\n  }\n};\n// Fixture: secret = \"https://discord.com/api/webhooks/1/abc\"; mock Discord (DNS-pinned in test) receives one multipart POST\n// with payload_json.content and files[0]=crash.txt; effect crash.set_priority=5; a pk-reported crash claiming \"server\" → no call."
@@ -11690,6 +11694,18 @@
     "schedules.cron": {
       "source": "docs/guides/ad-spend-and-roas.md",
       "code": "schedules.cron(\"tiktokSpend\", \"0 */6 * * *\").run = async () => {\n  const state = (await utils.adSpend.state(\"tiktok\")) as { refreshToken?: string } | null;\n  const rows = [{ date: \"2026-12-04\", spend: 120.5, currency: \"USD\", campaignId: \"1801\", campaignName: \"Winter\" }];\n  const { rejected } = await utils.adSpend.upsert(\"tiktok\", rows);\n  if (rejected.length > 0) console.warn(JSON.stringify(rejected));\n  await utils.adSpend.setState(\"tiktok\", { cursor: \"2026-12-04\", refreshToken: state?.refreshToken ?? null });\n};"
+    },
+    "computed.compute": {
+      "source": "docs/scripts/endpoints.md",
+      "code": "computed.value(\"plan_badge\", { ttlMs: 300_000 }).compute = async (ctx) => {\n  const plan = await ctx.user?.kv.get(\"plan\");\n  return plan === \"pro\" ? \"PRO\" : null;\n};"
+    },
+    "http.route": {
+      "source": "docs/recipes/identity-verification/README.md",
+      "code": "http.route(\"GET /me/discount\").handle = hook(\r\n  { auth: \"pk_verified\", cors: { origins: [\"https://app.example.com\"] } },\r\n  async (ctx) => {\r\n    // over a public key, ctx.user is the user the token proves; a secret key names no user\r\n    if (!ctx.user) return new Response(\"this route is for signed-in users\", { status: 400 });\r\n    return { discount: utils.int(await ctx.user.kv.get(\"suggestedDiscount\")) };\r\n  },\r\n);"
+    },
+    "webhooks.receive": {
+      "source": "docs/scripts/endpoints.md",
+      "code": "webhooks.incoming(\"stripe\").receive = async (ctx) => {\n  const evt = ctx.webhook.json<{ type: string; data: { object: { client_reference_id?: string; amount_total?: number } } }>();\n  if (evt.type !== \"checkout.session.completed\") return;\n  const appId = evt.data.object.client_reference_id;\n  if (!appId) return;\n  await events.trigger(\"purchase\", { user: { appId }, props: { amount: evt.data.object.amount_total ?? 0 } });\n};"
     },
     "ui.props": {
       "source": "docs/guides/ui-kit/script-props.md",
@@ -13408,7 +13424,12 @@
       "page": "events.md#usersapi",
       "doc": "",
       "signature": "users: Ket.UsersApi",
-      "examples": [],
+      "examples": [
+        {
+          "source": "docs/recipes/identity-verification/README.md",
+          "code": "if (!ctx.user) return new Response(\"this route is for signed-in users\", { status: 400 });\r\nreturn { discount: utils.int(await ctx.user.kv.get(\"suggestedDiscount\")) };"
+        }
+      ],
       "members": [
         {
           "name": "created",
@@ -13424,7 +13445,12 @@
           "optional": false,
           "signature": "get identified(): HookPoint<UserLifecycleContext>",
           "doc": "",
-          "examples": []
+          "examples": [
+            {
+              "source": "docs/scripts/debugging.md",
+              "code": "users.identified = async (ctx) => {\n  ctx.log.info(\"identified\", { plan: String(ctx.user.props.plan ?? \"free\") });\n  if (!ctx.user.verified) ctx.log.warn(\"unverified identify\");\n};"
+            }
+          ]
         },
         {
           "name": "merged",
@@ -13448,7 +13474,12 @@
           "optional": false,
           "signature": "get(ref: UserRef): Promise<User | null>",
           "doc": "",
-          "examples": []
+          "examples": [
+            {
+              "source": "docs/scripts/endpoints.md",
+              "code": "http.route(\"GET /credits/:userId\").handle = hook({ auth: \"sk\" }, async (ctx) => {\n  const user = await users.get({ appId: ctx.params.userId });\n  if (!user) return new Response(\"unknown user\", { status: 404 });\n  return { user: ctx.params.userId, credits: (await user.kv.get(\"credits\")) ?? 0 };\n});"
+            }
+          ]
         }
       ]
     },
@@ -13550,7 +13581,12 @@
       "page": "feedback.md#feedbackapi",
       "doc": "",
       "signature": "feedback: Ket.FeedbackApi",
-      "examples": [],
+      "examples": [
+        {
+          "source": "docs/scripts/endpoints.md",
+          "code": "http.route(\"POST /feedback\").handle = hook({ auth: \"pk\" }, async (ctx) => {\n  const body = (await ctx.request.json()) as { text?: string };\n  if (!body.text) return new Response(\"text is required\", { status: 400 });\n  ctx.log.info(\"feedback\", { from: ctx.auth.kind, length: body.text.length });\n  return { ok: true };\n});"
+        }
+      ],
       "members": [
         {
           "name": "submitted",
@@ -13916,7 +13952,12 @@
       "page": "schedules-jobs-computed-http-webhooks.md#jobsapi",
       "doc": "",
       "signature": "jobs: Ket.JobsApi",
-      "examples": [],
+      "examples": [
+        {
+          "source": "docs/scripts/jobs-and-schedules.md",
+          "code": "jobs.job<{ orderId: string }>(\"refund\").run = async (ctx) => {\n  ctx.log.info(\"refund\", { order: ctx.job.args.orderId, attempt: ctx.invocation.attempt });\n  const r = await utils.fetch(secrets.ref(\"billingApi\"), {\n    method: \"POST\",\n    json: { refund: ctx.job.args.orderId },\n  });\n  if (!r.ok) throw new Error(`billing answered ${r.status}`); // retried\n};"
+        }
+      ],
       "members": [
         {
           "name": "job",
@@ -13924,7 +13965,12 @@
           "optional": false,
           "signature": "job<A extends JsonObject = JsonObject>(name: string): { get run(): HookPoint<JobContext<A>>; set run(h: HookSlot<JobContext<A>>) }",
           "doc": "",
-          "examples": []
+          "examples": [
+            {
+              "source": "docs/scripts/jobs-and-schedules.md",
+              "code": "jobs.job<{ orderId: string }>(\"refund\").run = async (ctx) => {\n  ctx.log.info(\"refund\", { order: ctx.job.args.orderId, attempt: ctx.invocation.attempt });\n  const r = await utils.fetch(secrets.ref(\"billingApi\"), {\n    method: \"POST\",\n    json: { refund: ctx.job.args.orderId },\n  });\n  if (!r.ok) throw new Error(`billing answered ${r.status}`); // retried\n};"
+            }
+          ]
         },
         {
           "name": "enqueue",
@@ -13943,7 +13989,12 @@
       "page": "schedules-jobs-computed-http-webhooks.md#computedapi",
       "doc": "",
       "signature": "computed: Ket.ComputedApi",
-      "examples": [],
+      "examples": [
+        {
+          "source": "docs/scripts/endpoints.md",
+          "code": "computed.value(\"plan_badge\", { ttlMs: 300_000 }).compute = async (ctx) => {\n  const plan = await ctx.user?.kv.get(\"plan\");\n  return plan === \"pro\" ? \"PRO\" : null;\n};"
+        }
+      ],
       "members": [
         {
           "name": "set",
@@ -13951,7 +14002,12 @@
           "optional": false,
           "signature": "set<K extends string>(key: K, value: CompVal<K>, opts?: { user?: UserRef; ttlMs?: number; public?: boolean }): Promise<void>",
           "doc": "",
-          "examples": []
+          "examples": [
+            {
+              "source": "docs/scripts/endpoints.md",
+              "code": "await computed.set(\"plan_badge\", plan === \"pro\" ? \"PRO\" : null, { user: ctx.user, ttlMs: 86_400_000 });"
+            }
+          ]
         },
         {
           "name": "get",
@@ -13975,7 +14031,12 @@
           "optional": false,
           "signature": "value<K extends string>(key: K, opts?: { ttlMs?: number }): { get compute(): HookPoint<ComputeContext<K>>; set compute(h: HookSlot<ComputeContext<K>, CompVal<K>>) }",
           "doc": "Read-through compute on /c/v1/compute/<key> miss; result cached ttlMs (default 60 s).",
-          "examples": []
+          "examples": [
+            {
+              "source": "docs/scripts/endpoints.md",
+              "code": "computed.value(\"plan_badge\", { ttlMs: 300_000 }).compute = async (ctx) => {\n  const plan = await ctx.user?.kv.get(\"plan\");\n  return plan === \"pro\" ? \"PRO\" : null;\n};"
+            }
+          ]
         }
       ]
     },
@@ -14106,7 +14167,12 @@
           "optional": false,
           "signature": "route(spec: `${HttpMethod} /${string}`): { get handle(): HookPoint<HttpContext>; set handle(h: HookSlot<HttpContext, Response | JsonValue>) }",
           "doc": "",
-          "examples": []
+          "examples": [
+            {
+              "source": "docs/recipes/identity-verification/README.md",
+              "code": "http.route(\"GET /me/discount\").handle = hook(\r\n  { auth: \"pk_verified\", cors: { origins: [\"https://app.example.com\"] } },\r\n  async (ctx) => {\r\n    // over a public key, ctx.user is the user the token proves; a secret key names no user\r\n    if (!ctx.user) return new Response(\"this route is for signed-in users\", { status: 400 });\r\n    return { discount: utils.int(await ctx.user.kv.get(\"suggestedDiscount\")) };\r\n  },\r\n);"
+            }
+          ]
         }
       ]
     },
@@ -14117,7 +14183,12 @@
       "page": "schedules-jobs-computed-http-webhooks.md#webhooksapi",
       "doc": "",
       "signature": "webhooks: Ket.WebhooksApi",
-      "examples": [],
+      "examples": [
+        {
+          "source": "docs/recipes/server-crash-alert/README.md",
+          "code": "test(\"a server crash pages the team\", async () => {\r\n  const discord = mockFetch({ \"https://discord.com/api/webhooks/*\": { status: 204 } });\r\n  const r = await invoke(\"crash.report\", fixtures.crash({ client: \"server\" }), {\r\n    script: \"ket/scripts/server-crash-alert/index.ts\",\r\n    secrets: { alertsWebhook: \"https://discord.com/api/webhooks/1/abc\" },\r\n  });\r\n  expect(r.effects).toContainEqual({ t: \"crash.set_priority\", v: 5 });\r\n  expect(discord.calls).toHaveLength(1);\r\n});"
+        }
+      ],
       "members": [
         {
           "name": "incoming",
@@ -14125,7 +14196,12 @@
           "optional": false,
           "signature": "incoming(name: string): { get receive(): HookPoint<IncomingWebhookContext>; set receive(h: HookSlot<IncomingWebhookContext>) }",
           "doc": "",
-          "examples": []
+          "examples": [
+            {
+              "source": "docs/scripts/endpoints.md",
+              "code": "webhooks.incoming(\"stripe\").receive = async (ctx) => {\n  const evt = ctx.webhook.json<{ type: string; data: { object: { client_reference_id?: string; amount_total?: number } } }>();\n  if (evt.type !== \"checkout.session.completed\") return;\n  const appId = evt.data.object.client_reference_id;\n  if (!appId) return;\n  await events.trigger(\"purchase\", { user: { appId }, props: { amount: evt.data.object.amount_total ?? 0 } });\n};"
+            }
+          ]
         }
       ]
     },
@@ -14162,7 +14238,12 @@
           "optional": false,
           "signature": "get(name: SecretName): Promise<string>",
           "doc": "Plaintext, for SDKs that need the raw value. Any project secret; the bridge scrubs the value from this invocation's logs (§11).",
-          "examples": []
+          "examples": [
+            {
+              "source": "docs/scripts/config-and-secrets.md",
+              "code": "events.event(\"signup\").trigger.background = async (ctx) => {\n  const key = await secrets.get(\"mailerKey\"); // plaintext, for an SDK that wants the raw value\n  ctx.log.info(\"mailer configured\", { length: key.length });\n};"
+            }
+          ]
         }
       ]
     },
@@ -14186,7 +14267,12 @@
           "optional": false,
           "signature": "now(): EpochMs",
           "doc": "coarse: advances on I/O",
-          "examples": []
+          "examples": [
+            {
+              "source": "docs/scripts/context-and-effects.md",
+              "code": "const last7d = await u.eventCount(\"purchase\", { sinceMs: utils.now() - utils.days(7) });\nctx.log.info(\"purchase\", { total, pro, last7d });"
+            }
+          ]
         },
         {
           "name": "today",
@@ -14331,7 +14417,12 @@
           "optional": false,
           "signature": "fetch(url: string | SecretRef, init?: Omit<RequestInit, \"headers\" | \"cache\"> & { headers?: Record<string, string | SecretRef>; timeoutMs?: number; /** Response cache (R-35, 16 §15; planned, #319): off unless set; \"http\" follows the response's cache headers (RFC 9111). The response carries ket-cache: hit | stale | revalidated | miss | bypass */ cache?: \"http\" | FetchCacheOptions; json?: JsonValue; /** response body cap in bytes (≤ 8 MiB); a larger body fails with quota_exceeded */ maxBytes?: number; /** Standard Webhooks signature headers from a named secret, computed server side */ sign?: { secret: string; id?: string } }): Promise<Response>",
           "doc": "fetch with secret refs, timeout and JSON helpers. Sent as {url_ref, …} straight to bridge op net.fetch (no global fetch);\nglobal fetch() also works for plain URLs via the Egress entrypoint.",
-          "examples": []
+          "examples": [
+            {
+              "source": "docs/scripts/config-and-secrets.md",
+              "code": "await utils.fetch(secrets.ref(\"crmApi\"), {\n  method: \"POST\",\n  headers: { authorization: `Bearer ${secrets.ref(\"crmToken\")}` },\n  json: { user: ctx.user?.appId ?? null, event: ctx.event.name },\n});"
+            }
+          ]
         },
         {
           "name": "discordWebhook",
@@ -14352,7 +14443,12 @@
           "optional": false,
           "signature": "slackWebhook(url: string | SecretRef, msg: SlackMessage): Promise<WebhookResult>",
           "doc": "",
-          "examples": []
+          "examples": [
+            {
+              "source": "docs/scripts/config-and-secrets.md",
+              "code": "await utils.slackWebhook(secrets.ref(\"opsSlack\"), { text: `New crash: ${ctx.issue.title}` });\n\n// a secret base URL with a path after it\nawait utils.fetch(`${secrets.ref(\"statusApi\")}/incidents`, { method: \"POST\", json: { title: ctx.issue.title } });\n\n// a secret inside a header value\nawait utils.fetch(\"https://api.example.com/v1/alerts\", {\n  method: \"POST\",\n  headers: { \"x-api-key\": secrets.ref(\"exampleApiKey\") },\n  json: { issue: ctx.issue.shortId },\n});"
+            }
+          ]
         },
         {
           "name": "webhook",
@@ -14415,7 +14511,12 @@
           "optional": false,
           "signature": "ext: { readonly [name: string]: (args: JsonObject) => Promise<JsonValue> }",
           "doc": "Functions exposed by Elixir hook modules via ext_functions/0 (§13).",
-          "examples": []
+          "examples": [
+            {
+              "source": "docs/scripts/elixir-hooks.md",
+              "code": "events.event(\"login\").trigger.background = async (ctx) => {\n  const groups = await utils.ext.ldapGroups({ uid: ctx.user?.appId ?? \"\" });\n  ctx.log.info(\"groups\", { groups });\n};"
+            }
+          ]
         },
         {
           "name": "scratchpad",
