@@ -1,6 +1,6 @@
 // check:size (30 §16): file-size budgets of a built `docker` target, gzip level 9. A CI file check, not a timing:
-// initial JS of a prose page ≤ 90 KB gz, CSS ≤ 20 KB gz, prerendered HTML of a reference page ≤ 150 KB; the try-it
-// core (panel and mock worker) ≤ 120 KB gz and each validator chunk ≤ 60 KB gz (30 §8.5).
+// initial JS of a prose page ≤ 90 KB gz, CSS ≤ 20 KB gz, prerendered HTML of a reference page ≤ 150 KB, search index
+// per version ≤ 600 KB gz; the try-it core (panel and mock worker) ≤ 120 KB gz and each validator chunk ≤ 60 KB gz (30 §8.5).
 //   pnpm --filter @ket/docs build && pnpm --filter @ket/docs check:size
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -43,8 +43,14 @@ for (const f of files.filter((f) => /[\\/]mock-v-[^\\/]+\.js$/.test(f))) {
   if (gz(f) > 60 * KB) problems.push(`${f}: ${(gz(f) / KB).toFixed(1)} KB gz > 60 KB`);
 }
 
+const indexes = files.filter((f) => /[\\/]_search[\\/][^\\/]+\.json$/.test(f));
+if (!indexes.length) problems.push("no search index in build/client/_search");
+const index = Math.max(0, ...indexes.map(gz));
+for (const f of indexes)
+  if (gz(f) > 600 * KB) problems.push(`${f}: ${(gz(f) / KB).toFixed(1)} KB gz > 600 KB`);
+
 console.log(
-  `check:size: initial JS ${(js / KB).toFixed(1)} KB gz, CSS ${(css / KB).toFixed(1)} KB gz, try-it core ${(tryit / KB).toFixed(1)} KB gz, largest validators ${(validators / KB).toFixed(1)} KB gz`,
+  `check:size: initial JS ${(js / KB).toFixed(1)} KB gz, CSS ${(css / KB).toFixed(1)} KB gz, try-it core ${(tryit / KB).toFixed(1)} KB gz, largest validators ${(validators / KB).toFixed(1)} KB gz, search index ${(index / KB).toFixed(1)} KB gz`,
 );
 if (problems.length) {
   console.error(problems.join("\n"));

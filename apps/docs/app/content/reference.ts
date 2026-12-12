@@ -38,6 +38,8 @@ export interface RefData {
   errors: Map<string, { status: number; meaning: string }>;
   /** config.json vars, in env-vars.md order */
   config: Obj[];
+  /** bill.json (bill keys for search) */
+  bill?: Obj | null;
 }
 
 const readJson = (file: string): Obj | null =>
@@ -78,6 +80,7 @@ export function loadReference(
     webhooks: readJson(join(dataDir, "webhook-events.json")),
     errors,
     config: arr(readJson(join(dataDir, "config.json"))?.vars).map(obj),
+    bill: readJson(join(dataDir, "bill.json")),
   } satisfies RefData;
 }
 

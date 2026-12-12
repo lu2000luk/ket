@@ -23,7 +23,10 @@ Build env: `DOCS_BASE` (`/docs`; `/` on a public domain), `DOCS_TARGET` (`docker
 switches (`on`/`off`, 30 §12.4), `DOCS_PUBLIC_URL`, `PORT`.
 
 Routes: every page at `<base>/<path>`, its markdown twin at `<base>/<path>.md` (home: `<base>/index.md`) and on
-`Accept: text/markdown`, `<base>/_config.js` (feature switches, theme before first paint), `<base>/_health`.
+`Accept: text/markdown`, `<base>/_config.js` (feature switches, theme before first paint), `<base>/_health`, and
+search: `<base>/api/search?q=&version=&tab=&kind=&limit=` (JSON) and `<base>/search?q=` (the page that works without
+JavaScript; neither on the `static` target). The search dialog (`⌘K`, `/`) loads `<base>/_search/<version>.json`,
+the MiniSearch index `scripts/data.mjs` builds next to the pages.
 
 Navigation comes from the README link lists: `docs/README.md` lists the tabs, each tab's README its pages, a link to
 a folder's README nests that folder, and pages no README lists are appended to their folder. Optional page metadata

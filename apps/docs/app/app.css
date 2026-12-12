@@ -121,6 +121,43 @@ dialog.sheet[open] {
   }
 }
 
+/* the search dialog grows from the top (DESIGN.md popupMotion: scale .96 + fade, 140ms in, 100ms out) */
+dialog.search-dialog {
+  opacity: 0;
+  scale: 0.96;
+  transform-origin: 50% 0;
+  transition:
+    opacity 100ms var(--ease-out),
+    scale 100ms var(--ease-out),
+    display 100ms allow-discrete,
+    overlay 100ms allow-discrete;
+}
+dialog.search-dialog[open] {
+  opacity: 1;
+  scale: 1;
+  transition-duration: 140ms;
+}
+@starting-style {
+  dialog.search-dialog[open] {
+    opacity: 0;
+    scale: 0.96;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  dialog.search-dialog,
+  dialog.sheet {
+    transition: none;
+  }
+}
+.search-hits mark {
+  background: none;
+  color: var(--brand-text);
+}
+/* in the one-line snippet a match only darkens: accent on every word would be noise */
+.search-hits .hit-snippet mark {
+  color: var(--foreground);
+}
+
 /* rendered markdown (content/markdown.ts): 15/26 for reading */
 .prose {
   font-size: 0.9375rem;

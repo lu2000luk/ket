@@ -3,5 +3,6 @@
 /.data/
 /.react-router/
 /public/_files/
+/public/_search/
 # Playwright screenshot reviews
 /e2e/shots/
