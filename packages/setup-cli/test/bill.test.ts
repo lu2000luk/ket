@@ -614,6 +614,7 @@ test("[docs]: parsed with defaults, the tag follows [image] unless pinned, error
     features: { feedback: false, open_in: true },
     publicUrl: "",
     editUrl: "",
+    versionsUrl: "",
   });
   assert.equal(fromBill(setBillTag(DOCS, "0.3.0")).docs?.image, "ghcr.io/lu2000luk/ket-docs:0.3.0");
   const pinned = `${DOCS}tag = "0.1.5"\nimage = "ghcr.io/me/docs"\n`;
@@ -628,7 +629,7 @@ test("[docs]: parsed with defaults, the tag follows [image] unless pinned, error
   for (const text of [
     DOCS,
     pinned,
-    `${DOCS}publish_port = 3100\nedit_url = "https://git.example.com/ket/edit/main"\n`,
+    `${DOCS}publish_port = 3100\nedit_url = "https://git.example.com/ket/edit/{ref}/{path}"\nversions_url = "https://docs.example.com"\n`,
   ]) {
     const b = fromBill(text);
     assert.deepEqual(fromBill(toBill(b, "0.1.0", "2026-12-12")), b);
@@ -641,6 +642,7 @@ test("[docs]: parsed with defaults, the tag follows [image] unless pinned, error
     ['memory = "lots"', /\[docs\] memory: a size/],
     ['tag = "bad tag"', /\[docs\] tag: an image tag/],
     ['public_url = "ftp://x"', /\[docs\] public_url: an http/],
+    ['versions_url = "docs.example.com"', /\[docs\] versions_url: an http/],
     ["enabled = 1", /\[docs\] enabled: true or false/],
     ['volume = "x"', /\[docs\] volume: unknown key/],
   ];
@@ -661,7 +663,9 @@ test("[docs]: parsed with defaults, the tag follows [image] unless pinned, error
 
 test("[docs] create: the site container next to Ket, read-only, no volume; Ket gets KET_DOCS_UPSTREAM", async () => {
   const w = world();
-  const io = memIo({ [BILL]: `${DOCS}publish_port = 3100\n` });
+  const io = memIo({
+    [BILL]: `${DOCS}publish_port = 3100\nversions_url = "https://docs.example.com"\n`,
+  });
   const r = await cli(["--bill", BILL, "--yes"], w, io);
   assert.equal(r.code, 0, r.out);
   assert.deepEqual(created(r.calls), ["ket-clickhouse", "ket-docs", "ket"]);
@@ -684,6 +688,8 @@ test("[docs] create: the site container next to Ket, read-only, no volume; Ket g
     docs.includes("DOCS_FEATURE_FEEDBACK=false") && docs.includes("DOCS_FEATURE_OPEN_IN=true"),
   );
   assert.ok(docs.includes("DOCS_PUBLIC_URL=http://localhost:8080"));
+  assert.ok(docs.includes("DOCS_VERSIONS_URL=https://docs.example.com"));
+  assert.ok(!docs.some((x) => x.startsWith("DOCS_EDIT_URL=")), "no edit links by default");
   assert.ok(
     !docs.includes("-v") && !docs.some((x) => x.includes("ket-secrets")),
     "no volume, no secret",

@@ -95,8 +95,10 @@ enabled = true
 ./ket-setup --bill bill.toml
 ```
 
-Every other key (`image`, `tag`, `container`, `publish_port`, `memory`, `features`, `public_url`, `edit_url`) is
-optional; defaults and meanings are in the [`bill.toml` reference](../reference/bill-toml.md).
+Every other key (`image`, `tag`, `container`, `publish_port`, `memory`, `features`, `public_url`, `edit_url`, `versions_url`) is
+optional; defaults and meanings are in the [`bill.toml` reference](../reference/bill-toml.md). `edit_url` is a
+`https://github.com/<owner>/ket/edit/{ref}/{path}` template; `versions_url` links a site with every version from the
+version select (the image holds only its own release line).
 
 What `ket-setup` does with it:
 

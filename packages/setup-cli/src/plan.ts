@@ -358,6 +358,7 @@ function planSteps(a: Answers, setupVersion: string): Step[] {
       DOCS_PUBLIC_URL: d.publicUrl === "" ? a.publicUrl : d.publicUrl,
     };
     if (d.editUrl !== "") env.DOCS_EDIT_URL = d.editUrl;
+    if (d.versionsUrl !== "") env.DOCS_VERSIONS_URL = d.versionsUrl;
     for (const [f, on] of Object.entries(d.features))
       env[`DOCS_FEATURE_${f.toUpperCase()}`] = String(on);
     docker(`Docs site ${n.docs}`, [

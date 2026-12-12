@@ -143,6 +143,7 @@ export function toBill(a: Answers, setupVersion: string, date: string): string {
       sections.docs.push(["features", { switches: d.features }]);
     if (d.publicUrl !== "") sections.docs.push(["public_url", d.publicUrl]);
     if (d.editUrl !== "") sections.docs.push(["edit_url", d.editUrl]);
+    if (d.versionsUrl !== "") sections.docs.push(["versions_url", d.versionsUrl]);
   }
 
   const fmt = (v: Line[1]): string => {
@@ -424,6 +425,7 @@ function readDocs(root: TomlTable, container: string, repo: string, tag: string)
     features: d.switches("features"),
     publicUrl: d.str("public_url", "", (v) => (v === "" ? null : validHttpUrl(v))),
     editUrl: d.str("edit_url", undefined, (v) => (v === "" ? null : validHttpUrl(v))),
+    versionsUrl: d.str("versions_url", undefined, (v) => (v === "" ? null : validHttpUrl(v))),
   };
   d.done();
   return docs;
