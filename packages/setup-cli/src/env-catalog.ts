@@ -265,6 +265,26 @@ export const ENV_GROUPS: { group: string; vars: EnvVar[] }[] = [
         "help": "the ket-docs container (http://ket-docs:3000): /docs is streamed to it; unset, Ket serves the bundled markdown"
       },
       {
+        "name": "KET_DOCS_PUBLIC_URL",
+        "def": "",
+        "help": "the public docs site (https://docs.example.com): an agent docs source, version links, bundle source"
+      },
+      {
+        "name": "KET_DOCS_MCP",
+        "def": "",
+        "help": "the agent's docs MCP: instance (the docs container), public (the public site) or a URL; unset, the local docs"
+      },
+      {
+        "name": "KET_DOCS_AUTO_REFRESH",
+        "def": "off",
+        "help": "refresh the local docs bundle of this release line: off, daily or weekly"
+      },
+      {
+        "name": "KET_DOCS_BUNDLE_URL",
+        "def": "",
+        "help": "where a docs refresh reads bundles/index.json (default: <KET_DOCS_UPSTREAM>/docs/bundles, else <KET_DOCS_PUBLIC_URL>/bundles)"
+      },
+      {
         "name": "KET_VALKEY_URL",
         "def": "",
         "help": "optional Valkey/Redis for the L2 response cache (redis://[user:pass@]host:6379[/db])"

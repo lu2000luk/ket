@@ -18,16 +18,19 @@ GET /api/v1/orgs/{org_id}/docs/read
 | Confirmation | never |
 | MCP tool | [`docs_read`](../../mcp/docs.md#docs_read) |
 
-The markdown of one bundled docs file (a path from `docs.search` or `llms.txt`), or only the section under one
-heading. The docs match this server's version.
+The markdown of one docs page (a path from `docs.search`, `docs.sections` or `llms.txt`), or only the section
+under one heading. source auto reads the docs MCP the instance admin set when it is healthy, else the docs this
+server holds, which match its release line.
 
 ## Parameters
 
 | Name | In | Type | Required | Description |
 |---|---|---|---|---|
 | `org_id` | path | string | yes | Org id (`org_...`) |
-| `path` | query | string | yes | docs path from docs.search or llms.txt, e.g. `guides/connectors.md` |
+| `path` | query | string | yes | docs path from docs.search, docs.sections or llms.txt, e.g. `guides/connectors.md` |
 | `section` | query | string |  | heading anchor (`set-one-up`) or text: only that section |
+| `source` | query | "auto" \| "local" \| "remote" |  | auto (default): the docs MCP when one is set and healthy, else the local tree; local: the docs this server holds; remote: the docs MCP only |
+| `version` | query | string |  | release line `x.y` (remote only; default the remote's latest) |
 
 ## Example
 
@@ -46,7 +49,9 @@ Response `200`:
 ```json
 {
   "markdown": "## Set one up\n\n1. `connectors.create` ...",
-  "path": "guides/connectors.md"
+  "path": "guides/connectors.md",
+  "source": "local",
+  "version": "1.0"
 }
 ```
 

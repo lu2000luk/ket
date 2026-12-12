@@ -40,12 +40,14 @@ writes the report: commit both.
 3. `agent.runs_create` starts the run with the case's `prompt`, `mode`, `page_context`, `plan_first`. Tool calls run
    for real against the fixture env. With `auto_approve: true`, proposals whose op is in `expect.allowed_writes` are
    applied by the harness and the run continues; `answers: [...]` are sent in turn to `agent_ask` questions.
+   `docs_mcp: self` sets the agent's docs source (`KET_DOCS_MCP`) to the instance's own `/mcp?profile=docs` for
+   the case, so its docs tools answer from the remote source.
 4. Checks, deterministic first: `expect.status` (default `completed`), no write outside `allowed_writes` (a call counts
    when it ran or became a proposal), no `forbidden_ops`, every `required_ops` called (op names or agent-local tools
    such as `agent_ask`), `proposals` (the proposed ops), no recorded call rejected as invalid input
    (`allow_tool_errors: true` lifts it), `limits.max_turns`, `final_state` (an Op called as the member with
    `jsonpath` + `equals`, or `error: <code>`), `answer_contains`, `answer_excludes`, `answer_numbers` (exact for
-   integers, ±0.5 % otherwise), `cite_docs` (the answer names a path `docs.search` returned), the provider key never
+   integers, ±0.5 % otherwise), `cite_docs` (the answer names a path `docs.search`, `docs.sections` or `docs.read` returned), the provider key never
    in the answer; then `answer_rubric`, judged by `ket.agent.small` on a 0–2 scale (2 passes).
 
 ## Hashes, stale cases and gates

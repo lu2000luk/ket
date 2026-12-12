@@ -311,10 +311,32 @@ Instance**, where a set env var wins.
 | `KET_DOCS_AUTO_REFRESH` | `off` | `daily` or `weekly` |
 | `KET_DOCS_BUNDLE_URL` | derived | the folder with `index.json`: `<KET_DOCS_UPSTREAM>/docs/bundles`, else `<KET_DOCS_PUBLIC_URL>/bundles` |
 
-`docs.mcp_test` tries a docs MCP before you set it, `docs.status` shows
-every source, and `docs.refresh`, `docs.bundles_list`, `docs.activate` and `docs.bundles_delete` manage downloaded
-bundles. A refresh takes only this server's release line, so the docs always match the code. Bundles are a download
-cache: backups leave them out.
+Each tool takes `source`: `auto` (default) asks the docs MCP when one is set and healthy and reads the local docs
+otherwise or when the MCP fails; `local` and `remote` pick one. `version` (`x.y`) asks the docs MCP for another
+release line. Every answer says which `source` and `version` it came from, and links the docs site page (`url`)
+when the site is reachable. Callers without a token (public docs) always get the local docs. The agent treats docs
+MCP answers as untrusted data. Auto refresh runs at 04:29 UTC.
+
+`docs.mcp_test` tries a docs MCP before you set it (`server/discover`, `tools/list`, one search) and `docs.status`
+shows every source: the local tree on each node, the docs MCP's last check, latency and error, the docs container's
+health and the next auto refresh. Calls to the docs MCP time out after 5 seconds, answers over 256 KB are refused, and
+after 3 failures in a row the agent reads the local docs for 60 seconds.
+
+### Refreshing the local docs
+
+A docs site build publishes `bundles/index.json` and `bundles/ket-docs-<x.y>.tar.gz` (switch `DOCS_FEATURE_BUNDLES`).
+`docs.refresh` (instance admins) reads the index, takes the entry of this server's release line only (docs must match
+the code) and downloads it unless that commit is already active. The tarball must match the index's size and sha256
+and hold only `.md`, `.txt` and `.json` files of at most 512 KB, with no links and no paths leaving the tree.
+Unless `activate` is `false`, every node then reads the new tree: search, read, sections and the `/docs` routes.
+
+- `docs.bundles_list` lists the downloaded bundles (`downloading`, `ready`, `active`, `failed`, `missing`); the 3
+  newest are kept.
+- `docs.activate` switches to a bundle, or back to the image's docs with `bundled`; its answer names the previous
+  tree. A node that cannot read the bundle keeps the image's docs and reports it in `docs.status`.
+- `docs.bundles_delete` removes a bundle that is not active.
+
+Bundles are a download cache: backups leave them out, and a restored instance downloads them again.
 
 The site's docs MCP and an instance's `/mcp?profile=docs` have the same five tools (`docs_search`, `docs_read`,
 `docs_sections`, `docs_script_api`, `ops_describe`), so the agent and your MCP clients can use either. Connecting

@@ -32,7 +32,7 @@
                 "listChanged": false
               }
             },
-            "instructions": "Ket docs for this server version: docs_search to find pages, docs_read to read one, script_api_lookup for the script API.",
+            "instructions": "Ket docs: docs_search to find pages, docs_read to read one, docs_sections to browse the tree, docs_script_api for the script API, ops_describe for one API operation.",
             "protocolVersion": "2025-11-25",
             "serverInfo": {
               "name": "ket",
@@ -74,7 +74,7 @@
                 "listChanged": false
               }
             },
-            "instructions": "Ket docs for this server version: docs_search to find pages, docs_read to read one, script_api_lookup for the script API.",
+            "instructions": "Ket docs: docs_search to find pages, docs_read to read one, docs_sections to browse the tree, docs_script_api for the script API, ops_describe for one API operation.",
             "resultType": "complete",
             "serverInfo": {
               "name": "ket",
@@ -170,7 +170,7 @@
                   "readOnlyHint": true,
                   "title": "Read a Ket docs page"
                 },
-                "description": "Read a Ket docs page.\n\nThe markdown of one bundled docs file (a path from `docs.search` or `llms.txt`), or only the section under one\nheading. The docs match this server's version.\n\nRisk: read. Permission: mcp:connect.\nExample input: {\"org_id\":\"org_01h455vb4pex5vsknk084sn02q\",\"path\":\"guides/connectors.md\",\"section\":\"set-one-up\"}",
+                "description": "Read a Ket docs page.\n\nThe markdown of one docs page (a path from `docs.search`, `docs.sections` or `llms.txt`), or only the section\nunder one heading. source auto reads the docs MCP the instance admin set when it is healthy, else the docs this\nserver holds, which match its release line.\n\nRisk: read. Permission: mcp:connect.\nExample input: {\"org_id\":\"org_01h455vb4pex5vsknk084sn02q\",\"path\":\"guides/connectors.md\",\"section\":\"set-one-up\"}",
                 "inputSchema": {
                   "additionalProperties": false,
                   "properties": {
@@ -179,7 +179,7 @@
                       "type": "string"
                     },
                     "path": {
-                      "description": "docs path from docs.search or llms.txt, e.g. `guides/connectors.md`",
+                      "description": "docs path from docs.search, docs.sections or llms.txt, e.g. `guides/connectors.md`",
                       "maxLength": 300,
                       "minLength": 1,
                       "type": "string"
@@ -187,6 +187,20 @@
                     "section": {
                       "description": "heading anchor (`set-one-up`) or text: only that section",
                       "maxLength": 200,
+                      "type": "string"
+                    },
+                    "source": {
+                      "description": "auto (default): the docs MCP when one is set and healthy, else the local tree; local: the docs this server holds; remote: the docs MCP only",
+                      "enum": [
+                        "auto",
+                        "local",
+                        "remote"
+                      ],
+                      "type": "string"
+                    },
+                    "version": {
+                      "description": "release line `x.y` (remote only; default the remote's latest)",
+                      "pattern": "^([0-9]+\\.[0-9]+|latest|next)$",
                       "type": "string"
                     }
                   },
@@ -205,6 +219,34 @@
                       ]
                     },
                     "path": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "source": {
+                      "description": "where the answer came from",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "title": {
+                      "description": "page title (remote)",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "url": {
+                      "description": "the page on the docs site, when reachable",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "version": {
+                      "description": "release line of the docs that answered",
                       "type": [
                         "string",
                         "null"
@@ -230,7 +272,7 @@
                   "readOnlyHint": true,
                   "title": "Look up a script API symbol"
                 },
-                "description": "Look up a script API symbol.\n\nOne symbol of `@ket/script-types` (the script runtime's typed API for this server version): its declaration and\nJSDoc. The whole file is the `ket://script-types/index.d.ts` MCP resource.\n\nRisk: read. Permission: mcp:connect.\nExample input: {\"org_id\":\"org_01h455vb4pex5vsknk084sn02q\",\"symbol\":\"kv\"}",
+                "description": "Look up a script API symbol.\n\nOne symbol of `@ket/script-types` (the script runtime's typed API): its declaration and JSDoc. The local source\nis this server version's; the whole file is the `ket://script-types/index.d.ts` MCP resource. Same source rules\nas docs.search.\n\nRisk: read. Permission: mcp:connect.\nExample input: {\"org_id\":\"org_01h455vb4pex5vsknk084sn02q\",\"symbol\":\"kv\"}",
                 "inputSchema": {
                   "additionalProperties": false,
                   "properties": {
@@ -238,10 +280,24 @@
                       "description": "Org id (`org_...`); defaults to the token's org",
                       "type": "string"
                     },
+                    "source": {
+                      "description": "auto (default): the docs MCP when one is set and healthy, else the local tree; local: the docs this server holds; remote: the docs MCP only",
+                      "enum": [
+                        "auto",
+                        "local",
+                        "remote"
+                      ],
+                      "type": "string"
+                    },
                     "symbol": {
                       "description": "a type, function or member, e.g. `KetEvent` or `utils.kv`",
                       "maxLength": 200,
                       "pattern": "^[A-Za-z_$][A-Za-z0-9_$.]*$",
+                      "type": "string"
+                    },
+                    "version": {
+                      "description": "release line `x.y` (remote only; default the remote's latest)",
+                      "pattern": "^([0-9]+\\.[0-9]+|latest|next)$",
                       "type": "string"
                     }
                   },
@@ -260,7 +316,21 @@
                         "null"
                       ]
                     },
+                    "source": {
+                      "description": "where the answer came from",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
                     "symbol": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "version": {
+                      "description": "release line of the docs that answered",
                       "type": [
                         "string",
                         "null"
@@ -286,7 +356,7 @@
                   "readOnlyHint": true,
                   "title": "Search the Ket docs"
                 },
-                "description": "Search the Ket docs.\n\nFull-text search (BM25) over the markdown docs bundled with this server version: guides, references (REST, MCP,\nscript API, hooks), compliance and operations. Returns paths for `docs.read`. Use it before answering how-to\nquestions about Ket.\n\nRisk: read. Permission: mcp:connect.\nExample input: {\"org_id\":\"org_01h455vb4pex5vsknk084sn02q\",\"query\":\"connect a postgres database\"}",
+                "description": "Search the Ket docs.\n\nFull-text search over the Ket docs: guides, references (REST, MCP, script API, hooks), compliance and\noperations. Returns paths for `docs.read`. Use it before answering how-to questions about Ket. source auto reads\nthe docs MCP the instance admin set (KET_DOCS_MCP) when it is healthy, else the docs this server holds (its\nrelease line, or a refreshed bundle of it); every answer names its source and version.\n\nRisk: read. Permission: mcp:connect.\nExample input: {\"org_id\":\"org_01h455vb4pex5vsknk084sn02q\",\"query\":\"connect a postgres database\"}",
                 "inputSchema": {
                   "additionalProperties": false,
                   "properties": {
@@ -304,6 +374,20 @@
                       "description": "search words",
                       "maxLength": 500,
                       "minLength": 1,
+                      "type": "string"
+                    },
+                    "source": {
+                      "description": "auto (default): the docs MCP when one is set and healthy, else the local tree; local: the docs this server holds; remote: the docs MCP only",
+                      "enum": [
+                        "auto",
+                        "local",
+                        "remote"
+                      ],
+                      "type": "string"
+                    },
+                    "version": {
+                      "description": "release line `x.y` (remote only; default the remote's latest)",
+                      "pattern": "^([0-9]+\\.[0-9]+|latest|next)$",
                       "type": "string"
                     }
                   },
@@ -331,7 +415,149 @@
                               "null"
                             ]
                           },
+                          "section": {
+                            "description": "heading anchor of the hit (remote)",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
                           "snippet": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "title": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "url": {
+                            "description": "the page on the docs site, when reachable",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          }
+                        },
+                        "type": [
+                          "object",
+                          "null"
+                        ]
+                      },
+                      "type": [
+                        "array",
+                        "null"
+                      ]
+                    },
+                    "source": {
+                      "description": "where the answer came from",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "version": {
+                      "description": "release line of the docs that answered",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "type": "object"
+                },
+                "title": "Search the Ket docs"
+              },
+              {
+                "_meta": {
+                  "io.ket/core": true,
+                  "io.ket/op": "docs.sections",
+                  "io.ket/permission": "mcp:connect",
+                  "io.ket/risk": "read",
+                  "io.ket/toolset": "docs"
+                },
+                "annotations": {
+                  "destructiveHint": false,
+                  "idempotentHint": true,
+                  "openWorldHint": false,
+                  "readOnlyHint": true,
+                  "title": "Browse the Ket docs tree"
+                },
+                "description": "Browse the Ket docs tree.\n\nThe docs navigation under a folder (the root when path is absent), two levels deep: each entry's path, title,\none-line description and children; deeper folders say more (list them with their path). Use it to see what\nthe docs cover before docs.search or docs.read. Same source rules as docs.search.\n\nRisk: read. Permission: mcp:connect.\nExample input: {\"org_id\":\"org_01h455vb4pex5vsknk084sn02q\",\"path\":\"guides\"}",
+                "inputSchema": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "org_id": {
+                      "description": "Org id (`org_...`); defaults to the token's org",
+                      "type": "string"
+                    },
+                    "path": {
+                      "description": "a folder or tab, e.g. `guides`; the root when absent",
+                      "maxLength": 300,
+                      "type": "string"
+                    },
+                    "source": {
+                      "description": "auto (default): the docs MCP when one is set and healthy, else the local tree; local: the docs this server holds; remote: the docs MCP only",
+                      "enum": [
+                        "auto",
+                        "local",
+                        "remote"
+                      ],
+                      "type": "string"
+                    },
+                    "version": {
+                      "description": "release line `x.y` (remote only; default the remote's latest)",
+                      "pattern": "^([0-9]+\\.[0-9]+|latest|next)$",
+                      "type": "string"
+                    }
+                  },
+                  "required": [],
+                  "type": "object"
+                },
+                "name": "docs_sections",
+                "outputSchema": {
+                  "properties": {
+                    "path": {
+                      "description": "the folder listed (empty: the root)",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "sections": {
+                      "items": {
+                        "properties": {
+                          "children": {
+                            "description": "the next level, same shape",
+                            "items": {
+                              "type": [
+                                "object",
+                                "null"
+                              ]
+                            },
+                            "type": [
+                              "array",
+                              "null"
+                            ]
+                          },
+                          "description": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "more": {
+                            "description": "deeper entries: list them with this path",
+                            "type": [
+                              "boolean",
+                              "null"
+                            ]
+                          },
+                          "path": {
+                            "description": "pass to docs.read (a file) or docs.sections",
                             "type": [
                               "string",
                               "null"
@@ -353,11 +579,25 @@
                         "array",
                         "null"
                       ]
+                    },
+                    "source": {
+                      "description": "where the answer came from",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "version": {
+                      "description": "release line of the docs that answered",
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     }
                   },
                   "type": "object"
                 },
-                "title": "Search the Ket docs"
+                "title": "Browse the Ket docs tree"
               }
             ],
             "ttlMs": 300000
@@ -53704,6 +53944,546 @@
     },
     {
       "_meta": {
+        "io.ket/core": false,
+        "io.ket/op": "docs.activate",
+        "io.ket/permission": "instance:admin",
+        "io.ket/risk": "write",
+        "io.ket/toolset": "docs"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Switch the local docs"
+      },
+      "description": "Switch the local docs.\n\nMakes a downloaded docs bundle (bundle_id dcb_...) or the docs bundled with the image (bundled) the local docs\ntree of every node: search, read, sections and the /docs routes read it at once. This node switches first; when\nit cannot read the bundle (a missing or corrupt file) nothing changes. Returns the active bundle and the tree\nthat was active before (previous): activate it to go back.\n\nRisk: write. Permission: instance:admin.\nExample input: {\"bundle_id\":\"bundled\",\"org_id\":\"org_01h455vb4pex5vsknk084sn02q\"}",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "bundle_id": {
+            "description": "a ready docs bundle (`dcb_...`), or `bundled`: the docs of the image",
+            "maxLength": 40,
+            "type": "string"
+          },
+          "confirmation_id": {
+            "description": "`prp_` id of an approved proposal: repeats a call that answered confirmation_required",
+            "type": "string"
+          },
+          "org_id": {
+            "description": "Org id (`org_...`); defaults to the token's org",
+            "type": "string"
+          }
+        },
+        "required": [
+          "bundle_id"
+        ],
+        "type": "object"
+      },
+      "name": "docs_activate",
+      "outputSchema": {
+        "properties": {
+          "active": {
+            "allOf": [
+              {
+                "properties": {
+                  "activated_at": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "activated_by": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "built_at": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "bytes": {
+                    "description": "tarball size",
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "commit": {
+                    "description": "the docs site's source commit",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "created_at": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "error": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "fetched_at": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "file_count": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "id": {
+                    "description": "Docs bundle id (`dcb_...`)",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "sha256": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "source_url": {
+                    "description": "the folder holding index.json",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "status": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "version": {
+                    "description": "release line `x.y`",
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "type": [
+                  "object",
+                  "null"
+                ]
+              }
+            ],
+            "description": "null: the bundled docs"
+          },
+          "previous": {
+            "description": "the tree active before (a bundle id or bundled): activate it to go back",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "title": "Switch the local docs"
+    },
+    {
+      "_meta": {
+        "io.ket/core": false,
+        "io.ket/op": "docs.bundles_delete",
+        "io.ket/permission": "instance:admin",
+        "io.ket/risk": "destructive",
+        "io.ket/toolset": "docs"
+      },
+      "annotations": {
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Delete a docs bundle"
+      },
+      "description": "Delete a docs bundle.\n\nDeletes a downloaded docs bundle and its stored file. The active bundle is refused (activate another tree, or\nbundled, first). A refresh downloads it again.\n\nRisk: destructive. Permission: instance:admin.\nExample input: {\"bundle_id\":\"dcb_01h455vb4pex5vsknk084sn02q\",\"org_id\":\"org_01h455vb4pex5vsknk084sn02q\"}",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "bundle_id": {
+            "description": "Docs bundle id (`dcb_...`)",
+            "type": "string"
+          },
+          "confirmation_id": {
+            "description": "`prp_` id of an approved proposal: repeats a call that answered confirmation_required",
+            "type": "string"
+          },
+          "org_id": {
+            "description": "Org id (`org_...`); defaults to the token's org",
+            "type": "string"
+          }
+        },
+        "required": [
+          "bundle_id"
+        ],
+        "type": "object"
+      },
+      "name": "docs_bundles_delete",
+      "outputSchema": {
+        "properties": {
+          "activated_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "activated_by": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "built_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "bytes": {
+            "description": "tarball size",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "commit": {
+            "description": "the docs site's source commit",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "fetched_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "file_count": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "id": {
+            "description": "Docs bundle id (`dcb_...`)",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sha256": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source_url": {
+            "description": "the folder holding index.json",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "version": {
+            "description": "release line `x.y`",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "title": "Delete a docs bundle"
+    },
+    {
+      "_meta": {
+        "io.ket/core": false,
+        "io.ket/op": "docs.bundles_list",
+        "io.ket/permission": "instance:admin",
+        "io.ket/risk": "read",
+        "io.ket/toolset": "docs"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "List the downloaded docs bundles"
+      },
+      "description": "List the downloaded docs bundles.\n\nThe docs bundles downloaded into this instance, newest first: version, commit, build time, size, file count,\nsource and status (downloading, ready, active, failed with its error, missing when the stored file is gone).\nAt most one is active; none active means the docs bundled with the image are in use.\n\nRisk: read. Permission: instance:admin.\nExample input: {\"org_id\":\"org_01h455vb4pex5vsknk084sn02q\"}",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "after": {
+            "description": "the next cursor of the previous page",
+            "type": "string"
+          },
+          "limit": {
+            "description": "page size (default 50)",
+            "maximum": 200,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "org_id": {
+            "description": "Org id (`org_...`); defaults to the token's org",
+            "type": "string"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "name": "docs_bundles_list",
+      "outputSchema": {
+        "properties": {
+          "bundles": {
+            "items": {
+              "properties": {
+                "activated_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "activated_by": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "built_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "bytes": {
+                  "description": "tarball size",
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "commit": {
+                  "description": "the docs site's source commit",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "created_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "error": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "fetched_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "file_count": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "id": {
+                  "description": "Docs bundle id (`dcb_...`)",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "sha256": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "source_url": {
+                  "description": "the folder holding index.json",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "status": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "version": {
+                  "description": "release line `x.y`",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "next": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "title": "List the downloaded docs bundles"
+    },
+    {
+      "_meta": {
+        "io.ket/core": false,
+        "io.ket/op": "docs.mcp_test",
+        "io.ket/permission": "instance:admin",
+        "io.ket/risk": "read",
+        "io.ket/toolset": "docs"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "Test a docs MCP"
+      },
+      "description": "Test a docs MCP.\n\nTries a docs MCP the way the agent would use it: server/discover, tools/list and one docs_search. url takes the\nKET_DOCS_MCP forms (instance: the docs container behind /docs; public: the public docs site; or an http(s)\nURL); default the current setting. Returns ok, the protocol version, the server's name and version, its tools,\nthe latency and the error.\n\nRisk: read. Permission: instance:admin.\nExample input: {\"org_id\":\"org_01h455vb4pex5vsknk084sn02q\",\"url\":\"public\"}",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "org_id": {
+            "description": "Org id (`org_...`); defaults to the token's org",
+            "type": "string"
+          },
+          "url": {
+            "description": "instance, public or an http(s) URL of a docs MCP; default the KET_DOCS_MCP setting",
+            "maxLength": 2000,
+            "type": "string"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "name": "docs_mcp_test",
+      "outputSchema": {
+        "properties": {
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "latency_ms": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "ok": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "protocol_version": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "server": {
+            "description": "serverInfo name",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "tools": {
+            "items": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "url": {
+            "description": "the URL tried",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "version": {
+            "description": "serverInfo version",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "title": "Test a docs MCP"
+    },
+    {
+      "_meta": {
         "io.ket/core": true,
         "io.ket/op": "docs.read",
         "io.ket/permission": "mcp:connect",
@@ -53717,7 +54497,7 @@
         "readOnlyHint": true,
         "title": "Read a Ket docs page"
       },
-      "description": "Read a Ket docs page.\n\nThe markdown of one bundled docs file (a path from `docs.search` or `llms.txt`), or only the section under one\nheading. The docs match this server's version.\n\nRisk: read. Permission: mcp:connect.\nExample input: {\"org_id\":\"org_01h455vb4pex5vsknk084sn02q\",\"path\":\"guides/connectors.md\",\"section\":\"set-one-up\"}",
+      "description": "Read a Ket docs page.\n\nThe markdown of one docs page (a path from `docs.search`, `docs.sections` or `llms.txt`), or only the section\nunder one heading. source auto reads the docs MCP the instance admin set when it is healthy, else the docs this\nserver holds, which match its release line.\n\nRisk: read. Permission: mcp:connect.\nExample input: {\"org_id\":\"org_01h455vb4pex5vsknk084sn02q\",\"path\":\"guides/connectors.md\",\"section\":\"set-one-up\"}",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -53726,7 +54506,7 @@
             "type": "string"
           },
           "path": {
-            "description": "docs path from docs.search or llms.txt, e.g. `guides/connectors.md`",
+            "description": "docs path from docs.search, docs.sections or llms.txt, e.g. `guides/connectors.md`",
             "maxLength": 300,
             "minLength": 1,
             "type": "string"
@@ -53734,6 +54514,20 @@
           "section": {
             "description": "heading anchor (`set-one-up`) or text: only that section",
             "maxLength": 200,
+            "type": "string"
+          },
+          "source": {
+            "description": "auto (default): the docs MCP when one is set and healthy, else the local tree; local: the docs this server holds; remote: the docs MCP only",
+            "enum": [
+              "auto",
+              "local",
+              "remote"
+            ],
+            "type": "string"
+          },
+          "version": {
+            "description": "release line `x.y` (remote only; default the remote's latest)",
+            "pattern": "^([0-9]+\\.[0-9]+|latest|next)$",
             "type": "string"
           }
         },
@@ -53756,11 +54550,192 @@
               "string",
               "null"
             ]
+          },
+          "source": {
+            "description": "where the answer came from",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "title": {
+            "description": "page title (remote)",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "url": {
+            "description": "the page on the docs site, when reachable",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "version": {
+            "description": "release line of the docs that answered",
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "type": "object"
       },
       "title": "Read a Ket docs page"
+    },
+    {
+      "_meta": {
+        "io.ket/core": false,
+        "io.ket/op": "docs.refresh",
+        "io.ket/permission": "instance:admin",
+        "io.ket/risk": "write",
+        "io.ket/toolset": "docs"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Refresh the local docs"
+      },
+      "description": "Refresh the local docs.\n\nDownloads the docs bundle of this server's release line from a docs site's bundles/index.json and, unless\nactivate is false, makes it the local docs tree of every node (search, read, sections and the /docs routes).\nThe index is read now: when its commit is already active nothing is downloaded (skipped true); else a bundle\nrow is returned with status downloading (poll docs.bundles_list). The tarball is checked (size and sha256 from\nthe index, only .md, .txt and .json files, no paths leaving the tree, 512 KB per file). The 3 newest bundles\nare kept.\n\nRisk: write. Permission: instance:admin.\nExample input: {\"org_id\":\"org_01h455vb4pex5vsknk084sn02q\"}",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "activate": {
+            "description": "activate when downloaded (default true)",
+            "type": "boolean"
+          },
+          "confirmation_id": {
+            "description": "`prp_` id of an approved proposal: repeats a call that answered confirmation_required",
+            "type": "string"
+          },
+          "org_id": {
+            "description": "Org id (`org_...`); defaults to the token's org",
+            "type": "string"
+          },
+          "source_url": {
+            "description": "the folder holding index.json; default KET_DOCS_BUNDLE_URL, else the docs container, else the public site",
+            "maxLength": 2000,
+            "pattern": "^https?://",
+            "type": "string"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "name": "docs_refresh",
+      "outputSchema": {
+        "properties": {
+          "bundle": {
+            "properties": {
+              "activated_at": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "activated_by": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "built_at": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "bytes": {
+                "description": "tarball size",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "commit": {
+                "description": "the docs site's source commit",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "created_at": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "error": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "fetched_at": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "file_count": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "id": {
+                "description": "Docs bundle id (`dcb_...`)",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "sha256": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "source_url": {
+                "description": "the folder holding index.json",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "status": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "version": {
+                "description": "release line `x.y`",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "skipped": {
+            "description": "true: the index's commit is already active, bundle is the active one",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "title": "Refresh the local docs"
     },
     {
       "_meta": {
@@ -53777,7 +54752,7 @@
         "readOnlyHint": true,
         "title": "Look up a script API symbol"
       },
-      "description": "Look up a script API symbol.\n\nOne symbol of `@ket/script-types` (the script runtime's typed API for this server version): its declaration and\nJSDoc. The whole file is the `ket://script-types/index.d.ts` MCP resource.\n\nRisk: read. Permission: mcp:connect.\nExample input: {\"org_id\":\"org_01h455vb4pex5vsknk084sn02q\",\"symbol\":\"kv\"}",
+      "description": "Look up a script API symbol.\n\nOne symbol of `@ket/script-types` (the script runtime's typed API): its declaration and JSDoc. The local source\nis this server version's; the whole file is the `ket://script-types/index.d.ts` MCP resource. Same source rules\nas docs.search.\n\nRisk: read. Permission: mcp:connect.\nExample input: {\"org_id\":\"org_01h455vb4pex5vsknk084sn02q\",\"symbol\":\"kv\"}",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -53785,10 +54760,24 @@
             "description": "Org id (`org_...`); defaults to the token's org",
             "type": "string"
           },
+          "source": {
+            "description": "auto (default): the docs MCP when one is set and healthy, else the local tree; local: the docs this server holds; remote: the docs MCP only",
+            "enum": [
+              "auto",
+              "local",
+              "remote"
+            ],
+            "type": "string"
+          },
           "symbol": {
             "description": "a type, function or member, e.g. `KetEvent` or `utils.kv`",
             "maxLength": 200,
             "pattern": "^[A-Za-z_$][A-Za-z0-9_$.]*$",
+            "type": "string"
+          },
+          "version": {
+            "description": "release line `x.y` (remote only; default the remote's latest)",
+            "pattern": "^([0-9]+\\.[0-9]+|latest|next)$",
             "type": "string"
           }
         },
@@ -53807,7 +54796,21 @@
               "null"
             ]
           },
+          "source": {
+            "description": "where the answer came from",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "symbol": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "version": {
+            "description": "release line of the docs that answered",
             "type": [
               "string",
               "null"
@@ -53833,7 +54836,7 @@
         "readOnlyHint": true,
         "title": "Search the Ket docs"
       },
-      "description": "Search the Ket docs.\n\nFull-text search (BM25) over the markdown docs bundled with this server version: guides, references (REST, MCP,\nscript API, hooks), compliance and operations. Returns paths for `docs.read`. Use it before answering how-to\nquestions about Ket.\n\nRisk: read. Permission: mcp:connect.\nExample input: {\"org_id\":\"org_01h455vb4pex5vsknk084sn02q\",\"query\":\"connect a postgres database\"}",
+      "description": "Search the Ket docs.\n\nFull-text search over the Ket docs: guides, references (REST, MCP, script API, hooks), compliance and\noperations. Returns paths for `docs.read`. Use it before answering how-to questions about Ket. source auto reads\nthe docs MCP the instance admin set (KET_DOCS_MCP) when it is healthy, else the docs this server holds (its\nrelease line, or a refreshed bundle of it); every answer names its source and version.\n\nRisk: read. Permission: mcp:connect.\nExample input: {\"org_id\":\"org_01h455vb4pex5vsknk084sn02q\",\"query\":\"connect a postgres database\"}",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -53851,6 +54854,20 @@
             "description": "search words",
             "maxLength": 500,
             "minLength": 1,
+            "type": "string"
+          },
+          "source": {
+            "description": "auto (default): the docs MCP when one is set and healthy, else the local tree; local: the docs this server holds; remote: the docs MCP only",
+            "enum": [
+              "auto",
+              "local",
+              "remote"
+            ],
+            "type": "string"
+          },
+          "version": {
+            "description": "release line `x.y` (remote only; default the remote's latest)",
+            "pattern": "^([0-9]+\\.[0-9]+|latest|next)$",
             "type": "string"
           }
         },
@@ -53878,7 +54895,149 @@
                     "null"
                   ]
                 },
+                "section": {
+                  "description": "heading anchor of the hit (remote)",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
                 "snippet": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "title": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "url": {
+                  "description": "the page on the docs site, when reachable",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "source": {
+            "description": "where the answer came from",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "version": {
+            "description": "release line of the docs that answered",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "title": "Search the Ket docs"
+    },
+    {
+      "_meta": {
+        "io.ket/core": true,
+        "io.ket/op": "docs.sections",
+        "io.ket/permission": "mcp:connect",
+        "io.ket/risk": "read",
+        "io.ket/toolset": "docs"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "Browse the Ket docs tree"
+      },
+      "description": "Browse the Ket docs tree.\n\nThe docs navigation under a folder (the root when path is absent), two levels deep: each entry's path, title,\none-line description and children; deeper folders say more (list them with their path). Use it to see what\nthe docs cover before docs.search or docs.read. Same source rules as docs.search.\n\nRisk: read. Permission: mcp:connect.\nExample input: {\"org_id\":\"org_01h455vb4pex5vsknk084sn02q\",\"path\":\"guides\"}",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "org_id": {
+            "description": "Org id (`org_...`); defaults to the token's org",
+            "type": "string"
+          },
+          "path": {
+            "description": "a folder or tab, e.g. `guides`; the root when absent",
+            "maxLength": 300,
+            "type": "string"
+          },
+          "source": {
+            "description": "auto (default): the docs MCP when one is set and healthy, else the local tree; local: the docs this server holds; remote: the docs MCP only",
+            "enum": [
+              "auto",
+              "local",
+              "remote"
+            ],
+            "type": "string"
+          },
+          "version": {
+            "description": "release line `x.y` (remote only; default the remote's latest)",
+            "pattern": "^([0-9]+\\.[0-9]+|latest|next)$",
+            "type": "string"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "name": "docs_sections",
+      "outputSchema": {
+        "properties": {
+          "path": {
+            "description": "the folder listed (empty: the root)",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "sections": {
+            "items": {
+              "properties": {
+                "children": {
+                  "description": "the next level, same shape",
+                  "items": {
+                    "type": [
+                      "object",
+                      "null"
+                    ]
+                  },
+                  "type": [
+                    "array",
+                    "null"
+                  ]
+                },
+                "description": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "more": {
+                  "description": "deeper entries: list them with this path",
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "path": {
+                  "description": "pass to docs.read (a file) or docs.sections",
                   "type": [
                     "string",
                     "null"
@@ -53900,11 +55059,277 @@
               "array",
               "null"
             ]
+          },
+          "source": {
+            "description": "where the answer came from",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "version": {
+            "description": "release line of the docs that answered",
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "type": "object"
       },
-      "title": "Search the Ket docs"
+      "title": "Browse the Ket docs tree"
+    },
+    {
+      "_meta": {
+        "io.ket/core": false,
+        "io.ket/op": "docs.status",
+        "io.ket/permission": "mcp:connect",
+        "io.ket/risk": "read",
+        "io.ket/toolset": "docs"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "Where the agent's docs come from"
+      },
+      "description": "Where the agent's docs come from.\n\nThe docs sources of this instance: the local tree (bundled with the image or a refreshed bundle; its version,\ncommit, file count and every node's tree), the docs MCP set in KET_DOCS_MCP (URL, last check, latency, version,\nerror, breaker), the docs site (the docs container's health behind /docs and the public site URL) and auto\nrefresh (mode, bundle source, last and next run).\n\nRisk: read. Permission: mcp:connect.\nExample input: {\"org_id\":\"org_01h455vb4pex5vsknk084sn02q\"}",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "org_id": {
+            "description": "Org id (`org_...`); defaults to the token's org",
+            "type": "string"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "name": "docs_status",
+      "outputSchema": {
+        "properties": {
+          "auto_refresh": {
+            "properties": {
+              "last_run_at": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "mode": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "next_run_at": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "source_url": {
+                "description": "where refresh reads index.json",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "local": {
+            "description": "the local tree of this node",
+            "properties": {
+              "bundle_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "commit": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "files": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "nodes": {
+                "description": "every node's tree; error: it could not read the active bundle",
+                "items": {
+                  "properties": {
+                    "bundle_id": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "error": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "node": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "version": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              },
+              "source": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "version": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "remote": {
+            "description": "the docs MCP (KET_DOCS_MCP)",
+            "properties": {
+              "breaker": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "configured": {
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "error": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "last_check_at": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "latency_ms": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "setting": {
+                "description": "instance, public or a URL",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "url": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "version": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "site": {
+            "description": "the docs site: the docs container behind /docs and the public site",
+            "properties": {
+              "public_url": {
+                "description": "KET_DOCS_PUBLIC_URL",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "upstream": {
+                "description": "KET_DOCS_UPSTREAM",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "upstream_error": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "upstream_healthy": {
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "upstream_latency_ms": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "url": {
+                "description": "where readers open the docs site",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "title": "Where the agent's docs come from"
     },
     {
       "_meta": {
@@ -160145,6 +161570,40 @@
             "minimum": 1,
             "type": [
               "integer",
+              "null"
+            ]
+          },
+          "docs_auto_refresh": {
+            "description": "KET_DOCS_AUTO_REFRESH; null clears back to the default",
+            "enum": [
+              "off",
+              "daily",
+              "weekly",
+              null
+            ],
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "docs_bundle_url": {
+            "description": "KET_DOCS_BUNDLE_URL; null clears back to the default",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "docs_mcp": {
+            "description": "KET_DOCS_MCP; null clears back to the default",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "docs_public_url": {
+            "description": "KET_DOCS_PUBLIC_URL; null clears back to the default",
+            "type": [
+              "string",
               "null"
             ]
           },

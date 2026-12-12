@@ -182,6 +182,13 @@ defmodule Ket.Config.Instance do
   defp json(v) when is_atom(v) and not is_boolean(v) and not is_nil(v), do: Atom.to_string(v)
   defp json(v), do: v
 
+  @enum_options %{
+    geo_headers: ~w(auto off cloudflare vercel cloudfront fastly custom),
+    geo_source: ~w(headers_then_geoip geoip headers),
+    mcp_profile: ["full", "docs-only"],
+    docs_auto_refresh: ~w(off daily weekly)
+  }
+
   defp type_info(key, type) do
     case type do
       :bool ->
@@ -196,14 +203,8 @@ defmodule Ket.Config.Instance do
       t when t in [:cidrs, :proxies, :ip_headers, :geo_custom_headers] ->
         %{type: "list"}
 
-      :geo_headers ->
-        %{type: "enum", options: ~w(auto off cloudflare vercel cloudfront fastly custom)}
-
-      :geo_source ->
-        %{type: "enum", options: ~w(headers_then_geoip geoip headers)}
-
-      :mcp_profile ->
-        %{type: "enum", options: ["full", "docs-only"]}
+      t when is_map_key(@enum_options, t) ->
+        %{type: "enum", options: Map.fetch!(@enum_options, t)}
 
       _ ->
         %{type: "string"}

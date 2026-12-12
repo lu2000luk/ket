@@ -5528,6 +5528,66 @@
         "x-struct": "Elixir.Ket.Ops.Scripts.ScratchCancel.Output",
         "x-validate": null
       },
+      "DocsMcpTestOutput": {
+        "properties": {
+          "error": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "latency_ms": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "ok": {
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "protocol_version": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "server": {
+            "description": "serverInfo name",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "tools": {
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "url": {
+            "description": "the URL tried",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "version": {
+            "description": "serverInfo version",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "DocsMcpTestOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Docs.McpTest.Output",
+        "x-validate": null
+      },
       "RevenueCustomer": {
         "properties": {
           "app_user_id": {
@@ -6052,6 +6112,23 @@
         "title": "RequestTrace",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.RequestTraces.Trace",
+        "x-validate": null
+      },
+      "DocsRefreshOutput": {
+        "properties": {
+          "bundle": {
+            "$ref": "#/components/schemas/DocsBundle"
+          },
+          "skipped": {
+            "description": "true: the index's commit is already active, bundle is the active one",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "DocsRefreshOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Docs.Refresh.Output",
         "x-validate": null
       },
       "ElixirHooksTestOutput": {
@@ -13691,7 +13768,23 @@
             "x-struct": null,
             "x-validate": null
           },
+          "source": {
+            "description": "where the answer came from",
+            "enum": [
+              "local",
+              "remote"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
           "symbol": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "version": {
+            "description": "release line of the docs that answered",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -15122,12 +15215,24 @@
                   "x-struct": null,
                   "x-validate": null
                 },
+                "section": {
+                  "description": "heading anchor of the hit (remote)",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
                 "snippet": {
                   "type": "string",
                   "x-struct": null,
                   "x-validate": null
                 },
                 "title": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "url": {
+                  "description": "the page on the docs site, when reachable",
                   "type": "string",
                   "x-struct": null,
                   "x-validate": null
@@ -15138,6 +15243,22 @@
               "x-validate": null
             },
             "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "source": {
+            "description": "where the answer came from",
+            "enum": [
+              "local",
+              "remote"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "version": {
+            "description": "release line of the docs that answered",
+            "type": "string",
             "x-struct": null,
             "x-validate": null
           }
@@ -22648,6 +22769,31 @@
         "x-struct": "Elixir.Ket.Ops.AI.RequestPresets.Render.Output",
         "x-validate": null
       },
+      "DocsActivateOutput": {
+        "properties": {
+          "active": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DocsBundle"
+              }
+            ],
+            "description": "null: the bundled docs",
+            "nullable": true,
+            "x-struct": null,
+            "x-validate": null
+          },
+          "previous": {
+            "description": "the tree active before (a bundle id or bundled): activate it to go back",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "DocsActivateOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Docs.Activate.Output",
+        "x-validate": null
+      },
       "EventsUpdatePropertyOutput": {
         "properties": {
           "property": {
@@ -25415,6 +25561,82 @@
         "title": "Dashboard",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Dashboards.Dashboard",
+        "x-validate": null
+      },
+      "DocsSectionsOutput": {
+        "properties": {
+          "path": {
+            "description": "the folder listed (empty: the root)",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "sections": {
+            "items": {
+              "properties": {
+                "children": {
+                  "description": "the next level, same shape",
+                  "items": {
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "type": "array",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "description": {
+                  "nullable": true,
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "more": {
+                  "description": "deeper entries: list them with this path",
+                  "type": "boolean",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "path": {
+                  "description": "pass to docs.read (a file) or docs.sections",
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "title": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "source": {
+            "description": "where the answer came from",
+            "enum": [
+              "local",
+              "remote"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "version": {
+            "description": "release line of the docs that answered",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "DocsSectionsOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Docs.Sections.Output",
         "x-validate": null
       },
       "ProductMetricsSourcesOutput": {
@@ -42769,6 +42991,28 @@
         "x-struct": "Elixir.Ket.Ops.AI.Catalog.Override.Output",
         "x-validate": null
       },
+      "DocsBundlesListOutput": {
+        "properties": {
+          "bundles": {
+            "items": {
+              "$ref": "#/components/schemas/DocsBundle"
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "next": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "DocsBundlesListOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Docs.BundlesList.Output",
+        "x-validate": null
+      },
       "InAppInboxGetOutput": {
         "properties": {
           "inbox": {
@@ -48103,6 +48347,234 @@
         "title": "RailwayRolesGetOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Railway.RolesGet.Output",
+        "x-validate": null
+      },
+      "DocsStatusOutput": {
+        "properties": {
+          "auto_refresh": {
+            "properties": {
+              "last_run_at": {
+                "format": "date-time",
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "mode": {
+                "enum": [
+                  "off",
+                  "daily",
+                  "weekly"
+                ],
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "next_run_at": {
+                "format": "date-time",
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "source_url": {
+                "description": "where refresh reads index.json",
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "local": {
+            "description": "the local tree of this node",
+            "properties": {
+              "bundle_id": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "commit": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "files": {
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "nodes": {
+                "description": "every node's tree; error: it could not read the active bundle",
+                "items": {
+                  "properties": {
+                    "bundle_id": {
+                      "nullable": true,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "error": {
+                      "nullable": true,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "node": {
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "version": {
+                      "nullable": true,
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    }
+                  },
+                  "type": "object",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "type": "array",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "source": {
+                "enum": [
+                  "bundled",
+                  "bundle"
+                ],
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "version": {
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "remote": {
+            "description": "the docs MCP (KET_DOCS_MCP)",
+            "properties": {
+              "breaker": {
+                "enum": [
+                  "closed",
+                  "open"
+                ],
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "configured": {
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "error": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "last_check_at": {
+                "format": "date-time",
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "latency_ms": {
+                "nullable": true,
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "setting": {
+                "description": "instance, public or a URL",
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "url": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "version": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "site": {
+            "description": "the docs site: the docs container behind /docs and the public site",
+            "properties": {
+              "public_url": {
+                "description": "KET_DOCS_PUBLIC_URL",
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "upstream": {
+                "description": "KET_DOCS_UPSTREAM",
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "upstream_error": {
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "upstream_healthy": {
+                "nullable": true,
+                "type": "boolean",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "upstream_latency_ms": {
+                "nullable": true,
+                "type": "integer",
+                "x-struct": null,
+                "x-validate": null
+              },
+              "url": {
+                "description": "where readers open the docs site",
+                "nullable": true,
+                "type": "string",
+                "x-struct": null,
+                "x-validate": null
+              }
+            },
+            "type": "object",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "DocsStatusOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Docs.Status.Output",
         "x-validate": null
       },
       "GitRemote": {
@@ -53590,6 +54062,105 @@
         "title": "BehaviorSpace",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.BehaviorSpaces.Space",
+        "x-validate": null
+      },
+      "DocsBundle": {
+        "properties": {
+          "activated_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "activated_by": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "built_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "bytes": {
+            "description": "tarball size",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "commit": {
+            "description": "the docs site's source commit",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "error": {
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "fetched_at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "file_count": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "id": {
+            "description": "Docs bundle id (`dcb_...`)",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "sha256": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "source_url": {
+            "description": "the folder holding index.json",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "status": {
+            "enum": [
+              "downloading",
+              "ready",
+              "active",
+              "failed",
+              "missing"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "version": {
+            "description": "release line `x.y`",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "title": "DocsBundle",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Docs.BundleView",
         "x-validate": null
       },
       "FormsPreviewMappingOutput": {
@@ -60592,6 +61163,34 @@
             "x-validate": null
           },
           "path": {
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "source": {
+            "description": "where the answer came from",
+            "enum": [
+              "local",
+              "remote"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "title": {
+            "description": "page title (remote)",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "url": {
+            "description": "the page on the docs site, when reachable",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "version": {
+            "description": "release line of the docs that answered",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -104457,6 +105056,109 @@
         "x-ket-scope": "project"
       }
     },
+    "/api/v1/orgs/{org_id}/docs/bundles/{bundle_id}": {
+      "delete": {
+        "callbacks": {},
+        "description": "Deletes a downloaded docs bundle and its stored file. The active bundle is refused (activate another tree, or\nbundled, first). A refresh downloads it again.\n",
+        "operationId": "docs.bundles_delete",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`) the call is audited under",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`) the call is audited under",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "Docs bundle id (`dcb_...`)",
+            "in": "path",
+            "name": "bundle_id",
+            "required": true,
+            "schema": {
+              "description": "Docs bundle id (`dcb_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "an older bundle",
+                    "value": {
+                      "activated_at": null,
+                      "activated_by": null,
+                      "built_at": "2026-12-10T09:00:00Z",
+                      "bytes": 4812334,
+                      "commit": "8a14738c7e2f",
+                      "created_at": "2026-12-11T04:29:01Z",
+                      "error": null,
+                      "fetched_at": "2026-12-11T04:29:03Z",
+                      "file_count": 1412,
+                      "id": "dcb_01h455vb4pex5vsknk084sn02q",
+                      "sha256": "abababababababababababababababababababababababababababababababab",
+                      "source_url": "https://docs.example.com/bundles",
+                      "status": "ready",
+                      "version": "1.0"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/DocsBundle"
+                }
+              }
+            },
+            "description": "Delete a docs bundle"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Delete a docs bundle",
+        "tags": [
+          "docs"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "bundle_id": "dcb_01h455vb4pex5vsknk084sn02q",
+              "org_id": "org_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "an older bundle"
+          }
+        ],
+        "x-ket-permission": "instance:admin",
+        "x-ket-risk": "destructive",
+        "x-ket-scope": "org"
+      }
+    },
     "/api/v1/orgs/{org_id}/projects": {
       "get": {
         "callbacks": {},
@@ -108650,6 +109352,34 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "symbolizer_threads": {
+                    "description": "KET_SYMBOLIZER_THREADS; null clears back to the default",
+                    "minimum": 1,
+                    "nullable": true,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "docs_auto_refresh": {
+                    "description": "KET_DOCS_AUTO_REFRESH; null clears back to the default",
+                    "enum": [
+                      "off",
+                      "daily",
+                      "weekly"
+                    ],
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "workerd_procs": {
+                    "description": "KET_WORKERD_PROCS; null clears back to the default",
+                    "minimum": 1,
+                    "nullable": true,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
                   "client_ip_headers": {
                     "description": "KET_CLIENT_IP_HEADERS; null clears back to the default",
                     "items": {
@@ -108662,33 +109392,15 @@
                     "x-struct": null,
                     "x-validate": null
                   },
-                  "connectors_allow_local_files": {
-                    "description": "KET_CONNECTORS_ALLOW_LOCAL_FILES; null clears back to the default",
+                  "trusted_proxies": {
+                    "description": "KET_TRUSTED_PROXIES; null clears back to the default",
+                    "items": {
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
                     "nullable": true,
-                    "type": "boolean",
-                    "x-struct": null,
-                    "x-validate": null
-                  },
-                  "crash_spool_max_bytes": {
-                    "description": "KET_CRASH_SPOOL_MAX_BYTES; null clears back to the default",
-                    "minimum": 1,
-                    "nullable": true,
-                    "type": "integer",
-                    "x-struct": null,
-                    "x-validate": null
-                  },
-                  "crash_spool_retention_s": {
-                    "description": "KET_CRASH_SPOOL_RETENTION_S; null clears back to the default",
-                    "minimum": 1,
-                    "nullable": true,
-                    "type": "integer",
-                    "x-struct": null,
-                    "x-validate": null
-                  },
-                  "esm_url": {
-                    "description": "KET_ESM_URL; null clears back to the default",
-                    "nullable": true,
-                    "type": "string",
+                    "type": "array",
                     "x-struct": null,
                     "x-validate": null
                   },
@@ -108699,15 +109411,39 @@
                     "x-struct": null,
                     "x-validate": null
                   },
-                  "geo_custom_headers": {
-                    "description": "KET_GEO_CUSTOM_HEADERS; null clears back to the default",
-                    "items": {
-                      "type": "string",
-                      "x-struct": null,
-                      "x-validate": null
-                    },
+                  "plugins_enabled": {
+                    "description": "KET_PLUGINS_ENABLED; null clears back to the default",
                     "nullable": true,
-                    "type": "array",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "mcp_public_docs": {
+                    "description": "KET_MCP_PUBLIC_DOCS; null clears back to the default",
+                    "nullable": true,
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "wal_max_bytes": {
+                    "description": "KET_WAL_MAX_BYTES; null clears back to the default",
+                    "minimum": 1,
+                    "nullable": true,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "connectors_allow_local_files": {
+                    "description": "KET_CONNECTORS_ALLOW_LOCAL_FILES; null clears back to the default",
+                    "nullable": true,
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "webhooks_allow_private_network": {
+                    "description": "KET_WEBHOOKS_ALLOW_PRIVATE_NETWORK; null clears back to the default",
+                    "nullable": true,
+                    "type": "boolean",
                     "x-struct": null,
                     "x-validate": null
                   },
@@ -108727,15 +109463,25 @@
                     "x-struct": null,
                     "x-validate": null
                   },
-                  "geo_source": {
-                    "description": "KET_GEO_SOURCE; null clears back to the default",
-                    "enum": [
-                      "headers_then_geoip",
-                      "geoip",
-                      "headers"
-                    ],
+                  "docs_bundle_url": {
+                    "description": "KET_DOCS_BUNDLE_URL; null clears back to the default",
                     "nullable": true,
                     "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "docs_public_url": {
+                    "description": "KET_DOCS_PUBLIC_URL; null clears back to the default",
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "crash_spool_retention_s": {
+                    "description": "KET_CRASH_SPOOL_RETENTION_S; null clears back to the default",
+                    "minimum": 1,
+                    "nullable": true,
+                    "type": "integer",
                     "x-struct": null,
                     "x-validate": null
                   },
@@ -108746,90 +109492,9 @@
                     "x-struct": null,
                     "x-validate": null
                   },
-                  "ingest_region_subdivision_header": {
-                    "description": "KET_INGEST_REGION_SUBDIVISION_HEADER; null clears back to the default",
-                    "nullable": true,
-                    "type": "string",
-                    "x-struct": null,
-                    "x-validate": null
-                  },
                   "ingest_skew_threshold_ms": {
                     "description": "KET_INGEST_SKEW_THRESHOLD_MS; null clears back to the default",
                     "minimum": 0,
-                    "nullable": true,
-                    "type": "integer",
-                    "x-struct": null,
-                    "x-validate": null
-                  },
-                  "ingest_sync_hook_max_ms": {
-                    "description": "KET_INGEST_SYNC_HOOK_MAX_MS; null clears back to the default",
-                    "minimum": 1,
-                    "nullable": true,
-                    "type": "integer",
-                    "x-struct": null,
-                    "x-validate": null
-                  },
-                  "ingest_trusted_proxies": {
-                    "description": "KET_INGEST_TRUSTED_PROXIES; null clears back to the default",
-                    "items": {
-                      "type": "string",
-                      "x-struct": null,
-                      "x-validate": null
-                    },
-                    "nullable": true,
-                    "type": "array",
-                    "x-struct": null,
-                    "x-validate": null
-                  },
-                  "mcp_profile": {
-                    "description": "KET_MCP_PROFILE; null clears back to the default",
-                    "enum": [
-                      "full",
-                      "docs-only"
-                    ],
-                    "nullable": true,
-                    "type": "string",
-                    "x-struct": null,
-                    "x-validate": null
-                  },
-                  "mcp_public_docs": {
-                    "description": "KET_MCP_PUBLIC_DOCS; null clears back to the default",
-                    "nullable": true,
-                    "type": "boolean",
-                    "x-struct": null,
-                    "x-validate": null
-                  },
-                  "plugins_enabled": {
-                    "description": "KET_PLUGINS_ENABLED; null clears back to the default",
-                    "nullable": true,
-                    "type": "boolean",
-                    "x-struct": null,
-                    "x-validate": null
-                  },
-                  "proxy_ranges_auto_update": {
-                    "description": "KET_PROXY_RANGES_AUTO_UPDATE; null clears back to the default",
-                    "nullable": true,
-                    "type": "boolean",
-                    "x-struct": null,
-                    "x-validate": null
-                  },
-                  "public_url": {
-                    "description": "KET_PUBLIC_URL; null clears back to the default",
-                    "nullable": true,
-                    "type": "string",
-                    "x-struct": null,
-                    "x-validate": null
-                  },
-                  "scripts_allow_http": {
-                    "description": "KET_SCRIPTS_ALLOW_HTTP; null clears back to the default",
-                    "nullable": true,
-                    "type": "boolean",
-                    "x-struct": null,
-                    "x-validate": null
-                  },
-                  "scripts_max_inflight": {
-                    "description": "KET_SCRIPTS_MAX_INFLIGHT; null clears back to the default",
-                    "minimum": 1,
                     "nullable": true,
                     "type": "integer",
                     "x-struct": null,
@@ -108851,46 +109516,18 @@
                     "x-struct": null,
                     "x-validate": null
                   },
+                  "proxy_ranges_auto_update": {
+                    "description": "KET_PROXY_RANGES_AUTO_UPDATE; null clears back to the default",
+                    "nullable": true,
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
                   "scripts_wal_hook_max_lag_s": {
                     "description": "KET_SCRIPTS_WAL_HOOK_MAX_LAG_S; null clears back to the default",
                     "minimum": 1,
                     "nullable": true,
                     "type": "integer",
-                    "x-struct": null,
-                    "x-validate": null
-                  },
-                  "symbolizer_threads": {
-                    "description": "KET_SYMBOLIZER_THREADS; null clears back to the default",
-                    "minimum": 1,
-                    "nullable": true,
-                    "type": "integer",
-                    "x-struct": null,
-                    "x-validate": null
-                  },
-                  "trusted_proxies": {
-                    "description": "KET_TRUSTED_PROXIES; null clears back to the default",
-                    "items": {
-                      "type": "string",
-                      "x-struct": null,
-                      "x-validate": null
-                    },
-                    "nullable": true,
-                    "type": "array",
-                    "x-struct": null,
-                    "x-validate": null
-                  },
-                  "wal_max_bytes": {
-                    "description": "KET_WAL_MAX_BYTES; null clears back to the default",
-                    "minimum": 1,
-                    "nullable": true,
-                    "type": "integer",
-                    "x-struct": null,
-                    "x-validate": null
-                  },
-                  "webhooks_allow_private_network": {
-                    "description": "KET_WEBHOOKS_ALLOW_PRIVATE_NETWORK; null clears back to the default",
-                    "nullable": true,
-                    "type": "boolean",
                     "x-struct": null,
                     "x-validate": null
                   },
@@ -108902,11 +109539,109 @@
                     "x-struct": null,
                     "x-validate": null
                   },
-                  "workerd_procs": {
-                    "description": "KET_WORKERD_PROCS; null clears back to the default",
+                  "scripts_allow_http": {
+                    "description": "KET_SCRIPTS_ALLOW_HTTP; null clears back to the default",
+                    "nullable": true,
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "esm_url": {
+                    "description": "KET_ESM_URL; null clears back to the default",
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "crash_spool_max_bytes": {
+                    "description": "KET_CRASH_SPOOL_MAX_BYTES; null clears back to the default",
                     "minimum": 1,
                     "nullable": true,
                     "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "ingest_trusted_proxies": {
+                    "description": "KET_INGEST_TRUSTED_PROXIES; null clears back to the default",
+                    "items": {
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "nullable": true,
+                    "type": "array",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "docs_mcp": {
+                    "description": "KET_DOCS_MCP; null clears back to the default",
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "scripts_max_inflight": {
+                    "description": "KET_SCRIPTS_MAX_INFLIGHT; null clears back to the default",
+                    "minimum": 1,
+                    "nullable": true,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "mcp_profile": {
+                    "description": "KET_MCP_PROFILE; null clears back to the default",
+                    "enum": [
+                      "full",
+                      "docs-only"
+                    ],
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "ingest_sync_hook_max_ms": {
+                    "description": "KET_INGEST_SYNC_HOOK_MAX_MS; null clears back to the default",
+                    "minimum": 1,
+                    "nullable": true,
+                    "type": "integer",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "public_url": {
+                    "description": "KET_PUBLIC_URL; null clears back to the default",
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "ingest_region_subdivision_header": {
+                    "description": "KET_INGEST_REGION_SUBDIVISION_HEADER; null clears back to the default",
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "geo_source": {
+                    "description": "KET_GEO_SOURCE; null clears back to the default",
+                    "enum": [
+                      "headers_then_geoip",
+                      "geoip",
+                      "headers"
+                    ],
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "geo_custom_headers": {
+                    "description": "KET_GEO_CUSTOM_HEADERS; null clears back to the default",
+                    "items": {
+                      "type": "string",
+                      "x-struct": null,
+                      "x-validate": null
+                    },
+                    "nullable": true,
+                    "type": "array",
                     "x-struct": null,
                     "x-validate": null
                   }
@@ -120749,7 +121484,7 @@
     "/api/v1/orgs/{org_id}/docs/search": {
       "get": {
         "callbacks": {},
-        "description": "Full-text search (BM25) over the markdown docs bundled with this server version: guides, references (REST, MCP,\nscript API, hooks), compliance and operations. Returns paths for `docs.read`. Use it before answering how-to\nquestions about Ket.\n",
+        "description": "Full-text search over the Ket docs: guides, references (REST, MCP, script API, hooks), compliance and\noperations. Returns paths for `docs.read`. Use it before answering how-to questions about Ket. source auto reads\nthe docs MCP the instance admin set (KET_DOCS_MCP) when it is healthy, else the docs this server holds (its\nrelease line, or a refreshed bundle of it); every answer names its source and version.\n",
         "operationId": "docs.search",
         "parameters": [
           {
@@ -120791,6 +121526,36 @@
               "x-struct": null,
               "x-validate": null
             }
+          },
+          {
+            "description": "auto (default): the docs MCP when one is set and healthy, else the local tree; local: the docs this server holds; remote: the docs MCP only",
+            "in": "query",
+            "name": "source",
+            "required": false,
+            "schema": {
+              "description": "auto (default): the docs MCP when one is set and healthy, else the local tree; local: the docs this server holds; remote: the docs MCP only",
+              "enum": [
+                "auto",
+                "local",
+                "remote"
+              ],
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "release line `x.y` (remote only; default the remote's latest)",
+            "in": "query",
+            "name": "version",
+            "required": false,
+            "schema": {
+              "description": "release line `x.y` (remote only; default the remote's latest)",
+              "pattern": "^([0-9]+\\.[0-9]+|latest|next)$",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
           }
         ],
         "responses": {
@@ -120808,7 +121573,9 @@
                           "snippet": "Connectors let scripts read your own databases.",
                           "title": "Connecting app databases"
                         }
-                      ]
+                      ],
+                      "source": "local",
+                      "version": "1.0"
                     }
                   }
                 },
@@ -160909,6 +161676,119 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/orgs/{org_id}/docs/status": {
+      "get": {
+        "callbacks": {},
+        "description": "The docs sources of this instance: the local tree (bundled with the image or a refreshed bundle; its version,\ncommit, file count and every node's tree), the docs MCP set in KET_DOCS_MCP (URL, last check, latency, version,\nerror, breaker), the docs site (the docs container's health behind /docs and the public site URL) and auto\nrefresh (mode, bundle source, last and next run).\n",
+        "operationId": "docs.status",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`) the call is audited under",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`) the call is audited under",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "the docs container as agent source",
+                    "value": {
+                      "auto_refresh": {
+                        "last_run_at": "2026-12-11T04:29:03Z",
+                        "mode": "daily",
+                        "next_run_at": "2026-12-12T04:29:00Z",
+                        "source_url": "http://ket-docs:3000/docs/bundles"
+                      },
+                      "local": {
+                        "bundle_id": "dcb_01h455vb4pex5vsknk084sn02q",
+                        "commit": "8a14738c7e2f",
+                        "files": 1412,
+                        "nodes": [
+                          {
+                            "bundle_id": "dcb_01h455vb4pex5vsknk084sn02q",
+                            "error": null,
+                            "node": "ket@api-1",
+                            "version": "1.0"
+                          }
+                        ],
+                        "source": "bundle",
+                        "version": "1.0"
+                      },
+                      "remote": {
+                        "breaker": "closed",
+                        "configured": true,
+                        "error": null,
+                        "last_check_at": "2026-12-11T10:02:11Z",
+                        "latency_ms": 12,
+                        "setting": "instance",
+                        "url": "http://ket-docs:3000/docs/mcp",
+                        "version": "1.0"
+                      },
+                      "site": {
+                        "public_url": null,
+                        "upstream": "http://ket-docs:3000",
+                        "upstream_error": null,
+                        "upstream_healthy": true,
+                        "upstream_latency_ms": 4,
+                        "url": "https://ket.example.com/docs"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/DocsStatusOutput"
+                }
+              }
+            },
+            "description": "Where the agent's docs come from"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Where the agent's docs come from",
+        "tags": [
+          "docs"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "org_id": "org_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "the docs container as agent source"
+          }
+        ],
+        "x-ket-permission": "mcp:connect",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
+      }
+    },
     "/api/v1/environments/{env_id}/agent/runs/{run_id}/messages": {
       "post": {
         "callbacks": {},
@@ -161454,7 +162334,7 @@
     "/api/v1/orgs/{org_id}/docs/script-api": {
       "get": {
         "callbacks": {},
-        "description": "One symbol of `@ket/script-types` (the script runtime's typed API for this server version): its declaration and\nJSDoc. The whole file is the `ket://script-types/index.d.ts` MCP resource.\n",
+        "description": "One symbol of `@ket/script-types` (the script runtime's typed API): its declaration and JSDoc. The local source\nis this server version's; the whole file is the `ket://script-types/index.d.ts` MCP resource. Same source rules\nas docs.search.\n",
         "operationId": "docs.script_api",
         "parameters": [
           {
@@ -161464,6 +162344,23 @@
             "required": true,
             "schema": {
               "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "auto (default): the docs MCP when one is set and healthy, else the local tree; local: the docs this server holds; remote: the docs MCP only",
+            "in": "query",
+            "name": "source",
+            "required": false,
+            "schema": {
+              "description": "auto (default): the docs MCP when one is set and healthy, else the local tree; local: the docs this server holds; remote: the docs MCP only",
+              "enum": [
+                "auto",
+                "local",
+                "remote"
+              ],
               "type": "string",
               "x-struct": null,
               "x-validate": null
@@ -161482,6 +162379,19 @@
               "x-struct": null,
               "x-validate": null
             }
+          },
+          {
+            "description": "release line `x.y` (remote only; default the remote's latest)",
+            "in": "query",
+            "name": "version",
+            "required": false,
+            "schema": {
+              "description": "release line `x.y` (remote only; default the remote's latest)",
+              "pattern": "^([0-9]+\\.[0-9]+|latest|next)$",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
           }
         ],
         "responses": {
@@ -161493,7 +162403,9 @@
                     "summary": "a member",
                     "value": {
                       "declaration": "/** Per-environment key-value store. */\nkv: KetKV;",
-                      "symbol": "kv"
+                      "source": "local",
+                      "symbol": "kv",
+                      "version": "1.0"
                     }
                   }
                 },
@@ -161946,6 +162858,129 @@
         ],
         "x-ket-permission": "alerts:write",
         "x-ket-risk": "write",
+        "x-ket-scope": "org"
+      }
+    },
+    "/api/v1/orgs/{org_id}/docs/bundles": {
+      "get": {
+        "callbacks": {},
+        "description": "The docs bundles downloaded into this instance, newest first: version, commit, build time, size, file count,\nsource and status (downloading, ready, active, failed with its error, missing when the stored file is gone).\nAt most one is active; none active means the docs bundled with the image are in use.\n",
+        "operationId": "docs.bundles_list",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`) the call is audited under",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`) the call is audited under",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "the next cursor of the previous page",
+            "in": "query",
+            "name": "after",
+            "required": false,
+            "schema": {
+              "description": "the next cursor of the previous page",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "page size (default 50)",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "description": "page size (default 50)",
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "one active bundle",
+                    "value": {
+                      "bundles": [
+                        {
+                          "activated_at": "2026-12-11T04:29:05Z",
+                          "activated_by": "member:mem_01h455vb4pex5vsknk084sn02q",
+                          "built_at": "2026-12-10T09:00:00Z",
+                          "bytes": 4812334,
+                          "commit": "8a14738c7e2f",
+                          "created_at": "2026-12-11T04:29:01Z",
+                          "error": null,
+                          "fetched_at": "2026-12-11T04:29:03Z",
+                          "file_count": 1412,
+                          "id": "dcb_01h455vb4pex5vsknk084sn02q",
+                          "sha256": "abababababababababababababababababababababababababababababababab",
+                          "source_url": "https://docs.example.com/bundles",
+                          "status": "active",
+                          "version": "1.0"
+                        }
+                      ],
+                      "next": null
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/DocsBundlesListOutput"
+                }
+              }
+            },
+            "description": "List the downloaded docs bundles"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List the downloaded docs bundles",
+        "tags": [
+          "docs"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "org_id": "org_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "one active bundle"
+          }
+        ],
+        "x-ket-page": {
+          "cursor": "next",
+          "items": "bundles"
+        },
+        "x-ket-permission": "instance:admin",
+        "x-ket-risk": "read",
         "x-ket-scope": "org"
       }
     },
@@ -167365,6 +168400,111 @@
         "x-ket-permission": "experiments:read",
         "x-ket-risk": "read",
         "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/orgs/{org_id}/docs/activate": {
+      "post": {
+        "callbacks": {},
+        "description": "Makes a downloaded docs bundle (bundle_id dcb_...) or the docs bundled with the image (bundled) the local docs\ntree of every node: search, read, sections and the /docs routes read it at once. This node switches first; when\nit cannot read the bundle (a missing or corrupt file) nothing changes. Returns the active bundle and the tree\nthat was active before (previous): activate it to go back.\n",
+        "operationId": "docs.activate",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`) the call is audited under",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`) the call is audited under",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "bundle_id": {
+                    "description": "a ready docs bundle (`dcb_...`), or `bundled`: the docs of the image",
+                    "maxLength": 40,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "bundle_id"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Docs.Activate.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "back to the image's docs",
+                    "value": {
+                      "active": null,
+                      "previous": "dcb_01h455vb4pex5vsknk084sn02q"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/DocsActivateOutput"
+                }
+              }
+            },
+            "description": "Switch the local docs"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Switch the local docs",
+        "tags": [
+          "docs"
+        ],
+        "x-ket-confirm": "always",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "bundle_id": "bundled",
+              "org_id": "org_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "back to the image's docs"
+          }
+        ],
+        "x-ket-permission": "instance:admin",
+        "x-ket-risk": "write",
+        "x-ket-scope": "org"
       }
     },
     "/api/v1/environments/{env_id}/campaigns-report": {
@@ -185613,6 +186753,146 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/orgs/{org_id}/docs/sections": {
+      "get": {
+        "callbacks": {},
+        "description": "The docs navigation under a folder (the root when path is absent), two levels deep: each entry's path, title,\none-line description and children; deeper folders say more (list them with their path). Use it to see what\nthe docs cover before docs.search or docs.read. Same source rules as docs.search.\n",
+        "operationId": "docs.sections",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`)",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "a folder or tab, e.g. `guides`; the root when absent",
+            "in": "query",
+            "name": "path",
+            "required": false,
+            "schema": {
+              "description": "a folder or tab, e.g. `guides`; the root when absent",
+              "maxLength": 300,
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "auto (default): the docs MCP when one is set and healthy, else the local tree; local: the docs this server holds; remote: the docs MCP only",
+            "in": "query",
+            "name": "source",
+            "required": false,
+            "schema": {
+              "description": "auto (default): the docs MCP when one is set and healthy, else the local tree; local: the docs this server holds; remote: the docs MCP only",
+              "enum": [
+                "auto",
+                "local",
+                "remote"
+              ],
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "release line `x.y` (remote only; default the remote's latest)",
+            "in": "query",
+            "name": "version",
+            "required": false,
+            "schema": {
+              "description": "release line `x.y` (remote only; default the remote's latest)",
+              "pattern": "^([0-9]+\\.[0-9]+|latest|next)$",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "one folder",
+                    "value": {
+                      "path": "guides",
+                      "sections": [
+                        {
+                          "description": "Connectors let scripts read your own databases.",
+                          "path": "guides/connectors.md",
+                          "title": "Connecting app databases"
+                        },
+                        {
+                          "children": [
+                            {
+                              "description": "Every Ket instance serves its own docs.",
+                              "path": "guides/self-hosting/docs.md",
+                              "title": "Docs on your instance"
+                            }
+                          ],
+                          "description": "Run Ket on your own machines.",
+                          "path": "guides/self-hosting",
+                          "title": "Self-hosting"
+                        }
+                      ],
+                      "source": "local",
+                      "version": "1.0"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/DocsSectionsOutput"
+                }
+              }
+            },
+            "description": "Browse the Ket docs tree"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Browse the Ket docs tree",
+        "tags": [
+          "docs"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "org_id": "org_01h455vb4pex5vsknk084sn02q",
+              "path": "guides"
+            },
+            "note": "one folder"
+          }
+        ],
+        "x-ket-permission": "mcp:connect",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
+      }
+    },
     "/api/v1/environments/{env_id}/approval-requests/{id}/approve": {
       "post": {
         "callbacks": {},
@@ -185903,6 +187183,130 @@
         "x-ket-permission": "scripts:write",
         "x-ket-risk": "read",
         "x-ket-scope": "environment"
+      }
+    },
+    "/api/v1/orgs/{org_id}/docs/refresh": {
+      "post": {
+        "callbacks": {},
+        "description": "Downloads the docs bundle of this server's release line from a docs site's bundles/index.json and, unless\nactivate is false, makes it the local docs tree of every node (search, read, sections and the /docs routes).\nThe index is read now: when its commit is already active nothing is downloaded (skipped true); else a bundle\nrow is returned with status downloading (poll docs.bundles_list). The tarball is checked (size and sha256 from\nthe index, only .md, .txt and .json files, no paths leaving the tree, 512 KB per file). The 3 newest bundles\nare kept.\n",
+        "operationId": "docs.refresh",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`) the call is audited under",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`) the call is audited under",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "activate": {
+                    "description": "activate when downloaded (default true)",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "source_url": {
+                    "description": "the folder holding index.json; default KET_DOCS_BUNDLE_URL, else the docs container, else the public site",
+                    "maxLength": 2000,
+                    "pattern": "^https?://",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Docs.Refresh.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "download and activate",
+                    "value": {
+                      "bundle": {
+                        "activated_at": null,
+                        "activated_by": null,
+                        "built_at": "2026-12-10T09:00:00Z",
+                        "bytes": 4812334,
+                        "commit": "8a14738c7e2f",
+                        "created_at": "2026-12-11T04:29:01Z",
+                        "error": null,
+                        "fetched_at": null,
+                        "file_count": 1412,
+                        "id": "dcb_01h455vb4pex5vsknk084sn02q",
+                        "sha256": "abababababababababababababababababababababababababababababababab",
+                        "source_url": "https://docs.example.com/bundles",
+                        "status": "downloading",
+                        "version": "1.0"
+                      },
+                      "skipped": false
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/DocsRefreshOutput"
+                }
+              }
+            },
+            "description": "Refresh the local docs"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Refresh the local docs",
+        "tags": [
+          "docs"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "org_id": "org_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "download and activate"
+          }
+        ],
+        "x-ket-long-running": true,
+        "x-ket-permission": "instance:admin",
+        "x-ket-risk": "write",
+        "x-ket-scope": "org"
       }
     },
     "/api/v1/environments/{env_id}/events/tail": {
@@ -194060,6 +195464,118 @@
           }
         ],
         "x-ket-permission": "audit:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "org"
+      }
+    },
+    "/api/v1/orgs/{org_id}/docs/mcp-test": {
+      "post": {
+        "callbacks": {},
+        "description": "Tries a docs MCP the way the agent would use it: server/discover, tools/list and one docs_search. url takes the\nKET_DOCS_MCP forms (instance: the docs container behind /docs; public: the public docs site; or an http(s)\nURL); default the current setting. Returns ok, the protocol version, the server's name and version, its tools,\nthe latency and the error.\n",
+        "operationId": "docs.mcp_test",
+        "parameters": [
+          {
+            "description": "Org id (`org_...`) the call is audited under",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Org id (`org_...`) the call is audited under",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "url": {
+                    "description": "instance, public or an http(s) URL of a docs MCP; default the KET_DOCS_MCP setting",
+                    "maxLength": 2000,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Docs.McpTest.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "the public site",
+                    "value": {
+                      "error": null,
+                      "latency_ms": 84,
+                      "ok": true,
+                      "protocol_version": "2026-07-28",
+                      "server": "ket-docs",
+                      "tools": [
+                        "docs_read",
+                        "docs_script_api",
+                        "docs_search",
+                        "docs_sections",
+                        "ops_describe"
+                      ],
+                      "url": "https://docs.example.com/mcp",
+                      "version": "1.0"
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/DocsMcpTestOutput"
+                }
+              }
+            },
+            "description": "Test a docs MCP"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Test a docs MCP",
+        "tags": [
+          "docs"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "org_id": "org_01h455vb4pex5vsknk084sn02q",
+              "url": "public"
+            },
+            "note": "the public site"
+          }
+        ],
+        "x-ket-permission": "instance:admin",
         "x-ket-risk": "read",
         "x-ket-scope": "org"
       }
@@ -222082,7 +223598,7 @@
     "/api/v1/orgs/{org_id}/docs/read": {
       "get": {
         "callbacks": {},
-        "description": "The markdown of one bundled docs file (a path from `docs.search` or `llms.txt`), or only the section under one\nheading. The docs match this server's version.\n",
+        "description": "The markdown of one docs page (a path from `docs.search`, `docs.sections` or `llms.txt`), or only the section\nunder one heading. source auto reads the docs MCP the instance admin set when it is healthy, else the docs this\nserver holds, which match its release line.\n",
         "operationId": "docs.read",
         "parameters": [
           {
@@ -222098,12 +223614,12 @@
             }
           },
           {
-            "description": "docs path from docs.search or llms.txt, e.g. `guides/connectors.md`",
+            "description": "docs path from docs.search, docs.sections or llms.txt, e.g. `guides/connectors.md`",
             "in": "query",
             "name": "path",
             "required": true,
             "schema": {
-              "description": "docs path from docs.search or llms.txt, e.g. `guides/connectors.md`",
+              "description": "docs path from docs.search, docs.sections or llms.txt, e.g. `guides/connectors.md`",
               "maxLength": 300,
               "minLength": 1,
               "type": "string",
@@ -222123,6 +223639,36 @@
               "x-struct": null,
               "x-validate": null
             }
+          },
+          {
+            "description": "auto (default): the docs MCP when one is set and healthy, else the local tree; local: the docs this server holds; remote: the docs MCP only",
+            "in": "query",
+            "name": "source",
+            "required": false,
+            "schema": {
+              "description": "auto (default): the docs MCP when one is set and healthy, else the local tree; local: the docs this server holds; remote: the docs MCP only",
+              "enum": [
+                "auto",
+                "local",
+                "remote"
+              ],
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          },
+          {
+            "description": "release line `x.y` (remote only; default the remote's latest)",
+            "in": "query",
+            "name": "version",
+            "required": false,
+            "schema": {
+              "description": "release line `x.y` (remote only; default the remote's latest)",
+              "pattern": "^([0-9]+\\.[0-9]+|latest|next)$",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
           }
         ],
         "responses": {
@@ -222134,7 +223680,9 @@
                     "summary": "one section",
                     "value": {
                       "markdown": "## Set one up\n\n1. `connectors.create` ...",
-                      "path": "guides/connectors.md"
+                      "path": "guides/connectors.md",
+                      "source": "local",
+                      "version": "1.0"
                     }
                   }
                 },

@@ -97,12 +97,13 @@ Resources: `ket://projects` (your projects and environment ids), `ket://script-t
 
 ## Docs only
 
-`/mcp?profile=docs` serves the markdown docs bundled with this server version (`docs_search`, `docs_read`,
-`docs_script_api`). With `KET_MCP_PUBLIC_DOCS=true` it needs no token (10 requests per second per IP);
-`KET_MCP_PROFILE=docs-only` makes a node serve nothing else.
+`/mcp?profile=docs` serves this server's docs (`docs_search`, `docs_read`, `docs_sections`,
+`docs_script_api`, `ops_describe`). With `KET_MCP_PUBLIC_DOCS=true` the four docs tools need no token (10 requests per
+second per IP) and always answer from the server's local docs; `KET_MCP_PROFILE=docs-only` makes a node serve nothing
+else. Where the agent's docs come from is in [Docs on your instance](self-hosting/docs.md#the-agents-docs).
 
 The docs site has its own docs MCP at `<docs site>/mcp` (for example `https://<host>/docs/mcp` when Ket runs the
-docs container): the same tools plus `docs_sections` (the section tree) and `ops_describe`, each taking a `version`,
+docs container): the same five tools, each taking a `version`,
 no token, 10 requests per second per client address. Its pages also answer as markdown at their URL plus `.md`, and
 `<docs site>/llms.txt` lists them; the "Copy page" menu on every page has the client configs under "Connect to MCP".
 

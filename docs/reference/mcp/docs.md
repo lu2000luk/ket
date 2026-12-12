@@ -3,6 +3,45 @@
 
 [All toolsets](README.md)
 
+### `docs_activate`
+
+Switch the local docs. Permission `instance:admin`, risk write · REST: [`docs.activate`](../api/docs/docs.activate.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `bundle_id` | string | yes | a ready docs bundle (`dcb_...`), or `bundled`: the docs of the image |
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
+
+### `docs_bundles_delete`
+
+Delete a docs bundle. Permission `instance:admin`, risk destructive (destructive) · REST: [`docs.bundles_delete`](../api/docs/docs.bundles_delete.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `bundle_id` | string | yes | Docs bundle id (`dcb_...`) |
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
+
+### `docs_bundles_list`
+
+List the downloaded docs bundles. Permission `instance:admin`, risk read (read-only, idempotent) · REST: [`docs.bundles_list`](../api/docs/docs.bundles_list.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `after` | string |  | the next cursor of the previous page |
+| `limit` | integer |  | page size (default 50) |
+| `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
+
+### `docs_mcp_test`
+
+Test a docs MCP. Permission `instance:admin`, risk read (read-only, idempotent) · REST: [`docs.mcp_test`](../api/docs/docs.mcp_test.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
+| `url` | string |  | instance, public or an http(s) URL of a docs MCP; default the KET_DOCS_MCP setting |
+
 ### `docs_read`
 
 Read a Ket docs page. Permission `mcp:connect`, risk read (read-only, idempotent, core) · REST: [`docs.read`](../api/docs/docs.read.md).
@@ -10,8 +49,21 @@ Read a Ket docs page. Permission `mcp:connect`, risk read (read-only, idempotent
 | Argument | Type | Required | Description |
 |---|---|---|---|
 | `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
-| `path` | string | yes | docs path from docs.search or llms.txt, e.g. `guides/connectors.md` |
+| `path` | string | yes | docs path from docs.search, docs.sections or llms.txt, e.g. `guides/connectors.md` |
 | `section` | string |  | heading anchor (`set-one-up`) or text: only that section |
+| `source` | "auto" \| "local" \| "remote" |  | auto (default): the docs MCP when one is set and healthy, else the local tree; local: the docs this server holds; remote: the docs MCP only |
+| `version` | string |  | release line `x.y` (remote only; default the remote's latest) |
+
+### `docs_refresh`
+
+Refresh the local docs. Permission `instance:admin`, risk write · REST: [`docs.refresh`](../api/docs/docs.refresh.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `activate` | boolean |  | activate when downloaded (default true) |
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
+| `source_url` | string |  | the folder holding index.json; default KET_DOCS_BUNDLE_URL, else the docs container, else the public site |
 
 ### `docs_script_api`
 
@@ -20,7 +72,9 @@ Look up a script API symbol. Permission `mcp:connect`, risk read (read-only, ide
 | Argument | Type | Required | Description |
 |---|---|---|---|
 | `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
+| `source` | "auto" \| "local" \| "remote" |  | auto (default): the docs MCP when one is set and healthy, else the local tree; local: the docs this server holds; remote: the docs MCP only |
 | `symbol` | string | yes | a type, function or member, e.g. `KetEvent` or `utils.kv` |
+| `version` | string |  | release line `x.y` (remote only; default the remote's latest) |
 
 ### `docs_search`
 
@@ -31,3 +85,24 @@ Search the Ket docs. Permission `mcp:connect`, risk read (read-only, idempotent,
 | `limit` | integer |  | results (default 8) |
 | `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
 | `query` | string | yes | search words |
+| `source` | "auto" \| "local" \| "remote" |  | auto (default): the docs MCP when one is set and healthy, else the local tree; local: the docs this server holds; remote: the docs MCP only |
+| `version` | string |  | release line `x.y` (remote only; default the remote's latest) |
+
+### `docs_sections`
+
+Browse the Ket docs tree. Permission `mcp:connect`, risk read (read-only, idempotent, core) · REST: [`docs.sections`](../api/docs/docs.sections.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
+| `path` | string |  | a folder or tab, e.g. `guides`; the root when absent |
+| `source` | "auto" \| "local" \| "remote" |  | auto (default): the docs MCP when one is set and healthy, else the local tree; local: the docs this server holds; remote: the docs MCP only |
+| `version` | string |  | release line `x.y` (remote only; default the remote's latest) |
+
+### `docs_status`
+
+Where the agent's docs come from. Permission `mcp:connect`, risk read (read-only, idempotent) · REST: [`docs.status`](../api/docs/docs.status.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `org_id` | string |  | Org id (`org_...`); defaults to the token's org |

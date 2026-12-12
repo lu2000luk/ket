@@ -265,7 +265,7 @@ defmodule Ket.Agent.Tools do
   end
 
   defp offered?(op, mode, actor) do
-    :agent in op.exposure and (op.core or op.toolset in [:meta, :docs]) and
+    :agent in op.exposure and (op.core or op.toolset == :meta) and
       (mode != :ask or op.risk == :read) and catalog().visible?(actor, op)
   end
 

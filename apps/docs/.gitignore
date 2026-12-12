@@ -12,3 +12,4 @@
 /public/_redirects
 /.vercel/
 /.netlify/
+/public/bundles/
