@@ -435,8 +435,9 @@ async function callTool(name: string, args: Obj, src: McpSource): Promise<Obj> {
       const ops = await src.ops(v);
       if (!ops) throw noVersion(v);
       const want = args.name as string;
+      const own = (k: string) => (Object.hasOwn(ops, k) ? ops[k] : undefined);
       const hit =
-        ops[want] ?? Object.values(ops).find((o) => o.op === want) ?? ops[want.replace(/\./g, "_")];
+        own(want) ?? Object.values(ops).find((o) => o.op === want) ?? own(want.replace(/\./g, "_"));
       if (!hit)
         throw new ToolError("not_found", `no tool named ${JSON.stringify(want)}`, { name: want });
       return hit as unknown as Obj;
