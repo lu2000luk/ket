@@ -3,7 +3,7 @@
 import { screen, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { docsCitations } from "@/components/agent/parts";
-import { choiceOf, docsChoices, settingOf } from "@/components/settings/docs";
+import { choiceOf, docsChoices, docsField, settingOf } from "@/components/settings/docs";
 import type { OpName } from "@/lib/api";
 import { me, mockApi, org, project, signedIn } from "@/test/api";
 import { renderRoute } from "@/test/render";
@@ -68,7 +68,7 @@ const status = (over: Record<string, unknown> = {}) => ({
     breaker: "closed",
   },
   site: SITE,
-  auto_refresh: { mode: "off" },
+  auto_refresh: { mode: "off", source_url: "http://ket-docs:3000/docs/bundles" },
   ...over,
 });
 
@@ -106,7 +106,40 @@ describe("docs source choices", () => {
   });
 });
 
+describe("docs settings fields", () => {
+  it("labels refresh modes and shows a hint only when env-set", () => {
+    const base = {
+      key: "docs_auto_refresh",
+      env_var: "KET_DOCS_AUTO_REFRESH",
+      type: "enum" as const,
+      options: ["off", "daily", "weekly"],
+      value: "off",
+      source: "default" as const,
+    };
+    const f = docsField(base);
+    expect(f.options?.map((o) => o.label)).toEqual(["Off", "Daily", "Weekly"]);
+    expect(f.help).toBeUndefined();
+    expect(docsField({ ...base, source: "env" as const }).help).toContain("KET_DOCS_AUTO_REFRESH");
+  });
+});
+
 describe("/admin/docs", () => {
+  it("hides Refresh now without a bundle source and shows why a bundle failed", async () => {
+    const a = api({
+      "docs.status": () => status({ auto_refresh: { mode: "daily", source_url: null } }),
+      "instance_settings.get": () => settings(null),
+      "docs.bundles_list": () => ({
+        bundles: [{ ...bundle("dcb_f", "failed"), error: "index.json: HTTP 404" }],
+        next: null,
+      }),
+    });
+    const r = renderRoute("/admin/docs", { api: a });
+    await r.findByRole("table", { name: "Bundles" });
+    expect(await r.findByText("index.json: HTTP 404")).toBeTruthy();
+    expect(r.queryByRole("button", { name: "Refresh now" })).toBeNull();
+    expect(r.queryByText("Refreshes daily")).toBeNull();
+  });
+
   it("shows only the choices that apply; tests and saves a custom URL", async () => {
     const a = api({
       "docs.status": () =>

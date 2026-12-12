@@ -94,6 +94,6 @@ Instance → **Docs** (instance admins) holds all of it:
   **Delete bundle** (`docs.bundles_delete`). A node that could not read the active bundle is listed above the table.
 - **Refresh and links**: auto refresh, the public docs site and the bundles URL.
 
-The help menu's **Documentation** opens the docs site when Ket can reach one (`docs_url` of `GET /api/v1/instance`),
+The help menu's **Documentation** opens the docs site when one is set (`docs_url` of `GET /api/v1/instance`),
 else the source repository. When the agent searches or reads the docs, its answer card links the pages it used: the
 docs site page when the site is reachable, else the raw page at `/docs/<path>.md`.

@@ -13,7 +13,7 @@ import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "@/compone
 import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control";
 import { invalidateOp, useOpQuery } from "@/lib/api";
 import { formatBytes } from "@/lib/crashes";
-import { formatNumber, t } from "@/lib/i18n";
+import { formatNumber, type MessageKey, t } from "@/lib/i18n";
 import { settingField } from "./admin";
 import { Ago, ConfirmDialog, Facts, Loaded, Section, SettingsForm, useSave } from "./kit";
 
@@ -156,7 +156,9 @@ function Source({
           <Facts
             items={[
               [t("settings.status"), <RemoteState key="state" remote={remote} />],
-              [t("docs.url"), mono(remote.url ?? "—")],
+              ...(choice === "custom" && remote.url === url.trim()
+                ? []
+                : ([[t("docs.url"), mono(remote.url ?? "—")]] as [string, ReactNode][])),
               [t("docs.version"), remote.version ?? "—"],
               [
                 t("docs.latency"),
@@ -167,6 +169,9 @@ function Source({
               [t("docs.last_check"), <Ago key="check" at={remote.last_check_at} />],
             ]}
           />
+        )}
+        {!dirty && remote?.configured && remote.breaker === "open" && remote.error && (
+          <p className="text-meta text-muted-foreground [overflow-wrap:anywhere]">{remote.error}</p>
         )}
         {result && (
           // the status above already names the URL when it is the one tested
@@ -246,6 +251,9 @@ function Bundles({ orgId, status }: { orgId: string; status: DocsStatus }) {
   ];
   const auto = status.auto_refresh;
   const nodeErrors = (local?.nodes ?? []).filter((n) => n.error);
+  const failed = (q.data?.bundles ?? []).filter((b) => b.status === "failed" && b.error);
+  // with no bundle source a refresh can only fail: hide it
+  const canRefresh = !!auto?.source_url;
   const columns: Column<Row>[] = [
     {
       id: "version",
@@ -285,7 +293,6 @@ function Bundles({ orgId, status }: { orgId: string; status: DocsStatus }) {
       id: "files",
       header: t("docs.files"),
       numeric: true,
-      defaultHidden: true,
       cell: (r) =>
         r.kind === "bundle"
           ? formatNumber(r.b.file_count ?? 0)
@@ -365,7 +372,7 @@ function Bundles({ orgId, status }: { orgId: string; status: DocsStatus }) {
       title={t("docs.bundles")}
       variant="bare"
       description={
-        auto?.mode && auto.mode !== "off" ? (
+        canRefresh && auto?.mode && auto.mode !== "off" ? (
           <span className="tabular-nums">
             {t(auto.mode === "daily" ? "docs.auto_daily" : "docs.auto_weekly")}
             {auto.next_run_at && (
@@ -378,15 +385,17 @@ function Bundles({ orgId, status }: { orgId: string; status: DocsStatus }) {
         ) : undefined
       }
       actions={
-        <Button
-          size="sm"
-          variant="outline"
-          loading={refresh.isPending}
-          onClick={() => refresh.mutate({ org_id: orgId })}
-        >
-          <RefreshCw aria-hidden />
-          {t("docs.refresh")}
-        </Button>
+        canRefresh && (
+          <Button
+            size="sm"
+            variant="outline"
+            loading={refresh.isPending}
+            onClick={() => refresh.mutate({ org_id: orgId })}
+          >
+            <RefreshCw aria-hidden />
+            {t("docs.refresh")}
+          </Button>
+        )
       }
     >
       <div className="flex flex-col gap-3">
@@ -399,6 +408,12 @@ function Bundles({ orgId, status }: { orgId: string; status: DocsStatus }) {
           <p key={n.node} role="status" className="flex flex-wrap items-center gap-2 text-meta">
             <Status status="failed" label={n.node ?? ""} />
             <span className="text-muted-foreground [overflow-wrap:anywhere]">{n.error}</span>
+          </p>
+        ))}
+        {failed.map((b) => (
+          <p key={b.id} role="status" className="flex flex-wrap items-center gap-2 text-meta">
+            <Status status="failed" label={(b.commit ?? "").slice(0, 12)} />
+            <span className="text-muted-foreground [overflow-wrap:anywhere]">{b.error}</span>
           </p>
         ))}
         <DataGrid
@@ -441,38 +456,44 @@ function Site({ site }: { site: NonNullable<DocsStatus["site"]> }) {
         )
       }
     >
-      <Facts
-        items={[
-          ...(site.upstream
-            ? ([
-                [
-                  t("docs.container"),
-                  site.upstream_healthy ? (
-                    <Status key="h" status="ok" label={t("docs.healthy")} />
-                  ) : (
-                    <Status
-                      key="h"
-                      status="failed"
-                      label={site.upstream_error ?? t("docs.unreachable")}
-                    />
-                  ),
-                ],
-                [t("docs.upstream"), mono(site.upstream)],
-                [
-                  t("docs.latency"),
-                  site.upstream_latency_ms == null
-                    ? "—"
-                    : t("docs.ms", { n: formatNumber(site.upstream_latency_ms) }),
-                ],
-              ] as [string, ReactNode][])
-            : []),
-          ...(site.public_url
-            ? ([[t("docs.public_site"), mono(site.public_url)]] as [string, ReactNode][])
-            : []),
-        ]}
-      />
+      {site.upstream && (
+        <Facts
+          items={[
+            [
+              t("docs.container"),
+              site.upstream_healthy ? (
+                <Status key="h" status="ok" label={t("docs.healthy")} />
+              ) : (
+                <Status
+                  key="h"
+                  status="failed"
+                  label={site.upstream_error ?? t("docs.unreachable")}
+                />
+              ),
+            ],
+            [t("docs.upstream"), mono(site.upstream)],
+            [
+              t("docs.latency"),
+              site.upstream_latency_ms == null
+                ? "—"
+                : t("docs.ms", { n: formatNumber(site.upstream_latency_ms) }),
+            ],
+          ]}
+        />
+      )}
     </Section>
   );
+}
+
+/** A settings field on this page: labelled refresh modes, and a hint only when it changes what the user can do. */
+export function docsField(s: Setting) {
+  const f = settingField(s);
+  return {
+    ...f,
+    wide: s.type !== "enum",
+    options: f.options?.map((o) => ({ ...o, label: t(`docs.auto.${o.value}` as MessageKey) })),
+    help: s.source === "env" || s.restart ? f.help : undefined,
+  };
 }
 
 const PAGE_SETTINGS = ["docs_auto_refresh", "docs_public_url", "docs_bundle_url"];
@@ -486,7 +507,7 @@ function DocsSettings({ orgId, settings }: { orgId: string; settings: Setting[] 
     <Section title={t("docs.settings")} variant="flush">
       <SettingsForm
         key={JSON.stringify(shown)}
-        fields={shown.map((s) => ({ ...settingField(s), wide: s.type !== "enum" }))}
+        fields={shown.map((s) => docsField(s))}
         value={Object.fromEntries(shown.map((s) => [s.key, s.value]))}
         pending={save.isPending}
         onSave={(changes) => save.mutate({ org_id: orgId, ...changes })}
@@ -522,7 +543,7 @@ export function DocsAdmin({ orgId }: { orgId: string }) {
                   setting={all.find((x) => x.key === "docs_mcp")}
                 />
                 <Bundles orgId={orgId} status={s} />
-                {(site?.upstream || site?.public_url) && <Site site={site} />}
+                {site?.upstream && <Site site={site} />}
                 <DocsSettings orgId={orgId} settings={all} />
               </>
             );

@@ -87,7 +87,7 @@ export interface Instance {
   auth_methods: string[];
   setup_required: boolean;
   source_url: string | null;
-  /** the docs site when Ket can reach one (30 §14.6), else null: the help menu links the source instead */
+  /** the docs site when one is set (30 §14.6), else null: the help menu links the source instead */
   docs_url?: string | null;
 }
 export interface SessionRow {
