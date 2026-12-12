@@ -159,7 +159,7 @@ that need a permission.
 | <a id="projects-write"></a>`projects:write` |  | `owner`, `admin`, `project_admin` | 2 |
 | <a id="projects-delete"></a>`projects:delete` |  | `owner`, `admin`, `project_admin` | 0 |
 | <a id="projects-deploy"></a>`projects:deploy` |  | `owner`, `admin`, `project_admin` | 0 |
-| <a id="projects-admin"></a>`projects:admin` |  | `owner`, `admin`, `project_admin` | 7 |
+| <a id="projects-admin"></a>`projects:admin` |  | `owner`, `admin`, `project_admin` | 8 |
 | <a id="keys-read"></a>`keys:read` |  | `owner`, `admin`, `project_admin` | 7 |
 | <a id="keys-write"></a>`keys:write` |  | `owner`, `admin`, `project_admin` | 7 |
 | <a id="keys-delete"></a>`keys:delete` |  | `owner`, `admin`, `project_admin` | 0 |
