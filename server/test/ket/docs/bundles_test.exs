@@ -219,6 +219,60 @@ defmodule Ket.Docs.BundlesTest do
     assert {:ok, {[%Bundle{}], nil}} = Bundles.list(1, next)
   end
 
+  test "builds without git (commit unknown) are told apart by sha256; the old tree's caches go",
+       %{
+         base: base
+       } do
+    gz1 = Fx.tar_gz(Fx.good_entries("Tree 1"))
+    publish(gz1, [Fx.entry(gz1, Bundles.line(), "unknown")])
+    {:ok, %{bundle: b1, skipped: false}} = Bundles.refresh(%{source_url: base <> "/b"})
+    :ok = run_job(b1)
+    root1 = Docs.root()
+    assert [_ | _] = Docs.search("refreshed install")
+    assert :persistent_term.get({Docs, root1}, nil)
+
+    gz2 = Fx.tar_gz(Fx.good_entries("Tree 2"))
+    publish(gz2, [Fx.entry(gz2, Bundles.line(), "unknown")])
+    assert {:ok, %{bundle: b2, skipped: false}} = Bundles.refresh(%{source_url: base <> "/b"})
+    :ok = run_job(b2)
+    assert Docs.root() != root1
+    assert :persistent_term.get({Docs, root1}, nil) == nil
+  end
+
+  test "failed and stuck rows do not push ready bundles out", %{base: base} do
+    good =
+      for n <- 1..3 do
+        gz = Fx.tar_gz(Fx.good_entries("Tree #{n}"))
+        publish(gz, [Fx.entry(gz, Bundles.line(), "c#{n}")])
+        {:ok, %{bundle: b}} = Bundles.refresh(%{source_url: base <> "/b"})
+        :ok = run_job(b)
+        b.id
+      end
+
+    for n <- 4..6 do
+      gz = Fx.tar_gz(Fx.good_entries("Bad #{n}"))
+      publish(gz, [%{Fx.entry(gz, Bundles.line(), "c#{n}") | "bytes" => 1}])
+      {:ok, %{bundle: b}} = Bundles.refresh(%{source_url: base <> "/b"})
+      run_job(b)
+    end
+
+    gz = Fx.tar_gz(Fx.good_entries("Stuck"))
+    publish(gz, [Fx.entry(gz, Bundles.line(), "c7")])
+    {:ok, %{bundle: stuck}} = Bundles.refresh(%{source_url: base <> "/b"})
+
+    stuck
+    |> Ecto.Changeset.change(inserted_at: DateTime.add(DateTime.utc_now(), -7200, :second))
+    |> Repo.update!()
+
+    gz = Fx.tar_gz(Fx.good_entries("Tree 8"))
+    publish(gz, [Fx.entry(gz, Bundles.line(), "c8")])
+    {:ok, %{bundle: last}} = Bundles.refresh(%{source_url: base <> "/b"})
+    :ok = run_job(last)
+
+    left = Repo.all(from(b in Bundle, select: {b.id, b.status}))
+    assert Enum.sort(Enum.map(left, &elem(&1, 0))) == Enum.sort(Enum.drop(good, 1) ++ [last.id])
+  end
+
   test "a missing object refuses activation and marks the bundle missing", %{base: base} do
     gz = Fx.tar_gz(Fx.good_entries())
     publish(gz, [Fx.entry(gz, Bundles.line())])

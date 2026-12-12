@@ -54599,7 +54599,7 @@
         "readOnlyHint": false,
         "title": "Refresh the local docs"
       },
-      "description": "Refresh the local docs.\n\nDownloads the docs bundle of this server's release line from a docs site's bundles/index.json and, unless\nactivate is false, makes it the local docs tree of every node (search, read, sections and the /docs routes).\nThe index is read now: when its commit is already active nothing is downloaded (skipped true); else a bundle\nrow is returned with status downloading (poll docs.bundles_list). The tarball is checked (size and sha256 from\nthe index, only .md, .txt and .json files, no paths leaving the tree, 512 KB per file). The 3 newest bundles\nare kept.\n\nRisk: write. Permission: instance:admin.\nExample input: {\"org_id\":\"org_01h455vb4pex5vsknk084sn02q\"}",
+      "description": "Refresh the local docs.\n\nDownloads the docs bundle of this server's release line from a docs site's bundles/index.json and, unless\nactivate is false, makes it the local docs tree of every node (search, read, sections and the /docs routes).\nThe index is read now: when its sha256 is already active nothing is downloaded (skipped true); else a bundle\nrow is returned with status downloading (poll docs.bundles_list). The tarball is checked (size and sha256 from\nthe index, only .md, .txt and .json files, no paths leaving the tree, 512 KB per file). The 3 newest usable\nbundles are kept.\n\nRisk: write. Permission: instance:admin.\nExample input: {\"org_id\":\"org_01h455vb4pex5vsknk084sn02q\"}",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -54726,7 +54726,7 @@
             ]
           },
           "skipped": {
-            "description": "true: the index's commit is already active, bundle is the active one",
+            "description": "true: the index's sha256 is already active, bundle is the active one",
             "type": [
               "boolean",
               "null"
