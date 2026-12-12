@@ -7,11 +7,16 @@ defmodule Ket.Growth.Redirects do
 
   An environment may host the redirector itself: `settings.links_base_url` / `settings.referrals_base_url` (the
   `links.settings_update` Op) make `short_url/3` show `<base>/<slug>` and `<base>/<code>` instead of Ket's URL.
+
+  `click/2` applies the env's click filters (`Ket.Growth.ClickFilters`, setting `link_filters`) unless the link
+  turned them off: a filtered visit still redirects, and is recorded as `$link_click_filtered` /
+  `$referral_click_filtered` with `filter_type`, `filter_value` and `filter_preset` instead of the click. The compiled
+  filters are cached per env and node with the redirects (`Ket.Growth.cached/3`, dropped by `forget(env_id)`).
   """
   alias Ket.Compliance.Cookieless
   alias Ket.Error
   alias Ket.Growth
-  alias Ket.Growth.{Links, Referrals}
+  alias Ket.Growth.{ClickFilters, Links, Referrals}
 
   @type kind :: :link | :referral
   @type hit :: %{
@@ -19,10 +24,15 @@ defmodule Ket.Growth.Redirects do
           location: String.t(),
           env_id: String.t(),
           event: String.t(),
-          properties: map()
+          properties: map(),
+          click_filters: boolean()
         }
 
   @bases %{link: "links_base_url", referral: "referrals_base_url"}
+  @filter_keys Map.new(
+                 ~w(ua_block ua_allow ip_block ip_allow presets_block presets_allow)a,
+                 &{Atom.to_string(&1), &1}
+               )
 
   @doc "The live target of a link slug or referral code: `{:ok, hit}`, or `:error` (unknown, paused, archived, expired)."
   @spec resolve(kind(), String.t()) :: {:ok, hit()} | :error
@@ -36,7 +46,8 @@ defmodule Ket.Growth.Redirects do
          location: l.location,
          env_id: l.env_id,
          event: "$link_click",
-         properties: Map.merge(utm, %{"link" => l.link, "slug" => l.slug})
+         properties: Map.merge(utm, %{"link" => l.link, "slug" => l.slug}),
+         click_filters: Map.get(l, :click_filters, true)
        }}
     end
   end
@@ -53,30 +64,60 @@ defmodule Ket.Growth.Redirects do
            "code" => String.upcase(code),
            "program" => r.program,
            "referrer_usr" => r.referrer
-         }
+         },
+         click_filters: true
        }}
     end
   end
 
   @doc """
   Records `hit`'s click (`$link_click` / `$referral_click`, with `$referrer` when given) for the visitor
-  `%{ip, user_agent, host, referrer}` (all but `ip` may be nil or empty). Never raises: a lost click must not fail a redirect.
+  `%{ip, user_agent, host, referrer}` (all but `ip` may be nil or empty): `:ok`, or `{:filtered, rule}` when a click
+  filter matched (then `<event>_filtered` is recorded instead). Never raises: a lost click must not fail a redirect.
   """
-  @spec click(hit(), map()) :: :ok | {:error, term()}
+  @spec click(hit(), map()) :: :ok | {:filtered, ClickFilters.rule()} | {:error, term()}
   def click(hit, visitor) do
     ip = visitor.ip
+    verdict = verdict(hit, visitor.user_agent, ip)
 
     with {:ok, anon} <-
            Cookieless.anonymous_id(hit.env_id, ip, visitor.user_agent || "", visitor.host || "") do
       r = visitor[:referrer]
       props = if r in [nil, ""], do: hit.properties, else: Map.put(hit.properties, "$referrer", r)
 
-      Growth.emit(
-        hit.env_id,
-        %{"event" => hit.event, "anonymous_id" => anon, "properties" => props}, ip: ip)
+      {event, props, result} =
+        case verdict do
+          {:filtered, rule} ->
+            {hit.event <> "_filtered", Map.merge(props, filter_props(rule)), verdict}
+
+          _ ->
+            {hit.event, props, :ok}
+        end
+
+      ev = %{"event" => event, "anonymous_id" => anon, "properties" => props}
+      with :ok <- Growth.emit(hit.env_id, ev, ip: ip), do: result
     end
   catch
     kind, reason -> {:error, {kind, reason}}
+  end
+
+  defp verdict(%{click_filters: false}, _ua, _ip), do: {:count, nil}
+  defp verdict(hit, ua, ip), do: ClickFilters.check(filters(hit.env_id), ua, ip)
+
+  defp filter_props(rule) do
+    %{"filter_type" => rule.type, "filter_value" => rule.value, "filter_preset" => rule.preset}
+    |> Map.reject(fn {_, v} -> v in [nil, ""] end)
+  end
+
+  @doc "The env's compiled click filters, cached per node (`Ket.Growth.forget(env_id)` drops them on every node)."
+  @spec filters(String.t()) :: ClickFilters.compiled()
+  def filters(env_id) do
+    Growth.cached({:filters, env_id}, fn _ -> env_id end, fn ->
+      case Ket.Tenancy.get_environment(env_id) do
+        nil -> :none
+        env -> env.settings |> ClickFilters.get() |> ClickFilters.compile()
+      end
+    end)
   end
 
   @doc """
@@ -91,14 +132,23 @@ defmodule Ket.Growth.Redirects do
     end
   end
 
-  @doc "The env's redirector bases as the `links.settings_*` Ops show them (nil = Ket's own `/l` and `/r`)."
+  @doc """
+  The env's redirector bases (nil = Ket's own `/l` and `/r`) and click filters as the `links.settings_*` Ops show
+  them.
+  """
   @spec settings(map() | nil) :: %{
           links_base_url: String.t() | nil,
-          referrals_base_url: String.t() | nil
+          referrals_base_url: String.t() | nil,
+          filters: map()
         }
   def settings(settings) do
     s = settings || %{}
-    %{links_base_url: s["links_base_url"], referrals_base_url: s["referrals_base_url"]}
+
+    %{
+      links_base_url: s["links_base_url"],
+      referrals_base_url: s["referrals_base_url"],
+      filters: Map.new(ClickFilters.get(s), fn {k, v} -> {Map.fetch!(@filter_keys, k), v} end)
+    }
   end
 
   @doc """

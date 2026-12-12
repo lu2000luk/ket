@@ -361,7 +361,15 @@ defmodule Ket.GrowthAnalyticsTest do
          anon: "ck_1", props: %{"program" => "friends", "code" => code}}
       ])
 
-      assert {:ok, %{codes: 1, clicks: 1, conversions: 1, blocked: blocked, conversion_rate: 1.0}} =
+      assert {:ok,
+              %{
+                codes: 1,
+                clicks: 1,
+                filtered_clicks: 0,
+                conversions: 1,
+                blocked: blocked,
+                conversion_rate: 1.0
+              }} =
                Referrals.stats(
                  c.env,
                  "friends",
@@ -385,6 +393,10 @@ defmodule Ket.GrowthAnalyticsTest do
          anon: "ck_2", props: %{"link" => l.id}},
         {"l4", F.uuid(0), "$link_click", "2026-05-02 10:00:00",
          anon: "ck_3", props: %{"link" => "lnk_other"}},
+        {"l5", F.uuid(0), "$link_click_filtered", "2026-05-02 11:00:00",
+         anon: "ck_4", props: %{"link" => l.id, "filter_type" => "ua", "filter_value" => "curl/"}},
+        {"l6", F.uuid(0), "$link_click_filtered", "2026-05-03 11:00:00",
+         anon: "ck_4", props: %{"link" => l.id, "filter_type" => "ua", "filter_value" => "curl/"}},
         {"o1", F.uuid(1), "$offer_granted", "2026-05-01 10:00:00",
          app: "u1", props: %{"offer" => "winback", "source" => "api"}},
         {"o2", F.uuid(2), "$offer_granted", "2026-05-01 10:00:00",
@@ -396,13 +408,28 @@ defmodule Ket.GrowthAnalyticsTest do
       from = ~U[2026-05-01 00:00:00Z]
       to = ~U[2026-05-03 00:00:00Z]
 
+      # filtered visits are their own number; they never add clicks or visitors
       assert {:ok,
               %{
                 clicks: 3,
                 visitors: 2,
-                by_day: [%{day: "2026-05-01", clicks: 2}, %{day: "2026-05-02", clicks: 1}]
+                filtered: 1,
+                by_day: [
+                  %{day: "2026-05-01", clicks: 2, filtered: 0},
+                  %{day: "2026-05-02", clicks: 1, filtered: 1}
+                ]
               }} =
                Links.stats(c.env, l.id, from, to, c.opts)
+
+      # a day with only filtered visits
+      assert {:ok, %{clicks: 0, visitors: 0, filtered: 1, by_day: [%{clicks: 0, filtered: 1}]}} =
+               Links.stats(
+                 c.env,
+                 l.id,
+                 ~U[2026-05-03 00:00:00Z],
+                 ~U[2026-05-04 00:00:00Z],
+                 c.opts
+               )
 
       assert {:ok,
               [%{offer: "winback", source: "api", granted: 2, redeemed: 1, redeem_rate: 0.5}]} =

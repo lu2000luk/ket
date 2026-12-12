@@ -882,6 +882,7 @@ Create a tracked link. Permission `messaging:write`, risk write · REST: [`links
 
 | Argument | Type | Required | Description |
 |---|---|---|---|
+| `click_filters` | boolean |  | false: every visit counts, skipping the env's click filters (default true) |
 | `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
 | `destination_url` | string | yes | an http(s) URL |
 | `env_id` | string | yes | Environment id (`env_...`) |
@@ -889,6 +890,26 @@ Create a tracked link. Permission `messaging:write`, risk write · REST: [`links
 | `name` | string \| null |  |  |
 | `slug` | string |  | custom slug (default: 7 random characters) |
 | `utm` | object |  | added as utm_<k> query parameters |
+
+### `links_filter_presets`
+
+List the click filter presets. Permission `messaging:read`, risk read (read-only, idempotent) · REST: [`links.filter_presets`](../api/messaging/links.filter_presets.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `env_id` | string | yes | Environment id (`env_...`) |
+
+### `links_filter_test`
+
+Test a visit against the click filters. Permission `messaging:read`, risk read (read-only, idempotent) · REST: [`links.filter_test`](../api/messaging/links.filter_test.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `env_id` | string | yes | Environment id (`env_...`) |
+| `filters` | object |  | test these lists instead of the saved ones (omitted lists are empty) |
+| `ip` | string \| null |  | IPv4 or IPv6 |
+| `link` | string |  | a link (`lnk_` id or slug): honours its click_filters switch |
+| `user_agent` | string \| null |  |  |
 
 ### `links_get`
 
@@ -912,7 +933,7 @@ List tracked links. Permission `messaging:read`, risk read (read-only, idempoten
 
 ### `links_settings_get`
 
-Get the short link base URLs. Permission `messaging:read`, risk read (read-only, idempotent) · REST: [`links.settings_get`](../api/messaging/links.settings_get.md).
+Get the short link base URLs and click filters. Permission `messaging:read`, risk read (read-only, idempotent) · REST: [`links.settings_get`](../api/messaging/links.settings_get.md).
 
 | Argument | Type | Required | Description |
 |---|---|---|---|
@@ -920,12 +941,13 @@ Get the short link base URLs. Permission `messaging:read`, risk read (read-only,
 
 ### `links_settings_update`
 
-Set the short link base URLs. Permission `messaging:write`, risk write (idempotent) · REST: [`links.settings_update`](../api/messaging/links.settings_update.md).
+Set the short link base URLs and click filters. Permission `messaging:write`, risk write (idempotent) · REST: [`links.settings_update`](../api/messaging/links.settings_update.md).
 
 | Argument | Type | Required | Description |
 |---|---|---|---|
 | `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
 | `env_id` | string | yes | Environment id (`env_...`) |
+| `filters` | object |  | the click filter lists to replace; omitted lists are kept, [] empties one |
 | `links_base_url` | string \| null |  | an http(s) URL without query or fragment; null or "" clears it |
 | `referrals_base_url` | string \| null |  |  |
 
@@ -946,6 +968,7 @@ Change a tracked link. Permission `messaging:write`, risk write (idempotent) · 
 
 | Argument | Type | Required | Description |
 |---|---|---|---|
+| `click_filters` | boolean |  | false: every visit counts, skipping the env's click filters (default true) |
 | `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
 | `destination_url` | string |  | an http(s) URL |
 | `env_id` | string | yes | Environment id (`env_...`) |

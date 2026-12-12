@@ -22,6 +22,11 @@ defmodule Ket.Ops.Links.Item do
         type: :string,
         description: "where the link redirects: destination with UTMs"
       },
+      click_filters: %Schema{
+        type: :boolean,
+        description:
+          "false: every visit counts (the env's click filters, links.settings_update, are skipped)"
+      },
       created_by: %Schema{type: :string},
       expires_at: %Schema{type: :string, format: :"date-time", nullable: true},
       archived_at: %Schema{type: :string, format: :"date-time", nullable: true},
@@ -50,6 +55,10 @@ defmodule Ket.Ops.Links.Item do
         format: :"date-time",
         nullable: true,
         description: "after this the link answers 404"
+      },
+      click_filters: %Schema{
+        type: :boolean,
+        description: "false: every visit counts, skipping the env's click filters (default true)"
       }
     }
 
@@ -66,6 +75,7 @@ defmodule Ket.Ops.Links.Item do
           destination_url: "https://example.com/pricing",
           utm: %{"source" => "newsletter", "campaign" => "spring"},
           target: "https://example.com/pricing?utm_campaign=spring&utm_source=newsletter",
+          click_filters: true,
           created_by: "mem_01h455vb4pex5vsknk084sn02q",
           expires_at: nil,
           archived_at: nil,

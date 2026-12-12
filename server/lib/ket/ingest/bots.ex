@@ -15,6 +15,11 @@ defmodule Ket.Ingest.Bots do
   DB-IP ASN Lite file maps an IP to its ASN, not to a kind of network), so the list names large providers only and
   leaves out CDNs and consumer VPN/relay networks (Cloudflare WARP, iCloud Private Relay, Google), which carry real
   users. Operators with their own data extend it with `config :ket, :ingest, datacenter_asns: [asn, ...]`.
+
+  `presets/0` are the named, versioned user-agent lists the short link click filters add by reference
+  (`Ket.Growth.ClickFilters`, 05 §14.2): case-insensitive substrings, plus `empty_ua` (no or an empty User-Agent)
+  and `known_bots` (the device-detector bot list `classify/2` uses). The headless names are shared with
+  `classify/2`. A preset's `version` goes up whenever its entries change.
   """
 
   alias Ket.Ingest.{Geo, UA}
@@ -102,18 +107,86 @@ defmodule Ket.Ingest.Bots do
 
   @headless ["HeadlessChrome", "PhantomJS"]
 
+  @presets [
+    %{
+      id: "known_bots",
+      name: "Known bots",
+      version: 1,
+      known_bots: true,
+      ua: []
+    },
+    %{
+      id: "search_engines",
+      name: "Search engines",
+      version: 1,
+      ua:
+        ~w(Googlebot Google-InspectionTool GoogleOther Storebot-Google AdsBot-Google Mediapartners-Google APIs-Google bingbot BingPreview msnbot adidxbot DuckDuckBot DuckDuckGo-Favicons-Bot YandexBot YandexMobileBot YandexImages Baiduspider Applebot Sogou Exabot SeznamBot Yeti/ Qwantbot Qwantify MojeekBot PetalBot coccocbot Daum/) ++
+          ["Yahoo! Slurp"]
+    },
+    %{
+      id: "ai_crawlers",
+      name: "AI crawlers",
+      version: 1,
+      ua:
+        ~w(GPTBot ChatGPT-User OAI-SearchBot ClaudeBot Claude-User Claude-SearchBot Claude-Web anthropic-ai PerplexityBot Perplexity-User Google-Extended Google-CloudVertexBot CCBot Bytespider Amazonbot meta-externalagent meta-externalfetcher FacebookBot cohere-ai cohere-training-data-crawler Applebot-Extended Diffbot YouBot MistralAI-User DuckAssistBot AI2Bot img2dataset omgili Timpibot PanguBot ImagesiftBot)
+    },
+    %{
+      id: "social_previews",
+      name: "Social media embeds",
+      version: 1,
+      ua:
+        ~w(facebookexternalhit Facebot Twitterbot LinkedInBot Slackbot Slack-ImgProxy Discordbot TelegramBot WhatsApp/ Pinterestbot redditbot Embedly SkypeUriPreview MicrosoftPreview Iframely vkShare Mastodon/ XING-contenttabreceiver Mattermost-Bot) ++
+          ["Bluesky Cardyb", "Snap URL Preview", "Quora Link Preview"]
+    },
+    %{
+      id: "non_browser",
+      name: "Non-browser UAs",
+      version: 1,
+      empty_ua: true,
+      ua:
+        ~w(curl/ Wget python-requests python-urllib aiohttp python-httpx Go-http-client okhttp Java/ Apache-HttpClient axios node-fetch undici libwww-perl PostmanRuntime insomnia HTTPie Faraday GuzzleHttp Dart/ Deno/ Bun/ Scrapy reqwest hackney) ++
+          @headless
+    },
+    %{
+      id: "monitoring",
+      name: "Uptime and monitoring",
+      version: 1,
+      ua:
+        ~w(UptimeRobot Pingdom StatusCake Site24x7 BetterStack Uptime-Kuma Checkly DatadogSynthetics NewRelicPinger Catchpoint GTmetrix Freshping HetrixTools updown.io Cronitor Hyperping check_http Zabbix Pulsetic Chrome-Lighthouse) ++
+          ["Better Uptime Bot", "Datadog Agent", "Blackbox Exporter"]
+    },
+    %{
+      id: "security_scanners",
+      name: "Security scanners",
+      version: 1,
+      ua:
+        ~w(zgrab masscan Nuclei sqlmap Nikto WPScan Acunetix Netsparker Qualys Nessus OpenVAS CensysInspect Expanse InternetMeasurement Detectify l9explore ZmEu projectdiscovery BitSightBot) ++
+          ["Nmap Scripting Engine"]
+    }
+  ]
+
   @type class :: String.t()
 
   @doc ~s(nil for a human, else `"known_bot"`, `"automation"` or `"datacenter"`. Never raises.)
   @spec classify(String.t() | nil, :inet.ip_address() | nil) :: nil | class()
   def classify(ua, ip) do
     cond do
-      is_binary(ua) and UA.parse(ua).device_type == "bot" -> "known_bot"
+      known_bot?(ua) -> "known_bot"
       is_binary(ua) and :binary.match(ua, @headless) != :nomatch -> "automation"
       datacenter_asn?(Geo.asn(ip)) -> "datacenter"
       true -> nil
     end
   end
+
+  @doc """
+  The user-agent presets: `%{id, name, version, ua: [substring], empty_ua: boolean, known_bots: boolean}`.
+  """
+  @spec presets() :: [map()]
+  def presets, do: Enum.map(@presets, &Map.merge(%{empty_ua: false, known_bots: false}, &1))
+
+  @doc "True when `ua` is on the device-detector bot list (the `known_bot` class)."
+  @spec known_bot?(String.t() | nil) :: boolean()
+  def known_bot?(ua), do: is_binary(ua) and ua != "" and UA.parse(ua).device_type == "bot"
 
   @doc "True for an ASN on the datacenter list (or the operator's `datacenter_asns`)."
   def datacenter_asn?(nil), do: false

@@ -20,8 +20,8 @@ GET /api/v1/environments/{env_id}/referral-programs/{id}/stats
 
 A referral program's codes issued, converted referrals, referrals blocked by the fraud checks per reason
 (self_referral, same_device, capped), conversions per code, the top 20 referrers by conversions, and the
-share-link clicks ($referral_click) over [from, to) (default the last 30 days; null when the analytics store
-is unreachable).
+share-link clicks ($referral_click) and the visits the click filters dropped (filtered_clicks) over [from, to)
+(default the last 30 days; null when the analytics store is unreachable).
 
 ## Parameters
 
@@ -54,6 +54,7 @@ Response `200`:
   "codes": 120,
   "conversion_rate": 0.15,
   "conversions": 18,
+  "filtered_clicks": 25,
   "program": "friends",
   "program_id": "rfp_01h455vb4pex5vsknk084sn02q",
   "top_referrers": [

@@ -4,7 +4,7 @@
 
 [messaging](README.md) · [All tags](../README.md)
 
-Get the short link base URLs.
+Get the short link base URLs and click filters.
 
 ```http
 GET /api/v1/environments/{env_id}/link-settings
@@ -19,7 +19,8 @@ GET /api/v1/environments/{env_id}/link-settings
 | MCP tool | [`links_settings_get`](../../mcp/messaging.md#links_settings_get) |
 
 The base URLs this environment's short links and referral links are shown under when you host the redirector
-yourself (links_base_url, referrals_base_url; null: Ket's own /l/<slug> and /r/<code> under its public URL).
+yourself (links_base_url, referrals_base_url; null: Ket's own /l/<slug> and /r/<code> under its public URL),
+and the click filters deciding which visits count as clicks (filters: UA, IP and preset allow- and blocklists).
 
 ## Parameters
 
@@ -29,7 +30,7 @@ yourself (links_base_url, referrals_base_url; null: Ket's own /l/<slug> and /r/<
 
 ## Example
 
-Input (short links on your own domain):
+Input (short links on your own domain, AI crawlers not counted except from the office):
 
 ```json
 {
@@ -41,6 +42,18 @@ Response `200`:
 
 ```json
 {
+  "filters": {
+    "ip_allow": [
+      "198.51.100.0/24"
+    ],
+    "ip_block": [],
+    "presets_allow": [],
+    "presets_block": [
+      "ai_crawlers"
+    ],
+    "ua_allow": [],
+    "ua_block": []
+  },
   "links_base_url": "https://go.example.com",
   "referrals_base_url": null
 }

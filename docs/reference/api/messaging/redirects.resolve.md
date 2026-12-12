@@ -22,8 +22,10 @@ For a redirector you host (a route on your server or edge function): resolves a 
 referral code of this environment to the Location to redirect to, and records the click ($link_click or
 $referral_click) for a cookieless daily visitor id built from the forwarded ip, user_agent and host, with
 referrer as $referrer. Answer the redirect with the returned status (302) and cache_control (never cache it).
-Unknown, paused, archived or expired: not_found. record: false resolves without a click. Call it with a
-server-side key that has events:write.
+Unknown, paused, archived or expired: not_found. record: false resolves without a click. A visit the click
+filters (links.settings_update) match still resolves, with recorded: false, reason "filtered" and the matched
+rule; it is stored as $link_click_filtered or $referral_click_filtered. Call it with a server-side key that has
+events:write.
 
 ## Parameters
 
@@ -60,7 +62,9 @@ Response `200`:
   "cache_control": "private, no-store",
   "kind": "link",
   "location": "https://example.com/pricing?utm_campaign=spring&utm_source=newsletter",
+  "reason": null,
   "recorded": true,
+  "rule": null,
   "status": 302
 }
 ```

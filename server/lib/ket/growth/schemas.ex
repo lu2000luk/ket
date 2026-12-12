@@ -93,7 +93,7 @@ defmodule Ket.Growth.Link do
   @moduledoc """
   A tracked short link (05 §14.2, `tracked_links`, `lnk_`, env level): `/l/<slug>` (7 chars, globally unique)
   redirects to `destination_url` with `utm` appended (`source`, `medium`, `campaign`, `term`, `content`, `id`)
-  until `expires_at` or archiving.
+  until `expires_at` or archiving. `click_filters: false` counts every visit (the env's click filters are skipped).
   """
   use Ecto.Schema
 
@@ -107,6 +107,7 @@ defmodule Ket.Growth.Link do
     field :name, :string
     field :destination_url, :string
     field :utm, Ket.Types.JSON, default: %{}
+    field :click_filters, :boolean, default: true
     field :created_by, :string
     field :expires_at, :utc_datetime_usec
     field :archived_at, :utc_datetime_usec

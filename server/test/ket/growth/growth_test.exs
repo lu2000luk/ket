@@ -627,6 +627,212 @@ defmodule Ket.GrowthTest do
     end
   end
 
+  # the cache drop of an update travels through PubSub to the Ket.Growth process: let it land
+  defp sync, do: :sys.get_state(Ket.Growth)
+
+  defp resolve(c, key, ua, ip \\ "198.51.100.1"),
+    do:
+      op(
+        "redirects.resolve",
+        Map.merge(%{"env_id" => c.env, "ip" => ip, "user_agent" => ua}, key)
+      )
+
+  describe "click filters" do
+    setup c do
+      :ets.delete_all_objects(:ket_growth_redirects)
+
+      {:ok, link} =
+        op("links.create", %{
+          "env_id" => c.env,
+          "slug" => "spring",
+          "destination_url" => "https://example.com/pricing"
+        })
+
+      {:ok, _} =
+        op("referrals.create_program", %{
+          "env_id" => c.env,
+          "key" => "friends",
+          "destination_url" => "https://example.com/signup",
+          "conversion_event" => "subscribed"
+        })
+
+      {:ok, %{code: code}} =
+        op("referrals.code", %{"env_id" => c.env, "program" => "friends", "app_user_id" => "ref1"})
+
+      {:ok, _} =
+        op("links.settings_update", %{
+          "env_id" => c.env,
+          "filters" => %{
+            "presets_block" => ["ai_crawlers"],
+            "ua_block" => ["/^curl\\//"],
+            "ip_allow" => ["203.0.113.0/24"]
+          }
+        })
+
+      sync()
+      %{link: link, code: code}
+    end
+
+    test "settings round-trip, validation and clearing", c do
+      assert {:ok, %{filters: f}} = op("links.settings_get", %{"env_id" => c.env})
+
+      assert f == %{
+               ua_block: ["/^curl\\//"],
+               ua_allow: [],
+               ip_block: [],
+               ip_allow: ["203.0.113.0/24"],
+               presets_block: ["ai_crawlers"],
+               presets_allow: []
+             }
+
+      # omitted lists are kept
+      assert {:ok, %{filters: %{ua_allow: ["Pingdom"], presets_block: ["ai_crawlers"]}}} =
+               op("links.settings_update", %{
+                 "env_id" => c.env,
+                 "filters" => %{"ua_allow" => ["Pingdom"]}
+               })
+
+      for bad <- [
+            %{"ua_block" => ["/(/"]},
+            %{"ip_block" => ["300.1.1.1"]},
+            %{"presets_block" => ["unknown"]},
+            %{"nope" => []}
+          ] do
+        assert {:error, %Error{code: :invalid_input}} =
+                 op("links.settings_update", %{"env_id" => c.env, "filters" => bad}),
+               inspect(bad)
+      end
+
+      empty = Map.new(~w(ua_block ua_allow ip_allow presets_block), &{&1, []})
+      assert {:ok, _} = op("links.settings_update", %{"env_id" => c.env, "filters" => empty})
+      refute Map.has_key?(Tenancy.get_environment(c.env).settings, "link_filters")
+    end
+
+    test "a filtered visit still redirects and is stored as the filtered event", c do
+      conn = call(:get, "/l/spring", [{"user-agent", "curl/8.4.0"}])
+      assert conn.status == 302
+      assert get_resp_header(conn, "location") == [c.link.target]
+      assert events(c.env, "$link_click") == []
+
+      assert [%{"link" => id, "filter_type" => "ua", "filter_value" => "/^curl\\//"}] =
+               events(c.env, "$link_click_filtered")
+
+      assert id == c.link.id
+
+      assert call(:get, "/l/spring", [{"user-agent", "Mozilla/5.0"}]).status == 302
+      assert [%{"slug" => "spring"}] = events(c.env, "$link_click")
+    end
+
+    test "redirects.resolve reports recorded: false with the reason and rule", c do
+      gpt = "Mozilla/5.0 (compatible; GPTBot/1.2; +https://openai.com/gptbot)"
+
+      assert {:ok,
+              %{
+                kind: "link",
+                status: 302,
+                location: loc,
+                recorded: false,
+                reason: "filtered",
+                rule: %{list: "block", type: "ua", value: "GPTBot", preset: "ai_crawlers"}
+              }} = resolve(c, %{"slug" => "spring"}, gpt)
+
+      assert loc == c.link.target
+
+      assert [%{"filter_preset" => "ai_crawlers", "filter_value" => "GPTBot"}] =
+               events(c.env, "$link_click_filtered")
+
+      # the allowlist wins over the blocklist
+      assert {:ok, %{recorded: true, reason: nil, rule: nil}} =
+               resolve(c, %{"slug" => "spring"}, gpt, "203.0.113.7")
+
+      # referral links go through the same filters
+      assert {:ok, %{kind: "referral", recorded: false, reason: "filtered"}} =
+               resolve(c, %{"code" => c.code}, "curl/8")
+
+      assert [%{"program" => "friends", "filter_type" => "ua"}] =
+               events(c.env, "$referral_click_filtered")
+
+      assert {:ok, %{recorded: false, reason: "not_requested", rule: nil}} =
+               op(
+                 "redirects.resolve",
+                 %{
+                   "env_id" => c.env,
+                   "ip" => "198.51.100.1",
+                   "slug" => "spring",
+                   "record" => false
+                 }
+               )
+    end
+
+    test "a link with click_filters off counts every visit", c do
+      assert {:ok, %{click_filters: true}} =
+               op("links.get", %{"env_id" => c.env, "id" => "spring"})
+
+      assert {:ok, %{click_filters: false}} =
+               op("links.update", %{"env_id" => c.env, "id" => "spring", "click_filters" => false})
+
+      sync()
+      assert {:ok, %{recorded: true}} = resolve(c, %{"slug" => "spring"}, "curl/8")
+
+      assert {:ok, %{counted: true, rule: nil, link_filters: false}} =
+               op("links.filter_test", %{
+                 "env_id" => c.env,
+                 "user_agent" => "curl/8",
+                 "link" => "spring"
+               })
+
+      assert {:ok, %{click_filters: false}} =
+               op("links.create", %{
+                 "env_id" => c.env,
+                 "destination_url" => "https://example.com",
+                 "click_filters" => false
+               })
+    end
+
+    test "links.filter_test says whether a visit counts and which rule matched", c do
+      t = &op("links.filter_test", Map.put(&1, "env_id", c.env))
+
+      assert {:ok,
+              %{
+                counted: false,
+                rule: %{list: "block", value: "/^curl\\//"},
+                overridden: nil,
+                link_filters: true
+              }} = t.(%{"user_agent" => "curl/8", "ip" => "198.51.100.1"})
+
+      assert {:ok,
+              %{
+                counted: true,
+                rule: %{list: "allow", type: "ip", value: "203.0.113.0/24"},
+                overridden: %{list: "block"}
+              }} = t.(%{"user_agent" => "curl/8", "ip" => "203.0.113.5"})
+
+      assert {:ok, %{counted: true, rule: nil, overridden: nil}} =
+               t.(%{"user_agent" => "Mozilla/5.0"})
+
+      # draft lists instead of the saved ones
+      assert {:ok, %{counted: false, rule: %{value: "", preset: "non_browser"}}} =
+               t.(%{"filters" => %{"presets_block" => ["non_browser"]}})
+
+      assert {:error, %Error{code: :invalid_input}} = t.(%{"ip" => "nope"})
+
+      assert {:error, %Error{code: :invalid_input}} =
+               t.(%{"filters" => %{"presets_block" => ["nope"]}})
+
+      assert {:error, %Error{code: :not_found}} = t.(%{"link" => "missing"})
+    end
+
+    test "links.filter_presets lists the shipped presets", c do
+      assert {:ok, %{presets: presets}} = op("links.filter_presets", %{"env_id" => c.env})
+
+      assert Enum.map(presets, & &1.id) ==
+               ~w(known_bots search_engines ai_crawlers social_previews non_browser monitoring security_scanners)
+
+      assert %{version: 1, ua: ua} = Enum.find(presets, &(&1.id == "ai_crawlers"))
+      assert "ClaudeBot" in ua and "GPTBot" in ua
+    end
+  end
+
   test "Offers.wire/2 is the API form of a stored grant" do
     assert %{key: "k", value: 1, redeemed_at: nil} = Offers.wire("k", %{"value" => 1})
   end

@@ -6497,6 +6497,13 @@
             "x-struct": null,
             "x-validate": null
           },
+          "filtered_clicks": {
+            "description": "visits the click filters dropped in the range ($referral_click_filtered)",
+            "nullable": true,
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
           "program": {
             "type": "string",
             "x-struct": null,
@@ -9832,6 +9839,12 @@
             "format": "date-time",
             "nullable": true,
             "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "click_filters": {
+            "description": "false: every visit counts (the env's click filters, links.settings_update, are skipped)",
+            "type": "boolean",
             "x-struct": null,
             "x-validate": null
           },
@@ -13551,6 +13564,11 @@
                   "type": "string",
                   "x-struct": null,
                   "x-validate": null
+                },
+                "filtered": {
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
                 }
               },
               "type": "object",
@@ -13562,6 +13580,12 @@
             "x-validate": null
           },
           "clicks": {
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "filtered": {
+            "description": "visits the click filters dropped ($link_click_filtered)",
             "type": "integer",
             "x-struct": null,
             "x-validate": null
@@ -13587,6 +13611,7 @@
           "link",
           "slug",
           "clicks",
+          "filtered",
           "visitors",
           "by_day"
         ],
@@ -20809,11 +20834,27 @@
             "x-struct": null,
             "x-validate": null
           },
+          "reason": {
+            "description": "why no click was stored: a click filter matched (stored as <event>_filtered), record: false, or the store failed",
+            "enum": [
+              "filtered",
+              "not_requested",
+              "failed",
+              null
+            ],
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
           "recorded": {
             "description": "whether the click was stored",
             "type": "boolean",
             "x-struct": null,
             "x-validate": null
+          },
+          "rule": {
+            "$ref": "#/components/schemas/LinkFilterRule"
           },
           "status": {
             "description": "the redirect status to answer: 302",
@@ -20827,7 +20868,9 @@
           "location",
           "status",
           "cache_control",
-          "recorded"
+          "recorded",
+          "reason",
+          "rule"
         ],
         "title": "RedirectsResolveOutput",
         "type": "object",
@@ -23818,6 +23861,89 @@
         "title": "OtelLogsSearchOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Otel.LogsSearch.Output",
+        "x-validate": null
+      },
+      "LinkClickFilters": {
+        "description": "which visits count as clicks: a visit matching an allow entry counts, else one matching a block entry is filtered",
+        "properties": {
+          "ip_allow": {
+            "description": "IPv4 or IPv6 addresses and CIDRs (10.0.0.0/8, 2001:db8::/32)",
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "ip_block": {
+            "description": "IPv4 or IPv6 addresses and CIDRs (10.0.0.0/8, 2001:db8::/32)",
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "presets_allow": {
+            "description": "preset ids (links.filter_presets), followed by reference",
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "presets_block": {
+            "description": "preset ids (links.filter_presets), followed by reference",
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "ua_allow": {
+            "description": "user-agent entries: a case-insensitive substring, or /regex/ (case-insensitive)",
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "ua_block": {
+            "description": "user-agent entries: a case-insensitive substring, or /regex/ (case-insensitive)",
+            "items": {
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "required": [
+          "ua_block",
+          "ua_allow",
+          "ip_block",
+          "ip_allow",
+          "presets_block",
+          "presets_allow"
+        ],
+        "title": "LinkClickFilters",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Links.Filters",
         "x-validate": null
       },
       "ComplianceReapplyErasuresOutput": {
@@ -30107,6 +30233,53 @@
         "title": "RailwayScaleChangesOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Railway.ScaleChanges.Output",
+        "x-validate": null
+      },
+      "LinkFilterRule": {
+        "description": "the click filter entry a visit matched",
+        "nullable": true,
+        "properties": {
+          "list": {
+            "enum": [
+              "allow",
+              "block"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "preset": {
+            "description": "the preset the entry belongs to",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "type": {
+            "enum": [
+              "ua",
+              "ip"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "value": {
+            "description": "the matched entry (\"\" for a preset's empty or known-bot UA rule)",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "required": [
+          "list",
+          "type",
+          "value",
+          "preset"
+        ],
+        "title": "LinkFilterRule",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Links.FilterRule",
         "x-validate": null
       },
       "AttachmentLink": {
@@ -46582,6 +46755,76 @@
         "x-struct": "Elixir.Ket.Ops.Krm.MetricsContainers.Output",
         "x-validate": null
       },
+      "LinksFilterPresetsOutput": {
+        "properties": {
+          "presets": {
+            "items": {
+              "properties": {
+                "empty_ua": {
+                  "description": "also matches a missing or empty UA",
+                  "type": "boolean",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "id": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "known_bots": {
+                  "description": "matches every UA on the device-detector bot list (the one ingest uses)",
+                  "type": "boolean",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "name": {
+                  "type": "string",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "ua": {
+                  "description": "case-insensitive user-agent substrings",
+                  "items": {
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "type": "array",
+                  "x-struct": null,
+                  "x-validate": null
+                },
+                "version": {
+                  "description": "goes up when Ket changes the entries",
+                  "type": "integer",
+                  "x-struct": null,
+                  "x-validate": null
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "version",
+                "ua",
+                "empty_ua",
+                "known_bots"
+              ],
+              "type": "object",
+              "x-struct": null,
+              "x-validate": null
+            },
+            "type": "array",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "required": [
+          "presets"
+        ],
+        "title": "LinksFilterPresetsOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Links.FilterPresets.Output",
+        "x-validate": null
+      },
       "CohortsMembersOutput": {
         "properties": {
           "members": {
@@ -59639,6 +59882,9 @@
       },
       "LinkSettings": {
         "properties": {
+          "filters": {
+            "$ref": "#/components/schemas/LinkClickFilters"
+          },
           "links_base_url": {
             "description": "short links show as `<base>/<slug>`; null: Ket's `/l/<slug>`",
             "nullable": true,
@@ -59656,7 +59902,8 @@
         },
         "required": [
           "links_base_url",
-          "referrals_base_url"
+          "referrals_base_url",
+          "filters"
         ],
         "title": "LinkSettings",
         "type": "object",
@@ -60919,6 +61166,38 @@
         "title": "CrashIssueDetail",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Issues.IssueDetail",
+        "x-validate": null
+      },
+      "LinksFilterTestOutput": {
+        "properties": {
+          "counted": {
+            "description": "whether the visit counts as a click",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "link_filters": {
+            "description": "false: the link counts every visit (its click_filters is off)",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "overridden": {
+            "$ref": "#/components/schemas/LinkFilterRule"
+          },
+          "rule": {
+            "$ref": "#/components/schemas/LinkFilterRule"
+          }
+        },
+        "required": [
+          "counted",
+          "rule",
+          "overridden",
+          "link_filters"
+        ],
+        "title": "LinksFilterTestOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Links.FilterTest.Output",
         "x-validate": null
       },
       "RailwayEdgeSettingsGetOutput": {
@@ -84151,6 +84430,7 @@
                       "links": [
                         {
                           "archived_at": null,
+                          "click_filters": true,
                           "created_by": "mem_01h455vb4pex5vsknk084sn02q",
                           "destination_url": "https://example.com/pricing",
                           "env_id": "env_01h455vb4pex5vsknk084sn02q",
@@ -84243,6 +84523,12 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "click_filters": {
+                    "description": "false: every visit counts, skipping the env's click filters (default true)",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
                   "destination_url": {
                     "description": "an http(s) URL",
                     "maxLength": 4096,
@@ -84339,6 +84625,7 @@
                     "summary": "a link for the spring newsletter",
                     "value": {
                       "archived_at": null,
+                      "click_filters": true,
                       "created_by": "mem_01h455vb4pex5vsknk084sn02q",
                       "destination_url": "https://example.com/pricing",
                       "env_id": "env_01h455vb4pex5vsknk084sn02q",
@@ -142179,6 +142466,215 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/environments/{env_id}/link-settings/test": {
+      "post": {
+        "callbacks": {},
+        "description": "Whether a visit with this user_agent and ip would count as a short link or referral link click under the\nenvironment's click filters (or the draft filters given), and which entry decided it: rule is the allow entry\nthat won or the block entry that filtered it; overridden is the block entry an allow entry beat. With link, a\nlink whose click_filters is off counts every visit. Nothing is recorded.\n",
+        "operationId": "links.filter_test",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "filters": {
+                    "additionalProperties": false,
+                    "description": "test these lists instead of the saved ones (omitted lists are empty)",
+                    "properties": {
+                      "ip_allow": {
+                        "items": {
+                          "maxLength": 256,
+                          "minLength": 1,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "maxItems": 200,
+                        "type": "array",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "ip_block": {
+                        "items": {
+                          "maxLength": 256,
+                          "minLength": 1,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "maxItems": 200,
+                        "type": "array",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "presets_allow": {
+                        "items": {
+                          "maxLength": 256,
+                          "minLength": 1,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "maxItems": 200,
+                        "type": "array",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "presets_block": {
+                        "items": {
+                          "maxLength": 256,
+                          "minLength": 1,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "maxItems": 200,
+                        "type": "array",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "ua_allow": {
+                        "items": {
+                          "maxLength": 256,
+                          "minLength": 1,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "maxItems": 200,
+                        "type": "array",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "ua_block": {
+                        "items": {
+                          "maxLength": 256,
+                          "minLength": 1,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "maxItems": 200,
+                        "type": "array",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "ip": {
+                    "description": "IPv4 or IPv6",
+                    "maxLength": 45,
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "link": {
+                    "description": "a link (`lnk_` id or slug): honours its click_filters switch",
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "user_agent": {
+                    "maxLength": 1024,
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Links.FilterTest.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "an AI crawler, with the AI crawlers preset blocked",
+                    "value": {
+                      "counted": false,
+                      "link_filters": true,
+                      "overridden": null,
+                      "rule": {
+                        "list": "block",
+                        "preset": "ai_crawlers",
+                        "type": "ua",
+                        "value": "GPTBot"
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/LinksFilterTestOutput"
+                }
+              }
+            },
+            "description": "Test a visit against the click filters"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Test a visit against the click filters",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "ip": "203.0.113.7",
+              "user_agent": "Mozilla/5.0 (compatible; GPTBot/1.2; +https://openai.com/gptbot)"
+            },
+            "note": "an AI crawler, with the AI crawlers preset blocked"
+          }
+        ],
+        "x-ket-permission": "messaging:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/environments/{env_id}/ai/jobs": {
       "get": {
         "callbacks": {},
@@ -148443,6 +148939,7 @@
                     "summary": "by slug",
                     "value": {
                       "archived_at": null,
+                      "click_filters": true,
                       "created_by": "mem_01h455vb4pex5vsknk084sn02q",
                       "destination_url": "https://example.com/pricing",
                       "env_id": "env_01h455vb4pex5vsknk084sn02q",
@@ -148541,6 +149038,12 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "click_filters": {
+                    "description": "false: every visit counts, skipping the env's click filters (default true)",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
                   "destination_url": {
                     "description": "an http(s) URL",
                     "maxLength": 4096,
@@ -148627,6 +149130,7 @@
                     "summary": "end the link with the year",
                     "value": {
                       "archived_at": null,
+                      "click_filters": true,
                       "created_by": "mem_01h455vb4pex5vsknk084sn02q",
                       "destination_url": "https://example.com/pricing",
                       "env_id": "env_01h455vb4pex5vsknk084sn02q",
@@ -149945,7 +150449,7 @@
     "/api/v1/environments/{env_id}/referral-programs/{id}/stats": {
       "get": {
         "callbacks": {},
-        "description": "A referral program's codes issued, converted referrals, referrals blocked by the fraud checks per reason\n(self_referral, same_device, capped), conversions per code, the top 20 referrers by conversions, and the\nshare-link clicks ($referral_click) over [from, to) (default the last 30 days; null when the analytics store\nis unreachable).\n",
+        "description": "A referral program's codes issued, converted referrals, referrals blocked by the fraud checks per reason\n(self_referral, same_device, capped), conversions per code, the top 20 referrers by conversions, and the\nshare-link clicks ($referral_click) and the visits the click filters dropped (filtered_clicks) over [from, to)\n(default the last 30 days; null when the analytics store is unreachable).\n",
         "operationId": "referrals.stats",
         "parameters": [
           {
@@ -150014,6 +150518,7 @@
                       "codes": 120,
                       "conversion_rate": 0.15,
                       "conversions": 18,
+                      "filtered_clicks": 25,
                       "program": "friends",
                       "program_id": "rfp_01h455vb4pex5vsknk084sn02q",
                       "top_referrers": [
@@ -179815,6 +180320,94 @@
         "x-ket-scope": "project"
       }
     },
+    "/api/v1/environments/{env_id}/link-settings/presets": {
+      "get": {
+        "callbacks": {},
+        "description": "The user-agent presets Ket ships for short link and referral link click filters: known bots (the device-detector\nlist), search engines, AI crawlers, social media embeds and link previews, non-browser clients (with an empty\nUA), uptime monitors and security scanners. Add an id to filters.presets_block or presets_allow\n(links.settings_update); a preset is followed by reference, so it updates with Ket.\n",
+        "operationId": "links.filter_presets",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "one preset, entries shortened",
+                    "value": {
+                      "presets": [
+                        {
+                          "empty_ua": false,
+                          "id": "ai_crawlers",
+                          "known_bots": false,
+                          "name": "AI crawlers",
+                          "ua": [
+                            "GPTBot",
+                            "ClaudeBot",
+                            "PerplexityBot"
+                          ],
+                          "version": 1
+                        }
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/LinksFilterPresetsOutput"
+                }
+              }
+            },
+            "description": "List the click filter presets"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "List the click filter presets",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "one preset, entries shortened"
+          }
+        ],
+        "x-ket-permission": "messaging:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
     "/api/v1/orgs/{org_id}/admin/railway/settings": {
       "get": {
         "callbacks": {},
@@ -200437,7 +201030,7 @@
     "/api/v1/environments/{env_id}/redirects/resolve": {
       "post": {
         "callbacks": {},
-        "description": "For a redirector you host (a route on your server or edge function): resolves a tracked link's slug or a\nreferral code of this environment to the Location to redirect to, and records the click ($link_click or\n$referral_click) for a cookieless daily visitor id built from the forwarded ip, user_agent and host, with\nreferrer as $referrer. Answer the redirect with the returned status (302) and cache_control (never cache it).\nUnknown, paused, archived or expired: not_found. record: false resolves without a click. Call it with a\nserver-side key that has events:write.\n",
+        "description": "For a redirector you host (a route on your server or edge function): resolves a tracked link's slug or a\nreferral code of this environment to the Location to redirect to, and records the click ($link_click or\n$referral_click) for a cookieless daily visitor id built from the forwarded ip, user_agent and host, with\nreferrer as $referrer. Answer the redirect with the returned status (302) and cache_control (never cache it).\nUnknown, paused, archived or expired: not_found. record: false resolves without a click. A visit the click\nfilters (links.settings_update) match still resolves, with recorded: false, reason \"filtered\" and the matched\nrule; it is stored as $link_click_filtered or $referral_click_filtered. Call it with a server-side key that has\nevents:write.\n",
         "operationId": "redirects.resolve",
         "parameters": [
           {
@@ -200534,7 +201127,26 @@
                       "cache_control": "private, no-store",
                       "kind": "link",
                       "location": "https://example.com/pricing?utm_campaign=spring&utm_source=newsletter",
+                      "reason": null,
                       "recorded": true,
+                      "rule": null,
+                      "status": 302
+                    }
+                  },
+                  "example2": {
+                    "summary": "a link preview fetch, with the social media embeds preset blocked",
+                    "value": {
+                      "cache_control": "private, no-store",
+                      "kind": "link",
+                      "location": "https://example.com/pricing?utm_campaign=spring&utm_source=newsletter",
+                      "reason": "filtered",
+                      "recorded": false,
+                      "rule": {
+                        "list": "block",
+                        "preset": "social_previews",
+                        "type": "ua",
+                        "value": "facebookexternalhit"
+                      },
                       "status": 302
                     }
                   }
@@ -200582,6 +201194,15 @@
               "user_agent": "Mozilla/5.0"
             },
             "note": "a visit to https://go.example.com/aZ3kQ9x"
+          },
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "ip": "203.0.113.7",
+              "slug": "aZ3kQ9x",
+              "user_agent": "facebookexternalhit/1.1"
+            },
+            "note": "a link preview fetch, with the social media embeds preset blocked"
           }
         ],
         "x-ket-permission": "events:write",
@@ -212151,7 +212772,7 @@
     "/api/v1/environments/{env_id}/link-settings": {
       "get": {
         "callbacks": {},
-        "description": "The base URLs this environment's short links and referral links are shown under when you host the redirector\nyourself (links_base_url, referrals_base_url; null: Ket's own /l/<slug> and /r/<code> under its public URL).\n",
+        "description": "The base URLs this environment's short links and referral links are shown under when you host the redirector\nyourself (links_base_url, referrals_base_url; null: Ket's own /l/<slug> and /r/<code> under its public URL),\nand the click filters deciding which visits count as clicks (filters: UA, IP and preset allow- and blocklists).\n",
         "operationId": "links.settings_get",
         "parameters": [
           {
@@ -212173,8 +212794,20 @@
               "application/json": {
                 "examples": {
                   "example1": {
-                    "summary": "short links on your own domain",
+                    "summary": "short links on your own domain, AI crawlers not counted except from the office",
                     "value": {
+                      "filters": {
+                        "ip_allow": [
+                          "198.51.100.0/24"
+                        ],
+                        "ip_block": [],
+                        "presets_allow": [],
+                        "presets_block": [
+                          "ai_crawlers"
+                        ],
+                        "ua_allow": [],
+                        "ua_block": []
+                      },
                       "links_base_url": "https://go.example.com",
                       "referrals_base_url": null
                     }
@@ -212185,7 +212818,7 @@
                 }
               }
             },
-            "description": "Get the short link base URLs"
+            "description": "Get the short link base URLs and click filters"
           },
           "default": {
             "content": {
@@ -212198,7 +212831,7 @@
             "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
           }
         },
-        "summary": "Get the short link base URLs",
+        "summary": "Get the short link base URLs and click filters",
         "tags": [
           "messaging"
         ],
@@ -212216,7 +212849,7 @@
             "input": {
               "env_id": "env_01h455vb4pex5vsknk084sn02q"
             },
-            "note": "short links on your own domain"
+            "note": "short links on your own domain, AI crawlers not counted except from the office"
           }
         ],
         "x-ket-permission": "messaging:read",
@@ -212225,7 +212858,7 @@
       },
       "patch": {
         "callbacks": {},
-        "description": "Sets the base URLs this environment's short links (links_base_url: <base>/<slug>) and referral links\n(referrals_base_url: <base>/<code>) are shown under, for a redirector you host that calls redirects.resolve\n(e.g. https://go.example.com). null or \"\" goes back to Ket's /l and /r; omitted fields are kept. Only the URLs\nKet shows change: Ket's own /l and /r keep working.\n",
+        "description": "Sets the base URLs this environment's short links (links_base_url: <base>/<slug>) and referral links\n(referrals_base_url: <base>/<code>) are shown under, for a redirector you host that calls redirects.resolve\n(e.g. https://go.example.com). null or \"\" goes back to Ket's /l and /r; omitted fields are kept. Only the URLs\nKet shows change: Ket's own /l and /r keep working. filters replaces the given click filter lists (ua_*:\nsubstrings or /regex/, ip_*: IPs and CIDRs, presets_*: links.filter_presets ids): a visit matching an allow\nentry counts, else one matching a block entry still redirects but is recorded as $link_click_filtered or\n$referral_click_filtered instead of a click.\n",
         "operationId": "links.settings_update",
         "parameters": [
           {
@@ -212247,6 +212880,93 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
+                  "filters": {
+                    "additionalProperties": false,
+                    "description": "the click filter lists to replace; omitted lists are kept, [] empties one",
+                    "properties": {
+                      "ip_allow": {
+                        "items": {
+                          "maxLength": 256,
+                          "minLength": 1,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "maxItems": 200,
+                        "type": "array",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "ip_block": {
+                        "items": {
+                          "maxLength": 256,
+                          "minLength": 1,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "maxItems": 200,
+                        "type": "array",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "presets_allow": {
+                        "items": {
+                          "maxLength": 256,
+                          "minLength": 1,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "maxItems": 200,
+                        "type": "array",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "presets_block": {
+                        "items": {
+                          "maxLength": 256,
+                          "minLength": 1,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "maxItems": 200,
+                        "type": "array",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "ua_allow": {
+                        "items": {
+                          "maxLength": 256,
+                          "minLength": 1,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "maxItems": 200,
+                        "type": "array",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "ua_block": {
+                        "items": {
+                          "maxLength": 256,
+                          "minLength": 1,
+                          "type": "string",
+                          "x-struct": null,
+                          "x-validate": null
+                        },
+                        "maxItems": 200,
+                        "type": "array",
+                        "x-struct": null,
+                        "x-validate": null
+                      }
+                    },
+                    "type": "object",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
                   "links_base_url": {
                     "description": "an http(s) URL without query or fragment; null or \"\" clears it",
                     "maxLength": 512,
@@ -212279,7 +212999,35 @@
                   "example1": {
                     "summary": "show short links under your own domain",
                     "value": {
+                      "filters": {
+                        "ip_allow": [],
+                        "ip_block": [],
+                        "presets_allow": [],
+                        "presets_block": [],
+                        "ua_allow": [],
+                        "ua_block": []
+                      },
                       "links_base_url": "https://go.example.com",
+                      "referrals_base_url": null
+                    }
+                  },
+                  "example2": {
+                    "summary": "stop counting search engines, AI crawlers and curl",
+                    "value": {
+                      "filters": {
+                        "ip_allow": [],
+                        "ip_block": [],
+                        "presets_allow": [],
+                        "presets_block": [
+                          "search_engines",
+                          "ai_crawlers"
+                        ],
+                        "ua_allow": [],
+                        "ua_block": [
+                          "/^curl\\//"
+                        ]
+                      },
+                      "links_base_url": null,
                       "referrals_base_url": null
                     }
                   }
@@ -212289,7 +213037,7 @@
                 }
               }
             },
-            "description": "Set the short link base URLs"
+            "description": "Set the short link base URLs and click filters"
           },
           "default": {
             "content": {
@@ -212302,7 +213050,7 @@
             "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
           }
         },
-        "summary": "Set the short link base URLs",
+        "summary": "Set the short link base URLs and click filters",
         "tags": [
           "messaging"
         ],
@@ -212325,6 +213073,21 @@
               "links_base_url": "https://go.example.com"
             },
             "note": "show short links under your own domain"
+          },
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "filters": {
+                "presets_block": [
+                  "search_engines",
+                  "ai_crawlers"
+                ],
+                "ua_block": [
+                  "/^curl\\//"
+                ]
+              }
+            },
+            "note": "stop counting search engines, AI crawlers and curl"
           }
         ],
         "x-ket-idempotent": true,
@@ -218321,6 +219084,7 @@
                     "summary": "stop the link",
                     "value": {
                       "archived_at": "2026-12-01T10:00:00.000000Z",
+                      "click_filters": true,
                       "created_by": "mem_01h455vb4pex5vsknk084sn02q",
                       "destination_url": "https://example.com/pricing",
                       "env_id": "env_01h455vb4pex5vsknk084sn02q",
@@ -226212,7 +226976,7 @@
     "/api/v1/environments/{env_id}/links/{id}/stats": {
       "get": {
         "callbacks": {},
-        "description": "A tracked link's clicks ($link_click) over [from, to) (default the last 30 days): total, visitors (distinct\ncookieless daily ids, summed per day) and clicks per UTC day. What visitors did after landing is in web\nanalytics and campaigns.report through the link's UTMs.\n",
+        "description": "A tracked link's clicks ($link_click) over [from, to) (default the last 30 days): total, visitors (distinct\ncookieless daily ids, summed per day), filtered (visits the click filters dropped, $link_click_filtered) and\nboth per UTC day. What visitors did after landing is in web analytics and campaigns.report through the link's\nUTMs.\n",
         "operationId": "links.stats",
         "parameters": [
           {
@@ -226277,14 +227041,17 @@
                       "by_day": [
                         {
                           "clicks": 30,
-                          "day": "2026-11-21"
+                          "day": "2026-11-21",
+                          "filtered": 7
                         },
                         {
                           "clicks": 12,
-                          "day": "2026-11-22"
+                          "day": "2026-11-22",
+                          "filtered": 2
                         }
                       ],
                       "clicks": 42,
+                      "filtered": 9,
                       "link": "lnk_01h455vb4pex5vsknk084sn02q",
                       "slug": "aZ3kQ9x",
                       "visitors": 37

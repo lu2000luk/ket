@@ -303,8 +303,9 @@ defmodule Ket.Growth.Referrals do
 
   @doc """
   A program's counts: codes issued, conversions per status, the top referrers by conversions (at most 20) and,
-  from the analytics store over `[from, to)`, clicks (`$referral_click`) and converted events. Opts: `conn`,
-  `database`; an unreachable analytics store leaves `clicks` nil.
+  from the analytics store over `[from, to)`, clicks (`$referral_click`), the visits the click filters dropped
+  (`filtered_clicks`, `$referral_click_filtered`) and converted events. Opts: `conn`, `database`; an unreachable
+  analytics store leaves `clicks` and `filtered_clicks` nil.
   """
   @spec stats(String.t(), String.t(), DateTime.t(), DateTime.t(), keyword()) ::
           {:ok, map()} | {:error, Error.t()}
@@ -331,12 +332,15 @@ defmodule Ket.Growth.Referrals do
         )
         |> Repo.all()
 
+      {clicks, filtered} = clicks(env_id, p.key, from, to, opts)
+
       {:ok,
        %{
          program: p.key,
          program_id: p.id,
          codes: codes,
-         clicks: clicks(env_id, p.key, from, to, opts),
+         clicks: clicks,
+         filtered_clicks: filtered,
          conversions: Map.get(by_status, "converted", 0),
          blocked: Map.drop(by_status, ["converted"]),
          conversion_rate: if(codes > 0, do: Map.get(by_status, "converted", 0) / codes),
@@ -350,9 +354,11 @@ defmodule Ket.Growth.Referrals do
     true = Regex.match?(~r/\A[A-Za-z_][A-Za-z0-9_]*\z/, db)
 
     sql = """
-    SELECT count() FROM #{db}.events
-    WHERE env_id = {env:UUID} AND event = '$referral_click' AND toString(properties.program) = {key:String}
+    SELECT event, count() FROM #{db}.events
+    WHERE env_id = {env:UUID} AND event IN ('$referral_click', '$referral_click_filtered')
+      AND toString(properties.program) = {key:String}
       AND ts >= fromUnixTimestamp64Milli({from:Int64}) AND ts < fromUnixTimestamp64Milli({to:Int64})
+    GROUP BY event
     """
 
     params = %{
@@ -363,8 +369,12 @@ defmodule Ket.Growth.Referrals do
     }
 
     case Ket.Analytics.query({sql, params}, conn: Keyword.get(opts, :conn, :read)) do
-      {:ok, %{rows: [[n]]}} -> n
-      _ -> nil
+      {:ok, %{rows: rows}} ->
+        n = Map.new(rows, fn [e, n] -> {e, n} end)
+        {Map.get(n, "$referral_click", 0), Map.get(n, "$referral_click_filtered", 0)}
+
+      _ ->
+        {nil, nil}
     end
   end
 

@@ -6,6 +6,7 @@ defmodule Ket.Growth.Links do
 
   As built (#119): a link has an `lnk_` id and a globally unique slug (7 random base62 chars, or a custom one of
   3-64 `[A-Za-z0-9_-]`), since `/l/<slug>` carries no env; links can be updated (name, destination, UTMs, expiry).
+  `click_filters: false` makes a link count every visit, skipping the env's click filters (`Ket.Growth.ClickFilters`).
   """
   import Ecto.Query, only: [from: 2]
 
@@ -81,7 +82,7 @@ defmodule Ket.Growth.Links do
   @doc "A fresh random slug: 7 base62 characters."
   def new_slug, do: for(_ <- 1..7, into: "", do: <<Enum.random(@alphabet)>>)
 
-  @doc "Updates a link's `name`, `destination_url`, `utm` or `expires_at` (null clears name and expiry)."
+  @doc "Updates a link's `name`, `destination_url`, `utm`, `expires_at` (null clears name and expiry) or `click_filters`."
   @spec update(String.t(), String.t(), map()) :: {:ok, {Link.t(), Link.t()}} | {:error, Error.t()}
   def update(env_id, id, attrs) do
     with {:ok, l} <- get(env_id, id),
@@ -108,7 +109,7 @@ defmodule Ket.Growth.Links do
 
   defp fields(attrs) do
     Enum.reduce_while(
-      Map.take(attrs, [:name, :destination_url, :utm, :expires_at]),
+      Map.take(attrs, [:name, :destination_url, :utm, :expires_at, :click_filters]),
       {:ok, %{}},
       fn {k, v}, {:ok, acc} ->
         case field(k, v) do
@@ -147,6 +148,7 @@ defmodule Ket.Growth.Links do
     end
   end
 
+  defp field(:click_filters, v) when is_boolean(v), do: {:ok, v}
   defp field(:expires_at, %DateTime{} = v), do: {:ok, v}
 
   defp field(:expires_at, v) when is_binary(v) do
@@ -169,6 +171,7 @@ defmodule Ket.Growth.Links do
       destination_url: l.destination_url,
       utm: l.utm || %{},
       target: target(l),
+      click_filters: l.click_filters != false,
       created_by: l.created_by,
       expires_at: l.expires_at,
       archived_at: l.archived_at,
@@ -220,6 +223,7 @@ defmodule Ket.Growth.Links do
            link: l.id,
            slug: l.slug,
            utm: l.utm || %{},
+           click_filters: l.click_filters != false,
            expires_at: l.expires_at
          }}
 
@@ -229,8 +233,9 @@ defmodule Ket.Growth.Links do
   end
 
   @doc """
-  A link's clicks over `[from, to)` from the analytics store: `%{clicks, visitors, by_day: [%{day, clicks}]}`
-  (`visitors`: distinct daily ids). Opts: `conn`, `database`.
+  A link's clicks over `[from, to)` from the analytics store: `%{clicks, visitors, filtered, by_day: [%{day,
+  clicks, filtered}]}` (`visitors`: distinct daily ids; `filtered`: visits the click filters dropped,
+  `$link_click_filtered`). Opts: `conn`, `database`.
   """
   @spec stats(String.t(), String.t(), DateTime.t(), DateTime.t(), keyword()) ::
           {:ok, map()} | {:error, Error.t()}
@@ -240,11 +245,12 @@ defmodule Ket.Growth.Links do
       true = Regex.match?(~r/\A[A-Za-z_][A-Za-z0-9_]*\z/, db)
 
       sql = """
-      SELECT toString(toDate(ts)) AS day, count() AS clicks, #{Ket.Analytics.dialect().uniq("anonymous_id", :approx, nil)} AS visitors
+      SELECT toString(toDate(ts)) AS day, event, count() AS clicks, #{Ket.Analytics.dialect().uniq("anonymous_id", :approx, nil)} AS visitors
       FROM #{db}.events
-      WHERE env_id = {env:UUID} AND event = '$link_click' AND toString(properties.link) = {link:String}
+      WHERE env_id = {env:UUID} AND event IN ('$link_click', '$link_click_filtered')
+        AND toString(properties.link) = {link:String}
         AND ts >= fromUnixTimestamp64Milli({from:Int64}) AND ts < fromUnixTimestamp64Milli({to:Int64})
-      GROUP BY day ORDER BY day
+      GROUP BY day, event ORDER BY day
       """
 
       params = %{
@@ -256,19 +262,30 @@ defmodule Ket.Growth.Links do
 
       case Ket.Analytics.query({sql, params}, conn: Keyword.get(opts, :conn, :read)) do
         {:ok, %{rows: rows}} ->
-          {:ok,
-           %{
-             link: l.id,
-             slug: l.slug,
-             clicks: Enum.sum_by(rows, &Enum.at(&1, 1)),
-             visitors: Enum.sum_by(rows, &Enum.at(&1, 2)),
-             by_day: Enum.map(rows, fn [d, c, _] -> %{day: d, clicks: c} end)
-           }}
+          {:ok, Map.merge(%{link: l.id, slug: l.slug}, click_rows(rows))}
 
         {:error, e} ->
           {:error, Error.ch_unavailable(__MODULE__, e)}
       end
     end
+  end
+
+  # rows `[day, event, count, visitors]` of `$link_click` and `$link_click_filtered`
+  defp click_rows(rows) do
+    {clicks, filtered} = Enum.split_with(rows, fn [_, e | _] -> e == "$link_click" end)
+    per_day = &Map.new(&1, fn [d, _, n, _] -> {d, n} end)
+    {c, f} = {per_day.(clicks), per_day.(filtered)}
+
+    %{
+      clicks: Enum.sum(Map.values(c)),
+      visitors: Enum.sum_by(clicks, &Enum.at(&1, 3)),
+      filtered: Enum.sum(Map.values(f)),
+      by_day:
+        for(
+          d <- Enum.sort(Enum.uniq(Map.keys(c) ++ Map.keys(f))),
+          do: %{day: d, clicks: Map.get(c, d, 0), filtered: Map.get(f, d, 0)}
+        )
+    }
   end
 
   defp invalid(msg), do: {:error, Error.new(:invalid_input, msg)}

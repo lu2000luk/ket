@@ -1230,6 +1230,8 @@ defmodule Ket.Ops do
     Ket.Ops.Attribution.LandingPages,
     Ket.Ops.Links.Archive,
     Ket.Ops.Links.Create,
+    Ket.Ops.Links.FilterPresets,
+    Ket.Ops.Links.FilterTest,
     Ket.Ops.Links.Get,
     Ket.Ops.Links.List,
     Ket.Ops.Links.SettingsGet,

@@ -79,10 +79,12 @@
 | [`journeys.versions`](journeys.versions.md) | `GET /api/v1/environments/{env_id}/journeys/{id}/versions` | List a journey's published versions |
 | [`links.archive`](links.archive.md) | `POST /api/v1/environments/{env_id}/links/{id}/archive` | Archive a tracked link |
 | [`links.create`](links.create.md) | `POST /api/v1/environments/{env_id}/links` | Create a tracked link |
+| [`links.filter_presets`](links.filter_presets.md) | `GET /api/v1/environments/{env_id}/link-settings/presets` | List the click filter presets |
+| [`links.filter_test`](links.filter_test.md) | `POST /api/v1/environments/{env_id}/link-settings/test` | Test a visit against the click filters |
 | [`links.get`](links.get.md) | `GET /api/v1/environments/{env_id}/links/{id}` | Get a tracked link |
 | [`links.list`](links.list.md) | `GET /api/v1/environments/{env_id}/links` | List tracked links |
-| [`links.settings_get`](links.settings_get.md) | `GET /api/v1/environments/{env_id}/link-settings` | Get the short link base URLs |
-| [`links.settings_update`](links.settings_update.md) | `PATCH /api/v1/environments/{env_id}/link-settings` | Set the short link base URLs |
+| [`links.settings_get`](links.settings_get.md) | `GET /api/v1/environments/{env_id}/link-settings` | Get the short link base URLs and click filters |
+| [`links.settings_update`](links.settings_update.md) | `PATCH /api/v1/environments/{env_id}/link-settings` | Set the short link base URLs and click filters |
 | [`links.stats`](links.stats.md) | `GET /api/v1/environments/{env_id}/links/{id}/stats` | Tracked link clicks |
 | [`links.update`](links.update.md) | `PATCH /api/v1/environments/{env_id}/links/{id}` | Change a tracked link |
 | [`messages.send`](messages.send.md) | `POST /api/v1/environments/{env_id}/messages` | Send a transactional message to one user |

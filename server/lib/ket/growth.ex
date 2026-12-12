@@ -13,6 +13,7 @@ defmodule Ket.Growth do
     * `Ket.Growth.Links`: tracked short links (`lnk_`, `/l/<slug>` with UTMs appended, `$link_click`).
     * `Ket.Growth.Redirects`: the redirect and click shared by the edge and the `redirects.resolve` Op (a
       self-hosted redirector), and the env's own redirector base URLs.
+    * `Ket.Growth.ClickFilters`: the env's UA/IP allow- and blocklists and presets deciding which visits count.
 
   As built (#119): this is its own context rather than `Ket.Messaging.{Offers, Referrals, Links}` (05 §17): none of
   it depends on the send pipeline, and journeys reach it through Ops and events.
@@ -29,9 +30,11 @@ defmodule Ket.Growth do
       Ket.Ingest,
       Ket.Query,
       Ket.Repo,
+      Ket.Tenancy,
       Ket.UserKV
     ],
     exports: [
+      ClickFilters,
       DSRStore,
       Link,
       Links,

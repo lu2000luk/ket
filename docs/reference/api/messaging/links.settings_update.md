@@ -4,7 +4,7 @@
 
 [messaging](README.md) · [All tags](../README.md)
 
-Set the short link base URLs.
+Set the short link base URLs and click filters.
 
 ```http
 PATCH /api/v1/environments/{env_id}/link-settings
@@ -22,13 +22,17 @@ PATCH /api/v1/environments/{env_id}/link-settings
 Sets the base URLs this environment's short links (links_base_url: <base>/<slug>) and referral links
 (referrals_base_url: <base>/<code>) are shown under, for a redirector you host that calls redirects.resolve
 (e.g. https://go.example.com). null or "" goes back to Ket's /l and /r; omitted fields are kept. Only the URLs
-Ket shows change: Ket's own /l and /r keep working.
+Ket shows change: Ket's own /l and /r keep working. filters replaces the given click filter lists (ua_*:
+substrings or /regex/, ip_*: IPs and CIDRs, presets_*: links.filter_presets ids): a visit matching an allow
+entry counts, else one matching a block entry still redirects but is recorded as $link_click_filtered or
+$referral_click_filtered instead of a click.
 
 ## Parameters
 
 | Name | In | Type | Required | Description |
 |---|---|---|---|---|
 | `env_id` | path | string | yes | Environment id (`env_...`) |
+| `filters` | body | object |  | the click filter lists to replace; omitted lists are kept, [] empties one |
 | `links_base_url` | body | string \| null |  | an http(s) URL without query or fragment; null or "" clears it |
 | `referrals_base_url` | body | string \| null |  |  |
 
@@ -47,6 +51,14 @@ Response `200`:
 
 ```json
 {
+  "filters": {
+    "ip_allow": [],
+    "ip_block": [],
+    "presets_allow": [],
+    "presets_block": [],
+    "ua_allow": [],
+    "ua_block": []
+  },
   "links_base_url": "https://go.example.com",
   "referrals_base_url": null
 }
