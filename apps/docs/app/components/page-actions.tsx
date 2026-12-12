@@ -37,13 +37,26 @@ const origin = () => (config().publicUrl || window.location.origin).replace(/\/+
 const focusRing =
   "outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background";
 
-/** Copies the twin; ClipboardItem with a promise keeps the user gesture across the fetch (Safari). */
-function copyMarkdown(href: string): Promise<void> {
-  const text = () =>
-    fetch(href).then((r) => {
+const twins = new Map<string, Promise<string>>();
+
+/** Fetches the twin once per page; the menu prefetches it so "Open in" opens its tab while the click's user
+ * activation still holds (Safari and strict Firefox block a popup opened after a slow fetch). */
+function twin(href: string): Promise<string> {
+  let p = twins.get(href);
+  if (!p) {
+    p = fetch(href).then((r) => {
       if (!r.ok) throw new Error(`HTTP ${r.status}`);
       return r.text();
     });
+    p.catch(() => twins.delete(href));
+    twins.set(href, p);
+  }
+  return p;
+}
+
+/** Copies the twin; ClipboardItem with a promise keeps the user gesture across the fetch (Safari). */
+function copyMarkdown(href: string): Promise<void> {
+  const text = () => twin(href);
   if (typeof ClipboardItem !== "undefined" && navigator.clipboard?.write)
     return navigator.clipboard.write([
       new ClipboardItem({
@@ -176,12 +189,14 @@ export function PageActions({ path, title }: { path: string; title: string }) {
   }, [mdHref, cfg]);
 
   // outside pointer closes
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the prefetch reads the page and config current at open
   useEffect(() => {
     if (!open) return;
     const onDown = (e: PointerEvent) => {
       if (!wrap.current?.contains(e.target as Node)) setOpen(false);
     };
     document.addEventListener("pointerdown", onDown);
+    if (cfg?.public !== true && on("open_in") && on("markdown")) twin(mdHref).catch(() => {});
     menu.current?.querySelector<HTMLElement>("[role=menuitem]")?.focus();
     return () => document.removeEventListener("pointerdown", onDown);
   }, [open]);

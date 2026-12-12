@@ -18,7 +18,9 @@ Build env: `DOCS_BASE` (`/docs`; `/` on a public domain), `DOCS_TARGET` (`docker
 switches (`on`/`off`, 30 §12.4), `DOCS_PUBLIC_URL`, `DOCS_PUBLIC` (AI services can fetch the pages; default off on
 the `docker` target, on for the others: off, "Open in" copies the page and asks to paste it), `DOCS_OPEN_IN` ("Open
 in" targets: `chatgpt`, `claude`, `perplexity`, `grok` or `Name=https://…?q=`; default `chatgpt,claude`),
-`DOCS_MCP_RATE_LIMIT` (MCP requests per second per client address, default 10, `0` off), `PORT`.
+`DOCS_MCP_RATE_LIMIT` (MCP requests per second per client address, default 10, `0` off), `DOCS_MCP_PROXY_HOPS`
+(trusted proxies in front of the server whose `X-Forwarded-For` entries name the client, default 1; `0` when the
+server is reachable directly, so every client shares one bucket), `PORT`.
 
 Routes: every page at `<base>/<path>`, its markdown twin at `<base>/<path>.md` (home: `<base>/index.md`) and on
 `Accept: text/markdown`, `<base>/_config.js` (feature switches, theme before first paint), `<base>/_health`, and

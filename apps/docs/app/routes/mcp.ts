@@ -18,6 +18,9 @@ const MAX_BODY = 65_536;
 // `DOCS_MCP_RATE_LIMIT`: requests per second per client address, default 10, 0 = no limit
 const RATE = Number(process.env.DOCS_MCP_RATE_LIMIT ?? 10);
 const allow = Number.isFinite(RATE) && RATE > 0 ? limiter(RATE) : () => true;
+// `DOCS_MCP_PROXY_HOPS`: trusted proxies in front of the server (default 1); the limit keys on the address the
+// outermost trusted one saw, `0` ignores `X-Forwarded-For` (one shared bucket)
+const HOPS = Number(process.env.DOCS_MCP_PROXY_HOPS ?? 1);
 
 const CORS = {
   "access-control-allow-origin": "*",
@@ -63,7 +66,7 @@ export async function action({ request }: Route.ActionArgs) {
   if (!readFeatures(process.env).mcp) return off();
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
   if (request.method !== "POST") return loader();
-  if (!allow(clientKey(request.headers)))
+  if (!allow(clientKey(request.headers, Number.isInteger(HOPS) ? HOPS : 1)))
     return rpcError(429, -32000, `rate limited: at most ${RATE} requests per second`, {
       "retry-after": "1",
     });

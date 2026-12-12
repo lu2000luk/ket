@@ -300,6 +300,8 @@ describe("tools", () => {
       });
       expect(d.examples).toEqual([{ input: { env_id: "env_1" }, note: "all" }]);
     }
+    for (const name of ["constructor", "toString", "__proto__", "hasOwnProperty"])
+      expect((await call("ops_describe", { name })).isError).toBe(true);
   });
 
   it("resources/read and completion", async () => {
@@ -417,6 +419,17 @@ describe("helpers", () => {
     expect(allow("a")).toBe(false);
     expect(clientKey(new Headers({ "x-forwarded-for": "1.1.1.1, 10.0.0.2" }))).toBe("10.0.0.2");
     expect(clientKey(new Headers())).toBe("direct");
+    const h = new Headers({ "x-forwarded-for": "6.6.6.6, 1.1.1.1, 10.0.0.2" });
+    expect(clientKey(h, 2)).toBe("1.1.1.1");
+    expect(clientKey(h, 0)).toBe("direct");
+    expect(clientKey(new Headers({ "x-forwarded-for": "10.0.0.2" }), 2)).toBe("direct");
+  });
+
+  it("caps the bucket map when clients rotate keys", () => {
+    const allow = limiter(1, 1, () => 0);
+    for (let i = 0; i < 10_050; i++) allow(`k${i}`);
+    expect(allow("k0")).toBe(true); // the oldest key was dropped, so it starts with a full bucket
+    expect(allow("k10049")).toBe(false);
   });
 
   it("reads DOCS_OPEN_IN and DOCS_PUBLIC; builds the open-in prompt", () => {
