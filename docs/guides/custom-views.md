@@ -2,8 +2,7 @@
 
 The Overview and the area pages are dashboards you can change: Ket ships a default layout for each, admins change
 it for the whole project, every member can keep a personal variant, and anyone can go back to the default. Any
-dashboard can also be pinned to the sidebar for everyone, kept private, or made the project's Overview. Plan:
-`docs/plan/15-insight-charts-views-and-export.md` §5.
+dashboard can also be pinned to the sidebar for everyone, kept private, or made the project's Overview.
 
 ## Views
 

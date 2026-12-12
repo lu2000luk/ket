@@ -3,7 +3,7 @@
 The SQL page (`/sql`) has two tabs: **Builder**, a no-code editor over every table the SQL editor exposes, and
 **SQL**, the KetQL / raw SQL editor. The builder writes the same KetQL you would type, so it runs on ClickHouse,
 DuckDB and Doris with the editor's isolation, and you can switch between the tabs at any time. The Ket agent helps
-in both. Plan: `docs/plan/15-insight-charts-views-and-export.md` §7 and §8.
+in both.
 
 ## Building a query
 

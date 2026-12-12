@@ -3,7 +3,6 @@
 Ket predicts, for each assistant message the AI proxy serves, whether its user would give positive feedback, before
 they give any. Estimates rank conversations, feed dashboards and experiments, and pre-fill the feedback widget. They
 are a ranking signal, not ground truth: few users click thumbs, and the ones who do are unusually happy or unhappy.
-Plan reference: `docs/plan/04-ai-proxy.md` §13.
 
 ## What is measured
 

@@ -1,15 +1,34 @@
 # Guides
 
-Analytics:
+Guides explain how a part of Ket works and how to get a task done with it. For exact Op inputs, error codes and
+settings, see the [reference](../reference/README.md).
 
-- [Query builder and agent help](query-builder.md)
+## Concepts
+
+- [How analytics data works](analytics.md): events, users and identity, sessions, groups, definitions and
+  ingestion warnings
+
+## Analytics
+
+- [Insights](insights.md): trends, funnels, retention, paths and the other kinds, filters, breakdowns, caching and
+  sharing
+- [Cohorts](cohorts.md): dynamic and static cohorts, rules, lifecycle cohorts and where cohorts are used
+- [Query builder and agent help](query-builder.md): building KetQL queries and asking the agent for them
 - [Custom views](custom-views.md): the Overview and area views, layouts, pins, private dashboards
-- [Time heatmaps](time-heatmaps.md)
+- [Time heatmaps](time-heatmaps.md): hour-of-day and day-of-week grids
 - [Exporting](exporting.md): CSV, XLSX, images, report attachments, share-link downloads
 - [Request analysis](request-analysis.md): request ids and headers, trace settings, keep expressions, flamegraph,
   links, privacy
 
-Data in and out:
+## Product
+
+- [Feature flags](feature-flags.md): values, rules, rollouts, evaluation, overrides, stale flags and code references
+- [Experiments](experiments.md): metrics, statistics, readouts, layers and holdouts, sizing
+- [AI gateway](ai-gateway.md): providers, aliases, routing, budgets, prompts, logs and errors
+- [Crash reporting](crashes.md): sending crashes, issues, grouping, releases and symbols, alerts
+- [AI satisfaction estimation](ai-satisfaction.md): how Ket scores AI conversations
+
+## Data in and out
 
 - [OpenTelemetry (OTLP) ingest](opentelemetry.md): endpoints, SDK and Collector setup, limits, linking
 - [Ket as a non-collector](ket-as-non-collector.md): PostHog imports, `events.source`, overlap, the primary
@@ -17,14 +36,18 @@ Data in and out:
 - [Git forges](forges.md): GitHub, GitLab, Bitbucket, Gitea and Forgejo as release and debug file sources
 - [Form platforms](form-platforms.md): Typeform, Tally, Google Forms and others as survey sources
 
-Growth and AI:
+## Growth
 
 - [Offers, referrals, tracked links and attribution](growth.md): grants and redemption, share links and
   conversions, short links, attribution models
 - [Ad spend](ad-spend-and-roas.md): Google, Meta and LinkedIn Ads, uploads, sheets, script sources, API versions
-- [AI satisfaction estimation](ai-satisfaction.md)
 
-UI Kit:
+## UI Kit
 
 - [UI Kit](ui-kit/README.md): your own surveys, consent banner, feedback widget, crash dialog, in-app UIs and React
   emails
+
+## Troubleshooting
+
+- [Troubleshooting product features](troubleshooting.md): events, insights, flags, experiments, AI, crashes,
+  exports, OpenTelemetry and imports
