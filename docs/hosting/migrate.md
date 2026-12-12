@@ -17,8 +17,9 @@ ket migrate <from> <to> [--from-url URL] [--to-url URL] [--from-password-file F]
                         [--accept-rollup-loss] [--json]
 ```
 
-Run it where the env of the server is: `docker run --rm -it --env-file .env -v ket-data:/var/lib/ket
-ghcr.io/<owner>/ket migrate clickhouse duckdb`, or `./ket-server migrate …` with a [binary](binaries.md).
+Run it where the env of the server is: `docker compose run --rm --no-deps ket migrate clickhouse duckdb` with
+compose, `docker run --rm -it --env-file ket.env -v ket-data:/var/lib/ket ghcr.io/<owner>/ket migrate clickhouse
+duckdb` with the server's env file, or `./ket-server migrate …` with a [binary](binaries.md).
 
 ## Connection details
 

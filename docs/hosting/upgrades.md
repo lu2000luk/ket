@@ -18,12 +18,16 @@ migrations itself when it boots, so for one node an upgrade is: back up, check, 
 3. **List the pending migrations** with the new image against your live databases. Nothing is changed:
 
    ```sh
-   docker run --rm --network ket_default --env-file .env -v ket-data:/var/lib/ket \
-     ghcr.io/<owner>/ket:<new tag> schema status
+   # compose: check out the new release, then
+   docker compose build ket
+   docker compose run --rm --no-deps ket schema status
+   # docker run: the same -e flags (or --env-file) and volume as the server
+   docker run --rm --env-file ket.env -v ket-data:/var/lib/ket ghcr.io/<owner>/ket:<new tag> schema status
    ```
 
-   `--network ket_default` is the compose network, so the container reaches `clickhouse`. `schema status` exits 1
-   when a store is unreachable.
+   `docker compose run` gives the command the service's whole environment (the `environment:` block sets
+   `KET_CH_URL`, `KET_CH_USER` and `KET_APP_DB_URL`, which `.env` does not hold) and its network. `schema status`
+   exits 1 when a store is unreachable.
 4. **One minor at a time on a cluster.** Nodes at most one minor apart (1.4 with 1.5) work together during a
    rolling upgrade. A node that joins with a bigger gap is disconnected at once.
 

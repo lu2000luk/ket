@@ -132,8 +132,11 @@ The image has no `curl`; the line above uses bash's `/dev/tcp`.
 one-off container pass the same env and volume:
 
 ```sh
-docker run --rm -it --env-file .env -v ket-data:/var/lib/ket ghcr.io/<owner>/ket schema status
+docker compose run --rm --no-deps ket schema status                                    # compose
+docker run --rm -it --env-file ket.env -v ket-data:/var/lib/ket ghcr.io/<owner>/ket schema status  # docker run
 ```
+
+With compose use `docker compose run`: part of the env is in the compose file's `environment:` block, not in `.env`.
 
 `help`, `version`, `setup` and `secrets` work even when the configuration is incomplete. The others print the
 configuration error and exit 1. See [The `ket` command](cli.md).

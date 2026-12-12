@@ -11,7 +11,9 @@ docker exec -it ket /opt/ket/bin/ket-entry analytics status                     
 docker exec -it ket /opt/ket/bin/ket remote                                       # IEx on the running node
 ```
 
-A one-off container needs the same env (and volume) as the server: pass `--env-file .env` with compose installs.
+A one-off container needs the same env (and volume) as the server. With compose installs run
+`docker compose run --rm --no-deps ket <command>`: `--env-file .env` alone misses the compose file's `environment:`
+block (`KET_CH_URL`, `KET_CH_USER`, `KET_APP_DB_URL`).
 
 | Command | What it does |
 |---|---|

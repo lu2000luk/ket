@@ -236,7 +236,8 @@ admin for instance scope or `empty` mode) and always asks for confirmation: agen
 
 The `ket` command restores a dead instance: it runs in its own process against the configured app DB and analytics
 database and is refused while a node heartbeats (use `restores.create` then). In Docker:
-`docker run --rm --env-file .env -v ket-data:/var/lib/ket ghcr.io/<owner>/ket backup …` (see [the `ket` command](cli.md)).
+`docker compose run --rm --no-deps ket backup …` with compose, or
+`docker run --rm --env-file ket.env -v ket-data:/var/lib/ket ghcr.io/<owner>/ket backup …` (see [the `ket` command](cli.md)).
 
 ```sh
 ket backup list --from s3://ket-backups/prod?endpoint=https://minio.lan:9000&path_style=1
