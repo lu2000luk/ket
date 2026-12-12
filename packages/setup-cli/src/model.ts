@@ -78,6 +78,8 @@ export interface Docs {
   publicUrl: string;
   /** DOCS_EDIT_URL; "" = no edit links. */
   editUrl: string;
+  /** DOCS_VERSIONS_URL; "" = no link to other versions. */
+  versionsUrl: string;
 }
 
 /** The site's feature switches (apps/docs/app/features.ts; a test keeps the two lists equal). */

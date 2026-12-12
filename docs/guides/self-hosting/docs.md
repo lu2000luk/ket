@@ -44,6 +44,8 @@ features = { feedback = false }   # DOCS_FEATURE_* switches of the site
   volume, no secret and no published port; Ket gets `KET_DOCS_UPSTREAM=http://<name>-docs:3000`.
 - `ket-setup upgrade` moves its tag with Ket's. A `tag` in `[docs]` pins it.
 - `publish_port = 3100` also publishes it on `127.0.0.1:3100`, for a separate hostname behind your own proxy.
+- `edit_url = "https://github.com/<owner>/ket/edit/{ref}/{path}"` adds edit links; `versions_url` links a site with
+  every version from the version select (the image holds only its own release line).
 - `enabled = false`, or removing the table, stops the container and drops `KET_DOCS_UPSTREAM` from Ket, which then
   serves the bundled markdown again. `ket-setup uninstall` removes the container.
 - `status` lists it with its health; `--dry-run` prints its `docker run`; `ket-setup restore --bill` honours it.

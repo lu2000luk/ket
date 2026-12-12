@@ -468,6 +468,7 @@ memory = "256m"
 features = { feedback = false, open_in = true }   # DOCS_FEATURE_* overrides
 public_url = ""                       # DOCS_PUBLIC_URL inside the container (version links)
 edit_url = ""                         # DOCS_EDIT_URL
+versions_url = ""                     # DOCS_VERSIONS_URL (added, #610 review)
 ```
 
 - **Hidden** = never prompted, also not in `--expert`: expert mode walks Ket's own env vars (11 §12.3 row 11), and the container adds an image pull to every install that the owner did not ask for. `KET_DOCS_UPSTREAM` is left out of the expert env list because ket-setup derives it from `[docs]`. The table is documented in `docs/reference/bill-toml.md` and the hosting docs.

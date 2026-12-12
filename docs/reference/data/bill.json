@@ -465,7 +465,14 @@
       "key": "edit_url",
       "type": "string",
       "default": "",
-      "text": "`DOCS_EDIT_URL`: the base of the edit links; empty shows none"
+      "text": "`DOCS_EDIT_URL`: edit link template with `{ref}` and `{path}`, e.g. `https://github.com/<owner>/ket/edit/{ref}/{path}`; empty shows none"
+    },
+    {
+      "table": "docs",
+      "key": "versions_url",
+      "type": "string",
+      "default": "",
+      "text": "`DOCS_VERSIONS_URL`: a docs site with every version, linked from the version select; empty links none"
     },
     {
       "table": "env",
