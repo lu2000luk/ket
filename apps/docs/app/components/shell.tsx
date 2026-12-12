@@ -378,10 +378,13 @@ export function Shell(props: {
                 </footer>
               )}
             </div>
-            {props.toc.length > 1 && (
+            {props.toc.length > 1 ? (
               <aside className="sticky top-20 hidden max-h-[calc(100dvh-112px)] w-[200px] shrink-0 self-start overflow-y-auto xl:block">
                 <Toc toc={props.toc} />
               </aside>
+            ) : (
+              // keeps the column, so every page's text starts at the same left edge
+              <div className="hidden w-[200px] shrink-0 xl:block" />
             )}
           </div>
         </main>

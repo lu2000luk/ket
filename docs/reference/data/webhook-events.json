@@ -88,7 +88,7 @@
   },
   "events": [
     {
-      "description": "A spend source's pinned API version ends within 30 days (22 §9.9): repin it with ad_spend_sources.repin (to `default` unless another is chosen). Once per source and version.",
+      "description": "A spend source's pinned API version ends within 30 days: repin it with ad_spend_sources.repin (to `default` unless another is chosen). Once per source and version.",
       "example": {
         "api_version": "v23",
         "default": "v25",
@@ -125,7 +125,7 @@
       "type": "ad_spend.api_version_sunsetting"
     },
     {
-      "description": "A spend source turned degraded: its pinned API version ends within 30 days (22 §9.9); `reason` says why.",
+      "description": "A spend source turned degraded: its pinned API version ends within 30 days; `reason` says why.",
       "example": {
         "name": "google-main",
         "platform": "google_ads",
@@ -158,7 +158,7 @@
       "type": "ad_spend.source_degraded"
     },
     {
-      "description": "A spend source's sync or backfill failed (22 §9.2): nothing of the failed window was written; `failures` counts failures in a row (3: status failing). At most once per source and day.",
+      "description": "A spend source's sync or backfill failed: nothing of the failed window was written; `failures` counts failures in a row (3: status failing). At most once per source and day.",
       "example": {
         "error": "account 1234567890: HTTP 401: Request had invalid authentication credentials.",
         "failures": 1,
@@ -203,7 +203,7 @@
       "type": "ad_spend.sync_failed"
     },
     {
-      "description": "The daily token job could not renew an ad spend install's token (Meta's long-lived token in its last 7 days, a LinkedIn refresh token near its expiry, 22 §9.2): the install turned degraded; reconnect it before `token_expires_at`. `project_id`/`env_id` are the install's scope.",
+      "description": "The daily token job could not renew an ad spend install's token (Meta's long-lived token in its last 7 days, a LinkedIn refresh token near its expiry): the install turned degraded; reconnect it before `token_expires_at`. `project_id`/`env_id` are the install's scope.",
       "example": {
         "env_id": null,
         "error": "the token has expired: reconnect",
@@ -327,7 +327,7 @@
       "type": "ai.budget.threshold"
     },
     {
-      "description": "The AI routing of this environment changed (04): a routing rule was created, updated, deleted or reordered, or a model alias's targets were set. `summary` says what in one line.",
+      "description": "The AI routing of this environment changed: a routing rule was created, updated, deleted or reordered, or a model alias's targets were set. `summary` says what in one line.",
       "example": {
         "change": "rule_updated",
         "id": "rtr_01h455vb4pex5vsknk084sn02q",
@@ -356,7 +356,7 @@
       "type": "ai.routing_changed"
     },
     {
-      "description": "A member, an API key, an SDK, the CLI or a script added a chart annotation (22 §20). Automatic annotations send no events. `project_id` is its project, `env_id` its env (null: every env).",
+      "description": "A member, an API key, an SDK, the CLI or a script added a chart annotation. Automatic annotations send no events. `project_id` is its project, `env_id` its env (null: every env).",
       "example": {
         "color": "chart-1",
         "created_at": "2026-12-10T09:00:01.000000Z",
@@ -799,7 +799,7 @@
       "type": "backup.failed"
     },
     {
-      "description": "A backup finished and, at a remote destination, passed its after-upload verification (13 §7.5); `name` is its plan's name (the backup id without a plan).",
+      "description": "A backup finished and, at a remote destination, passed its after-upload verification; `name` is its plan's name (the backup id without a plan).",
       "example": {
         "backup_id": "bkp_01jf3s8m4kq2t9x7n4k5m3w2ab",
         "env_id": null,
@@ -929,7 +929,7 @@
       "type": "backup.verify_failed"
     },
     {
-      "description": "A broadcast run has every recipient's send queued (22 §7.2), or planned no recipients (`run.status` empty). Opens, clicks and goals keep arriving: broadcasts.stats reads them.",
+      "description": "A broadcast run has every recipient's send queued, or planned no recipients (`run.status` empty). Opens, clicks and goals keep arriving: broadcasts.stats reads them.",
       "example": {
         "broadcast_id": "jrn_01h455vb4pex5vsknk084sn02q",
         "key": "december-newsletter",
@@ -1234,7 +1234,7 @@
       "type": "broadcast.run_failed"
     },
     {
-      "description": "A broadcast run's recipient snapshot is written (22 §7.1): `run.counts` has the recipients per phase (holdout, test, remainder, all) and per variant; `run.status` is scheduled (or empty with no recipients).",
+      "description": "A broadcast run's recipient snapshot is written: `run.counts` has the recipients per phase (holdout, test, remainder, all) and per variant; `run.status` is scheduled (or empty with no recipients).",
       "example": {
         "broadcast_id": "jrn_01h455vb4pex5vsknk084sn02q",
         "key": "december-newsletter",
@@ -1386,7 +1386,7 @@
       "type": "broadcast.run_planned"
     },
     {
-      "description": "A broadcast run sends its first page of recipients (22 §7.2); `run.status` is sending.",
+      "description": "A broadcast run sends its first page of recipients; `run.status` is sending.",
       "example": {
         "broadcast_id": "jrn_01h455vb4pex5vsknk084sn02q",
         "key": "december-newsletter",
@@ -1538,7 +1538,7 @@
       "type": "broadcast.run_started"
     },
     {
-      "description": "A test_then_winner run has its winner (22 §5.2): `run.winner`, `run.winner_reason` (auto, fallback or manual) and `run.decision` (metric, per-variant rates and probability to be best, exclusions). The remainder is sent next.",
+      "description": "A test_then_winner run has its winner: `run.winner`, `run.winner_reason` (auto, fallback or manual) and `run.decision` (metric, per-variant rates and probability to be best, exclusions). The remainder is sent next.",
       "example": {
         "broadcast_id": "jrn_01h455vb4pex5vsknk084sn02q",
         "key": "december-newsletter",
@@ -2782,7 +2782,7 @@
       "type": "flag.archive_ended"
     },
     {
-      "description": "A flag's state in this environment changed (05): `change` says what (enabled, disabled, rules, default, targets, …), `changes` lists the fields, `version` is the new state version.",
+      "description": "A flag's state in this environment changed: `change` says what (enabled, disabled, rules, default, targets, …), `changes` lists the fields, `version` is the new state version.",
       "example": {
         "change": "rules",
         "changes": [
@@ -3258,7 +3258,7 @@
       "type": "git_remote.recovered"
     },
     {
-      "description": "An alert rule's incident in this environment started firing, or fired again (12 §4.2). Event alert rules cannot listen to incident events.",
+      "description": "An alert rule's incident in this environment started firing, or fired again. Event alert rules cannot listen to incident events.",
       "example": {
         "firing_at": "2026-12-10T09:02:00.000000Z",
         "id": "inc_01h455vb4pex5vsknk084sn02q",
@@ -3733,7 +3733,7 @@
       "type": "project.deleted"
     },
     {
-      "description": "A deployment of a tracked Railway service changed status (27 §16 idea 1, #573), from the project's Railway webhook or the poller's fallback: once per deployment and status. `env_id` is the Ket env the service maps to; `id` is the service id (the subject of alert incidents); `previous_status` is null when Ket had not seen the deployment before.",
+      "description": "A deployment of a tracked Railway service changed status, from the project's Railway webhook or the poller's fallback: once per deployment and status. `env_id` is the Ket env the service maps to; `id` is the service id (the subject of alert incidents); `previous_status` is null when Ket had not seen the deployment before.",
       "example": {
         "at": "2026-12-10T09:00:00Z",
         "branch": "main",
@@ -3931,7 +3931,7 @@
       "type": "railway.deploy_succeeded"
     },
     {
-      "description": "A new release was created with releases.create (06, 14 §5); `project_id` is its project. Releases created implicitly by crashes or sessions send no event.",
+      "description": "A new release was created with releases.create; `project_id` is its project. Releases created implicitly by crashes or sessions send no event.",
       "example": {
         "deploys": [],
         "first_seen_at": "2026-11-20T10:00:00.000000Z",
@@ -4007,7 +4007,7 @@
       "type": "release.deployed"
     },
     {
-      "description": "A project's release source (14 §5) created a Ket release from a forge release or tag: the version after the version template, its commit, forge URL and date. Enriching an existing release sends nothing.",
+      "description": "A project's release source created a Ket release from a forge release or tag: the version after the version template, its commit, forge URL and date. Enriching an existing release sends nothing.",
       "example": {
         "commit_sha": "4f2c1d0e9b8a7f6e5d4c3b2a1908f7e6d5c4b3a2",
         "external_url": "https://github.com/acme/shop/releases/tag/v1.4.3",
@@ -4151,7 +4151,7 @@
       "type": "restore.finished"
     },
     {
-      "description": "A restore began writing (13 §8): validation and the pre_restore backup are done and its scope is in maintenance mode. Dry runs send no events.",
+      "description": "A restore began writing: validation and the pre_restore backup are done and its scope is in maintenance mode. Dry runs send no events.",
       "example": {
         "backup_id": "bkp_01jf3s8m4kq2t9x7n4k5m3w2ab",
         "env_id": "env_01h455vb4pex5vsknk084sn02q",

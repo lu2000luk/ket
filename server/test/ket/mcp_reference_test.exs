@@ -118,8 +118,23 @@ defmodule Ket.MCP.ReferenceTest do
     test "permissions.md lists every permission with the roles granting it", %{files: files} do
       md = Map.fetch!(files, "docs/reference/permissions.md")
       for p <- Ket.Authz.permissions(), do: assert(md =~ "`#{p}` |")
-      assert md =~ ~r/`flags:read` \|  \| yes \| yes \|  \| yes \| yes \| yes \| yes \| \d+ \|/
-      assert md =~ ~r/`members:manage` \| yes \| yes \| yes \|/
+
+      assert md =~
+               ~r/`flags:read` \|  \| `owner`, `admin`, `viewer`, `project_admin`, `developer`, `analyst` \| \d+ \|/
+
+      assert md =~ ~r/`members:manage` \| yes \| `owner`, `admin` \|/
+    end
+
+    test "generated user text carries no pointers into docs/plan", %{files: files} do
+      assert Ket.Docs.strip_plan_refs(
+               "a (01 §13), b (plan 11 §12.4) c (OD-61, 04 §3.6) d (R-25) (kept)"
+             ) ==
+               "a, b c d (kept)"
+
+      for f <- ["docs/reference/env-vars.md", "docs/reference/data/config.json"],
+          do: refute(Map.fetch!(files, f) =~ ~r/\((plan )?\d\d §|\(OD-\d/u, f)
+
+      refute Ket.Webhooks.reference_md() =~ ~r/\d\d §|OD-\d|\(\d\d\)/u
     end
 
     test "mcp.json holds every tool and goldens that Ket.MCP still answers", %{files: files} do

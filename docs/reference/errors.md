@@ -12,7 +12,7 @@ HTTP status. MCP tools answer the same error as a result with `isError: true` an
   "title": "invalid input",
   "status": 400,
   "code": "invalid_input",
-  "request_id": "F-2tFJ1vZqYdC8QAAADB",
+  "request_id": "req_01jq3v6y0bfq8t2xk7m5n4c9de",
   "details": {"errors": [{"path": "/key", "message": "is required"}]}
 }
 ```
@@ -34,7 +34,7 @@ Each Op page lists the codes it can return. *Ops* counts the Ops that list a cod
 | <a id="budget_exceeded"></a>`budget_exceeded` | 402 | An AI budget is spent for its period. | 0 |
 | <a id="capability_missing"></a>`capability_missing` | 501 | The analytics backend has no equivalent for a construct of this query. | 0 |
 | <a id="compute_failed"></a>`compute_failed` | 503 | A script-backed edge route could not compute its value. | 0 |
-| <a id="confirmation_required"></a>`confirmation_required` | 409 | A destructive Op needs `confirm` (REST) or the MCP confirmation step. | 522 |
+| <a id="confirmation_required"></a>`confirmation_required` | 409 | A model's call (MCP or the agent) needs a human approval first; `details.confirm.policy` says how (`form`, `url` on Ket's own page, or `second_member`). REST and script callers never get it. | 522 |
 | <a id="conflict"></a>`conflict` | 409 | The change conflicts with the current state (a unique key, a stale version, a running job). | 549 |
 | <a id="connector_error"></a>`connector_error` | 502 | The customer database behind a connector answered with an error. | 0 |
 | <a id="context_length_exceeded"></a>`context_length_exceeded` | 400 | The prompt is longer than the model's context window. | 0 |

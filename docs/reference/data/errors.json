@@ -67,7 +67,7 @@
     },
     {
       "code": "confirmation_required",
-      "meaning": "A destructive Op needs `confirm` (REST) or the MCP confirmation step.",
+      "meaning": "A model's call (MCP or the agent) needs a human approval first; `details.confirm.policy` says how (`form`, `url` on Ket's own page, or `second_member`). REST and script callers never get it.",
       "status": 409
     },
     {

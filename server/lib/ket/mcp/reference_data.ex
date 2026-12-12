@@ -165,6 +165,7 @@ defmodule Ket.MCP.ReferenceData do
       lines
       |> Enum.reject(&(&1 =~ ~r/^\(?fixed( by|:| to)|a line here has no effect/i))
       |> Enum.join(" ")
+      |> Ket.Docs.strip_plan_refs()
       |> String.trim()
 
   defp config_vars(env) do
@@ -302,7 +303,7 @@ defmodule Ket.MCP.ReferenceData do
       "title": "invalid input",
       "status": 400,
       "code": "invalid_input",
-      "request_id": "F-2tFJ1vZqYdC8QAAADB",
+      "request_id": "req_01jq3v6y0bfq8t2xk7m5n4c9de",
       "details": {"errors": [{"path": "/key", "message": "is required"}]}
     }
     ```
@@ -323,8 +324,8 @@ defmodule Ket.MCP.ReferenceData do
 
     rows =
       Enum.map_join(Ket.Authz.permissions(), "\n", fn p ->
-        grants =
-          Enum.map_join(roles, " | ", &if(Ket.Authz.role_grants?(&1, p), do: "yes", else: ""))
+        # one column of role names: a column per role does not fit the docs site's prose width
+        grants = roles |> Enum.filter(&Ket.Authz.role_grants?(&1, p)) |> codes()
 
         org = if Ket.Authz.org_level?(p), do: "yes", else: ""
 
@@ -339,10 +340,11 @@ defmodule Ket.MCP.ReferenceData do
     special one such as `pii:read`. A member holds the union of its org role and its project role; a key or token
     also needs scopes covering the permission (`admin` ⊃ `delete` ⊃ `write` ⊃ `read`, `<resource>:*` = admin) and,
     when it has grants, a grant reaching the resource. *Org-level* permissions are granted only by the org roles
-    `owner` and `admin`. *Ops* counts the Ops that need a permission.
+    `owner` and `admin`. *Roles* are the built-in roles granting it (#{codes(roles)}). *Ops* counts the Ops
+    that need a permission.
 
-    | Permission | Org-level | #{Enum.join(roles, " | ")} | Ops |
-    |---|---|#{String.duplicate("---|", length(roles))}---|
+    | Permission | Org-level | Roles | Ops |
+    |---|---|---|---|
     #{rows}
     """
   end
