@@ -6,10 +6,15 @@ The Ket docs site (docs/plan/30-docs-site.md): React Router 8 in framework mode 
 ```sh
 pnpm --filter @ket/docs build        # scripts/data.mjs (docs → .data/latest) then react-router build (prerenders every page)
 pnpm --filter @ket/docs start        # react-router-serve build/server/index.js (PORT, default 3000)
-pnpm --filter @ket/docs test         # content pipeline (Vitest)
+pnpm --filter @ket/docs test         # content pipeline and try-it mock (Vitest)
 pnpm --filter @ket/docs shots        # Playwright screenshots of the built site, light and dark (e2e/shots)
-pnpm --filter @ket/docs check:size   # file-size budgets of the build
+pnpm --filter @ket/docs check:size   # file-size budgets of the build (site and try-it chunks)
+pnpm --filter @ket/docs check:mock   # every Op's examples through the mock, answers checked against their schemas
 ```
+
+Try-it panels (30 §8) answer from an in-browser mock in a Web Worker (`app/mock/`), built by `scripts/data.mjs`
+from `server/priv/openapi/ket.json` and `docs/reference/data/` into `.data/<version>/mock/`; nothing leaves the page's
+origin (CSP `connect-src 'self'`). Mock keys: `ket_sk_mock`, `ket_sk_mock_other_env`, `ket_pat_mock`.
 
 Build env: `DOCS_BASE` (`/docs`; `/` on a public domain), `DOCS_TARGET` (`docker`; `static`), `DOCS_REPO_URL`
 (links into the repo outside the site, the repository button), `DOCS_REF` (their ref, `HEAD`), `DOCS_PUBLIC_URL`

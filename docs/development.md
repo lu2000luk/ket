@@ -75,7 +75,7 @@ The dashboard lives in `apps/web`. From the repo root: `pnpm --filter web dev`, 
 
 ## Docs site
 
-`apps/docs` renders the markdown in `docs/` (except `plan/` and `spikes/`). `pnpm --filter @ket/docs build` checks every link and anchor, then prerenders every page; `pnpm --filter @ket/docs start` serves it at http://localhost:3000/docs. `pnpm --filter @ket/docs test` runs the pipeline tests and `pnpm --filter @ket/docs shots` the browser tests against a build. The sidebar comes from each folder's `README.md` link list, so a new page goes into its folder's README. [`apps/docs/README.md`](../apps/docs/README.md) lists the settings.
+`apps/docs` renders the markdown in `docs/` (except `plan/` and `spikes/`). `pnpm --filter @ket/docs build` checks every link and anchor, then prerenders every page; `pnpm --filter @ket/docs start` serves it at http://localhost:3000/docs. `pnpm --filter @ket/docs test` runs the pipeline tests and `pnpm --filter @ket/docs shots` the browser tests against a build. The sidebar comes from each folder's `README.md` link list, so a new page goes into its folder's README. Try-it panels answer from an in-browser mock built from `ket.json`, never a real instance; ```` ```tryit op=<operationId> ```` with a JSON body adds one to a guide, and `pnpm --filter @ket/docs check:mock` runs every Op's examples through the mock. [`apps/docs/README.md`](../apps/docs/README.md) lists the settings.
 
 ## Lint and typecheck
 

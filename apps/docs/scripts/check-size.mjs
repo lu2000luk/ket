@@ -1,5 +1,6 @@
 // check:size (30 §16): file-size budgets of a built `docker` target, gzip level 9. A CI file check, not a timing:
-// initial JS of a prose page ≤ 90 KB gz, CSS ≤ 20 KB gz, prerendered HTML of a reference page ≤ 150 KB.
+// initial JS of a prose page ≤ 90 KB gz, CSS ≤ 20 KB gz, prerendered HTML of a reference page ≤ 150 KB; the try-it
+// core (panel and mock worker) ≤ 120 KB gz and each validator chunk ≤ 60 KB gz (30 §8.5).
 //   pnpm --filter @ket/docs build && pnpm --filter @ket/docs check:size
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -32,9 +33,18 @@ if (css > 20 * KB) problems.push(`CSS ${(css / KB).toFixed(1)} KB gz > 20 KB`);
 for (const f of html.filter((f) => /[\\/]reference[\\/]/.test(f)))
   if (statSync(f).size > 150 * KB)
     problems.push(`${f}: ${(statSync(f).size / KB).toFixed(1)} KB > 150 KB`);
+const tryit = files
+  .filter((f) => /[\\/](?:panel|worker)-[\w-]+\.js$/.test(f))
+  .reduce((n, f) => n + gz(f), 0);
+if (tryit > 120 * KB) problems.push(`try-it core ${(tryit / KB).toFixed(1)} KB gz > 120 KB`);
+let validators = 0;
+for (const f of files.filter((f) => /[\\/]mock-v-[^\\/]+\.js$/.test(f))) {
+  validators = Math.max(validators, gz(f));
+  if (gz(f) > 60 * KB) problems.push(`${f}: ${(gz(f) / KB).toFixed(1)} KB gz > 60 KB`);
+}
 
 console.log(
-  `check:size: initial JS ${(js / KB).toFixed(1)} KB gz, CSS ${(css / KB).toFixed(1)} KB gz`,
+  `check:size: initial JS ${(js / KB).toFixed(1)} KB gz, CSS ${(css / KB).toFixed(1)} KB gz, try-it core ${(tryit / KB).toFixed(1)} KB gz, largest validators ${(validators / KB).toFixed(1)} KB gz`,
 );
 if (problems.length) {
   console.error(problems.join("\n"));

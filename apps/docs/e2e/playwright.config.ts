@@ -17,6 +17,7 @@ export default defineConfig({
   projects: [
     { name: "e2e", testMatch: "site.spec.ts" },
     { name: "shots", testMatch: "shots.spec.ts", fullyParallel: true },
+    { name: "tryit", testMatch: "tryit.spec.ts" },
   ],
   webServer: {
     command: "node node_modules/@react-router/serve/dist/cli.js build/server/index.js",

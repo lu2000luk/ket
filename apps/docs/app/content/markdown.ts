@@ -9,7 +9,7 @@ import remarkRehype from "remark-rehype";
 import { unified } from "unified";
 import type { Highlighter } from "./highlight.ts";
 import { lineMarks } from "./highlight.ts";
-import { ICONS } from "./icons.ts";
+import { ICONS, TRYIT_OPEN } from "./icons.ts";
 import { hrefOf, type LinkEnv, type Resolved, resolveLink } from "./links.ts";
 import type { TocItem } from "./types.ts";
 
@@ -271,7 +271,7 @@ export async function renderMarkdown(
     if (lang === "tryit") {
       if (meta.op) {
         if (env.validOp && !env.validOp(meta.op)) err(`tryit fence: no such Op ${meta.op}`);
-        tryit = { dataTryitOp: meta.op };
+        tryit = { dataTryitOp: meta.op, dataTryit: "" };
         shown = "json";
       } else if (meta.hook) {
         if (env.validHook && !env.validHook(meta.hook))
@@ -284,6 +284,7 @@ export async function renderMarkdown(
     const label = tryit ? String(meta.op ?? meta.hook) : (meta.title ?? lang);
     const caption = el("figcaption", {}, [
       el("span", { className: ["code-label"] }, label ? [{ type: "text", value: label }] : []),
+      ...(tryit && meta.op ? [trusted(TRYIT_OPEN)] : []),
       el(
         "button",
         { type: "button", className: ["code-copy"], ariaLabel: "Copy code", dataCopy: "" },

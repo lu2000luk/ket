@@ -5,6 +5,7 @@
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildSite, writeSite } from "../app/content/build.ts";
+import { buildMock, writeMock } from "../app/mock/build.ts";
 
 const app = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const repoRoot = resolve(app, "../..");
@@ -22,6 +23,13 @@ if (built.errors.length) {
   process.exit(1);
 }
 writeSite(built, join(app, ".data", built.site.version), join(app, "public", "_files"), repoRoot);
+// the try-it mock (30 §8): per-tag specs, standalone validators and MCP toolsets, read by the worker
+const mock = buildMock(
+  join(repoRoot, "server", "priv", "openapi", "ket.json"),
+  join(repoRoot, "docs", "reference", "data"),
+  built.site.version,
+);
+writeMock(mock, join(app, ".data", built.site.version, "mock"));
 console.log(
-  `docs data: ${built.pages.length} pages, ${built.site.tabs.length} tabs, ${built.assets.length} files, ${Date.now() - started} ms`,
+  `docs data: ${built.pages.length} pages, ${built.site.tabs.length} tabs, ${built.assets.length} files, ${mock.index.routes.length} mock Ops, ${Date.now() - started} ms`,
 );

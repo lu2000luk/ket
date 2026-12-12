@@ -6,7 +6,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { toHtml } from "hast-util-to-html";
 import { sitePath } from "../base.ts";
-import { ICONS } from "./icons.ts";
+import { ICONS, TRYIT_OPEN } from "./icons.ts";
 import { type RenderEnv, renderMarkdown } from "./markdown.ts";
 import type { TocItem } from "./types.ts";
 
@@ -350,6 +350,7 @@ async function opPage(file: string, data: RefData, env: RenderEnv) {
     const r = await renderMarkdown(file, description, env);
     parts.push(r.html);
   }
+  const head = parts.length;
 
   // request: path and query parameters, then the JSON body
   const params = arr(o.parameters).map(obj);
@@ -443,8 +444,19 @@ async function opPage(file: string, data: RefData, env: RenderEnv) {
       }
     });
   }
-  return { html: parts.join("\n"), toc };
+  const html =
+    parts.slice(0, head).join("\n") + split(tryitBox(` data-op="${esc(id)}"`), parts.slice(head));
+  return { html, toc };
 }
+
+/** A try-it panel's slot (30 §8.4): the opener; the panel mounts here on click (components/article.tsx). */
+const tryitBox = (attrs: string) =>
+  `<div class="tryit" data-feature="try-it" data-tryit=""${attrs}>${TRYIT_OPEN}</div>`;
+
+/** Reference layout (30 §7): the fields in the main column, the try-it panel beside them (sticky) on wide screens
+ * and above them on narrow ones. */
+const split = (aside: string, main: string[]) =>
+  `\n<div class="ref-split"><aside class="ref-aside" aria-label="Try it">${aside}</aside><div class="ref-main">\n${main.join("\n")}\n</div></div>`;
 
 /** An Op example input as a cURL call against `$KET_URL` (path params substituted, GET/DELETE as query). */
 export function curl(entry: OpEntry, input: Obj): string {
@@ -524,7 +536,8 @@ function toolsetPage(file: string, markdown: string, data: RefData, env: RenderE
         ),
       );
   });
-  return { html: parts.join("\n"), toc };
+  const html = parts[0] + split(tryitBox(` data-toolset="${esc(set)}"`), parts.slice(1));
+  return { html, toc };
 }
 
 /** The ctx members of a hook's context type, its own first, then each inherited interface's. */

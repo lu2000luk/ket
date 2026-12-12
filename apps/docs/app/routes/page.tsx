@@ -60,6 +60,7 @@ export async function loader({ params }: Route.LoaderArgs) {
       html: page.html,
       toc: page.toc,
       tab: page.tab,
+      wide: page.html.includes('class="ref-split"'),
     },
     nav: page.tab ? pruneNav(site.nav[page.tab] ?? [], path) : [],
     prev: at > 0 ? ref(order[at - 1]) : null,
@@ -83,7 +84,15 @@ export function meta({ loaderData }: Route.MetaArgs) {
 export default function Page({ loaderData }: Route.ComponentProps) {
   const { page, nav, prev, next } = loaderData;
   return (
-    <Shell tab={page.tab} nav={nav} current={page.path} toc={page.toc} prev={prev} next={next}>
+    <Shell
+      tab={page.tab}
+      nav={nav}
+      current={page.path}
+      toc={page.toc}
+      prev={prev}
+      next={next}
+      wide={page.wide}
+    >
       <Article html={page.html} />
     </Shell>
   );

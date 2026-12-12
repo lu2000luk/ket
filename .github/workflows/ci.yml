@@ -183,7 +183,8 @@ jobs:
       - run: pnpm --filter @ket/docs test
       - run: pnpm --filter @ket/docs check:coverage
       - run: pnpm --filter @ket/docs build
-      - run: pnpm --filter @ket/docs exec playwright test -c e2e/playwright.config.ts --project e2e
+      - run: pnpm --filter @ket/docs check:mock
+      - run: pnpm --filter @ket/docs exec playwright test -c e2e/playwright.config.ts --project e2e --project tryit
 
   # 08 §5.2 (#126): the Helm chart lints and renders (helm pinned in deploy/helm/mise.toml, no cluster)
   helm:

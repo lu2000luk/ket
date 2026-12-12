@@ -7,4 +7,15 @@ import { siteBase } from "./app/base.ts";
 export default defineConfig({
   base: siteBase(process.env.DOCS_BASE) === "/" ? "/" : `${siteBase(process.env.DOCS_BASE)}/`,
   plugins: [tailwindcss(), reactRouter()],
+  // the try-it worker (30 §8) loads each tag's spec and validators on demand, so it must stay an ES module;
+  // the prefixes let check:size find its chunks
+  worker: {
+    format: "es",
+    rolldownOptions: {
+      output: {
+        chunkFileNames: (c) =>
+          `assets/mock-${c.facadeModuleId?.includes("/validators/") ? "v-" : ""}[name]-[hash].js`,
+      },
+    },
+  },
 });
