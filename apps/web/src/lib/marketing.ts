@@ -265,6 +265,8 @@ export interface TrackedLink {
   utm: Utm;
   expires_at: string | null;
   archived_at: string | null;
+  /** false: every visit counts (the env's click filters are skipped) */
+  click_filters?: boolean;
   created_by: string;
   inserted_at: string;
   updated_at: string;
@@ -275,7 +277,9 @@ export interface LinkStats {
   slug: string;
   clicks: number;
   visitors: number;
-  by_day: { day: string; clicks: number }[];
+  /** visits the click filters dropped */
+  filtered?: number;
+  by_day: { day: string; clicks: number; filtered?: number }[];
 }
 
 export interface Program {

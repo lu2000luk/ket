@@ -10,6 +10,7 @@ import { fmtRatio } from "@/components/charts/format";
 import { Choice } from "@/components/data/parts";
 import { type Column, DataGrid } from "@/components/data-grid";
 import { Ago, Mono, SearchTabs } from "@/components/detail";
+import { ToggleChip } from "@/components/filter-bar";
 import { KpiCard, KpiStrip } from "@/components/kpi";
 import { F, label, RowMenu, useScope } from "@/components/marketing/shared";
 import { FactsList, HideWhenEmpty, Page, PageHeader } from "@/components/page";
@@ -23,6 +24,8 @@ import { Label } from "@/components/ui/label";
 import { MenuItem, MenuSeparator } from "@/components/ui/menu";
 import { Sheet, SheetBody, SheetHeader, SheetPopup, SheetTitle } from "@/components/ui/sheet";
 import { Switch } from "@/components/ui/switch";
+import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs";
+import { Textarea } from "@/components/ui/textarea";
 import { useOpQuery } from "@/lib/api";
 import { useOpPages } from "@/lib/data";
 import { formatNumber, t } from "@/lib/i18n";
@@ -37,6 +40,7 @@ import {
   utmTarget,
 } from "@/lib/marketing";
 import { can } from "@/lib/session";
+import { useDebounced } from "@/lib/use-debounced";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/$org/$project/$env/messaging/links")({
@@ -63,8 +67,8 @@ function LinksPage() {
               <Button
                 variant="ghost"
                 size="icon"
-                aria-label={t("mk.base_urls")}
-                title={t("mk.base_urls")}
+                aria-label={t("mk.link_settings")}
+                title={t("mk.link_settings")}
                 onClick={() => setBases(true)}
               >
                 <Settings2 aria-hidden />
@@ -268,6 +272,7 @@ function LinkSheet({ link, onClose }: { link: TrackedLink | null; onClose: () =>
   const [slug, setSlug] = useState(link?.slug ?? "");
   const [utm, setUtm] = useState<Utm>(link?.utm ?? {});
   const [expires, setExpires] = useState(link?.expires_at?.slice(0, 10) ?? "");
+  const [filtered, setFiltered] = useState(link?.click_filters !== false);
   const create = useSave("links.create", onClose, t("mk.link_created"));
   const update = useSave("links.update", undefined, t("mk.saved"));
   const target = dest ? utmTarget(dest, utm) : "";
@@ -281,6 +286,7 @@ function LinkSheet({ link, onClose }: { link: TrackedLink | null; onClose: () =>
     destination_url: dest.trim(),
     utm: Object.fromEntries(Object.entries(utm).filter(([, v]) => v)),
     expires_at: expires ? new Date(`${expires}T23:59:59Z`).toISOString() : null,
+    click_filters: filtered,
   };
   return (
     <Sheet open onOpenChange={(o) => !o && onClose()}>
@@ -343,6 +349,10 @@ function LinkSheet({ link, onClose }: { link: TrackedLink | null; onClose: () =>
                 </F>
               ))}
             </fieldset>
+            <Label className="flex items-center gap-2 font-normal text-body sm:col-span-2">
+              <Switch checked={filtered} disabled={!write} onCheckedChange={setFiltered} />
+              {t("mk.apply_click_filters")}
+            </Label>
             {target && (
               <F label={t("mk.final_url")} wide>
                 <CopyValue value={target} textClassName="font-mono text-mono break-all">
@@ -368,9 +378,38 @@ function LinkSheet({ link, onClose }: { link: TrackedLink | null; onClose: () =>
   );
 }
 
-type LinkSettings = { links_base_url: string | null; referrals_base_url: string | null };
+type FilterList =
+  | "ua_block"
+  | "ua_allow"
+  | "ip_block"
+  | "ip_allow"
+  | "presets_block"
+  | "presets_allow";
+type LinkFilters = Record<FilterList, string[]>;
+type LinkSettings = {
+  links_base_url: string | null;
+  referrals_base_url: string | null;
+  filters?: LinkFilters;
+};
+type FilterPreset = { id: string; name: string; version: number; ua: string[] };
+type FilterRule = {
+  list: "allow" | "block";
+  type: "ua" | "ip";
+  value: string;
+  preset: string | null;
+};
+type FilterTest = { counted: boolean; rule: FilterRule | null; overridden: FilterRule | null };
 
-/** Where short and referral links are shown when the project hosts its own redirector (redirects.resolve). */
+const NO_FILTERS: LinkFilters = {
+  ua_block: [],
+  ua_allow: [],
+  ip_block: [],
+  ip_allow: [],
+  presets_block: [],
+  presets_allow: [],
+};
+
+/** The domains of a self-hosted redirector (redirects.resolve) and the click filters, in two tabs. */
 function BaseUrlsSheet({ onClose }: { onClose: () => void }) {
   const { env } = useScope();
   const q = useOpQuery<LinkSettings>("links.settings_get", { env_id: env.id });
@@ -378,13 +417,26 @@ function BaseUrlsSheet({ onClose }: { onClose: () => void }) {
     <Sheet open onOpenChange={(o) => !o && onClose()}>
       <SheetPopup size="md">
         <SheetHeader>
-          <SheetTitle>{t("mk.base_urls")}</SheetTitle>
+          <SheetTitle>{t("mk.link_settings")}</SheetTitle>
         </SheetHeader>
         <SheetBody>
           {q.isError ? (
             <QueryError error={q.error} retry={() => q.refetch()} />
           ) : (
-            q.data && <BaseUrlsForm settings={q.data} onClose={onClose} />
+            q.data && (
+              <Tabs defaultValue="domains">
+                <TabsList aria-label={t("mk.link_settings")}>
+                  <TabsTab value="domains">{t("mk.base_urls")}</TabsTab>
+                  <TabsTab value="filters">{t("mk.click_filters")}</TabsTab>
+                </TabsList>
+                <TabsPanel value="domains">
+                  <BaseUrlsForm settings={q.data} onClose={onClose} />
+                </TabsPanel>
+                <TabsPanel value="filters">
+                  <ClickFiltersForm filters={q.data.filters ?? NO_FILTERS} onClose={onClose} />
+                </TabsPanel>
+              </Tabs>
+            )
           )}
         </SheetBody>
       </SheetPopup>
@@ -436,6 +488,173 @@ function BaseUrlsForm({ settings, onClose }: { settings: LinkSettings; onClose: 
   );
 }
 
+const lines = (s: string) =>
+  s
+    .split("\n")
+    .map((l) => l.trim())
+    .filter(Boolean);
+
+type Side = "block" | "allow";
+
+/** Which visits count as clicks: presets as one-click chips, custom UA and IP entries one per line, and a tester. */
+function ClickFiltersForm({ filters, onClose }: { filters: LinkFilters; onClose: () => void }) {
+  const { env } = useScope();
+  const presets =
+    useOpQuery<{ presets: FilterPreset[] }>("links.filter_presets", { env_id: env.id }).data
+      ?.presets ?? [];
+  const [chosen, setChosen] = useState<Record<Side, string[]>>({
+    block: filters.presets_block,
+    allow: filters.presets_allow,
+  });
+  const [text, setText] = useState({
+    ua_block: filters.ua_block.join("\n"),
+    ip_block: filters.ip_block.join("\n"),
+    ua_allow: filters.ua_allow.join("\n"),
+    ip_allow: filters.ip_allow.join("\n"),
+  });
+  const save = useSave("links.settings_update", onClose, t("mk.saved"));
+  const draft: LinkFilters = {
+    ua_block: lines(text.ua_block),
+    ip_block: lines(text.ip_block),
+    ua_allow: lines(text.ua_allow),
+    ip_allow: lines(text.ip_allow),
+    presets_block: chosen.block,
+    presets_allow: chosen.allow,
+  };
+  const side = (s: Side) => (
+    <fieldset className="grid gap-3">
+      <legend className="mb-2 font-medium text-body">
+        {s === "block" ? t("mk.dont_count") : t("mk.always_count")}
+      </legend>
+      {presets.length > 0 && (
+        <div className="flex flex-wrap gap-1.5">
+          {presets.map((p) => (
+            <ToggleChip
+              key={p.id}
+              pressed={chosen[s].includes(p.id)}
+              onPressedChange={(on) =>
+                setChosen({
+                  ...chosen,
+                  [s]: on ? [...chosen[s], p.id] : chosen[s].filter((x) => x !== p.id),
+                })
+              }
+            >
+              {p.name}
+            </ToggleChip>
+          ))}
+        </div>
+      )}
+      <F label={t("mk.user_agents")} hint={t("mk.user_agents_hint")}>
+        <Textarea
+          rows={2}
+          className="font-mono"
+          value={text[`ua_${s}`]}
+          placeholder={s === "block" ? "curl/" : "AcmeMonitor"}
+          onChange={(e) => setText({ ...text, [`ua_${s}`]: e.target.value })}
+        />
+      </F>
+      <F
+        label={t("mk.ip_addresses")}
+        hint={s === "allow" ? t("mk.allow_wins") : t("mk.ip_addresses_hint")}
+      >
+        <Textarea
+          rows={2}
+          className="font-mono"
+          value={text[`ip_${s}`]}
+          placeholder={s === "block" ? "10.0.0.0/8" : "203.0.113.7"}
+          onChange={(e) => setText({ ...text, [`ip_${s}`]: e.target.value })}
+        />
+      </F>
+    </fieldset>
+  );
+  return (
+    <form
+      className="grid gap-6"
+      onSubmit={(e) => {
+        e.preventDefault();
+        save.mutate({ env_id: env.id, filters: draft });
+      }}
+    >
+      {side("block")}
+      {side("allow")}
+      <FilterTester filters={draft} presets={presets} />
+      <div className="flex justify-end">
+        <Button type="submit" loading={save.isPending}>
+          {t("mk.save")}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+/** Runs links.filter_test against the unsaved lists as a UA or IP is typed. */
+function FilterTester({ filters, presets }: { filters: LinkFilters; presets: FilterPreset[] }) {
+  const { env } = useScope();
+  const [ua, setUa] = useState("");
+  const [ip, setIp] = useState("");
+  const input = useDebounced({ ua: ua.trim(), ip: ip.trim(), filters });
+  const q = useOpQuery<FilterTest>(
+    "links.filter_test",
+    {
+      env_id: env.id,
+      user_agent: input.ua,
+      ...(input.ip ? { ip: input.ip } : {}),
+      filters: input.filters,
+    },
+    { enabled: Boolean(input.ua || input.ip), retry: false },
+  );
+  const rule = q.data?.rule;
+  const ruleText = rule
+    ? [rule.preset && (presets.find((p) => p.id === rule.preset)?.name ?? rule.preset), rule.value]
+        .filter(Boolean)
+        .join(" · ")
+    : null;
+  return (
+    <fieldset className="grid gap-3 rounded-lg border p-3">
+      <legend className="px-1 font-medium text-body">{t("mk.test_visit")}</legend>
+      <div className="grid gap-3 sm:grid-cols-[2fr_1fr]">
+        <F label={t("mk.user_agent")}>
+          <Input
+            value={ua}
+            className="font-mono"
+            placeholder="Mozilla/5.0 (compatible; GPTBot/1.2)"
+            onChange={(e) => setUa(e.target.value)}
+          />
+        </F>
+        <F label={t("mk.ip_address")}>
+          <Input
+            value={ip}
+            className="font-mono"
+            placeholder="203.0.113.7"
+            onChange={(e) => setIp(e.target.value)}
+          />
+        </F>
+      </div>
+      {(q.data || q.isError) && (
+        <output aria-live="polite" className="flex min-w-0 items-center gap-2 text-body">
+          {q.isError ? (
+            <span className="text-destructive-foreground">{q.error.message}</span>
+          ) : (
+            q.data && (
+              <>
+                <StatusBadge
+                  tone={q.data.counted ? "success" : "neutral"}
+                  label={q.data.counted ? t("mk.counted") : t("mk.not_counted")}
+                />
+                {ruleText && (
+                  <span className="min-w-0 truncate font-mono text-mono text-muted-foreground">
+                    {ruleText}
+                  </span>
+                )}
+              </>
+            )
+          )}
+        </output>
+      )}
+    </fieldset>
+  );
+}
+
 // day-rounded so the query key stays stable across renders
 const since = (days: number) =>
   new Date((Math.floor(Date.now() / 86_400_000) - days) * 86_400_000).toISOString();
@@ -446,7 +665,7 @@ function LinkStatsView({ link }: { link: TrackedLink }) {
   const s = q.data;
   return (
     <div className="flex flex-col gap-4">
-      <KpiStrip label={t("mk.link_stats")} className="grid-cols-2">
+      <KpiStrip label={t("mk.link_stats")} className="grid-cols-3">
         <KpiCard
           label={t("mk.clicks")}
           value={s?.clicks}
@@ -457,6 +676,13 @@ function LinkStatsView({ link }: { link: TrackedLink }) {
         <KpiCard
           label={t("mk.visitors")}
           value={s?.visitors}
+          loading={q.isPending}
+          compare={false}
+          delta={false}
+        />
+        <KpiCard
+          label={t("mk.filtered")}
+          value={s?.filtered ?? 0}
           loading={q.isPending}
           compare={false}
           delta={false}

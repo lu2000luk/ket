@@ -82,7 +82,7 @@ describe("links", () => {
   it("saves the link domains of a self-hosted redirector, an emptied one as null", async () => {
     const a = api("links", { "links.settings_update": (i) => i });
     const { findByRole, user } = renderRoute("/acme/app/production/messaging/links", { api: a });
-    await user.click(await findByRole("button", { name: "Link domains" }));
+    await user.click(await findByRole("button", { name: "Link settings" }));
     const dialog = within(await findByRole("dialog"));
     const links = await dialog.findByRole("textbox", { name: "Short link base URL" });
     expect((links as HTMLInputElement).value).toBe("https://go.acme.dev/l");
@@ -95,6 +95,64 @@ describe("links", () => {
       links_base_url: "https://go.acme.dev/x",
       referrals_base_url: null,
     });
+  });
+
+  it("edits the click filters: preset chips, custom lines, a live test against the draft", async () => {
+    const a = api("links", { "links.settings_update": (i) => i });
+    const { findByRole, user } = renderRoute("/acme/app/production/messaging/links", { api: a });
+    await user.click(await findByRole("button", { name: "Link settings" }));
+    const dialog = within(await findByRole("dialog"));
+    await user.click(dialog.getByRole("tab", { name: "Click filters" }));
+    // the block side's chips come first; saved presets start pressed
+    const [ai] = await dialog.findAllByRole("button", { name: "AI crawlers" });
+    expect(ai.getAttribute("aria-pressed")).toBe("true");
+    const [search] = dialog.getAllByRole("button", { name: "Search engines" });
+    await user.click(search);
+    expect(search.getAttribute("aria-pressed")).toBe("true");
+    const [monitoring] = dialog.getAllByRole("button", { name: "Uptime and monitoring" });
+    await user.click(monitoring);
+    const [uas] = dialog.getAllByRole("textbox", { name: "User agents" });
+    await user.type(uas, "{enter}  HeadlessChrome  ");
+    await user.type(
+      dialog.getByRole("textbox", { name: "User agent" }),
+      "Mozilla/5.0 (compatible; GPTBot/1.2)",
+    );
+    expect(await dialog.findByText("Not counted")).toBeTruthy();
+    expect(dialog.getByText("AI crawlers · GPTBot")).toBeTruthy();
+    expect(calls(a, "links.filter_test").at(-1)?.filters).toMatchObject({
+      presets_block: ["ai_crawlers", "non_browser", "search_engines"],
+    });
+    await user.click(dialog.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(calls(a, "links.settings_update")).toHaveLength(1));
+    expect(calls(a, "links.settings_update")[0].filters).toEqual({
+      ua_block: [
+        "/^python-/",
+        "AcmeLoadTester/2.4 (internal; +https://wiki.acme.dev/load-testing)",
+        "HeadlessChrome",
+      ],
+      ip_block: ["10.0.0.0/8", "2001:db8:acme::/48"],
+      ua_allow: [],
+      ip_allow: ["203.0.113.7"],
+      presets_block: ["ai_crawlers", "non_browser", "search_engines"],
+      presets_allow: [],
+    });
+  });
+
+  it("shows the filtered visits next to a link's clicks and saves its click filter switch", async () => {
+    const a = api("links", { "links.update": (i) => i });
+    const { findByRole, findByText, user } = renderRoute("/acme/app/production/messaging/links", {
+      api: a,
+    });
+    await user.click(await findByText("Spring campaign hero"));
+    const dialog = within(await findByRole("dialog"));
+    expect(await dialog.findByText("Filtered")).toBeTruthy();
+    expect(await dialog.findByText("97")).toBeTruthy();
+    const sw = dialog.getByRole("switch", { name: "Apply click filters" });
+    expect(sw.getAttribute("aria-checked")).toBe("true");
+    await user.click(sw);
+    await user.click(dialog.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(calls(a, "links.update")).toHaveLength(1));
+    expect(calls(a, "links.update")[0]).toMatchObject({ click_filters: false });
   });
 });
 
