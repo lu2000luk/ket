@@ -29,3 +29,4 @@ Hand-written markdown guides (quickstart, identity verification, self-hosting, .
 - [Query builder and agent help](query-builder.md)
 - [OpenTelemetry (OTLP) ingest](opentelemetry.md): endpoints, SDK and Collector setup, limits, linking
 - [Offers, referrals, tracked links and attribution](growth.md): grants and redemption, share links and conversions, short links, attribution models
+- [Hosting short links on your own domain](self-hosted-redirects.md): `redirects.resolve` from your own server or edge function, with Next.js, Cloudflare Workers, axum, Go, Elixir, Ruby, FastAPI, Express, Deno, Bun and PHP examples

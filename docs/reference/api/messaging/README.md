@@ -81,11 +81,14 @@
 | [`links.create`](links.create.md) | `POST /api/v1/environments/{env_id}/links` | Create a tracked link |
 | [`links.get`](links.get.md) | `GET /api/v1/environments/{env_id}/links/{id}` | Get a tracked link |
 | [`links.list`](links.list.md) | `GET /api/v1/environments/{env_id}/links` | List tracked links |
+| [`links.settings_get`](links.settings_get.md) | `GET /api/v1/environments/{env_id}/link-settings` | Get the short link base URLs |
+| [`links.settings_update`](links.settings_update.md) | `PATCH /api/v1/environments/{env_id}/link-settings` | Set the short link base URLs |
 | [`links.stats`](links.stats.md) | `GET /api/v1/environments/{env_id}/links/{id}/stats` | Tracked link clicks |
 | [`links.update`](links.update.md) | `PATCH /api/v1/environments/{env_id}/links/{id}` | Change a tracked link |
 | [`messages.send`](messages.send.md) | `POST /api/v1/environments/{env_id}/messages` | Send a transactional message to one user |
 | [`messaging_settings.get`](messaging_settings.get.md) | `GET /api/v1/environments/{env_id}/messaging-settings` | Read an environment's messaging rules |
 | [`messaging_settings.update`](messaging_settings.update.md) | `PATCH /api/v1/environments/{env_id}/messaging-settings` | Change an environment's messaging rules |
+| [`redirects.resolve`](redirects.resolve.md) | `POST /api/v1/environments/{env_id}/redirects/resolve` | Resolve a short link or referral code for your own redirector |
 | [`referrals.code`](referrals.code.md) | `POST /api/v1/environments/{env_id}/referral-programs/{program}/codes` | A user's referral code |
 | [`referrals.create_program`](referrals.create_program.md) | `POST /api/v1/environments/{env_id}/referral-programs` | Create a referral program |
 | [`referrals.get_program`](referrals.get_program.md) | `GET /api/v1/environments/{env_id}/referral-programs/{id}` | Get a referral program |

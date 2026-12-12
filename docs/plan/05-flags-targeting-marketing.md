@@ -1961,6 +1961,8 @@ As built (Milestone G, #119, `Ket.Growth.Referrals`): programs (`referral_progra
 
 As built (Milestone G, #119, `Ket.Growth.Links`): `tracked_links` rows have an `lnk_` id and a slug unique across the install (7 random base62 characters, or a custom 3-64 `[A-Za-z0-9_-]`); `utm` keys source, medium, campaign, term, content, id; optional `expires_at`. Ops `links.get` and `links.update` added; archived or expired links answer 404. `$link_click` (and `$referral_click`) use the cookieless daily visitor id of `Ket.Compliance.Cookieless`. The per-recipient signed `/l/v1/c/<token>` links belong to the send pipeline (#116).
 
+Added (owner request, self-hosted redirects): Op `redirects.resolve` lets a customer's own server or edge function resolve a slug or referral code and record the click with the forwarded visitor (`Ket.Growth.Redirects`, shared with `/l` and `/r`); `links.settings_get`/`links.settings_update` set per-env `links_base_url`/`referrals_base_url` so Ket shows `<base>/<slug>` and `<base>/<code>`. Guide: `docs/guides/self-hosted-redirects.md`.
+
 ### 14.3 CRM sync (v1, R-28) and ad audience sync (later, OD-52)
 
 One engine, `Ket.Messaging.Sync`, runs every `audience_syncs` row on its schedule (`Ket.Messaging.Jobs.AudienceSync`, unique per row). CRM sync (kind `crm`) is v1; ad audiences (kind `ad_audience`, below) are later.
