@@ -9,6 +9,9 @@ on:
       krm_version:
         description: "image job: bundle the KRM binaries of the release krm-v<version> (krm.yml; empty: none)"
         default: ""
+      docs_version:
+        description: "docs-image job: the release line x.y the ket-docs image serves (empty: from the v-tag, else none)"
+        default: ""
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -186,6 +189,12 @@ jobs:
       - run: pnpm --filter @ket/docs build
       - run: pnpm --filter @ket/docs check:mock
       - run: pnpm --filter @ket/docs check:mcp
+      # #608: the docker target in the ket-docs image's layout (pnpm deploy --prod plus build/ and .data/), served by
+      # react-router-serve without Docker
+      - run: |
+          pnpm --filter @ket/docs deploy --prod --legacy "$RUNNER_TEMP/ket-docs"
+          cp -r apps/docs/build apps/docs/.data "$RUNNER_TEMP/ket-docs/"
+          pnpm --filter @ket/docs check:serve "$RUNNER_TEMP/ket-docs"
       - run: pnpm --filter @ket/docs exec playwright test -c e2e/playwright.config.ts --project e2e --project tryit
       # versions (#606): a fixture repository with three release lines and next, built and checked in a browser
       - run: node apps/docs/test/fixtures/versions-repo.ts "$RUNNER_TEMP/docs-versions"
@@ -193,7 +202,15 @@ jobs:
         env:
           DOCS_REPO_ROOT: ${{ runner.temp }}/docs-versions
           DOCS_VERSIONS: all,next
-      - run: pnpm --filter @ket/docs exec playwright test -c e2e/playwright.config.ts --project versions
+      - run: DOCS_FEATURE_LAST_UPDATED=on pnpm --filter @ket/docs exec playwright test -c e2e/playwright.config.ts --project versions
+
+  # 30 §12.3 (#608): the single-node compose file renders with and without the docs profile (no containers)
+  compose:
+    if: inputs.jobs == 'all' || contains(format(',{0},', inputs.jobs), ',compose,')
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - run: node deploy/compose/check.mjs
 
   # 30 §16 (#607): the static-host targets (static, cloudflare, netlify, vercel) built and checked one after the
   # other: layout, host files, Build Output API v3, file limits and a smoke run of each function. The same command
@@ -629,3 +646,98 @@ jobs:
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
+
+  # 30 §12.3 (#608): ghcr.io/<org>/ket-docs, the docs site image, built beside the Ket image by this manual workflow
+  # only (R-25), never on a PR: amd64 scan, read-only smoke, the ≤ 150 MB compressed budget, then amd64 and arm64.
+  docs-image:
+    if: inputs.jobs == 'all' || contains(format(',{0},', inputs.jobs), ',image,') || contains(format(',{0},', inputs.jobs), ',docs-image,')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/${{ github.repository_owner }}/ket-docs
+      PUSH: ${{ github.ref_name == github.event.repository.default_branch || startsWith(github.ref, 'refs/tags/v') }}
+      BUDGET_MB: 150
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: docker/setup-qemu-action@v4.4.0
+      - uses: docker/setup-buildx-action@v4.4.1
+      # the release line: the input, else x.y of a v-tag, else empty (the build labels the checkout only)
+      - id: line
+        env:
+          INPUT: ${{ inputs.docs_version }}
+          REF: ${{ github.ref_name }}
+        run: |
+          v="$INPUT"
+          if [ -z "$v" ] && [[ "$REF" =~ ^v([0-9]+\.[0-9]+)\. ]]; then v="${BASH_REMATCH[1]}"; fi
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+      - id: meta
+        uses: docker/metadata-action@v6.2.0
+        with:
+          images: ${{ env.IMAGE }}
+          tags: |
+            type=ref,event=branch
+            type=semver,pattern={{version}}
+            type=sha
+      - uses: docker/build-push-action@v7.4.0
+        with:
+          context: .
+          file: deploy/docker/docs.Dockerfile
+          load: true
+          tags: ket-docs:scan
+          build-args: DOCS_VERSION=${{ steps.line.outputs.version }}
+          cache-from: type=gha,scope=docs
+          cache-to: type=gha,mode=max,scope=docs
+      - uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: ket-docs:scan
+          version: v0.70.0
+          severity: CRITICAL
+          exit-code: "1"
+      - name: Size budget (compressed)
+        run: |
+          bytes=$(docker save ket-docs:scan | gzip -c | wc -c)
+          echo "ket-docs: $((bytes / 1024 / 1024)) MB compressed (budget $BUDGET_MB MB)"
+          test "$bytes" -le $((BUDGET_MB * 1024 * 1024))
+      # as compose and ket-setup run it: read-only root, tmpfs /tmp, non-root, healthy via its own HEALTHCHECK
+      - name: Read-only smoke
+        run: |
+          docker run -d --name ket-docs --read-only --tmpfs /tmp -p 127.0.0.1:3000:3000 ket-docs:scan
+          for i in $(seq 60); do
+            s=$(docker inspect -f '{{.State.Health.Status}}' ket-docs)
+            [ "$s" = healthy ] && break
+            sleep 1
+          done
+          test "$(docker inspect -f '{{.State.Health.Status}}' ket-docs)" = healthy
+          test "$(docker exec ket-docs id -u)" != 0
+          curl -fsS http://127.0.0.1:3000/docs/_health
+          curl -fsS http://127.0.0.1:3000/docs/index.md | head -n1 | grep -q '^# '
+          curl -fsS http://127.0.0.1:3000/docs/_config.js | grep -q '"public":false'
+      - if: always()
+        run: docker rm -f ket-docs || true
+      - uses: anchore/sbom-action@v0.24.3
+        with:
+          image: ket-docs:scan
+          syft-version: v1.57.2
+          format: spdx-json
+          artifact-name: ket-docs-sbom.spdx.json
+      - if: env.PUSH == 'true'
+        uses: docker/login-action@v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - if: env.PUSH == 'true'
+        uses: docker/build-push-action@v7.4.0
+        with:
+          context: .
+          file: deploy/docker/docs.Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: true
+          build-args: DOCS_VERSION=${{ steps.line.outputs.version }}
+          sbom: true
+          provenance: mode=max
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=docs

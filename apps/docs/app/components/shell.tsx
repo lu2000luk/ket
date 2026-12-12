@@ -299,6 +299,8 @@ export interface VersionLink {
   latest: boolean;
   /** the same page in that version, or its home */
   to: string;
+  /** `to` is an absolute URL on another site (the public docs) */
+  external?: boolean;
 }
 
 function VersionSelect({ versions, current }: { versions: VersionLink[]; current: string }) {
@@ -334,17 +336,27 @@ function VersionSelect({ versions, current }: { versions: VersionLink[]; current
       <ul className="absolute right-0 z-40 mt-1 flex min-w-36 flex-col rounded-xl border border-popover-border bg-popover p-1">
         {versions.map((v) => (
           <li key={v.key}>
-            <Link
-              to={v.to}
-              aria-current={v.key === current ? "true" : undefined}
-              onClick={() => {
-                if (ref.current) ref.current.open = false;
-              }}
-              className={`flex h-8 items-center justify-between gap-4 rounded-lg px-2 text-body tabular-nums hover:bg-gray-200 aria-[current=true]:font-medium aria-[current=true]:text-foreground ${v.key === current ? "" : "text-muted-foreground"} ${focusRing}`}
-            >
-              {label(v)}
-              {v.latest && <span className="text-meta text-muted-foreground">latest</span>}
-            </Link>
+            {v.external ? (
+              <a
+                href={v.to}
+                className={`flex h-8 items-center gap-2 rounded-lg px-2 text-body text-muted-foreground hover:bg-gray-200 ${focusRing}`}
+              >
+                {v.label}
+                <ExternalLink size={14} aria-hidden />
+              </a>
+            ) : (
+              <Link
+                to={v.to}
+                aria-current={v.key === current ? "true" : undefined}
+                onClick={() => {
+                  if (ref.current) ref.current.open = false;
+                }}
+                className={`flex h-8 items-center justify-between gap-4 rounded-lg px-2 text-body tabular-nums hover:bg-gray-200 aria-[current=true]:font-medium aria-[current=true]:text-foreground ${v.key === current ? "" : "text-muted-foreground"} ${focusRing}`}
+              >
+                {label(v)}
+                {v.latest && <span className="text-meta text-muted-foreground">latest</span>}
+              </Link>
+            )}
           </li>
         ))}
       </ul>

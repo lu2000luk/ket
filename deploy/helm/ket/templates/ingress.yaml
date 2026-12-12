@@ -28,6 +28,12 @@ spec:
             pathType: Prefix
             backend: { service: { name: {{ $full }}-edge, port: { name: http } } }
           {{- end }}
+          {{- if .Values.docs.enabled }}
+          # the docs site straight to its pods (30 §12.3); without it Ket serves /docs itself
+          - path: /docs
+            pathType: Prefix
+            backend: { service: { name: {{ include "ket.docs" . }}, port: { name: http } } }
+          {{- end }}
           - path: /
             pathType: Prefix
             backend: { service: { name: {{ $full }}-http, port: { name: http } } }

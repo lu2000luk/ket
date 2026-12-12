@@ -28,8 +28,10 @@ export default defineConfig({
       PORT: String(port),
       HOST: "127.0.0.1",
       NODE_ENV: "production",
-      // flips a default-off switch: versions.spec needs last-updated and site.spec the copy menu
+      // flips a default-off switch for site.spec
       DOCS_FEATURE_FEEDBACK: "on",
+      // site.spec checks a switched-off feature; the versions project runs with DOCS_FEATURE_LAST_UPDATED=on
+      DOCS_FEATURE_LAST_UPDATED: process.env.DOCS_FEATURE_LAST_UPDATED ?? "off",
       DOCS_EDIT_URL: "https://example.test/ket/edit/{ref}/{path}",
     },
     url: `${baseURL}/docs/_health`,
