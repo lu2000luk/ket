@@ -1,0 +1,106 @@
+name: docs-deploy
+
+# The docs site on the static hosts (docs/plan/30-docs-site.md §12.5). Manual only (R-25): it builds each chosen
+# target with full history (every release line's version), checks the output with `check:targets` (the same command
+# CI's docs-targets job runs) and deploys the prebuilt output with tokens from repo secrets. `deploy: false` stops
+# after the checks. The ket-docs Docker image is built by the release workflow, not here.
+on:
+  workflow_dispatch:
+    inputs:
+      targets:
+        description: "comma list: cloudflare, netlify, vercel"
+        default: "cloudflare,netlify,vercel"
+      base:
+        description: "DOCS_BASE: / on a docs domain, /docs below a site"
+        default: "/"
+      public_url:
+        description: "DOCS_PUBLIC_URL: the site's origin (canonical links, sitemap, llms.txt)"
+        default: ""
+      versions:
+        description: "DOCS_VERSIONS: all-current-major, latest, all, next or x.y lines"
+        default: "all-current-major"
+      deploy:
+        description: "deploy after the checks (off: build and check only)"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docs-deploy
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      targets: ${{ steps.targets.outputs.targets }}
+    steps:
+      - id: targets
+        env:
+          TARGETS: ${{ inputs.targets }}
+        run: |
+          set -euo pipefail
+          out=()
+          IFS=',' read -ra list <<< "$TARGETS"
+          for t in "${list[@]}"; do
+            t="$(echo "$t" | xargs)"
+            case "$t" in
+              cloudflare|netlify|vercel) out+=("\"$t\"") ;;
+              "") ;;
+              *) echo "unknown target: $t (cloudflare, netlify, vercel)" >&2; exit 1 ;;
+            esac
+          done
+          echo "targets=[$(IFS=,; echo "${out[*]}")]" >> "$GITHUB_OUTPUT"
+
+  deploy:
+    needs: plan
+    if: needs.plan.outputs.targets != '[]'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        target: ${{ fromJSON(needs.plan.outputs.targets) }}
+    defaults:
+      run:
+        working-directory: apps/docs
+    env:
+      DOCS_TARGET: ${{ matrix.target }}
+      DOCS_BASE: ${{ inputs.base }}
+      DOCS_PUBLIC_URL: ${{ inputs.public_url }}
+      DOCS_VERSIONS: ${{ inputs.versions }}
+      DOCS_REPO_URL: ${{ github.server_url }}/${{ github.repository }}
+      DOCS_EDIT_URL: ${{ vars.DOCS_EDIT_URL }}
+    steps:
+      # full history and tags: release lines become versions (30 §11.1)
+      - uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: jdx/mise-action@v5.2.10
+        with:
+          install_args: node pnpm
+      - run: pnpm install --frozen-lockfile --filter @ket/docs...
+        working-directory: .
+      - run: pnpm check:targets "$DOCS_TARGET"
+      - name: Deploy to Cloudflare Pages
+        if: inputs.deploy && matrix.target == 'cloudflare'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          PROJECT: ${{ vars.DOCS_CF_PAGES_PROJECT || 'ket-docs' }}
+        run: pnpm dlx wrangler@4.168.0 pages deploy build/client --project-name "$PROJECT" --branch main
+      - name: Deploy to Netlify
+        if: inputs.deploy && matrix.target == 'netlify'
+        env:
+          NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+          NETLIFY_SITE_ID: ${{ secrets.NETLIFY_SITE_ID }}
+        run: pnpm dlx netlify-cli@27.20.1 deploy --prod --no-build --dir build/client --site "$NETLIFY_SITE_ID"
+      - name: Deploy to Vercel
+        if: inputs.deploy && matrix.target == 'vercel'
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+        run: pnpm dlx vercel@66.6.0 deploy --prebuilt --prod --token "$VERCEL_TOKEN"

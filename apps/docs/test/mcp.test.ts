@@ -351,6 +351,7 @@ describe("llms files", () => {
       html: "",
       toc: [],
       md: `# ${path}\n`,
+      source: { path: `docs/${path}.md` },
     });
     const pages = [
       page("", false, null),

@@ -1,0 +1,6 @@
+# Cloudflare Pages project of the docs site (30 §12.1): `wrangler pages deploy` and `wrangler pages dev` read it from
+# apps/docs. nodejs_compat gives the server build `process.env` and the `node:` modules it imports.
+name = "ket-docs"
+pages_build_output_dir = "./build/client"
+compatibility_date = "2026-11-01"
+compatibility_flags = ["nodejs_compat"]

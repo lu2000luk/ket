@@ -10,3 +10,5 @@
 /public/v/
 /public/next/
 /public/_redirects
+/.vercel/
+/.netlify/

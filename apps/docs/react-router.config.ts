@@ -8,7 +8,7 @@ import type { Version } from "./app/content/versions.ts";
 // the latest at `/<path>` and the others below their prefix (`/v/1.2/<path>`, `/next/<path>`), old paths as
 // redirects. `DOCS_TARGET` picks the output: `docker` (default) keeps a server for `react-router-serve`, which
 // renders on request from the same data and answers the dynamic routes; static hosts also get the markdown twins
-// and `_config.js` as files. Other targets' adapters are #607.
+// and `_config.js` as files, and `buildEnd` shapes the output for the host (adapters/, 30 §12.1, §12.2).
 const target = process.env.DOCS_TARGET ?? "docker";
 const base = siteBase(process.env.DOCS_BASE);
 
@@ -27,17 +27,27 @@ function paths(): string[] {
     const at = (p: string) => (v.prefix ? `/${v.prefix}${p ? `/${p}` : ""}` : `/${p}`);
     const pages = Object.keys(site.pages);
     out.push(...pages.map(at), ...Object.keys(site.aliases).map(at));
-    if (target !== "docker")
-      out.push(...pages.map((p) => at(`${p || "index"}.md`)), ...(site.llms ?? []).map(at));
   }
-  if (target !== "docker") out.push("/_config.js", "/sitemap.xml", "/robots.txt");
+  if (target !== "docker") out.push("/_config.js", "/sitemap.xml", "/robots.txt", "/_404");
   return out;
 }
 
 export default {
   appDirectory: "app",
-  ssr: target !== "static",
+  // on for `static` too: the server build only prerenders (route `headers` and the `_health` loader are invalid with
+  // ssr off), and only `build/client` is published
+  ssr: true,
   // with the trailing slash: the preview server that prerenders requires the basename to start with Vite's `base`
   basename: base === "/" ? "/" : `${base}/`,
   prerender: { paths, concurrency: 4 },
+  // hosts route only `mcp` and `api/search` to a function, so the client gets the whole (small) manifest up front
+  // instead of asking `__manifest`
+  routeDiscovery: target === "docker" ? { mode: "lazy" } : { mode: "initial" },
+  // Workers have no Node streams: the web entry (renderToReadableStream) serves the Pages function
+  future: { unstable_enableNodeReadableStream: target === "cloudflare" },
+  async buildEnd({ viteConfig }) {
+    if (target === "docker") return;
+    const { adapt } = await import("./adapters/index.ts");
+    await adapt(target, { app: viteConfig.root, base });
+  },
 } satisfies Config;
