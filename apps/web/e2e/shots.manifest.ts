@@ -16,6 +16,7 @@ import { ALERT_SHOTS } from "./shots.alerts";
 import { BACKUP_SHOTS } from "./shots.backups";
 import { BROADCAST_SHOTS } from "./shots.broadcasts";
 import { CRASH_SHOTS } from "./shots.crash";
+import { DOCS_SHOTS } from "./shots.docs";
 import { GIT_SHOTS } from "./shots.git";
 import { HELPER_SHOTS } from "./shots.helpers";
 import { ICON_SHOTS } from "./shots.icons";
@@ -764,6 +765,7 @@ export const SHOTS: Shot[] = [
   ...OBS_TILE_SHOTS,
   ...LIVE_BOARD_SHOTS,
   ...NODE_SHOTS,
+  ...DOCS_SHOTS,
   ...railwayShots(overviewOps),
   // DESIGN.md "Opinionated forms": rare fields closed as chips, then one opened
   ...[

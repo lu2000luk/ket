@@ -380,7 +380,8 @@ export function InstanceSettings({ orgId }: { orgId: string }) {
   return (
     <Loaded q={q}>
       {(v) => {
-        const settings = v.settings ?? [];
+        // the docs settings live on Instance → Docs (30 §14.6)
+        const settings = (v.settings ?? []).filter((s) => !s.key?.startsWith("docs_"));
         return (
           <Section
             title={t("admin.instance_values")}
