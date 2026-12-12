@@ -1,7 +1,7 @@
 # `bill.toml` reference
 
 `bill.toml` records every choice of an install made by [`ket-setup`](../hosting/setup-cli.md), so
-`ket-setup --bill bill.toml` can re-create or reconcile it without questions (plan 11 §12.4). It never holds a
+`ket-setup --bill bill.toml` can re-create or reconcile it without questions. It never holds a
 secret: a secret is a reference `{ secret = "<FILE>", source = "generated" | "pasted" }` to the file of that name in
 the install's secrets volume (`<name>-secrets`). `source` is a record of how it was made and decides what a re-run
 may regenerate; it defaults to `pasted`.
