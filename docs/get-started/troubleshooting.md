@@ -58,4 +58,5 @@ The flag's **Explain** tab shows, for a user you name, which rule served which v
 - **It failed.** The script's **Invocations** tab lists every run with its status, logs and error. A call the
   script did not declare in `capabilities` fails there with the missing capability.
 - **Locally first.** `ket scripts test` and `ket dev` run the same runtime on your machine;
-  `ket scripts replay <evt_…> --env dev --local` runs a real event through your local copy.
+  `ket scripts replay <inv_…> --env dev --local` runs a captured invocation through your local copy. See
+  [Scripts troubleshooting](../scripts/troubleshooting.md) for script errors.
