@@ -342,6 +342,7 @@ describe("llms files", () => {
     ): PageData => ({
       path,
       file: `${path}.md`,
+      source: { path: `${path}.md` },
       title: path.split("/").pop() ?? "",
       description: "",
       tab,
@@ -358,6 +359,9 @@ describe("llms files", () => {
     ];
     const site: Site = {
       version: "latest",
+      label: "",
+      prefix: "",
+      ref: "HEAD",
       base: "/",
       tabs: [{ title: "Reference", path: "reference", description: "" }],
       nav: {},

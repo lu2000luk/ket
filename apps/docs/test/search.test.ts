@@ -154,17 +154,15 @@ const ref: RefData = {
     events: [{ type: "flag.updated", scope: "environment", description: "A flag changed." }],
   },
   errors: new Map(),
-  config: {
-    vars: [
-      {
-        name: "KET_DOCS_UPSTREAM",
-        group: "Docs",
-        type: "URL",
-        meaning: "the `ket-docs` container to stream `/docs` to",
-      },
-      { name: "KET_MISSING", group: "Docs", type: "string", meaning: "not on the page" },
-    ],
-  },
+  config: [
+    {
+      name: "KET_DOCS_UPSTREAM",
+      group: "Docs",
+      type: "URL",
+      meaning: "the `ket-docs` container to stream `/docs` to",
+    },
+    { name: "KET_MISSING", group: "Docs", type: "string", meaning: "not on the page" },
+  ],
   bill: { keys: [{ table: "", key: "name", type: "string", text: "the install name" }] },
 };
 
