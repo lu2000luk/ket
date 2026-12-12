@@ -22,6 +22,9 @@ export interface EnvReport {
   effective: Effective[];
 }
 
+/** `Ket.Repo.schemes()` (a test keeps the two equal). */
+export const DB_SCHEMES = ["postgres", "postgresql", "file", "libsql", "libsql+replica"];
+
 const int = (v: string) => /^-?\d+$/.test(v);
 
 /** `Ket.Config`'s message when `value` is not a valid `type`, else null (types it leaves open pass). */
@@ -54,10 +57,13 @@ export function typeError(v: EnvVar, value: string): string | null {
       return /^[a-z][a-z0-9+.-]*:\/\/[^/:?#]+/i.test(value)
         ? null
         : "a URL like scheme://host[:port]/path";
-    case "database URL":
-      return value.startsWith("file:/") || /^[a-z][a-z0-9+.-]*:\/\/[^/?#]+/i.test(value)
+    case "database URL": {
+      if (value.startsWith("file:/")) return null;
+      const m = /^([a-z][a-z0-9+.-]*):\/\/([^/?#]*)/i.exec(value);
+      return m && DB_SCHEMES.includes(m[1]) && (m[1] === "file" || m[2] !== "")
         ? null
-        : "a database URL like postgres://user:pass@host/db or file:/path";
+        : `a URL with scheme ${DB_SCHEMES.join(", ")}`;
+    }
     default:
       return null;
   }
