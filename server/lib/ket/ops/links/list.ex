@@ -60,6 +60,8 @@ defmodule Ket.Ops.Links.List do
     filters = Map.take(Ket.Op.params(input), [:archived, :limit, :after])
 
     with {:ok, {rows, next}} <- Links.list(opts[:target].env_id, filters),
-         do: {:ok, %{links: Enum.map(rows, &Links.render/1), next: next}}
+         do:
+           {:ok,
+            %{links: Enum.map(rows, &Links.render(&1, opts[:target].env.settings)), next: next}}
   end
 end

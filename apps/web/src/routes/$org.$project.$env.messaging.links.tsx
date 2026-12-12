@@ -2,7 +2,7 @@
 // URL as it is typed, and their clicks; referral programs (conversion event, window, rules) with their codes,
 // conversions, blocked attempts and top referrers.
 import { createFileRoute } from "@tanstack/react-router";
-import { Gift, Link2, Plus } from "lucide-react";
+import { Gift, Link2, Plus, Settings2 } from "lucide-react";
 import { useState } from "react";
 import { Bars } from "@/components/charts/bars";
 import { ChartFrame } from "@/components/charts/chart-frame";
@@ -51,6 +51,7 @@ function LinksPage() {
   const { tab } = Route.useSearch();
   const write = can(project, "messaging:write");
   const [creating, setCreating] = useState(false);
+  const [bases, setBases] = useState(false);
   if (!can(project, "messaging:read")) return <NoAccess />;
   return (
     <Page>
@@ -58,15 +59,27 @@ function LinksPage() {
         title={t("mk.links")}
         actions={
           write && (
-            <HideWhenEmpty>
-              <Button onClick={() => setCreating(true)}>
-                <Plus aria-hidden />
-                {tab === "referrals" ? t("mk.new_program") : t("mk.new_link")}
+            <>
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label={t("mk.base_urls")}
+                title={t("mk.base_urls")}
+                onClick={() => setBases(true)}
+              >
+                <Settings2 aria-hidden />
               </Button>
-            </HideWhenEmpty>
+              <HideWhenEmpty>
+                <Button onClick={() => setCreating(true)}>
+                  <Plus aria-hidden />
+                  {tab === "referrals" ? t("mk.new_program") : t("mk.new_link")}
+                </Button>
+              </HideWhenEmpty>
+            </>
           )
         }
       />
+      {bases && <BaseUrlsSheet onClose={() => setBases(false)} />}
       <SearchTabs
         label={t("mk.links")}
         tabs={[
@@ -352,6 +365,74 @@ function LinkSheet({ link, onClose }: { link: TrackedLink | null; onClose: () =>
         </SheetBody>
       </SheetPopup>
     </Sheet>
+  );
+}
+
+type LinkSettings = { links_base_url: string | null; referrals_base_url: string | null };
+
+/** Where short and referral links are shown when the project hosts its own redirector (redirects.resolve). */
+function BaseUrlsSheet({ onClose }: { onClose: () => void }) {
+  const { env } = useScope();
+  const q = useOpQuery<LinkSettings>("links.settings_get", { env_id: env.id });
+  return (
+    <Sheet open onOpenChange={(o) => !o && onClose()}>
+      <SheetPopup size="md">
+        <SheetHeader>
+          <SheetTitle>{t("mk.base_urls")}</SheetTitle>
+        </SheetHeader>
+        <SheetBody>
+          {q.isError ? (
+            <QueryError error={q.error} retry={() => q.refetch()} />
+          ) : (
+            q.data && <BaseUrlsForm settings={q.data} onClose={onClose} />
+          )}
+        </SheetBody>
+      </SheetPopup>
+    </Sheet>
+  );
+}
+
+function BaseUrlsForm({ settings, onClose }: { settings: LinkSettings; onClose: () => void }) {
+  const { env } = useScope();
+  const [links, setLinks] = useState(settings.links_base_url ?? "");
+  const [referrals, setReferrals] = useState(settings.referrals_base_url ?? "");
+  const save = useSave("links.settings_update", onClose, t("mk.saved"));
+  return (
+    <form
+      className="grid gap-4"
+      onSubmit={(e) => {
+        e.preventDefault();
+        save.mutate({
+          env_id: env.id,
+          links_base_url: links.trim() || null,
+          referrals_base_url: referrals.trim() || null,
+        });
+      }}
+    >
+      <F label={t("mk.links_base_url")} hint={t("mk.base_url_hint", { path: "/l/<slug>" })}>
+        <Input
+          type="url"
+          value={links}
+          className="font-mono"
+          placeholder="https://go.example.com"
+          onChange={(e) => setLinks(e.target.value)}
+        />
+      </F>
+      <F label={t("mk.referrals_base_url")} hint={t("mk.base_url_hint", { path: "/r/<code>" })}>
+        <Input
+          type="url"
+          value={referrals}
+          className="font-mono"
+          placeholder="https://example.com/r"
+          onChange={(e) => setReferrals(e.target.value)}
+        />
+      </F>
+      <div className="flex justify-end">
+        <Button type="submit" loading={save.isPending}>
+          {t("mk.save")}
+        </Button>
+      </div>
+    </form>
   );
 }
 

@@ -810,6 +810,7 @@ const PROGRAMS = [
 ];
 const linkOps = {
   "links.list": { links: LINKS, next: null },
+  "links.settings_get": { links_base_url: "https://go.acme.dev/l", referrals_base_url: null },
   "links.stats": { link: "lnk_1", slug: "spring", clicks: 812, visitors: 604, by_day: byDay },
   "referrals.list_programs": { programs: PROGRAMS, next: null },
   "referrals.stats": {
@@ -1848,6 +1849,7 @@ export const MARKETING_SHOTS: Shot[] = [
       { fill: "utm_campaign", value: "spring" },
     ],
   }),
+  s("link-domains", "/messaging/links", linkOps, { click: "Link domains" }),
   s("referrals", "/messaging/links?tab=referrals", linkOps),
   s("crm-syncs", "/messaging/crm", crmOps),
   s("crm-destinations", "/messaging/crm?tab=destinations", crmOps),

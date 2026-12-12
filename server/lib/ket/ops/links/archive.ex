@@ -43,8 +43,10 @@ defmodule Ket.Ops.Links.Archive do
   def run(_actor, input, opts) do
     with {:ok, {old, new}} <- Links.archive(opts[:target].env_id, input.id) do
       if old.archived_at,
-        do: {:ok, Links.render(new), :unchanged},
-        else: {:ok, Links.render(new), %{slug: new.slug, archived_at: [nil, new.archived_at]}}
+        do: {:ok, Links.render(new, opts[:target].env.settings), :unchanged},
+        else:
+          {:ok, Links.render(new, opts[:target].env.settings),
+           %{slug: new.slug, archived_at: [nil, new.archived_at]}}
     end
   end
 end

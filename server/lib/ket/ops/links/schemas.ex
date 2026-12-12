@@ -10,7 +10,11 @@ defmodule Ket.Ops.Links.Item do
       id: %Schema{type: :string, description: "`lnk_` id"},
       env_id: %Schema{type: :string},
       slug: %Schema{type: :string},
-      url: %Schema{type: :string, description: "the short link `<public URL>/l/<slug>`"},
+      url: %Schema{
+        type: :string,
+        description:
+          "the short link `<public URL>/l/<slug>`, or `<links_base_url>/<slug>` (links.settings_update)"
+      },
       name: %Schema{type: :string, nullable: true},
       destination_url: %Schema{type: :string},
       utm: %Schema{type: :object},

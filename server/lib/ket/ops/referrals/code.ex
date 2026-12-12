@@ -1,7 +1,7 @@
 defmodule Ket.Ops.Referrals.Code do
   @moduledoc "Op `referrals.code` (05 §14.1): a user's stable referral code and share URL."
 
-  alias Ket.Growth.Referrals
+  alias Ket.Growth.{Redirects, Referrals}
   alias Ket.Ops.Offers.Grant
   alias OpenApiSpex.Schema
 
@@ -31,7 +31,10 @@ defmodule Ket.Ops.Referrals.Code do
       type: :object,
       properties: %{
         code: %Schema{type: :string, description: "8 Crockford base32 characters"},
-        url: %Schema{type: :string, description: "the share link `<public URL>/r/<code>`"},
+        url: %Schema{
+          type: :string,
+          description: "the share link `<public URL>/r/<code>`, or `<referrals_base_url>/<code>`"
+        },
         program: %Schema{type: :string},
         program_id: %Schema{type: :string},
         user_id: %Schema{type: :string},
@@ -80,6 +83,8 @@ defmodule Ket.Ops.Referrals.Code do
   @impl true
   def run(_actor, input, opts) do
     with {:ok, out} <- Referrals.code(opts[:target].env_id, input.program, Grant.user(input)) do
+      out = %{out | url: Redirects.short_url(opts[:target].env.settings, :referral, out.code)}
+
       if out.created,
         do:
           {:ok, out,

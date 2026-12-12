@@ -78,6 +78,26 @@ describe("templates", () => {
   });
 });
 
+describe("links", () => {
+  it("saves the link domains of a self-hosted redirector, an emptied one as null", async () => {
+    const a = api("links", { "links.settings_update": (i) => i });
+    const { findByRole, user } = renderRoute("/acme/app/production/messaging/links", { api: a });
+    await user.click(await findByRole("button", { name: "Link domains" }));
+    const dialog = within(await findByRole("dialog"));
+    const links = await dialog.findByRole("textbox", { name: "Short link base URL" });
+    expect((links as HTMLInputElement).value).toBe("https://go.acme.dev/l");
+    await user.clear(links);
+    await user.type(links, "https://go.acme.dev/x");
+    await user.type(dialog.getByRole("textbox", { name: "Referral link base URL" }), "  ");
+    await user.click(dialog.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(calls(a, "links.settings_update")).toHaveLength(1));
+    expect(calls(a, "links.settings_update")[0]).toMatchObject({
+      links_base_url: "https://go.acme.dev/x",
+      referrals_base_url: null,
+    });
+  });
+});
+
 describe("CRM sync", () => {
   it("shows what the next run would change and the last run's errors", async () => {
     const { findByText } = renderRoute("/acme/app/production/messaging/crm/asy_lapsed", {

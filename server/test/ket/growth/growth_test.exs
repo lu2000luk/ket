@@ -9,6 +9,7 @@ defmodule Ket.GrowthTest do
 
   alias Ket.{Actor, Error, IngestWALMemory, Keys, Ops, Tenancy, UserKV}
   alias Ket.Audit.Entry
+  alias Ket.Compliance.Cookieless
   alias Ket.Fixtures.UserToken
   alias Ket.Flags.Snapshot
   alias Ket.Growth.{Links, Offers, Referrals}
@@ -58,6 +59,15 @@ defmodule Ket.GrowthTest do
   end
 
   defp props(_), do: nil
+
+  # a value of an appended WAL row: the event (the anonymous id) or its promoted columns (the referrer)
+  defp appended?(value) do
+    Enum.any?(IngestWALMemory.appended(), fn {_, evs} ->
+      Enum.any?(evs, fn {ev, cols} ->
+        value in Tuple.to_list(ev) or (is_map(cols) and value in Map.values(cols))
+      end)
+    end)
+  end
 
   defp offer!(c, attrs \\ %{}) do
     {:ok, o} =
@@ -427,6 +437,193 @@ defmodule Ket.GrowthTest do
                  %{destination_url: "https://example.com", utm: %{"evil" => "x"}},
                  "m"
                )
+    end
+  end
+
+  describe "self-hosted redirects" do
+    setup c do
+      # every test makes slug "spring" in a fresh env: drop the node's redirect cache of an earlier test's link
+      :ets.delete_all_objects(:ket_growth_redirects)
+
+      {:ok, link} =
+        op("links.create", %{
+          "env_id" => c.env,
+          "slug" => "spring",
+          "destination_url" => "https://example.com/pricing",
+          "utm" => %{"source" => "newsletter"}
+        })
+
+      {:ok, _} =
+        op("referrals.create_program", %{
+          "env_id" => c.env,
+          "key" => "friends",
+          "destination_url" => "https://example.com/signup",
+          "conversion_event" => "subscribed"
+        })
+
+      {:ok, %{code: code}} =
+        op("referrals.code", %{"env_id" => c.env, "program" => "friends", "app_user_id" => "ref1"})
+
+      visitor = %{
+        "env_id" => c.env,
+        "ip" => "203.0.113.7",
+        "user_agent" => "Mozilla/5.0",
+        "referrer" => "https://news.example.org/",
+        "host" => "go.example.com"
+      }
+
+      %{link: link, code: code, visitor: visitor}
+    end
+
+    test "redirects.resolve answers the location and records the click of the forwarded visitor",
+         c do
+      assert {:ok,
+              %{
+                kind: "link",
+                location: loc,
+                status: 302,
+                cache_control: "private, no-store",
+                recorded: true
+              }} = op("redirects.resolve", Map.put(c.visitor, "slug", "spring"))
+
+      assert loc == c.link.target
+
+      assert [%{"link" => id, "slug" => "spring", "utm_source" => "newsletter"}] =
+               events(c.env, "$link_click")
+
+      assert appended?("https://news.example.org/")
+
+      assert id == c.link.id
+
+      # the same cookieless visitor id Ket's edge computes for this ip, user agent and host
+      {:ok, anon} =
+        Cookieless.anonymous_id(
+          c.env,
+          "203.0.113.7",
+          "Mozilla/5.0",
+          "go.example.com"
+        )
+
+      assert appended?(anon)
+
+      code = c.code
+
+      assert {:ok, %{kind: "referral", location: rloc, recorded: true}} =
+               op("redirects.resolve", Map.put(c.visitor, "code", String.downcase(code)))
+
+      assert %{"ket_ref" => ^code} = URI.decode_query(URI.parse(rloc).query)
+      assert [%{"code" => ^code, "program" => "friends"}] = events(c.env, "$referral_click")
+
+      # record: false resolves without a click
+      assert {:ok, %{recorded: false}} =
+               op(
+                 "redirects.resolve",
+                 Map.merge(c.visitor, %{"slug" => "spring", "record" => false})
+               )
+
+      assert length(events(c.env, "$link_click")) == 1
+    end
+
+    test "redirects.resolve: not found, another env's link, bad input", c do
+      assert {:error, %Error{code: :not_found}} =
+               op("redirects.resolve", Map.put(c.visitor, "slug", "nope"))
+
+      assert {:error, %Error{code: :not_found}} =
+               op("redirects.resolve", Map.put(c.visitor, "code", "ZZZZZZZZ"))
+
+      {:ok, other} =
+        Tenancy.create_environment(%{project_id: c.prj, slug: "stg", name: "stg", kind: :staging})
+
+      assert {:error, %Error{code: :not_found}} =
+               op(
+                 "redirects.resolve",
+                 %{c.visitor | "env_id" => other.id} |> Map.put("slug", "spring")
+               )
+
+      for bad <- [
+            c.visitor,
+            Map.merge(c.visitor, %{"slug" => "spring", "code" => c.code}),
+            Map.merge(c.visitor, %{"slug" => "spring", "ip" => "not-an-ip"}),
+            Map.merge(c.visitor, %{"slug" => "spring", "ip" => "1.2.3.4, 5.6.7.8"}),
+            c.visitor |> Map.delete("ip") |> Map.put("slug", "spring"),
+            Map.merge(c.visitor, %{
+              "slug" => "spring",
+              "user_agent" => String.duplicate("a", 1025)
+            }),
+            Map.merge(c.visitor, %{"slug" => "spring", "referrer" => String.duplicate("a", 2049)})
+          ] do
+        assert {:error, %Error{code: :invalid_input}} = op("redirects.resolve", bad), inspect(bad)
+      end
+
+      assert events(c.env, "$link_click") == []
+    end
+
+    test "the REST endpoint takes a server key with events:write only", c do
+      org_id = Tenancy.get_project(c.prj).org_id
+
+      {:ok, sk, _} =
+        Keys.issue(%{
+          kind: :sk,
+          org_id: org_id,
+          env_id: c.env,
+          name: "redirector",
+          scopes: ["events:write"]
+        })
+
+      rest = fn key ->
+        :post
+        |> conn(
+          "/api/v1/environments/#{c.env}/redirects/resolve",
+          Jason.encode!(%{slug: "spring", ip: "2001:DB8::1", user_agent: "curl/8"})
+        )
+        |> put_req_header("content-type", "application/json")
+        |> put_req_header("authorization", "Bearer " <> key)
+        |> KetWeb.PathDispatch.call(KetWeb.PathDispatch.init([]))
+      end
+
+      conn = rest.(sk)
+      assert conn.status == 200
+      assert %{"location" => loc, "status" => 302} = Jason.decode!(conn.resp_body)
+      assert loc == c.link.target
+      assert rest.(c.pk).status == 403
+    end
+
+    test "links.settings_update shows short and referral links under the env's own base", c do
+      assert {:ok, %{links_base_url: nil, referrals_base_url: nil}} =
+               op("links.settings_get", %{"env_id" => c.env})
+
+      assert {:ok, %{links_base_url: "https://go.example.com", referrals_base_url: nil}} =
+               op("links.settings_update", %{
+                 "env_id" => c.env,
+                 "links_base_url" => "https://go.example.com/"
+               })
+
+      assert {:ok, %{url: "https://go.example.com/spring"}} =
+               op("links.get", %{"env_id" => c.env, "id" => "spring"})
+
+      assert {:ok, %{referrals_base_url: "https://example.com/r"}} =
+               op("links.settings_update", %{
+                 "env_id" => c.env,
+                 "referrals_base_url" => "https://example.com/r"
+               })
+
+      code = c.code
+      args = %{"env_id" => c.env, "program" => "friends", "app_user_id" => "ref1"}
+      assert {:ok, %{code: ^code, url: url}} = op("referrals.code", args)
+      assert url == "https://example.com/r/" <> code
+
+      for bad <- ["ftp://go.example.com", "https://go.example.com/?x=1", "go.example.com", 5] do
+        assert {:error, %Error{code: :invalid_input}} =
+                 op("links.settings_update", %{"env_id" => c.env, "links_base_url" => bad})
+      end
+
+      assert {:ok, %{links_base_url: nil, referrals_base_url: "https://example.com/r"}} =
+               op("links.settings_update", %{"env_id" => c.env, "links_base_url" => nil})
+
+      assert {:ok, %{url: url}} = op("links.get", %{"env_id" => c.env, "id" => "spring"})
+      assert String.ends_with?(url, "/l/spring")
+      # Ket's own redirect keeps working
+      assert call(:get, "/l/spring").status == 302
     end
   end
 

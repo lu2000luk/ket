@@ -158,13 +158,13 @@ defmodule Ket.Growth.Links do
 
   defp field(k, _v), do: invalid("invalid #{k}")
 
-  @doc "A link's API form (`url` is the short URL)."
-  def render(%Link{} = l) do
+  @doc "A link's API form (`url` is the short URL, under the env's own redirector when `settings` name one)."
+  def render(%Link{} = l, settings \\ nil) do
     %{
       id: l.id,
       env_id: l.env_id,
       slug: l.slug,
-      url: Growth.Referrals.url("/l/" <> l.slug),
+      url: Growth.Redirects.short_url(settings, :link, l.slug),
       name: l.name,
       destination_url: l.destination_url,
       utm: l.utm || %{},

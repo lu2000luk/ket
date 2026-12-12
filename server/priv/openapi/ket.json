@@ -9893,7 +9893,7 @@
             "x-validate": null
           },
           "url": {
-            "description": "the short link `<public URL>/l/<slug>`",
+            "description": "the short link `<public URL>/l/<slug>`, or `<links_base_url>/<slug>` (links.settings_update)",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -20784,6 +20784,54 @@
         "title": "InsightsAskOutput",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.Insights.Ask.Output",
+        "x-validate": null
+      },
+      "RedirectsResolveOutput": {
+        "properties": {
+          "cache_control": {
+            "description": "the Cache-Control to answer: the redirect is never cached",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "kind": {
+            "enum": [
+              "link",
+              "referral"
+            ],
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "location": {
+            "description": "the Location to redirect to",
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "recorded": {
+            "description": "whether the click was stored",
+            "type": "boolean",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "status": {
+            "description": "the redirect status to answer: 302",
+            "type": "integer",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "required": [
+          "kind",
+          "location",
+          "status",
+          "cache_control",
+          "recorded"
+        ],
+        "title": "RedirectsResolveOutput",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Redirects.Resolve.Output",
         "x-validate": null
       },
       "WebhooksPreviewOutput": {
@@ -59104,7 +59152,7 @@
             "x-validate": null
           },
           "url": {
-            "description": "the share link `<public URL>/r/<code>`",
+            "description": "the share link `<public URL>/r/<code>`, or `<referrals_base_url>/<code>`",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -59587,6 +59635,32 @@
         "title": "PiiFindingsPage",
         "type": "object",
         "x-struct": "Elixir.Ket.Ops.PiiFindings.List.Output",
+        "x-validate": null
+      },
+      "LinkSettings": {
+        "properties": {
+          "links_base_url": {
+            "description": "short links show as `<base>/<slug>`; null: Ket's `/l/<slug>`",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          },
+          "referrals_base_url": {
+            "description": "referral links show as `<base>/<code>`; null: Ket's `/r/<code>`",
+            "nullable": true,
+            "type": "string",
+            "x-struct": null,
+            "x-validate": null
+          }
+        },
+        "required": [
+          "links_base_url",
+          "referrals_base_url"
+        ],
+        "title": "LinkSettings",
+        "type": "object",
+        "x-struct": "Elixir.Ket.Ops.Links.Settings",
         "x-validate": null
       },
       "ReferralProgram": {
@@ -200360,6 +200434,161 @@
         "x-ket-scope": "environment"
       }
     },
+    "/api/v1/environments/{env_id}/redirects/resolve": {
+      "post": {
+        "callbacks": {},
+        "description": "For a redirector you host (a route on your server or edge function): resolves a tracked link's slug or a\nreferral code of this environment to the Location to redirect to, and records the click ($link_click or\n$referral_click) for a cookieless daily visitor id built from the forwarded ip, user_agent and host, with\nreferrer as $referrer. Answer the redirect with the returned status (302) and cache_control (never cache it).\nUnknown, paused, archived or expired: not_found. record: false resolves without a click. Call it with a\nserver-side key that has events:write.\n",
+        "operationId": "redirects.resolve",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "code": {
+                    "description": "a referral code",
+                    "maxLength": 8,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "host": {
+                    "description": "the Host the visitor asked (part of the cookieless visitor id)",
+                    "maxLength": 255,
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "ip": {
+                    "description": "the visitor's IP address (IPv4 or IPv6), as your server saw it",
+                    "maxLength": 45,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "record": {
+                    "default": true,
+                    "description": "false resolves without counting a click (link previews, HEAD requests, bots)",
+                    "type": "boolean",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "referrer": {
+                    "description": "the visitor's Referer header",
+                    "maxLength": 2048,
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "slug": {
+                    "description": "a tracked link's slug (exactly one of slug and code)",
+                    "maxLength": 64,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "user_agent": {
+                    "description": "the visitor's User-Agent",
+                    "maxLength": 1024,
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "required": [
+                  "ip"
+                ],
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Redirects.Resolve.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "a visit to https://go.example.com/aZ3kQ9x",
+                    "value": {
+                      "cache_control": "private, no-store",
+                      "kind": "link",
+                      "location": "https://example.com/pricing?utm_campaign=spring&utm_source=newsletter",
+                      "recorded": true,
+                      "status": 302
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/RedirectsResolveOutput"
+                }
+              }
+            },
+            "description": "Resolve a short link or referral code for your own redirector"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Resolve a short link or referral code for your own redirector",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "host": "go.example.com",
+              "ip": "203.0.113.7",
+              "referrer": "https://news.example.org/",
+              "slug": "aZ3kQ9x",
+              "user_agent": "Mozilla/5.0"
+            },
+            "note": "a visit to https://go.example.com/aZ3kQ9x"
+          }
+        ],
+        "x-ket-permission": "events:write",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      }
+    },
     "/i/v1/hooks/{id}": {
       "post": {
         "callbacks": {},
@@ -211917,6 +212146,191 @@
         "x-ket-permission": "scripts:write",
         "x-ket-risk": "write",
         "x-ket-scope": "project"
+      }
+    },
+    "/api/v1/environments/{env_id}/link-settings": {
+      "get": {
+        "callbacks": {},
+        "description": "The base URLs this environment's short links and referral links are shown under when you host the redirector\nyourself (links_base_url, referrals_base_url; null: Ket's own /l/<slug> and /r/<code> under its public URL).\n",
+        "operationId": "links.settings_get",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "short links on your own domain",
+                    "value": {
+                      "links_base_url": "https://go.example.com",
+                      "referrals_base_url": null
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/LinkSettings"
+                }
+              }
+            },
+            "description": "Get the short link base URLs"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Get the short link base URLs",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q"
+            },
+            "note": "short links on your own domain"
+          }
+        ],
+        "x-ket-permission": "messaging:read",
+        "x-ket-risk": "read",
+        "x-ket-scope": "environment"
+      },
+      "patch": {
+        "callbacks": {},
+        "description": "Sets the base URLs this environment's short links (links_base_url: <base>/<slug>) and referral links\n(referrals_base_url: <base>/<code>) are shown under, for a redirector you host that calls redirects.resolve\n(e.g. https://go.example.com). null or \"\" goes back to Ket's /l and /r; omitted fields are kept. Only the URLs\nKet shows change: Ket's own /l and /r keep working.\n",
+        "operationId": "links.settings_update",
+        "parameters": [
+          {
+            "description": "Environment id (`env_...`)",
+            "in": "path",
+            "name": "env_id",
+            "required": true,
+            "schema": {
+              "description": "Environment id (`env_...`)",
+              "type": "string",
+              "x-struct": null,
+              "x-validate": null
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "additionalProperties": false,
+                "properties": {
+                  "links_base_url": {
+                    "description": "an http(s) URL without query or fragment; null or \"\" clears it",
+                    "maxLength": 512,
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "referrals_base_url": {
+                    "maxLength": 512,
+                    "nullable": true,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  }
+                },
+                "type": "object",
+                "x-struct": "Elixir.Ket.Ops.Links.SettingsUpdate.Input",
+                "x-validate": null
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "example1": {
+                    "summary": "show short links under your own domain",
+                    "value": {
+                      "links_base_url": "https://go.example.com",
+                      "referrals_base_url": null
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/LinkSettings"
+                }
+              }
+            },
+            "description": "Set the short link base URLs"
+          },
+          "default": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "description": "error (RFC 9457 problem details, `code` from `Ket.Error`)"
+          }
+        },
+        "summary": "Set the short link base URLs",
+        "tags": [
+          "messaging"
+        ],
+        "x-ket-confirm": "never",
+        "x-ket-errors": [
+          "confirmation_required",
+          "conflict",
+          "forbidden",
+          "internal",
+          "invalid_input",
+          "not_found",
+          "payload_too_large",
+          "rate_limited",
+          "unauthenticated"
+        ],
+        "x-ket-examples": [
+          {
+            "input": {
+              "env_id": "env_01h455vb4pex5vsknk084sn02q",
+              "links_base_url": "https://go.example.com"
+            },
+            "note": "show short links under your own domain"
+          }
+        ],
+        "x-ket-idempotent": true,
+        "x-ket-permission": "messaging:write",
+        "x-ket-risk": "write",
+        "x-ket-scope": "environment"
       }
     },
     "/api/v1/projects/{project_id}/property-definitions": {
