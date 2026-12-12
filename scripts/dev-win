@@ -37,6 +37,8 @@ case "${1:-up}" in
       DMIX_BIN=cargo DMIX_DOCKER_ARGS="--cpus 3" scripts/dmix build --release --locked \
         --manifest-path /repo/native/symbolizer/Cargo.toml >.dev/symbolizer.log 2>&1 ||
         echo "ket-symbolizer did not build (.dev/symbolizer.log): crashes stay unsymbolicated"
+      # a pull can add deps the volume lacks; deps.get is a no-op when the lock is satisfied
+      scripts/dmix deps.get >.dev/deps.log 2>&1 || { tail -20 .dev/deps.log; echo "mix deps.get failed"; exit 1; }
       # the WAL and stored objects live in the per-checkout _build volume, so restarts keep them
       KET_PUBLIC_URL="http://localhost:$web_port" \
       KET_APP_DB_URL="postgres://ket:ket@host.docker.internal:15432/ket_dev" \
