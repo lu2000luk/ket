@@ -1,9 +1,9 @@
 // check:size (30 §16): file-size budgets of a built `docker` target, gzip level 9. A CI file check, not a timing:
 // initial JS of a prose page ≤ 90 KB gz, CSS ≤ 20 KB gz, prerendered HTML of a reference page ≤ 150 KB, search index
-// per version ≤ 600 KB gz; the try-it core (panel and mock worker) ≤ 120 KB gz, each validator chunk ≤ 60 KB gz
-// (30 §8.5) and the script runner's worker with its chunks ≤ 250 KB gz (30 §8.6).
+// per version ≤ 600 KB gz, `llms-full.txt` ≤ 5 MB; the try-it core (panel and mock worker) ≤ 120 KB gz, each validator
+// chunk ≤ 60 KB gz (30 §8.5) and the script runner's worker with its chunks ≤ 250 KB gz (30 §8.6).
 //   pnpm --filter @ket/docs build && pnpm --filter @ket/docs check:size
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
@@ -55,8 +55,15 @@ const index = Math.max(0, ...indexes.map(gz));
 for (const f of indexes)
   if (gz(f) > 600 * KB) problems.push(`${f}: ${(gz(f) / KB).toFixed(1)} KB gz > 600 KB`);
 
+const llmsFull = resolve(
+  fileURLToPath(new URL("../.data/latest/llms/llms-full.txt", import.meta.url)),
+);
+const full = existsSync(llmsFull) ? statSync(llmsFull).size : 0;
+if (!full) problems.push("no .data/latest/llms/llms-full.txt");
+if (full > 5 * KB * KB) problems.push(`llms-full.txt ${(full / KB / KB).toFixed(2)} MB > 5 MB`);
+
 console.log(
-  `check:size: initial JS ${(js / KB).toFixed(1)} KB gz, CSS ${(css / KB).toFixed(1)} KB gz, try-it core ${(tryit / KB).toFixed(1)} KB gz, largest validators ${(validators / KB).toFixed(1)} KB gz, search index ${(index / KB).toFixed(1)} KB gz, script runner ${(runner / KB).toFixed(1)} KB gz`,
+  `check:size: llms-full.txt ${(full / KB / KB).toFixed(2)} MB, initial JS ${(js / KB).toFixed(1)} KB gz, CSS ${(css / KB).toFixed(1)} KB gz, try-it core ${(tryit / KB).toFixed(1)} KB gz, largest validators ${(validators / KB).toFixed(1)} KB gz, search index ${(index / KB).toFixed(1)} KB gz, script runner ${(runner / KB).toFixed(1)} KB gz`,
 );
 if (problems.length) {
   console.error(problems.join("\n"));

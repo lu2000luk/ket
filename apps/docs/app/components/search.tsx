@@ -21,6 +21,7 @@ import {
   type SearchKind,
 } from "../content/search-kinds.ts";
 import type { Tab } from "../content/types.ts";
+import { OPEN_IN } from "../features.ts";
 
 const BASE = import.meta.env.BASE_URL;
 const RECENT_KEY = "ket-docs:recent-searches";
@@ -132,13 +133,15 @@ type Item =
   | { type: "recent"; q: string }
   | { type: "ask"; name: string; url: string };
 
-// "Open in" targets (30 §10.4; #605 verifies their query parameters and adds `DOCS_OPEN_IN`)
-const ASK = [
-  { name: "ChatGPT", url: "https://chatgpt.com/?q=" },
-  { name: "Claude", url: "https://claude.ai/new?q=" },
-];
+// "Open in" targets (30 §10.4): `DOCS_OPEN_IN` through `_config.js`, ChatGPT and Claude by default
+const ASK = [OPEN_IN.chatgpt, OPEN_IN.claude];
 
-function config(): { features?: Record<string, boolean>; publicUrl?: string } {
+function config(): {
+  features?: Record<string, boolean>;
+  publicUrl?: string;
+  public?: boolean;
+  openIn?: { name: string; url: string }[];
+} {
   return (globalThis as { __KET_DOCS__?: ReturnType<typeof config> }).__KET_DOCS__ ?? {};
 }
 
@@ -199,8 +202,12 @@ export function SearchDialog(props: { version: string; tabs: Tab[]; request: Sea
     const out: Item[] = groups.flatMap(([, hs]) => hs.map((hit) => ({ type: "hit", hit }) as Item));
     if (askOn) {
       const docs = `${(config().publicUrl || window.location.origin).replace(/\/$/, "")}${BASE}llms.txt`;
-      const prompt = `Read the Ket docs (${docs}) and answer: ${q.trim()}`;
-      for (const a of ASK)
+      // a site AI services cannot reach (the image behind an instance) sends the question alone
+      const prompt =
+        config().public === false
+          ? `A question about Ket, the self-hosted product analytics platform: ${q.trim()}`
+          : `Read the Ket docs (${docs}) and answer: ${q.trim()}`;
+      for (const a of config().openIn ?? ASK)
         out.push({ type: "ask", name: a.name, url: a.url + encodeURIComponent(prompt) });
     }
     return out;

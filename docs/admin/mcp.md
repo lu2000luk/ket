@@ -101,6 +101,11 @@ Resources: `ket://projects` (your projects and environment ids), `ket://script-t
 `docs_script_api`). With `KET_MCP_PUBLIC_DOCS=true` it needs no token (10 requests per second per IP);
 `KET_MCP_PROFILE=docs-only` makes a node serve nothing else.
 
+The docs site has its own docs MCP at `<docs site>/mcp` (for example `https://<host>/docs/mcp` when Ket runs the
+docs container): the same tools plus `docs_sections` (the section tree) and `ops_describe`, each taking a `version`,
+no token, 10 requests per second per client address. Its pages also answer as markdown at their URL plus `.md`, and
+`<docs site>/llms.txt` lists them; the "Copy page" menu on every page has the client configs under "Connect to MCP".
+
 ## Limits
 
 20 requests per second per token (burst 60); over it the answer is `429` with `retry-after`. Client registration

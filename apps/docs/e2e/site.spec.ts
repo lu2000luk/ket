@@ -9,7 +9,7 @@ test("health, config and markdown twins", async ({ request }) => {
 
   const config = await request.get("/docs/_config.js");
   expect(config.headers()["content-type"]).toContain("text/javascript");
-  expect(await config.text()).toContain('"copy":false');
+  expect(await config.text()).toContain('"last_updated":false');
 
   const md = await request.get("/docs/admin/alerts.md");
   expect(md.headers()["content-type"]).toBe("text/markdown; charset=utf-8");
@@ -46,7 +46,7 @@ test("page, sidebar, TOC, switches and client navigation", async ({ page }) => {
   await page.goto("/docs/admin/alerts");
   await expect(page.locator("article h1")).toHaveText("Alerts");
   await expect(page).toHaveTitle(/Alerts · Ket docs/);
-  await expect(page.locator("html")).toHaveAttribute("data-f-copy", "off");
+  await expect(page.locator("html")).toHaveAttribute("data-f-last-updated", "off");
   await expect(page.locator('aside[aria-label="Pages"] a[aria-current="page"]')).toHaveText(
     "Alerts",
   );
@@ -178,4 +178,91 @@ test("the search page works without JavaScript; api/search answers JSON", async 
     limit: "an integer from 1 to 50",
   });
   expect((await request.get("/docs/api/search?q=x&version=9.9")).status()).toBe(404);
+});
+
+test("llms.txt and the llms-full files; every llms.txt link resolves", async ({ request }) => {
+  const res = await request.get("/docs/llms.txt");
+  expect(res.headers()["content-type"]).toBe("text/plain; charset=utf-8");
+  const text = await res.text();
+  expect(text).toMatch(/^# .+\n\n> /);
+  expect(text).toContain("## Optional");
+  const links = [...text.matchAll(/\]\(([^)]+)\)/g)].map((m) => m[1]);
+  expect(links.length).toBeGreaterThan(10);
+  for (const link of links) {
+    const r = await request.get(new URL(link, "http://x").pathname);
+    expect(r.status(), link).toBe(200);
+  }
+  const full = await request.get("/docs/llms-full.txt");
+  expect(Number((await full.body()).length)).toBeLessThanOrEqual(5 * 1024 * 1024);
+  expect(await full.text()).toContain("<!-- source: /docs/guides/alerts.md -->");
+  expect((await request.get("/docs/guides/llms-full.txt")).status()).toBe(200);
+  expect((await request.get("/docs/reference/api/flags/llms-full.txt")).status()).toBe(200);
+  expect((await request.get("/docs/nope/llms-full.txt")).status()).toBe(404);
+});
+
+test("the docs MCP answers on POST only", async ({ request }) => {
+  expect((await request.get("/docs/mcp")).status()).toBe(405);
+  const r = await request.post("/docs/mcp", {
+    data: { jsonrpc: "2.0", id: 1, method: "tools/list", params: {} },
+  });
+  expect(r.headers()["access-control-allow-origin"]).toBe("*");
+  const names = (await r.json()).result.tools.map((t: { name: string }) => t.name);
+  expect(names).toContain("docs_sections");
+});
+
+test("copy page, view as markdown, open in AI and connect to MCP", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  // never leave the machine: the AI targets answer locally
+  await context.route(/^https:\/\/(chatgpt\.com|claude\.ai)\//, (r) =>
+    r.fulfill({ body: "ok", contentType: "text/plain" }),
+  );
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto("/docs/guides/alerts");
+  const copy = page.locator('button[data-feature="copy"]');
+  await expect(copy).toHaveText("Copy page");
+  await copy.click();
+  await expect(copy).toHaveText("Copied");
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(/^# Alerts/);
+
+  await page.keyboard.press("Escape");
+  const more = page.getByRole("button", { name: "More page actions" });
+  await more.click();
+  const menu = page.getByRole("menu", { name: "Page actions" });
+  await expect(menu.getByRole("menuitem")).toHaveText([
+    "View as markdown",
+    "Copy markdown link",
+    "Open in ChatGPT",
+    "Open in Claude",
+    "Connect to MCP",
+  ]);
+  await expect(menu.getByRole("menuitem").first()).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(menu.getByRole("menuitem").nth(1)).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeHidden();
+  await expect(more).toBeFocused();
+
+  // the image is not public by default: the page is copied and the prompt asks to paste it
+  await page.evaluate(() => navigator.clipboard.writeText(""));
+  await more.click();
+  const popup = page.waitForEvent("popup");
+  await menu.getByRole("menuitem", { name: "Open in Claude" }).click();
+  const url = new URL((await popup).url());
+  expect(url.origin + url.pathname).toBe("https://claude.ai/new");
+  expect(url.searchParams.get("q")).toContain('"Alerts"');
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toMatch(/^# Alerts/);
+
+  await more.click();
+  await menu.getByRole("menuitem", { name: "Connect to MCP" }).click();
+  const dialog = page.getByRole("dialog", { name: "Connect to MCP" });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.locator("pre").first()).toHaveText(/^http:\/\/127\.0\.0\.1:\d+\/docs\/mcp$/);
+  await page.keyboard.press("Escape");
+
+  // a switched-off feature hides its controls
+  await page.evaluate(() => document.documentElement.setAttribute("data-f-open-in", "off"));
+  await more.click();
+  await expect(menu.getByRole("menuitem", { name: "Open in Claude" })).toBeHidden();
+  await page.evaluate(() => document.documentElement.setAttribute("data-f-copy", "off"));
+  await expect(copy).toBeHidden();
 });

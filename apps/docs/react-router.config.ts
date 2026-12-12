@@ -17,7 +17,12 @@ function paths(): string[] {
   const site = JSON.parse(readFileSync(file, "utf8")) as Site;
   const pages = Object.keys(site.pages);
   const out = [...pages.map((p) => `/${p}`), ...Object.keys(site.aliases).map((a) => `/${a}`)];
-  if (target !== "docker") out.push(...pages.map((p) => `/${p || "index"}.md`), "/_config.js");
+  if (target !== "docker")
+    out.push(
+      ...pages.map((p) => `/${p || "index"}.md`),
+      ...(site.llms ?? []).map((f) => `/${f}`),
+      "/_config.js",
+    );
   return out;
 }
 

@@ -15,7 +15,9 @@ import { dirname, join } from "node:path";
 import { siteBase } from "../base.ts";
 import { makeHighlighter } from "./highlight.ts";
 import { hrefOf, type LinkEnv, resolveLink, twinPath } from "./links.ts";
+import { buildLlms } from "./llms.ts";
 import { type Rendered, renderMarkdown } from "./markdown.ts";
+import { type OpDescribe, opsDescribe } from "./mcp-data.ts";
 import { buildNav } from "./nav.ts";
 import { loadReference, refKind, renderReference } from "./reference.ts";
 import { buildIndex } from "./search.ts";
@@ -53,6 +55,11 @@ export interface Built {
   assets: string[];
   /** the search index's documents (30 §9) */
   search: SearchDoc[];
+  /** `llms.txt` and the `llms-full.txt` files by site-relative path (30 §10.2) */
+  llms: Record<string, string>;
+  /** the MCP's `ops_describe` and `docs_script_api` data (30 §10.1) */
+  ops: Record<string, OpDescribe>;
+  script: Record<string, unknown>;
   errors: string[];
 }
 
@@ -214,11 +221,23 @@ export async function buildSite(opts: BuildOptions): Promise<Built> {
       md: twinMarkdown(f, text, linkEnv, opts.publicUrl ?? ""),
     });
   }
-  return { site, pages, assets: [...assets].sort(), search: searchDocs(pages, ref), errors };
+  const llms = buildLlms(site, pages, opts.publicUrl ?? "");
+  site.llms = Object.keys(llms);
+  return {
+    site,
+    pages,
+    assets: [...assets].sort(),
+    search: searchDocs(pages, ref),
+    llms,
+    ops: opsDescribe(ref),
+    script: ref.script,
+    errors,
+  };
 }
 
 /** Writes a build: `<outDir>/site.json`, `<outDir>/search.json` (the serialized index), `<outDir>/pages/<path>.json`
- * (home: `index.json`), and the referenced files under `<filesDir>/<repo path>`. Both directories are replaced. */
+ * (home: `index.json`), `<outDir>/llms/<file>`, `<outDir>/ops.json` and `<outDir>/script-api.json` (the MCP's data),
+ * and the referenced files under `<filesDir>/<repo path>`. Both directories are replaced. */
 export function writeSite(
   built: Built,
   outDir: string,
@@ -231,6 +250,13 @@ export function writeSite(
   mkdirSync(join(outDir, "pages"), { recursive: true });
   writeFileSync(join(outDir, "site.json"), JSON.stringify(built.site));
   writeFileSync(join(outDir, "search.json"), buildIndex(built.search));
+  writeFileSync(join(outDir, "ops.json"), JSON.stringify(built.ops));
+  writeFileSync(join(outDir, "script-api.json"), JSON.stringify(built.script));
+  for (const [name, text] of Object.entries(built.llms)) {
+    const file = join(outDir, "llms", name);
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, text);
+  }
   for (const p of built.pages) {
     const file = join(outDir, "pages", `${p.path || "index"}.json`);
     mkdirSync(dirname(file), { recursive: true });

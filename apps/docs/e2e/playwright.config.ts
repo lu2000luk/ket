@@ -26,7 +26,7 @@ export default defineConfig({
       PORT: String(port),
       HOST: "127.0.0.1",
       NODE_ENV: "production",
-      DOCS_FEATURE_COPY: "off",
+      DOCS_FEATURE_LAST_UPDATED: "off",
     },
     url: `${baseURL}/docs/_health`,
     reuseExistingServer: false,
