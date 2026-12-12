@@ -102,6 +102,27 @@ defmodule Ket.Ops.DocsOpsTest do
              Ops.run("docs.status", c.plain, %{"org_id" => c.org})
   end
 
+  test "docs.status shows configured URLs without credentials or query", c do
+    Application.put_env(
+      :ket,
+      :boot,
+      Keyword.merge(Application.get_env(:ket, :boot, []),
+        docs_mcp: "https://user:tok@docs.internal/mcp?key=s3",
+        docs_public_url: "https://u:p@docs.example.com/?t=1",
+        docs_bundle_url: "https://a:b@cdn.example.com/bundles"
+      )
+    )
+
+    assert {:ok, %{remote: remote, site: site, auto_refresh: auto}} =
+             Ops.run("docs.status", c.plain, %{"org_id" => c.org})
+
+    assert remote.setting == "https://docs.internal/mcp"
+    assert remote.url == "https://docs.internal/mcp"
+    assert site.public_url == "https://docs.example.com/"
+    assert site.url == "https://docs.example.com/"
+    assert auto.source_url == "https://cdn.example.com/bundles"
+  end
+
   test "refresh, list, activate and delete through the Ops, audited", c do
     {_srv, base} = Fx.serve(Fx.BundleServer)
     gz = Fx.tar_gz(Fx.good_entries())

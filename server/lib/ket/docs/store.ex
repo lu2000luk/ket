@@ -131,7 +131,14 @@ defmodule Ket.Docs.Store do
   end
 
   defp put(value) do
-    if :persistent_term.get(@key, nil) != value, do: :persistent_term.put(@key, value)
+    old = :persistent_term.get(@key, nil)
+
+    if old != value do
+      :persistent_term.put(@key, value)
+      # the old tree's index and llms-full texts would otherwise stay in memory until restart
+      if old && old.root != (value && value.root), do: Ket.Docs.forget(old.root)
+    end
+
     :ok
   end
 

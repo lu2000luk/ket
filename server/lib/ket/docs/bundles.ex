@@ -6,7 +6,8 @@ defmodule Ket.Docs.Bundles do
   **Source.** A docs site build publishes `<base>/bundles/index.json` (`[{version, commit, built_at, sha256, bytes,
   files}]`) and `<base>/bundles/ket-docs-<x.y>.tar.gz`. Refresh reads `KET_DOCS_BUNDLE_URL` (the folder holding
   `index.json`), else `<KET_DOCS_UPSTREAM>/docs/bundles`, else `<KET_DOCS_PUBLIC_URL>/bundles`, and takes only the
-  entry of this server's `x.y` (docs must match the code). The entry whose commit is already active is skipped.
+  entry of this server's `x.y` (docs must match the code). The entry whose sha256 is already active is skipped (a build
+  without git reports commit `unknown`, so the commit alone cannot tell bundles apart).
 
   **Checks.** The tarball is ≤ 64 MB with the entry's `bytes` and `sha256`; inflated ≤ 256 MB; every entry a
   regular file (directories allowed) named `*.md`, `*.txt` or `*.json`, relative, without `..`, ≤ 512 KB (as
@@ -28,6 +29,8 @@ defmodule Ket.Docs.Bundles do
   @max_inflated 256 * 1024 * 1024
   @max_file 512 * 1024
   @keep 3
+  # well past the 120 s tarball download and the checks
+  @stuck_after 3600
   @exts ~w(.md .txt .json)
 
   # -- reading ------------------------------------------------------------------------------------------------------
@@ -111,7 +114,7 @@ defmodule Ket.Docs.Bundles do
 
   @doc """
   Starts a refresh (`docs.refresh`): reads the index now, then either answers `{:ok, %{bundle, skipped: true}}`
-  (the entry's commit is already active) or inserts a `downloading` row and queues the download
+  (the entry's sha256 is already active) or inserts a `downloading` row and queues the download
   (`Ket.Docs.Jobs.Refresh`), answering `{:ok, %{bundle, skipped: false}}`. `opts`: `source_url`, `activate`
   (default true), `by` (the actor ref recorded on activation).
   """
@@ -120,7 +123,7 @@ defmodule Ket.Docs.Bundles do
     with {:ok, source} <- source(opts[:source_url]),
          {:ok, entry} <- index_entry(source) do
       case active_row() do
-        %Bundle{commit: commit} = b when commit == entry.commit ->
+        %Bundle{sha256: sha} = b when sha == entry.sha256 ->
           {:ok, %{bundle: b, skipped: true}}
 
         _ ->
@@ -164,7 +167,7 @@ defmodule Ket.Docs.Bundles do
   defp auto_fetch do
     with {:ok, source} <- source(nil),
          {:ok, entry} <- index_entry(source) do
-      if match?(%Bundle{commit: c} when c == entry.commit, active_row()),
+      if match?(%Bundle{sha256: s} when s == entry.sha256, active_row()),
         do: :skipped,
         else: finish(insert_downloading(source, entry), true, "system:auto_refresh")
     end
@@ -222,7 +225,7 @@ defmodule Ket.Docs.Bundles do
   @doc "The `index.json` entry of this release line at `source`, validated."
   @spec index_entry(String.t()) :: {:ok, map()} | {:error, Error.t()}
   def index_entry(source) do
-    with {:ok, body} <- download(source <> "/index.json", 1024 * 1024),
+    with {:ok, body} <- download(source <> "/index.json", 1024 * 1024, 10_000),
          {:ok, list} when is_list(list) <- json(body) do
       line = line()
 
@@ -324,10 +327,11 @@ defmodule Ket.Docs.Bundles do
     end
   end
 
-  defp download(url, max) do
+  # the index is small: a stalled source must not hold the docs.refresh call for the tarball's 120 s
+  defp download(url, max, timeout \\ 120_000) do
     opts =
       Keyword.merge(Remote.egress(),
-        timeout: 120_000,
+        timeout: timeout,
         max_body: max,
         overflow: :error
       )
@@ -352,6 +356,17 @@ defmodule Ket.Docs.Bundles do
         {:error, upstream("#{redact(url)} is unreachable")}
     end
   end
+
+  @doc "A configured URL without credentials or query (for answers to non-admins); nil and non-URLs as given."
+  @spec redact_url(String.t() | nil) :: String.t() | nil
+  def redact_url(url) when is_binary(url) do
+    case URI.parse(url) do
+      %URI{host: h} = u when is_binary(h) -> URI.to_string(%{u | userinfo: nil, query: nil})
+      _ -> url
+    end
+  end
+
+  def redact_url(other), do: other
 
   # a URL in an error never carries credentials or a query
   defp redact(url) do
@@ -520,16 +535,25 @@ defmodule Ket.Docs.Bundles do
     end
   end
 
-  # keeps the 3 newest bundles, and the active one wherever it is
+  # keeps the 3 newest usable bundles, and the active one wherever it is; failed rows go, and a row stuck
+  # `downloading` past the job's lifetime (its node died) is marked failed first
   defp prune do
-    old =
+    stale = DateTime.add(now(), -@stuck_after, :second)
+
+    from(b in Bundle, where: b.status == :downloading and b.inserted_at < ^stale)
+    |> Repo.update_all(
+      set: [status: :failed, error: "the download did not finish", fetched_at: now()]
+    )
+
+    rows =
       from(b in Bundle,
         where: b.status != :downloading,
         order_by: [desc: b.inserted_at, desc: b.id]
       )
       |> Repo.all()
-      |> Enum.drop(@keep)
-      |> Enum.reject(&(&1.status == :active))
+
+    {failed, usable} = Enum.split_with(rows, &(&1.status == :failed))
+    old = failed ++ (usable |> Enum.drop(@keep) |> Enum.reject(&(&1.status == :active)))
 
     for b <- old do
       Repo.delete!(b)

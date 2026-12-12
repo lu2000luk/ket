@@ -21,10 +21,10 @@ POST /api/v1/orgs/{org_id}/docs/refresh
 
 Downloads the docs bundle of this server's release line from a docs site's bundles/index.json and, unless
 activate is false, makes it the local docs tree of every node (search, read, sections and the /docs routes).
-The index is read now: when its commit is already active nothing is downloaded (skipped true); else a bundle
+The index is read now: when its sha256 is already active nothing is downloaded (skipped true); else a bundle
 row is returned with status downloading (poll docs.bundles_list). The tarball is checked (size and sha256 from
-the index, only .md, .txt and .json files, no paths leaving the tree, 512 KB per file). The 3 newest bundles
-are kept.
+the index, only .md, .txt and .json files, no paths leaving the tree, 512 KB per file). The 3 newest usable
+bundles are kept.
 
 ## Parameters
 

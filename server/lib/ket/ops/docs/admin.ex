@@ -219,15 +219,23 @@ defmodule Ket.Ops.Docs.Status do
          files: length(Ket.Docs.files()),
          nodes: Store.cluster_status()
        },
-       remote: Map.put(Remote.status(), :setting, boot[:docs_mcp]),
+       remote: remote_status(boot),
        site: site(boot),
        auto_refresh: %{
          mode: Atom.to_string(mode),
-         source_url: Bundles.source_url(),
+         source_url: Bundles.redact_url(Bundles.source_url()),
          last_run_at: last,
          next_run_at: Bundles.next_run(mode, last)
        }
      }}
+  end
+
+  # mcp:connect callers are not admins: configured URLs lose credentials and query (Ket.Config @unechoed)
+  defp remote_status(boot) do
+    status = Remote.status()
+
+    %{status | url: Bundles.redact_url(status.url)}
+    |> Map.put(:setting, Bundles.redact_url(boot[:docs_mcp]))
   end
 
   defp site(boot) do
@@ -235,11 +243,11 @@ defmodule Ket.Ops.Docs.Status do
     health = if upstream, do: Remote.probe(upstream), else: %{}
 
     %{
-      upstream: upstream,
+      upstream: Bundles.redact_url(upstream),
       upstream_healthy: health[:healthy],
       upstream_latency_ms: health[:latency_ms],
       upstream_error: health[:error],
-      public_url: boot[:docs_public_url],
+      public_url: Bundles.redact_url(boot[:docs_public_url]),
       url: site_url(boot)
     }
   end
@@ -247,10 +255,10 @@ defmodule Ket.Ops.Docs.Status do
   defp site_url(boot) do
     cond do
       boot[:docs_upstream] && boot[:public_url] ->
-        String.trim_trailing(boot[:public_url], "/") <> "/docs"
+        Bundles.redact_url(String.trim_trailing(boot[:public_url], "/") <> "/docs")
 
       boot[:docs_public_url] ->
-        boot[:docs_public_url]
+        Bundles.redact_url(boot[:docs_public_url])
 
       true ->
         nil
@@ -413,7 +421,7 @@ defmodule Ket.Ops.Docs.Refresh do
         bundle: BundleView,
         skipped: %Schema{
           type: :boolean,
-          description: "true: the index's commit is already active, bundle is the active one"
+          description: "true: the index's sha256 is already active, bundle is the active one"
         }
       }
     })
@@ -425,10 +433,10 @@ defmodule Ket.Ops.Docs.Refresh do
     description: """
     Downloads the docs bundle of this server's release line from a docs site's bundles/index.json and, unless
     activate is false, makes it the local docs tree of every node (search, read, sections and the /docs routes).
-    The index is read now: when its commit is already active nothing is downloaded (skipped true); else a bundle
+    The index is read now: when its sha256 is already active nothing is downloaded (skipped true); else a bundle
     row is returned with status downloading (poll docs.bundles_list). The tarball is checked (size and sha256 from
-    the index, only .md, .txt and .json files, no paths leaving the tree, 512 KB per file). The 3 newest bundles
-    are kept.
+    the index, only .md, .txt and .json files, no paths leaving the tree, 512 KB per file). The 3 newest usable
+    bundles are kept.
     """,
     permission: "instance:admin",
     scope: :org,

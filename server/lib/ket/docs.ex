@@ -384,6 +384,17 @@ defmodule Ket.Docs do
 
   # -- index ------------------------------------------------------------------------------------------------------
 
+  @doc false
+  # Ket.Docs.Store: drops the cached index and llms-full texts of a tree that is no longer active
+  @spec forget(String.t()) :: :ok
+  def forget(dir) do
+    for {{__MODULE__, :full, ^dir, _} = key, _} <- :persistent_term.get(),
+        do: :persistent_term.erase(key)
+
+    :persistent_term.erase({__MODULE__, dir})
+    :ok
+  end
+
   defp index do
     dir = root()
 
