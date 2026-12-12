@@ -5,7 +5,7 @@ defmodule KetWeb.Session do
 
   | Route | Auth | Does |
   |---|---|---|
-  | `GET /api/v1/instance` | none | `version`, `auth_methods`, `setup_required` (no member yet), `source_url` (AGPL §13) |
+  | `GET /api/v1/instance` | none | `version`, `auth_methods`, `setup_required` (no member yet), `source_url` (AGPL §13), `docs_url` (the docs site, 30 §14.6) |
   | `POST /api/v1/session` `{email, password}` | none | signs in: sets cookie `ket_session`, answers the `/me` document |
   | `DELETE /api/v1/session` | cookie + CSRF | signs out, clears the cookie (204) |
   | `POST /api/v1/session/reauth` `{password}` | cookie + CSRF | sudo mode for 10 minutes |
@@ -67,7 +67,9 @@ defmodule KetWeb.Session do
       version: to_string(Application.spec(:ket, :vsn)),
       auth_methods: if(SSO.any?(), do: ["password", "sso"], else: ["password"]),
       setup_required: not Ket.Tenancy.any_member?(),
-      source_url: Application.get_env(:ket, :boot, [])[:source_url]
+      source_url: Application.get_env(:ket, :boot, [])[:source_url],
+      # the docs site when it is reachable (30 §14.6: the help menu's "Open in docs"), else nil
+      docs_url: Ket.Docs.site_url("README.md")
     })
   end
 

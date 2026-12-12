@@ -376,7 +376,7 @@ defmodule KetWeb.ApiSpec do
   # `KetWeb.Session` (08 §2.6, §2.8): {method, path, id, summary, auth, body?, description}
   @session [
     {:get, "/api/v1/instance", "api.instance", "Instance facts", :public, false,
-     "`{version, auth_methods, setup_required, source_url}` (AGPL §13 source link)."},
+     "`{version, auth_methods, setup_required, source_url, docs_url}` (AGPL §13 source link; the docs site when reachable)."},
     {:post, "/api/v1/session", "api.session.create", "Sign in", :public, true,
      "`{email, password}` → sets the `ket_session` cookie, answers the `/me` document."},
     {:delete, "/api/v1/session", "api.session.delete", "Sign out", :cookie, false,

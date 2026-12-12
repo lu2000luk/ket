@@ -303,8 +303,8 @@ The agent and the docs tools (`docs.search`, `docs.read`, `docs.sections`, `docs
 | Refreshed bundle | the same release line downloaded from a docs site | after `docs.refresh` |
 | Docs MCP | the docs container's MCP, the public docs site or any URL | `KET_DOCS_MCP` is set |
 
-`KET_DOCS_UPSTREAM` (above) is read at boot. The other four are instance settings: an env var, or **Settings →
-Instance**, where a set env var wins.
+`KET_DOCS_UPSTREAM` (above) is read at boot. The other four are instance settings: an env var, or **Instance →
+Docs** in the dashboard, where a set env var wins.
 
 | Variable | Default | Meaning |
 |---|---|---|
@@ -340,6 +340,25 @@ Unless `activate` is `false`, every node then reads the new tree: search, read, 
 - `docs.bundles_delete` removes a bundle that is not active.
 
 Bundles are a download cache: backups leave them out, and a restored instance downloads them again.
+
+### In the dashboard
+
+Instance → **Docs** (instance admins) holds all of it:
+
+- **Agent docs source**: Bundled, This instance's docs site, Public docs site or Custom URL (`KET_DOCS_MCP`). The
+  docs container and the public site are offered only when `KET_DOCS_UPSTREAM` or `KET_DOCS_PUBLIC_URL` is set.
+  **Test** runs `docs.mcp_test` on the choice before you save it; below it the live status of the docs MCP in use
+  (last check, latency, error, paused after failures). When `KET_DOCS_MCP` is set in the environment the choice is
+  read-only.
+- **Docs site** (when a docs container or a public site is set): the container's health and latency, and **Open**.
+- **Bundles**: the image's own docs and the downloaded bundles with version, commit, build time, size and status;
+  **Refresh now** (`docs.refresh`), and per row **Activate** (`docs.activate`, `bundled` for the image's docs) and
+  **Delete bundle** (`docs.bundles_delete`). A node that could not read the active bundle is listed above the table.
+- **Refresh and links**: auto refresh, the public docs site and the bundles URL.
+
+The help menu's **Documentation** opens the docs site when Ket can reach one (`docs_url` of `GET /api/v1/instance`),
+else the source repository. When the agent searches or reads the docs, its answer card links the pages it used: the
+docs site page when the site is reachable, else the raw page at `/docs/<path>.md`.
 
 The site's docs MCP and an instance's `/mcp?profile=docs` have the same five tools (`docs_search`, `docs_read`,
 `docs_sections`, `docs_script_api`, `ops_describe`), so the agent and your MCP clients can use either. Connecting

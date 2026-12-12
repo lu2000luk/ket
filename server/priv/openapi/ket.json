@@ -224231,7 +224231,7 @@
       "get": {
         "callbacks": {},
         "deprecated": false,
-        "description": "`{version, auth_methods, setup_required, source_url}` (AGPL §13 source link).",
+        "description": "`{version, auth_methods, setup_required, source_url, docs_url}` (AGPL §13 source link; the docs site when reachable).",
         "operationId": "api.instance",
         "parameters": [],
         "responses": {

@@ -113,6 +113,7 @@ export const agentEn = {
   "agent.reconnecting": "Connection lost, retrying…",
   "agent.tool_input": "Input",
   "agent.tool_result": "Result",
+  "agent.docs_sources": "Docs pages cited",
   "agent.tool_running": "Running",
   "agent.ms": "{n} ms",
   "agent.risk.read": "Read",

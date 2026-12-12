@@ -8,6 +8,7 @@ import { broadcastsEn } from "./broadcasts";
 import { compliance } from "./compliance";
 import { crashes } from "./crashes";
 import { dashboardsEn } from "./dashboards";
+import { docsAdminEn } from "./docs-admin";
 import { dsEn } from "./ds";
 import { enSettings } from "./en.settings";
 import { enData } from "./en-data";
@@ -78,6 +79,7 @@ export const en = {
   ...issuesEn,
   ...journeysEn,
   ...mcpEn,
+  ...docsAdminEn,
   ...nodesEn,
   ...railwayEn,
   ...opsAlertsEn,

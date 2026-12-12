@@ -742,6 +742,8 @@ function HelpMenu({ rail, onShortcuts }: { rail: boolean; onShortcuts: () => voi
   const api = useApi();
   const instance = useQuery(instanceQuery(api)).data;
   const source = instance?.source_url;
+  // the docs site when reachable (30 §14.6), else the docs in the source repository
+  const docs = instance?.docs_url || source;
   const trigger = (
     <MenuTrigger
       aria-label={rail ? t("shell.help") : undefined}
@@ -759,8 +761,8 @@ function HelpMenu({ rail, onShortcuts }: { rail: boolean; onShortcuts: () => voi
       {rail ? <RailTip label={t("shell.help")}>{trigger}</RailTip> : trigger}
       <MenuPopup side={rail ? "right" : "top"} align="start" className="w-60">
         <MenuGroup>
-          {source && (
-            <MenuLinkItem href={source} target="_blank" rel="noreferrer">
+          {docs && (
+            <MenuLinkItem href={docs} target="_blank" rel="noreferrer">
               <BookOpen aria-hidden />
               {t("shell.docs")}
             </MenuLinkItem>
