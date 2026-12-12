@@ -8,16 +8,68 @@ the next use, *restart* ones when the process starts). Secrets can be files in `
 `deploy/compose/.env.example` lists them all with the same comments; the setup CLI writes changed ones to
 the `[env]` table of [`bill.toml`](bill-toml.md).
 
+## Setting variables
+
+With Docker Compose, put them in `.env` next to `docker-compose.yml` (start from `.env.example`):
+
+```sh
+KET_SECRET_KEY_BASE=…            # openssl rand -base64 64 | tr -d '\n'
+KET_CH_PASSWORD=…
+KET_PUBLIC_URL=https://ket.example.com
+```
+
+With `docker run`, pass each one with `-e`. With a single-file binary, export them in the service's
+environment (a systemd `EnvironmentFile=` works).
+
+Which value wins, first match:
+
+1. the variable, when it is set and not blank;
+2. a file of that name in `KET_SECRETS_DIR` (secrets only, see below);
+3. a value an admin stored in the instance settings (only variables marked *live* or *restart*);
+4. the default in the tables below.
+
+## Secrets as files
+
+Keep secrets out of the environment: point `KET_SECRETS_DIR` at a directory holding one file per variable, named
+exactly like it. One trailing newline is ignored. `ket secrets put` writes such a file from stdin, mode 0600:
+
+```sh
+head -c 48 /dev/urandom | base64 | docker run --rm -i -e KET_SECRETS_DIR=/run/ket-secrets \
+  -v ket-secrets:/run/ket-secrets ghcr.io/<owner>/ket secrets put KET_SECRET_KEY_BASE
+```
+
+Then start Ket with the same `KET_SECRETS_DIR` and volume. Docker and Kubernetes secrets mounted as files work
+the same way.
+
+## Stored settings
+
+Variables marked *live* or *restart* can also be changed by an instance admin without touching the environment:
+**Instance admin → Instance settings** (`/admin/settings`) in the dashboard, or
+[`instance_settings.update`](api/projects/instance_settings.update.md).
+*Live* ones apply on every node within seconds; *restart* ones after
+[`instance.restart`](api/projects/instance.restart.md). A variable that is set always wins, so its stored setting is
+read-only. [`instance_settings.get`](api/projects/instance_settings.get.md) shows each setting's effective value and
+where it comes from (`env`, `instance` or `default`).
+
+## Checking the configuration
+
+An invalid value stops the boot with one line naming the variable, what it expects and what it got.
+`ket doctor` checks the configuration without starting the server, then the stores it points at:
+
+```sh
+docker compose exec ket /opt/ket/bin/ket-entry doctor
+```
+
 ## Required
 
 | Variable | Type | Default | Meaning |
 |---|---|---|---|
 | <a id="ket_secret_key_base"></a>`KET_SECRET_KEY_BASE` | secret |  | Required. 64+ bytes: openssl rand -base64 64 \| tr -d '\n'. |
 | <a id="ket_ch_password"></a>`KET_CH_PASSWORD` | secret |  | ClickHouse password of the `ket` user (any characters; values starting with change-me are rejected) |
-| <a id="ket_encryption_keys"></a>`KET_ENCRYPTION_KEYS` | keyring, secret |  | Ket.Vault keyring for secrets at rest (01 §13): kid:base64(32 bytes), comma list, first = active. echo "k1:$(openssl rand -base64 32)". Unset: secrets cannot be stored (secrets.create answers unavailable). |
-| <a id="ket_kms_uri"></a>`KET_KMS_URI` | KMS URI |  | Optional KMS/Vault key instead of the keyring for new data keys (01 §13): awskms://&lt;key-arn>, gcpkms://projects/&lt;p>/locations/&lt;l>/keyRings/&lt;r>/cryptoKeys/&lt;k> or vault://&lt;host>/transit/keys/&lt;name> (credentials from the provider's own env vars: AWS_\*, GOOGLE_\*, VAULT_TOKEN). Keep the keyring set while records still use it; the daily vault.rewrap job moves them. |
+| <a id="ket_encryption_keys"></a>`KET_ENCRYPTION_KEYS` | keyring, secret |  | Ket.Vault keyring for secrets at rest: kid:base64(32 bytes), comma list, first = active. echo "k1:$(openssl rand -base64 32)". Unset: secrets cannot be stored (secrets.create answers unavailable). |
+| <a id="ket_kms_uri"></a>`KET_KMS_URI` | KMS URI |  | Optional KMS/Vault key instead of the keyring for new data keys: awskms://&lt;key-arn>, gcpkms://projects/&lt;p>/locations/&lt;l>/keyRings/&lt;r>/cryptoKeys/&lt;k> or vault://&lt;host>/transit/keys/&lt;name> (credentials from the provider's own env vars: AWS_\*, GOOGLE_\*, VAULT_TOKEN). Keep the keyring set while records still use it; the daily vault.rewrap job moves them. |
 | <a id="ket_public_url"></a>`KET_PUBLIC_URL` | URL, live |  | Required. The one public URL (links, OAuth, SDK snippets); compose defaults it to http://localhost:8080. Example: `https://ket.example.com`. |
-| <a id="ket_source_url"></a>`KET_SOURCE_URL` | URL |  | AGPL §13 (08 §9.8): where members can get the source of the running build; a modified build points at its fork. Example: `https://example.com/your/ket-fork`. |
+| <a id="ket_source_url"></a>`KET_SOURCE_URL` | URL |  | AGPL §13: where members can get the source of the running build; a modified build points at its fork. Example: `https://example.com/your/ket-fork`. |
 
 ## Compose host ports
 
@@ -33,7 +85,7 @@ the `[env]` table of [`bill.toml`](bill-toml.md).
 | <a id="ket_roles"></a>`KET_ROLES` | role list | `edge,api,query,ai,scripts,jobs,state` | comma list of edge,api,query,ai,scripts,jobs,state or all (state is implied by edge or scripts) Example: `all`. |
 | <a id="ket_http_port"></a>`KET_HTTP_PORT` | port | `8080` | port of the public listener: app API, edge APIs, dashboard and /mcp. |
 | <a id="ket_admin_port"></a>`KET_ADMIN_PORT` | port | `9090` | admin listener: /_health/live, /_health/ready, /metrics, POST /_admin/roles/&lt;role>/restart (loopback only) |
-| <a id="ket_otlp_grpc_port"></a>`KET_OTLP_GRPC_PORT` | port |  | OTLP gRPC listener of the edge role (12 §6.2); unset = off, 4317 by convention (publish the port in compose) |
+| <a id="ket_otlp_grpc_port"></a>`KET_OTLP_GRPC_PORT` | port |  | OTLP gRPC listener of the edge role; unset = off, 4317 by convention (publish the port in compose) |
 | <a id="ket_auto_migrate"></a>`KET_AUTO_MIGRATE` | boolean | `true` | run app-DB and ClickHouse migrations at boot (fixed to true by docker-compose.yml) |
 | <a id="ket_stop_on_role_failure"></a>`KET_STOP_ON_ROLE_FAILURE` | boolean | `true` | stop the node when a role keeps crashing, so restart: unless-stopped starts a fresh one. |
 | <a id="ket_data_dir"></a>`KET_DATA_DIR` | absolute path | `/var/lib/ket` | base of the default data paths: app.db (when KET_APP_DB_URL is unset), wal/, objects/, geoip/, symcache/. |
@@ -127,12 +179,12 @@ the `[env]` table of [`bill.toml`](bill-toml.md).
 | <a id="ket_proxy_ranges_auto_update"></a>`KET_PROXY_RANGES_AUTO_UPDATE` | boolean, live | `true` | daily refresh of the Cloudflare/Fastly/CloudFront ranges; false uses the bundled snapshot (air-gapped) |
 | <a id="ket_ingest_region_header"></a>`KET_INGEST_REGION_HEADER` | string, live |  | the custom mapping's country and subdivision headers (older form), e.g. cf-ipcountry / cf-region-code. |
 | <a id="ket_ingest_region_subdivision_header"></a>`KET_INGEST_REGION_SUBDIVISION_HEADER` | string, live |  | the subdivision header of that mapping, e.g. cf-region-code. |
-| <a id="ket_ingest_skew_threshold_ms"></a>`KET_INGEST_SKEW_THRESHOLD_MS` | integer ≥ 0, live | `60000` | client clock skew past which event timestamps are corrected (02 §4.10), ms. |
-| <a id="ket_ingest_sync_hook_max_ms"></a>`KET_INGEST_SYNC_HOOK_MAX_MS` | integer ≥ 1, live | `1000` | sync event hooks on the ingest path (03 §10) share this per-batch time budget. |
+| <a id="ket_ingest_skew_threshold_ms"></a>`KET_INGEST_SKEW_THRESHOLD_MS` | integer ≥ 0, live | `60000` | client clock skew past which event timestamps are corrected, ms. |
+| <a id="ket_ingest_sync_hook_max_ms"></a>`KET_INGEST_SYNC_HOOK_MAX_MS` | integer ≥ 1, live | `1000` | sync event hooks on the ingest path share this per-batch time budget. |
 | <a id="ket_geoip_db"></a>`KET_GEOIP_DB` | string | `/var/lib/ket/geoip/dbip-city-lite.mmdb` | GeoIP mmdb files (DB-IP Lite bundled; a MaxMind file is accepted) and the monthly refresh job. |
 | <a id="ket_geoip_asn_db"></a>`KET_GEOIP_ASN_DB` | string | `/var/lib/ket/geoip/dbip-asn-lite.mmdb` | the ASN mmdb file. |
 | <a id="ket_geoip_auto_update"></a>`KET_GEOIP_AUTO_UPDATE` | boolean | `true` | monthly refresh of the default GeoIP files; false on air-gapped installs. |
-| <a id="ket_ai_catalog_sync"></a>`KET_AI_CATALOG_SYNC` | boolean | `true` | Daily AI model catalog sync from OpenRouter's public models list (04 §6.1); false on air-gapped installs. |
+| <a id="ket_ai_catalog_sync"></a>`KET_AI_CATALOG_SYNC` | boolean | `true` | Daily AI model catalog sync from OpenRouter's public models list; false on air-gapped installs. |
 
 ## Edge WAL
 
@@ -157,13 +209,13 @@ the `[env]` table of [`bill.toml`](bill-toml.md).
 |---|---|---|---|
 | <a id="ket_crash_spool_max_bytes"></a>`KET_CRASH_SPOOL_MAX_BYTES` | integer ≥ 1, live | `5368709120` | attachment spool cap in KET_WAL_DIR/blobs (5 GiB) |
 | <a id="ket_crash_spool_retention_s"></a>`KET_CRASH_SPOOL_RETENTION_S` | integer ≥ 1, live | `604800` | spooled attachments older than this are deleted (7 days) |
-| <a id="ket_symbolizer_bin"></a>`KET_SYMBOLIZER_BIN` | string | `ket-symbolizer` | ket-symbolizer sidecar on jobs nodes (06 §2.5): binary, cgroup memory.max (1.5 GiB), worker threads, process \| nocgroup (compose sets nocgroup, as for workerd), work dir, cap on the caches it keeps mapped (10 GiB) |
+| <a id="ket_symbolizer_bin"></a>`KET_SYMBOLIZER_BIN` | string | `ket-symbolizer` | ket-symbolizer sidecar on jobs nodes: binary, cgroup memory.max (1.5 GiB), worker threads, process \| nocgroup (compose sets nocgroup, as for workerd), work dir, cap on the caches it keeps mapped (10 GiB) |
 | <a id="ket_symbolizer_memory_max"></a>`KET_SYMBOLIZER_MEMORY_MAX` | integer ≥ 1 | `1610612736` | cgroup memory.max of the symbolizer, bytes (1.5 GiB) |
 | <a id="ket_symbolizer_threads"></a>`KET_SYMBOLIZER_THREADS` | integer ≥ 1, restart | `2` | symbolizer worker threads. |
 | <a id="ket_symbolizer_mode"></a>`KET_SYMBOLIZER_MODE` | `process` \| `nocgroup` | `process` | process \| nocgroup. Example: `nocgroup`. |
 | <a id="ket_symcache_dir"></a>`KET_SYMCACHE_DIR` | string | `/var/lib/ket/symcache` | symbolizer work dir. |
 | <a id="ket_symcache_max_bytes"></a>`KET_SYMCACHE_MAX_BYTES` | integer ≥ 1 | `10737418240` | cap on the symbol caches the symbolizer keeps mapped, bytes (10 GiB) |
-| <a id="ket_krm_bin"></a>`KET_KRM_BIN` | string | `/opt/ket/krm/krm` | the KRM self-monitor (26 §10, "Install KRM on this node"): the binary it runs (the image bundles it) and its local socket (default $KET_DATA_DIR/krm/krm.sock); host metrics need the krm-host override (krm-host.yml) |
+| <a id="ket_krm_bin"></a>`KET_KRM_BIN` | string | `/opt/ket/krm/krm` | the KRM self-monitor ("Install KRM on this node"): the binary it runs (the image bundles it) and its local socket (default $KET_DATA_DIR/krm/krm.sock); host metrics need the krm-host override (krm-host.yml) |
 | <a id="ket_krm_socket"></a>`KET_KRM_SOCKET` | string |  | the self-monitor's local socket. Example: `/var/lib/ket/krm/krm.sock`. |
 
 ## Scripts runtime
@@ -176,19 +228,19 @@ the `[env]` table of [`bill.toml`](bill-toml.md).
 | <a id="ket_workerd_mode"></a>`KET_WORKERD_MODE` | `process` \| `nocgroup` | `process` | process \| nocgroup (compose sets nocgroup: the non-root image cannot create cgroups) Example: `nocgroup`. |
 | <a id="ket_scripts_max_inflight"></a>`KET_SCRIPTS_MAX_INFLIGHT` | integer ≥ 1, restart | `256` | script invocations in flight per node. |
 | <a id="ket_scripts_sandbox_procs"></a>`KET_SCRIPTS_SANDBOX_PROCS` | integer ≥ 0, restart | `1` | separate workerd processes for scripts.test runs, so a test never stalls production hooks. |
-| <a id="ket_render_max_concurrency"></a>`KET_RENDER_MAX_CONCURRENCY` | integer ≥ 1 | `2` | chart/table export renders per node on the sandbox pool (15 §6.3); the rest wait up to 10 s, then 429 render_busy. |
+| <a id="ket_render_max_concurrency"></a>`KET_RENDER_MAX_CONCURRENCY` | integer ≥ 1 | `2` | chart/table export renders per node on the sandbox pool; the rest wait up to 10 s, then 429 render_busy. |
 | <a id="ket_scripts_wal_hook_max_bytes"></a>`KET_SCRIPTS_WAL_HOOK_MAX_BYTES` | integer ≥ 1, restart | `2147483648` | edge hook WAL consumer budget for durable event hooks: past 2 GiB or 1 h of lag they spill to Oban. |
 | <a id="ket_scripts_wal_hook_max_lag_s"></a>`KET_SCRIPTS_WAL_HOOK_MAX_LAG_S` | integer ≥ 1, restart | `3600` | the lag part of that budget, seconds. |
-| <a id="ket_plugins_enabled"></a>`KET_PLUGINS_ENABLED` | boolean, restart | `true` | Elixir hook modules (03 §13): false turns them and plugins off; compiled plugin OTP apps load from this directory. |
+| <a id="ket_plugins_enabled"></a>`KET_PLUGINS_ENABLED` | boolean, restart | `true` | Elixir hook modules: false turns them and plugins off; compiled plugin OTP apps load from this directory. |
 | <a id="ket_plugins_dir"></a>`KET_PLUGINS_DIR` | string |  | directory compiled plugin OTP apps load from. Example: `/var/lib/ket/plugins`. |
 | <a id="ket_allow_dashboard_upload_elixir_plugins"></a>`KET_ALLOW_DASHBOARD_UPLOAD_ELIXIR_PLUGINS` | boolean | `false` | let the dashboard upload, edit, rename and delete .ex/.exs files in KET_PLUGINS_DIR (security gate, env only) |
 | <a id="ket_allow_dashboard_restart"></a>`KET_ALLOW_DASHBOARD_RESTART` | boolean |  | show "Restart instance" in the dashboard (env only); unset: the value of KET_ALLOW_DASHBOARD_UPLOAD_ELIXIR_PLUGINS. |
 | <a id="ket_scripts_allow_http"></a>`KET_SCRIPTS_ALLOW_HTTP` | boolean, live | `false` | script net.fetch may send plain http:// (in-house services); https only otherwise. |
-| <a id="ket_hook_cache_max_mb"></a>`KET_HOOK_CACHE_MAX_MB` | integer ≥ 1 | `64` | node-local cache of sync hook results declared with deps (03 §6.4), MB. |
-| <a id="ket_esbuild_bin"></a>`KET_ESBUILD_BIN` | string | `esbuild` | script builds (03 §9.2): the image bundles esbuild and tsc; point KET_ESM_URL at a self-hosted esm.sh when air-gapped. |
+| <a id="ket_hook_cache_max_mb"></a>`KET_HOOK_CACHE_MAX_MB` | integer ≥ 1 | `64` | node-local cache of sync hook results declared with deps, MB. |
+| <a id="ket_esbuild_bin"></a>`KET_ESBUILD_BIN` | string | `esbuild` | script builds: the image bundles esbuild and tsc; point KET_ESM_URL at a self-hosted esm.sh when air-gapped. |
 | <a id="ket_tsc_bin"></a>`KET_TSC_BIN` | string | `tsc` | the TypeScript 7 native tsc: a path or a name on PATH. Example: `/opt/tsc/lib/tsc`. |
 | <a id="ket_esm_url"></a>`KET_ESM_URL` | URL, live | `https://esm.sh` | esm.sh base URL for npm imports in scripts. |
-| <a id="ket_tailwind_bin"></a>`KET_TAILWIND_BIN` | string | `tailwindcss` | UI Kit compiler (19 §5, §6): the image bundles the Tailwind 4.3.5 binary and the vendored UI libraries with their lock; compiles at once per node; the npm registry an instance admin vendors more packages from (ui_kit.vendor_add) |
+| <a id="ket_tailwind_bin"></a>`KET_TAILWIND_BIN` | string | `tailwindcss` | UI Kit compiler: the image bundles the Tailwind 4.3.5 binary and the vendored UI libraries with their lock; compiles at once per node; the npm registry an instance admin vendors more packages from (ui_kit.vendor_add) |
 | <a id="ket_ui_vendor_dir"></a>`KET_UI_VENDOR_DIR` | string | `/opt/ket/ui-vendor` | the vendored UI libraries and their lock. |
 | <a id="ket_ui_compile_concurrency"></a>`KET_UI_COMPILE_CONCURRENCY` | integer ≥ 1 | `2` | UI compiles at once per node. |
 | <a id="ket_ui_npm_registry"></a>`KET_UI_NPM_REGISTRY` | URL | `https://registry.npmjs.org` | npm registry ui_kit.vendor_add downloads from. |

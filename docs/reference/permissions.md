@@ -7,6 +7,96 @@ also needs scopes covering the permission (`admin` ⊃ `delete` ⊃ `write` ⊃ 
 when it has grants, a grant reaching the resource. *Org-level* permissions are granted only by the org roles
 `owner` and `admin`. *Ops* counts the Ops that need a permission.
 
+## How a call is checked
+
+A call passes when every check holds:
+
+1. The resource (org, project or environment) belongs to the caller's organization.
+2. The caller's role, or its key kind, grants the permission (the table at the end).
+3. A token with scopes has one covering the permission.
+4. A token limited to some environments names the environment of the resource.
+5. A token with grants has one that reaches the resource.
+
+A failed check answers `403 forbidden` with the permission in `details.permission`, and nothing runs.
+
+## Roles
+
+A member has one org role and, per project, an optional project role. What it may do is the union of both.
+
+| Role | Level | Grants |
+|---|---|---|
+| `owner` | org | everything |
+| `admin` | org | everything |
+| `member` | org | nothing by itself: project roles give it access |
+| `viewer` | org or project | read, except keys, secrets, compliance, data requests and backups |
+| `project_admin` | project | everything in the project; nothing org-level |
+| `developer` | project | read, write and deploy; not `ui:deploy`, not projects, keys, secrets, compliance, data requests or backups, no special permissions |
+| `analyst` | project | what `viewer` has, plus `experiments:write` |
+
+Every role holds `mcp:connect`, so every member can connect an MCP client. The other tools are checked one
+by one.
+
+## Keys and tokens
+
+| Credential | Holds |
+|---|---|
+| Secret key `ket_sk_` | every non-org-level permission in its environment and project, narrowed by its grants when it has any |
+| Personal token `ket_pat_` | its member's permissions, narrowed by its scopes and grants |
+| Service account token `ket_sat_` | only what its grants give |
+| Public key `ket_pk_`, virtual AI key `ket_vk_` | no app API permission: they work on the edge and AI routes only |
+| A script | the capabilities granted at deploy; never org-level permissions or the ones only project admins get; of the special ones only `messaging:send` |
+| A public share link | `insights:read` in its environment, for the shared dashboard or insight only |
+| MCP clients and the agent | the member they act for, narrowed by the token's scopes |
+
+## Scopes
+
+A scope covers its own permission and the ones below it:
+
+| Scope | Also covers |
+|---|---|
+| `<resource>:read` | nothing else |
+| `<resource>:write` | `read` |
+| `<resource>:delete` | `write`, `read` |
+| `<resource>:deploy` (`scripts`, `flags`, `ui`) | `write`, `read` |
+| `<resource>:admin` or `<resource>:*` | every action of the resource and its special permissions (`scripts:*` covers `scripts:grant`) |
+
+A bare `*` covers nothing. Example: a personal token with the scopes `flags:write` and `insights:read` can
+create, change and read flags and run insights, and nothing else, even when its member is an owner.
+
+## Grants
+
+A grant narrows a key or token to part of the organization: a permission (or a role), a reach and an optional
+name match.
+
+| Reach | Covers |
+|---|---|
+| `envs` | those environments, and project-level resources of their projects |
+| `projects` | everything in those projects |
+| `"*"` | the whole organization |
+
+A `match` limits the grant to resources of one name, for example one flag key or one script slug. A grant with
+a `match` never covers a call that names no resource (fail closed); list calls return only the matching items.
+
+## Special permissions
+
+| Permission | Allows |
+|---|---|
+| `pii:read` | seeing personal data of your app's users unmasked (PII-tagged properties, raw SQL results) |
+| `data:export` | raw data exports, downloads of data requests and other members' export files |
+| `members:manage` | inviting, changing and removing org members (org-level) |
+| `secrets:reveal` | reading a stored secret's value |
+| `scripts:grant` | approving the capabilities a script asks for when it is deployed |
+| `ai:debug` | reading stored AI request and response bodies |
+| `messaging:send` | sending messages to your app's users |
+| `audiences:sync` | syncing cohorts to ad platforms and CRMs |
+| `instance:admin` | instance settings, backups and maintenance of the whole Ket install (org-level) |
+| `mcp:connect` | opening an MCP session and reading the docs through it |
+| `dashboards:share` | creating public links and embeds of dashboards and insights |
+
+## All permissions
+
+Each Op page names its permission. The role columns say which built-in role grants it.
+
 | Permission | Org-level | owner | admin | member | viewer | project_admin | developer | analyst | Ops |
 |---|---|---|---|---|---|---|---|---|---|
 | <a id="analytics-read"></a>`analytics:read` |  | yes | yes |  | yes | yes | yes | yes | 46 |

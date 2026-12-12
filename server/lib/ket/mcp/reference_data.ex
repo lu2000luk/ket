@@ -193,7 +193,7 @@ defmodule Ket.MCP.ReferenceData do
       secret: false,
       compose_only: true,
       group: group_title(e.group),
-      meaning: e.help,
+      meaning: unplan(e.help),
       example: nil
     }
 
@@ -203,9 +203,16 @@ defmodule Ket.MCP.ReferenceData do
     Map.merge(r, %{
       compose_only: false,
       group: if(e, do: group_title(e.group), else: "Other"),
-      meaning: if(e, do: e.help, else: ""),
+      meaning: if(e, do: unplan(e.help), else: ""),
       example: if(example != r.default, do: example)
     })
+  end
+
+  # .env.example comments cite plan sections such as "(01 §13)"; the docs drop them
+  defp unplan(text) do
+    text
+    |> String.replace(~r/ \(\d{2} §[\d.]+(?:, §[\d.]+)*\)/u, "")
+    |> String.replace(~r/\(\d{2} §[\d.]+(?:, §[\d.]+)*, /u, "(")
   end
 
   defp blank(""), do: nil
@@ -237,9 +244,65 @@ defmodule Ket.MCP.ReferenceData do
     `deploy/compose/.env.example` lists them all with the same comments; the setup CLI writes changed ones to
     the `[env]` table of [`bill.toml`](bill-toml.md).
 
+    #{env_guide()}
     #{groups}
     """
   end
+
+  defp env_guide,
+    do: ~S"""
+    ## Setting variables
+
+    With Docker Compose, put them in `.env` next to `docker-compose.yml` (start from `.env.example`):
+
+    ```sh
+    KET_SECRET_KEY_BASE=…            # openssl rand -base64 64 | tr -d '\n'
+    KET_CH_PASSWORD=…
+    KET_PUBLIC_URL=https://ket.example.com
+    ```
+
+    With `docker run`, pass each one with `-e`. With a single-file binary, export them in the service's
+    environment (a systemd `EnvironmentFile=` works).
+
+    Which value wins, first match:
+
+    1. the variable, when it is set and not blank;
+    2. a file of that name in `KET_SECRETS_DIR` (secrets only, see below);
+    3. a value an admin stored in the instance settings (only variables marked *live* or *restart*);
+    4. the default in the tables below.
+
+    ## Secrets as files
+
+    Keep secrets out of the environment: point `KET_SECRETS_DIR` at a directory holding one file per variable, named
+    exactly like it. One trailing newline is ignored. `ket secrets put` writes such a file from stdin, mode 0600:
+
+    ```sh
+    head -c 48 /dev/urandom | base64 | docker run --rm -i -e KET_SECRETS_DIR=/run/ket-secrets \
+      -v ket-secrets:/run/ket-secrets ghcr.io/<owner>/ket secrets put KET_SECRET_KEY_BASE
+    ```
+
+    Then start Ket with the same `KET_SECRETS_DIR` and volume. Docker and Kubernetes secrets mounted as files work
+    the same way.
+
+    ## Stored settings
+
+    Variables marked *live* or *restart* can also be changed by an instance admin without touching the environment:
+    **Instance admin → Instance settings** (`/admin/settings`) in the dashboard, or
+    [`instance_settings.update`](api/projects/instance_settings.update.md).
+    *Live* ones apply on every node within seconds; *restart* ones after
+    [`instance.restart`](api/projects/instance.restart.md). A variable that is set always wins, so its stored setting is
+    read-only. [`instance_settings.get`](api/projects/instance_settings.get.md) shows each setting's effective value and
+    where it comes from (`env`, `instance` or `default`).
+
+    ## Checking the configuration
+
+    An invalid value stops the boot with one line naming the variable, what it expects and what it got.
+    `ket doctor` checks the configuration without starting the server, then the stores it points at:
+
+    ```sh
+    docker compose exec ket /opt/ket/bin/ket-entry doctor
+    ```
+    """
 
   defp var_line(v) do
     presets = if v.values && v.type != "enum", do: " Presets: #{codes(v.values)}.", else: ""
@@ -302,10 +365,13 @@ defmodule Ket.MCP.ReferenceData do
       "title": "invalid input",
       "status": 400,
       "code": "invalid_input",
-      "request_id": "F-2tFJ1vZqYdC8QAAADB",
+      "request_id": "req_01jfz3k6q8w2c9y5n7v4t0m1ab",
       "details": {"errors": [{"path": "/key", "message": "is required"}]}
     }
     ```
+
+    #{errors_guide()}
+    ## All codes
 
     Each Op page lists the codes it can return. *Ops* counts the Ops that list a code.
 
@@ -314,6 +380,57 @@ defmodule Ket.MCP.ReferenceData do
     #{rows}
     """
   end
+
+  defp errors_guide,
+    do: ~S"""
+    | Field | What it holds |
+    |---|---|
+    | `code` | the stable error code; the table below lists every one |
+    | `status` | the HTTP status, also the response's status |
+    | `title` | a short human message; it may change between versions |
+    | `details` | facts for this code: `errors` for `invalid_input`, `permission` for `forbidden`, `approval_request` for `approval_required` |
+    | `request_id` | the request's `req_` id, also in the `ket-request-id` header, Ket's logs and the audit log |
+
+    ## Where errors appear
+
+    | Surface | Shape |
+    |---|---|
+    | App API `/api/v1` and the edge routes (`/i`, `/f`, `/c`) | the problem body above, with `retry-after` when waiting helps |
+    | MCP tools | a tool result with `isError: true` and `structuredContent` `{code, message, ...details}` |
+    | Scripts | a thrown `KetError` with `code` and `details` |
+    | AI proxy `/ai/v1` | the error envelope of the API format you called (OpenAI, Anthropic or Gemini), with the Ket code in it |
+    | `POST /api/v1/batch` | per call: `{"ok": false, "error": <problem body>}` |
+
+    ## Handling errors
+
+    Sort codes into four groups. The group decides what your code does next.
+
+    | Group | Codes | What to do |
+    |---|---|---|
+    | The request is wrong | `invalid_input`, `invalid_id`, `input_required`, `payload_too_large`, `unsupported_*`, `batch_too_large` | Fix the request. `details.errors` lists each problem as `{path, message}`. Retrying the same request fails again. |
+    | The caller may not do it | `unauthenticated`, `forbidden`, `not_found`, `reauth_required` | Check the token and its scopes. `forbidden` names the missing permission in `details.permission`. `not_found` also answers when the resource exists but the caller may not see it. |
+    | The state is in the way | `conflict`, `approval_required`, `confirmation_required`, `gone`, `precondition_failed` | Read the current state and decide. A `conflict` on an `expected_version` or `expected_updated_at` means someone changed it first. |
+    | Try again later | `rate_limited`, `unavailable`, `maintenance`, `render_busy`, `upstream_timeout`, `upstream_error`, `deadline_exceeded`, any other 5xx | Wait for `retry-after` when present, else back off (1 s, 2 s, 4 s ...). Send an `Idempotency-Key` so a retried write runs once. |
+
+    A retry loop should stop on the first three groups. Ket never keeps an `Idempotency-Key` answer of the fourth
+    group, so the retry runs for real.
+
+    ## Common errors
+
+    - **`unauthenticated` (401).** No `Authorization: Bearer` header, or the token is revoked, expired or for
+      another instance. Public keys (`ket_pk_`) and virtual AI keys (`ket_vk_`) never work on `/api/v1`.
+    - **`forbidden` (403).** The token is valid but lacks the permission. A personal token holds at most what its
+      member holds; a scoped token also needs a scope covering the permission (see [permissions](permissions.md)).
+      An agent or MCP client also gets `forbidden` for an Op not exposed to it.
+    - **`not_found` (404).** A wrong id, a resource of another org, or a deleted one. Ids carry their kind in the
+      prefix (`prj_`, `env_`, `usr_`): check that the id is of the kind the field asks for.
+    - **`approval_required` (409).** The environment needs a second member to approve this kind of change. The
+      change is stored as a request; it runs when someone approves it.
+    - **`confirmation_required` (409).** An agent or MCP client called an Op that needs a person to confirm.
+    - **`rate_limited` (429).** Wait `retry-after` seconds. Every answer carries `ratelimit-remaining`.
+    - **`unavailable` (503).** A store Ket needs (the app database, the analytics backend, a node role) does not
+      answer. Ket's health endpoints and `ket doctor` say which.
+    """
 
   # -- permissions ------------------------------------------------------------------------------------------------
 
@@ -341,11 +458,105 @@ defmodule Ket.MCP.ReferenceData do
     when it has grants, a grant reaching the resource. *Org-level* permissions are granted only by the org roles
     `owner` and `admin`. *Ops* counts the Ops that need a permission.
 
+    #{permissions_guide()}
+    ## All permissions
+
+    Each Op page names its permission. The role columns say which built-in role grants it.
+
     | Permission | Org-level | #{Enum.join(roles, " | ")} | Ops |
     |---|---|#{String.duplicate("---|", length(roles))}---|
     #{rows}
     """
   end
+
+  defp permissions_guide,
+    do: ~S"""
+    ## How a call is checked
+
+    A call passes when every check holds:
+
+    1. The resource (org, project or environment) belongs to the caller's organization.
+    2. The caller's role, or its key kind, grants the permission (the table at the end).
+    3. A token with scopes has one covering the permission.
+    4. A token limited to some environments names the environment of the resource.
+    5. A token with grants has one that reaches the resource.
+
+    A failed check answers `403 forbidden` with the permission in `details.permission`, and nothing runs.
+
+    ## Roles
+
+    A member has one org role and, per project, an optional project role. What it may do is the union of both.
+
+    | Role | Level | Grants |
+    |---|---|---|
+    | `owner` | org | everything |
+    | `admin` | org | everything |
+    | `member` | org | nothing by itself: project roles give it access |
+    | `viewer` | org or project | read, except keys, secrets, compliance, data requests and backups |
+    | `project_admin` | project | everything in the project; nothing org-level |
+    | `developer` | project | read, write and deploy; not `ui:deploy`, not projects, keys, secrets, compliance, data requests or backups, no special permissions |
+    | `analyst` | project | what `viewer` has, plus `experiments:write` |
+
+    Every role holds `mcp:connect`, so every member can connect an MCP client. The other tools are checked one
+    by one.
+
+    ## Keys and tokens
+
+    | Credential | Holds |
+    |---|---|
+    | Secret key `ket_sk_` | every non-org-level permission in its environment and project, narrowed by its grants when it has any |
+    | Personal token `ket_pat_` | its member's permissions, narrowed by its scopes and grants |
+    | Service account token `ket_sat_` | only what its grants give |
+    | Public key `ket_pk_`, virtual AI key `ket_vk_` | no app API permission: they work on the edge and AI routes only |
+    | A script | the capabilities granted at deploy; never org-level permissions or the ones only project admins get; of the special ones only `messaging:send` |
+    | A public share link | `insights:read` in its environment, for the shared dashboard or insight only |
+    | MCP clients and the agent | the member they act for, narrowed by the token's scopes |
+
+    ## Scopes
+
+    A scope covers its own permission and the ones below it:
+
+    | Scope | Also covers |
+    |---|---|
+    | `<resource>:read` | nothing else |
+    | `<resource>:write` | `read` |
+    | `<resource>:delete` | `write`, `read` |
+    | `<resource>:deploy` (`scripts`, `flags`, `ui`) | `write`, `read` |
+    | `<resource>:admin` or `<resource>:*` | every action of the resource and its special permissions (`scripts:*` covers `scripts:grant`) |
+
+    A bare `*` covers nothing. Example: a personal token with the scopes `flags:write` and `insights:read` can
+    create, change and read flags and run insights, and nothing else, even when its member is an owner.
+
+    ## Grants
+
+    A grant narrows a key or token to part of the organization: a permission (or a role), a reach and an optional
+    name match.
+
+    | Reach | Covers |
+    |---|---|
+    | `envs` | those environments, and project-level resources of their projects |
+    | `projects` | everything in those projects |
+    | `"*"` | the whole organization |
+
+    A `match` limits the grant to resources of one name, for example one flag key or one script slug. A grant with
+    a `match` never covers a call that names no resource (fail closed); list calls return only the matching items.
+
+    ## Special permissions
+
+    | Permission | Allows |
+    |---|---|
+    | `pii:read` | seeing personal data of your app's users unmasked (PII-tagged properties, raw SQL results) |
+    | `data:export` | raw data exports, downloads of data requests and other members' export files |
+    | `members:manage` | inviting, changing and removing org members (org-level) |
+    | `secrets:reveal` | reading a stored secret's value |
+    | `scripts:grant` | approving the capabilities a script asks for when it is deployed |
+    | `ai:debug` | reading stored AI request and response bodies |
+    | `messaging:send` | sending messages to your app's users |
+    | `audiences:sync` | syncing cohorts to ad platforms and CRMs |
+    | `instance:admin` | instance settings, backups and maintenance of the whole Ket install (org-level) |
+    | `mcp:connect` | opening an MCP session and reading the docs through it |
+    | `dashboards:share` | creating public links and embeds of dashboards and insights |
+    """
 
   # -- helpers ----------------------------------------------------------------------------------------------------
 
