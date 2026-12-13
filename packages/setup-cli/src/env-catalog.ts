@@ -282,7 +282,7 @@ export const ENV_GROUPS: { group: string; vars: EnvVar[] }[] = [
       {
         "name": "KET_DOCS_BUNDLE_URL",
         "def": "",
-        "help": "where a docs refresh reads bundles/index.json (default: <KET_DOCS_UPSTREAM>/docs/bundles, else <KET_DOCS_PUBLIC_URL>/bundles)"
+        "help": "where a docs refresh reads bundles/index.json (default: the docs container's /docs/bundles, else <KET_DOCS_PUBLIC_URL>/bundles)"
       },
       {
         "name": "KET_VALKEY_URL",

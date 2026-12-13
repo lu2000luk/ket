@@ -647,7 +647,7 @@
       "example": null,
       "group": "AI proxy",
       "key": "docs_bundle_url",
-      "meaning": "where a docs refresh reads bundles/index.json (default: <KET_DOCS_UPSTREAM>/docs/bundles, else <KET_DOCS_PUBLIC_URL>/bundles)",
+      "meaning": "where a docs refresh reads bundles/index.json (default: the docs container's /docs/bundles, else <KET_DOCS_PUBLIC_URL>/bundles)",
       "name": "KET_DOCS_BUNDLE_URL",
       "required": false,
       "secret": false,
