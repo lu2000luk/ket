@@ -15,6 +15,7 @@ defmodule Ket.Docs.RemoteTest do
 
     File.mkdir_p!(Path.join(tmp, "guides"))
     File.write!(Path.join(tmp, "README.md"), "# Local docs\n\nThe bundled tree.\n")
+
     File.write!(
       Path.join(tmp, "guides/README.md"),
       "<!-- ket: aliases=tutorials/README.md -->\n# Guides\n\nHow-tos.\n"

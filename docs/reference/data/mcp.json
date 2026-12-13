@@ -528,6 +528,7 @@
                       ]
                     },
                     "sections": {
+                      "description": "the entries under path, two levels deep",
                       "items": {
                         "properties": {
                           "children": {
@@ -544,6 +545,7 @@
                             ]
                           },
                           "description": {
+                            "description": "its first paragraph, up to 200 characters",
                             "type": [
                               "string",
                               "null"
@@ -564,6 +566,7 @@
                             ]
                           },
                           "title": {
+                            "description": "the page or folder title",
                             "type": [
                               "string",
                               "null"
@@ -53986,20 +53989,24 @@
           "active": {
             "allOf": [
               {
+                "description": "A downloaded docs bundle",
                 "properties": {
                   "activated_at": {
+                    "description": "when it last became active",
                     "type": [
                       "string",
                       "null"
                     ]
                   },
                   "activated_by": {
+                    "description": "the actor that activated it (`<kind>:<id>`), null for a scheduled refresh",
                     "type": [
                       "string",
                       "null"
                     ]
                   },
                   "built_at": {
+                    "description": "when the docs site built it",
                     "type": [
                       "string",
                       "null"
@@ -54020,24 +54027,28 @@
                     ]
                   },
                   "created_at": {
+                    "description": "when the row was created",
                     "type": [
                       "string",
                       "null"
                     ]
                   },
                   "error": {
+                    "description": "why it failed",
                     "type": [
                       "string",
                       "null"
                     ]
                   },
                   "fetched_at": {
+                    "description": "when the download finished",
                     "type": [
                       "string",
                       "null"
                     ]
                   },
                   "file_count": {
+                    "description": "files in the bundle",
                     "type": [
                       "number",
                       "null"
@@ -54051,6 +54062,7 @@
                     ]
                   },
                   "sha256": {
+                    "description": "SHA-256 of the tarball, checked on download",
                     "type": [
                       "string",
                       "null"
@@ -54064,6 +54076,7 @@
                     ]
                   },
                   "status": {
+                    "description": "active: the local tree of every node; missing: its stored object is gone",
                     "type": [
                       "string",
                       "null"
@@ -54136,20 +54149,24 @@
       },
       "name": "docs_bundles_delete",
       "outputSchema": {
+        "description": "A downloaded docs bundle",
         "properties": {
           "activated_at": {
+            "description": "when it last became active",
             "type": [
               "string",
               "null"
             ]
           },
           "activated_by": {
+            "description": "the actor that activated it (`<kind>:<id>`), null for a scheduled refresh",
             "type": [
               "string",
               "null"
             ]
           },
           "built_at": {
+            "description": "when the docs site built it",
             "type": [
               "string",
               "null"
@@ -54170,24 +54187,28 @@
             ]
           },
           "created_at": {
+            "description": "when the row was created",
             "type": [
               "string",
               "null"
             ]
           },
           "error": {
+            "description": "why it failed",
             "type": [
               "string",
               "null"
             ]
           },
           "fetched_at": {
+            "description": "when the download finished",
             "type": [
               "string",
               "null"
             ]
           },
           "file_count": {
+            "description": "files in the bundle",
             "type": [
               "number",
               "null"
@@ -54201,6 +54222,7 @@
             ]
           },
           "sha256": {
+            "description": "SHA-256 of the tarball, checked on download",
             "type": [
               "string",
               "null"
@@ -54214,6 +54236,7 @@
             ]
           },
           "status": {
+            "description": "active: the local tree of every node; missing: its stored object is gone",
             "type": [
               "string",
               "null"
@@ -54272,21 +54295,26 @@
       "outputSchema": {
         "properties": {
           "bundles": {
+            "description": "newest download first",
             "items": {
+              "description": "A downloaded docs bundle",
               "properties": {
                 "activated_at": {
+                  "description": "when it last became active",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "activated_by": {
+                  "description": "the actor that activated it (`<kind>:<id>`), null for a scheduled refresh",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "built_at": {
+                  "description": "when the docs site built it",
                   "type": [
                     "string",
                     "null"
@@ -54307,24 +54335,28 @@
                   ]
                 },
                 "created_at": {
+                  "description": "when the row was created",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "error": {
+                  "description": "why it failed",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "fetched_at": {
+                  "description": "when the download finished",
                   "type": [
                     "string",
                     "null"
                   ]
                 },
                 "file_count": {
+                  "description": "files in the bundle",
                   "type": [
                     "number",
                     "null"
@@ -54338,6 +54370,7 @@
                   ]
                 },
                 "sha256": {
+                  "description": "SHA-256 of the tarball, checked on download",
                   "type": [
                     "string",
                     "null"
@@ -54351,6 +54384,7 @@
                   ]
                 },
                 "status": {
+                  "description": "active: the local tree of every node; missing: its stored object is gone",
                   "type": [
                     "string",
                     "null"
@@ -54375,6 +54409,7 @@
             ]
           },
           "next": {
+            "description": "cursor of the next page",
             "type": [
               "string",
               "null"
@@ -54421,24 +54456,28 @@
       "outputSchema": {
         "properties": {
           "error": {
+            "description": "why the test failed",
             "type": [
               "string",
               "null"
             ]
           },
           "latency_ms": {
+            "description": "round trip of the test",
             "type": [
               "number",
               "null"
             ]
           },
           "ok": {
+            "description": "it answered as a docs MCP",
             "type": [
               "boolean",
               "null"
             ]
           },
           "protocol_version": {
+            "description": "the MCP protocol version it agreed",
             "type": [
               "string",
               "null"
@@ -54452,6 +54491,7 @@
             ]
           },
           "tools": {
+            "description": "the docs tools it lists",
             "items": {
               "type": [
                 "string",
@@ -54629,20 +54669,24 @@
       "outputSchema": {
         "properties": {
           "bundle": {
+            "description": "A downloaded docs bundle",
             "properties": {
               "activated_at": {
+                "description": "when it last became active",
                 "type": [
                   "string",
                   "null"
                 ]
               },
               "activated_by": {
+                "description": "the actor that activated it (`<kind>:<id>`), null for a scheduled refresh",
                 "type": [
                   "string",
                   "null"
                 ]
               },
               "built_at": {
+                "description": "when the docs site built it",
                 "type": [
                   "string",
                   "null"
@@ -54663,24 +54707,28 @@
                 ]
               },
               "created_at": {
+                "description": "when the row was created",
                 "type": [
                   "string",
                   "null"
                 ]
               },
               "error": {
+                "description": "why it failed",
                 "type": [
                   "string",
                   "null"
                 ]
               },
               "fetched_at": {
+                "description": "when the download finished",
                 "type": [
                   "string",
                   "null"
                 ]
               },
               "file_count": {
+                "description": "files in the bundle",
                 "type": [
                   "number",
                   "null"
@@ -54694,6 +54742,7 @@
                 ]
               },
               "sha256": {
+                "description": "SHA-256 of the tarball, checked on download",
                 "type": [
                   "string",
                   "null"
@@ -54707,6 +54756,7 @@
                 ]
               },
               "status": {
+                "description": "active: the local tree of every node; missing: its stored object is gone",
                 "type": [
                   "string",
                   "null"
@@ -55008,6 +55058,7 @@
             ]
           },
           "sections": {
+            "description": "the entries under path, two levels deep",
             "items": {
               "properties": {
                 "children": {
@@ -55024,6 +55075,7 @@
                   ]
                 },
                 "description": {
+                  "description": "its first paragraph, up to 200 characters",
                   "type": [
                     "string",
                     "null"
@@ -55044,6 +55096,7 @@
                   ]
                 },
                 "title": {
+                  "description": "the page or folder title",
                   "type": [
                     "string",
                     "null"
@@ -55110,20 +55163,24 @@
       "outputSchema": {
         "properties": {
           "auto_refresh": {
+            "description": "scheduled bundle refresh (KET_DOCS_AUTO_REFRESH)",
             "properties": {
               "last_run_at": {
+                "description": "the last scheduled run",
                 "type": [
                   "string",
                   "null"
                 ]
               },
               "mode": {
+                "description": "how often refresh runs",
                 "type": [
                   "string",
                   "null"
                 ]
               },
               "next_run_at": {
+                "description": "the next scheduled run, null when off",
                 "type": [
                   "string",
                   "null"
@@ -55146,18 +55203,21 @@
             "description": "the local tree of this node",
             "properties": {
               "bundle_id": {
+                "description": "the active bundle (`dcb_...`), null when bundled",
                 "type": [
                   "string",
                   "null"
                 ]
               },
               "commit": {
+                "description": "source commit of the tree",
                 "type": [
                   "string",
                   "null"
                 ]
               },
               "files": {
+                "description": "files in the tree",
                 "type": [
                   "number",
                   "null"
@@ -55168,24 +55228,28 @@
                 "items": {
                   "properties": {
                     "bundle_id": {
+                      "description": "the bundle it serves, null when bundled",
                       "type": [
                         "string",
                         "null"
                       ]
                     },
                     "error": {
+                      "description": "why it could not answer",
                       "type": [
                         "string",
                         "null"
                       ]
                     },
                     "node": {
+                      "description": "node name",
                       "type": [
                         "string",
                         "null"
                       ]
                     },
                     "version": {
+                      "description": "its release line",
                       "type": [
                         "string",
                         "null"
@@ -55203,12 +55267,14 @@
                 ]
               },
               "source": {
+                "description": "bundled: the docs inside the image; bundle: a refreshed bundle",
                 "type": [
                   "string",
                   "null"
                 ]
               },
               "version": {
+                "description": "release line `x.y` of the tree",
                 "type": [
                   "string",
                   "null"
@@ -55224,30 +55290,35 @@
             "description": "the docs MCP (KET_DOCS_MCP)",
             "properties": {
               "breaker": {
+                "description": "open: calls go to the local tree until it recovers",
                 "type": [
                   "string",
                   "null"
                 ]
               },
               "configured": {
+                "description": "a docs MCP is set and resolves to a URL",
                 "type": [
                   "boolean",
                   "null"
                 ]
               },
               "error": {
+                "description": "the last call's error",
                 "type": [
                   "string",
                   "null"
                 ]
               },
               "last_check_at": {
+                "description": "the last call to it",
                 "type": [
                   "string",
                   "null"
                 ]
               },
               "latency_ms": {
+                "description": "that call's latency",
                 "type": [
                   "number",
                   "null"
@@ -55261,12 +55332,14 @@
                 ]
               },
               "url": {
+                "description": "the MCP URL the setting resolves to",
                 "type": [
                   "string",
                   "null"
                 ]
               },
               "version": {
+                "description": "the docs version it serves",
                 "type": [
                   "string",
                   "null"
@@ -55296,18 +55369,21 @@
                 ]
               },
               "upstream_error": {
+                "description": "why the health check failed",
                 "type": [
                   "string",
                   "null"
                 ]
               },
               "upstream_healthy": {
+                "description": "its health check passed; null without a container",
                 "type": [
                   "boolean",
                   "null"
                 ]
               },
               "upstream_latency_ms": {
+                "description": "the health check's latency",
                 "type": [
                   "number",
                   "null"

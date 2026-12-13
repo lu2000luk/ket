@@ -5531,22 +5531,26 @@
       "DocsMcpTestOutput": {
         "properties": {
           "error": {
+            "description": "why the test failed",
             "nullable": true,
             "type": "string",
             "x-struct": null,
             "x-validate": null
           },
           "latency_ms": {
+            "description": "round trip of the test",
             "type": "integer",
             "x-struct": null,
             "x-validate": null
           },
           "ok": {
+            "description": "it answered as a docs MCP",
             "type": "boolean",
             "x-struct": null,
             "x-validate": null
           },
           "protocol_version": {
+            "description": "the MCP protocol version it agreed",
             "nullable": true,
             "type": "string",
             "x-struct": null,
@@ -5560,6 +5564,7 @@
             "x-validate": null
           },
           "tools": {
+            "description": "the docs tools it lists",
             "items": {
               "type": "string",
               "x-struct": null,
@@ -25572,6 +25577,7 @@
             "x-validate": null
           },
           "sections": {
+            "description": "the entries under path, two levels deep",
             "items": {
               "properties": {
                 "children": {
@@ -25586,6 +25592,7 @@
                   "x-validate": null
                 },
                 "description": {
+                  "description": "its first paragraph, up to 200 characters",
                   "nullable": true,
                   "type": "string",
                   "x-struct": null,
@@ -25604,6 +25611,7 @@
                   "x-validate": null
                 },
                 "title": {
+                  "description": "the page or folder title",
                   "type": "string",
                   "x-struct": null,
                   "x-validate": null
@@ -42994,6 +43002,7 @@
       "DocsBundlesListOutput": {
         "properties": {
           "bundles": {
+            "description": "newest download first",
             "items": {
               "$ref": "#/components/schemas/DocsBundle"
             },
@@ -43002,6 +43011,7 @@
             "x-validate": null
           },
           "next": {
+            "description": "cursor of the next page",
             "nullable": true,
             "type": "string",
             "x-struct": null,
@@ -48352,8 +48362,10 @@
       "DocsStatusOutput": {
         "properties": {
           "auto_refresh": {
+            "description": "scheduled bundle refresh (KET_DOCS_AUTO_REFRESH)",
             "properties": {
               "last_run_at": {
+                "description": "the last scheduled run",
                 "format": "date-time",
                 "nullable": true,
                 "type": "string",
@@ -48361,6 +48373,7 @@
                 "x-validate": null
               },
               "mode": {
+                "description": "how often refresh runs",
                 "enum": [
                   "off",
                   "daily",
@@ -48371,6 +48384,7 @@
                 "x-validate": null
               },
               "next_run_at": {
+                "description": "the next scheduled run, null when off",
                 "format": "date-time",
                 "nullable": true,
                 "type": "string",
@@ -48393,18 +48407,21 @@
             "description": "the local tree of this node",
             "properties": {
               "bundle_id": {
+                "description": "the active bundle (`dcb_...`), null when bundled",
                 "nullable": true,
                 "type": "string",
                 "x-struct": null,
                 "x-validate": null
               },
               "commit": {
+                "description": "source commit of the tree",
                 "nullable": true,
                 "type": "string",
                 "x-struct": null,
                 "x-validate": null
               },
               "files": {
+                "description": "files in the tree",
                 "type": "integer",
                 "x-struct": null,
                 "x-validate": null
@@ -48414,23 +48431,27 @@
                 "items": {
                   "properties": {
                     "bundle_id": {
+                      "description": "the bundle it serves, null when bundled",
                       "nullable": true,
                       "type": "string",
                       "x-struct": null,
                       "x-validate": null
                     },
                     "error": {
+                      "description": "why it could not answer",
                       "nullable": true,
                       "type": "string",
                       "x-struct": null,
                       "x-validate": null
                     },
                     "node": {
+                      "description": "node name",
                       "type": "string",
                       "x-struct": null,
                       "x-validate": null
                     },
                     "version": {
+                      "description": "its release line",
                       "nullable": true,
                       "type": "string",
                       "x-struct": null,
@@ -48446,6 +48467,7 @@
                 "x-validate": null
               },
               "source": {
+                "description": "bundled: the docs inside the image; bundle: a refreshed bundle",
                 "enum": [
                   "bundled",
                   "bundle"
@@ -48455,6 +48477,7 @@
                 "x-validate": null
               },
               "version": {
+                "description": "release line `x.y` of the tree",
                 "type": "string",
                 "x-struct": null,
                 "x-validate": null
@@ -48468,6 +48491,7 @@
             "description": "the docs MCP (KET_DOCS_MCP)",
             "properties": {
               "breaker": {
+                "description": "open: calls go to the local tree until it recovers",
                 "enum": [
                   "closed",
                   "open"
@@ -48477,17 +48501,20 @@
                 "x-validate": null
               },
               "configured": {
+                "description": "a docs MCP is set and resolves to a URL",
                 "type": "boolean",
                 "x-struct": null,
                 "x-validate": null
               },
               "error": {
+                "description": "the last call's error",
                 "nullable": true,
                 "type": "string",
                 "x-struct": null,
                 "x-validate": null
               },
               "last_check_at": {
+                "description": "the last call to it",
                 "format": "date-time",
                 "nullable": true,
                 "type": "string",
@@ -48495,6 +48522,7 @@
                 "x-validate": null
               },
               "latency_ms": {
+                "description": "that call's latency",
                 "nullable": true,
                 "type": "integer",
                 "x-struct": null,
@@ -48508,12 +48536,14 @@
                 "x-validate": null
               },
               "url": {
+                "description": "the MCP URL the setting resolves to",
                 "nullable": true,
                 "type": "string",
                 "x-struct": null,
                 "x-validate": null
               },
               "version": {
+                "description": "the docs version it serves",
                 "nullable": true,
                 "type": "string",
                 "x-struct": null,
@@ -48542,18 +48572,21 @@
                 "x-validate": null
               },
               "upstream_error": {
+                "description": "why the health check failed",
                 "nullable": true,
                 "type": "string",
                 "x-struct": null,
                 "x-validate": null
               },
               "upstream_healthy": {
+                "description": "its health check passed; null without a container",
                 "nullable": true,
                 "type": "boolean",
                 "x-struct": null,
                 "x-validate": null
               },
               "upstream_latency_ms": {
+                "description": "the health check's latency",
                 "nullable": true,
                 "type": "integer",
                 "x-struct": null,
@@ -54065,8 +54098,10 @@
         "x-validate": null
       },
       "DocsBundle": {
+        "description": "A downloaded docs bundle",
         "properties": {
           "activated_at": {
+            "description": "when it last became active",
             "format": "date-time",
             "nullable": true,
             "type": "string",
@@ -54074,12 +54109,14 @@
             "x-validate": null
           },
           "activated_by": {
+            "description": "the actor that activated it (`<kind>:<id>`), null for a scheduled refresh",
             "nullable": true,
             "type": "string",
             "x-struct": null,
             "x-validate": null
           },
           "built_at": {
+            "description": "when the docs site built it",
             "format": "date-time",
             "nullable": true,
             "type": "string",
@@ -54099,18 +54136,21 @@
             "x-validate": null
           },
           "created_at": {
+            "description": "when the row was created",
             "format": "date-time",
             "type": "string",
             "x-struct": null,
             "x-validate": null
           },
           "error": {
+            "description": "why it failed",
             "nullable": true,
             "type": "string",
             "x-struct": null,
             "x-validate": null
           },
           "fetched_at": {
+            "description": "when the download finished",
             "format": "date-time",
             "nullable": true,
             "type": "string",
@@ -54118,6 +54158,7 @@
             "x-validate": null
           },
           "file_count": {
+            "description": "files in the bundle",
             "type": "integer",
             "x-struct": null,
             "x-validate": null
@@ -54129,6 +54170,7 @@
             "x-validate": null
           },
           "sha256": {
+            "description": "SHA-256 of the tarball, checked on download",
             "type": "string",
             "x-struct": null,
             "x-validate": null
@@ -54140,6 +54182,7 @@
             "x-validate": null
           },
           "status": {
+            "description": "active: the local tree of every node; missing: its stored object is gone",
             "enum": [
               "downloading",
               "ready",

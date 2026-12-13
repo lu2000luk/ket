@@ -6,22 +6,50 @@ defmodule Ket.Ops.Docs.BundleView do
 
   OpenApiSpex.schema(%{
     title: "DocsBundle",
+    description: "A downloaded docs bundle",
     type: :object,
     properties: %{
       id: %Schema{type: :string, description: "Docs bundle id (`dcb_...`)"},
       version: %Schema{type: :string, description: "release line `x.y`"},
       commit: %Schema{type: :string, description: "the docs site's source commit"},
-      built_at: %Schema{type: :string, format: :"date-time", nullable: true},
-      sha256: %Schema{type: :string},
+      built_at: %Schema{
+        type: :string,
+        format: :"date-time",
+        nullable: true,
+        description: "when the docs site built it"
+      },
+      sha256: %Schema{type: :string, description: "SHA-256 of the tarball, checked on download"},
       bytes: %Schema{type: :integer, description: "tarball size"},
-      file_count: %Schema{type: :integer},
+      file_count: %Schema{type: :integer, description: "files in the bundle"},
       source_url: %Schema{type: :string, description: "the folder holding index.json"},
-      status: %Schema{type: :string, enum: ~w(downloading ready active failed missing)},
-      error: %Schema{type: :string, nullable: true},
-      fetched_at: %Schema{type: :string, format: :"date-time", nullable: true},
-      activated_at: %Schema{type: :string, format: :"date-time", nullable: true},
-      activated_by: %Schema{type: :string, nullable: true},
-      created_at: %Schema{type: :string, format: :"date-time"}
+      status: %Schema{
+        type: :string,
+        enum: ~w(downloading ready active failed missing),
+        description: "active: the local tree of every node; missing: its stored object is gone"
+      },
+      error: %Schema{type: :string, nullable: true, description: "why it failed"},
+      fetched_at: %Schema{
+        type: :string,
+        format: :"date-time",
+        nullable: true,
+        description: "when the download finished"
+      },
+      activated_at: %Schema{
+        type: :string,
+        format: :"date-time",
+        nullable: true,
+        description: "when it last became active"
+      },
+      activated_by: %Schema{
+        type: :string,
+        nullable: true,
+        description: "the actor that activated it (`<kind>:<id>`), null for a scheduled refresh"
+      },
+      created_at: %Schema{
+        type: :string,
+        format: :"date-time",
+        description: "when the row was created"
+      }
     }
   })
 
@@ -67,21 +95,41 @@ defmodule Ket.Ops.Docs.Status do
           type: :object,
           description: "the local tree of this node",
           properties: %{
-            source: %Schema{type: :string, enum: ["bundled", "bundle"]},
-            bundle_id: %Schema{type: :string, nullable: true},
-            version: %Schema{type: :string},
-            commit: %Schema{type: :string, nullable: true},
-            files: %Schema{type: :integer},
+            source: %Schema{
+              type: :string,
+              enum: ["bundled", "bundle"],
+              description: "bundled: the docs inside the image; bundle: a refreshed bundle"
+            },
+            bundle_id: %Schema{
+              type: :string,
+              nullable: true,
+              description: "the active bundle (`dcb_...`), null when bundled"
+            },
+            version: %Schema{type: :string, description: "release line `x.y` of the tree"},
+            commit: %Schema{
+              type: :string,
+              nullable: true,
+              description: "source commit of the tree"
+            },
+            files: %Schema{type: :integer, description: "files in the tree"},
             nodes: %Schema{
               type: :array,
               description: "every node's tree; error: it could not read the active bundle",
               items: %Schema{
                 type: :object,
                 properties: %{
-                  node: %Schema{type: :string},
-                  bundle_id: %Schema{type: :string, nullable: true},
-                  version: %Schema{type: :string, nullable: true},
-                  error: %Schema{type: :string, nullable: true}
+                  node: %Schema{type: :string, description: "node name"},
+                  bundle_id: %Schema{
+                    type: :string,
+                    nullable: true,
+                    description: "the bundle it serves, null when bundled"
+                  },
+                  version: %Schema{type: :string, nullable: true, description: "its release line"},
+                  error: %Schema{
+                    type: :string,
+                    nullable: true,
+                    description: "why it could not answer"
+                  }
                 }
               }
             }
@@ -96,13 +144,37 @@ defmodule Ket.Ops.Docs.Status do
               nullable: true,
               description: "instance, public or a URL"
             },
-            url: %Schema{type: :string, nullable: true},
-            configured: %Schema{type: :boolean},
-            last_check_at: %Schema{type: :string, format: :"date-time", nullable: true},
-            latency_ms: %Schema{type: :integer, nullable: true},
-            version: %Schema{type: :string, nullable: true},
-            error: %Schema{type: :string, nullable: true},
-            breaker: %Schema{type: :string, enum: ["closed", "open"]}
+            url: %Schema{
+              type: :string,
+              nullable: true,
+              description: "the MCP URL the setting resolves to"
+            },
+            configured: %Schema{
+              type: :boolean,
+              description: "a docs MCP is set and resolves to a URL"
+            },
+            last_check_at: %Schema{
+              type: :string,
+              format: :"date-time",
+              nullable: true,
+              description: "the last call to it"
+            },
+            latency_ms: %Schema{
+              type: :integer,
+              nullable: true,
+              description: "that call's latency"
+            },
+            version: %Schema{
+              type: :string,
+              nullable: true,
+              description: "the docs version it serves"
+            },
+            error: %Schema{type: :string, nullable: true, description: "the last call's error"},
+            breaker: %Schema{
+              type: :string,
+              enum: ["closed", "open"],
+              description: "open: calls go to the local tree until it recovers"
+            }
           }
         },
         site: %Schema{
@@ -110,9 +182,21 @@ defmodule Ket.Ops.Docs.Status do
           description: "the docs site: the docs container behind /docs and the public site",
           properties: %{
             upstream: %Schema{type: :string, nullable: true, description: "KET_DOCS_UPSTREAM"},
-            upstream_healthy: %Schema{type: :boolean, nullable: true},
-            upstream_latency_ms: %Schema{type: :integer, nullable: true},
-            upstream_error: %Schema{type: :string, nullable: true},
+            upstream_healthy: %Schema{
+              type: :boolean,
+              nullable: true,
+              description: "its health check passed; null without a container"
+            },
+            upstream_latency_ms: %Schema{
+              type: :integer,
+              nullable: true,
+              description: "the health check's latency"
+            },
+            upstream_error: %Schema{
+              type: :string,
+              nullable: true,
+              description: "why the health check failed"
+            },
             public_url: %Schema{type: :string, nullable: true, description: "KET_DOCS_PUBLIC_URL"},
             url: %Schema{
               type: :string,
@@ -123,15 +207,30 @@ defmodule Ket.Ops.Docs.Status do
         },
         auto_refresh: %Schema{
           type: :object,
+          description: "scheduled bundle refresh (KET_DOCS_AUTO_REFRESH)",
           properties: %{
-            mode: %Schema{type: :string, enum: ["off", "daily", "weekly"]},
+            mode: %Schema{
+              type: :string,
+              enum: ["off", "daily", "weekly"],
+              description: "how often refresh runs"
+            },
             source_url: %Schema{
               type: :string,
               nullable: true,
               description: "where refresh reads index.json"
             },
-            last_run_at: %Schema{type: :string, format: :"date-time", nullable: true},
-            next_run_at: %Schema{type: :string, format: :"date-time", nullable: true}
+            last_run_at: %Schema{
+              type: :string,
+              format: :"date-time",
+              nullable: true,
+              description: "the last scheduled run"
+            },
+            next_run_at: %Schema{
+              type: :string,
+              format: :"date-time",
+              nullable: true,
+              description: "the next scheduled run, null when off"
+            }
           }
         }
       }
@@ -304,13 +403,21 @@ defmodule Ket.Ops.Docs.McpTest do
       type: :object,
       properties: %{
         url: %Schema{type: :string, description: "the URL tried"},
-        ok: %Schema{type: :boolean},
-        protocol_version: %Schema{type: :string, nullable: true},
+        ok: %Schema{type: :boolean, description: "it answered as a docs MCP"},
+        protocol_version: %Schema{
+          type: :string,
+          nullable: true,
+          description: "the MCP protocol version it agreed"
+        },
         server: %Schema{type: :string, nullable: true, description: "serverInfo name"},
         version: %Schema{type: :string, nullable: true, description: "serverInfo version"},
-        tools: %Schema{type: :array, items: %Schema{type: :string}},
-        latency_ms: %Schema{type: :integer},
-        error: %Schema{type: :string, nullable: true}
+        tools: %Schema{
+          type: :array,
+          items: %Schema{type: :string},
+          description: "the docs tools it lists"
+        },
+        latency_ms: %Schema{type: :integer, description: "round trip of the test"},
+        error: %Schema{type: :string, nullable: true, description: "why the test failed"}
       }
     })
   end
@@ -518,8 +625,8 @@ defmodule Ket.Ops.Docs.BundlesList do
       title: "DocsBundlesListOutput",
       type: :object,
       properties: %{
-        bundles: %Schema{type: :array, items: BundleView},
-        next: %Schema{type: :string, nullable: true}
+        bundles: %Schema{type: :array, items: BundleView, description: "newest download first"},
+        next: %Schema{type: :string, nullable: true, description: "cursor of the next page"}
       }
     })
   end

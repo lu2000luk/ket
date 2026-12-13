@@ -4503,38 +4503,55 @@ export interface Schemas {
     /** the tree active before (a bundle id or bundled): activate it to go back */
     previous?: string;
   };
+  /** A downloaded docs bundle */
   DocsBundle: {
+    /** when it last became active */
     activated_at?: string | null;
+    /** the actor that activated it (`<kind>:<id>`), null for a scheduled refresh */
     activated_by?: string | null;
+    /** when the docs site built it */
     built_at?: string | null;
     /** tarball size */
     bytes?: number;
     /** the docs site's source commit */
     commit?: string;
+    /** when the row was created */
     created_at?: string;
+    /** why it failed */
     error?: string | null;
+    /** when the download finished */
     fetched_at?: string | null;
+    /** files in the bundle */
     file_count?: number;
     /** Docs bundle id (`dcb_...`) */
     id?: string;
+    /** SHA-256 of the tarball, checked on download */
     sha256?: string;
     /** the folder holding index.json */
     source_url?: string;
+    /** active: the local tree of every node; missing: its stored object is gone */
     status?: "downloading" | "ready" | "active" | "failed" | "missing";
     /** release line `x.y` */
     version?: string;
   };
   DocsBundlesListOutput: {
+    /** newest download first */
     bundles?: Array<Schemas["DocsBundle"]>;
+    /** cursor of the next page */
     next?: string | null;
   };
   DocsMcpTestOutput: {
+    /** why the test failed */
     error?: string | null;
+    /** round trip of the test */
     latency_ms?: number;
+    /** it answered as a docs MCP */
     ok?: boolean;
+    /** the MCP protocol version it agreed */
     protocol_version?: string | null;
     /** serverInfo name */
     server?: string | null;
+    /** the docs tools it lists */
     tools?: Array<string>;
     /** the URL tried */
     url?: string;
@@ -4587,14 +4604,17 @@ export interface Schemas {
   DocsSectionsOutput: {
     /** the folder listed (empty: the root) */
     path?: string;
+    /** the entries under path, two levels deep */
     sections?: Array<{
       /** the next level, same shape */
       children?: Array<{ [key: string]: unknown }>;
+      /** its first paragraph, up to 200 characters */
       description?: string | null;
       /** deeper entries: list them with this path */
       more?: boolean;
       /** pass to docs.read (a file) or docs.sections */
       path?: string;
+      /** the page or folder title */
       title?: string;
     }>;
     /** where the answer came from */
@@ -4603,38 +4623,58 @@ export interface Schemas {
     version?: string;
   };
   DocsStatusOutput: {
+    /** scheduled bundle refresh (KET_DOCS_AUTO_REFRESH) */
     auto_refresh?: {
+      /** the last scheduled run */
       last_run_at?: string | null;
+      /** how often refresh runs */
       mode?: "off" | "daily" | "weekly";
+      /** the next scheduled run, null when off */
       next_run_at?: string | null;
       /** where refresh reads index.json */
       source_url?: string | null;
     };
     /** the local tree of this node */
     local?: {
+      /** the active bundle (`dcb_...`), null when bundled */
       bundle_id?: string | null;
+      /** source commit of the tree */
       commit?: string | null;
+      /** files in the tree */
       files?: number;
       /** every node's tree; error: it could not read the active bundle */
       nodes?: Array<{
+        /** the bundle it serves, null when bundled */
         bundle_id?: string | null;
+        /** why it could not answer */
         error?: string | null;
+        /** node name */
         node?: string;
+        /** its release line */
         version?: string | null;
       }>;
+      /** bundled: the docs inside the image; bundle: a refreshed bundle */
       source?: "bundled" | "bundle";
+      /** release line `x.y` of the tree */
       version?: string;
     };
     /** the docs MCP (KET_DOCS_MCP) */
     remote?: {
+      /** open: calls go to the local tree until it recovers */
       breaker?: "closed" | "open";
+      /** a docs MCP is set and resolves to a URL */
       configured?: boolean;
+      /** the last call's error */
       error?: string | null;
+      /** the last call to it */
       last_check_at?: string | null;
+      /** that call's latency */
       latency_ms?: number | null;
       /** instance, public or a URL */
       setting?: string | null;
+      /** the MCP URL the setting resolves to */
       url?: string | null;
+      /** the docs version it serves */
       version?: string | null;
     };
     /** the docs site: the docs container behind /docs and the public site */
@@ -4643,8 +4683,11 @@ export interface Schemas {
       public_url?: string | null;
       /** KET_DOCS_UPSTREAM */
       upstream?: string | null;
+      /** why the health check failed */
       upstream_error?: string | null;
+      /** its health check passed; null without a container */
       upstream_healthy?: boolean | null;
+      /** the health check's latency */
       upstream_latency_ms?: number | null;
       /** where readers open the docs site */
       url?: string | null;

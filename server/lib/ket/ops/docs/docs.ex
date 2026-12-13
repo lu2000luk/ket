@@ -272,6 +272,7 @@ defmodule Ket.Ops.Docs.Sections do
         path: %Schema{type: :string, description: "the folder listed (empty: the root)"},
         sections: %Schema{
           type: :array,
+          description: "the entries under path, two levels deep",
           items: %Schema{
             type: :object,
             properties: %{
@@ -279,8 +280,12 @@ defmodule Ket.Ops.Docs.Sections do
                 type: :string,
                 description: "pass to docs.read (a file) or docs.sections"
               },
-              title: %Schema{type: :string},
-              description: %Schema{type: :string, nullable: true},
+              title: %Schema{type: :string, description: "the page or folder title"},
+              description: %Schema{
+                type: :string,
+                nullable: true,
+                description: "its first paragraph, up to 200 characters"
+              },
               children: %Schema{
                 type: :array,
                 items: %Schema{type: :object},

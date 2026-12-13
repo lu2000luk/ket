@@ -49,6 +49,8 @@ export function makeVersionsRepo(dir: string): string {
   // the checkout's try-it mock needs its reference data (a released line without it just gets no try-it)
   write("docs/reference/data/errors.json", '{"errors":[]}\n');
   write("docs/reference/data/mcp.json", '{"tools":[]}\n');
+  // the docs bundle's release line (bundleVersion) comes from the server's version
+  write("server/mix.exs", 'defmodule Ket.MixProject do\n  def project, do: [version: "1.0.0"]\nend\n');
   write("server/lib/mix/tasks/ket.docs.gen.ex", "defmodule Mix.Tasks.Ket.Docs.Gen do\nend\n");
   write(
     "server/lib/ket/ops/flags/list.ex",
