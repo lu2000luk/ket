@@ -70,7 +70,8 @@ test("each version answers its own twins, redirects, search and API", async ({ r
   const sitemap = await (await request.get("/docs/sitemap.xml")).text();
   expect(sitemap).toContain("/docs/guides/install</loc><lastmod>2026-01-05</lastmod>");
   expect(sitemap).not.toContain("/v/1.1/");
-  expect(await (await request.get("/docs/robots.txt")).text()).toContain("Sitemap: ");
+  // the docker target without DOCS_PUBLIC is a site behind an instance: robots.txt closes it
+  expect(await (await request.get("/docs/robots.txt")).text()).toBe("User-agent: *\nDisallow: /\n");
 });
 
 test("edit links, last-updated dates and the 404 page", async ({ page }) => {
