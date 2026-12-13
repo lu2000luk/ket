@@ -19,7 +19,7 @@ GET /api/v1/environments/{env_id}/agent/runs/{run_id}/results/{ref}
 | MCP tool | [`agent_results_get`](../../mcp/agent.md#agent_results_get) |
 
 The full output of one tool call of a run, by its result handle (res_<n>): the values a chart, table or stat
-block with that resultRef draws (07 §5.11), so a block's numbers always come from the server, never from text
+block with that resultRef draws, so a block's numbers always come from the server, never from text
 the model wrote. sql_query, insights_query and insights_transforms_test results are always stored; other
 results only when larger than 16 000 characters. Same visibility as agent.events_list.
 

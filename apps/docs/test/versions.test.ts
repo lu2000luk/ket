@@ -1,0 +1,345 @@
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { buildData } from "../app/content/build-data.ts";
+import { loadIndex, runSearch } from "../app/content/search.ts";
+import { hitTo } from "../app/content/search-kinds.ts";
+import { editSource, editUrl, modulePath, opModules, parseLog } from "../app/content/source.ts";
+import type { PageData, Site } from "../app/content/types.ts";
+import {
+  findVersion,
+  manifest,
+  releaseLines,
+  selectLines,
+  splitVersion,
+  type Version,
+  versionTo,
+} from "../app/content/versions.ts";
+import { resolveVersions } from "../app/content/versions-git.ts";
+import { DATES, makeVersionsRepo } from "./fixtures/versions-repo.ts";
+
+const quiet = { log: () => {}, warn: () => {} };
+
+describe("release lines and DOCS_VERSIONS", () => {
+  const ref = (refname: string, commit = refname) => ({ refname, commit, date: "" });
+  const lines = releaseLines([
+    ref("refs/tags/v1.0.0"),
+    ref("refs/tags/v1.1.0"),
+    ref("refs/tags/v1.1.10"),
+    ref("refs/tags/v1.1.2"),
+    ref("refs/tags/v1.2.0"),
+    ref("refs/remotes/origin/release/1.2"),
+    ref("refs/heads/release/1.2"),
+    ref("refs/tags/v2.0.0-rc.1"),
+    ref("refs/tags/v0.9.3"),
+    ref("refs/tags/v0.8.0"),
+    ref("refs/heads/master"),
+  ]);
+
+  it("prefers the release branch (local before remote), else the newest tag, newest line first", () => {
+    expect(lines.map((l) => `${l.version}@${l.ref}`)).toEqual([
+      "1.2@release/1.2",
+      "1.1@v1.1.10",
+      "1.0@v1.0.0",
+      "0.9@v0.9.3",
+      "0.8@v0.8.0",
+    ]);
+    expect(lines[0].commit).toBe("refs/heads/release/1.2");
+  });
+
+  it("keeps every minor of the current major and the last minor of earlier majors by default", () => {
+    expect(selectLines(lines, undefined).lines.map((l) => l.version)).toEqual([
+      "1.2",
+      "1.1",
+      "1.0",
+      "0.9",
+    ]);
+    expect(selectLines(lines, "latest").lines.map((l) => l.version)).toEqual(["1.2"]);
+    expect(selectLines(lines, "all").lines).toHaveLength(5);
+    const picked = selectLines(lines, "1.0, 0.8,next,3.1");
+    expect(picked.lines.map((l) => l.version)).toEqual(["1.0", "0.8"]);
+    expect(picked.next).toBe(true);
+    expect(picked.missing).toEqual(["3.1"]);
+    expect(selectLines(lines, "checkout").checkout).toBe(true);
+  });
+
+  it("puts next first, the newest line at the base and the others under v/", () => {
+    const m = manifest({
+      lines: selectLines(lines, "1.2,1.1").lines,
+      next: { version: "next", ref: "master", commit: "H", date: "" },
+      head: "H",
+    });
+    expect(m.map((v) => [v.key, v.prefix, v.latest, v.checkout])).toEqual([
+      ["next", "next", false, true],
+      ["latest", "", true, false],
+      ["1.1", "v/1.1", false, false],
+    ]);
+    expect(manifest({ lines: [], next: null, head: "H", label: "1.4" })).toEqual([
+      expect.objectContaining({ key: "latest", version: "1.4", checkout: true, latest: true }),
+    ]);
+  });
+
+  it("splits URL paths into version and page, and builds links back", () => {
+    const m = manifest({
+      lines: selectLines(lines, "1.2,1.1").lines,
+      next: { version: "next", ref: "master", commit: "x", date: "" },
+      head: null,
+    });
+    const at = (rel: string) => {
+      const r = splitVersion(rel, m);
+      return [r.version.key, r.path];
+    };
+    expect(at("guides/x")).toEqual(["latest", "guides/x"]);
+    expect(at("v/1.1/guides/x")).toEqual(["1.1", "guides/x"]);
+    expect(at("v/1.1")).toEqual(["1.1", ""]);
+    expect(at("v/1.0/guides/x")).toEqual(["latest", "v/1.0/guides/x"]);
+    expect(at("next/a")).toEqual(["next", "a"]);
+    expect(at("nextish")).toEqual(["latest", "nextish"]);
+    expect(findVersion(m, "1.2")?.key).toBe("latest");
+    expect(findVersion(m, "1.1")?.key).toBe("1.1");
+    expect(findVersion(m, "")).toBeUndefined();
+    expect(versionTo("v/1.1", "guides/x")).toBe("/v/1.1/guides/x");
+    expect(versionTo("v/1.1", "")).toBe("/v/1.1");
+    expect(versionTo("", "guides/x")).toBe("/guides/x");
+    expect(hitTo({ path: "guides/x", anchor: "a" }, "v/1.1")).toBe("/v/1.1/guides/x#a");
+    expect(hitTo({ path: "", anchor: "" }, "next")).toBe("/next");
+    expect(hitTo({ path: "guides/x", anchor: "" })).toBe("/guides/x");
+  });
+});
+
+describe("edit links and dates", () => {
+  const ops = opModules([
+    ["server/lib/ket/ops/flags/list.ex", '  use Ket.Op,\n    name: "flags.list",\n'],
+    ["server/lib/ket/ops/helpers.ex", '  name: "not.an.op",\n'],
+  ]);
+  const files = new Set([
+    "server/lib/ket/ops/flags/list.ex",
+    "server/priv/openapi/ket.json",
+    "server/lib/ket/config.ex",
+    "packages/script-types/index.d.ts",
+    "server/lib/mix/tasks/ket.gen.hooks.ex",
+    "server/lib/mix/tasks/ket.gen.compliance.ex",
+  ]);
+  const exists = (p: string) => files.has(p);
+  const api =
+    "<!-- generated by `mix ket.docs.gen` from server/priv/openapi/ket.json and Ket.Ops.Catalog; do not edit -->\n# x";
+
+  it("opens hand-written markdown, and a generated page's source with its command", () => {
+    expect(ops).toEqual(new Map([["flags.list", "server/lib/ket/ops/flags/list.ex"]]));
+    expect(modulePath("Ket.Ops.Catalog")).toBe("server/lib/ket/ops/catalog.ex");
+    expect(modulePath("Ket.AI.ModelsDev")).toBe("server/lib/ket/ai/models_dev.ex");
+    expect(editSource("guides/a.md", "# A", ops, exists)).toEqual({ path: "docs/guides/a.md" });
+    expect(editSource("reference/api/flags/flags.list.md", api, ops, exists)).toEqual({
+      path: "server/lib/ket/ops/flags/list.ex",
+      command: "mix ket.docs.gen",
+    });
+    expect(editSource("reference/api/flags/flags.nope.md", api, ops, exists).path).toBe(
+      "server/priv/openapi/ket.json",
+    );
+    expect(
+      editSource(
+        "reference/env-vars.md",
+        "<!-- generated by `mix ket.docs.gen` from Ket.Config and deploy/compose/.env.example; do not edit -->",
+        ops,
+        exists,
+      ).path,
+    ).toBe("server/lib/ket/config.ex");
+    expect(
+      editSource(
+        "reference/scripts/globals.md",
+        "<!-- generated by scripts/docs/gen-script-ref.mjs from packages/script-types/index.d.ts; do not edit -->",
+        ops,
+        exists,
+      ),
+    ).toEqual({
+      path: "packages/script-types/index.d.ts",
+      command: "scripts/docs/gen-script-ref.mjs",
+    });
+    expect(
+      editSource(
+        "compliance/x.md",
+        "<!-- generated by `mix ket.gen.compliance` from the Op registry: do not edit -->",
+        ops,
+        exists,
+      ),
+    ).toEqual({
+      path: "server/lib/mix/tasks/ket.gen.compliance.ex",
+      command: "mix ket.gen.compliance",
+    });
+    expect(editSource("reference/hooks.md", "# Hook reference", ops, exists)).toEqual({
+      path: "server/lib/mix/tasks/ket.gen.hooks.ex",
+      command: "mix ket.gen.hooks",
+    });
+    expect(editUrl("https://example.test/ket/edit/{ref}/{path}", "release/1.2", "docs/a.md")).toBe(
+      "https://example.test/ket/edit/release/1.2/docs/a.md",
+    );
+    expect(editUrl(undefined, "x", "y")).toBeNull();
+  });
+
+  it("takes each file's newest commit date from one log", () => {
+    const log =
+      "\0" +
+      "2026-02-01T00:00:00Z\n\ndocs/a.md\ndocs/b.md\n\0" +
+      "2026-01-01T00:00:00Z\n\ndocs/a.md\ndocs/c.md\n";
+    expect(Object.fromEntries(parseLog(log))).toEqual({
+      "docs/a.md": "2026-02-01T00:00:00Z",
+      "docs/b.md": "2026-02-01T00:00:00Z",
+      "docs/c.md": "2026-01-01T00:00:00Z",
+    });
+  });
+});
+
+describe("a fixture repository with three release lines", () => {
+  let tmp: string;
+  let repo: string;
+  let app: string;
+  const read = <T>(rel: string) => JSON.parse(readFileSync(join(app, rel), "utf8")) as T;
+  const site = (key: string) => read<Site>(`.data/${key}/site.json`);
+  const page = (key: string, path: string) => read<PageData>(`.data/${key}/pages/${path}.json`);
+  const search = (key: string, q: string) =>
+    runSearch(loadIndex(readFileSync(join(app, ".data", key, "search.json"), "utf8")), q).map(
+      (h) => h.path,
+    );
+
+  beforeAll(() => {
+    tmp = mkdtempSync(join(tmpdir(), "ket-docs-versions-"));
+    repo = makeVersionsRepo(join(tmp, "repo"));
+    app = join(tmp, "app");
+  });
+  afterAll(() => rmSync(tmp, { recursive: true, force: true }));
+
+  it("resolves the lines from tags and release branches", () => {
+    const { versions, note } = resolveVersions(repo, { DOCS_VERSIONS: "all" });
+    expect(note).toBeNull();
+    expect(versions.map((v) => [v.key, v.version, v.ref, v.checkout])).toEqual([
+      ["latest", "1.2", "release/1.2", false],
+      ["1.1", "1.1", "v1.1.1", false],
+      ["1.0", "1.0", "v1.0.0", false],
+    ]);
+    expect(versions[0].date).toBe(DATES["1.2"]);
+    const withNext = resolveVersions(repo, { DOCS_VERSIONS: "all,next" }).versions;
+    expect(withNext[0]).toMatchObject({
+      key: "next",
+      prefix: "next",
+      ref: "master",
+      checkout: true,
+    });
+  });
+
+  it("builds every version with its own pages, search index, links, files and redirects", async () => {
+    const { versions, errors } = await buildData({
+      repoRoot: repo,
+      app,
+      env: { DOCS_VERSIONS: "all,next" },
+      log: quiet,
+    });
+    expect(errors).toEqual([]);
+    expect(read<Version[]>(".data/versions.json").map((v) => v.key)).toEqual(
+      versions.map((v) => v.key),
+    );
+    expect(Object.keys(site("next").pages)).toContain("guides/next");
+    expect(Object.keys(site("latest").pages)).toContain("guides/v12");
+    expect(Object.keys(site("latest").pages)).not.toContain("guides/next");
+    expect(Object.keys(site("1.1").pages)).toContain("guides/v11");
+    expect(Object.keys(site("1.1").pages)).not.toContain("guides/v12");
+    expect(Object.keys(site("1.0").pages)).not.toContain("guides/v11");
+    // the release branch's docs fix, not the tag's content
+    expect(page("latest", "guides/hosting/docker").md).toContain("Fixed on the release branch.");
+    expect(page("1.1", "guides/callouts").md).toContain("Patched in 1.1.1.");
+
+    expect(site("1.1")).toMatchObject({
+      version: "1.1",
+      label: "1.1",
+      prefix: "v/1.1",
+      base: "/docs/v/1.1",
+      ref: "v1.1.1",
+    });
+    expect(site("latest")).toMatchObject({
+      label: "1.2",
+      prefix: "",
+      base: "/docs",
+      ref: "release/1.2",
+    });
+    expect(page("1.1", "guides/hosting/docker").html).toContain(
+      'href="/docs/v/1.1/guides/install#packages"',
+    );
+
+    expect(search("latest", "one two")).toContain("guides/v12");
+    expect(search("1.1", "one one")).toContain("guides/v11");
+    expect(search("1.1", "one two")).not.toContain("guides/v12");
+    for (const key of ["next", "latest", "1.1", "1.0"])
+      expect(existsSync(join(app, "public", "_search", `${key}.json`))).toBe(true);
+
+    const redirects = read<{ from: string; to: string }[]>(".data/redirects.json");
+    expect(redirects).toContainEqual({
+      from: "/docs/v/1.0/guides/setup",
+      to: "/docs/v/1.0/guides/install",
+    });
+    expect(redirects).toContainEqual({ from: "/docs/guides/setup", to: "/docs/guides/install" });
+    expect(readFileSync(join(app, "public", "_redirects"), "utf8")).toContain(
+      "/docs/v/1.1/guides/setup /docs/v/1.1/guides/install 301\n",
+    );
+
+    // last updated: the newest commit of that version touching the file
+    expect(site("1.1").pages["guides/callouts"].updated).toBe(DATES["1.1"]);
+    expect(site("1.0").pages["guides/callouts"].updated).toBe(DATES["1.0"]);
+    expect(page("latest", "guides/install").source).toEqual({ path: "docs/guides/install.md" });
+    expect(page("latest", "reference/api").source).toEqual({
+      path: "server/lib/mix/tasks/ket.docs.gen.ex",
+      command: "mix ket.docs.gen",
+    });
+    expect(existsSync(join(app, ".versions"))).toBe(false);
+  });
+
+  it("builds the checkout only from a shallow clone", async () => {
+    const shallow = join(tmp, "shallow");
+    execFileSync("git", [
+      "clone",
+      "-q",
+      "--depth",
+      "1",
+      `file://${repo.replaceAll("\\", "/")}`,
+      shallow,
+    ]);
+    const { versions, note } = resolveVersions(shallow, { DOCS_VERSIONS: "all" });
+    expect(note).toBe("shallow clone: checkout only");
+    expect(versions).toEqual([
+      expect.objectContaining({ key: "latest", checkout: true, prefix: "" }),
+    ]);
+    const shallowApp = join(tmp, "shallow-app");
+    const { errors } = await buildData({ repoRoot: shallow, app: shallowApp, env: {}, log: quiet });
+    expect(errors).toEqual([]);
+    const s = JSON.parse(readFileSync(join(shallowApp, ".data/latest/site.json"), "utf8")) as Site;
+    expect(Object.keys(s.pages)).toContain("guides/next");
+    expect(s.pages["guides/next"].updated).toBeUndefined();
+    expect(existsSync(join(shallowApp, ".data/1.1"))).toBe(false);
+  });
+});
+
+describe("originOf", () => {
+  it("prefers DOCS_PUBLIC_URL, then the proxy's forwarded headers, then the request", async () => {
+    const { originOf } = await import("../app/content/locate.server.ts");
+    const saved = process.env.DOCS_PUBLIC_URL;
+    delete process.env.DOCS_PUBLIC_URL;
+    try {
+      const req = (headers: Record<string, string> = {}) =>
+        new Request("http://ket-docs:3000/docs/sitemap.xml", { headers });
+      expect(originOf(req())).toBe("http://ket-docs:3000");
+      expect(
+        originOf(
+          req({ "x-forwarded-proto": "https", "x-forwarded-host": "ket.example.com, inner" }),
+        ),
+      ).toBe("https://ket.example.com");
+      expect(originOf(req({ "x-forwarded-proto": "javascript" }))).toBe("http://ket-docs:3000");
+      process.env.DOCS_PUBLIC_URL = "https://docs.example.com/";
+      expect(originOf(req({ "x-forwarded-host": "ket.example.com" }))).toBe(
+        "https://docs.example.com",
+      );
+    } finally {
+      if (saved === undefined) delete process.env.DOCS_PUBLIC_URL;
+      else process.env.DOCS_PUBLIC_URL = saved;
+    }
+  });
+});

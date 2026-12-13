@@ -9,11 +9,22 @@ defmodule Ket.Docs do
   `:persistent_term` per root (docs change only with a release). `script_types/0` is the `@ket/script-types`
   `index.d.ts` this server was compiled with.
 
+  A page moved by the docs site (30 §6.2) names its old paths on its first line, `<!-- ket: aliases=a.md,b.md -->`;
+  `read/2` answers those paths with the page, so old links keep working.
+
   The generated REST and MCP references (`reference/api/`, `reference/mcp/`: one page per Op and per toolset, #121)
   are readable but neither searched nor listed: they repeat `ops.describe`, and a thousand near-identical pages would
   outrank the guides.
+
+  Docs sources (30 §14, #611): the tree read here is the node's active local tree (`Ket.Docs.Store`: the bundled
+  one or a downloaded bundle, `Ket.Docs.Bundles`); `Ket.Docs.Source` answers the docs Ops from it or from a remote
+  docs MCP (`Ket.Docs.Remote`, `KET_DOCS_MCP`).
   """
-  use Boundary, deps: [], exports: []
+  use Boundary,
+    deps: [Ket.Egress, Ket.Error, Ket.ID, Ket.Repo, Ket.Storage],
+    exports: [Bundle, Bundles, Remote, Source, Store]
+
+  alias Ket.Docs.{Bundles, Jobs, Store}
 
   @repo_docs Path.expand("../../../docs", __DIR__)
   @types_path Path.expand("../../../packages/script-types/index.d.ts", __DIR__)
@@ -22,14 +33,35 @@ defmodule Ket.Docs do
   @max_file 512 * 1024
   @unindexed ["reference/api/", "reference/mcp/"]
 
-  @doc "The docs directory this node reads."
+  @doc "The docs directory this node reads: the active bundle's (`Ket.Docs.Store`), else the bundled one."
   @spec root() :: String.t()
   def root do
+    case Store.active() do
+      %{root: dir} -> dir
+      nil -> bundled_root()
+    end
+  end
+
+  @doc "The image's bundled docs directory (`config :ket, Ket.Docs, root:` in tests)."
+  @spec bundled_root() :: String.t()
+  def bundled_root do
     case Application.get_env(:ket, __MODULE__, [])[:root] do
       nil -> default_root()
       dir -> dir
     end
   end
+
+  @doc "The release line of the active tree: the bundle's `x.y`, else this server's."
+  @spec version() :: String.t()
+  def version do
+    case Store.active() do
+      %{version: v} -> v
+      nil -> Bundles.line()
+    end
+  end
+
+  @doc "Oban contributions: the daily auto refresh check (default queue)."
+  def jobs, do: [crontab: [Jobs.Refresh.cron()]]
 
   # a constant directory of the release (or the checkout), never a client path
   # sobelow_skip ["Traversal.FileModule"]
@@ -40,24 +72,206 @@ defmodule Ket.Docs do
     if bundled? or not File.dir?(@repo_docs), do: priv, else: @repo_docs
   end
 
+  @doc """
+  `text` without its pointers into `docs/plan` (not published): `(01 §13)`, `(plan 11 §12.4)`, `(OD-61, 04 §3.6)`,
+  `(R-25)`. For generated user text; the docs site drops the same ones from reference data (`stripPlanRefs`).
+  """
+  @spec strip_plan_refs(String.t()) :: String.t()
+  def strip_plan_refs(text),
+    do: String.replace(text, ~r/\s*\((?:plan:? )?(?:\d\d §|OD-\d|R-\d|ADR-\d)[^)]*\)/u, "")
+
   @doc "Every bundled markdown file as `{path, title}` (path relative to the root, `/`-separated), sorted by path."
   @spec files() :: [{String.t(), String.t()}]
   def files, do: index().files
 
+  @doc "Old paths of moved pages (their first-line `aliases=`), each mapped to the page's path now."
+  @spec moved() :: %{String.t() => String.t()}
+  def moved, do: index().aliases
+
   @doc "The markdown of one bundled file; with `section` only that heading's part (anchor = GitHub-style slug)."
   @spec read(String.t(), String.t() | nil) :: {:ok, String.t()} | {:error, :not_found}
   def read(path, section \\ nil) do
-    case Map.fetch(index().docs, normalize(path)) do
+    %{docs: docs, aliases: aliases} = index()
+    path = normalize(path)
+
+    case Map.fetch(docs, Map.get(aliases, path, path)) do
       {:ok, %{text: text}} when section in [nil, ""] -> {:ok, text}
       {:ok, %{text: text}} -> cut(text, section)
       :error -> {:error, :not_found}
     end
   end
 
-  # `docs/guides/x`, `/guides/x.md` and `guides/x.md` name the same file
+  # `docs/guides/x`, `/guides/x.md` and `guides/x.md` name the same file; `.txt` files keep their name
   defp normalize(path) do
     path = path |> String.trim() |> String.trim_leading("/") |> String.replace_prefix("docs/", "")
-    if String.ends_with?(path, ".md") or path == "llms.txt", do: path, else: path <> ".md"
+    if String.ends_with?(path, [".md", ".txt"]), do: path, else: path <> ".md"
+  end
+
+  @doc "Whether the tree holds the markdown or text file `path` (same names as `read/2`)."
+  @spec exists?(String.t()) :: boolean()
+  def exists?(path), do: Map.has_key?(index().docs, normalize(path))
+
+  @doc """
+  `llms-full.txt` (07 §7): the bundled file when the tree has one, else every searchable markdown file concatenated
+  (the generated API and MCP references stay out), each after a `<!-- source: <path> -->` line. With `section` (a top
+  directory, e.g. `guides`) only that directory's files; an unknown section is `:not_found`. Kept per root and
+  section in `:persistent_term`, like the index.
+  """
+  @spec llms_full_txt(String.t() | nil) :: {:ok, String.t()} | {:error, :not_found}
+  def llms_full_txt(section \\ nil) do
+    bundled = if section, do: section <> "/llms-full.txt", else: "llms-full.txt"
+
+    case read(bundled) do
+      {:ok, text} -> {:ok, text}
+      {:error, :not_found} -> full(section)
+    end
+  end
+
+  defp full(section) do
+    key = {__MODULE__, :full, root(), section}
+
+    case :persistent_term.get(key, nil) do
+      nil ->
+        prefix = if section, do: section <> "/", else: ""
+        %{docs: docs} = index()
+
+        paths =
+          for {path, _} <- files(),
+              String.ends_with?(path, ".md"),
+              String.starts_with?(path, prefix),
+              do: path
+
+        if section != nil and paths == [] do
+          {:error, :not_found}
+        else
+          text =
+            Enum.map_join(
+              paths,
+              "\n\n",
+              &"<!-- source: #{&1} -->\n\n#{String.trim(docs[&1].text)}\n"
+            )
+
+          :persistent_term.put(key, text)
+          {:ok, text}
+        end
+
+      text ->
+        {:ok, text}
+    end
+  end
+
+  @doc """
+  The nav tree under `path` (a folder such as `guides`; the root when nil or empty), two levels deep, as the docs
+  site's `docs_sections` answers it: `%{path, sections: [%{path, title, description, children | more}]}`. A
+  folder's entry is its `README.md` (title, description), a file's its H1 and first paragraph; deeper levels carry
+  `more: true`. The generated API and MCP references are not listed (`files/0`).
+  """
+  @spec sections(String.t() | nil) :: {:ok, map()} | {:error, :not_found}
+  def sections(path \\ nil) do
+    prefix =
+      (path || "")
+      |> String.trim()
+      |> String.trim("/")
+      |> String.replace_prefix("docs/", "")
+      |> String.replace_suffix("/README.md", "")
+      |> String.trim_trailing("/")
+
+    prefix = if prefix == "docs", do: "", else: prefix
+    %{docs: docs} = idx = index()
+    md = for {p, _} <- idx.files, String.ends_with?(p, ".md"), do: p
+    prefix = moved_folder(prefix, md, idx.aliases)
+
+    under =
+      if prefix == "", do: md, else: Enum.filter(md, &String.starts_with?(&1, prefix <> "/"))
+
+    if prefix != "" and under == [],
+      do: {:error, :not_found},
+      else: {:ok, %{path: prefix, sections: level(under, prefix, docs, 2)}}
+  end
+
+  # an old folder path (an alias of a moved README) lists the folder it moved to, as docs.read follows file aliases
+  defp moved_folder(prefix, md, aliases) do
+    with true <- prefix != "" and not Enum.any?(md, &String.starts_with?(&1, prefix <> "/")),
+         "" <> readme <- aliases[prefix <> "/README.md"],
+         true <- Path.basename(readme) == "README.md" do
+      readme |> String.replace_suffix("README.md", "") |> String.trim_trailing("/")
+    else
+      _ -> prefix
+    end
+  end
+
+  defp level(paths, prefix, docs, depth) do
+    paths
+    |> Enum.group_by(&(&1 |> rel(prefix) |> String.split("/") |> hd()))
+    |> Enum.sort()
+    |> Enum.reject(fn {name, _} -> name == "README.md" end)
+    |> Enum.map(fn {name, ps} -> entry(join(prefix, name), ps, docs, depth) end)
+  end
+
+  defp rel(p, ""), do: p
+  defp rel(p, prefix), do: String.replace_prefix(p, prefix <> "/", "")
+
+  defp join("", name), do: name
+  defp join(prefix, name), do: prefix <> "/" <> name
+
+  defp entry(full, [full], docs, _depth),
+    do: %{path: full, title: docs[full].title, description: description(docs[full].text)}
+
+  defp entry(full, ps, docs, depth) do
+    readme = full <> "/README.md"
+    children = ps -- [readme]
+    d = docs[readme]
+
+    base = %{
+      path: full,
+      title: if(d, do: d.title, else: full |> Path.basename() |> String.capitalize()),
+      description: d && description(d.text)
+    }
+
+    cond do
+      depth > 1 -> Map.put(base, :children, level(children, full, docs, depth - 1))
+      children != [] -> Map.put(base, :more, true)
+      true -> base
+    end
+  end
+
+  # the first prose line under the title
+  defp description(text) do
+    text
+    |> String.split("\n")
+    |> Enum.map(&String.trim/1)
+    |> Enum.find(&(&1 != "" and not String.starts_with?(&1, ["#", "<!--", "|", "```", ">"])))
+    |> case do
+      nil -> nil
+      line -> String.slice(line, 0, 200)
+    end
+  end
+
+  @doc """
+  The docs site URL of docs file `path` when the site is reachable: `<KET_PUBLIC_URL>/docs/<page>` with the docs
+  container (`KET_DOCS_UPSTREAM`), else `<KET_DOCS_PUBLIC_URL>/<page>`; nil without either (the help sheet).
+  """
+  @spec site_url(String.t()) :: String.t() | nil
+  def site_url(path) do
+    boot = Application.get_env(:ket, :boot, [])
+
+    page =
+      path
+      |> normalize()
+      |> String.replace_suffix(".md", "")
+      |> String.replace_suffix("README", "")
+      |> String.trim_trailing("/")
+
+    cond do
+      boot[:docs_upstream] not in [nil, ""] and boot[:public_url] not in [nil, ""] ->
+        String.trim_trailing(boot[:public_url], "/") <> "/docs/" <> page
+
+      boot[:docs_public_url] not in [nil, ""] ->
+        String.trim_trailing(boot[:docs_public_url], "/") <> "/" <> page
+
+      true ->
+        nil
+    end
   end
 
   @doc "The best `limit` files for `query`: `[%{path, title, snippet, score}]`, highest score first."
@@ -97,10 +311,11 @@ defmodule Ket.Docs do
 
   @doc """
   The `llms.txt` index (llmstxt.org): the bundled `llms.txt` when there is one, else generated from the files:
-  `# Ket`, a summary, then one `## <section>` list of `- [Title](<path>)` per top directory.
+  `# Ket`, a summary, then one `## <section>` list of `- [Title](<prefix><path>)` per top directory. The HTTP routes
+  pass `"/docs/"` so the links of the root `/llms.txt` resolve; the MCP resource keeps them relative.
   """
-  @spec llms_txt() :: String.t()
-  def llms_txt do
+  @spec llms_txt(String.t()) :: String.t()
+  def llms_txt(prefix \\ "") do
     case read("llms.txt") do
       {:ok, text} ->
         text
@@ -110,17 +325,19 @@ defmodule Ket.Docs do
           files()
           |> Enum.group_by(fn {path, _} -> path |> String.split("/") |> section_name() end)
           |> Enum.sort()
-          |> Enum.map(fn {name, fs} -> "## #{name}\n\n" <> Enum.map_join(fs, "\n", &link/1) end)
+          |> Enum.map(fn {name, fs} ->
+            "## #{name}\n\n" <> Enum.map_join(fs, "\n", &link(&1, prefix))
+          end)
 
         "# Ket\n\n> Self-hosted product analytics, feature flags, crash reporting, scripts and an AI proxy.\n\n" <>
           Enum.join(sections, "\n\n") <> "\n"
     end
   end
 
-  defp link({path, title}), do: "- [#{title}](#{path})"
+  defp link({path, title}, prefix), do: "- [#{title}](#{prefix}#{path})"
 
   defp section_name([_file]), do: "Overview"
-  defp section_name([dir | _]), do: String.capitalize(dir)
+  defp section_name([dir | _]), do: dir |> String.replace("-", " ") |> String.capitalize()
 
   @doc "The `@ket/script-types` declarations (`index.d.ts`) of this server version."
   @spec script_types() :: String.t()
@@ -179,6 +396,17 @@ defmodule Ket.Docs do
 
   # -- index ------------------------------------------------------------------------------------------------------
 
+  @doc false
+  # Ket.Docs.Store: drops the cached index and llms-full texts of a tree that is no longer active
+  @spec forget(String.t()) :: :ok
+  def forget(dir) do
+    for {{__MODULE__, :full, ^dir, _} = key, _} <- :persistent_term.get(),
+        do: :persistent_term.erase(key)
+
+    :persistent_term.erase({__MODULE__, dir})
+    :ok
+  end
+
   defp index do
     dir = root()
 
@@ -215,6 +443,13 @@ defmodule Ket.Docs do
          }}
       end
 
+    aliases =
+      for {path, %{text: text}} <- docs,
+          old <- aliases(text),
+          not Map.has_key?(docs, old),
+          into: %{},
+          do: {old, path}
+
     searchable = Map.reject(docs, fn {path, _} -> String.starts_with?(path, @unindexed) end)
     n = max(map_size(searchable), 1)
     total = searchable |> Map.values() |> Enum.map(& &1.len) |> Enum.sum()
@@ -222,12 +457,29 @@ defmodule Ket.Docs do
 
     %{
       docs: docs,
+      aliases: aliases,
       searchable: searchable,
       df: df,
       n: n,
       avg: max(total / n, 1),
       files: searchable |> Enum.map(fn {p, d} -> {p, d.title} end) |> Enum.sort()
     }
+  end
+
+  # the `aliases=` of the first-line metadata comment (the docs site's format, apps/docs/app/content/tree.ts)
+  defp aliases(text) do
+    case Regex.run(~r/\A\s*<!--\s*ket:(.*?)-->/, text) do
+      [_, meta] ->
+        for "aliases=" <> list <- String.split(meta),
+            a <- String.split(list, ",", trim: true),
+            old = a |> String.trim_leading("/") |> normalize(),
+            # `guides/x/README.md` is also asked for as `guides/x`
+            form <- Enum.uniq([old, String.replace_suffix(old, "/README.md", ".md")]),
+            do: form
+
+      nil ->
+        []
+    end
   end
 
   defp title(text, path) do

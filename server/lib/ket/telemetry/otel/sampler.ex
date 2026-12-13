@@ -5,7 +5,7 @@ defmodule Ket.Telemetry.Otel.Sampler do
   `/otlp/`, UI files `/u/`) never (ingest and flag eval are not traced per request), `/ai/` at `ai_ratio`,
   everything else at `ratio`; a root job span (Oban, kind consumer) at `ratio`; any other root (a query outside a
   request) never. Children follow their parent (`parent_based`). Errors are kept by the collector's tail rule
-  (docs/guides/operations.md), which head sampling cannot know about.
+  (docs/hosting/operations.md), which head sampling cannot know about.
   """
   @behaviour :otel_sampler
 

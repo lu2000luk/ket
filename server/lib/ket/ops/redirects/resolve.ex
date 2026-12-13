@@ -69,7 +69,11 @@ defmodule Ket.Ops.Redirects.Resolve do
       title: "RedirectsResolveOutput",
       type: :object,
       properties: %{
-        kind: %Schema{type: :string, enum: ["link", "referral"]},
+        kind: %Schema{
+          type: :string,
+          enum: ["link", "referral"],
+          description: "Whether a short link (slug) or a referral code resolved"
+        },
         location: %Schema{type: :string, description: "the Location to redirect to"},
         status: %Schema{type: :integer, description: "the redirect status to answer: 302"},
         cache_control: %Schema{

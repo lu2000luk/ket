@@ -18,7 +18,7 @@ GET /api/v1/projects/{project_id}/artifact-source
 | Confirmation | never |
 | MCP tool | [`artifact_sources_get`](../../mcp/crashes.md#artifact_sources_get) |
 
-The project's artifact source (14 §6): release assets, CI artifacts and Bitbucket Downloads become debug artifacts: the forge install and repository, settings, whether it is enabled, the status, error
+The project's artifact source: release assets, CI artifacts and Bitbucket Downloads become debug artifacts: the forge install and repository, settings, whether it is enabled, the status, error
 and counts of the last sync and when the next poll is due. source is null when none is set.
 
 ## Parameters

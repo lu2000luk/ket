@@ -90,6 +90,34 @@ defmodule KetWeb.SessionTest do
     assert is_binary(b["version"])
   end
 
+  test "instance names the docs site only when one is reachable (30 §14.6)" do
+    boot = Application.get_env(:ket, :boot, [])
+    on_exit(fn -> Application.put_env(:ket, :boot, boot) end)
+    bare = Keyword.drop(boot, [:docs_upstream, :docs_public_url])
+
+    Application.put_env(:ket, :boot, bare)
+    assert body(req(:get, "/api/v1/instance"))["docs_url"] == nil
+
+    Application.put_env(
+      :ket,
+      :boot,
+      Keyword.put(bare, :docs_public_url, "https://docs.example.com/")
+    )
+
+    assert body(req(:get, "/api/v1/instance"))["docs_url"] == "https://docs.example.com/"
+
+    Application.put_env(
+      :ket,
+      :boot,
+      Keyword.merge(bare,
+        docs_upstream: "http://ket-docs:3000",
+        public_url: "https://ket.example.com"
+      )
+    )
+
+    assert body(req(:get, "/api/v1/instance"))["docs_url"] == "https://ket.example.com/docs/"
+  end
+
   test "login sets a secure http-only cookie and answers /me with the member's tree", c do
     conn = req(:post, "/api/v1/session", %{email: "dev@example.com", password: @pw})
     assert conn.status == 200

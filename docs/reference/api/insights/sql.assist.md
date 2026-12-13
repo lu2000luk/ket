@@ -39,7 +39,7 @@ conversation with the attempt. Needs agent:read too; at most 30 calls a minute p
 | `prompt` | body | string |  | write: what the query should answer |
 | `query` | body | string |  | the editor text |
 | `selection` | body | string |  | the selected text (explain a part) |
-| `state` | body | object |  | the builder state (15 §7.2), as sql.build takes it |
+| `state` | body | object |  | the builder state, as sql.build takes it |
 | `target` | body | "editor" \| "builder" |  | editor (default): answers KetQL; builder (write, fix): answers builder state |
 | `task` | body | "write" \| "explain" \| "fix" \| "optimize" \| "convert" | yes |  |
 | `to_dialect` | body | "ketql" \| "clickhouse" \| "duckdb" \| "doris" |  | convert: the dialect to convert to |

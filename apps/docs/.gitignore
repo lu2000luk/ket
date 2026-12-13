@@ -1,0 +1,15 @@
+# build outputs (react-router build, scripts/data.mjs, copied doc assets, typegen)
+/build/
+/.data/
+/.react-router/
+/public/_files/
+/public/_search/
+# Playwright screenshot reviews
+/e2e/shots/
+/.versions/
+/public/v/
+/public/next/
+/public/_redirects
+/.vercel/
+/.netlify/
+/public/bundles/

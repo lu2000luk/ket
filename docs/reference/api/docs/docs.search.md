@@ -18,9 +18,10 @@ GET /api/v1/orgs/{org_id}/docs/search
 | Confirmation | never |
 | MCP tool | [`docs_search`](../../mcp/docs.md#docs_search) |
 
-Full-text search (BM25) over the markdown docs bundled with this server version: guides, references (REST, MCP,
-script API, hooks), compliance and operations. Returns paths for `docs.read`. Use it before answering how-to
-questions about Ket.
+Full-text search over the Ket docs: guides, references (REST, MCP, script API, hooks), compliance and
+operations. Returns paths for `docs.read`. Use it before answering how-to questions about Ket. source auto reads
+the docs MCP the instance admin set (KET_DOCS_MCP) when it is healthy, else the docs this server holds (its
+release line, or a refreshed bundle of it); every answer names its source and version.
 
 ## Parameters
 
@@ -29,6 +30,8 @@ questions about Ket.
 | `org_id` | path | string | yes | Org id (`org_...`) |
 | `limit` | query | integer |  | results (default 8) |
 | `query` | query | string | yes | search words |
+| `source` | query | "auto" \| "local" \| "remote" |  | auto (default): the docs MCP when one is set and healthy, else the local tree; local: the docs this server holds; remote: the docs MCP only |
+| `version` | query | string |  | release line `x.y` (remote only; default the remote's latest) |
 
 ## Example
 
@@ -52,7 +55,9 @@ Response `200`:
       "snippet": "Connectors let scripts read your own databases.",
       "title": "Connecting app databases"
     }
-  ]
+  ],
+  "source": "local",
+  "version": "1.0"
 }
 ```
 

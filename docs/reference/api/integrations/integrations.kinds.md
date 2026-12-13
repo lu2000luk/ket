@@ -64,7 +64,7 @@ Response `200`:
         "type": "object"
       },
       "description": "Messages to a Slack channel through an incoming webhook or a bot token.",
-      "docs": "docs/guides/integrations/README.md",
+      "docs": "docs/admin/integrations/README.md",
       "inbound": null,
       "kind": "slack",
       "matrix": null,

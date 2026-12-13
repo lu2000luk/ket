@@ -9,8 +9,16 @@ defmodule Ket.Ops.Links.FilterRule do
     nullable: true,
     description: "the click filter entry a visit matched",
     properties: %{
-      list: %Schema{type: :string, enum: ["allow", "block"]},
-      type: %Schema{type: :string, enum: ["ua", "ip"]},
+      list: %Schema{
+        type: :string,
+        enum: ["allow", "block"],
+        description: "The list the rule is on"
+      },
+      type: %Schema{
+        type: :string,
+        enum: ["ua", "ip"],
+        description: "What the rule matched: the user agent or the IP"
+      },
       value: %Schema{
         type: :string,
         description: "the matched entry (\"\" for a preset's empty or known-bot UA rule)"
@@ -53,12 +61,16 @@ defmodule Ket.Ops.Links.FilterPresets do
       type: :object,
       properties: %{
         presets: %Schema{
+          description: "The presets shipped with this Ket version",
           type: :array,
           items: %Schema{
             type: :object,
             properties: %{
-              id: %Schema{type: :string},
-              name: %Schema{type: :string},
+              id: %Schema{
+                type: :string,
+                description: "Preset id, used in presets_block and presets_allow"
+              },
+              name: %Schema{type: :string, description: "Display name"},
               version: %Schema{
                 type: :integer,
                 description: "goes up when Ket changes the entries"
@@ -139,7 +151,12 @@ defmodule Ket.Ops.Links.FilterTest do
       type: :object,
       properties: %{
         env_id: %Schema{type: :string, description: "Environment id (`env_...`)"},
-        user_agent: %Schema{type: :string, nullable: true, maxLength: 1024},
+        user_agent: %Schema{
+          type: :string,
+          nullable: true,
+          maxLength: 1024,
+          description: "The visitor's User-Agent header"
+        },
         ip: %Schema{type: :string, nullable: true, maxLength: 45, description: "IPv4 or IPv6"},
         link: %Schema{
           type: :string,

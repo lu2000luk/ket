@@ -327,3 +327,28 @@ test("a missing file source is a usage error", async () => {
   assert.equal(r.code, 2);
   assert.equal(r.calls.length, 0);
 });
+
+test("restore --bill honours [docs]: the site image is pulled and its container runs next to Ket", async () => {
+  const bill = `${FIXTURE}\n[docs]\nenabled = true\n`;
+  const r = await cli(
+    ["restore", "/backups/x.ketbak", "--bill", "bill.toml", "--yes"],
+    fake(),
+    [],
+    {
+      KET_BACKUP_PASSPHRASE: "correct horse",
+    },
+    { "/backups/x.ketbak": "", [join(CWD, "bill.toml")]: bill },
+  );
+  assert.equal(r.code, 0, r.out);
+  assert.ok(
+    r.calls.some((c) => c.args[0] === "pull" && c.args[1] === "ghcr.io/lu2000luk/ket-docs:0.1.0"),
+  );
+  const docs = idx(r.calls, (a) => a[1] === "-d" && a[a.indexOf("--name") + 1] === "ket-docs");
+  const ket = idx(r.calls, (a) => a[1] === "-d" && a[a.indexOf("--name") + 1] === "ket");
+  assert.ok(docs >= 0 && docs < ket, `${docs} ${ket}`);
+  assert.ok(r.calls[ket].args.includes("KET_DOCS_UPSTREAM=http://ket-docs:3000"));
+  assert.match(
+    r.out,
+    /Docs site {4}ghcr\.io\/lu2000luk\/ket-docs:0\.1\.0 at http:\/\/localhost:8080\/docs/,
+  );
+});

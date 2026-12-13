@@ -35,7 +35,7 @@ error_code FLAG_NOT_FOUND.
 | `env_id` | path | string | yes | Environment id (`env_...`) |
 | `key` | path | string | yes | Flag key |
 | `app_user_id` | body | string |  | A real user: sets context.user.appId, so overrides and User Store data are used |
-| `context` | body | object |  | Evaluation context (05 §3.5) |
+| `context` | body | object |  | Evaluation context |
 | `hooks` | body | boolean |  | Run the flag's flags.evaluate hook (default true; never cached, no .background) |
 
 ## Example

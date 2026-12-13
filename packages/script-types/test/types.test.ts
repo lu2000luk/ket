@@ -47,7 +47,10 @@ test("the examples are the plan's 03 §8 blocks, verbatim", () => {
   );
   const sec = plan.slice(plan.indexOf("## 8. The owner"), plan.indexOf("## 9. Build"));
   const blocks = [...sec.matchAll(/```ts\n([\s\S]*?)```/g)].map((m) => m[1]);
-  const files = readdirSync(here("../examples")).sort();
+  // examples/ also holds tryit.json (the docs site's runner presets)
+  const files = readdirSync(here("../examples"))
+    .filter((f) => f.endsWith(".ts"))
+    .sort();
   assert.equal(files.length, 4);
   files.forEach((f, i) => {
     const body = readFileSync(here(`../examples/${f}`), "utf8").replace(/\r\n/g, "\n");

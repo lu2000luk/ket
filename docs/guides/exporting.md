@@ -2,7 +2,7 @@
 
 Any insight, dashboard tile, dashboard, view and report run can be downloaded as a file, from the dashboard, the
 REST API, MCP and scripts. Every server export runs as the caller, masks PII the caller may not read, and writes a
-sensitive-read audit row. Plan: `docs/plan/15-insight-charts-views-and-export.md` §6.
+sensitive-read audit row.
 
 ## Formats
 
@@ -82,6 +82,11 @@ curl -X POST -H "authorization: Bearer $KET_TOKEN" -H 'content-type: application
        "variables": {"date_from": "-28d"}, "timezone": "Europe/Rome"}'
 # → {"status": "done", "name": "...", "content_type": "text/csv", "bytes": 1234, "rows": 168,
 #    "truncated": false, "url": "https://ket.example.com/api/v1/objects/…", "export_id": "exr_…", "expires_at": "…"}
+```
+
+```tryit op=insights.export
+{"env_id": "env_01h455vb4pex5vsknk084sn02q", "insight_id": "ins_01h455vb4pex5vsknk084sn02q", "format": "csv",
+ "variables": {"date_from": "-28d"}, "timezone": "Europe/Rome"}
 ```
 
 Other inputs: `viz`, `theme` (`light`, `dark` or `{background, accent, contrast}`), `scale`, `width`, `height`,

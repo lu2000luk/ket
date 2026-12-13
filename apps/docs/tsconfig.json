@@ -1,0 +1,29 @@
+{
+  "compilerOptions": {
+    "jsx": "react-jsx",
+    "moduleResolution": "Bundler",
+    "module": "ESNext",
+    "target": "ES2022",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "types": ["vite/client", "node"],
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "verbatimModuleSyntax": true,
+    "rootDirs": [".", "./.react-router/types"],
+    // the script runner compiles the script shim (30 §8.6), which imports the flags core by package name
+    "paths": { "@ket/flags-core": ["../../packages/flags-core/src/index.ts"] }
+  },
+  "include": [
+    ".react-router/types/**/*",
+    "app",
+    "adapters",
+    "test",
+    "e2e",
+    "react-router.config.ts",
+    "vite.config.ts",
+    "vitest.config.ts",
+    "../../runtime/script-api/src/cf.d.ts"
+  ]
+}

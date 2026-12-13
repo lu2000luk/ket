@@ -386,6 +386,25 @@ test("ask: expert mode records changed values only; credential vars go to the se
   assert.ok(!t.output().includes("smtp://u:p@mail"));
 });
 
+test("ask: the hidden [docs] table is never asked, --expert with every group opened included", async () => {
+  const hidden = /\[docs\]|ket-docs|KET_DOCS_UPSTREAM|Docs site/;
+  const plain = ctx([NO_OWNER]);
+  const a = await ask(plain.c);
+  assert.equal(a.docs, undefined);
+  assert.doesNotMatch(plain.t.output(), hidden);
+  const open: [string, string][] = Array.from({ length: 60 }, () => ["Change ", "y"]);
+  const expert = ctx([...open, NO_OWNER], { expert: true });
+  const e = await ask(expert.c);
+  assert.match(
+    expert.t.output(),
+    /KET_MCP_PUBLIC_DOCS/,
+    "the group of KET_DOCS_UPSTREAM was opened",
+  );
+  assert.doesNotMatch(expert.t.output(), hidden);
+  assert.ok(!("KET_DOCS_UPSTREAM" in e.env));
+  assert.doesNotMatch(summary(e).join("\n"), hidden);
+});
+
 test("ask: pasted secrets are validated", async () => {
   const { c, t } = ctx([
     ["Secret key base", "2"],
@@ -575,6 +594,8 @@ test("install creates the owner account through docker exec with the password on
     "admin",
     "create",
     "me@example.com",
+    "--project",
+    "app",
   ]);
   assert.equal(exec?.opts?.input, "a-long-password!\n");
   assert.ok(!t.output().includes("a-long-password!"));

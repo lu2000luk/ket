@@ -241,9 +241,11 @@ defmodule Ket.Accounts do
   `ket admin create <email>` (11 §9.1, the operator's way in on a fresh install): a member with `password`
   (#{@min_password}..#{@max_password} characters) who is `owner` of an org. Options: `:name` (default the email's
   local part), `:org` (a slug: that org, created when missing; default: the only org, or a new org `default` when
-  there is none), `:reset` (an enabled member with this email gets the new password and the owner role instead of
-  a `conflict`). Ends the member's sessions on a reset. Audited as `admin.create` by actor `system`/`cli`.
-  `{:ok, %{member: member, org: org, created: boolean}}`.
+  there is none), `:project` (a project slug: that project of the org, created when missing with the
+  `dev` and `prod` environments of `projects.create`), `:reset` (an enabled member with this email gets the new
+  password and the owner role instead of a `conflict`). Ends the member's sessions on a reset. Audited as
+  `admin.create` by actor `system`/`cli`. `{:ok, %{member: member, org: org, project: project | nil, created:
+  boolean}}`.
   """
   @spec create_admin(String.t(), String.t(), keyword) :: {:ok, map()} | {:error, Error.t()}
   def create_admin(email, password, opts \\ []) when is_binary(email) and is_binary(password) do
@@ -262,9 +264,10 @@ defmodule Ket.Accounts do
     with {:ok, org} <- admin_org(opts[:org]),
          {:ok, member, created?} <- admin_member(email, hash, opts),
          {:ok, _} <- Tenancy.put_membership(org.id, member.id, "owner") |> changeset_error(),
+         {:ok, project} <- admin_project(org, opts[:project]),
          {:ok, _} <- audit_admin(org, member, created?) do
       if not created?, do: Repo.delete_all(from(s in Session, where: s.member_id == ^member.id))
-      {:ok, %{member: member, org: org, created: created?}}
+      {:ok, %{member: member, org: org, project: project, created: created?}}
     end
   end
 
@@ -311,6 +314,22 @@ defmodule Ket.Accounts do
     case Tenancy.get_org_by_slug(slug) do
       nil -> Tenancy.create_org(%{slug: slug, name: slug}) |> changeset_error()
       org -> {:ok, org}
+    end
+  end
+
+  defp admin_project(_org, nil), do: {:ok, nil}
+
+  defp admin_project(org, slug) do
+    case Tenancy.get_project_by_slug(org.id, slug) do
+      nil ->
+        with {:ok, {project, _envs}} <-
+               %{org_id: org.id, slug: slug, name: slug}
+               |> Tenancy.create_project(Tenancy.default_environments())
+               |> changeset_error(),
+             do: {:ok, project}
+
+      project ->
+        {:ok, project}
     end
   end
 

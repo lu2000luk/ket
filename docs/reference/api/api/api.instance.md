@@ -10,4 +10,4 @@ Instance facts.
 GET /api/v1/instance
 ```
 
-`{version, auth_methods, setup_required, source_url}` (AGPL §13 source link).
+`{version, auth_methods, setup_required, source_url, docs_url}` (AGPL §13 source link; the docs site when one is set).

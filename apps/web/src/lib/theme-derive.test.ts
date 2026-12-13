@@ -151,9 +151,10 @@ describe("theme derivation (DESIGN.md Color → Derivation)", () => {
     expect(fromHex("blue")).toBeNull();
   });
 
-  // styles.css carries the default triples' tokens for the first paint; they must be exactly what derive() gives
-  it("styles.css holds the derived defaults", () => {
-    const styles = readFileSync(join(process.cwd(), "src/styles.css"), "utf8");
+  // the shared tokens.css (imported by styles.css and the docs site) carries the default triples' tokens for the
+  // first paint; they must be exactly what derive() gives
+  it("tokens.css holds the derived defaults", () => {
+    const styles = readFileSync(join(process.cwd(), "../../packages/ui/styles/tokens.css"), "utf8");
     for (const [name, t] of [
       ["light", DEFAULT_LIGHT],
       ["dark", DEFAULT_DARK],

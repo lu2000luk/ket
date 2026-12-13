@@ -19,7 +19,7 @@ GET /api/v1/environments/{env_id}/ai/conversations
 | Paged | `limit` / `after` |
 | MCP tool | [`ai_conversations_list`](../../mcp/ai.md#ai_conversations_list) |
 
-Lists the environment's AI conversations, newest first (04 §9): turns, cumulative usage and cost, prompt-cache
+Lists the environment's AI conversations, newest first: turns, cumulative usage and cost, prompt-cache
 hits, how each was identified (explicit id, cache key, history) and the provider/model it is pinned to, and
 the overrides set by conversation hooks or ai_conversations.set_override. With Store conversations off
 (source auto) they are derived from the request log of the last 30 days, without overrides or bodies.

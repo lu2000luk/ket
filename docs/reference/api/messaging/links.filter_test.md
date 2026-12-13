@@ -31,7 +31,7 @@ link whose click_filters is off counts every visit. Nothing is recorded.
 | `filters` | body | object |  | test these lists instead of the saved ones (omitted lists are empty) |
 | `ip` | body | string \| null |  | IPv4 or IPv6 |
 | `link` | body | string |  | a link (`lnk_` id or slug): honours its click_filters switch |
-| `user_agent` | body | string \| null |  |  |
+| `user_agent` | body | string \| null |  | The visitor's User-Agent header |
 
 ## Example
 

@@ -18,7 +18,7 @@ POST /api/v1/projects/{project_id}/ai/eval-datasets
 | Confirmation | never |
 | MCP tool | [`ai_eval_datasets_create`](../../mcp/ai.md#ai_eval_datasets_create) |
 
-Creates an eval dataset in a project (04 §15.3), optionally with its first items (up to 1000; more with
+Creates an eval dataset in a project, optionally with its first items (up to 1000; more with
 ai_eval_datasets.add_items or ai_eval_datasets.import). An item is {input: text} (one user message) or
 {messages: [{role, content}]} for model subjects, and/or {variables: {}} for prompt subjects, with an optional
 expected output text and metadata.

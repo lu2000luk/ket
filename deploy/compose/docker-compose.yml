@@ -1,6 +1,9 @@
 # Single node (01 §10.1): Ket (all roles) + ClickHouse, app DB = libSQL file on the ket-data volume.
 # Setup: cp .env.example .env, set KET_SECRET_KEY_BASE and KET_CH_PASSWORD, then docker compose up --build.
 # Host ports are overridable (KET_HTTP_HOST_PORT, KET_ADMIN_HOST_PORT); container ports keep the plan's values.
+# The docs site (profile `docs`, 30 §12.3): put COMPOSE_PROFILES=docs and KET_DOCS_UPSTREAM=http://ket-docs:3000 in
+# .env; Ket then streams /docs/ to the ket-docs container (no published port). Without it Ket serves the raw
+# bundled markdown at /docs/.
 name: ${COMPOSE_PROJECT_NAME:-ket}
 
 services:
@@ -27,6 +30,8 @@ services:
       # the non-root image cannot create cgroups; see README "Resource limits for scripts"
       KET_WORKERD_MODE: ${KET_WORKERD_MODE:-nocgroup}
       KET_SYMBOLIZER_MODE: ${KET_SYMBOLIZER_MODE:-nocgroup}
+      # http://ket-docs:3000 with the docs profile; blank: Ket serves the bundled markdown at /docs/
+      KET_DOCS_UPSTREAM: ${KET_DOCS_UPSTREAM:-}
     ports:
       # the public listener (SDKs, ingest, flags, AI; 01 §10.1); the admin port only to loopback
       - "${KET_HTTP_HOST_PORT:-8080}:8080"
@@ -76,6 +81,25 @@ services:
       interval: 5s
       timeout: 3s
       retries: 30
+
+  ket-docs:
+    profiles: [docs]
+    build:
+      context: ../..
+      dockerfile: deploy/docker/docs.Dockerfile
+    image: ket-docs:local
+    restart: unless-stopped
+    read_only: true
+    tmpfs: [/tmp]
+    mem_limit: ${DOCS_MEMORY:-256m}
+    environment:
+      # absolute links (markdown twins, canonical links, sitemap) on Ket's public URL
+      DOCS_PUBLIC_URL: ${KET_PUBLIC_URL:-http://localhost:8080}
+      DOCS_EDIT_URL: ${DOCS_EDIT_URL:-}
+      DOCS_PUBLIC: ${DOCS_PUBLIC:-false}
+      # the public docs site with every version, linked from the version select
+      DOCS_VERSIONS_URL: ${DOCS_VERSIONS_URL:-}
+    # health check: the image's HEALTHCHECK on /docs/_health
 
 volumes:
   ket-data:

@@ -18,7 +18,7 @@ POST /api/v1/projects/{project_id}/ai/search-providers
 | Confirmation | never |
 | MCP tool | [`ai_search_providers_create`](../../mcp/ai.md#ai_search_providers_create) |
 
-Adds a search provider to the project for the AI proxy's web plugin (04 §25.2), used when the target model has
+Adds a search provider to the project for the AI proxy's web plugin, used when the target model has
 no native web search (or when a request's plugin names it as engine). kind picks the API shape: exa, tavily,
 brave, serper or a self-hosted searxng (base_url required, key optional). api_key is stored as the project
 secret ai_search_<slug>_key in every environment; api_key_secret uses an existing secret instead. price_micros

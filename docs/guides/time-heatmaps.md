@@ -3,7 +3,7 @@
 A time heatmap shows when something happens: a weekday × hour punch card, a day-of-month × hour grid, a
 date × hour grid or a GitHub-style calendar, with row and column totals, segment toggles ("All traffic | Bots")
 and a one-line summary such as "Busiest on Mon around 16, in your time zone". It runs on ClickHouse, DuckDB and
-Doris with the same results. Plan: `docs/plan/15-insight-charts-views-and-export.md` §3.
+Doris with the same results.
 
 ## Make one
 

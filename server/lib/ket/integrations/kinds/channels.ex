@@ -29,7 +29,7 @@ defmodule Ket.Integrations.Kinds.Channels do
           title: @title,
           category: :notifications,
           description: @description,
-          docs: "docs/guides/integrations/README.md"
+          docs: "docs/admin/integrations/README.md"
         }
 
       @impl true
@@ -442,7 +442,7 @@ defmodule Ket.Integrations.Kinds.ScriptJob do
       title: "Script job",
       category: :automation,
       description: "Runs a script's jobs.run handler with the alert as its args.",
-      docs: "docs/guides/alerts.md"
+      docs: "docs/admin/alerts.md"
     }
 
   @impl true

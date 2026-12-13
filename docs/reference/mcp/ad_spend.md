@@ -233,12 +233,12 @@ Create an ad spend source. Permission `ad_spend:write`, risk write · REST: [`ad
 | `api_version` | string |  | pinned API version (default: the kind's default) |
 | `column_map` | object |  | upload, sheet, object_store, table: {preset?, fields: {field: {column}\|{const}\|{expr}}, decimal?, date_format?, delimiter?}; {expr} (SQL) for table sources only |
 | `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
-| `conversions` | object |  | platform-reported conversions (22 §9.8): Meta action_types, action_attribution_windows, use_unified_attribution_setting; Google metric (conversions\|all_conversions), conversion_actions; LinkedIn conversion_ids |
+| `conversions` | object |  | platform-reported conversions: Meta action_types, action_attribution_windows, use_unified_attribution_setting; Google metric (conversions\|all_conversions), conversion_actions; LinkedIn conversion_ids |
 | `credentials` | object |  | kind object_store: access_key_id and secret_access_key (S3, R2, GCS HMAC) or the Azure account and key; sealed in the vault, never returned |
 | `currency` | string |  | default currency of rows without one |
 | `enabled` | boolean |  |  |
 | `env_id` | string | yes | Environment id (`env_...`) |
-| `file` | object |  | kind object_store: where the spend files are (22 §9.6) |
+| `file` | object |  | kind object_store: where the spend files are |
 | `integration` | string |  | kind integration: the install (`int_` id or name) of google_ads, meta_ads or linkedin_ads |
 | `job` | string |  | kind script: its schedules.cron job name |
 | `kind` | "integration" \| "upload" \| "sheet" \| "object_store" \| "table" \| "script" |  | integration, upload, sheet, object_store, table or script |
@@ -366,7 +366,7 @@ Test an ad spend column map. Permission `ad_spend:write`, risk egress (open worl
 | `credentials` | object |  | kind object_store: access_key_id and secret_access_key (S3, R2, GCS HMAC) or the Azure account and key; sealed in the vault, never returned |
 | `currency` | string |  | default currency of rows without one |
 | `env_id` | string | yes | Environment id (`env_...`) |
-| `file` | object |  | kind object_store: where the spend files are (22 §9.6) |
+| `file` | object |  | kind object_store: where the spend files are |
 | `format` | "csv" \| "xlsx" \| "json" \| "ndjson" |  | of content (default sniffed) |
 | `kind` | "upload" \| "sheet" \| "object_store" \| "table" |  | without source: the kind to test (default upload) |
 | `level` | "campaign" \| "ad_group" \| "ad" |  | campaign (default), ad_group or ad |
@@ -385,12 +385,12 @@ Update an ad spend source. Permission `ad_spend:write`, risk write · REST: [`ad
 | `api_version` | string |  | pinned API version (default: the kind's default) |
 | `column_map` | object |  | upload, sheet, object_store, table: {preset?, fields: {field: {column}\|{const}\|{expr}}, decimal?, date_format?, delimiter?}; {expr} (SQL) for table sources only |
 | `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
-| `conversions` | object |  | platform-reported conversions (22 §9.8): Meta action_types, action_attribution_windows, use_unified_attribution_setting; Google metric (conversions\|all_conversions), conversion_actions; LinkedIn conversion_ids |
+| `conversions` | object |  | platform-reported conversions: Meta action_types, action_attribution_windows, use_unified_attribution_setting; Google metric (conversions\|all_conversions), conversion_actions; LinkedIn conversion_ids |
 | `credentials` | object |  | kind object_store: access_key_id and secret_access_key (S3, R2, GCS HMAC) or the Azure account and key; sealed in the vault, never returned |
 | `currency` | string |  | default currency of rows without one |
 | `enabled` | boolean |  |  |
 | `env_id` | string | yes | Environment id (`env_...`) |
-| `file` | object |  | kind object_store: where the spend files are (22 §9.6) |
+| `file` | object |  | kind object_store: where the spend files are |
 | `id` | string | yes | spend source id (`ads_...`) or name |
 | `integration` | string |  | kind integration: the install (`int_` id or name) of google_ads, meta_ads or linkedin_ads |
 | `job` | string |  | kind script: its schedules.cron job name |

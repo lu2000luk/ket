@@ -18,7 +18,7 @@ GET /api/v1/environments/{env_id}/ai/batches/{batch_id}
 | Confirmation | never |
 | MCP tool | [`ai_batches_get`](../../mcp/ai.md#ai_batches_get) |
 
-One AI batch (04 §25.6): status, timestamps, request counts, the output and error file ids (read them with
+One AI batch: status, timestamps, request counts, the output and error file ids (read them with
 ai_files.get or `GET /ai/v1/files/{id}/content`), summed usage and cost.
 
 ## Parameters

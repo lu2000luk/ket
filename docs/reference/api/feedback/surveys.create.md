@@ -36,7 +36,7 @@ input (settings checked against the kit's settings_schema; answers against its v
 | `key` | body | string | yes |  |
 | `name` | body | string | yes |  |
 | `questions` | body | object[] | yes |  |
-| `ui` | body | object \| null |  | the survey's UI Kit template and input kit (19 §9); null clears both |
+| `ui` | body | object \| null |  | the survey's UI Kit template and input kit; null clears both |
 
 ## Example
 

@@ -18,7 +18,7 @@ GET /api/v1/environments/{env_id}/ai/guardrails/{id}
 | Confirmation | never |
 | MCP tool | [`ai_guardrails_get`](../../mcp/ai.md#ai_guardrails_get) |
 
-One AI proxy guardrail of this environment: its check, config, action, stage and filters (04 §14).
+One AI proxy guardrail of this environment: its check, config, action, stage and filters.
 
 ## Parameters
 

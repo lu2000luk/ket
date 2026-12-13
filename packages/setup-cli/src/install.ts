@@ -3,9 +3,9 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { toBill } from "./bill.ts";
-import { commandLine, type Docker } from "./docker.ts";
+import type { Docker } from "./docker.ts";
 import { type Answers, MIN_DOCKER_MAJOR, names } from "./model.ts";
-import { planInstall, type Step } from "./plan.ts";
+import { planInstall, planLines, type Step } from "./plan.ts";
 import { type AskCtx, ask, type ConnCheck, summary } from "./questions.ts";
 import { SetupError, type Ui } from "./tui.ts";
 
@@ -149,6 +149,13 @@ export async function pull(docker: Docker, ui: Ui, image: string): Promise<void>
     if (r.code !== 0) throw new SetupError(`docker pull ${image} failed: ${r.err.trim()}`);
     update(`Pulled ${image}`);
   });
+}
+
+/** The docs site image of an enabled `[docs]` table (same ghcr auth as Ket's). */
+export async function pullDocs(docker: Docker, ui: Ui, a: Answers): Promise<void> {
+  if (!a.docs?.enabled) return;
+  await checkImage(docker, ui, a.docs.image);
+  await pull(docker, ui, a.docs.image);
 }
 
 /** Connection tests against existing databases, run from a throwaway Ket container (secrets via env names). */
@@ -358,17 +365,7 @@ export async function apply(
 }
 
 export function printPlan(ui: Ui, steps: Step[]): void {
-  for (const s of steps) {
-    if (s.kind === "docker") {
-      ui.say(
-        `${commandLine(s.args)}${s.input === undefined ? "" : "   # stdin: secret, not shown"}`,
-      );
-    } else {
-      ui.say(
-        `# wait until ${s.container} is healthy (docker inspect -f '{{.State.Health.Status}}')`,
-      );
-    }
-  }
+  for (const l of planLines(steps)) ui.say(l);
 }
 
 /** Accept every default; a prompt without one is an error (install --yes). */
@@ -445,7 +442,18 @@ export async function install(docker: Docker, ui: Ui, opts: InstallOpts): Promis
     const admin = a.admin;
     await ui.spin(`Owner account ${admin.email}`, async () => {
       const r = await docker(
-        ["exec", "-i", n.ket, "/opt/ket/bin/ket-entry", "admin", "create", admin.email],
+        // the first project (dev and prod environments), so the dashboard has somewhere to start
+        [
+          "exec",
+          "-i",
+          n.ket,
+          "/opt/ket/bin/ket-entry",
+          "admin",
+          "create",
+          admin.email,
+          "--project",
+          "app",
+        ],
         {
           input: `${admin.password}\n`,
         },
@@ -458,7 +466,7 @@ export async function install(docker: Docker, ui: Ui, opts: InstallOpts): Promis
   ui.say(`  doctor:  docker exec ${n.ket} /opt/ket/bin/ket-entry doctor`);
   if (!a.admin)
     ui.say(
-      `  owner:   docker exec -it ${n.ket} /opt/ket/bin/ket-entry admin create you@example.com`,
+      `  owner:   docker exec -it ${n.ket} /opt/ket/bin/ket-entry admin create you@example.com --project app`,
     );
   ui.say(`  secrets: in the Docker volume ${n.secrets} (never on the host)`);
   await offerBill(q, a, opts);

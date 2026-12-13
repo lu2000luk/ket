@@ -32,7 +32,7 @@ errors are the ones the real change would return.
 | `key` | path | string | yes | Flag key |
 | `app_user_ids` | body | string[] |  | sample real users (their overrides and User Store data are used) |
 | `changes` | body | object |  | a flags.update patch (state fields), optionally with enabled |
-| `contexts` | body | object[] |  | sample evaluation contexts (05 §3.5) |
+| `contexts` | body | object[] |  | sample evaluation contexts |
 | `from_env_id` | body | string |  | or: preview flags.copy_state from there |
 | `revision` | body | integer |  | or: preview flags.restore_revision |
 

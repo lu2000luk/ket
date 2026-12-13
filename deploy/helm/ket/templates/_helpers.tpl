@@ -22,6 +22,12 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}
 {{- end -}}
 
+{{- define "ket.docsImage" -}}
+{{ .Values.docs.image.repository | default (printf "%s-docs" .Values.image.repository) }}:{{ .Values.docs.image.tag | default .Values.image.tag | default .Chart.AppVersion }}
+{{- end -}}
+
+{{- define "ket.docs" -}}{{ include "ket.fullname" . }}-docs{{- end -}}
+
 {{- define "ket.serviceAccount" -}}
 {{- if .Values.serviceAccount.create -}}{{ default (include "ket.fullname" .) .Values.serviceAccount.name }}
 {{- else -}}{{ default "default" .Values.serviceAccount.name }}{{- end -}}
@@ -89,6 +95,10 @@ app.kubernetes.io/instance: {{ .Release.Name }}
   value: {{ .Values.roles.scripts.workerd.processes | quote }}
 - name: KET_DRAIN_DELAY_MS
   value: {{ .Values.upgrade.drainDelayMs | quote }}
+{{- if .Values.docs.enabled }}
+- name: KET_DOCS_UPSTREAM
+  value: http://{{ include "ket.docs" . }}:3000
+{{- end }}
 {{- range $k, $v := .Values.env }}
 - name: {{ $k }}
   value: {{ $v | quote }}

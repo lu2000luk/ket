@@ -1,0 +1,4460 @@
+{
+  "envelope": {
+    "example": {
+      "actor": {
+        "id": "mem_01h455vb4pex5vsknk084sn02q",
+        "kind": "member"
+      },
+      "api_version": "v1",
+      "created_at": "2026-11-20T10:00:00.000Z",
+      "data": {
+        "object": {
+          "id": "env_01h455vb4pex5vsknk084sn02q",
+          "kind": "staging",
+          "name": "Staging",
+          "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+          "slug": "staging"
+        }
+      },
+      "env_id": null,
+      "id": "wdl_01h455vb4pex5vsknk084sn02q",
+      "org_id": "org_01h455vb4pex5vsknk084sn02q",
+      "project_id": null,
+      "type": "environment.created"
+    },
+    "schema": {
+      "properties": {
+        "actor": {
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "kind": {
+              "type": "string"
+            }
+          },
+          "type": "object"
+        },
+        "api_version": {
+          "type": "string"
+        },
+        "created_at": {
+          "format": "date-time",
+          "type": "string"
+        },
+        "data": {
+          "properties": {
+            "object": {
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "kind": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "project_id": {
+                  "type": "string"
+                },
+                "slug": {
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            }
+          },
+          "type": "object"
+        },
+        "env_id": {
+          "type": "null"
+        },
+        "id": {
+          "type": "string"
+        },
+        "org_id": {
+          "type": "string"
+        },
+        "project_id": {
+          "type": "null"
+        },
+        "type": {
+          "type": "string"
+        }
+      },
+      "type": "object"
+    }
+  },
+  "events": [
+    {
+      "description": "A spend source's pinned API version ends within 30 days: repin it with ad_spend_sources.repin (to `default` unless another is chosen). Once per source and version.",
+      "example": {
+        "api_version": "v23",
+        "default": "v25",
+        "name": "google-main",
+        "platform": "google_ads",
+        "source_id": "ads_01h455vb4pex5vsknk084sn02q",
+        "sunset": "2027-02-01"
+      },
+      "schema": {
+        "properties": {
+          "api_version": {
+            "type": "string"
+          },
+          "default": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "platform": {
+            "type": "string"
+          },
+          "source_id": {
+            "type": "string"
+          },
+          "sunset": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "environment",
+      "subscribable": true,
+      "type": "ad_spend.api_version_sunsetting"
+    },
+    {
+      "description": "A spend source turned degraded: its pinned API version ends within 30 days; `reason` says why.",
+      "example": {
+        "name": "google-main",
+        "platform": "google_ads",
+        "reason": "API version v23 ends on 2027-02-01",
+        "source_id": "ads_01h455vb4pex5vsknk084sn02q",
+        "status": "degraded"
+      },
+      "schema": {
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "platform": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "source_id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "environment",
+      "subscribable": true,
+      "type": "ad_spend.source_degraded"
+    },
+    {
+      "description": "A spend source's sync or backfill failed: nothing of the failed window was written; `failures` counts failures in a row (3: status failing). At most once per source and day.",
+      "example": {
+        "error": "account 1234567890: HTTP 401: Request had invalid authentication credentials.",
+        "failures": 1,
+        "kind": "sync",
+        "name": "google-main",
+        "platform": "google_ads",
+        "run_id": "isr_01h455vb4pex5vsknk084sn02q",
+        "source_id": "ads_01h455vb4pex5vsknk084sn02q",
+        "status": "ok"
+      },
+      "schema": {
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "failures": {
+            "type": "integer"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "platform": {
+            "type": "string"
+          },
+          "run_id": {
+            "type": "string"
+          },
+          "source_id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "environment",
+      "subscribable": true,
+      "type": "ad_spend.sync_failed"
+    },
+    {
+      "description": "The daily token job could not renew an ad spend install's token (Meta's long-lived token in its last 7 days, a LinkedIn refresh token near its expiry): the install turned degraded; reconnect it before `token_expires_at`. `project_id`/`env_id` are the install's scope.",
+      "example": {
+        "env_id": null,
+        "error": "the token has expired: reconnect",
+        "integration_id": "int_01h455vb4pex5vsknk084sn02q",
+        "kind": "meta_ads",
+        "name": "meta-ads",
+        "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+        "token_expires_at": "2026-12-10T08:00:00Z"
+      },
+      "schema": {
+        "properties": {
+          "env_id": {
+            "type": "null"
+          },
+          "error": {
+            "type": "string"
+          },
+          "integration_id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "token_expires_at": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "org",
+      "subscribable": true,
+      "type": "ad_spend.token_refresh_failed"
+    },
+    {
+      "description": "An AI budget crossed one of its alert thresholds (percent of its cost or token limit) in the current window; once per budget, measured id (the env, a key, a user or an alias), window and threshold.",
+      "example": {
+        "action": "block",
+        "budget_id": "bdg_01h455vb4pex5vsknk084sn02q",
+        "limit_cost_micros": 100000000,
+        "limit_tokens": null,
+        "measured": {
+          "id": null,
+          "scope": "env"
+        },
+        "name": "monthly cap",
+        "period": "month",
+        "scope": "env",
+        "scope_id": null,
+        "spent_cost_micros": 80500000,
+        "spent_tokens": 1200000,
+        "threshold": 80,
+        "window_end": "2026-04-01T00:00:00Z",
+        "window_start": "2026-03-01T00:00:00Z"
+      },
+      "schema": {
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "budget_id": {
+            "type": "string"
+          },
+          "limit_cost_micros": {
+            "type": "integer"
+          },
+          "limit_tokens": {
+            "type": "null"
+          },
+          "measured": {
+            "properties": {
+              "id": {
+                "type": "null"
+              },
+              "scope": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "name": {
+            "type": "string"
+          },
+          "period": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "scope_id": {
+            "type": "null"
+          },
+          "spent_cost_micros": {
+            "type": "integer"
+          },
+          "spent_tokens": {
+            "type": "integer"
+          },
+          "threshold": {
+            "type": "integer"
+          },
+          "window_end": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "window_start": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "environment",
+      "subscribable": true,
+      "type": "ai.budget.threshold"
+    },
+    {
+      "description": "The AI routing of this environment changed: a routing rule was created, updated, deleted or reordered, or a model alias's targets were set. `summary` says what in one line.",
+      "example": {
+        "change": "rule_updated",
+        "id": "rtr_01h455vb4pex5vsknk084sn02q",
+        "name": "cheap-for-free-users",
+        "summary": "rule cheap-for-free-users updated"
+      },
+      "schema": {
+        "properties": {
+          "change": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "summary": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "environment",
+      "subscribable": true,
+      "type": "ai.routing_changed"
+    },
+    {
+      "description": "A member, an API key, an SDK, the CLI or a script added a chart annotation. Automatic annotations send no events. `project_id` is its project, `env_id` its env (null: every env).",
+      "example": {
+        "color": "chart-1",
+        "created_at": "2026-12-10T09:00:01.000000Z",
+        "created_by": "key_01h455vb4pex5vsknk084sn02q",
+        "ends_at": null,
+        "env_id": "env_01h455vb4pex5vsknk084sn02q",
+        "hidden": false,
+        "id": "ann_01h455vb4pex5vsknk084sn02q",
+        "kind": "api",
+        "open": false,
+        "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+        "scope": "project",
+        "scope_id": null,
+        "source": "cli",
+        "source_ref": null,
+        "starts_at": "2026-12-10T09:00:00.000000Z",
+        "tags": [
+          "launch"
+        ],
+        "text": "Launched the new checkout",
+        "updated_at": "2026-12-10T09:00:01.000000Z",
+        "url": null,
+        "visible": true
+      },
+      "schema": {
+        "properties": {
+          "color": {
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "created_by": {
+            "type": "string"
+          },
+          "ends_at": {
+            "type": "null"
+          },
+          "env_id": {
+            "type": "string"
+          },
+          "hidden": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "open": {
+            "type": "boolean"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "scope_id": {
+            "type": "null"
+          },
+          "source": {
+            "type": "string"
+          },
+          "source_ref": {
+            "type": "null"
+          },
+          "starts_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "text": {
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "url": {
+            "type": "null"
+          },
+          "visible": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "org",
+      "subscribable": true,
+      "type": "annotation.created"
+    },
+    {
+      "description": "A manual or API annotation was deleted; the object is the row before deletion.",
+      "example": {
+        "color": "chart-1",
+        "created_at": "2026-12-10T09:00:01.000000Z",
+        "created_by": "key_01h455vb4pex5vsknk084sn02q",
+        "ends_at": null,
+        "env_id": "env_01h455vb4pex5vsknk084sn02q",
+        "hidden": false,
+        "id": "ann_01h455vb4pex5vsknk084sn02q",
+        "kind": "api",
+        "open": false,
+        "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+        "scope": "project",
+        "scope_id": null,
+        "source": "cli",
+        "source_ref": null,
+        "starts_at": "2026-12-10T09:00:00.000000Z",
+        "tags": [
+          "launch"
+        ],
+        "text": "Launched the new checkout",
+        "updated_at": "2026-12-10T09:00:01.000000Z",
+        "url": null,
+        "visible": true
+      },
+      "schema": {
+        "properties": {
+          "color": {
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "created_by": {
+            "type": "string"
+          },
+          "ends_at": {
+            "type": "null"
+          },
+          "env_id": {
+            "type": "string"
+          },
+          "hidden": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "open": {
+            "type": "boolean"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "scope_id": {
+            "type": "null"
+          },
+          "source": {
+            "type": "string"
+          },
+          "source_ref": {
+            "type": "null"
+          },
+          "starts_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "text": {
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "url": {
+            "type": "null"
+          },
+          "visible": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "org",
+      "subscribable": true,
+      "type": "annotation.deleted"
+    },
+    {
+      "description": "A manual or API annotation changed (text, time, tags, scope or env).",
+      "example": {
+        "color": "chart-1",
+        "created_at": "2026-12-10T09:00:01.000000Z",
+        "created_by": "key_01h455vb4pex5vsknk084sn02q",
+        "ends_at": null,
+        "env_id": "env_01h455vb4pex5vsknk084sn02q",
+        "hidden": false,
+        "id": "ann_01h455vb4pex5vsknk084sn02q",
+        "kind": "api",
+        "open": false,
+        "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+        "scope": "project",
+        "scope_id": null,
+        "source": "cli",
+        "source_ref": null,
+        "starts_at": "2026-12-10T09:00:00.000000Z",
+        "tags": [
+          "launch"
+        ],
+        "text": "Launched the new checkout",
+        "updated_at": "2026-12-10T09:00:01.000000Z",
+        "url": null,
+        "visible": true
+      },
+      "schema": {
+        "properties": {
+          "color": {
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "created_by": {
+            "type": "string"
+          },
+          "ends_at": {
+            "type": "null"
+          },
+          "env_id": {
+            "type": "string"
+          },
+          "hidden": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "open": {
+            "type": "boolean"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "scope_id": {
+            "type": "null"
+          },
+          "source": {
+            "type": "string"
+          },
+          "source_ref": {
+            "type": "null"
+          },
+          "starts_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "text": {
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "url": {
+            "type": "null"
+          },
+          "visible": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "org",
+      "subscribable": true,
+      "type": "annotation.updated"
+    },
+    {
+      "description": "An approval request was decided: `applied` (approved and run), `failed` (approved but the change no longer applies), `rejected` (or withdrawn by its requester) or `expired`.",
+      "example": {
+        "approval_request_id": "apr_01h455vb4pex5vsknk084sn02q",
+        "decided_by": "mem_01h455vb4pex5vsknk084sn02r",
+        "op": "flags.update",
+        "reason": null,
+        "status": "applied",
+        "subject": "new-checkout"
+      },
+      "schema": {
+        "properties": {
+          "approval_request_id": {
+            "type": "string"
+          },
+          "decided_by": {
+            "type": "string"
+          },
+          "op": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "null"
+          },
+          "status": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "environment",
+      "subscribable": true,
+      "type": "approval.decided"
+    },
+    {
+      "description": "A change in a protected environment waits for a second member (`require_approval`): `op` and `subject` say what, `url` where to decide it (approval_requests.approve / reject).",
+      "example": {
+        "approval_request_id": "apr_01h455vb4pex5vsknk084sn02q",
+        "comment": "ramp the new checkout",
+        "expires_at": "2026-12-15T09:00:00.000000Z",
+        "op": "flags.update",
+        "requested_by": "mem_01h455vb4pex5vsknk084sn02q",
+        "subject": "new-checkout"
+      },
+      "schema": {
+        "properties": {
+          "approval_request_id": {
+            "type": "string"
+          },
+          "comment": {
+            "type": "string"
+          },
+          "expires_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "op": {
+            "type": "string"
+          },
+          "requested_by": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "environment",
+      "subscribable": true,
+      "type": "approval.requested"
+    },
+    {
+      "description": "A backup run or its upload failed; `error` says why. Retention never runs after one.",
+      "example": {
+        "backup_id": "bkp_01jf3s8m4kq2t9x7n4k5m3w2ab",
+        "env_id": null,
+        "error": "object store: HTTP 403",
+        "location": null,
+        "name": "Nightly instance backup",
+        "plan_id": "bpl_01jf3s8m4kq2t9x7n4k5m3w2ab",
+        "processed_bytes": 18204113,
+        "project_id": null,
+        "raw_bytes": 96112933,
+        "scope": "instance",
+        "status": "failed",
+        "verify_level": "header",
+        "verify_status": "ok"
+      },
+      "schema": {
+        "properties": {
+          "backup_id": {
+            "type": "string"
+          },
+          "env_id": {
+            "type": "null"
+          },
+          "error": {
+            "type": "string"
+          },
+          "location": {
+            "type": "null"
+          },
+          "name": {
+            "type": "string"
+          },
+          "plan_id": {
+            "type": "string"
+          },
+          "processed_bytes": {
+            "type": "integer"
+          },
+          "project_id": {
+            "type": "null"
+          },
+          "raw_bytes": {
+            "type": "integer"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "verify_level": {
+            "type": "string"
+          },
+          "verify_status": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "org",
+      "subscribable": true,
+      "type": "backup.failed"
+    },
+    {
+      "description": "A backup finished and, at a remote destination, passed its after-upload verification; `name` is its plan's name (the backup id without a plan).",
+      "example": {
+        "backup_id": "bkp_01jf3s8m4kq2t9x7n4k5m3w2ab",
+        "env_id": null,
+        "error": null,
+        "location": "ket/instance/2026/12/bkp_01jf3s8m4kq2t9x7n4k5m3w2ab.ketbak",
+        "name": "Nightly instance backup",
+        "plan_id": "bpl_01jf3s8m4kq2t9x7n4k5m3w2ab",
+        "processed_bytes": 18204113,
+        "project_id": null,
+        "raw_bytes": 96112933,
+        "scope": "instance",
+        "status": "ok",
+        "verify_level": "header",
+        "verify_status": "ok"
+      },
+      "schema": {
+        "properties": {
+          "backup_id": {
+            "type": "string"
+          },
+          "env_id": {
+            "type": "null"
+          },
+          "error": {
+            "type": "null"
+          },
+          "location": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "plan_id": {
+            "type": "string"
+          },
+          "processed_bytes": {
+            "type": "integer"
+          },
+          "project_id": {
+            "type": "null"
+          },
+          "raw_bytes": {
+            "type": "integer"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "verify_level": {
+            "type": "string"
+          },
+          "verify_status": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "org",
+      "subscribable": true,
+      "type": "backup.succeeded"
+    },
+    {
+      "description": "A backup failed its verification (after upload, the weekly deep check or backups.verify): the stored file does not match what was written or does not decode.",
+      "example": {
+        "backup_id": "bkp_01jf3s8m4kq2t9x7n4k5m3w2ab",
+        "env_id": null,
+        "error": "verification (deep): rawHash does not match the payload",
+        "location": "ket/instance/2026/12/bkp_01jf3s8m4kq2t9x7n4k5m3w2ab.ketbak",
+        "name": "Nightly instance backup",
+        "plan_id": "bpl_01jf3s8m4kq2t9x7n4k5m3w2ab",
+        "processed_bytes": 18204113,
+        "project_id": null,
+        "raw_bytes": 96112933,
+        "scope": "instance",
+        "status": "ok",
+        "verify_level": "deep",
+        "verify_status": "failed"
+      },
+      "schema": {
+        "properties": {
+          "backup_id": {
+            "type": "string"
+          },
+          "env_id": {
+            "type": "null"
+          },
+          "error": {
+            "type": "string"
+          },
+          "location": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "plan_id": {
+            "type": "string"
+          },
+          "processed_bytes": {
+            "type": "integer"
+          },
+          "project_id": {
+            "type": "null"
+          },
+          "raw_bytes": {
+            "type": "integer"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "verify_level": {
+            "type": "string"
+          },
+          "verify_status": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "org",
+      "subscribable": true,
+      "type": "backup.verify_failed"
+    },
+    {
+      "description": "A broadcast run has every recipient's send queued, or planned no recipients (`run.status` empty). Opens, clicks and goals keep arriving: broadcasts.stats reads them.",
+      "example": {
+        "broadcast_id": "jrn_01h455vb4pex5vsknk084sn02q",
+        "key": "december-newsletter",
+        "name": "December newsletter",
+        "run": {
+          "at": "2026-12-10T09:00:00.000000Z",
+          "cancelled_at": null,
+          "completed_at": "2026-12-10T13:10:00.000000Z",
+          "counts": {
+            "phases": {
+              "holdout": 600,
+              "remainder": 9120,
+              "test": 2280
+            },
+            "recipients": 12000,
+            "variants": {
+              "a": 1140,
+              "b": 1140
+            }
+          },
+          "created_at": "2026-12-10T08:55:00.000000Z",
+          "decide_at": null,
+          "decision": null,
+          "error": null,
+          "id": "bcr_01h455vb4pex5vsknk084sn02q",
+          "mode": "test_then_winner",
+          "paused_from": null,
+          "phase": null,
+          "planned_at": "2026-12-10T08:55:00.000000Z",
+          "run": 1,
+          "status": "completed",
+          "test_sent_at": null,
+          "version": 3,
+          "winner": "b",
+          "winner_reason": "auto"
+        }
+      },
+      "schema": {
+        "properties": {
+          "broadcast_id": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "run": {
+            "properties": {
+              "at": {
+                "format": "date-time",
+                "type": "string"
+              },
+              "cancelled_at": {
+                "type": "null"
+              },
+              "completed_at": {
+                "format": "date-time",
+                "type": "string"
+              },
+              "counts": {
+                "properties": {
+                  "phases": {
+                    "properties": {
+                      "holdout": {
+                        "type": "integer"
+                      },
+                      "remainder": {
+                        "type": "integer"
+                      },
+                      "test": {
+                        "type": "integer"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "recipients": {
+                    "type": "integer"
+                  },
+                  "variants": {
+                    "properties": {
+                      "a": {
+                        "type": "integer"
+                      },
+                      "b": {
+                        "type": "integer"
+                      }
+                    },
+                    "type": "object"
+                  }
+                },
+                "type": "object"
+              },
+              "created_at": {
+                "format": "date-time",
+                "type": "string"
+              },
+              "decide_at": {
+                "type": "null"
+              },
+              "decision": {
+                "type": "null"
+              },
+              "error": {
+                "type": "null"
+              },
+              "id": {
+                "type": "string"
+              },
+              "mode": {
+                "type": "string"
+              },
+              "paused_from": {
+                "type": "null"
+              },
+              "phase": {
+                "type": "null"
+              },
+              "planned_at": {
+                "format": "date-time",
+                "type": "string"
+              },
+              "run": {
+                "type": "integer"
+              },
+              "status": {
+                "type": "string"
+              },
+              "test_sent_at": {
+                "type": "null"
+              },
+              "version": {
+                "type": "integer"
+              },
+              "winner": {
+                "type": "string"
+              },
+              "winner_reason": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "environment",
+      "subscribable": true,
+      "type": "broadcast.run_completed"
+    },
+    {
+      "description": "A broadcast run stopped: its plan or send job failed on every attempt; `run.error` says why. Recipients already sent keep their deliveries; queued pages not yet sent are dropped.",
+      "example": {
+        "broadcast_id": "jrn_01h455vb4pex5vsknk084sn02q",
+        "key": "december-newsletter",
+        "name": "December newsletter",
+        "run": {
+          "at": "2026-12-10T09:00:00.000000Z",
+          "cancelled_at": null,
+          "completed_at": null,
+          "counts": {
+            "phases": {
+              "holdout": 600,
+              "remainder": 9120,
+              "test": 2280
+            },
+            "recipients": 12000,
+            "variants": {
+              "a": 1140,
+              "b": 1140
+            }
+          },
+          "created_at": "2026-12-10T08:55:00.000000Z",
+          "decide_at": null,
+          "decision": null,
+          "error": "recipients could not be written (timeout)",
+          "id": "bcr_01h455vb4pex5vsknk084sn02q",
+          "mode": "test_then_winner",
+          "paused_from": null,
+          "phase": null,
+          "planned_at": "2026-12-10T08:55:00.000000Z",
+          "run": 1,
+          "status": "failed",
+          "test_sent_at": null,
+          "version": 3,
+          "winner": null,
+          "winner_reason": null
+        }
+      },
+      "schema": {
+        "properties": {
+          "broadcast_id": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "run": {
+            "properties": {
+              "at": {
+                "format": "date-time",
+                "type": "string"
+              },
+              "cancelled_at": {
+                "type": "null"
+              },
+              "completed_at": {
+                "type": "null"
+              },
+              "counts": {
+                "properties": {
+                  "phases": {
+                    "properties": {
+                      "holdout": {
+                        "type": "integer"
+                      },
+                      "remainder": {
+                        "type": "integer"
+                      },
+                      "test": {
+                        "type": "integer"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "recipients": {
+                    "type": "integer"
+                  },
+                  "variants": {
+                    "properties": {
+                      "a": {
+                        "type": "integer"
+                      },
+                      "b": {
+                        "type": "integer"
+                      }
+                    },
+                    "type": "object"
+                  }
+                },
+                "type": "object"
+              },
+              "created_at": {
+                "format": "date-time",
+                "type": "string"
+              },
+              "decide_at": {
+                "type": "null"
+              },
+              "decision": {
+                "type": "null"
+              },
+              "error": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "mode": {
+                "type": "string"
+              },
+              "paused_from": {
+                "type": "null"
+              },
+              "phase": {
+                "type": "null"
+              },
+              "planned_at": {
+                "format": "date-time",
+                "type": "string"
+              },
+              "run": {
+                "type": "integer"
+              },
+              "status": {
+                "type": "string"
+              },
+              "test_sent_at": {
+                "type": "null"
+              },
+              "version": {
+                "type": "integer"
+              },
+              "winner": {
+                "type": "null"
+              },
+              "winner_reason": {
+                "type": "null"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "environment",
+      "subscribable": true,
+      "type": "broadcast.run_failed"
+    },
+    {
+      "description": "A broadcast run's recipient snapshot is written: `run.counts` has the recipients per phase (holdout, test, remainder, all) and per variant; `run.status` is scheduled (or empty with no recipients).",
+      "example": {
+        "broadcast_id": "jrn_01h455vb4pex5vsknk084sn02q",
+        "key": "december-newsletter",
+        "name": "December newsletter",
+        "run": {
+          "at": "2026-12-10T09:00:00.000000Z",
+          "cancelled_at": null,
+          "completed_at": null,
+          "counts": {
+            "phases": {
+              "holdout": 600,
+              "remainder": 9120,
+              "test": 2280
+            },
+            "recipients": 12000,
+            "variants": {
+              "a": 1140,
+              "b": 1140
+            }
+          },
+          "created_at": "2026-12-10T08:55:00.000000Z",
+          "decide_at": null,
+          "decision": null,
+          "error": null,
+          "id": "bcr_01h455vb4pex5vsknk084sn02q",
+          "mode": "test_then_winner",
+          "paused_from": null,
+          "phase": null,
+          "planned_at": "2026-12-10T08:55:00.000000Z",
+          "run": 1,
+          "status": "scheduled",
+          "test_sent_at": null,
+          "version": 3,
+          "winner": null,
+          "winner_reason": null
+        }
+      },
+      "schema": {
+        "properties": {
+          "broadcast_id": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "run": {
+            "properties": {
+              "at": {
+                "format": "date-time",
+                "type": "string"
+              },
+              "cancelled_at": {
+                "type": "null"
+              },
+              "completed_at": {
+                "type": "null"
+              },
+              "counts": {
+                "properties": {
+                  "phases": {
+                    "properties": {
+                      "holdout": {
+                        "type": "integer"
+                      },
+                      "remainder": {
+                        "type": "integer"
+                      },
+                      "test": {
+                        "type": "integer"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "recipients": {
+                    "type": "integer"
+                  },
+                  "variants": {
+                    "properties": {
+                      "a": {
+                        "type": "integer"
+                      },
+                      "b": {
+                        "type": "integer"
+                      }
+                    },
+                    "type": "object"
+                  }
+                },
+                "type": "object"
+              },
+              "created_at": {
+                "format": "date-time",
+                "type": "string"
+              },
+              "decide_at": {
+                "type": "null"
+              },
+              "decision": {
+                "type": "null"
+              },
+              "error": {
+                "type": "null"
+              },
+              "id": {
+                "type": "string"
+              },
+              "mode": {
+                "type": "string"
+              },
+              "paused_from": {
+                "type": "null"
+              },
+              "phase": {
+                "type": "null"
+              },
+              "planned_at": {
+                "format": "date-time",
+                "type": "string"
+              },
+              "run": {
+                "type": "integer"
+              },
+              "status": {
+                "type": "string"
+              },
+              "test_sent_at": {
+                "type": "null"
+              },
+              "version": {
+                "type": "integer"
+              },
+              "winner": {
+                "type": "null"
+              },
+              "winner_reason": {
+                "type": "null"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "environment",
+      "subscribable": true,
+      "type": "broadcast.run_planned"
+    },
+    {
+      "description": "A broadcast run sends its first page of recipients; `run.status` is sending.",
+      "example": {
+        "broadcast_id": "jrn_01h455vb4pex5vsknk084sn02q",
+        "key": "december-newsletter",
+        "name": "December newsletter",
+        "run": {
+          "at": "2026-12-10T09:00:00.000000Z",
+          "cancelled_at": null,
+          "completed_at": null,
+          "counts": {
+            "phases": {
+              "holdout": 600,
+              "remainder": 9120,
+              "test": 2280
+            },
+            "recipients": 12000,
+            "variants": {
+              "a": 1140,
+              "b": 1140
+            }
+          },
+          "created_at": "2026-12-10T08:55:00.000000Z",
+          "decide_at": null,
+          "decision": null,
+          "error": null,
+          "id": "bcr_01h455vb4pex5vsknk084sn02q",
+          "mode": "test_then_winner",
+          "paused_from": null,
+          "phase": null,
+          "planned_at": "2026-12-10T08:55:00.000000Z",
+          "run": 1,
+          "status": "sending",
+          "test_sent_at": null,
+          "version": 3,
+          "winner": null,
+          "winner_reason": null
+        }
+      },
+      "schema": {
+        "properties": {
+          "broadcast_id": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "run": {
+            "properties": {
+              "at": {
+                "format": "date-time",
+                "type": "string"
+              },
+              "cancelled_at": {
+                "type": "null"
+              },
+              "completed_at": {
+                "type": "null"
+              },
+              "counts": {
+                "properties": {
+                  "phases": {
+                    "properties": {
+                      "holdout": {
+                        "type": "integer"
+                      },
+                      "remainder": {
+                        "type": "integer"
+                      },
+                      "test": {
+                        "type": "integer"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "recipients": {
+                    "type": "integer"
+                  },
+                  "variants": {
+                    "properties": {
+                      "a": {
+                        "type": "integer"
+                      },
+                      "b": {
+                        "type": "integer"
+                      }
+                    },
+                    "type": "object"
+                  }
+                },
+                "type": "object"
+              },
+              "created_at": {
+                "format": "date-time",
+                "type": "string"
+              },
+              "decide_at": {
+                "type": "null"
+              },
+              "decision": {
+                "type": "null"
+              },
+              "error": {
+                "type": "null"
+              },
+              "id": {
+                "type": "string"
+              },
+              "mode": {
+                "type": "string"
+              },
+              "paused_from": {
+                "type": "null"
+              },
+              "phase": {
+                "type": "null"
+              },
+              "planned_at": {
+                "format": "date-time",
+                "type": "string"
+              },
+              "run": {
+                "type": "integer"
+              },
+              "status": {
+                "type": "string"
+              },
+              "test_sent_at": {
+                "type": "null"
+              },
+              "version": {
+                "type": "integer"
+              },
+              "winner": {
+                "type": "null"
+              },
+              "winner_reason": {
+                "type": "null"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "environment",
+      "subscribable": true,
+      "type": "broadcast.run_started"
+    },
+    {
+      "description": "A test_then_winner run has its winner: `run.winner`, `run.winner_reason` (auto, fallback or manual) and `run.decision` (metric, per-variant rates and probability to be best, exclusions). The remainder is sent next.",
+      "example": {
+        "broadcast_id": "jrn_01h455vb4pex5vsknk084sn02q",
+        "key": "december-newsletter",
+        "name": "December newsletter",
+        "run": {
+          "at": "2026-12-10T09:00:00.000000Z",
+          "cancelled_at": null,
+          "completed_at": null,
+          "counts": {
+            "phases": {
+              "holdout": 600,
+              "remainder": 9120,
+              "test": 2280
+            },
+            "recipients": 12000,
+            "variants": {
+              "a": 1140,
+              "b": 1140
+            }
+          },
+          "created_at": "2026-12-10T08:55:00.000000Z",
+          "decide_at": null,
+          "decision": {
+            "metric": "click_rate",
+            "reason": "b is best with probability 0.98",
+            "variants": {
+              "a": {
+                "prob_best": 0.02,
+                "rate": 0.031
+              },
+              "b": {
+                "prob_best": 0.98,
+                "rate": 0.044
+              }
+            }
+          },
+          "error": null,
+          "id": "bcr_01h455vb4pex5vsknk084sn02q",
+          "mode": "test_then_winner",
+          "paused_from": null,
+          "phase": null,
+          "planned_at": "2026-12-10T08:55:00.000000Z",
+          "run": 1,
+          "status": "sending",
+          "test_sent_at": null,
+          "version": 3,
+          "winner": "b",
+          "winner_reason": "auto"
+        }
+      },
+      "schema": {
+        "properties": {
+          "broadcast_id": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "run": {
+            "properties": {
+              "at": {
+                "format": "date-time",
+                "type": "string"
+              },
+              "cancelled_at": {
+                "type": "null"
+              },
+              "completed_at": {
+                "type": "null"
+              },
+              "counts": {
+                "properties": {
+                  "phases": {
+                    "properties": {
+                      "holdout": {
+                        "type": "integer"
+                      },
+                      "remainder": {
+                        "type": "integer"
+                      },
+                      "test": {
+                        "type": "integer"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "recipients": {
+                    "type": "integer"
+                  },
+                  "variants": {
+                    "properties": {
+                      "a": {
+                        "type": "integer"
+                      },
+                      "b": {
+                        "type": "integer"
+                      }
+                    },
+                    "type": "object"
+                  }
+                },
+                "type": "object"
+              },
+              "created_at": {
+                "format": "date-time",
+                "type": "string"
+              },
+              "decide_at": {
+                "type": "null"
+              },
+              "decision": {
+                "properties": {
+                  "metric": {
+                    "type": "string"
+                  },
+                  "reason": {
+                    "type": "string"
+                  },
+                  "variants": {
+                    "properties": {
+                      "a": {
+                        "properties": {
+                          "prob_best": {
+                            "type": "number"
+                          },
+                          "rate": {
+                            "type": "number"
+                          }
+                        },
+                        "type": "object"
+                      },
+                      "b": {
+                        "properties": {
+                          "prob_best": {
+                            "type": "number"
+                          },
+                          "rate": {
+                            "type": "number"
+                          }
+                        },
+                        "type": "object"
+                      }
+                    },
+                    "type": "object"
+                  }
+                },
+                "type": "object"
+              },
+              "error": {
+                "type": "null"
+              },
+              "id": {
+                "type": "string"
+              },
+              "mode": {
+                "type": "string"
+              },
+              "paused_from": {
+                "type": "null"
+              },
+              "phase": {
+                "type": "null"
+              },
+              "planned_at": {
+                "format": "date-time",
+                "type": "string"
+              },
+              "run": {
+                "type": "integer"
+              },
+              "status": {
+                "type": "string"
+              },
+              "test_sent_at": {
+                "type": "null"
+              },
+              "version": {
+                "type": "integer"
+              },
+              "winner": {
+                "type": "string"
+              },
+              "winner_reason": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "environment",
+      "subscribable": true,
+      "type": "broadcast.winner_selected"
+    },
+    {
+      "description": "A computed value of a webhook-enabled key was set, deleted or expired early; at most one per (environment, key, subject) and second, carrying the latest version. `value` is left out above 16 KiB.",
+      "example": {
+        "deleted": false,
+        "etag": "\"7\"",
+        "expires_at": null,
+        "key": "pricing",
+        "scope": "global",
+        "updated_at": "2026-11-21T10:00:00.000000Z",
+        "user_id": null,
+        "value": {
+          "plan": "pro"
+        },
+        "version": 7
+      },
+      "schema": {
+        "properties": {
+          "deleted": {
+            "type": "boolean"
+          },
+          "etag": {
+            "type": "string"
+          },
+          "expires_at": {
+            "type": "null"
+          },
+          "key": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "updated_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "user_id": {
+            "type": "null"
+          },
+          "value": {
+            "properties": {
+              "plan": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "version": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "environment",
+      "subscribable": true,
+      "type": "computed.updated"
+    },
+    {
+      "description": "An app-DB connector failed 5 times in a row on a node and its circuit opened; `error` is the last connection error. Scripts and connectors.query get `unavailable` for 30 s, then one call retries.",
+      "example": {
+        "connector_id": "cnn_01h455vb4pex5vsknk084sn02q",
+        "error": "connection refused",
+        "kind": "postgres",
+        "name": "main",
+        "status": "failing"
+      },
+      "schema": {
+        "properties": {
+          "connector_id": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "environment",
+      "subscribable": true,
+      "type": "connector.failing"
+    },
+    {
+      "description": "A failing app-DB connector answered again and its circuit closed.",
+      "example": {
+        "connector_id": "cnn_01h455vb4pex5vsknk084sn02q",
+        "error": null,
+        "kind": "postgres",
+        "name": "main",
+        "status": "ok"
+      },
+      "schema": {
+        "properties": {
+          "connector_id": {
+            "type": "string"
+          },
+          "error": {
+            "type": "null"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "environment",
+      "subscribable": true,
+      "type": "connector.recovered"
+    },
+    {
+      "description": "A CRM sync (audiences.create_sync) had 3 runs in a row whose writes all failed, or that failed as a whole (credentials, schema setup, cohort); `error` is the last failure. It keeps running on its schedule.",
+      "example": {
+        "cohort_id": "coh_01h455vb4pex5vsknk084sn02q",
+        "destination": "HubSpot",
+        "destination_id": "sdn_01h455vb4pex5vsknk084sn02q",
+        "error": "http 401: Authentication credentials not found",
+        "failures": 3,
+        "kind": "hubspot",
+        "status": "failing",
+        "sync_id": "asy_01h455vb4pex5vsknk084sn02q"
+      },
+      "schema": {
+        "properties": {
+          "cohort_id": {
+            "type": "string"
+          },
+          "destination": {
+            "type": "string"
+          },
+          "destination_id": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          },
+          "failures": {
+            "type": "integer"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "sync_id": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "environment",
+      "subscribable": true,
+      "type": "crm_sync.failing"
+    },
+    {
+      "description": "A failing CRM sync wrote records again (or was resumed and ran without failures).",
+      "example": {
+        "cohort_id": "coh_01h455vb4pex5vsknk084sn02q",
+        "destination": "HubSpot",
+        "destination_id": "sdn_01h455vb4pex5vsknk084sn02q",
+        "error": null,
+        "failures": 0,
+        "kind": "hubspot",
+        "status": "active",
+        "sync_id": "asy_01h455vb4pex5vsknk084sn02q"
+      },
+      "schema": {
+        "properties": {
+          "cohort_id": {
+            "type": "string"
+          },
+          "destination": {
+            "type": "string"
+          },
+          "destination_id": {
+            "type": "string"
+          },
+          "error": {
+            "type": "null"
+          },
+          "failures": {
+            "type": "integer"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "sync_id": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "environment",
+      "subscribable": true,
+      "type": "crm_sync.recovered"
+    },
+    {
+      "description": "A data subject request finished: erasure physically applied, export built, objection or restriction in force, or rectification applied. Propagate it to your own copies of the person's data.",
+      "example": {
+        "completed_at": null,
+        "deadline_at": "2026-12-21T10:00:00.000000Z",
+        "error": null,
+        "id": "dsr_01h455vb4pex5vsknk084sn02q",
+        "logically_done_at": "2026-11-21T10:20:00.000000Z",
+        "reference": "ZD-4411",
+        "region": "gdpr",
+        "requested_at": "2026-11-21T10:00:00.000000Z",
+        "requested_by": "key_01h455vb4pex5vsknk084sn02q",
+        "status": "logically_complete",
+        "subject_kind": "app_user_id",
+        "type": "erase"
+      },
+      "schema": {
+        "properties": {
+          "completed_at": {
+            "type": "null"
+          },
+          "deadline_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "error": {
+            "type": "null"
+          },
+          "id": {
+            "type": "string"
+          },
+          "logically_done_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "reference": {
+            "type": "string"
+          },
+          "region": {
+            "type": "string"
+          },
+          "requested_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "requested_by": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "subject_kind": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "environment",
+      "subscribable": true,
+      "type": "dsr.completed"
+    },
+    {
+      "description": "An access request's export is ready: `download_url` is a link to the zip valid until `download_expires_at` (7 days, then the export is deleted), for your backend to hand to the person.",
+      "example": {
+        "completed_at": null,
+        "deadline_at": "2026-12-21T10:00:00.000000Z",
+        "download_expires_at": "2026-11-28T10:00:00.000000Z",
+        "download_url": "https://ket.example.com/api/v1/objects/eyJr.c2ln",
+        "error": null,
+        "id": "dsr_01h455vb4pex5vsknk084sn02q",
+        "logically_done_at": "2026-11-21T10:20:00.000000Z",
+        "reference": "ZD-4411",
+        "region": "gdpr",
+        "requested_at": "2026-11-21T10:00:00.000000Z",
+        "requested_by": "key_01h455vb4pex5vsknk084sn02q",
+        "status": "complete",
+        "subject_kind": "app_user_id",
+        "type": "access"
+      },
+      "schema": {
+        "properties": {
+          "completed_at": {
+            "type": "null"
+          },
+          "deadline_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "download_expires_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "download_url": {
+            "type": "string"
+          },
+          "error": {
+            "type": "null"
+          },
+          "id": {
+            "type": "string"
+          },
+          "logically_done_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "reference": {
+            "type": "string"
+          },
+          "region": {
+            "type": "string"
+          },
+          "requested_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "requested_by": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "subject_kind": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "environment",
+      "subscribable": true,
+      "type": "dsr.export_ready"
+    },
+    {
+      "description": "A data subject request failed: `error` says which stores could not be erased or why the subject could not be resolved. dsr.get shows the per-store tasks.",
+      "example": {
+        "completed_at": null,
+        "deadline_at": "2026-12-21T10:00:00.000000Z",
+        "error": null,
+        "id": "dsr_01h455vb4pex5vsknk084sn02q",
+        "logically_done_at": "2026-11-21T10:20:00.000000Z",
+        "reference": "ZD-4411",
+        "region": "gdpr",
+        "requested_at": "2026-11-21T10:00:00.000000Z",
+        "requested_by": "key_01h455vb4pex5vsknk084sn02q",
+        "status": "logically_complete",
+        "subject_kind": "app_user_id",
+        "type": "erase"
+      },
+      "schema": {
+        "properties": {
+          "completed_at": {
+            "type": "null"
+          },
+          "deadline_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "error": {
+            "type": "null"
+          },
+          "id": {
+            "type": "string"
+          },
+          "logically_done_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "reference": {
+            "type": "string"
+          },
+          "region": {
+            "type": "string"
+          },
+          "requested_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "requested_by": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "subject_kind": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "environment",
+      "subscribable": true,
+      "type": "dsr.failed"
+    },
+    {
+      "description": "A data subject erasure is logically complete: every store verified that none of the person's data is visible any more. Physical removal follows within the weekly purge (dsr.completed).",
+      "example": {
+        "completed_at": null,
+        "deadline_at": "2026-12-21T10:00:00.000000Z",
+        "error": null,
+        "id": "dsr_01h455vb4pex5vsknk084sn02q",
+        "logically_done_at": "2026-11-21T10:20:00.000000Z",
+        "reference": "ZD-4411",
+        "region": "gdpr",
+        "requested_at": "2026-11-21T10:00:00.000000Z",
+        "requested_by": "key_01h455vb4pex5vsknk084sn02q",
+        "status": "logically_complete",
+        "subject_kind": "app_user_id",
+        "type": "erase"
+      },
+      "schema": {
+        "properties": {
+          "completed_at": {
+            "type": "null"
+          },
+          "deadline_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "error": {
+            "type": "null"
+          },
+          "id": {
+            "type": "string"
+          },
+          "logically_done_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "reference": {
+            "type": "string"
+          },
+          "region": {
+            "type": "string"
+          },
+          "requested_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "requested_by": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "subject_kind": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "environment",
+      "subscribable": true,
+      "type": "dsr.logically_complete"
+    },
+    {
+      "description": "An environment was created in one of the org's projects.",
+      "example": {
+        "id": "env_01h455vb4pex5vsknk084sn02q",
+        "kind": "staging",
+        "name": "Staging",
+        "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+        "slug": "staging"
+      },
+      "schema": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "org",
+      "subscribable": true,
+      "type": "environment.created"
+    },
+    {
+      "description": "Not sent yet (no Op emits it in this version). An environment was deleted with its data (shredded).",
+      "example": {
+        "id": "env_01h455vb4pex5vsknk084sn02q",
+        "kind": "staging",
+        "name": "Staging",
+        "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+        "slug": "staging"
+      },
+      "schema": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "org",
+      "subscribable": true,
+      "type": "environment.deleted"
+    },
+    {
+      "description": "An experiment was concluded: `decision` holds the shipped variant, who, when and the comment.",
+      "example": {
+        "decision": {
+          "at": "2026-03-15T10:00:00Z",
+          "by": "mem_01h455vb4pex5vsknk084sn02q",
+          "comment": null,
+          "ship": "on"
+        },
+        "experiment_id": "exp_01h455vb4pex5vsknk084sn02q",
+        "flag_key": "new-checkout",
+        "key": "checkout-v2",
+        "status": "concluded"
+      },
+      "schema": {
+        "properties": {
+          "decision": {
+            "properties": {
+              "at": {
+                "format": "date-time",
+                "type": "string"
+              },
+              "by": {
+                "type": "string"
+              },
+              "comment": {
+                "type": "null"
+              },
+              "ship": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "experiment_id": {
+            "type": "string"
+          },
+          "flag_key": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "environment",
+      "subscribable": true,
+      "type": "experiment.concluded"
+    },
+    {
+      "description": "An experiment analysis found a guardrail metric harmed (one-sided test at guardrail_alpha, sequential when the experiment is). Sent when a metric x variant pair is newly breached in the current window (`new`; `breached` lists all); `stopped` is true when stop_on_guardrail stopped it.",
+      "example": {
+        "breached": [
+          {
+            "key": "errors",
+            "metric": "met_01h455vb4pex5vsknk084sn02q",
+            "variant": "on"
+          }
+        ],
+        "experiment_id": "exp_01h455vb4pex5vsknk084sn02q",
+        "flag_key": "new-checkout",
+        "key": "checkout-v2",
+        "new": [
+          {
+            "key": "errors",
+            "metric": "met_01h455vb4pex5vsknk084sn02q",
+            "variant": "on"
+          }
+        ],
+        "srm": {
+          "ok": true,
+          "p": 0.41
+        },
+        "stopped": true
+      },
+      "schema": {
+        "properties": {
+          "breached": {
+            "items": {
+              "properties": {
+                "key": {
+                  "type": "string"
+                },
+                "metric": {
+                  "type": "string"
+                },
+                "variant": {
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "experiment_id": {
+            "type": "string"
+          },
+          "flag_key": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "new": {
+            "items": {
+              "properties": {
+                "key": {
+                  "type": "string"
+                },
+                "metric": {
+                  "type": "string"
+                },
+                "variant": {
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "srm": {
+            "properties": {
+              "ok": {
+                "type": "boolean"
+              },
+              "p": {
+                "type": "number"
+              }
+            },
+            "type": "object"
+          },
+          "stopped": {
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "environment",
+      "subscribable": true,
+      "type": "experiment.guardrail_breached"
+    },
+    {
+      "description": "An experiment analysis found a sample ratio mismatch (chi-squared of exposed units against the split weights below srm_alpha): its results are untrustworthy until the cause is fixed.",
+      "example": {
+        "experiment_id": "exp_01h455vb4pex5vsknk084sn02q",
+        "flag_key": "new-checkout",
+        "key": "checkout-v2",
+        "srm": {
+          "ok": false,
+          "p": 0.0002
+        }
+      },
+      "schema": {
+        "properties": {
+          "experiment_id": {
+            "type": "string"
+          },
+          "flag_key": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "srm": {
+            "properties": {
+              "ok": {
+                "type": "boolean"
+              },
+              "p": {
+                "type": "number"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "environment",
+      "subscribable": true,
+      "type": "experiment.srm_mismatch"
+    },
+    {
+      "description": "An experiment started (or restarted, `restart` true: its analysis window starts over).",
+      "example": {
+        "experiment_id": "exp_01h455vb4pex5vsknk084sn02q",
+        "flag_key": "new-checkout",
+        "key": "checkout-v2",
+        "restart": false,
+        "started_at": "2026-03-01T10:00:00.000Z",
+        "status": "running"
+      },
+      "schema": {
+        "properties": {
+          "experiment_id": {
+            "type": "string"
+          },
+          "flag_key": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "restart": {
+            "type": "boolean"
+          },
+          "started_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "environment",
+      "subscribable": true,
+      "type": "experiment.started"
+    },
+    {
+      "description": "An experiment stopped: `reason` `manual` (experiments.stop) or `guardrail` (a breach with stop_on_guardrail; `breached` lists the harmed metrics and variants).",
+      "example": {
+        "experiment_id": "exp_01h455vb4pex5vsknk084sn02q",
+        "flag_key": "new-checkout",
+        "key": "checkout-v2",
+        "reason": "manual",
+        "status": "stopped",
+        "stopped_at": "2026-03-15T10:00:00.000Z"
+      },
+      "schema": {
+        "properties": {
+          "experiment_id": {
+            "type": "string"
+          },
+          "flag_key": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "stopped_at": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "environment",
+      "subscribable": true,
+      "type": "experiment.stopped"
+    },
+    {
+      "description": "A batch export run failed after its last attempt, or an ad-hoc export failed; `error` says why.",
+      "example": {
+        "bytes": null,
+        "download_url": null,
+        "error": "the result exceeds the export row limit",
+        "format": "csv",
+        "id": "exr_01h455vb4pex5vsknk084sn02r",
+        "kind": "adhoc",
+        "rows": null,
+        "status": "failed"
+      },
+      "schema": {
+        "properties": {
+          "bytes": {
+            "type": "null"
+          },
+          "download_url": {
+            "type": "null"
+          },
+          "error": {
+            "type": "string"
+          },
+          "format": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "rows": {
+            "type": "null"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "environment",
+      "subscribable": true,
+      "type": "export.failed"
+    },
+    {
+      "description": "A batch export run (`kind: batch`) or an ad-hoc export (`kind: adhoc`, with a 24 h `download_url`) succeeded.",
+      "example": {
+        "destination_id": "whk_01h455vb4pex5vsknk084sn02q",
+        "destination_kind": "s3",
+        "error": null,
+        "id": "exr_01h455vb4pex5vsknk084sn02q",
+        "kind": "batch",
+        "status": "succeeded",
+        "tables": {
+          "events": {
+            "files": [
+              "exr_01h455vb4pex5vsknk084sn02q-0.parquet"
+            ],
+            "rows": 1200
+          }
+        },
+        "window_end": "2026-03-01T10:00:00.000000Z",
+        "window_start": "2026-03-01T09:00:00.000000Z"
+      },
+      "schema": {
+        "properties": {
+          "destination_id": {
+            "type": "string"
+          },
+          "destination_kind": {
+            "type": "string"
+          },
+          "error": {
+            "type": "null"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "tables": {
+            "properties": {
+              "events": {
+                "properties": {
+                  "files": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "rows": {
+                    "type": "integer"
+                  }
+                },
+                "type": "object"
+              }
+            },
+            "type": "object"
+          },
+          "window_end": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "window_start": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "environment",
+      "subscribable": true,
+      "type": "export.succeeded"
+    },
+    {
+      "description": "Feedback was submitted: the stored row after the feedback.submitted hook's effects, without the contact email and the app's user ids (feedback.get with pii:read has them). Estimates are not sent.",
+      "example": {
+        "category": "checkout",
+        "crash_id": null,
+        "has_screenshot": true,
+        "id": "fbk_01h455vb4pex5vsknk084sn02q",
+        "inserted_at": "2026-11-21T10:00:00.000000Z",
+        "kind": "bug",
+        "message": "Coupon field does nothing",
+        "rating": null,
+        "sentiment": {
+          "label": "Negative",
+          "score": 0.0,
+          "value": "negative"
+        },
+        "source": "widget",
+        "status": "new",
+        "tags": [
+          "coupon"
+        ],
+        "url": "https://app.example.com/checkout",
+        "user_id": "usr_01h455vb4pex5vsknk084sn02q"
+      },
+      "schema": {
+        "properties": {
+          "category": {
+            "type": "string"
+          },
+          "crash_id": {
+            "type": "null"
+          },
+          "has_screenshot": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "inserted_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "rating": {
+            "type": "null"
+          },
+          "sentiment": {
+            "properties": {
+              "label": {
+                "type": "string"
+              },
+              "score": {
+                "type": "number"
+              },
+              "value": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "source": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "url": {
+            "type": "string"
+          },
+          "user_id": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "environment",
+      "subscribable": true,
+      "type": "feedback.created"
+    },
+    {
+      "description": "An archived flag's 30 days of serving its frozen state ended: it left every SDK payload, so callers now get their own default (FLAG_NOT_FOUND). flags.restore still brings it back.",
+      "example": {
+        "archived_at": "2026-10-21T10:00:00.000000Z",
+        "flag_id": "flg_01h455vb4pex5vsknk084sn02q",
+        "key": "old-banner",
+        "project_id": "prj_01h455vb4pex5vsknk084sn02q"
+      },
+      "schema": {
+        "properties": {
+          "archived_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "flag_id": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "project_id": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "environment",
+      "subscribable": true,
+      "type": "flag.archive_ended"
+    },
+    {
+      "description": "A flag's state in this environment changed: `change` says what (enabled, disabled, rules, default, targets, …), `changes` lists the fields, `version` is the new state version.",
+      "example": {
+        "change": "rules",
+        "changes": [
+          "rules"
+        ],
+        "enabled": true,
+        "flag_id": "flg_01h455vb4pex5vsknk084sn02q",
+        "flag_key": "new-checkout",
+        "version": 7
+      },
+      "schema": {
+        "properties": {
+          "change": {
+            "type": "string"
+          },
+          "changes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "flag_id": {
+            "type": "string"
+          },
+          "flag_key": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "environment",
+      "subscribable": true,
+      "type": "flag.changed"
+    },
+    {
+      "description": "The last code reference of a live flag disappeared from the uploads of `ket flags scan` (flags.upload_code_refs); sent by the next lifecycle check, once per removal.",
+      "example": {
+        "flag_id": "flg_01h455vb4pex5vsknk084sn02q",
+        "key": "old-banner",
+        "owner_member_id": null,
+        "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+        "refs_removed_at": "2026-11-21T10:00:00.000000Z"
+      },
+      "schema": {
+        "properties": {
+          "flag_id": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "owner_member_id": {
+            "type": "null"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "refs_removed_at": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "environment",
+      "subscribable": true,
+      "type": "flag.code_refs_removed"
+    },
+    {
+      "description": "A guarded rollout plan found a regression (the sequential test on treatment vs fall-through control, or an absolute cap) and halted: `pause` stops advancing, `rollback` also set the rule's rollout to 0. `guards` carries the evidence of each breached guard. Resume is manual.",
+      "example": {
+        "action": "rollback",
+        "flag_key": "new-checkout",
+        "guards": [
+          {
+            "bound": 0.92,
+            "breached": true,
+            "control": {
+              "mean": 0.012,
+              "n": 10800
+            },
+            "lift": 1.58,
+            "metric": "$crash_rate",
+            "reason": "relative_increase",
+            "treatment": {
+              "mean": 0.031,
+              "n": 1200
+            }
+          }
+        ],
+        "plan_id": "frp_01h455vb4pex5vsknk084sn02q",
+        "rollout": 0,
+        "rule_id": "r2"
+      },
+      "schema": {
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "flag_key": {
+            "type": "string"
+          },
+          "guards": {
+            "items": {
+              "properties": {
+                "bound": {
+                  "type": "number"
+                },
+                "breached": {
+                  "type": "boolean"
+                },
+                "control": {
+                  "properties": {
+                    "mean": {
+                      "type": "number"
+                    },
+                    "n": {
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                },
+                "lift": {
+                  "type": "number"
+                },
+                "metric": {
+                  "type": "string"
+                },
+                "reason": {
+                  "type": "string"
+                },
+                "treatment": {
+                  "properties": {
+                    "mean": {
+                      "type": "number"
+                    },
+                    "n": {
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "plan_id": {
+            "type": "string"
+          },
+          "rollout": {
+            "type": "integer"
+          },
+          "rule_id": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "environment",
+      "subscribable": true,
+      "type": "flag.rollout_halted"
+    },
+    {
+      "description": "A scheduled flag change could not apply at its time (re-validated against the current state, e.g. a rule or variant it names is gone, or the flag was archived); it is `failed` and nothing changed.",
+      "example": {
+        "error": "flag new-checkout is archived",
+        "flag_key": "new-checkout",
+        "patch": {
+          "enabled": true
+        },
+        "run_at": "2026-12-01T09:00:00.000000Z",
+        "scheduled_change_id": "fsc_01h455vb4pex5vsknk084sn02q"
+      },
+      "schema": {
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "flag_key": {
+            "type": "string"
+          },
+          "patch": {
+            "properties": {
+              "enabled": {
+                "type": "boolean"
+              }
+            },
+            "type": "object"
+          },
+          "run_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "scheduled_change_id": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "environment",
+      "subscribable": true,
+      "type": "flag.scheduled_change_failed"
+    },
+    {
+      "description": "The daily flag lifecycle check found a temporary flag newly stale: launched (one variant served for 14 days, no change), inactive (no evaluation or exposure for 30 days), expired or its code references gone. Sent once per flag until it stops being stale. Goes to the project's production env.",
+      "example": {
+        "code_refs": 0,
+        "dominant_variant": "on",
+        "expired": false,
+        "flag_id": "flg_01h455vb4pex5vsknk084sn02q",
+        "inactive": false,
+        "key": "old-banner",
+        "launched": true,
+        "owner_member_id": "mem_01h455vb4pex5vsknk084sn02q",
+        "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+        "refs_removed": false,
+        "safe_to_archive": true,
+        "status": "stale"
+      },
+      "schema": {
+        "properties": {
+          "code_refs": {
+            "type": "integer"
+          },
+          "dominant_variant": {
+            "type": "string"
+          },
+          "expired": {
+            "type": "boolean"
+          },
+          "flag_id": {
+            "type": "string"
+          },
+          "inactive": {
+            "type": "boolean"
+          },
+          "key": {
+            "type": "string"
+          },
+          "launched": {
+            "type": "boolean"
+          },
+          "owner_member_id": {
+            "type": "string"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "refs_removed": {
+            "type": "boolean"
+          },
+          "safe_to_archive": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "environment",
+      "subscribable": true,
+      "type": "flag.stale"
+    },
+    {
+      "description": "Weekly digest (Mondays) of a project's stale flags grouped by owner; `owners` lists each owner (null = no owner) with their stale flags. Not sent when the project has none.",
+      "example": {
+        "count": 1,
+        "owners": [
+          {
+            "flags": [
+              {
+                "code_refs": 0,
+                "key": "old-banner",
+                "stale_since": "2026-11-01T03:15:00.000000Z",
+                "status": "stale"
+              }
+            ],
+            "owner_member_id": "mem_01h455vb4pex5vsknk084sn02q"
+          }
+        ],
+        "project_id": "prj_01h455vb4pex5vsknk084sn02q"
+      },
+      "schema": {
+        "properties": {
+          "count": {
+            "type": "integer"
+          },
+          "owners": {
+            "items": {
+              "properties": {
+                "flags": {
+                  "items": {
+                    "properties": {
+                      "code_refs": {
+                        "type": "integer"
+                      },
+                      "key": {
+                        "type": "string"
+                      },
+                      "stale_since": {
+                        "format": "date-time",
+                        "type": "string"
+                      },
+                      "status": {
+                        "type": "string"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "type": "array"
+                },
+                "owner_member_id": {
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "project_id": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "environment",
+      "subscribable": true,
+      "type": "flag.stale_digest"
+    },
+    {
+      "description": "The flag rules of an environment changed (at most one per environment and second, carrying the newest rules): `payload` is the SDK rule payload `GET /f/v1/rules` serves, `etag` its ETag, so an edge deployment can store it in its KV (`@ket/js/edge` handleRulesWebhook). Above 256 KiB `payload` is null and `payload_omitted` true: fetch /f/v1/rules.",
+      "example": {
+        "env_id": "env_01h455vb4pex5vsknk084sn02q",
+        "etag": "\"3q2-7w\"",
+        "payload": {
+          "env": "env_01h455vb4pex5vsknk084sn02q",
+          "flags": [],
+          "generatedAt": 1795132800000,
+          "regex": {},
+          "segments": {},
+          "sets": {},
+          "v": 1,
+          "version": 42
+        },
+        "payload_omitted": false,
+        "version": 42
+      },
+      "schema": {
+        "properties": {
+          "env_id": {
+            "type": "string"
+          },
+          "etag": {
+            "type": "string"
+          },
+          "payload": {
+            "properties": {
+              "env": {
+                "type": "string"
+              },
+              "flags": {
+                "type": "array"
+              },
+              "generatedAt": {
+                "type": "integer"
+              },
+              "regex": {
+                "properties": {},
+                "type": "object"
+              },
+              "segments": {
+                "properties": {},
+                "type": "object"
+              },
+              "sets": {
+                "properties": {},
+                "type": "object"
+              },
+              "v": {
+                "type": "integer"
+              },
+              "version": {
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          },
+          "payload_omitted": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "environment",
+      "subscribable": true,
+      "type": "flags.rules_changed"
+    },
+    {
+      "description": "A linked git remote failed 3 syncs in a row; `error` is the last failure (unreachable remote, refused credentials, a failed build). Deploys are unaffected; polling and webhooks keep retrying.",
+      "example": {
+        "error": "the remote refused the credentials (HTTP 401)",
+        "failures": 3,
+        "remote_id": "rmt_01h455vb4pex5vsknk084sn02q",
+        "status": "failing",
+        "url": "https://github.com/acme/app.git"
+      },
+      "schema": {
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "failures": {
+            "type": "integer"
+          },
+          "remote_id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "environment",
+      "subscribable": true,
+      "type": "git_remote.failing"
+    },
+    {
+      "description": "A failing linked git remote synced again.",
+      "example": {
+        "error": null,
+        "failures": 0,
+        "remote_id": "rmt_01h455vb4pex5vsknk084sn02q",
+        "status": "ok",
+        "url": "https://github.com/acme/app.git"
+      },
+      "schema": {
+        "properties": {
+          "error": {
+            "type": "null"
+          },
+          "failures": {
+            "type": "integer"
+          },
+          "remote_id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "environment",
+      "subscribable": true,
+      "type": "git_remote.recovered"
+    },
+    {
+      "description": "An alert rule's incident in this environment started firing, or fired again. Event alert rules cannot listen to incident events.",
+      "example": {
+        "firing_at": "2026-12-10T09:02:00.000000Z",
+        "id": "inc_01h455vb4pex5vsknk084sn02q",
+        "resolved_at": null,
+        "rule_id": "alr_01h455vb4pex5vsknk084sn02q",
+        "severity": "critical",
+        "started_at": "2026-12-10T09:00:00.000000Z",
+        "state": "firing",
+        "title": "Checkout errors"
+      },
+      "schema": {
+        "properties": {
+          "firing_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "resolved_at": {
+            "type": "null"
+          },
+          "rule_id": {
+            "type": "string"
+          },
+          "severity": {
+            "type": "string"
+          },
+          "started_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "environment",
+      "subscribable": true,
+      "type": "incident.firing"
+    },
+    {
+      "description": "An alert rule's incident in this environment resolved.",
+      "example": {
+        "firing_at": "2026-12-10T09:02:00.000000Z",
+        "id": "inc_01h455vb4pex5vsknk084sn02q",
+        "resolved_at": "2026-12-10T09:40:00.000000Z",
+        "rule_id": "alr_01h455vb4pex5vsknk084sn02q",
+        "severity": "critical",
+        "started_at": "2026-12-10T09:00:00.000000Z",
+        "state": "resolved",
+        "title": "Checkout errors"
+      },
+      "schema": {
+        "properties": {
+          "firing_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "resolved_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "rule_id": {
+            "type": "string"
+          },
+          "severity": {
+            "type": "string"
+          },
+          "started_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "environment",
+      "subscribable": true,
+      "type": "incident.resolved"
+    },
+    {
+      "description": "An integration failed 3 health checks in a row; `error` is the last failure, `project_id`/`env_id` its scope (null for an org integration).",
+      "example": {
+        "env_id": null,
+        "error": "HTTP 404",
+        "failures": 3,
+        "integration_id": "int_01h455vb4pex5vsknk084sn02q",
+        "kind": "slack",
+        "name": "ops-slack",
+        "project_id": null,
+        "status": "failing"
+      },
+      "schema": {
+        "properties": {
+          "env_id": {
+            "type": "null"
+          },
+          "error": {
+            "type": "string"
+          },
+          "failures": {
+            "type": "integer"
+          },
+          "integration_id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "project_id": {
+            "type": "null"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "org",
+      "subscribable": true,
+      "type": "integration.failing"
+    },
+    {
+      "description": "A failing integration passed its health check again.",
+      "example": {
+        "env_id": null,
+        "error": null,
+        "failures": 0,
+        "integration_id": "int_01h455vb4pex5vsknk084sn02q",
+        "kind": "slack",
+        "name": "ops-slack",
+        "project_id": null,
+        "status": "ok"
+      },
+      "schema": {
+        "properties": {
+          "env_id": {
+            "type": "null"
+          },
+          "error": {
+            "type": "null"
+          },
+          "failures": {
+            "type": "integer"
+          },
+          "integration_id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "project_id": {
+            "type": "null"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "org",
+      "subscribable": true,
+      "type": "integration.recovered"
+    },
+    {
+      "description": "Not sent yet (no Op emits it in this version). A member joined the org or one of its projects (invite accepted, SCIM or SSO provisioning); `role` is the granted role, `project_id` null for an org-level membership.",
+      "example": {
+        "email": "ada@example.com",
+        "member_id": "mem_01h455vb4pex5vsknk084sn02q",
+        "name": "Ada",
+        "project_id": null,
+        "role": "developer"
+      },
+      "schema": {
+        "properties": {
+          "email": {
+            "type": "string"
+          },
+          "member_id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "project_id": {
+            "type": "null"
+          },
+          "role": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "org",
+      "subscribable": true,
+      "type": "member.added"
+    },
+    {
+      "description": "Not sent yet (no Op emits it in this version). A member left the org or a project (removed, deprovisioned by SCIM); `role` is the role it held.",
+      "example": {
+        "email": "ada@example.com",
+        "member_id": "mem_01h455vb4pex5vsknk084sn02q",
+        "name": "Ada",
+        "project_id": null,
+        "role": "developer"
+      },
+      "schema": {
+        "properties": {
+          "email": {
+            "type": "string"
+          },
+          "member_id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "project_id": {
+            "type": "null"
+          },
+          "role": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "org",
+      "subscribable": true,
+      "type": "member.removed"
+    },
+    {
+      "description": "Not sent yet (no Op emits it in this version). A member's role changed; `data.changes.role` is `[old, new]`, `role` in the object is the new one.",
+      "example": {
+        "email": "ada@example.com",
+        "member_id": "mem_01h455vb4pex5vsknk084sn02q",
+        "name": "Ada",
+        "project_id": null,
+        "role": "developer"
+      },
+      "schema": {
+        "properties": {
+          "email": {
+            "type": "string"
+          },
+          "member_id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "project_id": {
+            "type": "null"
+          },
+          "role": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "org",
+      "subscribable": true,
+      "type": "member.role_changed"
+    },
+    {
+      "description": "A message to a user through a `webhook` channel connection (channels.connect): the rendered content (subject, text, html, url, data), the delivery's ids and category, and `to` for email-like payloads. Only the endpoint the connection names receives it, subscribed or not.",
+      "example": {
+        "category": "marketing",
+        "channel": "webhook",
+        "delivery_id": "dlv_01h455vb4pex5vsknk084sn02q",
+        "subject": "New in March",
+        "text": "Three things shipped this month.",
+        "topic": "product_updates",
+        "user_id": "usr_01h455vb4pex5vsknk084sn02q",
+        "vars": {
+          "plan": "pro"
+        }
+      },
+      "schema": {
+        "properties": {
+          "category": {
+            "type": "string"
+          },
+          "channel": {
+            "type": "string"
+          },
+          "delivery_id": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "topic": {
+            "type": "string"
+          },
+          "user_id": {
+            "type": "string"
+          },
+          "vars": {
+            "properties": {
+              "plan": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "environment",
+      "subscribable": true,
+      "type": "message.sent"
+    },
+    {
+      "description": "A behavior policy halted: its guardrails found harm in the policy arm of its experiment (`reason` srm, guardrail or primary_metric, with the breached metrics) or a member halted it (`manual`). Every user of its flags' policy rules gets the fallback until policies.resume.",
+      "example": {
+        "experiment_id": "exp_01h455vb4pex5vsknk084sn02q",
+        "halt_reason": {
+          "at": "2026-03-09T10:17:00Z",
+          "breached": [
+            {
+              "key": "purchase",
+              "metric": "met_01h455vb4pex5vsknk084sn02q"
+            }
+          ],
+          "experiment_id": "exp_01h455vb4pex5vsknk084sn02q",
+          "reason": "primary_metric"
+        },
+        "key": "checkout",
+        "policy_id": "pol_01h455vb4pex5vsknk084sn02q",
+        "previous_status": "active",
+        "reason": "primary_metric"
+      },
+      "schema": {
+        "properties": {
+          "experiment_id": {
+            "type": "string"
+          },
+          "halt_reason": {
+            "properties": {
+              "at": {
+                "format": "date-time",
+                "type": "string"
+              },
+              "breached": {
+                "items": {
+                  "properties": {
+                    "key": {
+                      "type": "string"
+                    },
+                    "metric": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "experiment_id": {
+                "type": "string"
+              },
+              "reason": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "key": {
+            "type": "string"
+          },
+          "policy_id": {
+            "type": "string"
+          },
+          "previous_status": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "environment",
+      "subscribable": true,
+      "type": "policy.halted"
+    },
+    {
+      "description": "Not sent yet (no Op emits it in this version). A project was created in the org.",
+      "example": {
+        "id": "prj_01h455vb4pex5vsknk084sn02q",
+        "name": "App",
+        "org_id": "org_01h455vb4pex5vsknk084sn02q",
+        "slug": "app",
+        "timezone": "UTC"
+      },
+      "schema": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "org_id": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "timezone": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "org",
+      "subscribable": true,
+      "type": "project.created"
+    },
+    {
+      "description": "Not sent yet (no Op emits it in this version). A project was deleted, with its environments and their data (shredded).",
+      "example": {
+        "id": "prj_01h455vb4pex5vsknk084sn02q",
+        "name": "App",
+        "org_id": "org_01h455vb4pex5vsknk084sn02q",
+        "slug": "app",
+        "timezone": "UTC"
+      },
+      "schema": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "org_id": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "timezone": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "org",
+      "subscribable": true,
+      "type": "project.deleted"
+    },
+    {
+      "description": "A deployment of a tracked Railway service changed status, from the project's Railway webhook or the poller's fallback: once per deployment and status. `env_id` is the Ket env the service maps to; `id` is the service id (the subject of alert incidents); `previous_status` is null when Ket had not seen the deployment before.",
+      "example": {
+        "at": "2026-12-10T09:00:00Z",
+        "branch": "main",
+        "commit_message": "Fix checkout totals",
+        "commit_sha": "3f2a1c94d0e1b2a3c4d5e6f708192a3b4c5d6e7f",
+        "deployment_id": "3f2a1c9e-0b1d-4e7f-a8c9-0d1e2f3a4b5c",
+        "id": "5d7e9f1a-2b3c-4d5e-8f60-718293a4b5c6",
+        "integration_id": "int_01h455vb4pex5vsknk084sn02q",
+        "previous_status": "DEPLOYING",
+        "service": "api",
+        "service_id": "5d7e9f1a-2b3c-4d5e-8f60-718293a4b5c6",
+        "source": "webhook",
+        "status": "SUCCESS",
+        "url": "https://api-production.up.railway.app"
+      },
+      "schema": {
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "branch": {
+            "type": "string"
+          },
+          "commit_message": {
+            "type": "string"
+          },
+          "commit_sha": {
+            "type": "string"
+          },
+          "deployment_id": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "integration_id": {
+            "type": "string"
+          },
+          "previous_status": {
+            "type": "string"
+          },
+          "service": {
+            "type": "string"
+          },
+          "service_id": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "environment",
+      "subscribable": true,
+      "type": "railway.deploy_changed"
+    },
+    {
+      "description": "A deployment of a tracked Railway service failed or crashed (status FAILED or CRASHED): the railway.deploy_failed alert metric fires on it; railway.deploy_succeeded resolves the incident. The object is railway.deploy_changed's.",
+      "example": {
+        "at": "2026-12-10T09:00:00Z",
+        "branch": null,
+        "commit_message": null,
+        "commit_sha": null,
+        "deployment_id": "3f2a1c9e-0b1d-4e7f-a8c9-0d1e2f3a4b5c",
+        "id": "5d7e9f1a-2b3c-4d5e-8f60-718293a4b5c6",
+        "integration_id": "int_01h455vb4pex5vsknk084sn02q",
+        "previous_status": "BUILDING",
+        "service": "api",
+        "service_id": "5d7e9f1a-2b3c-4d5e-8f60-718293a4b5c6",
+        "source": "poll",
+        "status": "FAILED",
+        "url": null
+      },
+      "schema": {
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "branch": {
+            "type": "null"
+          },
+          "commit_message": {
+            "type": "null"
+          },
+          "commit_sha": {
+            "type": "null"
+          },
+          "deployment_id": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "integration_id": {
+            "type": "string"
+          },
+          "previous_status": {
+            "type": "string"
+          },
+          "service": {
+            "type": "string"
+          },
+          "service_id": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "url": {
+            "type": "null"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "environment",
+      "subscribable": true,
+      "type": "railway.deploy_failed"
+    },
+    {
+      "description": "A deployment of a tracked Railway service reached SUCCESS; it resolves railway.deploy_failed incidents. The object is railway.deploy_changed's.",
+      "example": {
+        "at": "2026-12-10T09:00:00Z",
+        "branch": null,
+        "commit_message": null,
+        "commit_sha": null,
+        "deployment_id": "3f2a1c9e-0b1d-4e7f-a8c9-0d1e2f3a4b5c",
+        "id": "5d7e9f1a-2b3c-4d5e-8f60-718293a4b5c6",
+        "integration_id": "int_01h455vb4pex5vsknk084sn02q",
+        "previous_status": "DEPLOYING",
+        "service": "api",
+        "service_id": "5d7e9f1a-2b3c-4d5e-8f60-718293a4b5c6",
+        "source": "webhook",
+        "status": "SUCCESS",
+        "url": null
+      },
+      "schema": {
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "branch": {
+            "type": "null"
+          },
+          "commit_message": {
+            "type": "null"
+          },
+          "commit_sha": {
+            "type": "null"
+          },
+          "deployment_id": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "integration_id": {
+            "type": "string"
+          },
+          "previous_status": {
+            "type": "string"
+          },
+          "service": {
+            "type": "string"
+          },
+          "service_id": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "url": {
+            "type": "null"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "environment",
+      "subscribable": true,
+      "type": "railway.deploy_succeeded"
+    },
+    {
+      "description": "A new release was created with releases.create; `project_id` is its project. Releases created implicitly by crashes or sessions send no event.",
+      "example": {
+        "deploys": [],
+        "first_seen_at": "2026-11-20T10:00:00.000000Z",
+        "id": "rel_01h455vb4pex5vsknk084sn02q",
+        "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+        "semver": true,
+        "version": "web@1.4.3"
+      },
+      "schema": {
+        "properties": {
+          "deploys": {
+            "type": "array"
+          },
+          "first_seen_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "semver": {
+            "type": "boolean"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "org",
+      "subscribable": true,
+      "type": "release.created"
+    },
+    {
+      "description": "A deploy of a release to this environment was recorded (releases.deploy, `ket releases deploy`); the same marker crash and release-health charts show.",
+      "example": {
+        "deployed_at": "2026-11-21T08:00:00.000000Z",
+        "env_id": "env_01h455vb4pex5vsknk084sn02q",
+        "id": "0193f1c2-5a2b-7c3d-8e4f-123456789abc",
+        "release_id": "rel_01h455vb4pex5vsknk084sn02q",
+        "url": "https://app.example.com",
+        "version": "web@1.4.3"
+      },
+      "schema": {
+        "properties": {
+          "deployed_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "env_id": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "release_id": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "environment",
+      "subscribable": true,
+      "type": "release.deployed"
+    },
+    {
+      "description": "A project's release source created a Ket release from a forge release or tag: the version after the version template, its commit, forge URL and date. Enriching an existing release sends nothing.",
+      "example": {
+        "commit_sha": "4f2c1d0e9b8a7f6e5d4c3b2a1908f7e6d5c4b3a2",
+        "external_url": "https://github.com/acme/shop/releases/tag/v1.4.3",
+        "integration_id": "int_01h455vb4pex5vsknk084sn02q",
+        "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+        "release_id": "rel_01h455vb4pex5vsknk084sn02q",
+        "released_at": "2026-12-01T10:00:00Z",
+        "repository": "acme/shop",
+        "version": "web@1.4.3"
+      },
+      "schema": {
+        "properties": {
+          "commit_sha": {
+            "type": "string"
+          },
+          "external_url": {
+            "type": "string"
+          },
+          "integration_id": {
+            "type": "string"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "release_id": {
+            "type": "string"
+          },
+          "released_at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "repository": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "org",
+      "subscribable": true,
+      "type": "release.imported"
+    },
+    {
+      "description": "A restore failed or its verification found a mismatch (`error` says why); nothing is rolled back automatically: the `pre_restore_backup_id` backup is the undo, and a resumable run continues with restores.create `resume`.",
+      "example": {
+        "backup_id": "bkp_01jf3s8m4kq2t9x7n4k5m3w2ab",
+        "env_id": "env_01h455vb4pex5vsknk084sn02q",
+        "error": "app_db/flags: 120 rows in the backup, 118 restored",
+        "mode": "replace",
+        "pre_restore_backup_id": "bkp_01jf3s9q0rr4c7t3w1b5n8x6yd",
+        "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+        "restore_id": "rst_01jf3s8m4kq2t9x7n4k5m3w2ab",
+        "scope": "env",
+        "status": "failed"
+      },
+      "schema": {
+        "properties": {
+          "backup_id": {
+            "type": "string"
+          },
+          "env_id": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "pre_restore_backup_id": {
+            "type": "string"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "restore_id": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "org",
+      "subscribable": true,
+      "type": "restore.failed"
+    },
+    {
+      "description": "A restore finished: its rows were loaded and verified against the backup's manifest, caches invalidated and maintenance mode left.",
+      "example": {
+        "backup_id": "bkp_01jf3s8m4kq2t9x7n4k5m3w2ab",
+        "env_id": "env_01h455vb4pex5vsknk084sn02q",
+        "error": null,
+        "mode": "replace",
+        "pre_restore_backup_id": "bkp_01jf3s9q0rr4c7t3w1b5n8x6yd",
+        "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+        "restore_id": "rst_01jf3s8m4kq2t9x7n4k5m3w2ab",
+        "scope": "env",
+        "status": "ok"
+      },
+      "schema": {
+        "properties": {
+          "backup_id": {
+            "type": "string"
+          },
+          "env_id": {
+            "type": "string"
+          },
+          "error": {
+            "type": "null"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "pre_restore_backup_id": {
+            "type": "string"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "restore_id": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "org",
+      "subscribable": true,
+      "type": "restore.finished"
+    },
+    {
+      "description": "A restore began writing: validation and the pre_restore backup are done and its scope is in maintenance mode. Dry runs send no events.",
+      "example": {
+        "backup_id": "bkp_01jf3s8m4kq2t9x7n4k5m3w2ab",
+        "env_id": "env_01h455vb4pex5vsknk084sn02q",
+        "error": null,
+        "mode": "replace",
+        "pre_restore_backup_id": "bkp_01jf3s9q0rr4c7t3w1b5n8x6yd",
+        "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+        "restore_id": "rst_01jf3s8m4kq2t9x7n4k5m3w2ab",
+        "scope": "env",
+        "status": "running"
+      },
+      "schema": {
+        "properties": {
+          "backup_id": {
+            "type": "string"
+          },
+          "env_id": {
+            "type": "string"
+          },
+          "error": {
+            "type": "null"
+          },
+          "mode": {
+            "type": "string"
+          },
+          "pre_restore_backup_id": {
+            "type": "string"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "restore_id": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "org",
+      "subscribable": true,
+      "type": "restore.started"
+    },
+    {
+      "description": "The canary monitor promoted a healthy canary at its last step: it is now the stable deployment.",
+      "example": {
+        "deployment_id": "dpl_01h455vb4pex5vsknk084sn02q",
+        "outcome": "promoted",
+        "reason": "healthy at 25.0 %",
+        "rollout_bp": 10000,
+        "script_id": "scr_01h455vb4pex5vsknk084sn02q",
+        "script_version_id": "scv_01h455vb4pex5vsknk084sn02q"
+      },
+      "schema": {
+        "properties": {
+          "deployment_id": {
+            "type": "string"
+          },
+          "outcome": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "rollout_bp": {
+            "type": "integer"
+          },
+          "script_id": {
+            "type": "string"
+          },
+          "script_version_id": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "environment",
+      "subscribable": true,
+      "type": "script.canary_promoted"
+    },
+    {
+      "description": "The canary monitor rolled a script's canary back: its error rate or p99 crossed the policy limit against stable. `reason` says which. Stable, when one is active, serves every invocation; a canary without an active stable leaves the script unserved.",
+      "example": {
+        "deployment_id": "dpl_01h455vb4pex5vsknk084sn02q",
+        "outcome": "rolled_back",
+        "reason": "error rate 20.0 % over 1.5 % (stable 0.5 %)",
+        "rollout_bp": 1000,
+        "script_id": "scr_01h455vb4pex5vsknk084sn02q",
+        "script_version_id": "scv_01h455vb4pex5vsknk084sn02q"
+      },
+      "schema": {
+        "properties": {
+          "deployment_id": {
+            "type": "string"
+          },
+          "outcome": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "rollout_bp": {
+            "type": "integer"
+          },
+          "script_id": {
+            "type": "string"
+          },
+          "script_version_id": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "environment",
+      "subscribable": true,
+      "type": "script.canary_rolled_back"
+    },
+    {
+      "description": "The canary monitor moved a healthy canary to its next rollout step; `rollout_bp` is the new share in basis points.",
+      "example": {
+        "deployment_id": "dpl_01h455vb4pex5vsknk084sn02q",
+        "outcome": "stepped",
+        "reason": "healthy at 5.0 %",
+        "rollout_bp": 2500,
+        "script_id": "scr_01h455vb4pex5vsknk084sn02q",
+        "script_version_id": "scv_01h455vb4pex5vsknk084sn02q"
+      },
+      "schema": {
+        "properties": {
+          "deployment_id": {
+            "type": "string"
+          },
+          "outcome": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "rollout_bp": {
+            "type": "integer"
+          },
+          "script_id": {
+            "type": "string"
+          },
+          "script_version_id": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "environment",
+      "subscribable": true,
+      "type": "script.canary_stepped"
+    },
+    {
+      "description": "A script version went live in this environment (scripts.deploy, an approved deploy request, a git deploy or scripts.rollback with `rollback` true).",
+      "example": {
+        "deployment_id": "dpl_01h455vb4pex5vsknk084sn02q",
+        "reason": null,
+        "rollback": false,
+        "rollout_bp": 10000,
+        "script_id": "scr_01h455vb4pex5vsknk084sn02q",
+        "script_version_id": "scv_01h455vb4pex5vsknk084sn02q",
+        "slug": "welcome",
+        "track": "stable",
+        "version": 4
+      },
+      "schema": {
+        "properties": {
+          "deployment_id": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "null"
+          },
+          "rollback": {
+            "type": "boolean"
+          },
+          "rollout_bp": {
+            "type": "integer"
+          },
+          "script_id": {
+            "type": "string"
+          },
+          "script_version_id": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "track": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "environment",
+      "subscribable": true,
+      "type": "script.deployed"
+    },
+    {
+      "description": "A script version was quarantined after repeated watchdog kills: its active deployments in the environment are `quarantined` until `scripts.resume`; a canary or stable fallback serves meanwhile.",
+      "example": {
+        "deployment_id": "dpl_01h455vb4pex5vsknk084sn02q",
+        "outcome": "quarantined",
+        "reason": "quarantined after repeated watchdog kills",
+        "script_id": "scr_01h455vb4pex5vsknk084sn02q",
+        "script_version_id": "scv_01h455vb4pex5vsknk084sn02q",
+        "track": "stable"
+      },
+      "schema": {
+        "properties": {
+          "deployment_id": {
+            "type": "string"
+          },
+          "outcome": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "script_id": {
+            "type": "string"
+          },
+          "script_version_id": {
+            "type": "string"
+          },
+          "track": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "environment",
+      "subscribable": true,
+      "type": "script.quarantined"
+    },
+    {
+      "description": "Not sent yet (no Op emits it in this version). An SSO (OIDC or SAML) connection of the org was created, updated, enabled, disabled or deleted; `change` names which. Secrets and certificates are never included.",
+      "example": {
+        "change": "updated",
+        "enabled": true,
+        "id": "sso_01h455vb4pex5vsknk084sn02q",
+        "kind": "oidc"
+      },
+      "schema": {
+        "properties": {
+          "change": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "org",
+      "subscribable": true,
+      "type": "sso.connection_changed"
+    },
+    {
+      "description": "Sent by webhooks.test only; every endpoint receives it regardless of its events.",
+      "example": {
+        "endpoint_id": "whk_01h455vb4pex5vsknk084sn02q"
+      },
+      "schema": {
+        "properties": {
+          "endpoint_id": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "environment",
+      "subscribable": false,
+      "type": "webhook.test"
+    }
+  ],
+  "headers": [
+    "webhook-id",
+    "webhook-timestamp",
+    "webhook-signature"
+  ],
+  "retries_s": [
+    5,
+    300,
+    1800,
+    7200,
+    18000,
+    36000,
+    36000
+  ]
+}

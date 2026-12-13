@@ -19,7 +19,7 @@ PUT /api/v1/projects/{project_id}/release-source
 | Idempotent | yes |
 | MCP tool | [`release_sources_update`](../../mcp/crashes.md#release_sources_update) |
 
-Creates or changes the project's release source (14 §5): forge releases or tags become Ket releases, deployments become deploy markers. Settings: from (releases | tags; Bitbucket tags only), tag_filter (glob, default *), version_template (default {tag}; {tag}, {tag_without_v}, {version}), templates ([{match, template}], first matching glob wins), include_prereleases (true), drafts (false), environment_map (forge environment or branch → Ket env slug), path_map (stack path prefix → repository path prefix). A new source, or one pointed at another install or
+Creates or changes the project's release source: forge releases or tags become Ket releases, deployments become deploy markers. Settings: from (releases | tags; Bitbucket tags only), tag_filter (glob, default *), version_template (default {tag}; {tag}, {tag_without_v}, {version}), templates ([{match, template}], first matching glob wins), include_prereleases (true), drafts (false), environment_map (forge environment or branch → Ket env slug), path_map (stack path prefix → repository path prefix). A new source, or one pointed at another install or
 repository, syncs at once (its cursor starts over); after that the poll runs every 5 minutes (Bitbucket 10)
 and forge webhooks to the install's inbound endpoint apply changes as they happen.
 

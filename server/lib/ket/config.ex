@@ -119,6 +119,11 @@ defmodule Ket.Config do
     ai_resp_cache_mb: [type: :pos_integer, default: 256],
     mcp_profile: [type: {:in, [:full, :docs_only]}, default: :full],
     mcp_public_docs: [type: :boolean, default: false],
+    docs_upstream: [type: {:or, [:string, nil]}],
+    docs_public_url: [type: {:or, [:string, nil]}],
+    docs_mcp: [type: {:or, [:string, nil]}],
+    docs_auto_refresh: [type: {:in, [:off, :daily, :weekly]}, default: :off],
+    docs_bundle_url: [type: {:or, [:string, nil]}],
     allow_dashboard_upload_elixir_plugins: [type: :boolean, default: false],
     allow_dashboard_restart: [type: {:or, [:boolean, nil]}],
     hook_cache_max_mb: [type: :pos_integer, default: 64],
@@ -276,6 +281,13 @@ defmodule Ket.Config do
     # MCP (07 §4.4, OD-71): `docs-only` nodes serve only the docs profile; public docs need no token
     {:mcp_profile, "KET_MCP_PROFILE", :mcp_profile, false},
     {:mcp_public_docs, "KET_MCP_PUBLIC_DOCS", :bool, false},
+    # the ket-docs container (30 §13.2, KetWeb.Docs): set, `/docs` is streamed to it; unset, the bundled markdown
+    {:docs_upstream, "KET_DOCS_UPSTREAM", :http_url, false},
+    # the agent's docs sources (30 §14.4): the public site, a docs MCP, bundle refresh
+    {:docs_public_url, "KET_DOCS_PUBLIC_URL", :url, false},
+    {:docs_mcp, "KET_DOCS_MCP", :docs_mcp, false},
+    {:docs_auto_refresh, "KET_DOCS_AUTO_REFRESH", :docs_auto_refresh, false},
+    {:docs_bundle_url, "KET_DOCS_BUNDLE_URL", :url, false},
     # hook output cache (03 §6.4): node-local size bound
     {:hook_cache_max_mb, "KET_HOOK_CACHE_MAX_MB", :pos_int, false},
     # request analysis (13 §22): the recording kill switch of this node and its kept-trace budget per second
@@ -326,6 +338,10 @@ defmodule Ket.Config do
     plugins_enabled: :restart,
     mcp_public_docs: :live,
     mcp_profile: :live,
+    docs_public_url: :live,
+    docs_mcp: :live,
+    docs_auto_refresh: :live,
+    docs_bundle_url: :live,
     ingest_trusted_proxies: :live,
     trusted_proxies: :live,
     client_ip_headers: :live,
@@ -349,7 +365,7 @@ defmodule Ket.Config do
   @geo_sources ~w(headers_then_geoip geoip headers)
   @geo_fields ~w(country_code region_code region city continent latitude longitude postal_code timezone metro_code)
 
-  @unechoed [:secret, :secret_any, :url, :db_url, :keyring]
+  @unechoed [:secret, :secret_any, :url, :http_url, :db_url, :keyring, :docs_mcp]
   @secrets [:secret_key_base, :ch_password, :doris_password, :encryption_keys, :railway_token]
   @url_keys [:app_db_url, :app_db_read_url, :ch_url, :ch_read_url, :doris_url, :doris_read_url] ++
               [:valkey_url, :smtp_url, :telemetry_otlp_endpoint]
@@ -371,6 +387,77 @@ defmodule Ket.Config do
 
   @doc "The default of a config key (nil when it has none)."
   def default(key), do: get_in(@schema, [key, :default])
+
+  # how the generated env var reference (`docs/reference/env-vars.md`, 30 §5.2) names each parser
+  @type_names %{
+    roles: "role list",
+    url: "URL",
+    db_url: "database URL",
+    storage_url: "storage URL",
+    kms_uri: "KMS URI",
+    port: "port",
+    pos_int: "integer ≥ 1",
+    non_neg_int: "integer ≥ 0",
+    ratio: "number 0–1",
+    bool: "boolean",
+    string: "string",
+    ch_ident: "identifier",
+    abs_path: "absolute path",
+    secret: "secret",
+    secret_any: "secret",
+    keyring: "keyring",
+    cidrs: "CIDR list",
+    proxies: "CIDR and preset list",
+    ip_headers: "header list",
+    geo_custom_headers: "field=header list",
+    docs_mcp: "instance, public or URL"
+  }
+  @enum_values %{
+    analytics_db: Enum.map(@analytics_dbs, &Atom.to_string/1),
+    cluster_strategy: ~w(none gossip k8s_dns epmd railway),
+    workerd_mode: ~w(process nocgroup),
+    mcp_profile: ~w(full docs-only),
+    docs_auto_refresh: ~w(off daily weekly),
+    railway_mode: ~w(auto off),
+    wal_fsync: ~w(group interval_10ms none),
+    on_off: ~w(on off),
+    geo_headers: @geo_header_modes,
+    geo_source: @geo_sources
+  }
+
+  @doc """
+  Every env var `from_env/2` reads, for the generated reference (30 §5.2, `mix ket.docs.gen`): `name`, `key`, `type`
+  (a display name, `enum` for a fixed list), `values` (enum values, or the presets a list accepts), `default` (as the
+  env value, nil when unset means off or derived), `required` (`true`, `false` or the backend it applies to),
+  `setting` (`live` / `restart` when an admin may also store it, else nil) and `secret`.
+  """
+  @spec reference() :: [map()]
+  def reference do
+    for {key, var, parser, required} <- @vars do
+      %{
+        name: var,
+        key: Atom.to_string(key),
+        type: Map.get(@type_names, parser, "enum"),
+        values: Map.get(@enum_values, parser) || if(parser == :proxies, do: @proxy_presets),
+        default: env_value(parser, default(key)),
+        required: required_text(required),
+        setting: setting_text(Keyword.get(@instance, key)),
+        secret: key in @secrets or parser in [:secret, :secret_any, :keyring]
+      }
+    end
+  end
+
+  defp setting_text(nil), do: nil
+  defp setting_text(mode), do: Atom.to_string(mode)
+
+  defp required_text({:analytics_db, db}), do: "when KET_ANALYTICS_DB=#{db}"
+  defp required_text(required), do: required
+
+  defp env_value(_parser, nil), do: nil
+  defp env_value(:on_off, v) when is_boolean(v), do: if(v, do: "on", else: "off")
+  defp env_value(:mcp_profile, :docs_only), do: "docs-only"
+  defp env_value(_parser, l) when is_list(l), do: Enum.map_join(l, ",", &to_string/1)
+  defp env_value(_parser, v), do: to_string(v)
 
   @doc """
   Parses one raw value of `key` as its env var would be: the same parser, NimbleOptions type and one-line error.
@@ -945,6 +1032,23 @@ defmodule Ket.Config do
   defp parse(:mcp_profile, "docs-only"), do: {:ok, :docs_only}
   defp parse(:mcp_profile, _raw), do: {:error, "full or docs-only"}
 
+  defp parse(:docs_mcp, raw) when raw in ["instance", "public"], do: {:ok, raw}
+
+  defp parse(:docs_mcp, raw) do
+    case URI.new(raw) do
+      {:ok, %URI{scheme: s, host: h}} when s in ["http", "https"] and h not in [nil, ""] ->
+        {:ok, raw}
+
+      _ ->
+        {:error, "instance, public or an http(s) URL"}
+    end
+  end
+
+  defp parse(:docs_auto_refresh, raw) when raw in ~w(off daily weekly),
+    do: {:ok, String.to_existing_atom(raw)}
+
+  defp parse(:docs_auto_refresh, _raw), do: {:error, "off, daily or weekly"}
+
   defp parse(:on_off, raw) when raw in ~w(on true 1), do: {:ok, true}
   defp parse(:on_off, raw) when raw in ~w(off false 0), do: {:ok, false}
   defp parse(:on_off, _raw), do: {:error, "on or off"}
@@ -967,6 +1071,16 @@ defmodule Ket.Config do
     case URI.new(raw) do
       {:ok, %URI{scheme: s, host: h}} when is_binary(s) and h not in [nil, ""] -> {:ok, raw}
       _ -> {:error, "a URL like scheme://host[:port]/path"}
+    end
+  end
+
+  defp parse(:http_url, raw) do
+    case URI.new(raw) do
+      {:ok, %URI{scheme: s, host: h}} when s in ["http", "https"] and h not in [nil, ""] ->
+        {:ok, raw}
+
+      _ ->
+        {:error, "an http(s) URL like http://host[:port]/path"}
     end
   end
 

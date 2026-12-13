@@ -10,7 +10,7 @@ Incoming webhook.
 POST /i/v1/hooks/{id}
 ```
 
-Verified by the endpoint's scheme, then runs `webhooks.receive:<name>` (03 §6.2).
+Verified by the endpoint's scheme, then runs `webhooks.receive:<name>`.
 
 ## Parameters
 

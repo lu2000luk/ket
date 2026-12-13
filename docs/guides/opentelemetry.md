@@ -1,7 +1,7 @@
 # OpenTelemetry (OTLP) ingest
 
 Ket receives traces, logs and metrics from OpenTelemetry SDKs and the Collector over OTLP/HTTP, on the same public
-listener as event ingest. Plan: 12 §6.2.
+listener as event ingest.
 
 ## Endpoints
 

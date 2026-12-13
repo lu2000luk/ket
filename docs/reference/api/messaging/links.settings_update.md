@@ -34,7 +34,7 @@ $referral_click_filtered instead of a click.
 | `env_id` | path | string | yes | Environment id (`env_...`) |
 | `filters` | body | object |  | the click filter lists to replace; omitted lists are kept, [] empties one |
 | `links_base_url` | body | string \| null |  | an http(s) URL without query or fragment; null or "" clears it |
-| `referrals_base_url` | body | string \| null |  |  |
+| `referrals_base_url` | body | string \| null |  | Base URL for referral links (`<base>/<code>`); an http(s) URL without query or fragment, null or "" clears it |
 
 ## Example
 

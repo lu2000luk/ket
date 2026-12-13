@@ -33,7 +33,7 @@ in_cohort), `summarize` (`measures` count count_if uniq sum avg min max median p
 | Name | In | Type | Required | Description |
 |---|---|---|---|---|
 | `env_id` | path | string | yes | Environment id (`env_...`) |
-| `state` | body | object | yes | the builder state: source, joins, columns, filters, summarize, sort, limit, viz (15 §7.2) |
+| `state` | body | object | yes | the builder state: source, joins, columns, filters, summarize, sort, limit, viz |
 | `variables` | body | object |  | dashboard variables for KetQL `{date_from}`, `{date_to}`, `{interval}`, `{filters}` |
 
 ## Example

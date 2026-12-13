@@ -29,7 +29,7 @@ removes it).
 |---|---|---|---|---|
 | `env_id` | path | string | yes | Environment id (`env_...`) |
 | `id` | path | string | yes | `exp_` id or the experiment key |
-| `analysis` | body | object |  | Analysis settings (05 §8.4, OD-48), all optional: engine "frequentist" (default) \| "bayesian", alpha (0.05), sequential (true: confidence sequences, safe to peek), n_star (5000, sequential tuning), cuped (true), cuped_days (14), window_hours (null = each metric's own), prior_sd (0.3 on relative lift; null = flat), prior_mean (0), correction "holm" (default) \| "bh" \| "none" (primary metric across arms), difference_type "relative" \| "absolute", guardrail_alpha (0.05), srm_alpha (0.001).  |
+| `analysis` | body | object |  | Analysis settings, all optional: engine "frequentist" (default) \| "bayesian", alpha (0.05), sequential (true: confidence sequences, safe to peek), n_star (5000, sequential tuning), cuped (true), cuped_days (14), window_hours (null = each metric's own), prior_sd (0.3 on relative lift; null = flat), prior_mean (0), correction "holm" (default) \| "bh" \| "none" (primary metric across arms), difference_type "relative" \| "absolute", guardrail_alpha (0.05), srm_alpha (0.001).  |
 | `control_variant` | body | string |  | baseline variant (default: the off variant when in the split, else the first) |
 | `guardrail_metrics` | body | string[] |  | ids or keys (one-sided harm tests) |
 | `holdout_opt_out` | body | boolean |  | ignore the env's holdouts |

@@ -19,7 +19,7 @@ GET /api/v1/environments/{env_id}/ai/satisfaction/estimates
 | Paged | `limit` / `after` |
 | MCP tool | [`ai_satisfaction_get_estimates`](../../mcp/ai.md#ai_satisfaction_get_estimates) |
 
-Satisfaction estimates of assistant messages (04 §13.3): score (P(positive feedback)), the configured
+Satisfaction estimates of assistant messages: score (P(positive feedback)), the configured
 sentiment option it maps to (predicted_value), a 1..5 rating view, confidence, top factors and stage
 (provisional at the response, final when the window closes, updated on late signals). An app backend reads
 them with its secret key and passes {predictedValue, predictedRating, confidence} to the <AIFeedback> widget;

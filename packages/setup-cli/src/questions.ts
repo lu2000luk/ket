@@ -52,6 +52,8 @@ export interface AskCtx {
 
 /** Settings ket-setup itself decides; expert mode does not offer them. */
 const MANAGED = new Set([
+  // derived from the hidden [docs] table, never asked (30 §13.3)
+  "KET_DOCS_UPSTREAM",
   "KET_SECRET_KEY_BASE",
   "KET_ENCRYPTION_KEYS",
   "KET_CH_PASSWORD",
@@ -405,6 +407,10 @@ export function summary(a: Answers): string[] {
   for (const k of Object.keys(a.secrets).sort())
     lines.push(`Secret       ${k}: ${a.secrets[k].source}`);
   for (const k of Object.keys(a.env).sort()) lines.push(`Setting      ${k}=${a.env[k]}`);
+  if (a.docs)
+    lines.push(
+      `Docs site    ${a.docs.enabled ? `${a.docs.image} at ${a.publicUrl.replace(/\/+$/, "")}/docs` : "off"}`,
+    );
   lines.push(
     `Owner        ${a.admin ? a.admin.email : "not created (run ket admin create later)"}`,
   );

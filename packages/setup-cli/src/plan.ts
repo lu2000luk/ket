@@ -1,6 +1,6 @@
 // Answers → the ordered Docker steps of 11 §12.3 step 5. Pure: the same answers give the same commands (tests
 // compare them per analytics × app-DB combination); secrets appear only in `input`, never in `args`.
-import { type Answers, names, SECRETS_MOUNT, subnetPrefix } from "./model.ts";
+import { type Answers, DOCS_PORT, names, SECRETS_MOUNT, subnetPrefix } from "./model.ts";
 
 export type Step =
   | {
@@ -14,6 +14,27 @@ export type Step =
   | { kind: "healthy"; label: string; container: string };
 
 export const SPEC_LABEL = "io.ket.spec";
+
+/** Quotes one argument for display as a POSIX shell word. */
+export function shellWord(a: string): string {
+  return /^[A-Za-z0-9_./:=@,+%-]+$/.test(a) ? a : `'${a.replaceAll("'", `'"'"'`)}'`;
+}
+
+export function commandLine(args: string[]): string {
+  return ["docker", ...args].map(shellWord).join(" ");
+}
+
+/** The first line of `ket-setup --bill`. */
+export const billHeader = (a: Answers, setupVersion: string, dryRun: boolean): string =>
+  `ket-setup ${setupVersion} · bill ${a.name} · ${a.image}${dryRun ? " (dry run: nothing is changed, existing objects are not compared)" : ""}`;
+
+/** The lines `--dry-run` prints for `steps` (secrets go on stdin, so they are never in a line). */
+export const planLines = (steps: Step[]): string[] =>
+  steps.map((s) =>
+    s.kind === "docker"
+      ? `${commandLine(s.args)}${s.input === undefined ? "" : "   # stdin: secret, not shown"}`
+      : `# wait until ${s.container} is healthy (docker inspect -f '{{.State.Health.Status}}')`,
+  );
 
 /**
  * FNV-1a of a container's `docker run` arguments without the setup-version label: the `io.ket.spec` label a
@@ -69,6 +90,7 @@ export function ketEnv(a: Answers): Record<string, string> {
   }
   // the image defaults KET_CH_URL for compose; blank it so another backend boots without the warning
   if (an.kind !== "clickhouse") env.KET_CH_URL = "";
+  if (a.docs?.enabled) env.KET_DOCS_UPSTREAM = `http://${n.docs}:${DOCS_PORT}`;
   return { ...env, ...a.env };
 }
 
@@ -327,6 +349,31 @@ function planSteps(a: Answers, setupVersion: string): Step[] {
       label: `libSQL server ${n.libsql} healthy`,
       container: n.libsql,
     });
+  }
+
+  // the docs site (hidden [docs] table, 30 §13.3): no volume, no secret, read-only; Ket proxies /docs to it
+  const d = a.docs;
+  if (d?.enabled) {
+    const env: Record<string, string> = {
+      DOCS_PUBLIC_URL: d.publicUrl === "" ? a.publicUrl : d.publicUrl,
+    };
+    if (d.editUrl !== "") env.DOCS_EDIT_URL = d.editUrl;
+    if (d.versionsUrl !== "") env.DOCS_VERSIONS_URL = d.versionsUrl;
+    for (const [f, on] of Object.entries(d.features))
+      env[`DOCS_FEATURE_${f.toUpperCase()}`] = String(on);
+    docker(`Docs site ${n.docs}`, [
+      ...common(n.docs),
+      "--read-only",
+      "--tmpfs",
+      "/tmp",
+      "--memory",
+      d.memory,
+      ...envArgs(env),
+      ...(d.publishPort === 0 ? [] : ["-p", `127.0.0.1:${d.publishPort}:${DOCS_PORT}`]),
+      // health: the image's own HEALTHCHECK on /docs/_health
+      d.image,
+    ]);
+    steps.push({ kind: "healthy", label: `Docs site ${n.docs} healthy`, container: n.docs });
   }
 
   // Ket

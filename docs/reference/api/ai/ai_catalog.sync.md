@@ -18,7 +18,7 @@ POST /api/v1/orgs/{org_id}/ai/catalog/sync
 | Confirmation | never |
 | MCP tool | [`ai_catalog_sync`](../../mcp/ai.md#ai_catalog_sync) |
 
-Runs the daily catalog sync now (04 §6.1): fetches OpenRouter's public models list, stores a new price version
+Runs the daily catalog sync now: fetches OpenRouter's public models list, stores a new price version
 for every changed model (history kept, so past costs stay exact) and refreshes every environment. Refused with
 invalid_input when the install disables sync (KET_AI_CATALOG_SYNC=false, air-gapped); upstream_error when the
 source cannot be read, leaving the catalog as it was. The catalog is install-wide.

@@ -18,7 +18,7 @@ POST /api/v1/environments/{env_id}/experiments/power
 | Confirmation | never |
 | MCP tool | [`experiments_power`](../../mcp/experiments.md#experiments_power) |
 
-Sample size and minimum detectable effect before starting (05 §8.4): n_per_arm = 2(z(1−α′/2) + z(power))² sd² /
+Sample size and minimum detectable effect before starting: n_per_arm = 2(z(1−α′/2) + z(power))² sd² /
 (mde·mean)², α′ = α/(arms − 1). Give a metric (its baseline mean and per-unit sd over the last `days` are read
 from ClickHouse) or mean and sd. With mde: units needed per arm; with n_per_arm: the detectable effect, and
 with both the power that sample has. Defaults alpha 0.05, power 0.8, arms 2. Sequential analyses need about

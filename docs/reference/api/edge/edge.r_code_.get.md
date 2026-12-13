@@ -10,7 +10,7 @@ Referral share link.
 GET /r/{code}
 ```
 
-302 to the referral program's destination with `ket_ref=<code>` and a `$referral_click` event; 404 for an unknown code or a paused program (05 §14.1).
+302 to the referral program's destination with `ket_ref=<code>` and a `$referral_click` event; 404 for an unknown code or a paused program.
 
 ## Parameters
 

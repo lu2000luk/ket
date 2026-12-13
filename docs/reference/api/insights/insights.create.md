@@ -19,7 +19,7 @@ POST /api/v1/projects/{project_id}/insights
 | MCP tool | [`insights_create`](../../mcp/insights.md#insights_create) |
 
 Saves an insight of the project: an insight AST (trends, funnel, retention, ...) or a SQL insight (KetQL or
-raw ClickHouse SQL with declared params and a visualization, 02 §10.9). A SQL insight with `view_name` is also
+raw ClickHouse SQL with declared params and a visualization). A SQL insight with `view_name` is also
 a saved SQL view: KetQL queries of every environment of the project can read it by name (`FROM view_name`).
 Run it with insights.run.
 

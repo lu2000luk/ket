@@ -19,7 +19,7 @@ GET /api/v1/environments/{env_id}/ai/routing-rules
 | Paged | `limit` / `after` |
 | MCP tool | [`ai_routing_rules_list`](../../mcp/ai.md#ai_routing_rules_list) |
 
-Lists an environment's AI routing rules in evaluation order (04 §7.2): stage 2 of the routing pipeline, after the
+Lists an environment's AI routing rules in evaluation order: stage 2 of the routing pipeline, after the
 requested model resolves and before the initialPickModel hook. The first enabled rule whose `when` (KEX) holds
 applies its `then`: route to another alias (or ket.auto), set request params, or deny. Paged by `limit` and
 `after`.

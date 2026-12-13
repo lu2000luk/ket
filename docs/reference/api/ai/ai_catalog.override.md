@@ -18,7 +18,7 @@ PUT /api/v1/projects/{project_id}/ai/catalog/overrides
 | Confirmation | never |
 | MCP tool | [`ai_catalog_override`](../../mcp/ai.md#ai_catalog_override) |
 
-Sets the project's override of one provider model (04 §6.1): fields such as kind, prices, context window,
+Sets the project's override of one provider model: fields such as kind, prices, context window,
 cache_mode and capabilities, merged over the synced or shipped row (null clears a field). A model no source
 lists, e.g. on a self-hosted or custom provider, is declared this way; aliases then check its kind and
 capabilities and the proxy prices it. reset: true removes the override; merge: true sets only the given fields

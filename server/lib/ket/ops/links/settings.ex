@@ -25,6 +25,18 @@ defmodule Ket.Ops.Links.Filters do
 
   @doc "The input form: every list optional, at most 200 entries of at most 256 bytes."
   def input(description) do
+    desc = %{
+      ua_block:
+        "User-agent entries whose visits are not counted: a case-insensitive substring or /regex/",
+      ua_allow:
+        "User-agent entries whose visits are always counted, even when a block entry matches",
+      ip_block: "IPs or CIDRs (v4 or v6) whose visits are not counted",
+      ip_allow:
+        "IPs or CIDRs (v4 or v6) whose visits are always counted, even when a block entry matches",
+      presets_block: "Preset ids (links.filter_presets) whose user agents are not counted",
+      presets_allow: "Preset ids (links.filter_presets) whose user agents are always counted"
+    }
+
     list = %Schema{
       type: :array,
       maxItems: 200,
@@ -37,7 +49,7 @@ defmodule Ket.Ops.Links.Filters do
       properties:
         Map.new(
           ~w(ua_block ua_allow ip_block ip_allow presets_block presets_allow)a,
-          &{&1, list}
+          &{&1, %{list | description: desc[&1]}}
         ),
       additionalProperties: false
     }
@@ -166,7 +178,13 @@ defmodule Ket.Ops.Links.SettingsUpdate do
           maxLength: 512,
           description: "an http(s) URL without query or fragment; null or \"\" clears it"
         },
-        referrals_base_url: %Schema{type: :string, nullable: true, maxLength: 512},
+        referrals_base_url: %Schema{
+          type: :string,
+          nullable: true,
+          maxLength: 512,
+          description:
+            "Base URL for referral links (`<base>/<code>`); an http(s) URL without query or fragment, null or \"\" clears it"
+        },
         filters:
           Filters.input(
             "the click filter lists to replace; omitted lists are kept, [] empties one"

@@ -52,6 +52,7 @@
 | [`org_security.update`](org_security.update.md) | `PATCH /api/v1/orgs/{org_id}/security` | Require two-factor sign-in in the org |
 | [`orgs.get`](orgs.get.md) | `GET /api/v1/orgs/{org_id}` | Get an organization |
 | [`orgs.update`](orgs.update.md) | `PATCH /api/v1/orgs/{org_id}` | Rename an organization or change its slug |
+| [`projects.create`](projects.create.md) | `POST /api/v1/orgs/{org_id}/projects` | Create a project with its environments |
 | [`projects.get`](projects.get.md) | `GET /api/v1/projects/{project_id}` | Get a project |
 | [`projects.list`](projects.list.md) | `GET /api/v1/orgs/{org_id}/projects` | List the projects of an organization |
 | [`projects.update`](projects.update.md) | `PATCH /api/v1/projects/{project_id}` | Rename a project or change its timezone |

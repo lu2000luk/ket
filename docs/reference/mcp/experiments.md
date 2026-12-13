@@ -141,7 +141,7 @@ Run the stats engine on given statistics. Permission `experiments:read`, risk re
 
 | Argument | Type | Required | Description |
 |---|---|---|---|
-| `analysis` | object |  | Analysis settings (05 §8.4, OD-48), all optional: engine "frequentist" (default) \| "bayesian", alpha (0.05), sequential (true: confidence sequences, safe to peek), n_star (5000, sequential tuning), cuped (true), cuped_days (14), window_hours (null = each metric's own), prior_sd (0.3 on relative lift; null = flat), prior_mean (0), correction "holm" (default) \| "bh" \| "none" (primary metric across arms), difference_type "relative" \| "absolute", guardrail_alpha (0.05), srm_alpha (0.001).  |
+| `analysis` | object |  | Analysis settings, all optional: engine "frequentist" (default) \| "bayesian", alpha (0.05), sequential (true: confidence sequences, safe to peek), n_star (5000, sequential tuning), cuped (true), cuped_days (14), window_hours (null = each metric's own), prior_sd (0.3 on relative lift; null = flat), prior_mean (0), correction "holm" (default) \| "bh" \| "none" (primary metric across arms), difference_type "relative" \| "absolute", guardrail_alpha (0.05), srm_alpha (0.001).  |
 | `control` | string | yes | the baseline variant |
 | `env_id` | string | yes | Environment id (`env_...`) |
 | `metrics` | object[] | yes |  |
@@ -168,7 +168,7 @@ Create an experiment. Permission `experiments:write`, risk write · REST: [`expe
 
 | Argument | Type | Required | Description |
 |---|---|---|---|
-| `analysis` | object |  | Analysis settings (05 §8.4, OD-48), all optional: engine "frequentist" (default) \| "bayesian", alpha (0.05), sequential (true: confidence sequences, safe to peek), n_star (5000, sequential tuning), cuped (true), cuped_days (14), window_hours (null = each metric's own), prior_sd (0.3 on relative lift; null = flat), prior_mean (0), correction "holm" (default) \| "bh" \| "none" (primary metric across arms), difference_type "relative" \| "absolute", guardrail_alpha (0.05), srm_alpha (0.001).  |
+| `analysis` | object |  | Analysis settings, all optional: engine "frequentist" (default) \| "bayesian", alpha (0.05), sequential (true: confidence sequences, safe to peek), n_star (5000, sequential tuning), cuped (true), cuped_days (14), window_hours (null = each metric's own), prior_sd (0.3 on relative lift; null = flat), prior_mean (0), correction "holm" (default) \| "bh" \| "none" (primary metric across arms), difference_type "relative" \| "absolute", guardrail_alpha (0.05), srm_alpha (0.001).  |
 | `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
 | `control_variant` | string |  | baseline variant (default: the off variant when in the split, else the first) |
 | `env_id` | string | yes | Environment id (`env_...`) |
@@ -280,7 +280,7 @@ Update an experiment. Permission `experiments:write`, risk write · REST: [`expe
 
 | Argument | Type | Required | Description |
 |---|---|---|---|
-| `analysis` | object |  | Analysis settings (05 §8.4, OD-48), all optional: engine "frequentist" (default) \| "bayesian", alpha (0.05), sequential (true: confidence sequences, safe to peek), n_star (5000, sequential tuning), cuped (true), cuped_days (14), window_hours (null = each metric's own), prior_sd (0.3 on relative lift; null = flat), prior_mean (0), correction "holm" (default) \| "bh" \| "none" (primary metric across arms), difference_type "relative" \| "absolute", guardrail_alpha (0.05), srm_alpha (0.001).  |
+| `analysis` | object |  | Analysis settings, all optional: engine "frequentist" (default) \| "bayesian", alpha (0.05), sequential (true: confidence sequences, safe to peek), n_star (5000, sequential tuning), cuped (true), cuped_days (14), window_hours (null = each metric's own), prior_sd (0.3 on relative lift; null = flat), prior_mean (0), correction "holm" (default) \| "bh" \| "none" (primary metric across arms), difference_type "relative" \| "absolute", guardrail_alpha (0.05), srm_alpha (0.001).  |
 | `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
 | `control_variant` | string |  | baseline variant (default: the off variant when in the split, else the first) |
 | `env_id` | string | yes | Environment id (`env_...`) |
@@ -359,7 +359,7 @@ Create an experiment metric. Permission `experiments:write`, risk write · REST:
 | Argument | Type | Required | Description |
 |---|---|---|---|
 | `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
-| `definition` | object | yes | 05 §8.2, by kind: conversion {event, filters?, window_hours (168)}; mean {event, agg "count"\|"sum"\|"avg", property (sum/avg), filters?, window_hours}; ratio {numerator: {event, agg "count"\|"sum", property?, filters?}, denominator: {...}, window_hours (null = until the window end)}; funnel {steps: [{event, filters?}] (2..10), window_hours (24)}; quantile {event, property, quantile (0.5), window_hours}. `source` is an alias of `event` ($ai_request, $satisfaction, ...). filters are insight filters {scope, prop, op, value}.  |
+| `definition` | object | yes | By kind: conversion {event, filters?, window_hours (168)}; mean {event, agg "count"\|"sum"\|"avg", property (sum/avg), filters?, window_hours}; ratio {numerator: {event, agg "count"\|"sum", property?, filters?}, denominator: {...}, window_hours (null = until the window end)}; funnel {steps: [{event, filters?}] (2..10), window_hours (24)}; quantile {event, property, quantile (0.5), window_hours}. `source` is an alias of `event` ($ai_request, $satisfaction, ...). filters are insight filters {scope, prop, op, value}.  |
 | `description` | string |  |  |
 | `direction` | "increase" \| "decrease" |  | which way is better (decrease: latency, cost, churn) |
 | `key` | string | yes | a-z, 0-9, _ and - |
@@ -404,7 +404,7 @@ Update an experiment metric. Permission `experiments:write`, risk write · REST:
 | Argument | Type | Required | Description |
 |---|---|---|---|
 | `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
-| `definition` | object |  | 05 §8.2, by kind: conversion {event, filters?, window_hours (168)}; mean {event, agg "count"\|"sum"\|"avg", property (sum/avg), filters?, window_hours}; ratio {numerator: {event, agg "count"\|"sum", property?, filters?}, denominator: {...}, window_hours (null = until the window end)}; funnel {steps: [{event, filters?}] (2..10), window_hours (24)}; quantile {event, property, quantile (0.5), window_hours}. `source` is an alias of `event` ($ai_request, $satisfaction, ...). filters are insight filters {scope, prop, op, value}.  |
+| `definition` | object |  | By kind: conversion {event, filters?, window_hours (168)}; mean {event, agg "count"\|"sum"\|"avg", property (sum/avg), filters?, window_hours}; ratio {numerator: {event, agg "count"\|"sum", property?, filters?}, denominator: {...}, window_hours (null = until the window end)}; funnel {steps: [{event, filters?}] (2..10), window_hours (24)}; quantile {event, property, quantile (0.5), window_hours}. `source` is an alias of `event` ($ai_request, $satisfaction, ...). filters are insight filters {scope, prop, op, value}.  |
 | `description` | string |  |  |
 | `direction` | "increase" \| "decrease" |  | which way is better (decrease: latency, cost, churn) |
 | `id` | string | yes | `met_` id or the metric key |

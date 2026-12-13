@@ -2,7 +2,7 @@
 
 Ket on Kubernetes (docs/plan/08 §5.2, roadmap #126). ClickHouse, the app database (Postgres) and object storage are
 external: point the chart at them. The guide with the upgrade procedure is
-[docs/guides/self-hosting/kubernetes.md](../../../docs/guides/self-hosting/kubernetes.md).
+[docs/hosting/kubernetes.md](../../../docs/hosting/kubernetes.md).
 
 ## Install
 
@@ -34,6 +34,7 @@ helm install ket deploy/helm/ket -n ket \
 | Job `<release>-migrate` | | `ket schema up` as a pre-install/pre-upgrade hook; pods start with `KET_AUTO_MIGRATE=false` |
 | PodDisruptionBudget, HPA | | per group (`roles.<group>.pdb`, `.hpa`); no HPA for `edge`, whose removed pods would keep unflushed WAL |
 | NetworkPolicy | | HTTP from anywhere, Erlang distribution (EPMD 4369 and `cluster.distPort`) and the admin port within the release |
+| Deployment and Service `<release>-docs` | | `docs.enabled=true`: the docs site image (`<image.repository>-docs`); the Ingress sends `/docs` to it and Ket gets `KET_DOCS_UPSTREAM` |
 | ServiceMonitor, PrometheusRule, dashboards | | `monitoring.*`; the rules and dashboards come from `files/` (filled by roadmap #125) |
 
 ## Values
@@ -55,4 +56,4 @@ than one minor apart is disconnected from the cluster.
 ## Checking the chart
 
 `just helm-check` (or `cd deploy/helm && mise x -- node check.mjs`) runs `helm lint --strict` and `helm template`
-with the default, `all` and monitoring value sets and asserts the rendered objects. CI runs it in the `helm` job.
+with the default, `all`, monitoring and docs value sets and asserts the rendered objects. CI runs it in the `helm` job.

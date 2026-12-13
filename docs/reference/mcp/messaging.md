@@ -279,7 +279,7 @@ Create a broadcast. Permission `messaging:write`, risk write · REST: [`broadcas
 | `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
 | `connection` | string |  | chn_ id (default: the channel's connection) |
 | `description` | string |  |  |
-| `draft` | object |  | the journey graph (05 §11.1): schema 1, trigger, entry, exit_on, goal, on_error, start, nodes {id: node} |
+| `draft` | object |  | the journey graph: schema 1, trigger, entry, exit_on, goal, on_error, start, nodes {id: node} |
 | `env_id` | string | yes | Environment id (`env_...`) |
 | `key` | string | yes |  |
 | `locale` | string |  |  |
@@ -590,7 +590,7 @@ Create an in-app message. Permission `messaging:write`, risk write · REST: [`in
 | `env_id` | string | yes | Environment id (`env_...`) |
 | `key` | string | yes |  |
 | `kind` | "banner" \| "modal" \| "slide_in" \| "tooltip" \| "fullscreen" \| "survey" \| "custom" | yes |  |
-| `spec` | object | yes | 05 §11.6 spec |
+| `spec` | object | yes | Spec |
 | `starts_at` | string (date-time) \| null (date-time) |  |  |
 
 ### `in_app_evaluate`
@@ -698,7 +698,7 @@ Create a journey. Permission `messaging:write`, risk write · REST: [`journeys.c
 |---|---|---|---|
 | `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
 | `description` | string |  |  |
-| `draft` | object |  | the journey graph (05 §11.1): schema 1, trigger, entry, exit_on, goal, on_error, start, nodes {id: node} |
+| `draft` | object |  | the journey graph: schema 1, trigger, entry, exit_on, goal, on_error, start, nodes {id: node} |
 | `env_id` | string | yes | Environment id (`env_...`) |
 | `key` | string | yes |  |
 | `name` | string | yes |  |
@@ -839,7 +839,7 @@ Save a journey's draft. Permission `messaging:write`, risk write (idempotent) ·
 |---|---|---|---|
 | `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
 | `description` | string \| null |  |  |
-| `draft` | object |  | the journey graph (05 §11.1): schema 1, trigger, entry, exit_on, goal, on_error, start, nodes {id: node} |
+| `draft` | object |  | the journey graph: schema 1, trigger, entry, exit_on, goal, on_error, start, nodes {id: node} |
 | `env_id` | string | yes | Environment id (`env_...`) |
 | `expected_rev` | integer |  | the draft_rev you edited; a newer saved draft is a conflict |
 | `id` | string | yes | `jrn_` id or the journey key |
@@ -909,7 +909,7 @@ Test a visit against the click filters. Permission `messaging:read`, risk read (
 | `filters` | object |  | test these lists instead of the saved ones (omitted lists are empty) |
 | `ip` | string \| null |  | IPv4 or IPv6 |
 | `link` | string |  | a link (`lnk_` id or slug): honours its click_filters switch |
-| `user_agent` | string \| null |  |  |
+| `user_agent` | string \| null |  | The visitor's User-Agent header |
 
 ### `links_get`
 
@@ -949,7 +949,7 @@ Set the short link base URLs and click filters. Permission `messaging:write`, ri
 | `env_id` | string | yes | Environment id (`env_...`) |
 | `filters` | object |  | the click filter lists to replace; omitted lists are kept, [] empties one |
 | `links_base_url` | string \| null |  | an http(s) URL without query or fragment; null or "" clears it |
-| `referrals_base_url` | string \| null |  |  |
+| `referrals_base_url` | string \| null |  | Base URL for referral links (`<base>/<code>`); an http(s) URL without query or fragment, null or "" clears it |
 
 ### `links_stats`
 

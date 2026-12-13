@@ -8,7 +8,7 @@ defmodule KetWeb.Admin do
       down checks that give a reason (e.g. `batchers: {"events": "failing"}`).
     * `GET /metrics`: Prometheus text (`Ket.Telemetry`, 08 §8.1).
     * `POST /_admin/roles/<role>/restart`: restarts that role subtree now (`Ket.Roles.restart/2`). Accepted from a
-      loopback address only (the image has no curl: see the `/dev/tcp` command in `docs/guides/operations.md`): the admin port has no
+      loopback address only (the image has no curl: see the `/dev/tcp` command in `docs/hosting/operations.md`): the admin port has no
       authentication, and a restart drops the role's in-flight work. 200, 404 when this node does not run the role,
       403 from another address.
 

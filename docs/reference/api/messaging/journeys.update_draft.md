@@ -31,7 +31,7 @@ JSON object of at most 256 KB. Node canvas positions ({x, y} under canvas) are k
 | `env_id` | path | string | yes | Environment id (`env_...`) |
 | `id` | path | string | yes | `jrn_` id or the journey key |
 | `description` | body | string \| null |  |  |
-| `draft` | body | object |  | the journey graph (05 §11.1): schema 1, trigger, entry, exit_on, goal, on_error, start, nodes {id: node} |
+| `draft` | body | object |  | the journey graph: schema 1, trigger, entry, exit_on, goal, on_error, start, nodes {id: node} |
 | `expected_rev` | body | integer |  | the draft_rev you edited; a newer saved draft is a conflict |
 | `name` | body | string |  |  |
 

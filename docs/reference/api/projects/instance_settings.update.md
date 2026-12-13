@@ -34,6 +34,10 @@ admin; audited.
 | `connectors_allow_local_files` | body | boolean \| null |  | KET_CONNECTORS_ALLOW_LOCAL_FILES; null clears back to the default |
 | `crash_spool_max_bytes` | body | integer \| null |  | KET_CRASH_SPOOL_MAX_BYTES; null clears back to the default |
 | `crash_spool_retention_s` | body | integer \| null |  | KET_CRASH_SPOOL_RETENTION_S; null clears back to the default |
+| `docs_auto_refresh` | body | "off" \| "daily" \| "weekly" \| null |  | KET_DOCS_AUTO_REFRESH; null clears back to the default |
+| `docs_bundle_url` | body | string \| null |  | KET_DOCS_BUNDLE_URL; null clears back to the default |
+| `docs_mcp` | body | string \| null |  | KET_DOCS_MCP; null clears back to the default |
+| `docs_public_url` | body | string \| null |  | KET_DOCS_PUBLIC_URL; null clears back to the default |
 | `esm_url` | body | string \| null |  | KET_ESM_URL; null clears back to the default |
 | `exports_allow_private_network` | body | boolean \| null |  | KET_EXPORTS_ALLOW_PRIVATE_NETWORK; null clears back to the default |
 | `geo_custom_headers` | body | string[] |  | KET_GEO_CUSTOM_HEADERS; null clears back to the default |

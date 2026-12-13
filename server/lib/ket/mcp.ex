@@ -24,7 +24,7 @@ defmodule Ket.MCP do
   `listChanged` is false), no tasks extension and no MCP Apps `ui://` views yet.
   """
   use Boundary,
-    deps: [Ket.Actor, Ket.Authz, Ket.Docs, Ket.Error, Ket.Ops, Ket.Tenancy, Ket.Trace],
+    deps: [Ket.Actor, Ket.Authz, Ket.Config, Ket.Docs, Ket.Error, Ket.Ops, Ket.Tenancy, Ket.Trace],
     exports: [RequestState, Session]
 
   alias Ket.{Actor, Error}
@@ -294,7 +294,8 @@ defmodule Ket.MCP do
 
   defp instructions(%{profile: :docs}),
     do:
-      "Ket docs for this server version: docs_search to find pages, docs_read to read one, script_api_lookup for the script API."
+      "Ket docs: docs_search to find pages, docs_read to read one, docs_sections to browse the tree, " <>
+        "docs_script_api for the script API, ops_describe for one API operation."
 
   defp instructions(_ctx),
     do:
@@ -323,10 +324,14 @@ defmodule Ket.MCP do
   end
 
   # profile and read-only bind calls too; toolsets only shape the list
+  # the docs profile is the docs site's five tools (30 §10.1); public docs (no actor) only the docs reads
+  @docs_profile ~w(docs.search docs.read docs.sections docs.script_api ops.describe)
+  @public_docs ~w(docs.search docs.read docs.sections docs.script_api)
+
   defp allowed?(op, ctx) do
-    docs_ok = ctx[:profile] != :docs or op.toolset == :docs or op.name == "ops.describe"
+    docs_ok = ctx[:profile] != :docs or op.name in @docs_profile
     ro_ok = ctx[:read_only] != true or (op.risk == :read and op.name != "ops.call")
-    docs_ok and ro_ok and (ctx[:actor] != nil or op.toolset == :docs)
+    docs_ok and ro_ok and (ctx[:actor] != nil or op.name in @public_docs)
   end
 
   defp toolset?(_op, :all), do: true
@@ -349,7 +354,7 @@ defmodule Ket.MCP do
   end
 
   defp call_tool(op, args, _params, %{actor: nil}) do
-    # public docs profile (KET_MCP_PUBLIC_DOCS): no actor, only the docs Ops, which read bundled files
+    # public docs profile (KET_MCP_PUBLIC_DOCS): no actor, only the docs reads, which read the local tree
     result =
       with {:ok, input} <- Ket.Ops.cast_input(op, Map.put(args, "org_id", "public")),
            do: op.module.run(nil, input, [])

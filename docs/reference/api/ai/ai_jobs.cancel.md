@@ -18,7 +18,7 @@ POST /api/v1/environments/{env_id}/ai/jobs/{id}/cancel
 | Confirmation | never |
 | MCP tool | [`ai_jobs_cancel`](../../mcp/ai.md#ai_jobs_cancel) |
 
-Cancels a video generation job (04 §24.4) that is still queued or in progress: the provider is asked to cancel
+Cancels a video generation job that is still queued or in progress: the provider is asked to cancel
 it, the job ends cancelled, its budget reservation is released and its callback (if any) is sent. A finished
 job is returned unchanged. `delete_outputs: true` also deletes its stored outputs (as DELETE /ai/v1/videos/{id}
 does).

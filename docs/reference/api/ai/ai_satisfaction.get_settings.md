@@ -18,7 +18,7 @@ GET /api/v1/environments/{env_id}/ai/satisfaction/settings
 | Confirmation | never |
 | MCP tool | [`ai_satisfaction_get_settings`](../../mcp/ai.md#ai_satisfaction_get_settings) |
 
-The environment's satisfaction settings (04 §13.3): enabled, judge_sample (the share of follow-ups whose
+The environment's satisfaction settings: enabled, judge_sample (the share of follow-ups whose
 previous exchange is rated by the ket.judge alias; 0 = off) and confidence_threshold.
 
 ## Parameters

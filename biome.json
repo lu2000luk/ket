@@ -38,7 +38,8 @@
       "!apps/web/public/emoji",
       "!.claude",
       "!packages/setup-cli/src/env-catalog.ts",
-      "!deploy/grafana/ket-*.json"
+      "!deploy/grafana/ket-*.json",
+      "!docs/reference/data"
     ]
   },
   "formatter": { "indentStyle": "space", "lineWidth": 100 },

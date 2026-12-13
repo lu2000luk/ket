@@ -344,6 +344,10 @@ Store instance settings. Permission `instance:admin`, risk write (idempotent) ·
 | `connectors_allow_local_files` | boolean \| null |  | KET_CONNECTORS_ALLOW_LOCAL_FILES; null clears back to the default |
 | `crash_spool_max_bytes` | integer \| null |  | KET_CRASH_SPOOL_MAX_BYTES; null clears back to the default |
 | `crash_spool_retention_s` | integer \| null |  | KET_CRASH_SPOOL_RETENTION_S; null clears back to the default |
+| `docs_auto_refresh` | "off" \| "daily" \| "weekly" \| null |  | KET_DOCS_AUTO_REFRESH; null clears back to the default |
+| `docs_bundle_url` | string \| null |  | KET_DOCS_BUNDLE_URL; null clears back to the default |
+| `docs_mcp` | string \| null |  | KET_DOCS_MCP; null clears back to the default |
+| `docs_public_url` | string \| null |  | KET_DOCS_PUBLIC_URL; null clears back to the default |
 | `esm_url` | string \| null |  | KET_ESM_URL; null clears back to the default |
 | `exports_allow_private_network` | boolean \| null |  | KET_EXPORTS_ALLOW_PRIVATE_NETWORK; null clears back to the default |
 | `geo_custom_headers` | string[] \| null |  | KET_GEO_CUSTOM_HEADERS; null clears back to the default |
@@ -453,6 +457,19 @@ Rename an organization or change its slug. Permission `projects:admin`, risk wri
 | `name` | string |  |  |
 | `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
 | `slug` | string |  | changes every dashboard URL and git clone URL of the org |
+
+### `projects_create`
+
+Create a project with its environments. Permission `projects:admin`, risk write · REST: [`projects.create`](../api/projects/projects.create.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
+| `environments` | object[] |  | default: `dev` (development) and `prod` (production) |
+| `name` | string | yes | display name |
+| `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
+| `slug` | string | yes | unique in the org; part of the git clone URL, never changes |
+| `timezone` | string |  | IANA zone, e.g. `Europe/Rome`; default UTC |
 
 ### `projects_get`
 

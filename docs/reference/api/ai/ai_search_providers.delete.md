@@ -18,7 +18,7 @@ DELETE /api/v1/projects/{project_id}/ai/search-providers/{slug}
 | Confirmation | destructive |
 | MCP tool | [`ai_search_providers_delete`](../../mcp/ai.md#ai_search_providers_delete) |
 
-Deletes a search provider of the web plugin (04 §25.2) and its own key secret (ai_search_<slug>_key; a shared
+Deletes a search provider of the web plugin and its own key secret (ai_search_<slug>_key; a shared
 secret stays). Requests whose web plugin names it get invalid_input; others fall back to another provider.
 
 ## Parameters

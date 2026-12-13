@@ -42,13 +42,24 @@ const sets = {
     "--set",
     "cluster.enabled=false",
   ],
+  // the docs site (30 §12.3, #608)
+  docs: [
+    "--set",
+    "docs.enabled=true",
+    "--set",
+    "image.repository=ghcr.io/o/ket",
+    "--set",
+    "docs.features.feedback=true",
+  ],
 };
 
 for (const [name, extra] of Object.entries(sets)) {
   helm(["lint", "--strict", "ket", ...base, ...extra]);
-  const out = docs(helm(["template", "r", "ket", ...base, ...extra]));
+  const raw = helm(["template", "r", "ket", ...base, ...extra]);
+  const out = docs(raw);
   const of = (kind) => out.filter((d) => d.kind === kind);
-  const workloads = [...of("Deployment"), ...of("StatefulSet")];
+  const docsDeploy = of("Deployment").find((d) => d.name === "r-ket-docs");
+  const workloads = [...of("Deployment"), ...of("StatefulSet")].filter((w) => w !== docsDeploy);
 
   for (const w of workloads) {
     check(name, /path: \/_health\/ready/.test(w.text), `${w.name} has no readiness probe`);
@@ -129,6 +140,48 @@ for (const [name, extra] of Object.entries(sets)) {
       name,
       workloads.every((w) => !/RELEASE_DISTRIBUTION/.test(w.text)),
       "cluster off still distributes",
+    );
+  }
+
+  if (name !== "docs")
+    check(name, !docsDeploy && !/KET_DOCS_UPSTREAM/.test(raw), "docs on by default");
+
+  if (name === "docs") {
+    const d = docsDeploy?.text ?? "";
+    check(name, docsDeploy, "no r-ket-docs Deployment");
+    check(name, /image: ghcr.io\/o\/ket-docs:/.test(d), "docs image is not <repository>-docs");
+    check(name, /readOnlyRootFilesystem: true/.test(d), "docs root filesystem not read-only");
+    check(name, /runAsNonRoot: true/.test(d), "docs runs as root");
+    check(name, /path: \/docs\/_health/.test(d), "no docs health probe");
+    check(name, /name: DOCS_FEATURE_FEEDBACK\n\s+value: "on"/.test(d), "feature switch env");
+    check(
+      name,
+      /name: DOCS_PUBLIC_URL\n\s+value: "https:\/\/ket.example.com"/.test(d),
+      "DOCS_PUBLIC_URL",
+    );
+    check(
+      name,
+      !/app.kubernetes.io\/name: ket\n/.test(d.split("template:")[1] ?? ""),
+      "Ket selectors match the docs pods",
+    );
+    check(
+      name,
+      of("Service").some((s) => s.name === "r-ket-docs" && /port: 3000/.test(s.text)),
+      "no docs Service",
+    );
+    check(
+      name,
+      workloads.every((w) =>
+        /name: KET_DOCS_UPSTREAM\n\s+value: http:\/\/r-ket-docs:3000/.test(w.text),
+      ),
+      "Ket pods have no KET_DOCS_UPSTREAM",
+    );
+    const ing = of("Ingress")[0]?.text ?? "";
+    check(
+      name,
+      /path: \/docs\n\s+pathType: Prefix\n\s+backend: \{ service: \{ name: r-ket-docs/.test(ing) &&
+        ing.indexOf("path: /docs") < ing.indexOf("path: /\n"),
+      "/docs does not route to the docs Service before /",
     );
   }
 }

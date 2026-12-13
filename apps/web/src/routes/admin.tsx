@@ -3,6 +3,7 @@
 import { createFileRoute, notFound, Outlet } from "@tanstack/react-router";
 import {
   Activity,
+  BookOpen,
   ChartNoAxesGantt,
   DatabaseBackup,
   ListOrdered,
@@ -64,6 +65,9 @@ function AdminLayout() {
           )}
           <NavLink href="/admin/backups" icon={<DatabaseBackup aria-hidden />}>
             {t("nav.backups")}
+          </NavLink>
+          <NavLink href="/admin/docs" icon={<BookOpen aria-hidden />}>
+            {t("docs.title")}
           </NavLink>
           <NavLink href="/admin/settings" icon={<SlidersHorizontal aria-hidden />}>
             {t("admin.settings")}

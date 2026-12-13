@@ -30,7 +30,7 @@ defmodule Ket.Integrations.Kinds.BackupTargets do
           title: @title,
           category: :backups,
           description: @description,
-          docs: "docs/guides/backups.md"
+          docs: "docs/hosting/backups.md"
         }
 
       @impl true

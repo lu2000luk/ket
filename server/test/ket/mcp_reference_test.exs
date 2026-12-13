@@ -3,7 +3,7 @@ defmodule Ket.MCP.ReferenceTest do
   use ExUnit.Case, async: true
 
   alias Ket.Docs
-  alias Ket.MCP.Reference
+  alias Ket.MCP.{Reference, ReferenceData}
   alias Ket.Ops.Catalog
 
   @root Path.expand("../../..", __DIR__)
@@ -45,7 +45,9 @@ defmodule Ket.MCP.ReferenceTest do
 
     for t <- Catalog.tools(), do: assert(mcp =~ "### `#{t["name"]}`")
 
-    for {p, t} <- pages, do: assert(byte_size(t) <= 100 * 1024, "#{p} is over 100 KB")
+    for {p, t} <- pages,
+        String.ends_with?(p, ".md"),
+        do: assert(byte_size(t) <= 100 * 1024, "#{p} is over 100 KB")
   end
 
   test "an Op page links its MCP tool and shows permission, parameters and an example", %{
@@ -71,6 +73,101 @@ defmodule Ket.MCP.ReferenceTest do
            )
 
     assert Enum.any?(Docs.files(), fn {p, _} -> p == "reference/scripts/README.md" end)
+  end
+
+  test "unplan/1 drops plan citations; generated pages carry none", %{outputs: outputs} do
+    assert ReferenceData.unplan("Runs it (05 §8.4, OD-48).") == "Runs it."
+    assert ReferenceData.unplan("a duration (01 §4.9: n × unit)") == "a duration (n × unit)"
+    assert ReferenceData.unplan("(the subset, 05 §3) here") == "(the subset) here"
+    assert ReferenceData.unplan("(02 §10.4, a threshold)") == "(a threshold)"
+    assert ReferenceData.unplan("Runs\n(04 §2.1, §24), e.g.") == "Runs, e.g."
+    assert ReferenceData.unplan("05 §8.2, by kind") == "By kind"
+    assert ReferenceData.unplan("05 §11.6 spec") == "Spec"
+
+    for {rel, text} <- outputs, Enum.any?(Reference.dirs(), &String.starts_with?(rel, &1)) do
+      refute text =~ ~r/\d{2} §/u, "#{rel} still cites the plan"
+    end
+  end
+
+  describe "site reference data (30 §5.2, #601)" do
+    setup %{outputs: outputs} do
+      %{files: Map.new(outputs)}
+    end
+
+    test "config.json has every env var with a type and a meaning; env-vars.md a row per var", %{
+      files: files
+    } do
+      vars =
+        files
+        |> Map.fetch!("docs/reference/data/config.json")
+        |> Jason.decode!()
+        |> Map.fetch!("vars")
+
+      by_name = Map.new(vars, &{&1["name"], &1})
+      md = Map.fetch!(files, "docs/reference/env-vars.md")
+
+      for name <- Ket.Config.env_vars() do
+        v = Map.fetch!(by_name, name)
+        assert v["type"] != "" and v["group"] != ""
+        assert v["meaning"] != "", "#{name} has no comment in deploy/compose/.env.example"
+        assert md =~ "<a id=\"#{String.downcase(name)}\"></a>`#{name}`"
+      end
+
+      assert %{"setting" => "live", "secret" => false} = by_name["KET_PUBLIC_URL"]
+      assert %{"secret" => true, "required" => true} = by_name["KET_SECRET_KEY_BASE"]
+      assert %{"type" => "enum", "default" => "clickhouse"} = by_name["KET_ANALYTICS_DB"]
+      assert %{"required" => "when KET_ANALYTICS_DB=clickhouse"} = by_name["KET_CH_URL"]
+      assert %{"compose_only" => true} = by_name["KET_HTTP_HOST_PORT"]
+    end
+
+    test "errors.md lists every code with its status and meaning", %{files: files} do
+      md = Map.fetch!(files, "docs/reference/errors.md")
+
+      for e <- Ket.Error.reference() do
+        assert e.meaning, "Ket.Error has no meaning for #{e.code}"
+        assert md =~ "`#{e.code}` | #{e.status} |"
+      end
+    end
+
+    test "permissions.md lists every permission with the roles granting it", %{files: files} do
+      md = Map.fetch!(files, "docs/reference/permissions.md")
+      for p <- Ket.Authz.permissions(), do: assert(md =~ "`#{p}` |")
+
+      assert md =~
+               ~r/`flags:read` \|  \| `owner`, `admin`, `viewer`, `project_admin`, `developer`, `analyst` \| \d+ \|/
+
+      assert md =~ ~r/`members:manage` \| yes \| `owner`, `admin` \|/
+    end
+
+    test "generated user text carries no pointers into docs/plan", %{files: files} do
+      assert Ket.Docs.strip_plan_refs(
+               "a (01 §13), b (plan 11 §12.4) c (OD-61, 04 §3.6) d (R-25) (kept)"
+             ) ==
+               "a, b c d (kept)"
+
+      for f <- ["docs/reference/env-vars.md", "docs/reference/data/config.json"],
+          do: refute(Map.fetch!(files, f) =~ ~r/\((plan )?\d\d §|\(OD-\d/u, f)
+
+      refute Ket.Webhooks.reference_md() =~ ~r/\d\d §|OD-\d|\(\d\d\)/u
+    end
+
+    test "mcp.json holds every tool and goldens that Ket.MCP still answers", %{files: files} do
+      data = files |> Map.fetch!("docs/reference/data/mcp.json") |> Jason.decode!()
+      assert length(data["tools"]) == length(Catalog.tools())
+      assert data["protocol_versions"] == Ket.MCP.supported()
+
+      replies = Map.new(data["goldens"]["requests"], &{&1["name"], &1["response"]})
+
+      for {name, ctx, req} <- ReferenceData.golden_requests() do
+        {:reply, resp} = Ket.MCP.handle(req, ctx)
+        assert Jason.decode!(Jason.encode!(resp)) == replies[name], "golden #{name} changed"
+      end
+
+      assert %{"error" => %{"code" => -32_602}} = replies["tools/call: unknown tool"]
+
+      [ok | _] = data["goldens"]["results"]
+      assert %{"isError" => false, "structuredContent" => %{"total" => 0}} = ok["result"]
+    end
   end
 
   test "schema types" do

@@ -1,0 +1,180 @@
+{
+  "about": "Standard Webhooks vectors shared by Ket.Webhooks (sign, Verify.check :standard_webhooks) and the docs site's webhook panel (apps/docs/app/tryit/webhook-sig.ts). Plan 30 §8.7.",
+  "sign": [
+    {
+      "name": "the Standard Webhooks reference vector",
+      "secret": "whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw",
+      "id": "msg_p5jXN8AQM9LWM0D4loKWxJek",
+      "timestamp": 1614265330,
+      "body": "{\"test\": 2432232314}",
+      "signature": "v1,g0hM9SsE+OTPJTGt/tmIKtSyZlE3uFJELVlNIOLJ1OE="
+    },
+    {
+      "name": "a Ket delivery",
+      "secret": "whsec_AQgPFh0kKzI5QEdOVVxjanF4f4aNlJuiqbC3vsXM09o=",
+      "id": "wdl_01h455vb4pex5vsknk084sn02q",
+      "timestamp": 1763632800,
+      "body": "{\"api_version\":\"v1\",\"data\":{\"object\":{\"id\":\"env_01h455vb4pex5vsknk084sn02q\",\"name\":\"Staging\"}},\"type\":\"environment.created\"}",
+      "signature": "v1,rd2JURXsG4zo6yzhH9NGnEhhFwnZlcuazoaqafJ/Noc="
+    },
+    {
+      "name": "a 24-byte key and a non-ASCII body",
+      "secret": "whsec_//z59vPw7ern5OHe29jV0s/MycbDwL26",
+      "id": "wdl_01jf3s8m4kq2t9x7n4k5m3w2ab",
+      "timestamp": 1763632801,
+      "body": "{\"name\":\"Zoë ✓\"}",
+      "signature": "v1,ba7X2lNOMlTeTGf9/fcZamWwyFcEFm/eaSxD3tidoEg="
+    },
+    {
+      "name": "an empty body",
+      "secret": "whsec_AQgPFh0kKzI5QEdOVVxjanF4f4aNlJuiqbC3vsXM09o=",
+      "id": "wdl_01jf3s8m4kq2t9x7n4k5m3w2ac",
+      "timestamp": 1763632802,
+      "body": "",
+      "signature": "v1,TD1ahObQlJIMvh5+F3In8fhvyqwUfr3+IXbL5PNOY6k="
+    }
+  ],
+  "rotation": {
+    "secrets": [
+      "whsec_AQgPFh0kKzI5QEdOVVxjanF4f4aNlJuiqbC3vsXM09o=",
+      "whsec_//z59vPw7ern5OHe29jV0s/MycbDwL26"
+    ],
+    "id": "wdl_01h455vb4pex5vsknk084sn02q",
+    "timestamp": 1763632800,
+    "body": "{\"api_version\":\"v1\",\"data\":{\"object\":{\"id\":\"env_01h455vb4pex5vsknk084sn02q\",\"name\":\"Staging\"}},\"type\":\"environment.created\"}",
+    "header": "v1,rd2JURXsG4zo6yzhH9NGnEhhFwnZlcuazoaqafJ/Noc= v1,i+694fefma54eMZybIRGF989UpPYAAuFIkyd8iTR+G8="
+  },
+  "verify": [
+    {
+      "name": "a valid delivery",
+      "headers": {
+        "webhook-id": "wdl_01h455vb4pex5vsknk084sn02q",
+        "webhook-timestamp": "1763632800",
+        "webhook-signature": "v1,rd2JURXsG4zo6yzhH9NGnEhhFwnZlcuazoaqafJ/Noc="
+      },
+      "body": "{\"api_version\":\"v1\",\"data\":{\"object\":{\"id\":\"env_01h455vb4pex5vsknk084sn02q\",\"name\":\"Staging\"}},\"type\":\"environment.created\"}",
+      "secret": "whsec_AQgPFh0kKzI5QEdOVVxjanF4f4aNlJuiqbC3vsXM09o=",
+      "now": 1763632800,
+      "result": "ok"
+    },
+    {
+      "name": "300 s later is still fresh",
+      "headers": {
+        "webhook-id": "wdl_01h455vb4pex5vsknk084sn02q",
+        "webhook-timestamp": "1763632800",
+        "webhook-signature": "v1,rd2JURXsG4zo6yzhH9NGnEhhFwnZlcuazoaqafJ/Noc="
+      },
+      "body": "{\"api_version\":\"v1\",\"data\":{\"object\":{\"id\":\"env_01h455vb4pex5vsknk084sn02q\",\"name\":\"Staging\"}},\"type\":\"environment.created\"}",
+      "secret": "whsec_AQgPFh0kKzI5QEdOVVxjanF4f4aNlJuiqbC3vsXM09o=",
+      "now": 1763633100,
+      "result": "ok"
+    },
+    {
+      "name": "a rotated endpoint: the new secret",
+      "headers": {
+        "webhook-id": "wdl_01h455vb4pex5vsknk084sn02q",
+        "webhook-timestamp": "1763632800",
+        "webhook-signature": "v1,rd2JURXsG4zo6yzhH9NGnEhhFwnZlcuazoaqafJ/Noc= v1,i+694fefma54eMZybIRGF989UpPYAAuFIkyd8iTR+G8="
+      },
+      "body": "{\"api_version\":\"v1\",\"data\":{\"object\":{\"id\":\"env_01h455vb4pex5vsknk084sn02q\",\"name\":\"Staging\"}},\"type\":\"environment.created\"}",
+      "secret": "whsec_AQgPFh0kKzI5QEdOVVxjanF4f4aNlJuiqbC3vsXM09o=",
+      "now": 1763632800,
+      "result": "ok"
+    },
+    {
+      "name": "a rotated endpoint: the old secret",
+      "headers": {
+        "webhook-id": "wdl_01h455vb4pex5vsknk084sn02q",
+        "webhook-timestamp": "1763632800",
+        "webhook-signature": "v1,rd2JURXsG4zo6yzhH9NGnEhhFwnZlcuazoaqafJ/Noc= v1,i+694fefma54eMZybIRGF989UpPYAAuFIkyd8iTR+G8="
+      },
+      "body": "{\"api_version\":\"v1\",\"data\":{\"object\":{\"id\":\"env_01h455vb4pex5vsknk084sn02q\",\"name\":\"Staging\"}},\"type\":\"environment.created\"}",
+      "secret": "whsec_//z59vPw7ern5OHe29jV0s/MycbDwL26",
+      "now": 1763632800,
+      "result": "ok"
+    },
+    {
+      "name": "a changed body",
+      "headers": {
+        "webhook-id": "wdl_01h455vb4pex5vsknk084sn02q",
+        "webhook-timestamp": "1763632800",
+        "webhook-signature": "v1,rd2JURXsG4zo6yzhH9NGnEhhFwnZlcuazoaqafJ/Noc="
+      },
+      "body": "{\"api_version\":\"v1\",\"data\":{\"object\":{\"id\":\"env_01h455vb4pex5vsknk084sn02q\",\"name\":\"Staging\"}},\"type\":\"environment.created\"} ",
+      "secret": "whsec_AQgPFh0kKzI5QEdOVVxjanF4f4aNlJuiqbC3vsXM09o=",
+      "now": 1763632800,
+      "result": "bad_signature"
+    },
+    {
+      "name": "another webhook-id",
+      "headers": {
+        "webhook-id": "wdl_x",
+        "webhook-timestamp": "1763632800",
+        "webhook-signature": "v1,rd2JURXsG4zo6yzhH9NGnEhhFwnZlcuazoaqafJ/Noc="
+      },
+      "body": "{\"api_version\":\"v1\",\"data\":{\"object\":{\"id\":\"env_01h455vb4pex5vsknk084sn02q\",\"name\":\"Staging\"}},\"type\":\"environment.created\"}",
+      "secret": "whsec_AQgPFh0kKzI5QEdOVVxjanF4f4aNlJuiqbC3vsXM09o=",
+      "now": 1763632800,
+      "result": "bad_signature"
+    },
+    {
+      "name": "another secret",
+      "headers": {
+        "webhook-id": "wdl_01h455vb4pex5vsknk084sn02q",
+        "webhook-timestamp": "1763632800",
+        "webhook-signature": "v1,rd2JURXsG4zo6yzhH9NGnEhhFwnZlcuazoaqafJ/Noc="
+      },
+      "body": "{\"api_version\":\"v1\",\"data\":{\"object\":{\"id\":\"env_01h455vb4pex5vsknk084sn02q\",\"name\":\"Staging\"}},\"type\":\"environment.created\"}",
+      "secret": "whsec_//z59vPw7ern5OHe29jV0s/MycbDwL26",
+      "now": 1763632800,
+      "result": "bad_signature"
+    },
+    {
+      "name": "301 s later",
+      "headers": {
+        "webhook-id": "wdl_01h455vb4pex5vsknk084sn02q",
+        "webhook-timestamp": "1763632800",
+        "webhook-signature": "v1,rd2JURXsG4zo6yzhH9NGnEhhFwnZlcuazoaqafJ/Noc="
+      },
+      "body": "{\"api_version\":\"v1\",\"data\":{\"object\":{\"id\":\"env_01h455vb4pex5vsknk084sn02q\",\"name\":\"Staging\"}},\"type\":\"environment.created\"}",
+      "secret": "whsec_AQgPFh0kKzI5QEdOVVxjanF4f4aNlJuiqbC3vsXM09o=",
+      "now": 1763633101,
+      "result": "stale_timestamp"
+    },
+    {
+      "name": "301 s ahead",
+      "headers": {
+        "webhook-id": "wdl_01h455vb4pex5vsknk084sn02q",
+        "webhook-timestamp": "1763632800",
+        "webhook-signature": "v1,rd2JURXsG4zo6yzhH9NGnEhhFwnZlcuazoaqafJ/Noc="
+      },
+      "body": "{\"api_version\":\"v1\",\"data\":{\"object\":{\"id\":\"env_01h455vb4pex5vsknk084sn02q\",\"name\":\"Staging\"}},\"type\":\"environment.created\"}",
+      "secret": "whsec_AQgPFh0kKzI5QEdOVVxjanF4f4aNlJuiqbC3vsXM09o=",
+      "now": 1763632499,
+      "result": "stale_timestamp"
+    },
+    {
+      "name": "no signature header",
+      "headers": {
+        "webhook-id": "wdl_01h455vb4pex5vsknk084sn02q",
+        "webhook-timestamp": "1763632800"
+      },
+      "body": "{\"api_version\":\"v1\",\"data\":{\"object\":{\"id\":\"env_01h455vb4pex5vsknk084sn02q\",\"name\":\"Staging\"}},\"type\":\"environment.created\"}",
+      "secret": "whsec_AQgPFh0kKzI5QEdOVVxjanF4f4aNlJuiqbC3vsXM09o=",
+      "now": 1763632800,
+      "result": "missing_signature"
+    },
+    {
+      "name": "a signature without v1,",
+      "headers": {
+        "webhook-id": "wdl_01h455vb4pex5vsknk084sn02q",
+        "webhook-timestamp": "1763632800",
+        "webhook-signature": "rd2JURXsG4zo6yzhH9NGnEhhFwnZlcuazoaqafJ/Noc="
+      },
+      "body": "{\"api_version\":\"v1\",\"data\":{\"object\":{\"id\":\"env_01h455vb4pex5vsknk084sn02q\",\"name\":\"Staging\"}},\"type\":\"environment.created\"}",
+      "secret": "whsec_AQgPFh0kKzI5QEdOVVxjanF4f4aNlJuiqbC3vsXM09o=",
+      "now": 1763632800,
+      "result": "missing_signature"
+    }
+  ]
+}

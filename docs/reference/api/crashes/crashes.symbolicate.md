@@ -30,7 +30,7 @@ original values in raw, and inlined: true for inlined calls; JS frames get sourc
 |---|---|---|---|---|
 | `project_id` | path | string | yes | Project id (`prj_...`) |
 | `context_lines` | body | integer |  | default 5 |
-| `event` | body | object | yes | a ket.crash item or Sentry event (06 §2.2.2), normalized first |
+| `event` | body | object | yes | a ket.crash item or Sentry event, normalized first |
 
 ## Example
 

@@ -1,6 +1,6 @@
 # Git forges: releases and debug files
 
-Ket reads releases, deploys and debug files from GitHub, GitLab, Bitbucket (Cloud and Data Center), Gitea and Forgejo. Design: [plan 14 Part A](../plan/14-forges-forms-and-data-requests.md).
+Ket reads releases, deploys and debug files from GitHub, GitLab, Bitbucket (Cloud and Data Center), Gitea and Forgejo.
 
 ## Connect a forge
 

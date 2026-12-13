@@ -10,7 +10,7 @@ Ingest one event.
 POST /i/v1/e
 ```
 
-One logical event (02 §2.1).
+One logical event.
 
 ## Parameters
 

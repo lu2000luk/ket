@@ -18,7 +18,7 @@ GET /api/v1/projects/{project_id}/script_hooks
 | Confirmation | never |
 | MCP tool | [`scripts_hooks_catalog`](../../mcp/scripts.md#scripts_hooks_catalog) |
 
-Every hook family a script can register (03 §6): its id, how the script registers it (api), what fires it,
+Every hook family a script can register: its id, how the script registers it (api), what fires it,
 the ctx and result types in @ket/script-types, the default and max timeout, the effects it may return, and
 its .background variant. Hooks are sync (awaited, may change the call: e.g. set a conversation's model) by
 default; a script that only records, notifies or calls out should register the .background id so it never

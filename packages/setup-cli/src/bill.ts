@@ -1,10 +1,13 @@
 // bill.toml (11 §12.4): every choice of an install, never a secret. A secret is `{ secret = "<FILE>", source = … }`,
 // the file of that name in the install's secrets volume. `toBill` and `fromBill` round-trip an Answers (secret
 // values and the owner account excluded).
+
+import { billKey } from "./bill-keys.ts";
 import {
   type AnalyticsKind,
   type Answers,
   type AppDbKind,
+  type Docs,
   defaultAnalytics,
   IMAGES,
   names,
@@ -51,7 +54,16 @@ const SECRET_KEYS: Record<string, [string, string]> = {
 
 const SECRET_FILE = /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$/;
 
-type Line = [string, string | number | boolean | { ref: string; source: string }];
+type Line = [
+  string,
+  (
+    | string
+    | number
+    | boolean
+    | { ref: string; source: string }
+    | { switches: Record<string, boolean> }
+  ),
+];
 
 export function toBill(a: Answers, setupVersion: string, date: string): string {
   const n = names(a.name);
@@ -114,10 +126,33 @@ export function toBill(a: Answers, setupVersion: string, date: string): string {
     else sections.env.push([file, ref(file)]);
   }
   for (const k of Object.keys(a.env).sort()) sections.env.push([k, a.env[k]]);
+  if (a.docs) {
+    const d = a.docs;
+    const [docsRepo, docsTag] = splitImage(d.image);
+    sections.docs = [
+      ["enabled", d.enabled],
+      ["image", docsRepo],
+    ];
+    if (d.pinned) sections.docs.push(["tag", docsTag]);
+    sections.docs.push(
+      ["container", n.docs],
+      ["publish_port", d.publishPort],
+      ["memory", d.memory],
+    );
+    if (Object.keys(d.features).length > 0)
+      sections.docs.push(["features", { switches: d.features }]);
+    if (d.publicUrl !== "") sections.docs.push(["public_url", d.publicUrl]);
+    if (d.editUrl !== "") sections.docs.push(["edit_url", d.editUrl]);
+    if (d.versionsUrl !== "") sections.docs.push(["versions_url", d.versionsUrl]);
+  }
 
   const fmt = (v: Line[1]): string => {
     if (typeof v === "string") return tomlString(v);
     if (typeof v === "number" || typeof v === "boolean") return String(v);
+    if ("switches" in v)
+      return `{ ${Object.entries(v.switches)
+        .map(([k, on]) => `${tomlKey(k)} = ${on}`)
+        .join(", ")} }`;
     return `{ secret = ${tomlString(v.ref)}, source = ${tomlString(v.source)} }`;
   };
   const out = [
@@ -133,7 +168,8 @@ export function toBill(a: Answers, setupVersion: string, date: string): string {
   return `${out.join("\n")}\n`;
 }
 
-/** A table of the bill with typed, validated reads; `done` rejects keys nobody read (typos). */
+/** A table of the bill with typed, validated reads; `done` rejects keys nobody read (typos). Every key read must be in
+ * BILL_KEYS (bill-keys.ts), whose defaults and value lists apply unless a call passes its own. */
 function reader(root: TomlTable, table: string, required: boolean) {
   const raw = table === "" ? root : root[table];
   if (raw === undefined && required) throw new SetupError(`bill.toml: [${table}] is missing`, 2);
@@ -146,35 +182,39 @@ function reader(root: TomlTable, table: string, required: boolean) {
     throw new SetupError(`bill.toml: ${where(k)}: ${msg}`, 2);
   };
   const get = (k: string): TomlValue | undefined => {
+    billKey(table, k);
     used.add(k);
     return t[k];
   };
+  const fallback = (k: string) => billKey(table, k).default;
   const r = {
     keys: () => Object.keys(t),
     str(k: string, def?: string, validate?: (v: string) => string | null): string {
       const v = get(k);
-      if (v === undefined && def !== undefined) return def;
+      const d = def ?? fallback(k);
+      if (v === undefined && typeof d === "string") return d;
       if (typeof v !== "string") return fail(k, "a string is required");
       const e = validate ? validate(v) : null;
       return e === null ? v : fail(k, e);
     },
-    int(k: string, def: number, validate?: (v: string) => string | null): number {
+    int(k: string, def?: number, validate?: (v: string) => string | null): number {
       const v = get(k);
-      if (v === undefined) return def;
+      const d = def ?? fallback(k);
+      if (v === undefined && typeof d === "number") return d;
       if (typeof v !== "number") return fail(k, "an integer is required");
       const e = validate ? validate(String(v)) : null;
       return e === null ? v : fail(k, e);
     },
-    bool(k: string, def: boolean): boolean {
+    bool(k: string, def?: boolean): boolean {
       const v = get(k);
-      if (v === undefined) return def;
+      const d = def ?? fallback(k);
+      if (v === undefined && typeof d === "boolean") return d;
       return typeof v === "boolean" ? v : fail(k, "true or false");
     },
-    oneOf<T extends string>(k: string, values: readonly T[], def?: T): T {
-      const v = r.str(k, def);
-      return (values as readonly string[]).includes(v)
-        ? (v as T)
-        : fail(k, `one of ${values.join(", ")}`);
+    oneOf<T extends string>(k: string): T {
+      const values = billKey(table, k).values ?? [];
+      const v = r.str(k);
+      return values.includes(v) ? (v as T) : fail(k, `one of ${values.join(", ")}`);
     },
     /** A derived name: shown in the bill, must match the install name. */
     fixed(k: string, want: string): string {
@@ -196,6 +236,22 @@ function reader(root: TomlTable, table: string, required: boolean) {
       if (source !== "generated" && source !== "pasted") fail(k, "source: generated or pasted");
       return [file as string, { value: "", source: source as Secret["source"] }];
     },
+    /** An inline table of booleans whose names are the key's `values` (the site's feature switches). */
+    switches(k: string): Record<string, boolean> {
+      const v = get(k);
+      if (v === undefined) return {};
+      if (typeof v !== "object" || Array.isArray(v))
+        return fail(k, "an inline table { name = true, … }");
+      const allowed = billKey(table, k).values ?? [];
+      const out: Record<string, boolean> = {};
+      for (const [name, on] of Object.entries(v)) {
+        if (!allowed.includes(name))
+          fail(k, `unknown switch ${name} (one of ${allowed.join(", ")})`);
+        if (typeof on !== "boolean") fail(k, `${name}: true or false`);
+        out[name] = on as boolean;
+      }
+      return out;
+    },
     done(): void {
       for (const k of Object.keys(t)) if (!used.has(k)) fail(k, "unknown key");
     },
@@ -216,7 +272,7 @@ export function fromBill(text: string): Answers {
   if (top.int("schema", 0) !== SCHEMA)
     throw new SetupError(`bill.toml: schema must be ${SCHEMA}`, 2);
   const name = top.str("name", undefined, validName);
-  const tables = ["image", "network", "ket", "storage", "analytics", "app_db", "env"];
+  const tables = ["image", "network", "ket", "storage", "analytics", "app_db", "env", "docs"];
   const n = names(name);
   const secrets: Record<string, Secret> = {};
   const addSecret = (s: [string, Secret] | null): void => {
@@ -224,12 +280,8 @@ export function fromBill(text: string): Answers {
   };
 
   const img = reader(root, "image", true);
-  const repo = img.str("repo", undefined, (v) =>
-    /^[a-z0-9][a-z0-9.:/_-]*$/.test(v) ? null : "an image repository",
-  );
-  const tag = img.str("tag", undefined, (v) =>
-    /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$/.test(v) ? null : "an image tag",
-  );
+  const repo = img.str("repo", undefined, validRepo);
+  const tag = img.str("tag", undefined, validTag);
   img.done();
 
   const net = reader(root, "network", false);
@@ -239,17 +291,17 @@ export function fromBill(text: string): Answers {
   const k = reader(root, "ket", true);
   k.fixed("container", n.ket);
   k.fixed("secrets_volume", n.secrets);
-  const publicPort = k.int("public_port", 8080, validPort);
-  const adminPort = k.int("admin_port", 9090, validPort);
-  const adminBind = k.oneOf("admin_bind", ["127.0.0.1", "0.0.0.0"] as const, "127.0.0.1");
-  const publishDb = k.bool("publish_db_ports", false);
+  const publicPort = k.int("public_port", undefined, validPort);
+  const adminPort = k.int("admin_port", undefined, validPort);
+  const adminBind = k.oneOf<"127.0.0.1" | "0.0.0.0">("admin_bind");
+  const publishDb = k.bool("publish_db_ports");
   const publicUrl = k.str("public_url", `http://localhost:${publicPort}`, validHttpUrl);
   addSecret(k.secretRef("secret_key_base", "KET_SECRET_KEY_BASE", true));
   addSecret(k.secretRef("encryption_keys", "KET_ENCRYPTION_KEYS", true));
   k.done();
 
   const st = reader(root, "storage", false);
-  const skind = st.oneOf("kind", ["volume", "existing", "bind"] as const, "volume");
+  const skind = st.oneOf<"volume" | "existing" | "bind">("kind");
   const source =
     skind === "volume"
       ? st.fixed("source", n.data)
@@ -258,19 +310,19 @@ export function fromBill(text: string): Answers {
 
   const images = { ...IMAGES };
   const an = reader(root, "analytics", true);
-  const kind = an.oneOf("kind", ["clickhouse", "duckdb", "doris"] as const) as AnalyticsKind;
+  const kind = an.oneOf<AnalyticsKind>("kind");
   const analytics = defaultAnalytics(kind);
-  if (kind !== "duckdb") analytics.managed = an.bool("managed", true);
+  if (kind !== "duckdb") analytics.managed = an.bool("managed");
   if (kind === "clickhouse" && analytics.managed) {
     images.clickhouse = an.str("image", images.clickhouse, validImage);
     an.fixed("container", n.clickhouse);
     an.fixed("volume", n.clickhouse);
-    analytics.memory = an.str("memory", "4g", validMemory);
+    analytics.memory = an.str("memory", undefined, validMemory);
   } else if (kind === "clickhouse") {
     analytics.url = an.str("url", undefined, validHttpUrl);
     analytics.user = an.str("user", "default");
-    analytics.database = an.str("database", "ket", validDbIdent);
-    analytics.cluster = an.str("cluster", "");
+    analytics.database = an.str("database", undefined, validDbIdent);
+    analytics.cluster = an.str("cluster");
   } else if (kind === "doris") {
     if (analytics.managed) {
       images.dorisFe = an.str("fe_image", images.dorisFe, validImage);
@@ -279,12 +331,14 @@ export function fromBill(text: string): Answers {
       analytics.host = `${analytics.subnet.slice(0, analytics.subnet.lastIndexOf(".") + 1)}10`;
     } else {
       analytics.host = an.str("host", undefined, validHost);
-      analytics.queryPort = an.int("query_port", 9030, validPort);
-      analytics.httpPort = an.int("http_port", 8030, validPort);
+      analytics.queryPort = an.int("query_port", undefined, validPort);
+      analytics.httpPort = an.int("http_port", undefined, validPort);
       analytics.user = an.str("user", "root");
     }
-    analytics.database = an.str("database", "ket", validDbIdent);
-    analytics.replication = an.int("replication", 1, (v) => (/^[1-9]$/.test(v) ? null : "1 to 9"));
+    analytics.database = an.str("database", undefined, validDbIdent);
+    analytics.replication = an.int("replication", undefined, (v) =>
+      /^[1-9]$/.test(v) ? null : "1 to 9",
+    );
   }
   if (kind !== "duckdb") {
     const file = kind === "clickhouse" ? "KET_CH_PASSWORD" : "KET_DORIS_PASSWORD";
@@ -293,8 +347,8 @@ export function fromBill(text: string): Answers {
   an.done();
 
   const db = reader(root, "app_db", false);
-  const appKind = db.oneOf("kind", ["sqlite", "turso", "postgres"] as const, "sqlite") as AppDbKind;
-  const appManaged = appKind !== "sqlite" && db.bool("managed", true);
+  const appKind = db.oneOf<AppDbKind>("kind");
+  const appManaged = appKind !== "sqlite" && db.bool("managed");
   if (appManaged && appKind === "postgres") {
     images.postgres = db.str("image", images.postgres, validImage);
     db.fixed("container", n.postgres);
@@ -315,6 +369,8 @@ export function fromBill(text: string): Answers {
   for (const key of ev.keys()) {
     if (!/^KET_[A-Z0-9_]+$/.test(key))
       throw new SetupError(`bill.toml: [env] ${key}: not a KET_* name`, 2);
+    if (key === "KET_DOCS_UPSTREAM")
+      throw new SetupError(`bill.toml: [env] ${key}: set by the [docs] table`, 2);
     const raw = (root.env as TomlTable)[key];
     if (typeof raw === "string") {
       ev.str(key);
@@ -322,6 +378,8 @@ export function fromBill(text: string): Answers {
     } else addSecret(ev.secretRef(key, key));
   }
   ev.done();
+
+  const docs = readDocs(root, n.docs, repo, tag);
 
   for (const t of Object.keys(root)) {
     if (!["schema", "name", ...tables].includes(t))
@@ -343,10 +401,44 @@ export function fromBill(text: string): Answers {
     env,
     images,
     admin: null,
+    ...(docs === null ? {} : { docs }),
   };
 }
 
-/** Replaces the `[image] tag` of a bill's text, keeping everything else (upgrade). */
+const validRepo = (v: string): string | null =>
+  /^[a-z0-9][a-z0-9.:/_-]*$/.test(v) ? null : "an image repository";
+const validTag = (v: string): string | null =>
+  /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$/.test(v) ? null : "an image tag";
+
+/** The hidden `[docs]` table (30 §13.3); null when absent. The image tag follows Ket's unless `tag` pins it. */
+function readDocs(root: TomlTable, container: string, repo: string, tag: string): Docs | null {
+  if (root.docs === undefined) return null;
+  const d = reader(root, "docs", false);
+  d.fixed("container", container);
+  const pinned = d.keys().includes("tag");
+  const docs: Docs = {
+    enabled: d.bool("enabled"),
+    image: `${d.str("image", `${repo}-docs`, validRepo)}:${d.str("tag", tag, validTag)}`,
+    pinned,
+    publishPort: d.int("publish_port", undefined, (v) => (v === "0" ? null : validPort(v))),
+    memory: d.str("memory", undefined, validMemory),
+    features: d.switches("features"),
+    publicUrl: d.str("public_url", "", (v) => (v === "" ? null : validHttpUrl(v))),
+    editUrl: d.str("edit_url", undefined, (v) => (v === "" ? null : validHttpUrl(v))),
+    versionsUrl: d.str("versions_url", undefined, (v) => (v === "" ? null : validHttpUrl(v))),
+  };
+  d.done();
+  return docs;
+}
+
+/** Replaces the `[image] tag` of a bill's text, keeping everything else (upgrade); a pinned `[docs] tag` stays. */
 export function setBillTag(text: string, tag: string): string {
-  return text.replace(/^(\s*tag\s*=\s*)("[^"\n]*"|'[^'\n]*')/m, `$1${tomlString(tag)}`);
+  const at = text.search(/^[ \t]*\[image\]/m);
+  if (at < 0) return text;
+  const next = text.slice(at + 1).search(/^[ \t]*\[/m);
+  const end = next < 0 ? text.length : at + 1 + next;
+  const table = text
+    .slice(at, end)
+    .replace(/^(\s*tag\s*=\s*)("[^"\n]*"|'[^'\n]*')/m, `$1${tomlString(tag)}`);
+  return text.slice(0, at) + table + text.slice(end);
 }

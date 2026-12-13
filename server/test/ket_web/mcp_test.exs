@@ -223,7 +223,7 @@ defmodule KetWeb.MCPTest do
     names = fn conn -> for t <- json(conn)["result"]["tools"], do: t["name"] end
 
     assert Enum.sort(names.(post(body, c.pat, hs, "/mcp?profile=docs"))) ==
-             ~w(docs_read docs_script_api docs_search ops_describe)
+             ~w(docs_read docs_script_api docs_search docs_sections ops_describe)
 
     assert %{status: 401} = post(body, nil, hs, "/mcp?profile=docs")
 
@@ -237,10 +237,10 @@ defmodule KetWeb.MCPTest do
     )
 
     assert Enum.sort(names.(post(body, nil, hs, "/mcp?profile=docs"))) ==
-             ~w(docs_read docs_script_api docs_search)
+             ~w(docs_read docs_script_api docs_search docs_sections)
 
     assert Enum.sort(names.(post(body, nil, hs, "/mcp?toolsets=all"))) ==
-             ~w(docs_read docs_script_api docs_search)
+             ~w(docs_read docs_script_api docs_search docs_sections)
 
     assert "ops_describe" in names.(post(body, c.pat, hs, "/mcp?toolsets=all"))
     refute "projects_list" in names.(post(body, c.pat, hs, "/mcp?toolsets=all"))

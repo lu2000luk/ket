@@ -18,7 +18,7 @@ POST /api/v1/environments/{env_id}/ai/evals/score
 | Confirmation | never |
 | MCP tool | [`ai_evals_score`](../../mcp/ai.md#ai_evals_score) |
 
-Scores one output with evaluators now, without a dataset or run (04 §15.3): useful to try an evaluator or
+Scores one output with evaluators now, without a dataset or run: useful to try an evaluator or
 to score an answer an agent produced. llm_judge evaluators make a real (counted) judge call; script ones run
 hook ai.eval.score in this environment. Nothing is stored.
 

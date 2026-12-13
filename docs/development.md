@@ -1,6 +1,6 @@
 # Development
 
-How to build and test Ket from source. For running Ket, see the [README](../README.md) and the [self-hosting guides](guides/self-hosting/README.md).
+How to build and test Ket from source. For running Ket, see the [README](../README.md) and the [hosting docs](hosting/README.md).
 
 ## Prerequisites
 
@@ -72,6 +72,10 @@ cargo fmt --check && cargo clippy --all-targets -- -D warnings && cargo test
 ## Web app
 
 The dashboard lives in `apps/web`. From the repo root: `pnpm --filter web dev`, `pnpm --filter web build`, `pnpm --filter web e2e` (build first; needs Playwright browsers).
+
+## Docs site
+
+`apps/docs` renders the markdown in `docs/` (except `plan/` and `spikes/`). `pnpm --filter @ket/docs build` checks every link and anchor, then prerenders every page; `pnpm --filter @ket/docs start` serves it at http://localhost:3000/docs. `pnpm --filter @ket/docs test` runs the pipeline tests and `pnpm --filter @ket/docs shots` the browser tests against a build. The sidebar comes from each folder's `README.md` link list, so a new page goes into its folder's README. Try-it panels answer from an in-browser mock built from `ket.json`, never a real instance; ```` ```tryit op=<operationId> ```` with a JSON body adds one to a guide, ```` ```tryit hook=<hook id> ```` a script that runs in the browser (a recipe's `tryit.json` next to it adds fixtures with expected effects, checked by the docs tests), and `pnpm --filter @ket/docs check:mock` runs every Op's examples through the mock. Search (`⌘K` or `/`, and `/docs/search` without JavaScript) indexes every heading section and every reference entry at build time, so a page is findable by its headings without extra work. The build also writes `llms.txt` and the `llms-full.txt` files from the pages' markdown and the data the site's docs MCP (`/docs/mcp`) answers from; `pnpm --filter @ket/docs check:mcp` runs the official MCP client against a build. Pages carry an edit link (with `DOCS_EDIT_URL`) and their last-updated date from git; a generated page's edit link opens its source, so fix the source and rerun the command shown. Release lines (`release/x.y` branches, else `vx.y.z` tags) become versions at `/docs/v/<x.y>/`, the newest at `/docs/`; `DOCS_VERSIONS=checkout` builds only your working tree. `DOCS_TARGET` builds for Cloudflare Pages, Netlify, Vercel or any static host (`static`), and `pnpm --filter @ket/docs check:targets` builds and checks all four; the manual `docs-deploy.yml` workflow deploys them. [`apps/docs/README.md`](../apps/docs/README.md) lists the settings. Most pages under `docs/reference/` are generated and committed, never edited by hand (CI fails when one is stale): the REST and MCP pages, errors, permissions and environment variables by `mix ket.docs.gen` (their prose lives in the generator), hooks by `mix ket.gen.hooks`, webhook events by `mix ket.gen.webhooks`, AI parameters by `mix ket.gen.ai_params`, the script API by `node scripts/docs/gen-script-ref.mjs` and the `bill.toml` key tables by `pnpm --filter @ket/setup-cli docs:gen`; `docs/reference/data/` holds the JSON the site renders reference pages from.
 
 ## Lint and typecheck
 

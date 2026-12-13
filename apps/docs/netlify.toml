@@ -1,0 +1,14 @@
+# Netlify site of the docs (30 §12.1), base directory apps/docs. The Vite plugin writes the server function at
+# build; .data goes into its bundle, next to the server build (app/content/store.server.ts finds it there).
+[build]
+  command = "pnpm --filter @ket/docs build"
+  publish = "build/client"
+
+[build.environment]
+  DOCS_TARGET = "netlify"
+  DOCS_BASE = "/"
+  NODE_VERSION = "24.22.3"
+
+[functions]
+  node_bundler = "nft"
+  included_files = [".data/**"]

@@ -153,7 +153,7 @@ export async function ketRedirect(req: Request, ip: string | null | undefined, e
 
 **Next.js (App Router)**: a route handler in `app/l/[slug]/route.ts`, and the same file in `app/r/[code]/route.ts`.
 
-```ts
+```ts nocheck Next.js route types and the shared helper file
 import type { NextRequest } from "next/server";
 import { type KetEnv, ketRedirect } from "@/lib/ket-redirect";
 
@@ -164,32 +164,23 @@ export function GET(req: NextRequest) {
 }
 ```
 
-**Cloudflare Worker**: route `go.example.com/*` to the worker. Store the key with `wrangler secret put
-KET_REDIRECT_KEY`, and set `KET_URL` and `KET_ENV_ID` as vars.
+**Cloudflare Workers, Deno and Bun**: one entry file per runtime. On Workers, route `go.example.com/*` to the
+worker, store the key with `wrangler secret put KET_REDIRECT_KEY`, and set `KET_URL` and `KET_ENV_ID` as vars.
 
-```ts
+```ts nocheck Workers, Deno and Bun runtime globals
+// Cloudflare Worker (worker.ts)
 import { type KetEnv, ketRedirect } from "./ket-redirect";
 
 export default {
   fetch: (req, env) => ketRedirect(req, req.headers.get("cf-connecting-ip"), env),
 } satisfies ExportedHandler<KetEnv>;
-```
 
-**Deno**:
-
-```ts
-import { type KetEnv, ketRedirect } from "./ket-redirect.ts";
-
+// Deno (main.ts; import "./ket-redirect.ts")
 Deno.serve((req, info) =>
   ketRedirect(req, info.remoteAddr.hostname, Deno.env.toObject() as KetEnv),
 );
-```
 
-**Bun**:
-
-```ts
-import { type KetEnv, ketRedirect } from "./ket-redirect";
-
+// Bun (server.ts)
 Bun.serve({
   port: 3000,
   fetch: (req, server) => ketRedirect(req, server.requestIP(req)?.address, process.env as KetEnv),

@@ -49,7 +49,10 @@ defmodule Ket.Ops.Links.Stats do
             properties: %{
               day: %Schema{type: :string, format: :date},
               clicks: %Schema{type: :integer},
-              filtered: %Schema{type: :integer}
+              filtered: %Schema{
+                type: :integer,
+                description: "Visits the click filters dropped that day"
+              }
             }
           }
         }

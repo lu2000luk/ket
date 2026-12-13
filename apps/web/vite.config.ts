@@ -23,6 +23,9 @@ export default defineConfig({
             "/otlp",
             "/ai",
             "/mcp",
+            "^/docs(/|$)",
+            "/llms.txt",
+            "/llms-full.txt",
             "/.well-known",
             "^/oauth/(authorize|token|register|revoke)",
             // edge redirects and UI Kit files; anchored so dashboard routes like /logs stay in the SPA

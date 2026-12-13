@@ -1,10 +1,13 @@
 defmodule Mix.Tasks.Ket.Docs.Gen do
-  @shortdoc "Writes the generated REST and MCP references under docs/reference"
+  @shortdoc "Writes the generated references and the docs site's reference data under docs/reference"
   @moduledoc """
   Writes `docs/reference/api/**` and `docs/reference/mcp/**` from `server/priv/openapi/ket.json` and the Op
-  registry (`Ket.MCP.Reference`, 08 §4.3) and deletes pages there that no longer have an operation or toolset.
-  Run after changing an Op or regenerating the OpenAPI document: `mix ket.docs.gen`. The script API reference is
-  `node scripts/docs/gen-script-ref.mjs` (repo root). `Ket.MCP.ReferenceTest` fails when the pages are stale.
+  registry (`Ket.MCP.Reference`, 08 §4.3) and deletes pages there that no longer have an operation or toolset;
+  `docs/reference/data/{mcp,config}.json`, `env-vars.md`, `errors.md` and `permissions.md`
+  (`Ket.MCP.ReferenceData`, 30 §5.2); and runs `mix ket.gen.webhooks` (`webhook-events.md` and
+  `data/webhook-events.json`). Run after changing an Op, a config var, an error code, a permission or the OpenAPI
+  document: `mix ket.docs.gen`. The script API reference is `pnpm docs:gen` (repo root), the `bill.toml` tables
+  `pnpm --filter @ket/setup-cli docs:gen`. `Ket.MCP.ReferenceTest` fails when the files are stale.
   """
   use Mix.Task
   use Boundary, classify_to: Ket.MCP
@@ -32,6 +35,7 @@ defmodule Mix.Tasks.Ket.Docs.Gen do
         abs
       end
 
-    Mix.shell().info("wrote #{length(outputs)} reference pages, removed #{length(stale)} stale")
+    Mix.shell().info("wrote #{length(outputs)} reference files, removed #{length(stale)} stale")
+    Mix.Task.run("ket.gen.webhooks")
   end
 end

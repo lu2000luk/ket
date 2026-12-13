@@ -19,7 +19,7 @@ GET /api/v1/environments/{env_id}/ai/batches
 | Paged | `limit` / `after` |
 | MCP tool | [`ai_batches_list`](../../mcp/ai.md#ai_batches_list) |
 
-Lists the environment's AI batches (04 §25.6), newest first, with status, request counts, output and error
+Lists the environment's AI batches, newest first, with status, request counts, output and error
 file ids, and Ket's mode (native provider batch or emulated) and cost. `status` narrows the list. Paged with
 `limit` (default 50) and `after`.
 

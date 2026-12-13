@@ -35,7 +35,7 @@ table for one not saved yet. Table sources need sql:read and pii:read.
 | `content` | body | string |  | a file to test the map on, base64 (at most 50 MiB decoded) |
 | `credentials` | body | object |  | kind object_store: access_key_id and secret_access_key (S3, R2, GCS HMAC) or the Azure account and key; sealed in the vault, never returned |
 | `currency` | body | string |  | default currency of rows without one |
-| `file` | body | object |  | kind object_store: where the spend files are (22 §9.6) |
+| `file` | body | object |  | kind object_store: where the spend files are |
 | `format` | body | "csv" \| "xlsx" \| "json" \| "ndjson" |  | of content (default sniffed) |
 | `kind` | body | "upload" \| "sheet" \| "object_store" \| "table" |  | without source: the kind to test (default upload) |
 | `level` | body | "campaign" \| "ad_group" \| "ad" |  | campaign (default), ad_group or ad |

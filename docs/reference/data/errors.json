@@ -1,0 +1,404 @@
+{
+  "errors": [
+    {
+      "code": "access_denied",
+      "meaning": "OAuth: the member denied the authorization.",
+      "status": 403
+    },
+    {
+      "code": "alias_loop",
+      "meaning": "A model alias chain is longer than 3 hops.",
+      "status": 500
+    },
+    {
+      "code": "approval_required",
+      "meaning": "The change waits for a second member's approval (`details.approval_request`).",
+      "status": 409
+    },
+    {
+      "code": "backup_critical_unknown",
+      "meaning": "The backup carries a critical section this version does not know.",
+      "status": 422
+    },
+    {
+      "code": "backup_format_too_new",
+      "meaning": "The backup was written by a newer format version.",
+      "status": 422
+    },
+    {
+      "code": "backup_format_unknown",
+      "meaning": "The file is not a `.ketbak` backup.",
+      "status": 422
+    },
+    {
+      "code": "backup_hash_mismatch",
+      "meaning": "The backup's bytes do not match their recorded hash.",
+      "status": 422
+    },
+    {
+      "code": "backup_key_failed",
+      "meaning": "No configured key opens the encrypted backup.",
+      "status": 422
+    },
+    {
+      "code": "backup_schema_too_new",
+      "meaning": "The backup's database schema is newer than this server's.",
+      "status": 422
+    },
+    {
+      "code": "batch_too_large",
+      "meaning": "The ingest batch has more events than allowed.",
+      "status": 400
+    },
+    {
+      "code": "budget_exceeded",
+      "meaning": "An AI budget is spent for its period.",
+      "status": 402
+    },
+    {
+      "code": "capability_missing",
+      "meaning": "The analytics backend has no equivalent for a construct of this query.",
+      "status": 501
+    },
+    {
+      "code": "compute_failed",
+      "meaning": "A script-backed edge route could not compute its value.",
+      "status": 503
+    },
+    {
+      "code": "confirmation_required",
+      "meaning": "A model's call (MCP or the agent) needs a human approval first; `details.confirm.policy` says how (`form`, `url` on Ket's own page, or `second_member`). REST and script callers never get it.",
+      "status": 409
+    },
+    {
+      "code": "conflict",
+      "meaning": "The change conflicts with the current state (a unique key, a stale version, a running job).",
+      "status": 409
+    },
+    {
+      "code": "connector_error",
+      "meaning": "The customer database behind a connector answered with an error.",
+      "status": 502
+    },
+    {
+      "code": "context_length_exceeded",
+      "meaning": "The prompt is longer than the model's context window.",
+      "status": 400
+    },
+    {
+      "code": "deadline_exceeded",
+      "meaning": "The work ran past its deadline (a connector query, a hook).",
+      "status": 504
+    },
+    {
+      "code": "forbidden",
+      "meaning": "The caller lacks the permission, scope or grant the Op needs on this resource.",
+      "status": 403
+    },
+    {
+      "code": "gone",
+      "meaning": "The resource existed but is gone for good (an expired link, a deleted upload).",
+      "status": 410
+    },
+    {
+      "code": "guardrail_blocked",
+      "meaning": "An AI guardrail blocked the request or the response.",
+      "status": 400
+    },
+    {
+      "code": "identity_unverified",
+      "meaning": "The end user's identity is not verified (identity verification is required).",
+      "status": 403
+    },
+    {
+      "code": "input_required",
+      "meaning": "A required input is missing.",
+      "status": 400
+    },
+    {
+      "code": "internal",
+      "meaning": "An unexpected server error; the `request_id` finds it in the logs.",
+      "status": 500
+    },
+    {
+      "code": "invalid_client",
+      "meaning": "OAuth: the client is unknown or failed to authenticate.",
+      "status": 401
+    },
+    {
+      "code": "invalid_client_metadata",
+      "meaning": "OAuth: dynamic client registration metadata is invalid (RFC 7591).",
+      "status": 400
+    },
+    {
+      "code": "invalid_credentials",
+      "meaning": "Email or password is wrong (dashboard sign-in).",
+      "status": 401
+    },
+    {
+      "code": "invalid_frame",
+      "meaning": "The ingest frame could not be decoded (wire format).",
+      "status": 400
+    },
+    {
+      "code": "invalid_grant",
+      "meaning": "OAuth: the code, refresh token or verifier is invalid or expired.",
+      "status": 400
+    },
+    {
+      "code": "invalid_id",
+      "meaning": "An id is malformed or has the wrong prefix for this field.",
+      "status": 400
+    },
+    {
+      "code": "invalid_input",
+      "meaning": "The input failed validation; `details.errors` lists `{path, message}` per field.",
+      "status": 400
+    },
+    {
+      "code": "invalid_model_variant",
+      "meaning": "The model name carries an unknown variant suffix.",
+      "status": 400
+    },
+    {
+      "code": "invalid_redirect_uri",
+      "meaning": "OAuth: the redirect URI is not registered for the client.",
+      "status": 400
+    },
+    {
+      "code": "invalid_request",
+      "meaning": "OAuth: the request is malformed (RFC 6749 §5.2).",
+      "status": 400
+    },
+    {
+      "code": "invalid_scope",
+      "meaning": "OAuth: a requested scope is unknown or not allowed.",
+      "status": 400
+    },
+    {
+      "code": "invalid_target",
+      "meaning": "OAuth: the `resource` indicator is not this server (RFC 8707).",
+      "status": 400
+    },
+    {
+      "code": "invalid_totp",
+      "meaning": "The TOTP or recovery code is wrong or expired.",
+      "status": 401
+    },
+    {
+      "code": "maintenance",
+      "meaning": "The instance is in maintenance mode; retry after `Retry-After`.",
+      "status": 503
+    },
+    {
+      "code": "method_not_allowed",
+      "meaning": "The HTTP method is not allowed on this route.",
+      "status": 405
+    },
+    {
+      "code": "misdirected_request",
+      "meaning": "The request reached a node without the role that serves it.",
+      "status": 421
+    },
+    {
+      "code": "model_not_allowed",
+      "meaning": "The key or policy does not allow this model.",
+      "status": 403
+    },
+    {
+      "code": "no_healthy_target",
+      "meaning": "Every provider target of the model is failing or cooling down.",
+      "status": 503
+    },
+    {
+      "code": "not_found",
+      "meaning": "The resource does not exist, or the caller may not see it.",
+      "status": 404
+    },
+    {
+      "code": "output_expired",
+      "meaning": "The generated output is no longer stored here or at the provider.",
+      "status": 410
+    },
+    {
+      "code": "payload_too_large",
+      "meaning": "The body exceeds the route's size limit.",
+      "status": 413
+    },
+    {
+      "code": "precondition_failed",
+      "meaning": "An agent guard: a step this call needs has not happened in the run.",
+      "status": 412
+    },
+    {
+      "code": "protocol_unsupported",
+      "meaning": "The KRM agent's protocol range does not overlap the server's.",
+      "status": 426
+    },
+    {
+      "code": "provider_auth_failed",
+      "meaning": "The provider rejected the stored credentials.",
+      "status": 502
+    },
+    {
+      "code": "provider_script_failed",
+      "meaning": "A provider script (convert hook) failed.",
+      "status": 502
+    },
+    {
+      "code": "rate_limited",
+      "meaning": "Too many requests: wait for `Retry-After`.",
+      "status": 429
+    },
+    {
+      "code": "read_only_cached_hook",
+      "meaning": "A hook whose result is cached tried to write.",
+      "status": 403
+    },
+    {
+      "code": "reauth_required",
+      "meaning": "The action needs a fresh sign-in (password or SSO) within the last minutes.",
+      "status": 403
+    },
+    {
+      "code": "render_busy",
+      "meaning": "Every export render slot of the node is busy; retry shortly.",
+      "status": 429
+    },
+    {
+      "code": "render_failed",
+      "meaning": "The export render worker failed on this input.",
+      "status": 422
+    },
+    {
+      "code": "request_timeout",
+      "meaning": "The request body did not arrive in time.",
+      "status": 408
+    },
+    {
+      "code": "restore_mismatch",
+      "meaning": "The restored rows do not match the backup's manifest.",
+      "status": 422
+    },
+    {
+      "code": "script_error",
+      "meaning": "The script threw or returned an invalid value.",
+      "status": 500
+    },
+    {
+      "code": "sso_domain_not_allowed",
+      "meaning": "The email's domain is not on the connection's allowed domains.",
+      "status": 403
+    },
+    {
+      "code": "sso_email_unverified",
+      "meaning": "The identity provider did not mark the email as verified.",
+      "status": 403
+    },
+    {
+      "code": "sso_failed",
+      "meaning": "The identity provider's answer could not be verified.",
+      "status": 400
+    },
+    {
+      "code": "sso_no_account",
+      "meaning": "The SSO identity matches no member and just-in-time provisioning is off.",
+      "status": 403
+    },
+    {
+      "code": "sso_required",
+      "meaning": "The organization requires SSO for this member: sign in through the identity provider.",
+      "status": 403
+    },
+    {
+      "code": "tail_limit",
+      "meaning": "Too many live tails are open.",
+      "status": 429
+    },
+    {
+      "code": "template_invalid",
+      "meaning": "A message template failed its checks (`details.errors`).",
+      "status": 422
+    },
+    {
+      "code": "totp_required",
+      "meaning": "The account has two-factor sign-in on: send the TOTP code too.",
+      "status": 401
+    },
+    {
+      "code": "two_factor_required",
+      "meaning": "The organization requires two-factor sign-in and this member has not set it up.",
+      "status": 403
+    },
+    {
+      "code": "unauthenticated",
+      "meaning": "No valid key, token or session was sent.",
+      "status": 401
+    },
+    {
+      "code": "unauthorized_client",
+      "meaning": "OAuth: the client may not use this grant type.",
+      "status": 400
+    },
+    {
+      "code": "unavailable",
+      "meaning": "A backing service (database, analytics store, a node role) is unavailable; retry later.",
+      "status": 503
+    },
+    {
+      "code": "unknown_model",
+      "meaning": "No provider serves a model of this name.",
+      "status": 404
+    },
+    {
+      "code": "unsupported_codec",
+      "meaning": "The body's content encoding is not supported.",
+      "status": 415
+    },
+    {
+      "code": "unsupported_dict",
+      "meaning": "The compression dictionary named by the frame is unknown.",
+      "status": 415
+    },
+    {
+      "code": "unsupported_feature",
+      "meaning": "The model or provider does not support a requested feature.",
+      "status": 400
+    },
+    {
+      "code": "unsupported_grant_type",
+      "meaning": "OAuth: the grant type is not supported.",
+      "status": 400
+    },
+    {
+      "code": "unsupported_response_type",
+      "meaning": "OAuth: the response type is not supported.",
+      "status": 400
+    },
+    {
+      "code": "unsupported_section",
+      "meaning": "The ingest frame carries a section this server does not know.",
+      "status": 400
+    },
+    {
+      "code": "unsupported_value",
+      "meaning": "A value in the ingest frame has a type this server does not accept.",
+      "status": 400
+    },
+    {
+      "code": "unsupported_wire_version",
+      "meaning": "The SDK speaks a wire version this server does not.",
+      "status": 400
+    },
+    {
+      "code": "upstream_error",
+      "meaning": "The provider could not be reached or broke the stream.",
+      "status": 502
+    },
+    {
+      "code": "upstream_timeout",
+      "meaning": "The provider did not answer in time.",
+      "status": 504
+    }
+  ]
+}

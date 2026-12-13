@@ -25,6 +25,7 @@ import { Route as AccountTokensRouteImport } from './routes/account.tokens'
 import { Route as AdminIndexRouteImport } from './routes/admin.index'
 import { Route as AdminAlertsRouteImport } from './routes/admin.alerts'
 import { Route as AdminBackupsRouteImport } from './routes/admin.backups'
+import { Route as AdminDocsRouteImport } from './routes/admin.docs'
 import { Route as AdminHealthRouteImport } from './routes/admin.health'
 import { Route as AdminNetworkRouteImport } from './routes/admin.network'
 import { Route as AdminQueuesRouteImport } from './routes/admin.queues'
@@ -325,6 +326,11 @@ const AdminAlertsRoute = AdminAlertsRouteImport.update({
 const AdminBackupsRoute = AdminBackupsRouteImport.update({
   id: '/backups',
   path: '/backups',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminDocsRoute = AdminDocsRouteImport.update({
+  id: '/docs',
+  path: '/docs',
   getParentRoute: () => AdminRoute,
 } as any)
 const AdminHealthRoute = AdminHealthRouteImport.update({
@@ -1608,6 +1614,7 @@ export interface FileRoutesByFullPath {
   '/account/tokens': typeof AccountTokensRoute
   '/admin/alerts': typeof AdminAlertsRoute
   '/admin/backups': typeof AdminBackupsRoute
+  '/admin/docs': typeof AdminDocsRoute
   '/admin/health': typeof AdminHealthRoute
   '/admin/network': typeof AdminNetworkRoute
   '/admin/queues': typeof AdminQueuesRoute
@@ -1843,6 +1850,7 @@ export interface FileRoutesByTo {
   '/account/tokens': typeof AccountTokensRoute
   '/admin/alerts': typeof AdminAlertsRoute
   '/admin/backups': typeof AdminBackupsRoute
+  '/admin/docs': typeof AdminDocsRoute
   '/admin/health': typeof AdminHealthRoute
   '/admin/network': typeof AdminNetworkRoute
   '/admin/queues': typeof AdminQueuesRoute
@@ -2078,6 +2086,7 @@ export interface FileRoutesById {
   '/account/tokens': typeof AccountTokensRoute
   '/admin/alerts': typeof AdminAlertsRoute
   '/admin/backups': typeof AdminBackupsRoute
+  '/admin/docs': typeof AdminDocsRoute
   '/admin/health': typeof AdminHealthRoute
   '/admin/network': typeof AdminNetworkRoute
   '/admin/queues': typeof AdminQueuesRoute
@@ -2319,6 +2328,7 @@ export interface FileRouteTypes {
     | '/account/tokens'
     | '/admin/alerts'
     | '/admin/backups'
+    | '/admin/docs'
     | '/admin/health'
     | '/admin/network'
     | '/admin/queues'
@@ -2554,6 +2564,7 @@ export interface FileRouteTypes {
     | '/account/tokens'
     | '/admin/alerts'
     | '/admin/backups'
+    | '/admin/docs'
     | '/admin/health'
     | '/admin/network'
     | '/admin/queues'
@@ -2788,6 +2799,7 @@ export interface FileRouteTypes {
     | '/account/tokens'
     | '/admin/alerts'
     | '/admin/backups'
+    | '/admin/docs'
     | '/admin/health'
     | '/admin/network'
     | '/admin/queues'
@@ -3141,6 +3153,13 @@ declare module '@tanstack/react-router' {
       path: '/backups'
       fullPath: '/admin/backups'
       preLoaderRoute: typeof AdminBackupsRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/docs': {
+      id: '/admin/docs'
+      path: '/docs'
+      fullPath: '/admin/docs'
+      preLoaderRoute: typeof AdminDocsRouteImport
       parentRoute: typeof AdminRoute
     }
     '/admin/health': {
@@ -5266,6 +5285,7 @@ const AccountRouteWithChildren =
 interface AdminRouteChildren {
   AdminAlertsRoute: typeof AdminAlertsRoute
   AdminBackupsRoute: typeof AdminBackupsRoute
+  AdminDocsRoute: typeof AdminDocsRoute
   AdminHealthRoute: typeof AdminHealthRoute
   AdminNetworkRoute: typeof AdminNetworkRoute
   AdminQueuesRoute: typeof AdminQueuesRoute
@@ -5284,6 +5304,7 @@ interface AdminRouteChildren {
 const AdminRouteChildren: AdminRouteChildren = {
   AdminAlertsRoute: AdminAlertsRoute,
   AdminBackupsRoute: AdminBackupsRoute,
+  AdminDocsRoute: AdminDocsRoute,
   AdminHealthRoute: AdminHealthRoute,
   AdminNetworkRoute: AdminNetworkRoute,
   AdminQueuesRoute: AdminQueuesRoute,

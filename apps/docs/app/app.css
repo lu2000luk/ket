@@ -1,0 +1,1279 @@
+@import "tailwindcss";
+@import "@fontsource-variable/inter/opsz.css";
+@import "@fontsource-variable/geist-mono";
+/* the dashboard's theme tokens, one source for both apps (30 §4) */
+@import "../../../packages/ui/styles/tokens.css";
+
+@custom-variant dark (&:is(.dark *));
+
+/* no shadows anywhere (DESIGN.md): layers float by surface tone and a 1px border */
+@theme {
+  --shadow-*: initial;
+  --inset-shadow-*: initial;
+  --drop-shadow-*: initial;
+  --text-shadow-*: initial;
+}
+
+/* DESIGN.md's scale for chrome, nav and tables; prose has its own reading sizes below (30 §7 "Type") */
+@theme inline {
+  --text-section: 0.875rem;
+  --text-section--line-height: 1.25rem;
+  --text-section--font-weight: 600;
+  --text-body: 0.8125rem;
+  --text-body--line-height: 1.25rem;
+  --text-meta: 0.75rem;
+  --text-meta--line-height: 1rem;
+  --font-sans: "Inter Variable", "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Geist Mono Variable", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  --color-gray-100: var(--gray-100);
+  --color-gray-200: var(--gray-200);
+  --color-gray-300: var(--gray-300);
+  --color-gray-400: var(--gray-400);
+  --color-gray-500: var(--gray-500);
+  --color-gray-600: var(--gray-600);
+  --color-gray-900: var(--gray-900);
+  --color-gray-1000: var(--gray-1000);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-border: var(--border);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-popover: var(--popover);
+  --color-popover-border: var(--popover-border);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-brand-text: var(--brand-text);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-ring: var(--ring);
+  --radius-sm: 4px;
+  --radius-lg: 6px;
+  --radius-xl: 8px;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --default-transition-duration: 120ms;
+  --default-transition-timing-function: cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+:root {
+  color-scheme: light;
+  /* code colors: shiki's theme (content/highlight.ts) names these, so one render serves both themes */
+  --code-fg: var(--gray-1000);
+  --code-comment: var(--gray-900);
+  --code-key: var(--syntax-key);
+  --code-string: var(--syntax-string);
+  --code-number: var(--syntax-number);
+  --code-type: var(--syntax-boolean);
+}
+.dark {
+  color-scheme: dark;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    @apply font-sans;
+    font-optical-sizing: auto;
+    scrollbar-width: thin;
+    scrollbar-color: var(--gray-500) transparent;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+  body {
+    @apply bg-background text-body text-foreground;
+  }
+  code,
+  kbd,
+  samp,
+  pre {
+    font-family: var(--font-mono);
+    font-weight: 400;
+  }
+  ::selection {
+    background: color-mix(in srgb, var(--brand) 28%, transparent);
+  }
+}
+
+/* switched-off features hide their controls (30 §12.4); copy buttons and page actions need JavaScript */
+html:not(.js) [data-copy],
+html:not(.js) [data-js],
+html[data-f-markdown="off"] [data-feature="markdown"],
+html[data-f-mcp="off"] [data-feature="mcp"],
+html[data-f-copy="off"] [data-feature="copy"],
+html[data-f-search="off"] [data-feature="search"],
+html[data-f-try-it="off"] [data-feature="try-it"],
+html[data-f-open-in="off"] [data-feature="open-in"],
+html[data-f-versions="off"] [data-feature="versions"],
+html[data-f-edit="off"] [data-feature="edit"],
+html[data-f-last-updated="off"] [data-feature="last-updated"],
+html[data-f-feedback="off"] [data-feature="feedback"] {
+  display: none;
+}
+
+/* the mobile navigation sheet slides from its edge (DESIGN.md: drawers 180ms) */
+dialog.sheet {
+  translate: -100% 0;
+  transition:
+    translate 180ms var(--ease-out),
+    display 180ms allow-discrete,
+    overlay 180ms allow-discrete;
+}
+dialog.sheet[open] {
+  translate: 0 0;
+}
+@starting-style {
+  dialog.sheet[open] {
+    translate: -100% 0;
+  }
+}
+
+/* the search dialog grows from the top (DESIGN.md popupMotion: scale .96 + fade, 140ms in, 100ms out) */
+dialog.search-dialog {
+  opacity: 0;
+  scale: 0.96;
+  transform-origin: 50% 0;
+  transition:
+    opacity 100ms var(--ease-out),
+    scale 100ms var(--ease-out),
+    display 100ms allow-discrete,
+    overlay 100ms allow-discrete;
+}
+dialog.search-dialog[open] {
+  opacity: 1;
+  scale: 1;
+  transition-duration: 140ms;
+}
+@starting-style {
+  dialog.search-dialog[open] {
+    opacity: 0;
+    scale: 0.96;
+  }
+}
+/* menus grow from their trigger (DESIGN.md popupMotion: scale .96 + fade, 140ms) */
+.menu-pop {
+  transform-origin: 100% 0;
+  animation: menu-in 140ms var(--ease-out);
+}
+@keyframes menu-in {
+  from {
+    opacity: 0;
+    scale: 0.96;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .menu-pop {
+    animation: none;
+  }
+  dialog.search-dialog,
+  dialog.sheet {
+    transition: none;
+  }
+}
+.search-hits mark {
+  background: none;
+  color: var(--brand-text);
+}
+/* in the one-line snippet a match only darkens: accent on every word would be noise */
+.search-hits .hit-snippet mark {
+  color: var(--foreground);
+}
+
+/* rendered markdown (content/markdown.ts): 15/26 for reading */
+.prose {
+  font-size: 0.9375rem;
+  line-height: 1.625rem;
+  overflow-wrap: break-word;
+}
+.prose > :first-child {
+  margin-top: 0;
+}
+.prose :is(p, ul, ol, blockquote, figure, .table-wrap, .callout, details) {
+  margin-block: 1rem;
+}
+.prose h1 {
+  font-size: 1.75rem;
+  line-height: 2.25rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  margin-bottom: 1rem;
+}
+.prose h2 {
+  font-size: 1.25rem;
+  line-height: 1.75rem;
+  font-weight: 600;
+  letter-spacing: -0.33px;
+  margin-top: 2.5rem;
+  margin-bottom: 0.75rem;
+}
+.prose h3 {
+  font-size: 1rem;
+  line-height: 1.5rem;
+  font-weight: 600;
+  letter-spacing: -0.1px;
+  margin-top: 2rem;
+  margin-bottom: 0.5rem;
+}
+.prose :is(h4, h5, h6) {
+  font-size: 0.9375rem;
+  font-weight: 600;
+  margin-top: 1.5rem;
+  margin-bottom: 0.5rem;
+}
+.prose :is(h1, h2, h3, h4, h5, h6, .field) {
+  scroll-margin-top: 4.5rem;
+}
+/* below lg the header has a second row (the tabs), 5.5rem in all */
+@media (width < 64rem) {
+  .prose :is(h1, h2, h3, h4, h5, h6, .field) {
+    scroll-margin-top: 6.5rem;
+  }
+}
+.prose .heading-link {
+  color: inherit;
+  text-decoration: none;
+}
+.prose .heading-link:hover::after {
+  content: "#";
+  margin-left: 0.4em;
+  color: var(--muted-foreground);
+  font-weight: 400;
+}
+.prose a:not(.heading-link) {
+  color: var(--brand-text);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--brand-text) 35%, transparent);
+  text-underline-offset: 3px;
+}
+.prose a:not(.heading-link):hover {
+  text-decoration-color: currentColor;
+}
+.prose a:focus-visible,
+.prose button:focus-visible,
+.prose pre:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+.prose strong {
+  font-weight: 600;
+}
+.prose ul {
+  list-style: disc;
+  padding-left: 1.375rem;
+}
+.prose ol {
+  list-style: decimal;
+  padding-left: 1.375rem;
+}
+.prose li + li,
+.prose li > :is(ul, ol) {
+  margin-top: 0.25rem;
+}
+.prose li > :is(ul, ol) {
+  margin-bottom: 0;
+}
+.prose li::marker {
+  color: var(--muted-foreground);
+}
+.prose li > p {
+  margin-block: 0.25rem;
+}
+.prose ul.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr));
+  gap: 0.75rem;
+  padding: 0;
+  list-style: none;
+}
+.prose ul.cards > li {
+  margin: 0;
+}
+.prose a.card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  height: 100%;
+  padding: 0.875rem 1rem;
+  border: 1px solid var(--gray-400);
+  border-radius: 12px;
+  color: inherit;
+  text-decoration: none;
+  transition:
+    background-color 150ms ease,
+    border-color 150ms ease;
+}
+.prose a.card:hover {
+  border-color: var(--gray-500);
+  background: var(--gray-200);
+}
+.prose a.card:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.prose .card-title {
+  font-weight: 500;
+  color: var(--foreground);
+}
+.prose .card-desc {
+  font-size: 0.875rem;
+  line-height: 1.375rem;
+  color: var(--muted-foreground);
+}
+.prose a.card code {
+  white-space: nowrap;
+}
+.prose ul.contains-task-list {
+  list-style: none;
+  padding-left: 0;
+}
+.prose hr {
+  margin-block: 2rem;
+  border-color: var(--gray-400);
+}
+.prose blockquote {
+  border-left: 2px solid var(--gray-500);
+  padding-left: 1rem;
+  color: var(--muted-foreground);
+}
+.prose img {
+  max-width: 100%;
+  height: auto;
+}
+.prose :not(pre) > code {
+  font-size: 0.8125rem;
+  padding: 0.0625rem 0.25rem;
+  border-radius: 4px;
+  background: var(--gray-300);
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+/* code in a heading reads as the heading's own text */
+.prose :is(h1, h2, h3, h4) code {
+  font-size: inherit;
+  padding: 0;
+  background: none;
+}
+.prose kbd {
+  font-size: 0.75rem;
+  padding: 0.0625rem 0.375rem;
+  border: 1px solid var(--gray-500);
+  border-radius: 4px;
+}
+
+/* tables scroll inside their box, never the page */
+.prose .table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--gray-400);
+  border-radius: 8px;
+}
+.prose table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+  font-variant-numeric: tabular-nums;
+}
+.prose th {
+  text-align: left;
+  font-weight: 500;
+  color: var(--muted-foreground);
+  background: var(--gray-200);
+  white-space: nowrap;
+}
+.prose :is(th, td) {
+  padding: 0.5rem 0.75rem;
+  border-bottom: 1px solid var(--gray-400);
+  vertical-align: top;
+}
+.prose tr:last-child td {
+  border-bottom: 0;
+}
+.prose td code {
+  white-space: nowrap;
+}
+/* a header row with no labels (`| | |`) is markdown syntax, not content */
+.prose thead:not(:has(th:not(:empty))) {
+  display: none;
+}
+
+/* code blocks: one frame, a caption row with the label and copy, then the code (30 §7 "Code") */
+.prose figure.code {
+  border: 1px solid var(--gray-400);
+  border-radius: 8px;
+  background: var(--gray-200);
+  overflow: hidden;
+}
+.prose figure.code figcaption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  height: 2.25rem;
+  padding: 0 0.25rem 0 0.75rem;
+  border-bottom: 1px solid var(--gray-400);
+  font-size: 0.75rem;
+  line-height: 1rem;
+  color: var(--muted-foreground);
+}
+.prose .code-label {
+  font-family: var(--font-mono);
+}
+.prose figure.code pre {
+  margin: 0;
+  padding: 0.75rem 1rem;
+  overflow-x: auto;
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+  tab-size: 2;
+}
+.prose figure.code .line.hl {
+  display: inline-block;
+  min-width: calc(100% + 2rem);
+  margin-inline: -1rem;
+  padding-inline: 1rem;
+  background: color-mix(in srgb, var(--brand) 10%, transparent);
+}
+.prose .code-copy {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 6px;
+  color: var(--muted-foreground);
+}
+.prose .code-copy:hover {
+  color: var(--foreground);
+  background: var(--gray-300);
+}
+.prose .code-copy .icon-check,
+.prose .code-copy[data-copied] .icon-copy {
+  display: none;
+}
+.prose .code-copy[data-copied] .icon-check {
+  display: block;
+  color: var(--success-foreground);
+}
+.prose .code-tablist {
+  display: flex;
+  align-self: stretch;
+  gap: 1rem;
+  overflow-x: auto;
+}
+.prose .code-tablist [role="tab"] {
+  position: relative;
+  font-weight: 500;
+  color: var(--muted-foreground);
+  white-space: nowrap;
+}
+.prose .code-tablist [role="tab"]:hover,
+.prose .code-tablist [role="tab"][aria-selected="true"] {
+  color: var(--foreground);
+}
+.prose .code-tablist [role="tab"][aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  bottom: -1px;
+  height: 2px;
+  background: var(--foreground);
+}
+
+/* GitHub alerts as callouts: a tinted box, the kind's icon and name (status color paired with text) */
+.prose .callout {
+  --tone: var(--info);
+  --tone-text: var(--info-foreground);
+  border: 1px solid color-mix(in srgb, var(--tone) 30%, var(--gray-400));
+  background: color-mix(in srgb, var(--tone) 6%, transparent);
+  border-radius: 8px;
+  padding: 0.75rem 1rem;
+}
+.dark .prose .callout {
+  background: color-mix(in srgb, var(--tone) 12%, transparent);
+}
+.prose .callout-tip {
+  --tone: var(--success);
+  --tone-text: var(--success-foreground);
+}
+.prose .callout-important {
+  --tone: var(--brand);
+  --tone-text: var(--brand-text);
+}
+.prose .callout-warning {
+  --tone: var(--warning);
+  --tone-text: var(--warning-foreground);
+}
+.prose .callout-caution {
+  --tone: var(--destructive);
+  --tone-text: var(--destructive-foreground);
+}
+.prose .callout > :first-child {
+  margin-top: 0;
+}
+.prose .callout > :last-child {
+  margin-bottom: 0;
+}
+.prose .callout > * {
+  margin-block: 0.5rem;
+}
+.prose .callout-title {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--tone-text);
+}
+.prose .callout-icon {
+  flex-shrink: 0;
+}
+
+/* reference pages (30 §6.3, content/reference.ts): lead, endpoint, fact chips, field lists */
+.prose .ref-lead {
+  color: var(--muted-foreground);
+  margin-top: -0.5rem;
+}
+.prose .ref-sub {
+  margin-block: 1rem 0.5rem;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--muted-foreground);
+}
+.prose .endpoint {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--gray-400);
+  border-radius: 8px;
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+}
+.prose .endpoint code {
+  padding: 0;
+  background: none;
+  overflow-wrap: anywhere;
+}
+.prose .method {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--info-foreground);
+}
+.prose .method-get {
+  color: var(--success-foreground);
+}
+.prose :is(.method-put, .method-patch) {
+  color: var(--warning-foreground);
+}
+.prose .method-delete {
+  color: var(--destructive-foreground);
+}
+.prose .chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+  margin-block: 0.75rem 1rem;
+}
+.prose .chip {
+  display: inline-flex;
+  gap: 0.375rem;
+  align-items: center;
+  max-width: 100%;
+  min-height: 1.5rem;
+  padding: 0.25rem 0.5rem;
+  border: 1px solid var(--gray-400);
+  border-radius: 6px;
+  font-size: 0.75rem;
+  line-height: 1rem;
+  white-space: nowrap;
+}
+.prose a.chip {
+  color: inherit;
+  text-decoration: none;
+}
+.prose a.chip:hover {
+  border-color: var(--gray-500);
+  background: var(--gray-200);
+}
+.prose .chip-label {
+  color: var(--muted-foreground);
+}
+.prose .chip-value {
+  min-width: 0;
+  font-family: var(--font-mono);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.prose .chip-warn {
+  color: var(--warning-foreground);
+}
+.prose .example-note {
+  margin-bottom: 0.5rem;
+  font-size: 0.8125rem;
+  color: var(--muted-foreground);
+}
+.prose .fields {
+  margin-block: 0.5rem 1rem;
+}
+.prose .field {
+  padding-block: 0.75rem;
+  border-top: 1px solid var(--gray-400);
+}
+.prose .fields > .field:last-child {
+  border-bottom: 1px solid var(--gray-400);
+}
+.prose .field:target {
+  background: color-mix(in srgb, var(--brand) 6%, transparent);
+}
+.prose .field-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 0.625rem;
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+}
+.prose a.field-name {
+  font-weight: 600;
+  color: var(--foreground);
+  text-decoration: none;
+}
+.prose .field-type {
+  color: var(--muted-foreground);
+  overflow-wrap: anywhere;
+}
+.prose .field-required {
+  font-family: var(--font-sans);
+  font-size: 0.75rem;
+  color: var(--destructive-foreground);
+}
+.prose .field-desc {
+  margin-top: 0.25rem;
+  font-size: 0.875rem;
+  line-height: 1.375rem;
+}
+.prose .field-meta {
+  margin-top: 0.25rem;
+  font-size: 0.75rem;
+  line-height: 1rem;
+  color: var(--muted-foreground);
+}
+.prose .field-deprecated {
+  color: var(--warning-foreground);
+}
+.prose .field-enum {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  margin-top: 0.375rem;
+}
+.prose .field-enum code {
+  font-size: 0.75rem;
+}
+.prose details.field-children {
+  margin-top: 0.5rem;
+}
+.prose .field > details.field-children {
+  margin-bottom: 0;
+}
+.prose details.field-children > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  height: 1.5rem;
+  padding: 0 0.5rem;
+  border: 1px solid var(--gray-400);
+  border-radius: 6px;
+  font-size: 0.75rem;
+  color: var(--muted-foreground);
+  cursor: pointer;
+  list-style: none;
+}
+.prose details.field-children > summary::-webkit-details-marker {
+  display: none;
+}
+.prose details.field-children > summary::before {
+  content: "";
+  width: 0.375rem;
+  height: 0.375rem;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  rotate: -45deg;
+  transition: rotate 120ms var(--ease-out);
+}
+.prose details.field-children[open] > summary::before {
+  rotate: 45deg;
+}
+.prose details.field-children > summary:hover {
+  color: var(--foreground);
+}
+.prose details.field-children > .fields,
+.prose details.field-children > .field-enum {
+  margin: 0.5rem 0 0 0.25rem;
+  padding-left: 0.75rem;
+  border-left: 1px solid var(--gray-400);
+}
+.prose details.field-children > .fields > .field:last-child {
+  border-bottom: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .prose details.field-children > summary::before,
+  .prose a.card {
+    transition: none;
+  }
+}
+
+@media print {
+  header,
+  aside,
+  nav[aria-label="Pages"] {
+    display: none;
+  }
+}
+
+/* -- try-it (30 §8.4, §8.5): the reference split, the opener, and the panel ------------------------------------- */
+.prose .ref-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.5rem;
+  margin-top: 1.5rem;
+}
+.prose .ref-main > :first-child {
+  margin-top: 0;
+}
+/* a long route chip ends in an ellipsis inside the narrower column */
+.prose .ref-main .chip {
+  max-width: 100%;
+}
+.prose .ref-main .chip > :last-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (min-width: 1280px) {
+  .prose .ref-split {
+    grid-template-columns: minmax(0, 1fr) 380px;
+    gap: 2.5rem;
+    align-items: start;
+  }
+  .prose .ref-main {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .prose .ref-aside {
+    grid-column: 2;
+    grid-row: 1;
+    position: sticky;
+    top: 4.5rem;
+    max-height: calc(100dvh - 6rem);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+  }
+}
+/* the panels need JavaScript; a slot's own content gives way to its open panel */
+html:not(.js) :is(.tryit, .tryit-open) {
+  display: none;
+}
+.prose [data-tryit][data-open] > :not(.tryit-panel) {
+  display: none;
+}
+.prose .tryit-open {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  height: 2rem;
+  padding: 0 0.75rem;
+  border: 1px solid var(--gray-500);
+  border-radius: 6px;
+  background: var(--background);
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+  font-weight: 500;
+  color: var(--foreground);
+  transition: background-color 120ms var(--ease-out);
+}
+.prose .tryit-open:hover {
+  background: var(--gray-200);
+}
+.prose .tryit-open:active {
+  scale: 0.97;
+}
+.prose figure.code figcaption .tryit-open {
+  height: 1.5rem;
+  margin-left: auto;
+  padding: 0 0.5rem;
+  gap: 0.25rem;
+  font-size: 0.75rem;
+}
+.prose .tryit-open svg {
+  flex-shrink: 0;
+}
+
+.tryit-panel {
+  border: 1px solid var(--gray-400);
+  border-radius: 8px;
+  background: var(--background);
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+}
+.tryit-panel.tp-loading,
+.tryit-panel .tp-loading {
+  min-height: 8rem;
+}
+.tp-head {
+  display: flex;
+  align-items: stretch;
+  gap: 0.25rem;
+  height: 2.25rem;
+  padding: 0 0.25rem 0 0.75rem;
+  border-bottom: 1px solid var(--gray-400);
+}
+.tp-tabs {
+  display: flex;
+  align-self: stretch;
+  gap: 1rem;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.tp-tabs [role="tab"] {
+  position: relative;
+  font-weight: 500;
+  color: var(--muted-foreground);
+  white-space: nowrap;
+}
+.tp-tabs [role="tab"]:hover,
+.tp-tabs [role="tab"][aria-selected="true"] {
+  color: var(--foreground);
+}
+.tp-tabs [role="tab"][aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  bottom: -1px;
+  height: 2px;
+  background: var(--foreground);
+}
+.tp-tabs-sm {
+  gap: 0.875rem;
+  font-size: 0.75rem;
+}
+.tp-head .tp-tabs {
+  margin-right: auto;
+}
+.tp-mock {
+  align-self: center;
+  height: 1.25rem;
+  padding: 0 0.375rem;
+  border-radius: 4px;
+  background: var(--gray-200);
+  font-size: 0.75rem;
+  line-height: 1.25rem;
+  font-weight: 500;
+  color: var(--muted-foreground);
+}
+.tp-icon {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  align-self: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 6px;
+  color: var(--muted-foreground);
+}
+.tp-icon:hover {
+  color: var(--foreground);
+  background: var(--gray-200);
+}
+.tp-body {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  padding: 0.75rem;
+}
+.tp-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+.tp-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+}
+.tp-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+.tp-field > label {
+  display: flex;
+  align-items: baseline;
+  gap: 0.375rem;
+  min-width: 0;
+  font-size: 0.75rem;
+  line-height: 1rem;
+}
+.tp-field > label code {
+  font-size: 0.75rem;
+  color: var(--foreground);
+}
+.tp-req {
+  color: var(--warning-foreground);
+}
+.tp-type {
+  margin-left: auto;
+  color: var(--muted-foreground);
+  font-family: var(--font-mono);
+  white-space: nowrap;
+}
+.tryit-panel :is(input, select, textarea) {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--input);
+  border-radius: 6px;
+  background: var(--background);
+  color: var(--foreground);
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+}
+.tryit-panel :is(input, select) {
+  height: 1.75rem;
+  padding: 0 0.625rem;
+}
+.tryit-panel input[type="checkbox"] {
+  width: 1rem;
+  height: 1rem;
+  padding: 0;
+  accent-color: var(--brand);
+}
+.tryit-panel .tp-field :is(input, textarea) {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+}
+.tryit-panel textarea {
+  padding: 0.375rem 0.625rem;
+  resize: vertical;
+  tab-size: 2;
+}
+.tryit-panel [aria-invalid="true"] {
+  border-color: var(--destructive-foreground);
+}
+.tp-error {
+  font-size: 0.75rem;
+  line-height: 1rem;
+  color: var(--destructive-foreground);
+}
+.tp-options > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--muted-foreground);
+  cursor: pointer;
+  list-style: none;
+}
+.tp-options > summary::-webkit-details-marker {
+  display: none;
+}
+.tp-options > summary:hover {
+  color: var(--foreground);
+}
+.tp-options[open] > summary svg {
+  rotate: 90deg;
+}
+.tp-options > .tp-grid {
+  margin-top: 0.5rem;
+}
+.tp-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: 0.5rem;
+}
+.tp-labeled {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+}
+.tp-labeled > span {
+  font-size: 0.75rem;
+  line-height: 1rem;
+  font-weight: 500;
+  color: var(--muted-foreground);
+}
+.tp-check {
+  display: flex;
+  align-items: center;
+  align-self: end;
+  gap: 0.5rem;
+  height: 1.75rem;
+}
+.tp-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.tp-primary,
+.tp-secondary {
+  display: inline-flex;
+  align-items: center;
+  height: 1.75rem;
+  padding: 0 0.75rem;
+  border-radius: 6px;
+  font-weight: 500;
+  transition: background-color 120ms var(--ease-out);
+}
+.tp-primary {
+  background: var(--brand);
+  color: var(--brand-foreground);
+}
+.tp-primary:hover {
+  background: color-mix(in oklch, var(--brand) 88%, var(--foreground));
+}
+.tp-secondary {
+  border: 1px solid var(--gray-500);
+  background: var(--background);
+}
+.tp-secondary:hover {
+  background: var(--gray-200);
+}
+:is(.tp-primary, .tp-secondary):active {
+  scale: 0.97;
+}
+:is(.tp-primary, .tp-secondary):disabled {
+  opacity: 0.64;
+  pointer-events: none;
+}
+.tp-meta {
+  font-size: 0.75rem;
+  line-height: 1rem;
+  color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
+}
+.tp-empty {
+  padding: 0.75rem;
+  color: var(--muted-foreground);
+}
+.tp-answer {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--gray-400);
+}
+.tp-body > .tp-answer:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+.tp-answer-head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  height: 1.5rem;
+}
+.tp-answer-head .tp-tabs {
+  margin-left: auto;
+}
+.tp-status {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  font-weight: 500;
+}
+.tp-status-ok {
+  color: var(--success-foreground);
+}
+.tp-status-warn {
+  color: var(--warning-foreground);
+}
+.tp-status-bad {
+  color: var(--destructive-foreground);
+}
+.tp-confirm {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+.tp-confirm > span {
+  margin-right: auto;
+  font-weight: 500;
+}
+.tp-code {
+  border: 1px solid var(--gray-400);
+  border-radius: 8px;
+  background: var(--gray-200);
+  overflow: hidden;
+}
+.tp-code-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  height: 2rem;
+  padding: 0 0.25rem 0 0.75rem;
+  border-bottom: 1px solid var(--gray-400);
+}
+.tp-code-head .tp-tabs {
+  height: 2rem;
+}
+.tp-pre,
+.tp-json {
+  margin: 0;
+  max-height: 22rem;
+  overflow: auto;
+  padding: 0.5rem 0.75rem;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  line-height: 1.125rem;
+  white-space: pre;
+  tab-size: 2;
+  color: var(--code-fg);
+}
+.tp-answer > .tp-json,
+.tp-answer > .tp-pre {
+  border: 1px solid var(--gray-400);
+  border-radius: 8px;
+  background: var(--gray-200);
+}
+.tp-headers {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  line-height: 1.125rem;
+}
+.tp-headers > div {
+  display: flex;
+  gap: 0.5rem;
+  padding-block: 0.125rem;
+}
+.tp-headers dt {
+  color: var(--muted-foreground);
+}
+.tp-headers dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.tryit-panel textarea.tp-editor {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  line-height: 1.125rem;
+  white-space: pre;
+  overflow-x: auto;
+}
+.tryit-panel select.tp-inline {
+  width: auto;
+}
+.tp-inline-row {
+  display: flex;
+  gap: 0.25rem;
+}
+.tp-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.75rem;
+  line-height: 1rem;
+  font-variant-numeric: tabular-nums;
+}
+.tp-table :is(th, td) {
+  padding: 0.375rem 0.5rem;
+  border-bottom: 1px solid var(--gray-400);
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+.tp-table th {
+  font-weight: 500;
+  color: var(--muted-foreground);
+}
+.tp-table tr:last-child td {
+  border-bottom: 0;
+}
+.tp-scroll {
+  max-height: 26rem;
+  overflow: auto;
+}
+.tryit-panel .tp-problems {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.75rem;
+  line-height: 1.125rem;
+}
+.tryit-panel .tp-problems > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.5rem;
+}
+.tryit-panel .tp-problems > li > .tp-meta {
+  min-width: 3.5rem;
+}
+.tryit-panel .tp-problems > li[data-level="error"] > span:last-child {
+  color: var(--destructive-foreground);
+}
+.tryit-panel .tp-problems > li[data-level="warn"] > span:last-child {
+  color: var(--warning-foreground);
+}
+.tp-mark {
+  width: 1rem;
+}
+.tryit-panel .tp-problems > li[data-level="ok"] > .tp-mark {
+  color: var(--success-foreground);
+}
+.tryit-panel .tp-problems > li[data-level="error"] > .tp-mark {
+  color: var(--destructive-foreground);
+}
+.tp-table td[data-default] {
+  color: var(--muted-foreground);
+}
+/* the panel sits inside .prose: none of its block margins apply */
+.prose .tryit-panel :is(p, ul, ol, blockquote, figure, details) {
+  margin-block: 0;
+}
+.tp-json summary {
+  cursor: pointer;
+  list-style: none;
+}
+.tp-json summary::-webkit-details-marker {
+  display: none;
+}
+.tp-json details[open] > summary > .tj-fold {
+  display: none;
+}
+.tj-count {
+  margin-inline: 0.375rem;
+  color: var(--muted-foreground);
+}
+.tj-children {
+  padding-left: 1rem;
+}
+.tj-key {
+  color: var(--code-key);
+}
+.tj-string {
+  color: var(--code-string);
+}
+.tj-number,
+.tj-boolean {
+  color: var(--code-number);
+}
+.tj-null {
+  color: var(--code-type);
+}
+.tryit-panel :is(button, input, select, textarea):focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+.tryit-panel [aria-invalid="true"]:focus-visible {
+  outline-color: var(--destructive-foreground);
+  outline-offset: -1px;
+}

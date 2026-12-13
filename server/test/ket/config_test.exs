@@ -27,6 +27,16 @@ defmodule Ket.ConfigTest do
              Ket.Config.from_env(%{"KET_WAL_FSYNC" => "always"})
   end
 
+  test "KET_DOCS_UPSTREAM takes only http(s) URLs (30 §13.2)" do
+    assert {:ok, c} = Ket.Config.from_env(%{"KET_DOCS_UPSTREAM" => "https://ket-docs:3000/x"})
+    assert c[:docs_upstream] == "https://ket-docs:3000/x"
+
+    for bad <- ["tcp://ket-docs:3000", "ket-docs:3000", "http://"] do
+      assert {:error, "KET_DOCS_UPSTREAM: " <> _} =
+               Ket.Config.from_env(%{"KET_DOCS_UPSTREAM" => bad})
+    end
+  end
+
   test "scripts runtime vars (03 §3.1)" do
     assert {:ok, c} = Ket.Config.from_env(%{})
 
