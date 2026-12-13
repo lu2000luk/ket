@@ -107,7 +107,10 @@ describe("navigation", () => {
     expect(s.pages["guides/secret"].tab).toBe("guides");
     expect(s.pages[""].tab).toBeNull();
     expect(s.pages["reference/api"].generated).toBe(true);
-    expect(s.aliases).toEqual({ "guides/setup": "guides/install" });
+    expect(s.aliases).toEqual({
+      "guides/setup": "guides/install",
+      "guides/servers": "guides/hosting",
+    });
   });
 
   it("keeps large groups off the current branch as links", () => {

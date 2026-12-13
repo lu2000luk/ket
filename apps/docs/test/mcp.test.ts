@@ -274,6 +274,12 @@ describe("tools", () => {
     ]);
     expect(guides.structuredContent.sections[0].description).toBeTypeOf("string");
     expect((await call("docs_sections", { path: "nope" })).isError).toBe(true);
+    // a moved folder's old path (its README's alias) lists the folder it moved to
+    const moved = await call("docs_sections", { path: "guides/servers" });
+    expect(moved.structuredContent.path).toBe("guides/hosting");
+    expect(moved.structuredContent.sections.map((c: { path: string }) => c.path)).toEqual([
+      "guides/hosting/docker",
+    ]);
   });
 
   it("docs_script_api and ops_describe", async () => {

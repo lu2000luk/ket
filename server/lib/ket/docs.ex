@@ -179,6 +179,7 @@ defmodule Ket.Docs do
     prefix = if prefix == "docs", do: "", else: prefix
     %{docs: docs} = idx = index()
     md = for {p, _} <- idx.files, String.ends_with?(p, ".md"), do: p
+    prefix = moved_folder(prefix, md, idx.aliases)
 
     under =
       if prefix == "", do: md, else: Enum.filter(md, &String.starts_with?(&1, prefix <> "/"))
@@ -186,6 +187,17 @@ defmodule Ket.Docs do
     if prefix != "" and under == [],
       do: {:error, :not_found},
       else: {:ok, %{path: prefix, sections: level(under, prefix, docs, 2)}}
+  end
+
+  # an old folder path (an alias of a moved README) lists the folder it moved to, as docs.read follows file aliases
+  defp moved_folder(prefix, md, aliases) do
+    with true <- prefix != "" and not Enum.any?(md, &String.starts_with?(&1, prefix <> "/")),
+         "" <> readme <- aliases[prefix <> "/README.md"],
+         true <- Path.basename(readme) == "README.md" do
+      readme |> String.replace_suffix("README.md", "") |> String.trim_trailing("/")
+    else
+      _ -> prefix
+    end
   end
 
   defp level(paths, prefix, docs, depth) do

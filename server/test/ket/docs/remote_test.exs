@@ -15,7 +15,10 @@ defmodule Ket.Docs.RemoteTest do
 
     File.mkdir_p!(Path.join(tmp, "guides"))
     File.write!(Path.join(tmp, "README.md"), "# Local docs\n\nThe bundled tree.\n")
-    File.write!(Path.join(tmp, "guides/README.md"), "# Guides\n\nHow-tos.\n")
+    File.write!(
+      Path.join(tmp, "guides/README.md"),
+      "<!-- ket: aliases=tutorials/README.md -->\n# Guides\n\nHow-tos.\n"
+    )
 
     File.write!(
       Path.join(tmp, "guides/local.md"),
@@ -261,6 +264,8 @@ defmodule Ket.Docs.RemoteTest do
 
     assert {:ok, %{path: "guides"}} = Ket.Docs.sections("docs/guides/")
     assert {:error, :not_found} = Ket.Docs.sections("nope")
+    # a moved folder's old path (its README's alias) lists the new folder
+    assert {:ok, %{path: "guides", sections: [_]}} = Ket.Docs.sections("tutorials")
   end
 
   defp flush_mcp do

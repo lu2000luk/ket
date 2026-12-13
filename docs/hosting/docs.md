@@ -303,6 +303,8 @@ The agent and the docs tools (`docs.search`, `docs.read`, `docs.sections`, `docs
 | Refreshed bundle | the same release line downloaded from a docs site | after `docs.refresh` |
 | Docs MCP | the docs container's MCP, the public docs site or any URL | `KET_DOCS_MCP` is set |
 
+A page or folder that moved still answers at its old path: `docs.read` and `docs.sections` follow it to the new one.
+
 `KET_DOCS_UPSTREAM` (above) is read at boot. The other four are instance settings: an env var, or **Instance →
 Docs** in the dashboard, where a set env var wins.
 

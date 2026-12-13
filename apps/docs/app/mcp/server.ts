@@ -401,7 +401,10 @@ async function callTool(name: string, args: Obj, src: McpSource): Promise<Obj> {
       const site = await src.site(v);
       if (!site) throw noVersion(v);
       const raw = typeof args.path === "string" ? args.path : "";
-      const path = normalizePath(raw);
+      let path = normalizePath(raw);
+      // a moved folder's old path lists the folder it moved to, as docs_read follows page aliases
+      if (!Object.hasOwn(site.pages, path) && Object.hasOwn(site.aliases, path))
+        path = site.aliases[path];
       if (!path) {
         const tabs = site.tabs.map((t) => ({
           path: t.path,
