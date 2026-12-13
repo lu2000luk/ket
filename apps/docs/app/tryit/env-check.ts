@@ -57,6 +57,10 @@ export function typeError(v: EnvVar, value: string): string | null {
       return /^[a-z][a-z0-9+.-]*:\/\/[^/:?#]+/i.test(value)
         ? null
         : "a URL like scheme://host[:port]/path";
+    case "instance, public or URL":
+      return value === "instance" || value === "public" || /^https?:\/\/[^/:?#]+/i.test(value)
+        ? null
+        : "instance, public or an http(s) URL";
     case "database URL": {
       if (value.startsWith("file:/")) return null;
       const m = /^([a-z][a-z0-9+.-]*):\/\/([^/?#]*)/i.exec(value);

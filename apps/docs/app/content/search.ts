@@ -35,6 +35,8 @@ export function runSearch(index: SearchIndex, query: string, f: SearchFilter = {
   const q = query.trim().slice(0, 200);
   if (!q) return [];
   const filter = (r: SearchResult) => (!f.tab || r.tab === f.tab) && (!f.kind || r.kind === f.kind);
+  // an identifier-like query (`flags.list`, `KET_PUBLIC`, `initialPickModel`) wants that name
+  const ident = /^[\w.$-]+$/.test(q) && /[._$A-Z]/.test(q);
   const opts = {
     boost: { title: 4, headings: 1.5 },
     prefix: true,
@@ -42,15 +44,13 @@ export function runSearch(index: SearchIndex, query: string, f: SearchFilter = {
     // the 1 185 short Op entries outrank prose by length alone: guides get a little back, a whole page (its title
     // is the topic) more than one of its sections
     boostDocument: (_id: unknown, _term: string, stored?: Record<string, unknown>) =>
-      stored?.kind !== "page" ? 1 : stored.anchor ? 1.5 : 3,
+      stored?.kind !== "page" ? 1 : stored.anchor || ident ? 1.5 : 2,
     filter,
   };
   let res = index.search(q, { ...opts, combineWith: "AND" });
   if (!res.length) res = index.search(q, opts);
-  // an identifier-like query (`flags.list`, `KET_PUBLIC`, `initialPickModel`) wants that name: the exact title
-  // first, then titles starting with it
+  // the exact title first, then (identifiers only) titles starting with it
   const want = q.toLowerCase();
-  const ident = /^[\w.$-]+$/.test(q) && /[._$A-Z]/.test(q);
   const tier = (r: SearchResult) => {
     const t = String(r.title).toLowerCase();
     // a whole page named like the query, then an exact entry; a prose section only for identifiers ("Flags" is

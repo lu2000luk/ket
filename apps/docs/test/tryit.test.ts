@@ -274,6 +274,7 @@ describe(".env check", () => {
       "storage URL": "s3x",
       URL: "nope",
       "database URL": "mysql://h/db",
+      "instance, public or URL": "ftp://h",
     };
     const open = new Set([
       "secret",

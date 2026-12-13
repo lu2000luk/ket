@@ -792,5 +792,8 @@ async function envPage(file: string, markdown: string, data: RefData, env: Rende
   // the .env panel (30 §8.8) above the first group, as panelPage places it
   const at = html.indexOf("<h2");
   const box = tryitBox(' data-env=""');
-  return { html: at > 0 ? `${html.slice(0, at)}${box}\n${html.slice(at)}` : html + box, toc: r.toc };
+  return {
+    html: at > 0 ? `${html.slice(0, at)}${box}\n${html.slice(at)}` : html + box,
+    toc: r.toc,
+  };
 }

@@ -46,6 +46,9 @@ export function makeVersionsRepo(dir: string): string {
   cpSync(join(site, "deploy"), join(dir, "deploy"), { recursive: true });
   write("server/priv/openapi/ket.json", readFileSync(join(site, "openapi.json"), "utf8"));
   write("packages/script-types/hooks.json", readFileSync(join(site, "hooks.json"), "utf8"));
+  // the checkout's try-it mock needs its reference data (a released line without it just gets no try-it)
+  write("docs/reference/data/errors.json", '{"errors":[]}\n');
+  write("docs/reference/data/mcp.json", '{"tools":[]}\n');
   write("server/lib/mix/tasks/ket.docs.gen.ex", "defmodule Mix.Tasks.Ket.Docs.Gen do\nend\n");
   write(
     "server/lib/ket/ops/flags/list.ex",

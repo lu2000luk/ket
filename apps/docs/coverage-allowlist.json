@@ -109,7 +109,6 @@
       "example:cohorts.cohort",
       "example:computed.delete",
       "example:computed.get",
-      "example:crash.beforeGroup",
       "example:crash.issueCreated",
       "example:crash.regressed",
       "example:events.transform",

@@ -342,7 +342,6 @@ describe("llms files", () => {
     ): PageData => ({
       path,
       file: `${path}.md`,
-      source: { path: `${path}.md` },
       title: path.split("/").pop() ?? "",
       description: "",
       tab,

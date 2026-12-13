@@ -120,7 +120,7 @@ test("search by keyboard: an Op by operationId, a hook, an env var and a guide s
   );
   await search("/", "KET_PUBLIC_URL", /\/docs\/reference\/env-vars#ket_public_url$/);
   await expect(page.locator("#ket_public_url")).toBeInViewport();
-  await search("Control+k", "backup restore", /\/docs\/guides\/self-hosting\/backups#restore$/);
+  await search("Control+k", "backup restore", /\/docs\/hosting\/backups#restore$/);
 
   // recent searches, arrows wrap, a kind filter, Esc closes
   await page.keyboard.press("Control+k");
@@ -194,7 +194,7 @@ test("llms.txt and the llms-full files; every llms.txt link resolves", async ({ 
   }
   const full = await request.get("/docs/llms-full.txt");
   expect(Number((await full.body()).length)).toBeLessThanOrEqual(5 * 1024 * 1024);
-  expect(await full.text()).toContain("<!-- source: /docs/guides/alerts.md -->");
+  expect(await full.text()).toContain("<!-- source: /docs/admin/alerts.md -->");
   expect((await request.get("/docs/guides/llms-full.txt")).status()).toBe(200);
   expect((await request.get("/docs/reference/api/flags/llms-full.txt")).status()).toBe(200);
   expect((await request.get("/docs/nope/llms-full.txt")).status()).toBe(404);

@@ -90,7 +90,7 @@ export function createMcp(engine: Engine, deps: McpDeps) {
   });
   const instructions = (ctx: McpCtx) =>
     ctx.profile === "docs"
-      ? "Ket docs for this server version: docs_search to find pages, docs_read to read one, script_api_lookup for the script API."
+      ? "Ket docs: docs_search to find pages, docs_read to read one, docs_sections to browse the tree, docs_script_api for the script API, ops_describe for one API operation."
       : "Ket: product analytics, feature flags, crash reporting, scripts and an AI proxy, self-hosted. Start with projects_list, then environments_list; environment tools take env_id. tools/list shows the core tools: find others with ops_search and run them with ops_call, or reconnect with ?toolsets=all. docs_search answers how-to questions.";
   const cacheable = (r: Obj, ctx: McpCtx) =>
     ctx.era === "legacy" ? r : { ...r, ttlMs: LIST_TTL, cacheScope: "private" };
