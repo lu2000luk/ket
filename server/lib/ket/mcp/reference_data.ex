@@ -216,6 +216,8 @@ defmodule Ket.MCP.ReferenceData do
   (`.env.example` comments, Op and tool descriptions): readers do not have the plan.
   """
   @spec unplan(String.t()) :: String.t()
+  # the patterns are built only from the constant @cite, never from input
+  # sobelow_skip ["DOS.Regex"]
   def unplan(text) do
     text
     |> String.replace(Regex.compile!("^" <> @cite <> "[:,]? (.)", "u"), fn m ->
