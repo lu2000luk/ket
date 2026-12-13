@@ -273,7 +273,7 @@ function Node({
         {open}
         <span className="tj-fold">
           <span className="tj-count">
-            {Array.isArray(v) ? `${entries.length} items` : `${entries.length} keys`}
+            {`${entries.length} ${Array.isArray(v) ? "item" : "key"}${entries.length === 1 ? "" : "s"}`}
           </span>
           {close}
         </span>

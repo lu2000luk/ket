@@ -97,13 +97,15 @@ function NavList({ items, current, depth }: { items: NavItem[]; current: string;
         depth ? "ml-3 flex flex-col gap-px border-gray-400 border-l pl-2" : "flex flex-col gap-px"
       }
     >
-      {items.map((item) => {
+      {items.map((item, i) => {
         const head = item.section !== section && item.section ? item.section : null;
         section = item.section;
         return (
           <li key={item.path} className="flex flex-col gap-px">
             {head && (
-              <div className="mt-4 mb-1 px-2 font-medium text-meta text-muted-foreground first:mt-0">
+              <div
+                className={`${i ? "mt-5" : ""} mb-1 px-2 font-medium text-meta text-muted-foreground`}
+              >
                 {head}
               </div>
             )}
@@ -205,7 +207,7 @@ function Toc({ toc }: { toc: TocItem[] }) {
               aria-current={t.id === active ? "location" : undefined}
               className={`-ml-px block border-l py-0.5 text-meta leading-5 ${t.depth === 3 ? "pl-6" : "pl-3"} ${t.id === active ? "border-foreground text-foreground" : "border-transparent text-muted-foreground hover:text-foreground"} ${focusRing}`}
             >
-              {t.title}
+              {softBreaks(t.title)}
             </a>
           </li>
         ))}
@@ -531,10 +533,10 @@ export function Shell(props: {
               <aside className="sticky top-20 hidden max-h-[calc(100dvh-112px)] w-[200px] shrink-0 self-start overflow-y-auto xl:block">
                 <Toc toc={props.toc} />
               </aside>
-            ) : (
+            ) : hasNav ? (
               // keeps the column, so every page's text starts at the same left edge
               <div className="hidden w-[200px] shrink-0 xl:block" />
-            )}
+            ) : null}
           </div>
         </main>
       </div>

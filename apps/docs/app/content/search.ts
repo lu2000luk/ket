@@ -39,9 +39,10 @@ export function runSearch(index: SearchIndex, query: string, f: SearchFilter = {
     boost: { title: 4, headings: 1.5 },
     prefix: true,
     fuzzy: (term: string) => (term.length > 4 ? 0.2 : false),
-    // the 1 185 short Op entries outrank prose by length alone: guides get a little back
+    // the 1 185 short Op entries outrank prose by length alone: guides get a little back, a whole page (its title
+    // is the topic) more than one of its sections
     boostDocument: (_id: unknown, _term: string, stored?: Record<string, unknown>) =>
-      stored?.kind === "page" ? 1.5 : 1,
+      stored?.kind !== "page" ? 1 : stored.anchor ? 1.5 : 3,
     filter,
   };
   let res = index.search(q, { ...opts, combineWith: "AND" });
@@ -52,7 +53,10 @@ export function runSearch(index: SearchIndex, query: string, f: SearchFilter = {
   const ident = /^[\w.$-]+$/.test(q) && /[._$A-Z]/.test(q);
   const tier = (r: SearchResult) => {
     const t = String(r.title).toLowerCase();
-    return t === want ? 2 : ident && t.startsWith(want) ? 1 : 0;
+    // a whole page named like the query, then an exact entry; a prose section only for identifiers ("Flags" is
+    // a heading in a dozen SDK pages)
+    if (t === want) return !r.anchor ? 3 : ident || r.kind !== "page" ? 2 : 0;
+    return ident && t.startsWith(want) ? 1 : 0;
   };
   res.sort((a, b) => tier(b) - tier(a) || b.score - a.score);
   return res.slice(0, f.limit ?? 20).map((r) => ({
