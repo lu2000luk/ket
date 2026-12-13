@@ -167,11 +167,18 @@ function Source({
                   : t("docs.ms", { n: formatNumber(remote.latency_ms) }),
               ],
               [t("docs.last_check"), <Ago key="check" at={remote.last_check_at} />],
+              ...(remote.breaker === "open" && remote.error
+                ? ([
+                    [
+                      t("docs.last_error"),
+                      <span key="error" className="[overflow-wrap:anywhere]">
+                        {remote.error}
+                      </span>,
+                    ],
+                  ] as [string, ReactNode][])
+                : []),
             ]}
           />
-        )}
-        {!dirty && remote?.configured && remote.breaker === "open" && remote.error && (
-          <p className="text-meta text-muted-foreground [overflow-wrap:anywhere]">{remote.error}</p>
         )}
         {result && (
           // the status above already names the URL when it is the one tested
@@ -258,6 +265,8 @@ function Bundles({ orgId, status }: { orgId: string; status: DocsStatus }) {
     {
       id: "version",
       header: t("docs.version"),
+      // versions are short: the grid's 12rem name column would push Status under the pinned actions at 768
+      className: "min-w-28",
       cell: (r) =>
         r.kind === "bundled" ? (
           <span className="flex min-w-0 items-baseline gap-2">

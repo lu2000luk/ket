@@ -18,6 +18,7 @@ export const docsAdminEn = {
   "docs.ms": "{n} ms",
   "docs.version": "Version",
   "docs.last_check": "Last check",
+  "docs.last_error": "Last error",
   "docs.remote_ok": "Connected",
   "docs.remote_paused": "Paused after failures",
   "docs.remote_unchecked": "Not checked yet",
