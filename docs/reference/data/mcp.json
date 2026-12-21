@@ -157487,6 +157487,4645 @@
     {
       "_meta": {
         "io.ket/core": false,
+        "io.ket/op": "ket_peers.handshake",
+        "io.ket/permission": "integrations:write",
+        "io.ket/risk": "write",
+        "io.ket/toolset": "peering"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Handshake with a connected Ket instance now"
+      },
+      "description": "Handshake with a connected Ket instance now.\n\nCalls the other instance behind a ket integration: checks that it is still the pinned one and speaks a common\nprotocol, and refreshes what it shares, its limits, environments and Op schemas. Ket does this by itself every\nhour and after an error; use it right after the other admin changed the share. When another instance answers\n(peer_identity_changed) nothing is sent or changed until an admin calls it with confirm_identity: true.\n\nRisk: write. Permission: integrations:write.\nExample input: {\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\",\"integration\":\"partner\"}",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "confirm_identity": {
+            "description": "pin the instance that answers now, after peer_identity_changed (the other side was reinstalled)",
+            "type": "boolean"
+          },
+          "confirmation_id": {
+            "description": "`prp_` id of an approved proposal: repeats a call that answered confirmation_required",
+            "type": "string"
+          },
+          "env_id": {
+            "description": "Environment id (`env_...`)",
+            "type": "string"
+          },
+          "integration": {
+            "description": "the `ket` integration: `int_` id or name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "env_id",
+          "integration"
+        ],
+        "type": "object"
+      },
+      "name": "ket_peers_handshake",
+      "outputSchema": {
+        "properties": {
+          "analytics_backend": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "api_version": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "environments": {
+            "description": "the remote environments the share reaches",
+            "items": {
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "error": {
+            "description": "why the last handshake failed",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "error_code": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "instance_id": {
+            "description": "the pinned instance id",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "integration_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ket_version": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "kinds_unsupported": {
+            "description": "data kinds whose row format is newer than this Ket reads: upgrade it",
+            "items": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "last_handshake_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "limits": {
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "peering_protocol": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "pinned_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "schemas_at": {
+            "description": "when the cached Op schemas were read",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "seen_instance_id": {
+            "description": "another instance answered at the address: confirm it or fix the URL",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "share": {
+            "description": "what the other side shares: data_kinds, filtered_kinds, mode, push, pii, sql, expires_at",
+            "type": [
+              "object",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "title": "Handshake with a connected Ket instance now"
+    },
+    {
+      "_meta": {
+        "io.ket/core": false,
+        "io.ket/op": "ket_peers.ops",
+        "io.ket/permission": "integrations:read",
+        "io.ket/risk": "read",
+        "io.ket/toolset": "peering"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "What a connected Ket instance shares and which Ops it allows"
+      },
+      "description": "What a connected Ket instance shares and which Ops it allows.\n\nThe other instance behind a ket integration as of the last handshake (peer: its name, version, share, limits,\nenvironments, and error when the handshake fails) and the Ops it lets this one call, by name, from the local\ncache: risk, method, path and schema_hash; schemas: true adds descriptions and JSON Schemas. q searches the names;\npaged with limit/after. The schemas are the other side's version. Refresh with ket_peers.handshake.\n\nRisk: read. Permission: integrations:read.\nExample input: {\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\",\"integration\":\"partner\",\"q\":\"flags\"}",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "after": {
+            "description": "`next` of the previous page",
+            "type": "string"
+          },
+          "env_id": {
+            "description": "Environment id (`env_...`)",
+            "type": "string"
+          },
+          "integration": {
+            "description": "the `ket` integration: `int_` id or name",
+            "type": "string"
+          },
+          "limit": {
+            "description": "page size (default 50)",
+            "maximum": 200,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "q": {
+            "description": "search: case-insensitive substring of the Op name",
+            "maxLength": 200,
+            "type": "string"
+          },
+          "schemas": {
+            "description": "with each Op's description, input_schema and output_schema",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "env_id",
+          "integration"
+        ],
+        "type": "object"
+      },
+      "name": "ket_peers_ops",
+      "outputSchema": {
+        "properties": {
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ops": {
+            "items": {
+              "properties": {
+                "description": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "input_schema": {
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
+                "method": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "name": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "output_schema": {
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
+                "path": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "risk": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "schema_hash": {
+                  "description": "of both schemas without their texts; sent with a call as `ket-op-schema`",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "scope": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "summary": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "peer": {
+            "properties": {
+              "analytics_backend": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "api_version": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "environments": {
+                "description": "the remote environments the share reaches",
+                "items": {
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              },
+              "error": {
+                "description": "why the last handshake failed",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "error_code": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "instance_id": {
+                "description": "the pinned instance id",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "integration_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "ket_version": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "kinds_unsupported": {
+                "description": "data kinds whose row format is newer than this Ket reads: upgrade it",
+                "items": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              },
+              "last_handshake_at": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "limits": {
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "name": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "peering_protocol": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "pinned_at": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "schemas_at": {
+                "description": "when the cached Op schemas were read",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "seen_instance_id": {
+                "description": "another instance answered at the address: confirm it or fix the URL",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "share": {
+                "description": "what the other side shares: data_kinds, filtered_kinds, mode, push, pii, sql, expires_at",
+                "type": [
+                  "object",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "title": "What a connected Ket instance shares and which Ops it allows"
+    },
+    {
+      "_meta": {
+        "io.ket/core": false,
+        "io.ket/op": "ket_peers.pair",
+        "io.ket/permission": "integrations:write",
+        "io.ket/risk": "write",
+        "io.ket/toolset": "peering"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Ask another Ket instance to share data"
+      },
+      "description": "Ask another Ket instance to share data.\n\nStarts a pairing with the Ket instance at remote_url: sends this instance's id, name and public URL with the\nwanted scope (projects and envs of the other side by slug or id, data_kinds, mode, ops, push, duration_s) and\nreturns the pairing code. Tell the code to an admin of the other instance, who compares it and approves, maybe\nwith less. Then the ket integration `name` appears in this environment by itself, usually within 5 seconds. Follow it\nwith ket_peers.pair_status. The other instance must be taking requests (peering_settings.update there). With a\ncopied share key, create the integration instead (integrations.create, kind ket).\n\nRisk: write. Permission: integrations:write.\nExample input: {\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\",\"name\":\"partner\",\"remote_url\":\"https://ket.example.com\",\"requested\":{\"data_kinds\":[\"events\",\"flags\"],\"envs\":[\"production\"],\"mode\":\"read\",\"projects\":[\"shop\"]}}",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "confirmation_id": {
+            "description": "`prp_` id of an approved proposal: repeats a call that answered confirmation_required",
+            "type": "string"
+          },
+          "env_id": {
+            "description": "Environment id (`env_...`)",
+            "type": "string"
+          },
+          "name": {
+            "description": "name of the integration it becomes (lower case, digits, - and _), used by scripts",
+            "pattern": "^[a-z0-9][a-z0-9_-]{0,62}$",
+            "type": "string"
+          },
+          "remote_url": {
+            "description": "the other instance's address, e.g. https://ket.example.com",
+            "maxLength": 500,
+            "type": "string"
+          },
+          "requested": {
+            "additionalProperties": false,
+            "description": "what to ask for; projects and envs default to \"*\", mode to read",
+            "properties": {
+              "data_kinds": {
+                "description": "the data the peer reads",
+                "items": {
+                  "enum": [
+                    "events",
+                    "users",
+                    "sessions",
+                    "traces",
+                    "logs",
+                    "metrics",
+                    "request_traces",
+                    "ai_requests",
+                    "crashes",
+                    "feedback",
+                    "insights",
+                    "flags",
+                    "cohorts",
+                    "computed"
+                  ],
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "duration_s": {
+                "description": "how long the share should last; null: no end",
+                "minimum": 60,
+                "type": [
+                  "integer",
+                  "null"
+                ]
+              },
+              "envs": {
+                "description": "environment ids or slugs, or \"*\" for every current and future one",
+                "oneOf": [
+                  {
+                    "enum": [
+                      "*"
+                    ],
+                    "type": "string"
+                  },
+                  {
+                    "items": {
+                      "type": "string"
+                    },
+                    "minItems": 1,
+                    "type": "array"
+                  }
+                ]
+              },
+              "mode": {
+                "enum": [
+                  "read",
+                  "read_write"
+                ],
+                "type": "string"
+              },
+              "ops": {
+                "description": "Op names or patterns (`flags.*`) the peer may call; null: the read Ops of the data kinds",
+                "items": {
+                  "type": "string"
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              },
+              "projects": {
+                "description": "project ids or slugs, or \"*\" for every current and future one",
+                "oneOf": [
+                  {
+                    "enum": [
+                      "*"
+                    ],
+                    "type": "string"
+                  },
+                  {
+                    "items": {
+                      "type": "string"
+                    },
+                    "minItems": 1,
+                    "type": "array"
+                  }
+                ]
+              },
+              "push": {
+                "description": "what the requester wants to send",
+                "items": {
+                  "enum": [
+                    "events",
+                    "traces",
+                    "logs",
+                    "metrics",
+                    "alerts"
+                  ],
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "required": [
+          "env_id",
+          "remote_url",
+          "name",
+          "requested"
+        ],
+        "type": "object"
+      },
+      "name": "ket_peers_pair",
+      "outputSchema": {
+        "properties": {
+          "code": {
+            "description": "read this out to the other admin, who compares it before approving",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "error": {
+            "description": "why it ended, or what the last poll ran into (it goes on until it expires)",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "expires_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "description": "`kpr_` id",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "integration_id": {
+            "description": "once connected",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "description": "the integration it becomes",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "remote": {
+            "properties": {
+              "instance_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "name": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "url": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "requested": {
+            "properties": {
+              "data_kinds": {
+                "description": "the data the peer reads",
+                "items": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              },
+              "duration_s": {
+                "description": "how long the share should last; null: no end",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "envs": {
+                "description": "environment ids or slugs, or \"*\" for every current and future one",
+                "oneOf": [
+                  {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  {
+                    "items": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "type": [
+                      "array",
+                      "null"
+                    ]
+                  }
+                ]
+              },
+              "mode": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "ops": {
+                "description": "Op names or patterns (`flags.*`) the peer may call; null: the read Ops of the data kinds",
+                "items": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              },
+              "projects": {
+                "description": "project ids or slugs, or \"*\" for every current and future one",
+                "oneOf": [
+                  {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  {
+                    "items": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "type": [
+                      "array",
+                      "null"
+                    ]
+                  }
+                ]
+              },
+              "push": {
+                "description": "what the requester wants to send",
+                "items": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "status": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "title": "Ask another Ket instance to share data"
+    },
+    {
+      "_meta": {
+        "io.ket/core": false,
+        "io.ket/op": "ket_peers.pair_status",
+        "io.ket/permission": "integrations:read",
+        "io.ket/risk": "read",
+        "io.ket/toolset": "peering"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "The state of a pairing this instance started"
+      },
+      "description": "The state of a pairing this instance started.\n\nA pairing started with ket_peers.pair: pending (with the code to tell the other admin), connected with the\nintegration_id, rejected with the reason, expired after 24 hours, or failed with the error. This instance asks\nthe other one every 5 seconds by itself; reading this does not call it.\n\nRisk: read. Permission: integrations:read.\nExample input: {\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\",\"pairing_id\":\"kpr_01h455vb4pex5vsknk084sn02q\"}",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "env_id": {
+            "description": "Environment id (`env_...`)",
+            "type": "string"
+          },
+          "pairing_id": {
+            "description": "`kpr_` id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "env_id",
+          "pairing_id"
+        ],
+        "type": "object"
+      },
+      "name": "ket_peers_pair_status",
+      "outputSchema": {
+        "properties": {
+          "code": {
+            "description": "read this out to the other admin, who compares it before approving",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "error": {
+            "description": "why it ended, or what the last poll ran into (it goes on until it expires)",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "expires_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "description": "`kpr_` id",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "integration_id": {
+            "description": "once connected",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "description": "the integration it becomes",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "remote": {
+            "properties": {
+              "instance_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "name": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "url": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "requested": {
+            "properties": {
+              "data_kinds": {
+                "description": "the data the peer reads",
+                "items": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              },
+              "duration_s": {
+                "description": "how long the share should last; null: no end",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "envs": {
+                "description": "environment ids or slugs, or \"*\" for every current and future one",
+                "oneOf": [
+                  {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  {
+                    "items": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "type": [
+                      "array",
+                      "null"
+                    ]
+                  }
+                ]
+              },
+              "mode": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "ops": {
+                "description": "Op names or patterns (`flags.*`) the peer may call; null: the read Ops of the data kinds",
+                "items": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              },
+              "projects": {
+                "description": "project ids or slugs, or \"*\" for every current and future one",
+                "oneOf": [
+                  {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  {
+                    "items": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "type": [
+                      "array",
+                      "null"
+                    ]
+                  }
+                ]
+              },
+              "push": {
+                "description": "what the requester wants to send",
+                "items": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "status": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "title": "The state of a pairing this instance started"
+    },
+    {
+      "_meta": {
+        "io.ket/core": false,
+        "io.ket/op": "ket_shares.get",
+        "io.ket/permission": "shares:read",
+        "io.ket/risk": "read",
+        "io.ket/toolset": "peering"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "Get a Ket share"
+      },
+      "description": "Get a Ket share.\n\nOne Ket share by ksh_ id as ket_shares.list shows it, plus allowed_ops: the names of the Ops the peer may call\nunder its data kinds, mode, ops patterns and filters. An Op that reads a filtered data kind is not among them:\nOps do not apply row filters.\n\nRisk: read. Permission: shares:read.\nExample input: {\"org_id\":\"org_01h455vb4pex5vsknk084sn02q\",\"share_id\":\"ksh_01h455vb4pex5vsknk084sn02q\"}",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "org_id": {
+            "description": "Org id (`org_...`); defaults to the token's org",
+            "type": "string"
+          },
+          "share_id": {
+            "description": "`ksh_` id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "share_id"
+        ],
+        "type": "object"
+      },
+      "name": "ket_shares_get",
+      "outputSchema": {
+        "properties": {
+          "allowed_ops": {
+            "description": "every Op the peer may call now, by name",
+            "items": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "share": {
+            "properties": {
+              "allow_destructive": {
+                "description": "also Ops that need a confirmation; the peer calls them without one",
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "created_at": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "created_by": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "data_kinds": {
+                "description": "the data the peer reads",
+                "items": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              },
+              "description": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "envs": {
+                "description": "environment ids of those projects, or \"*\" for every current and future one",
+                "oneOf": [
+                  {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  {
+                    "items": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "type": [
+                      "array",
+                      "null"
+                    ]
+                  }
+                ]
+              },
+              "expires_at": {
+                "description": "when the share ends; null: never",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "id": {
+                "description": "`ksh_` id",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "ip_allow": {
+                "description": "CIDRs the peer calls from; empty: any address",
+                "items": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              },
+              "key": {
+                "description": "the active key (never the key itself); null once revoked",
+                "properties": {
+                  "created_at": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "display_prefix": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "id": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "rotating": {
+                    "description": "the previous key still works (rotation grace)",
+                    "type": [
+                      "boolean",
+                      "null"
+                    ]
+                  }
+                },
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "last_used_at": {
+                "description": "up to a minute late",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "limits": {
+                "properties": {
+                  "concurrent_queries": {
+                    "description": "default 4",
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "export_rows_per_min": {
+                    "description": "default 1000000",
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "push_events_per_s": {
+                    "description": "default 5000",
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "requests_per_min": {
+                    "description": "default 600",
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  }
+                },
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "mode": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "name": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "ops": {
+                "description": "Op names or patterns (`flags.*`) the peer may call; null: the read Ops of the data kinds",
+                "items": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              },
+              "org_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "peer": {
+                "description": "the Ket instance pinned by the first handshake; null before it",
+                "properties": {
+                  "instance_id": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "ket_version": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "last_hello_at": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "name": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "pinned_at": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "pii": {
+                "description": "masked: PII-tagged properties come masked, as without pii:read",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "projects": {
+                "description": "project ids, or \"*\" for every current and future one",
+                "oneOf": [
+                  {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  {
+                    "items": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "type": [
+                      "array",
+                      "null"
+                    ]
+                  }
+                ]
+              },
+              "push": {
+                "additionalProperties": {
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
+                "description": "what the peer may send here: events, traces, logs, metrics or alerts → {env_id, filter?} (filter: KEX)",
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "revoked_at": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "revoked_by": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "row_filters": {
+                "additionalProperties": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "description": "per data kind a KEX expression over its row, e.g. {\"events\": \"event.name == 'purchase'\"}; replaces all filters",
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "sql": {
+                "description": "read-only SQL allowed; it needs every data kind that has rows (default: on with events or traces)",
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "status": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "updated_at": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "updated_by": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "title": "Get a Ket share"
+    },
+    {
+      "_meta": {
+        "io.ket/core": false,
+        "io.ket/op": "ket_shares.list",
+        "io.ket/permission": "shares:read",
+        "io.ket/risk": "read",
+        "io.ket/toolset": "peering"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "List the shares given to other Ket instances"
+      },
+      "description": "List the shares given to other Ket instances.\n\nLists the org's Ket shares, newest first, paged with limit/after: what each other Ket instance may read, call and\npush (projects, envs, data_kinds, row_filters, mode, ops, push, pii, sql, limits, ip_allow, expires_at), its\nstatus (active, expired, revoked), the pinned peer (null until its first handshake), the active key's prefix and\nthe last use. q searches name and description; revoked: true adds the revoked ones. Public dashboard links are\nshares.list.\n\nRisk: read. Permission: shares:read.\nExample input: {\"org_id\":\"org_01h455vb4pex5vsknk084sn02q\"}",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "after": {
+            "description": "`next` of the previous page",
+            "type": "string"
+          },
+          "limit": {
+            "description": "page size (default 50)",
+            "maximum": 200,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "org_id": {
+            "description": "Org id (`org_...`); defaults to the token's org",
+            "type": "string"
+          },
+          "q": {
+            "description": "search: case-insensitive substring of the name or description",
+            "maxLength": 200,
+            "type": "string"
+          },
+          "revoked": {
+            "description": "also revoked shares (default false)",
+            "type": "boolean"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "name": "ket_shares_list",
+      "outputSchema": {
+        "properties": {
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "shares": {
+            "items": {
+              "properties": {
+                "allow_destructive": {
+                  "description": "also Ops that need a confirmation; the peer calls them without one",
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "created_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "created_by": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "data_kinds": {
+                  "description": "the data the peer reads",
+                  "items": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "type": [
+                    "array",
+                    "null"
+                  ]
+                },
+                "description": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "envs": {
+                  "description": "environment ids of those projects, or \"*\" for every current and future one",
+                  "oneOf": [
+                    {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    {
+                      "items": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "type": [
+                        "array",
+                        "null"
+                      ]
+                    }
+                  ]
+                },
+                "expires_at": {
+                  "description": "when the share ends; null: never",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "id": {
+                  "description": "`ksh_` id",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "ip_allow": {
+                  "description": "CIDRs the peer calls from; empty: any address",
+                  "items": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "type": [
+                    "array",
+                    "null"
+                  ]
+                },
+                "key": {
+                  "description": "the active key (never the key itself); null once revoked",
+                  "properties": {
+                    "created_at": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "display_prefix": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "id": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "rotating": {
+                      "description": "the previous key still works (rotation grace)",
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    }
+                  },
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
+                "last_used_at": {
+                  "description": "up to a minute late",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "limits": {
+                  "properties": {
+                    "concurrent_queries": {
+                      "description": "default 4",
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "export_rows_per_min": {
+                      "description": "default 1000000",
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "push_events_per_s": {
+                      "description": "default 5000",
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "requests_per_min": {
+                      "description": "default 600",
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    }
+                  },
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
+                "mode": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "name": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "ops": {
+                  "description": "Op names or patterns (`flags.*`) the peer may call; null: the read Ops of the data kinds",
+                  "items": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "type": [
+                    "array",
+                    "null"
+                  ]
+                },
+                "org_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "peer": {
+                  "description": "the Ket instance pinned by the first handshake; null before it",
+                  "properties": {
+                    "instance_id": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "ket_version": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "last_hello_at": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "name": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "pinned_at": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
+                "pii": {
+                  "description": "masked: PII-tagged properties come masked, as without pii:read",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "projects": {
+                  "description": "project ids, or \"*\" for every current and future one",
+                  "oneOf": [
+                    {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    {
+                      "items": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "type": [
+                        "array",
+                        "null"
+                      ]
+                    }
+                  ]
+                },
+                "push": {
+                  "additionalProperties": {
+                    "type": [
+                      "object",
+                      "null"
+                    ]
+                  },
+                  "description": "what the peer may send here: events, traces, logs, metrics or alerts → {env_id, filter?} (filter: KEX)",
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
+                "revoked_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "revoked_by": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "row_filters": {
+                  "additionalProperties": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "description": "per data kind a KEX expression over its row, e.g. {\"events\": \"event.name == 'purchase'\"}; replaces all filters",
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
+                "sql": {
+                  "description": "read-only SQL allowed; it needs every data kind that has rows (default: on with events or traces)",
+                  "type": [
+                    "boolean",
+                    "null"
+                  ]
+                },
+                "status": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "updated_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "updated_by": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "title": "List the shares given to other Ket instances"
+    },
+    {
+      "_meta": {
+        "io.ket/core": false,
+        "io.ket/op": "ket_shares.revoke",
+        "io.ket/permission": "shares:admin",
+        "io.ket/risk": "irreversible",
+        "io.ket/toolset": "peering"
+      },
+      "annotations": {
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Revoke a Ket share"
+      },
+      "description": "Revoke a Ket share.\n\nEnds a share and its keys on every node within a second: the other instance gets 401 from then on. Data it\nalready copied stays with it. A revoked share cannot come back; create a new one.\n\nRisk: irreversible. Permission: shares:admin.\nExample input: {\"org_id\":\"org_01h455vb4pex5vsknk084sn02q\",\"share_id\":\"ksh_01h455vb4pex5vsknk084sn02q\"}",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "confirmation_id": {
+            "description": "`prp_` id of an approved proposal: repeats a call that answered confirmation_required",
+            "type": "string"
+          },
+          "org_id": {
+            "description": "Org id (`org_...`); defaults to the token's org",
+            "type": "string"
+          },
+          "share_id": {
+            "description": "`ksh_` id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "share_id"
+        ],
+        "type": "object"
+      },
+      "name": "ket_shares_revoke",
+      "outputSchema": {
+        "properties": {
+          "allow_destructive": {
+            "description": "also Ops that need a confirmation; the peer calls them without one",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_by": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "data_kinds": {
+            "description": "the data the peer reads",
+            "items": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "envs": {
+            "description": "environment ids of those projects, or \"*\" for every current and future one",
+            "oneOf": [
+              {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              {
+                "items": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              }
+            ]
+          },
+          "expires_at": {
+            "description": "when the share ends; null: never",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "description": "`ksh_` id",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ip_allow": {
+            "description": "CIDRs the peer calls from; empty: any address",
+            "items": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "key": {
+            "description": "the active key (never the key itself); null once revoked",
+            "properties": {
+              "created_at": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "display_prefix": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "rotating": {
+                "description": "the previous key still works (rotation grace)",
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "last_used_at": {
+            "description": "up to a minute late",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "limits": {
+            "properties": {
+              "concurrent_queries": {
+                "description": "default 4",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "export_rows_per_min": {
+                "description": "default 1000000",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "push_events_per_s": {
+                "description": "default 5000",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "requests_per_min": {
+                "description": "default 600",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "mode": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ops": {
+            "description": "Op names or patterns (`flags.*`) the peer may call; null: the read Ops of the data kinds",
+            "items": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "org_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "peer": {
+            "description": "the Ket instance pinned by the first handshake; null before it",
+            "properties": {
+              "instance_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "ket_version": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "last_hello_at": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "name": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "pinned_at": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "pii": {
+            "description": "masked: PII-tagged properties come masked, as without pii:read",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "projects": {
+            "description": "project ids, or \"*\" for every current and future one",
+            "oneOf": [
+              {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              {
+                "items": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              }
+            ]
+          },
+          "push": {
+            "additionalProperties": {
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "description": "what the peer may send here: events, traces, logs, metrics or alerts → {env_id, filter?} (filter: KEX)",
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "revoked_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "revoked_by": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "row_filters": {
+            "additionalProperties": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "description": "per data kind a KEX expression over its row, e.g. {\"events\": \"event.name == 'purchase'\"}; replaces all filters",
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "sql": {
+            "description": "read-only SQL allowed; it needs every data kind that has rows (default: on with events or traces)",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "status": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "updated_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "updated_by": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "title": "Revoke a Ket share"
+    },
+    {
+      "_meta": {
+        "io.ket/core": false,
+        "io.ket/op": "ket_shares.update",
+        "io.ket/permission": "shares:admin",
+        "io.ket/risk": "egress",
+        "io.ket/toolset": "peering"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": true,
+        "readOnlyHint": false,
+        "title": "Change a Ket share"
+      },
+      "description": "Change a Ket share.\n\nChanges a live share: the fields given replace theirs (row_filters, push, limits and lists as a whole; null\nclears description, ops and expires_at). It applies to the peer's next call on every node within a second; the\nkey stays the same. Adding data kinds, Ops, pii: raw or allow_destructive gives the other instance more access\nto this org. reset_peer pins the share again after peer_identity_changed.\n\nRisk: egress. Permission: shares:admin.\nExample input: {\"org_id\":\"org_01h455vb4pex5vsknk084sn02q\",\"row_filters\":{\"events\":\"event.name == 'purchase'\"},\"share_id\":\"ksh_01h455vb4pex5vsknk084sn02q\"}",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "allow_destructive": {
+            "description": "also Ops that need a confirmation; the peer calls them without one",
+            "type": "boolean"
+          },
+          "confirmation_id": {
+            "description": "`prp_` id of an approved proposal: repeats a call that answered confirmation_required",
+            "type": "string"
+          },
+          "data_kinds": {
+            "description": "the data the peer reads",
+            "items": {
+              "enum": [
+                "events",
+                "users",
+                "sessions",
+                "traces",
+                "logs",
+                "metrics",
+                "request_traces",
+                "ai_requests",
+                "crashes",
+                "feedback",
+                "insights",
+                "flags",
+                "cohorts",
+                "computed"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "description": {
+            "maxLength": 2000,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "envs": {
+            "description": "environment ids of those projects, or \"*\" for every current and future one",
+            "oneOf": [
+              {
+                "enum": [
+                  "*"
+                ],
+                "type": "string"
+              },
+              {
+                "items": {
+                  "type": "string"
+                },
+                "minItems": 1,
+                "type": "array"
+              }
+            ]
+          },
+          "expires_at": {
+            "description": "when the share ends; null: never",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ip_allow": {
+            "description": "CIDRs the peer calls from; empty: any address",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "limits": {
+            "additionalProperties": false,
+            "properties": {
+              "concurrent_queries": {
+                "description": "default 4",
+                "maximum": 64,
+                "minimum": 1,
+                "type": "integer"
+              },
+              "export_rows_per_min": {
+                "description": "default 1000000",
+                "maximum": 100000000,
+                "minimum": 1,
+                "type": "integer"
+              },
+              "push_events_per_s": {
+                "description": "default 5000",
+                "maximum": 1000000,
+                "minimum": 1,
+                "type": "integer"
+              },
+              "requests_per_min": {
+                "description": "default 600",
+                "maximum": 100000,
+                "minimum": 60,
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          },
+          "mode": {
+            "enum": [
+              "read",
+              "read_write"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          },
+          "ops": {
+            "description": "Op names or patterns (`flags.*`) the peer may call; null: the read Ops of the data kinds",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "org_id": {
+            "description": "Org id (`org_...`); defaults to the token's org",
+            "type": "string"
+          },
+          "pii": {
+            "description": "masked: PII-tagged properties come masked, as without pii:read",
+            "enum": [
+              "masked",
+              "raw"
+            ],
+            "type": "string"
+          },
+          "projects": {
+            "description": "project ids, or \"*\" for every current and future one",
+            "oneOf": [
+              {
+                "enum": [
+                  "*"
+                ],
+                "type": "string"
+              },
+              {
+                "items": {
+                  "type": "string"
+                },
+                "minItems": 1,
+                "type": "array"
+              }
+            ]
+          },
+          "push": {
+            "additionalProperties": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "description": "what the peer may send here: events, traces, logs, metrics or alerts → {env_id, filter?} (filter: KEX)",
+            "type": "object"
+          },
+          "reset_peer": {
+            "description": "forget the pinned peer: the next instance that connects with the key is pinned (after the peer was reinstalled)",
+            "type": "boolean"
+          },
+          "row_filters": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "per data kind a KEX expression over its row, e.g. {\"events\": \"event.name == 'purchase'\"}; replaces all filters",
+            "type": "object"
+          },
+          "share_id": {
+            "description": "`ksh_` id",
+            "type": "string"
+          },
+          "sql": {
+            "description": "read-only SQL allowed; it needs every data kind that has rows (default: on with events or traces)",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "share_id"
+        ],
+        "type": "object"
+      },
+      "name": "ket_shares_update",
+      "outputSchema": {
+        "properties": {
+          "allow_destructive": {
+            "description": "also Ops that need a confirmation; the peer calls them without one",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_by": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "data_kinds": {
+            "description": "the data the peer reads",
+            "items": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "envs": {
+            "description": "environment ids of those projects, or \"*\" for every current and future one",
+            "oneOf": [
+              {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              {
+                "items": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              }
+            ]
+          },
+          "expires_at": {
+            "description": "when the share ends; null: never",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "description": "`ksh_` id",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ip_allow": {
+            "description": "CIDRs the peer calls from; empty: any address",
+            "items": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "key": {
+            "description": "the active key (never the key itself); null once revoked",
+            "properties": {
+              "created_at": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "display_prefix": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "rotating": {
+                "description": "the previous key still works (rotation grace)",
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "last_used_at": {
+            "description": "up to a minute late",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "limits": {
+            "properties": {
+              "concurrent_queries": {
+                "description": "default 4",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "export_rows_per_min": {
+                "description": "default 1000000",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "push_events_per_s": {
+                "description": "default 5000",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "requests_per_min": {
+                "description": "default 600",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "mode": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ops": {
+            "description": "Op names or patterns (`flags.*`) the peer may call; null: the read Ops of the data kinds",
+            "items": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "org_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "peer": {
+            "description": "the Ket instance pinned by the first handshake; null before it",
+            "properties": {
+              "instance_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "ket_version": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "last_hello_at": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "name": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "pinned_at": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "pii": {
+            "description": "masked: PII-tagged properties come masked, as without pii:read",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "projects": {
+            "description": "project ids, or \"*\" for every current and future one",
+            "oneOf": [
+              {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              {
+                "items": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              }
+            ]
+          },
+          "push": {
+            "additionalProperties": {
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "description": "what the peer may send here: events, traces, logs, metrics or alerts → {env_id, filter?} (filter: KEX)",
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "revoked_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "revoked_by": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "row_filters": {
+            "additionalProperties": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "description": "per data kind a KEX expression over its row, e.g. {\"events\": \"event.name == 'purchase'\"}; replaces all filters",
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "sql": {
+            "description": "read-only SQL allowed; it needs every data kind that has rows (default: on with events or traces)",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "status": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "updated_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "updated_by": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "title": "Change a Ket share"
+    },
+    {
+      "_meta": {
+        "io.ket/core": false,
+        "io.ket/op": "ket_shares.usage",
+        "io.ket/permission": "shares:read",
+        "io.ket/risk": "read",
+        "io.ket/toolset": "peering"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "Show how a Ket share is used"
+      },
+      "description": "Show how a Ket share is used.\n\nHow often the other instance called through the share since `since` (default 7 days ago, at most 90): the total,\ncalls per hour and calls per Op, each with its errors (refused calls count as errors). Every key the share had\ncounts. Counts reach the database within about a minute; each single call is in the audit log (audit.list with\nactor_kind peer and actor_id the ksh_ id).\n\nRisk: read. Permission: shares:read.\nExample input: {\"org_id\":\"org_01h455vb4pex5vsknk084sn02q\",\"share_id\":\"ksh_01h455vb4pex5vsknk084sn02q\"}",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "org_id": {
+            "description": "Org id (`org_...`); defaults to the token's org",
+            "type": "string"
+          },
+          "share_id": {
+            "description": "`ksh_` id",
+            "type": "string"
+          },
+          "since": {
+            "description": "start of the window (default 7 days ago, at most 90 days ago)",
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "share_id"
+        ],
+        "type": "object"
+      },
+      "name": "ket_shares_usage",
+      "outputSchema": {
+        "properties": {
+          "ops": {
+            "description": "calls per Op, most first",
+            "items": {
+              "properties": {
+                "calls": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "errors": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "op": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "series": {
+            "description": "calls per hour, oldest first (hours without calls left out)",
+            "items": {
+              "properties": {
+                "calls": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "errors": {
+                  "type": [
+                    "number",
+                    "null"
+                  ]
+                },
+                "hour": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "since": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "total": {
+            "properties": {
+              "calls": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "errors": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "truncated": {
+            "description": "the window holds more hourly rows than one call reads: narrow it",
+            "type": [
+              "boolean",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "title": "Show how a Ket share is used"
+    },
+    {
+      "_meta": {
+        "io.ket/core": false,
+        "io.ket/op": "peering_requests.approve",
+        "io.ket/permission": "shares:admin",
+        "io.ket/risk": "egress",
+        "io.ket/toolset": "peering"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true,
+        "readOnlyHint": false,
+        "title": "Approve a pairing request"
+      },
+      "description": "Approve a pairing request.\n\nGives the other Ket instance a share with what it asked for, or less: projects, envs, data_kinds, mode, ops, push\nand expires_at replace the requested ones and must stay inside them; row_filters, limits, ip_allow and sql narrow\nfurther. First compare the request's code with the one the other admin sees. The share's key is sealed to the\nrequester and never shown; its instance picks it up within seconds and has a day to do so. push needs the target\nenvironment here, {events: {env_id}}: requested kinds left out are not allowed. PII comes masked and destructive\nOps are off; ket_shares.update can change both later.\n\nRisk: egress. Permission: shares:admin.\nExample input: {\"data_kinds\":[\"events\"],\"org_id\":\"org_01h455vb4pex5vsknk084sn02q\",\"request_id\":\"kpr_01h455vb4pex5vsknk084sn02q\"}",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "confirmation_id": {
+            "description": "`prp_` id of an approved proposal: repeats a call that answered confirmation_required",
+            "type": "string"
+          },
+          "data_kinds": {
+            "description": "the data the peer reads",
+            "items": {
+              "enum": [
+                "events",
+                "users",
+                "sessions",
+                "traces",
+                "logs",
+                "metrics",
+                "request_traces",
+                "ai_requests",
+                "crashes",
+                "feedback",
+                "insights",
+                "flags",
+                "cohorts",
+                "computed"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "description": {
+            "maxLength": 2000,
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "envs": {
+            "description": "environment ids of those projects, or \"*\" for every current and future one",
+            "oneOf": [
+              {
+                "enum": [
+                  "*"
+                ],
+                "type": "string"
+              },
+              {
+                "items": {
+                  "type": "string"
+                },
+                "minItems": 1,
+                "type": "array"
+              }
+            ]
+          },
+          "expires_at": {
+            "description": "when the share ends; null: never",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ip_allow": {
+            "description": "CIDRs the peer calls from; empty: any address",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "limits": {
+            "additionalProperties": false,
+            "properties": {
+              "concurrent_queries": {
+                "description": "default 4",
+                "maximum": 64,
+                "minimum": 1,
+                "type": "integer"
+              },
+              "export_rows_per_min": {
+                "description": "default 1000000",
+                "maximum": 100000000,
+                "minimum": 1,
+                "type": "integer"
+              },
+              "push_events_per_s": {
+                "description": "default 5000",
+                "maximum": 1000000,
+                "minimum": 1,
+                "type": "integer"
+              },
+              "requests_per_min": {
+                "description": "default 600",
+                "maximum": 100000,
+                "minimum": 60,
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          },
+          "mode": {
+            "enum": [
+              "read",
+              "read_write"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 200,
+            "minLength": 1,
+            "type": "string"
+          },
+          "ops": {
+            "description": "Op names or patterns (`flags.*`) the peer may call; null: the read Ops of the data kinds",
+            "items": {
+              "type": "string"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "org_id": {
+            "description": "Org id (`org_...`); defaults to the token's org",
+            "type": "string"
+          },
+          "projects": {
+            "description": "project ids, or \"*\" for every current and future one",
+            "oneOf": [
+              {
+                "enum": [
+                  "*"
+                ],
+                "type": "string"
+              },
+              {
+                "items": {
+                  "type": "string"
+                },
+                "minItems": 1,
+                "type": "array"
+              }
+            ]
+          },
+          "push": {
+            "additionalProperties": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "description": "what the peer may send here: events, traces, logs, metrics or alerts → {env_id, filter?} (filter: KEX)",
+            "type": "object"
+          },
+          "request_id": {
+            "description": "`kpr_` id",
+            "type": "string"
+          },
+          "row_filters": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "per data kind a KEX expression over its row, e.g. {\"events\": \"event.name == 'purchase'\"}; replaces all filters",
+            "type": "object"
+          },
+          "sql": {
+            "description": "read-only SQL allowed; it needs every data kind that has rows (default: on with events or traces)",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "request_id"
+        ],
+        "type": "object"
+      },
+      "name": "peering_requests_approve",
+      "outputSchema": {
+        "properties": {
+          "request": {
+            "properties": {
+              "code": {
+                "description": "must equal the code the requesting admin sees; reject the request otherwise",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "created_at": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "decided_at": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "decided_by": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "expires_at": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "id": {
+                "description": "`kpr_` id",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "reason": {
+                "description": "why it was rejected",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "requested": {
+                "properties": {
+                  "data_kinds": {
+                    "description": "the data the peer reads",
+                    "items": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "type": [
+                      "array",
+                      "null"
+                    ]
+                  },
+                  "duration_s": {
+                    "description": "how long the share should last; null: no end",
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "envs": {
+                    "description": "environment ids or slugs, or \"*\" for every current and future one",
+                    "oneOf": [
+                      {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      {
+                        "items": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "type": [
+                          "array",
+                          "null"
+                        ]
+                      }
+                    ]
+                  },
+                  "mode": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "ops": {
+                    "description": "Op names or patterns (`flags.*`) the peer may call; null: the read Ops of the data kinds",
+                    "items": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "type": [
+                      "array",
+                      "null"
+                    ]
+                  },
+                  "projects": {
+                    "description": "project ids or slugs, or \"*\" for every current and future one",
+                    "oneOf": [
+                      {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      {
+                        "items": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "type": [
+                          "array",
+                          "null"
+                        ]
+                      }
+                    ]
+                  },
+                  "push": {
+                    "description": "what the requester wants to send",
+                    "items": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "type": [
+                      "array",
+                      "null"
+                    ]
+                  }
+                },
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "requester": {
+                "description": "what the requester says about itself, unverified, and the address it called from",
+                "properties": {
+                  "instance_id": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "ip": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "ket_version": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "name": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "url": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "share_id": {
+                "description": "the share an approval created",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "status": {
+                "description": "approved: the key waits for the requester; claimed: it connected",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "share": {
+            "properties": {
+              "allow_destructive": {
+                "description": "also Ops that need a confirmation; the peer calls them without one",
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "created_at": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "created_by": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "data_kinds": {
+                "description": "the data the peer reads",
+                "items": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              },
+              "description": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "envs": {
+                "description": "environment ids of those projects, or \"*\" for every current and future one",
+                "oneOf": [
+                  {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  {
+                    "items": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "type": [
+                      "array",
+                      "null"
+                    ]
+                  }
+                ]
+              },
+              "expires_at": {
+                "description": "when the share ends; null: never",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "id": {
+                "description": "`ksh_` id",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "ip_allow": {
+                "description": "CIDRs the peer calls from; empty: any address",
+                "items": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              },
+              "key": {
+                "description": "the active key (never the key itself); null once revoked",
+                "properties": {
+                  "created_at": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "display_prefix": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "id": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "rotating": {
+                    "description": "the previous key still works (rotation grace)",
+                    "type": [
+                      "boolean",
+                      "null"
+                    ]
+                  }
+                },
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "last_used_at": {
+                "description": "up to a minute late",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "limits": {
+                "properties": {
+                  "concurrent_queries": {
+                    "description": "default 4",
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "export_rows_per_min": {
+                    "description": "default 1000000",
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "push_events_per_s": {
+                    "description": "default 5000",
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "requests_per_min": {
+                    "description": "default 600",
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  }
+                },
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "mode": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "name": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "ops": {
+                "description": "Op names or patterns (`flags.*`) the peer may call; null: the read Ops of the data kinds",
+                "items": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              },
+              "org_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "peer": {
+                "description": "the Ket instance pinned by the first handshake; null before it",
+                "properties": {
+                  "instance_id": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "ket_version": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "last_hello_at": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "name": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "pinned_at": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "pii": {
+                "description": "masked: PII-tagged properties come masked, as without pii:read",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "projects": {
+                "description": "project ids, or \"*\" for every current and future one",
+                "oneOf": [
+                  {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  {
+                    "items": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "type": [
+                      "array",
+                      "null"
+                    ]
+                  }
+                ]
+              },
+              "push": {
+                "additionalProperties": {
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
+                "description": "what the peer may send here: events, traces, logs, metrics or alerts → {env_id, filter?} (filter: KEX)",
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "revoked_at": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "revoked_by": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "row_filters": {
+                "additionalProperties": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "description": "per data kind a KEX expression over its row, e.g. {\"events\": \"event.name == 'purchase'\"}; replaces all filters",
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "sql": {
+                "description": "read-only SQL allowed; it needs every data kind that has rows (default: on with events or traces)",
+                "type": [
+                  "boolean",
+                  "null"
+                ]
+              },
+              "status": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "updated_at": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "updated_by": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "title": "Approve a pairing request"
+    },
+    {
+      "_meta": {
+        "io.ket/core": false,
+        "io.ket/op": "peering_requests.get",
+        "io.ket/permission": "shares:admin",
+        "io.ket/risk": "read",
+        "io.ket/toolset": "peering"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "Get a pairing request"
+      },
+      "description": "Get a pairing request.\n\nOne pairing request by kpr_ id as peering_requests.list shows it, plus in_org: the projects and environments of\nthis org its names resolve to, and the names that exist nowhere here.\n\nRisk: read. Permission: shares:admin.\nExample input: {\"org_id\":\"org_01h455vb4pex5vsknk084sn02q\",\"request_id\":\"kpr_01h455vb4pex5vsknk084sn02q\"}",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "org_id": {
+            "description": "Org id (`org_...`); defaults to the token's org",
+            "type": "string"
+          },
+          "request_id": {
+            "description": "`kpr_` id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_id"
+        ],
+        "type": "object"
+      },
+      "name": "peering_requests_get",
+      "outputSchema": {
+        "properties": {
+          "in_org": {
+            "description": "what approving it unchanged gives in this org",
+            "properties": {
+              "envs": {
+                "description": "environment ids, or \"*\" for every current and future one",
+                "oneOf": [
+                  {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  {
+                    "items": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "type": [
+                      "array",
+                      "null"
+                    ]
+                  }
+                ]
+              },
+              "projects": {
+                "description": "project ids, or \"*\" for every current and future one",
+                "oneOf": [
+                  {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  {
+                    "items": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "type": [
+                      "array",
+                      "null"
+                    ]
+                  }
+                ]
+              },
+              "unknown": {
+                "description": "requested projects and environments that do not exist in this org",
+                "items": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "request": {
+            "properties": {
+              "code": {
+                "description": "must equal the code the requesting admin sees; reject the request otherwise",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "created_at": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "decided_at": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "decided_by": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "expires_at": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "id": {
+                "description": "`kpr_` id",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "reason": {
+                "description": "why it was rejected",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "requested": {
+                "properties": {
+                  "data_kinds": {
+                    "description": "the data the peer reads",
+                    "items": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "type": [
+                      "array",
+                      "null"
+                    ]
+                  },
+                  "duration_s": {
+                    "description": "how long the share should last; null: no end",
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "envs": {
+                    "description": "environment ids or slugs, or \"*\" for every current and future one",
+                    "oneOf": [
+                      {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      {
+                        "items": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "type": [
+                          "array",
+                          "null"
+                        ]
+                      }
+                    ]
+                  },
+                  "mode": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "ops": {
+                    "description": "Op names or patterns (`flags.*`) the peer may call; null: the read Ops of the data kinds",
+                    "items": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "type": [
+                      "array",
+                      "null"
+                    ]
+                  },
+                  "projects": {
+                    "description": "project ids or slugs, or \"*\" for every current and future one",
+                    "oneOf": [
+                      {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      {
+                        "items": {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        "type": [
+                          "array",
+                          "null"
+                        ]
+                      }
+                    ]
+                  },
+                  "push": {
+                    "description": "what the requester wants to send",
+                    "items": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "type": [
+                      "array",
+                      "null"
+                    ]
+                  }
+                },
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "requester": {
+                "description": "what the requester says about itself, unverified, and the address it called from",
+                "properties": {
+                  "instance_id": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "ip": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "ket_version": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "name": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "url": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                },
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "share_id": {
+                "description": "the share an approval created",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "status": {
+                "description": "approved: the key waits for the requester; claimed: it connected",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "title": "Get a pairing request"
+    },
+    {
+      "_meta": {
+        "io.ket/core": false,
+        "io.ket/op": "peering_requests.list",
+        "io.ket/permission": "shares:admin",
+        "io.ket/risk": "read",
+        "io.ket/toolset": "peering"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "List pairing requests of other Ket instances"
+      },
+      "description": "List pairing requests of other Ket instances.\n\nThe Peering inbox: requests of other Ket instances to share data with them, newest first, paged with limit/after.\nPending ones belong to the whole instance until an org's admin decides; decided ones show in that org. Filters:\nstatus, code (what the other admin reads out). Compare the code before approving with peering_requests.approve.\nNew requests arrive only while peering_settings.get says window or on.\n\nRisk: read. Permission: shares:admin.\nExample input: {\"org_id\":\"org_01h455vb4pex5vsknk084sn02q\",\"status\":\"pending\"}",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "after": {
+            "description": "`next` of the previous page",
+            "type": "string"
+          },
+          "code": {
+            "description": "only the request with this pairing code (`KET-XXXX-XXXX`)",
+            "maxLength": 20,
+            "type": "string"
+          },
+          "limit": {
+            "description": "page size (default 50)",
+            "maximum": 200,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "org_id": {
+            "description": "Org id (`org_...`); defaults to the token's org",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "approved",
+              "rejected",
+              "expired",
+              "claimed"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "name": "peering_requests_list",
+      "outputSchema": {
+        "properties": {
+          "next": {
+            "description": "pass as `after` for the next page; null on the last page",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "requests": {
+            "items": {
+              "properties": {
+                "code": {
+                  "description": "must equal the code the requesting admin sees; reject the request otherwise",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "created_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "decided_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "decided_by": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "expires_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "id": {
+                  "description": "`kpr_` id",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "reason": {
+                  "description": "why it was rejected",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "requested": {
+                  "properties": {
+                    "data_kinds": {
+                      "description": "the data the peer reads",
+                      "items": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "type": [
+                        "array",
+                        "null"
+                      ]
+                    },
+                    "duration_s": {
+                      "description": "how long the share should last; null: no end",
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "envs": {
+                      "description": "environment ids or slugs, or \"*\" for every current and future one",
+                      "oneOf": [
+                        {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        {
+                          "items": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "type": [
+                            "array",
+                            "null"
+                          ]
+                        }
+                      ]
+                    },
+                    "mode": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "ops": {
+                      "description": "Op names or patterns (`flags.*`) the peer may call; null: the read Ops of the data kinds",
+                      "items": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "type": [
+                        "array",
+                        "null"
+                      ]
+                    },
+                    "projects": {
+                      "description": "project ids or slugs, or \"*\" for every current and future one",
+                      "oneOf": [
+                        {
+                          "type": [
+                            "string",
+                            "null"
+                          ]
+                        },
+                        {
+                          "items": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "type": [
+                            "array",
+                            "null"
+                          ]
+                        }
+                      ]
+                    },
+                    "push": {
+                      "description": "what the requester wants to send",
+                      "items": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "type": [
+                        "array",
+                        "null"
+                      ]
+                    }
+                  },
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
+                "requester": {
+                  "description": "what the requester says about itself, unverified, and the address it called from",
+                  "properties": {
+                    "instance_id": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "ip": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "ket_version": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "name": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "url": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "type": [
+                    "object",
+                    "null"
+                  ]
+                },
+                "share_id": {
+                  "description": "the share an approval created",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "status": {
+                  "description": "approved: the key waits for the requester; claimed: it connected",
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "type": [
+                "object",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "title": "List pairing requests of other Ket instances"
+    },
+    {
+      "_meta": {
+        "io.ket/core": false,
+        "io.ket/op": "peering_requests.reject",
+        "io.ket/permission": "shares:admin",
+        "io.ket/risk": "write",
+        "io.ket/toolset": "peering"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Reject a pairing request"
+      },
+      "description": "Reject a pairing request.\n\nRefuses a pending pairing request; the requesting instance sees it, with the reason, within seconds. Nothing was\nshared. The other side can ask again while requests are open.\n\nRisk: write. Permission: shares:admin.\nExample input: {\"org_id\":\"org_01h455vb4pex5vsknk084sn02q\",\"reason\":\"ask for events only\",\"request_id\":\"kpr_01h455vb4pex5vsknk084sn02q\"}",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "confirmation_id": {
+            "description": "`prp_` id of an approved proposal: repeats a call that answered confirmation_required",
+            "type": "string"
+          },
+          "org_id": {
+            "description": "Org id (`org_...`); defaults to the token's org",
+            "type": "string"
+          },
+          "reason": {
+            "description": "shown to the requesting admin",
+            "maxLength": 200,
+            "type": "string"
+          },
+          "request_id": {
+            "description": "`kpr_` id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "request_id"
+        ],
+        "type": "object"
+      },
+      "name": "peering_requests_reject",
+      "outputSchema": {
+        "properties": {
+          "code": {
+            "description": "must equal the code the requesting admin sees; reject the request otherwise",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "created_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "decided_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "decided_by": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "expires_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "description": "`kpr_` id",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reason": {
+            "description": "why it was rejected",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "requested": {
+            "properties": {
+              "data_kinds": {
+                "description": "the data the peer reads",
+                "items": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              },
+              "duration_s": {
+                "description": "how long the share should last; null: no end",
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "envs": {
+                "description": "environment ids or slugs, or \"*\" for every current and future one",
+                "oneOf": [
+                  {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  {
+                    "items": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "type": [
+                      "array",
+                      "null"
+                    ]
+                  }
+                ]
+              },
+              "mode": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "ops": {
+                "description": "Op names or patterns (`flags.*`) the peer may call; null: the read Ops of the data kinds",
+                "items": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              },
+              "projects": {
+                "description": "project ids or slugs, or \"*\" for every current and future one",
+                "oneOf": [
+                  {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  {
+                    "items": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "type": [
+                      "array",
+                      "null"
+                    ]
+                  }
+                ]
+              },
+              "push": {
+                "description": "what the requester wants to send",
+                "items": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "requester": {
+            "description": "what the requester says about itself, unverified, and the address it called from",
+            "properties": {
+              "instance_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "ip": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "ket_version": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "name": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "url": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "share_id": {
+            "description": "the share an approval created",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "description": "approved: the key waits for the requester; claimed: it connected",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "title": "Reject a pairing request"
+    },
+    {
+      "_meta": {
+        "io.ket/core": false,
+        "io.ket/op": "peering_settings.get",
+        "io.ket/permission": "instance:admin",
+        "io.ket/risk": "read",
+        "io.ket/toolset": "peering"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "readOnlyHint": true,
+        "title": "Whether this instance takes pairing requests"
+      },
+      "description": "Whether this instance takes pairing requests.\n\nWhether other Ket instances may ask this one for a pairing: off (default), window (open until window_until) or on;\nand who this instance is to its peers: its id, name and public URL. Needs instance admin.\n\nRisk: read. Permission: instance:admin.\nExample input: {\"org_id\":\"org_01h455vb4pex5vsknk084sn02q\"}",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "org_id": {
+            "description": "Org id (`org_...`); defaults to the token's org",
+            "type": "string"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "name": "peering_settings_get",
+      "outputSchema": {
+        "properties": {
+          "instance_id": {
+            "description": "this instance's id, which peers pin",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "instance_name": {
+            "description": "the name peers see (KET_INSTANCE_NAME, else the host of the public URL)",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "public_url": {
+            "description": "needed to ask another instance for a pairing (KET_PUBLIC_URL)",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "requests": {
+            "description": "whether other instances may ask for a pairing now",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "window_s": {
+            "description": "how long a window lasts (KET_PEERING_WINDOW_S)",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "window_until": {
+            "description": "when an open window closes",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "title": "Whether this instance takes pairing requests"
+    },
+    {
+      "_meta": {
+        "io.ket/core": false,
+        "io.ket/op": "peering_settings.update",
+        "io.ket/permission": "instance:admin",
+        "io.ket/risk": "write",
+        "io.ket/toolset": "peering"
+      },
+      "annotations": {
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false,
+        "readOnlyHint": false,
+        "title": "Open or close pairing requests"
+      },
+      "description": "Open or close pairing requests.\n\nSets whether other Ket instances may ask this one for a pairing: window opens it for 30 minutes\n(KET_PEERING_WINDOW_S) from now, on keeps it open, off closes it. Open means anyone who reaches this instance can\nfile a request (10 an hour per address, 50 pending); nothing is shared before an admin approves. Refused when\nKET_PEERING_REQUESTS is set in the environment. Needs instance admin; audited.\n\nRisk: write. Permission: instance:admin.\nExample input: {\"org_id\":\"org_01h455vb4pex5vsknk084sn02q\",\"requests\":\"window\"}",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "confirmation_id": {
+            "description": "`prp_` id of an approved proposal: repeats a call that answered confirmation_required",
+            "type": "string"
+          },
+          "org_id": {
+            "description": "Org id (`org_...`); defaults to the token's org",
+            "type": "string"
+          },
+          "requests": {
+            "enum": [
+              "off",
+              "window",
+              "on"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "requests"
+        ],
+        "type": "object"
+      },
+      "name": "peering_settings_update",
+      "outputSchema": {
+        "properties": {
+          "instance_id": {
+            "description": "this instance's id, which peers pin",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "instance_name": {
+            "description": "the name peers see (KET_INSTANCE_NAME, else the host of the public URL)",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "public_url": {
+            "description": "needed to ask another instance for a pairing (KET_PUBLIC_URL)",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "requests": {
+            "description": "whether other instances may ask for a pairing now",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "window_s": {
+            "description": "how long a window lasts (KET_PEERING_WINDOW_S)",
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "window_until": {
+            "description": "when an open window closes",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "type": "object"
+      },
+      "title": "Open or close pairing requests"
+    },
+    {
+      "_meta": {
+        "io.ket/core": false,
         "io.ket/op": "analytics.freeze",
         "io.ket/permission": "instance:admin",
         "io.ket/risk": "write",
@@ -162677,6 +167316,13 @@
               "null"
             ]
           },
+          "instance_name": {
+            "description": "KET_INSTANCE_NAME; null clears back to the default",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "mcp_profile": {
             "description": "KET_MCP_PROFILE; null clears back to the default",
             "enum": [
@@ -162699,6 +167345,13 @@
           "org_id": {
             "description": "Org id (`org_...`); defaults to the token's org",
             "type": "string"
+          },
+          "peering_requests": {
+            "description": "KET_PEERING_REQUESTS; null clears back to the default",
+            "type": [
+              "boolean",
+              "null"
+            ]
           },
           "plugins_enabled": {
             "description": "KET_PLUGINS_ENABLED; null clears back to the default",

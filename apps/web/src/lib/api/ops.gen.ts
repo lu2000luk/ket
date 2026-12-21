@@ -701,6 +701,17 @@ export const OPS = {
   "journeys.update_draft": ["PATCH", "/environments/{env_id}/journeys/{id}", "Save a journey's draft"],
   "journeys.validate": ["POST", "/environments/{env_id}/journeys/{id}/validate", "Check a journey graph"],
   "journeys.versions": ["GET", "/environments/{env_id}/journeys/{id}/versions", "List a journey's published versions"],
+  "ket_peers.handshake": ["POST", "/environments/{env_id}/ket_peers/{integration}/handshake", "Handshake with a connected Ket instance now"],
+  "ket_peers.ops": ["GET", "/environments/{env_id}/ket_peers/{integration}/ops", "What a connected Ket instance shares and which Ops it allows"],
+  "ket_peers.pair": ["POST", "/environments/{env_id}/ket_peers/pair", "Ask another Ket instance to share data"],
+  "ket_peers.pair_status": ["GET", "/environments/{env_id}/ket_peers/pairings/{pairing_id}", "The state of a pairing this instance started"],
+  "ket_shares.create": ["POST", "/orgs/{org_id}/ket_shares", "Share data with another Ket instance"],
+  "ket_shares.get": ["GET", "/orgs/{org_id}/ket_shares/{share_id}", "Get a Ket share"],
+  "ket_shares.list": ["GET", "/orgs/{org_id}/ket_shares", "List the shares given to other Ket instances"],
+  "ket_shares.revoke": ["POST", "/orgs/{org_id}/ket_shares/{share_id}/revoke", "Revoke a Ket share"],
+  "ket_shares.rotate_key": ["POST", "/orgs/{org_id}/ket_shares/{share_id}/rotate_key", "Give a Ket share a new key"],
+  "ket_shares.update": ["PATCH", "/orgs/{org_id}/ket_shares/{share_id}", "Change a Ket share"],
+  "ket_shares.usage": ["GET", "/orgs/{org_id}/ket_shares/{share_id}/usage", "Show how a Ket share is used"],
   "keys.audit": ["GET", "/orgs/{org_id}/keys/{key_id}/audit", "Show an API key's audit trail"],
   "keys.check": ["POST", "/orgs/{org_id}/keys/{key_id}/check", "Check what an API key may do"],
   "keys.create": ["POST", "/orgs/{org_id}/keys", "Create an API key"],
@@ -834,6 +845,16 @@ export const OPS = {
   "otel_traces.list": ["GET", "/environments/{env_id}/otel/traces", "List OpenTelemetry traces"],
   "ownership_rules.get": ["GET", "/environments/{env_id}/ownership-rules", "Read crash ownership rules"],
   "ownership_rules.update": ["PUT", "/environments/{env_id}/ownership-rules", "Change crash ownership rules"],
+  "peering_requests.approve": ["POST", "/orgs/{org_id}/peering/requests/{request_id}/approve", "Approve a pairing request"],
+  "peering_requests.get": ["GET", "/orgs/{org_id}/peering/requests/{request_id}", "Get a pairing request"],
+  "peering_requests.list": ["GET", "/orgs/{org_id}/peering/requests", "List pairing requests of other Ket instances"],
+  "peering_requests.reject": ["POST", "/orgs/{org_id}/peering/requests/{request_id}/reject", "Reject a pairing request"],
+  "peering_settings.get": ["GET", "/orgs/{org_id}/admin/peering", "Whether this instance takes pairing requests"],
+  "peering_settings.update": ["PATCH", "/orgs/{org_id}/admin/peering", "Open or close pairing requests"],
+  "peering.hello": ["GET", "/peering/hello", "Handshake with this instance (share key)"],
+  "peering.ops": ["GET", "/peering/ops", "The Ops a share allows (share key)"],
+  "peering.request_create": ["POST", "/peering/requests", "Ask this instance for a pairing"],
+  "peering.request_status": ["GET", "/peering/requests/{request_id}", "The state of a pairing request"],
   "pii_findings.list": ["GET", "/environments/{env_id}/pii-findings", "List sampled PII findings (the PII review queue)"],
   "pii_rules.list": ["GET", "/environments/{env_id}/pii-rules", "List an environment's PII detectors and redaction rules"],
   "pii_rules.test": ["POST", "/environments/{env_id}/pii-rules/test", "Run the PII scrubber on a sample"],
@@ -1163,4 +1184,4 @@ export const OPS = {
 export type OpName = keyof typeof OPS;
 
 /** Every permission an Op checks (x-ket-permission), sorted: the API key grant editor's catalog. */
-export const PERMISSIONS = ["ad_spend:delete","ad_spend:read","ad_spend:write","agent:admin","agent:read","agent:write","ai:admin","ai:read","ai:write","alerts:read","alerts:write","analytics:read","analytics:write","artifacts:read","artifacts:write","audiences:sync","audit:read","backups:admin","backups:delete","backups:read","backups:write","cohorts:read","cohorts:write","compliance:admin","compliance:read","computed:read","computed:write","config:read","config:write","connectors:admin","connectors:read","connectors:write","crashes:admin","crashes:read","dashboards:share","data:export","dsr:read","dsr:write","events:read","events:write","experiments:read","experiments:write","feedback:read","feedback:write","flags:read","flags:write","insights:admin","insights:read","insights:write","instance:admin","instance:read","integrations:admin","integrations:delete","integrations:read","integrations:write","issues:admin","issues:read","issues:write","jobs:write","keys:read","keys:write","mcp:admin","mcp:connect","mcp:read","members:admin","members:delete","members:read","members:write","messaging:admin","messaging:read","messaging:send","messaging:write","monitors:admin","monitors:delete","monitors:read","monitors:write","offers:read","offers:write","pipelines:read","pipelines:write","projects:admin","projects:read","projects:write","releases:read","releases:write","scripts:admin","scripts:deploy","scripts:read","scripts:write","secrets:read","secrets:reveal","secrets:write","sql:read","surveys:read","surveys:write","ui:deploy","ui:read","ui:write","users:delete","users:read","users:write"] as const;
+export const PERMISSIONS = ["ad_spend:delete","ad_spend:read","ad_spend:write","agent:admin","agent:read","agent:write","ai:admin","ai:read","ai:write","alerts:read","alerts:write","analytics:read","analytics:write","artifacts:read","artifacts:write","audiences:sync","audit:read","backups:admin","backups:delete","backups:read","backups:write","cohorts:read","cohorts:write","compliance:admin","compliance:read","computed:read","computed:write","config:read","config:write","connectors:admin","connectors:read","connectors:write","crashes:admin","crashes:read","dashboards:share","data:export","dsr:read","dsr:write","events:read","events:write","experiments:read","experiments:write","feedback:read","feedback:write","flags:read","flags:write","insights:admin","insights:read","insights:write","instance:admin","instance:read","integrations:admin","integrations:delete","integrations:read","integrations:write","issues:admin","issues:read","issues:write","jobs:write","keys:read","keys:write","mcp:admin","mcp:connect","mcp:read","members:admin","members:delete","members:read","members:write","messaging:admin","messaging:read","messaging:send","messaging:write","monitors:admin","monitors:delete","monitors:read","monitors:write","offers:read","offers:write","pipelines:read","pipelines:write","projects:admin","projects:read","projects:write","releases:read","releases:write","scripts:admin","scripts:deploy","scripts:read","scripts:write","secrets:read","secrets:reveal","secrets:write","shares:admin","shares:read","sql:read","surveys:read","surveys:write","ui:deploy","ui:read","ui:write","users:delete","users:read","users:write"] as const;

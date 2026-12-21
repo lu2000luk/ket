@@ -234,7 +234,7 @@ Each Op page names its permission. The Roles column names the built-in roles gra
 | <a id="instance-write"></a>`instance:write` | yes | `owner`, `admin` | 0 |
 | <a id="instance-delete"></a>`instance:delete` | yes | `owner`, `admin` | 0 |
 | <a id="instance-deploy"></a>`instance:deploy` | yes | `owner`, `admin` | 0 |
-| <a id="instance-admin"></a>`instance:admin` | yes | `owner`, `admin` | 71 |
+| <a id="instance-admin"></a>`instance:admin` | yes | `owner`, `admin` | 73 |
 | <a id="agent-read"></a>`agent:read` |  | `owner`, `admin`, `viewer`, `project_admin`, `developer`, `analyst` | 10 |
 | <a id="agent-write"></a>`agent:write` |  | `owner`, `admin`, `project_admin`, `developer` | 2 |
 | <a id="agent-delete"></a>`agent:delete` |  | `owner`, `admin`, `project_admin` | 0 |
@@ -275,8 +275,8 @@ Each Op page names its permission. The Roles column names the built-in roles gra
 | <a id="dsr-delete"></a>`dsr:delete` |  | `owner`, `admin`, `project_admin` | 0 |
 | <a id="dsr-deploy"></a>`dsr:deploy` |  | `owner`, `admin`, `project_admin` | 0 |
 | <a id="dsr-admin"></a>`dsr:admin` |  | `owner`, `admin`, `project_admin` | 0 |
-| <a id="integrations-read"></a>`integrations:read` |  | `owner`, `admin`, `viewer`, `project_admin`, `developer`, `analyst` | 13 |
-| <a id="integrations-write"></a>`integrations:write` |  | `owner`, `admin`, `project_admin`, `developer` | 19 |
+| <a id="integrations-read"></a>`integrations:read` |  | `owner`, `admin`, `viewer`, `project_admin`, `developer`, `analyst` | 15 |
+| <a id="integrations-write"></a>`integrations:write` |  | `owner`, `admin`, `project_admin`, `developer` | 21 |
 | <a id="integrations-delete"></a>`integrations:delete` |  | `owner`, `admin`, `project_admin` | 1 |
 | <a id="integrations-deploy"></a>`integrations:deploy` |  | `owner`, `admin`, `project_admin`, `developer` | 0 |
 | <a id="integrations-admin"></a>`integrations:admin` |  | `owner`, `admin`, `project_admin` | 3 |
@@ -305,6 +305,11 @@ Each Op page names its permission. The Roles column names the built-in roles gra
 | <a id="monitors-delete"></a>`monitors:delete` |  | `owner`, `admin`, `project_admin` | 1 |
 | <a id="monitors-deploy"></a>`monitors:deploy` |  | `owner`, `admin`, `project_admin`, `developer` | 0 |
 | <a id="monitors-admin"></a>`monitors:admin` |  | `owner`, `admin`, `project_admin` | 6 |
+| <a id="shares-read"></a>`shares:read` | yes | `owner`, `admin` | 7 |
+| <a id="shares-write"></a>`shares:write` | yes | `owner`, `admin` | 0 |
+| <a id="shares-delete"></a>`shares:delete` | yes | `owner`, `admin` | 0 |
+| <a id="shares-deploy"></a>`shares:deploy` | yes | `owner`, `admin` | 0 |
+| <a id="shares-admin"></a>`shares:admin` | yes | `owner`, `admin` | 8 |
 | <a id="pii-read"></a>`pii:read` |  | `owner`, `admin`, `project_admin` | 0 |
 | <a id="data-export"></a>`data:export` |  | `owner`, `admin`, `project_admin` | 19 |
 | <a id="members-manage"></a>`members:manage` | yes | `owner`, `admin` | 0 |
@@ -313,6 +318,6 @@ Each Op page names its permission. The Roles column names the built-in roles gra
 | <a id="ai-debug"></a>`ai:debug` |  | `owner`, `admin`, `project_admin` | 0 |
 | <a id="messaging-send"></a>`messaging:send` |  | `owner`, `admin`, `project_admin` | 12 |
 | <a id="audiences-sync"></a>`audiences:sync` |  | `owner`, `admin`, `project_admin` | 6 |
-| <a id="instance-admin"></a>`instance:admin` | yes | `owner`, `admin` | 71 |
+| <a id="instance-admin"></a>`instance:admin` | yes | `owner`, `admin` | 73 |
 | <a id="mcp-connect"></a>`mcp:connect` |  | `owner`, `admin`, `member`, `viewer`, `project_admin`, `developer`, `analyst` | 14 |
 | <a id="dashboards-share"></a>`dashboards:share` |  | `owner`, `admin`, `project_admin` | 3 |

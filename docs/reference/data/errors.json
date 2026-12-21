@@ -226,6 +226,21 @@
       "status": 413
     },
     {
+      "code": "peer_identity_changed",
+      "meaning": "The Ket instance behind the address or the share key is not the pinned one. If that is expected, an admin confirms it (`ket_peers.handshake` with `confirm_identity`, or `ket_shares.update` with `reset_peer`).",
+      "status": 409
+    },
+    {
+      "code": "peer_schema_changed",
+      "meaning": "The other Ket instance changed an Op since its schemas were read; the next handshake reads them again.",
+      "status": 409
+    },
+    {
+      "code": "peer_upgrade_required",
+      "meaning": "The calling Ket instance speaks a peering protocol this one no longer serves; `details.min_protocol` names the oldest one. Upgrade the calling instance.",
+      "status": 426
+    },
+    {
       "code": "precondition_failed",
       "meaning": "An agent guard: a step this call needs has not happened in the run.",
       "status": 412
