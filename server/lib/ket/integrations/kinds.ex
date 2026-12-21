@@ -41,6 +41,8 @@ defmodule Ket.Integrations.Kinds do
     "linkedin_ads" => Ket.Integrations.Kinds.AdSpend.LinkedIn,
     # R-46: the module lives in the Ket.Railway context (a bare module reference, not a call)
     "railway" => Ket.Railway.Kind,
+    # R-40: another Ket instance; the module lives in the Ket.Peering context, likewise
+    "ket" => Ket.Peering.Kind,
     # crash imports live in Ket.Crashes (it depends on this context; a module name is not a call)
     "sentry" => Ket.Crashes.Imports.Sentry,
     "glitchtip" => Ket.Crashes.Imports.GlitchTip,

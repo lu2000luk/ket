@@ -85,6 +85,8 @@ defmodule KetWeb.ApiSpec do
     |> OpenApiSpex.resolve_schema_modules()
   end
 
+  @public ~w(shares.view shares.export peering.request_create peering.request_status)
+
   @doc false
   # `{method, "/api/v1/.../{param}", %Operation{}}` for every registered Op
   # path params of the compile-time Op registry
@@ -113,8 +115,8 @@ defmodule KetWeb.ApiSpec do
          description: op.description,
          tags: [to_string(op.toolset)],
          deprecated: if(op.deprecated, do: true),
-         # 08 §2.14: the share token in the body is the credential
-         security: if(op.name in ["shares.view", "shares.export"], do: []),
+         # 08 §2.14: the share token in the body is the credential; pairing requests (21 §8.3) have none
+         security: if(op.name in @public, do: []),
          extensions: extensions(op, input),
          parameters: params,
          requestBody: body,

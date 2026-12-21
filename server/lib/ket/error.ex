@@ -116,7 +116,12 @@ defmodule Ket.Error do
     maintenance: 503,
     # the KRM agent API (26 §8.2, §9.3): the agent's protocol range misses the server's; `details` names
     # `min_protocol`/`max_protocol`
-    protocol_unsupported: 426
+    protocol_unsupported: 426,
+    # Ket-to-Ket (21 §8.4): the calling instance's peering protocol is too old, the instance behind an address or a
+    # share key is not the pinned one, an Op the peer cached changed so its schemas must be read again
+    peer_upgrade_required: 426,
+    peer_identity_changed: 409,
+    peer_schema_changed: 409
   }
 
   # one line per code for the generated `docs/reference/errors.md` (30 §5.2); `Ket.MCP.ReferenceTest` keeps it complete
@@ -210,6 +215,14 @@ defmodule Ket.Error do
     template_invalid: "A message template failed its checks (`details.errors`).",
     maintenance: "The instance is in maintenance mode; retry after `Retry-After`.",
     protocol_unsupported: "The KRM agent's protocol range does not overlap the server's.",
+    peer_upgrade_required:
+      "The calling Ket instance speaks a peering protocol this one no longer serves; `details.min_protocol` " <>
+        "names the oldest one. Upgrade the calling instance.",
+    peer_identity_changed:
+      "The Ket instance behind the address or the share key is not the pinned one. If that is expected, an " <>
+        "admin confirms it (`ket_peers.handshake` with `confirm_identity`, or `ket_shares.update` with `reset_peer`).",
+    peer_schema_changed:
+      "The other Ket instance changed an Op since its schemas were read; the next handshake reads them again.",
     internal: "An unexpected server error; the `request_id` finds it in the logs."
   }
 

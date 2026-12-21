@@ -82,9 +82,33 @@ defmodule Ket.Keys.Cache do
   Builds a table row from a `Ket.Keys.Key` (the one place `scopes: ["all"]` becomes `:all`). `env_projects`
   (`env_…` → `prj_…`) lets env-scoped grants reach project-level resources. A key with `grants` ignores its
   legacy `scopes`; a key without keeps the legacy `scopes`/`env_ids` path unchanged (01 §4.5). A malformed grant
-  list loads as no permission and counts on `[:ket, :keys, :invalid_grants]`.
+  list loads as no permission and counts on `[:ket, :keys, :invalid_grants]`. A `shr` key takes `share`, its
+  `ket_shares` row (21 §8.2): the actor carries the share's scope and no scopes of its own (`Ket.Ops.PeerGate`).
   """
-  def row(key, project_id, env_projects \\ %{}) do
+  def row(key, project_id, env_projects \\ %{}, share \\ nil)
+
+  def row(%{kind: :shr} = key, project_id, _env_projects, share) do
+    actor = %Ket.Actor{
+      kind: :peer,
+      id: key.share_id,
+      org_id: key.org_id,
+      scopes: [],
+      env_ids: share.envs || :all,
+      key_kind: :shr,
+      share: Map.drop(share, [:ip_allow])
+    }
+
+    expires =
+      [key.expires_at, share.expires_at]
+      |> Enum.reject(&is_nil/1)
+      |> Enum.min(DateTime, fn -> nil end)
+
+    {key.token_hash, actor, key.id, key.org_id, project_id, key.env_id,
+     expires && DateTime.to_unix(expires, :microsecond),
+     {List.wrap(key.surfaces), Grants.compile_cidrs(share.ip_allow)}}
+  end
+
+  def row(key, project_id, env_projects, _share) do
     actor = %Ket.Actor{
       kind: actor_kind(key.kind),
       # rotation keeps the audit identity: the family (01 §4.3)

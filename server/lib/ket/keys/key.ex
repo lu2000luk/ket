@@ -4,7 +4,7 @@ defmodule Ket.Keys.Key do
 
   alias Ket.Keys.Grants
 
-  @kinds [:pk, :sk, :vk, :pat, :sat, :mcp, :mcr, :agt, :krm]
+  @kinds [:pk, :sk, :vk, :pat, :sat, :mcp, :mcr, :agt, :krm, :shr]
   @env_kinds [:pk, :sk, :vk, :krm]
   # 26 §9.2: a monitor token's scopes, or an enrollment key's single `enroll` scope
   @krm_scopes ~w(ingest logs config otlp)
@@ -25,6 +25,8 @@ defmodule Ket.Keys.Key do
     field :monitor_id, Ket.ID.Type, prefix: "krm"
     field :krm_enroll, Ket.Types.JSON
     field :enroll_uses, :integer, default: 0
+    # `shr` keys (21 §8.2): the Ket share whose scope is the key's whole authority
+    field :share_id, Ket.ID.Type, prefix: "ksh"
     field :kind, Ecto.Enum, values: @kinds
     field :name, :string
     field :display_prefix, :string
@@ -85,7 +87,8 @@ defmodule Ket.Keys.Key do
       :rotated_from,
       :oauth_grant_id,
       :monitor_id,
-      :krm_enroll
+      :krm_enroll,
+      :share_id
     ])
     |> validate_required([:org_id, :kind, :name])
     |> validate_length(:name, max: 200)
@@ -96,6 +99,7 @@ defmodule Ket.Keys.Key do
     |> validate_surfaces()
     |> validate_member()
     |> validate_krm()
+    |> validate_share()
     |> validate_expiry()
     |> foreign_key_constraint(:org_id)
     |> foreign_key_constraint(:env_id)
@@ -199,6 +203,20 @@ defmodule Ket.Keys.Key do
 
       true ->
         add_error(cs, :scopes, "must be a non-empty subset of ingest, logs, config, otlp")
+    end
+  end
+
+  # a share key and its share go together
+  defp validate_share(cs) do
+    case {get_field(cs, :kind), get_field(cs, :share_id)} do
+      {:shr, nil} ->
+        add_error(cs, :share_id, "is required for a share key")
+
+      {kind, id} when kind != :shr and id != nil ->
+        add_error(cs, :share_id, "is only for shr keys")
+
+      _ ->
+        cs
     end
   end
 

@@ -127,6 +127,7 @@ defmodule Ket.Ops.Admin.SettingsUpdate do
                 Map.get(
                   %{
                     bool: %Schema{type: :boolean, nullable: true},
+                    on_off: %Schema{type: :boolean, nullable: true},
                     pos_int: %Schema{type: :integer, minimum: 1, nullable: true},
                     non_neg_int: %Schema{type: :integer, minimum: 0, nullable: true},
                     cidrs: %Schema{type: :array, items: %Schema{type: :string}, nullable: true},

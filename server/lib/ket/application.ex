@@ -50,6 +50,7 @@ defmodule Ket.Application do
       Ket.Obs.Federation,
       Ket.Ops,
       Ket.Otel,
+      Ket.Peering,
       Ket.Pipelines,
       Ket.Policies,
       Ket.Proxy,
@@ -254,6 +255,7 @@ defmodule Ket.Application do
       # reads `config :ket, :boot` at init: the stored instance settings are merged by then
       {Ket.Scripts.ElixirHooks, load: boot[:app_db_url] != nil}
     ] ++
+      Ket.Peering.child_specs() ++
       Ket.Krm.child_specs(load: boot[:app_db_url] != nil) ++
       Ket.Grafana.child_specs(load: boot[:app_db_url] != nil) ++
       Ket.Scripts.child_specs() ++
@@ -322,7 +324,8 @@ defmodule Ket.Application do
       Ket.Grafana.jobs(),
       Ket.Feedback.jobs(),
       Ket.Forges.jobs(),
-      Ket.Docs.jobs()
+      Ket.Docs.jobs(),
+      Ket.Peering.jobs()
     ]
 
   # tests exercise the plug directly; the listener would collide on the fixed port
