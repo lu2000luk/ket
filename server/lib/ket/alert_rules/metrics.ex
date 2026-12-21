@@ -334,6 +334,8 @@ defmodule Ket.AlertRules.Metrics do
     {"git_remote.failing", "git_remote.recovered", "Git remote failing"},
     {"integration.failing", "integration.recovered", "Integration failing (event)"},
     {"dsr.failed", "dsr.completed", "Data request failed"},
+    {"dsr.overdue", "dsr.completed", "Data request overdue"},
+    {"dsr.form_flood", nil, "Data request form flooded"},
     {"flag.rollout_halted", nil, "Rollout halted"},
     {"flag.scheduled_change_failed", nil, "Scheduled flag change failed"},
     {"experiment.guardrail_breached", nil, "Experiment guardrail breached"},

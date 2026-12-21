@@ -436,6 +436,7 @@ defmodule KetWeb.ApiSpec do
   # {method, path, summary, request media types (nil: no body), response media, description}
   @json ["application/json"]
   @ingest ["application/json", "application/vnd.ket.kpk", "text/plain"]
+  @form_types ["application/json", "multipart/form-data", "application/x-www-form-urlencoded"]
   @edge [
     {:get, "/i/v1/capabilities", "Ingest capabilities (codecs, limits)", nil, "application/json",
      "kpk versions, codecs, max body bytes and events; cacheable for a day."},
@@ -531,7 +532,27 @@ defmodule KetWeb.ApiSpec do
      "The page of `{{ ket.unsubscribe_url }}`: asks to confirm (a GET never unsubscribes)."},
     {:post, "/p/v1/u/{token}", "Unsubscribe (RFC 8058 one-click)",
      ["application/x-www-form-urlencoded", "multipart/form-data"], "text/html",
-     "Unsubscribes synchronously: from the message's topic when the token names one, else from all marketing messages. A `List-Unsubscribe=One-Click` body (a mail client) gets an empty 200."}
+     "Unsubscribes synchronously: from the message's topic when the token names one, else from all marketing messages. A `List-Unsubscribe=One-Click` body (a mail client) gets an empty 200."},
+    {:get, "/p/v1/dsr/{org}/{project}/{form}.json", "Data request form", nil, "application/json",
+     "The published form in the wanted language (`?lang=`, `Accept-Language`) with an `ETag`: request types, fields, jurisdictions, strings, theme, captcha. The header `ket-form-token` goes back as `form_token`; `ket-form-jurisdiction` is the one to preselect. 404 for an unknown form, 410 for a closed one. Browsers need an origin of `protection.allowed_origins`."},
+    {:post, "/p/v1/dsr/{org}/{project}/{form}/submit", "Submit a data request form", @form_types,
+     "application/json",
+     "`{type, jurisdiction, identity: {email, app_user_id}, answers: {<key>: …}, locale, form_token, user_token, captcha_token}`; documents as multipart `files[<key>]`. 202 `{status: check_email | received, submission, verify: link | code | null, status_url, message}`, the same whether the person is known or not; 400 with `details.fields` `{<key>: <error code>}`; 403 for the captcha; 429 over a limit."},
+    {:post, "/p/v1/dsr/{org}/{project}/{form}/verify", "Confirm a data request by code",
+     @form_types, "application/json",
+     "`{submission, code}` with the 6-digit code of the email: `{status, status_url}`. Every failure answers the same 400."},
+    {:post, "/p/v1/dsr/{org}/{project}/{form}/resend", "Send the confirmation again", @form_types,
+     "application/json", "`{submission}`: always 202, sent within the form's email limits."},
+    {:post, "/p/v1/dsr/verify/{token}", "Confirm a data request by link", nil, "application/json",
+     "The token of the emailed link: `{status, status_url}`; 404 for a wrong or expired one. Only a POST confirms."},
+    {:get, "/p/v1/dsr/status/{token}.json", "Data request status", nil, "application/json",
+     "What the requester may know: type, state, dates, the rejection reason or the open question, whether an export can be downloaded."},
+    {:post, "/p/v1/dsr/status/{token}/reply", "Answer a question about a data request",
+     @form_types, "application/json",
+     "`{text}`, documents as multipart `files[<key>]`; 409 when nothing was asked."},
+    {:post, "/p/v1/dsr/download/{token}", "Download a data export", @form_types,
+     "application/json",
+     "The token of the emailed link and `{code}` of the other email: `{url, expires_at}`, a 15-minute link to the zip."}
   ]
 
   @doc "The edge routes in the document, as `{method, path}`."
@@ -542,8 +563,8 @@ defmodule KetWeb.ApiSpec do
   defp edge_operations do
     for {method, path, summary, req, resp, desc} <- @edge do
       params =
-        for "{" <> rest <- String.split(path, "/"),
-            do: param(String.trim_trailing(rest, "}") |> String.to_atom(), :path, nil, true)
+        for [_, name] <- Regex.scan(~r/\{(\w+)\}/, path),
+            do: param(String.to_atom(name), :path, nil, true)
 
       body =
         req &&
