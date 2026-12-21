@@ -481,6 +481,8 @@ Identity fields (at least one is required and verified, §17): `email` (default,
 - Content per locale: title, intro, the legal text the admin writes (markdown, rendered with the dashboard's markdown sanitizer; links open in a new tab), the success text and the email templates (§18). Ket ships default copy in English for every string (labels, errors, emails); other locales fall back to English for strings the admin left empty, and the builder shows which are missing.
 - Theme: the **three-input theme** of the dashboard (accent, background, contrast; every other token derived in OKLCH, apps/web/DESIGN.md) applied to the widget's CSS variables (06 §3.1, `@ket/ui` coss-style tokens) and to the hosted page; plus an optional logo (object storage), corner radius and font stack (system fonts only; no font downloads from the page). There is no separate widget studio in the plan, so this is the one theming model for the DSR form; the feedback widget can adopt it later without changing the form.
 
+**As built (Milestone H, #274).** Context `Ket.DataRequests` (`Definition`, `Copy`, `Forms`, `Submissions`, `Input`, `Match`, `Captcha`, `Limits`, `Tokens`, `Files`, `Mail`, `DSRStore`, jobs `Process`, `Mail`, `Progress`, `Notify`, `Sweep`; the last hourly), migration `20270201110001_create_data_request_forms`. Differences from the DDL: `dsr_forms.version` starts at 0 and the slug is unique among live forms only; `dsr_submissions` adds the hashes, expiries and counters of the verification and download secrets, `ip_hash`, `person_hash` (the matched person, so an erasure finds the rows), `files`, `messages_enc` (the information thread), `contact_ok`, `locale`, `deadline_at`, `info_requested_at`, `closed_at` and `redacted_at`; identity, answers and hashes are nullable because retention and erasure clear them and keep the row. `verification`, `protection` and `request_types` also carry `code_ttl_s`, `link_ttl_s`, `code_attempts`, `min_fill_s`, `max_answer_bytes`, `max_file_bytes`, `max_files`, `max_downloads`, the email limits, and `auto_create` and `email` per type, so no limit of §17-§19 is fixed in code. `data_subject_requests.jurisdiction` is filled from `region`, whose values stay accepted. `Ket.Compliance.Jurisdictions` holds the default deadlines (one month is 30 days; business days skip weekends, not holidays), counted from the submission. `limit_sensitive` drops the properties tagged `special` or `sensitive` at the edge and erases them from events, crashes, feedback, AI requests, revenue and the profile through the new dialect callback `json_drop/3` (ClickHouse, DuckDB, Doris); free text, crash payloads and prompts are not searched. `opt_out_sale` writes the consent record and the `marketing_opt_out` suppression that the edge, the message sends, CRM and audience sync honour. Files are sniffed (PDF, PNG, JPEG, WebP). A theme and its logo are stored and checked, not rendered (#275). Looking a person up uses the ClickHouse DSR resolver, as every DSR does; on another backend submissions wait for a member and only `manual` and `appeal` can be filed.
+
 ## 15. Builder (dashboard)
 
 `/settings/compliance/requests` lists forms (status, published version, submissions in the last 30 days, open/verified/needs-review counts). The editor has tabs **Requests** (types and per-jurisdiction deadlines and notes), **Fields** (drag to reorder, per-type visibility), **Verification**, **Content** (per locale, missing-string markers), **Look** (three-input theme, logo, live preview in light and dark), **Protection** (captcha, rate limits, allowed origins) and **Get code**. The right half is a live preview rendered by the same server template as the public page (`dsr_forms.preview` returns HTML for the draft), in desktop and phone widths. "Publish" freezes the draft into `published` and bumps `version`; the page always serves the published copy. Submissions appear under `/compliance/dsr` in a new **Inbox** tab (unverified, needs review, accepted), next to the existing request list; a submission opens a drawer with the decrypted fields (needs `pii:read`), verification state, the linked app user if matched, and Accept / Reject / Mark spam / Ask for more information. Built to apps/web/DESIGN.md with screenshot reviews; no description copy (owner rule).
@@ -501,6 +503,8 @@ Identity fields (at least one is required and verified, §17): `email` (default,
 - The public JSON endpoint of §16.2 is the `pk`-level path (no key needed, rate limited, captcha rules apply).
 - Every member-side action is an Op (§21), so scripts, MCP and the agent can work the inbox (R-3).
 
+**As built (Milestone H, #274).** The JSON half: `KetWeb.DataRequests` under `/p/v1/dsr` serves `GET <org>/<project>/<slug>.json` (ETag; the form token and the preselected jurisdiction are the headers `ket-form-token` and `ket-form-jurisdiction`, since they change per request), `POST …/submit` (JSON, urlencoded, multipart), `…/verify` and `…/resend` for the code, `POST verify/<token>`, `GET status/<token>.json`, `POST status/<token>/reply`, `POST download/<token>`; all in the OpenAPI document. The emailed link is confirmed by a POST, because mail scanners open links: its GET answers 405 until #275 puts a page with a button there. The hosted pages, `dsr_forms.embed_code`, the widget and the HTML of `dsr_forms.preview` are #275's; `KetWeb.DataRequests.page/2` is where they plug in. `dsr_submissions.create` is §16.3 as written.
+
 ## 17. Verification of the requester
 
 ### 17.1 Email
@@ -514,6 +518,8 @@ With `user_token: optional | required`, the widget and the API accept the app's 
 ### 17.3 Matching and manual review
 
 After verification Ket resolves the subject (`Ket.Users.resolve_subject`, 06 §5.6.3) from the verified identifiers. Outcomes: one subject found → `verified` and, when `routing.auto_create` (default on for `access`, `opt_out_sale`, `object`, `restrict`; off for `erase` and `rectify`), the DSR is created at once (`accepted`); no subject found → `verified` with "no data found" (the admin may still accept: GDPR still needs an answer; the requester is told nothing about whether data exists until a member accepts, so the form cannot be used to probe who is a user); identifiers that resolve to different subjects, a `file` field, or `verification.manual: true` → `needs_review`. A member accepts (creating the DSR with `requested_by = submission`), rejects with a reason shown to the requester, or asks for more information (an email with a reply link back to the status page, §18.3).
+
+**As built (Milestone H, #274).** As written, with these rules added: a proven identifier decides who a submission is about, one the requester only typed never picks a person alone (`needs_review`); `opt_out_sale`, `appeal` and `manual` may go on unproven, `limit_sensitive` may not; a signed-in person who types no address is written to at the profile's. Publishing is refused with a list of `problems` (`no_email_channel`, captcha, notification integration, nothing that identifies a person). Status links are HMACs of the submission id, so later emails repeat them; verification and download tokens are random, made when the mail is sent, and stored as hashes; codes are HMACs under the environment's pepper.
 
 ## 18. Processing and messages to the requester
 
@@ -529,6 +535,8 @@ Templates (per locale, editable, Liquid like messaging templates, 05) for: `rece
 
 `/p/v1/dsr/status/<token>` (token from the `received` email, stored hashed on the submission) shows the request type, the date, the current state in plain words, the deadline and, for `needs_info`, a reply box (text and the allowed files). No other personal data is shown on it.
 
+**As built (Milestone H, #274).** Accepting files the request and marks the submission in one transaction; `Jobs.Progress` follows its end. The export's link and its code go out as two messages (`export_ready`, `export_code`). `dsr.overdue` is a webhook event and an alert event, and also fires for submissions nobody decided on. `POST download/<token>` answers `{url, expires_at}` (15 min) instead of streaming.
+
 ## 19. Abuse protection
 
 - **Rate limits** (edge rate limiter, defaults, per form setting): per client IP 5 submissions per hour and 20 per day; per subject hash 3 open submissions and 10 per 30 days; per form 500 per hour (above it the form answers 429 and raises an alert event `dsr.form_flood`). Verification emails: 3 per submission, 10 per address per day.
@@ -537,6 +545,8 @@ Templates (per locale, editable, Liquid like messaging templates, 05) for: `rece
 - **No enumeration**: the public answers are the same whether or not a subject exists or a submission is a duplicate ("check your email").
 - **Size limits**: 64 KiB of answers, 10 MiB per file, 3 files.
 - Errors and pages never echo the submitted identity in URLs or logs; logs carry `dss_` ids only.
+
+**As built (Milestone H, #274).** The limits count stored submissions, so they hold across nodes and restarts (two requests at the same moment can pass one by one), behind a node-local burst limit per address. A subject over its limit, the honeypot and a too fast fill are all stored as `spam` and answered like everybody else; the API answers `status_url` only when nothing is left to confirm. The Cap check calls the install's `siteverify` through `Ket.Egress` and refuses when the server does not answer; it reads `config.url`, `config.site_key` and the credential `secret` of an integration of kind `cap`, which #242 registers.
 
 ## 20. Audit, retention and privacy of the requests themselves
 
@@ -557,6 +567,8 @@ Templates (per locale, editable, Liquid like messaging templates, 05) for: `rece
 | `dsr.update_status` | `dsr:write` | `manual` and `appeal` requests |
 
 Webhook events: `dsr_submission.received`, `dsr_submission.verified`, `dsr_submission.needs_review`. Notification routes in `routing.notify` use 12 §4 integrations (`notification_channel`), e.g. a Slack message for every submission that needs review.
+
+**As built (Milestone H, #274).** Every Op of the table but `dsr_forms.embed_code` (#275). `dsr_submissions.create`, `accept`, `reject`, `request_info` and `dsr.update_status` always ask an agent for confirmation. The retention kinds are `dsr_submissions` (90 days) and `dsr_submissions_spam` (7 days). `routing.assignee_member_id` is stored for the inbox (#276). A `dsr.form_flood` event joins the three of the table.
 
 ## 22. Storage summary
 

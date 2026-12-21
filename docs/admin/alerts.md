@@ -87,7 +87,8 @@ Railway API budget throttled (15 minutes).
 ### Event rules, defaults and preview
 
 Event rules (`kind: "event"`) fire on each event of their type: `export.failed`, `connector.failing`,
-`git_remote.failing`, `integration.failing`, `dsr.failed`, `script.quarantined`, `script.canary_rolled_back`,
+`git_remote.failing`, `integration.failing`, `dsr.failed`, `dsr.overdue` (7 days before a deadline and at it),
+`dsr.form_flood`, `script.quarantined`, `script.canary_rolled_back`,
 `flag.rollout_halted`, `flag.scheduled_change_failed`, `experiment.guardrail_breached`, `policy.halted`,
 `ai.budget.threshold`. The ones with a recovery event (`export.succeeded`, `connector.recovered`, ...) resolve on it.
 

@@ -23,6 +23,7 @@ Last reviewed: 2026-11-24.
 | [subprocessors.md](subprocessors.md) | how to generate your subprocessor list, and what Ket can connect to | guide + template |
 | [cookie-consent-guide.md](cookie-consent-guide.md) | consent modes, `auto` regions, banner, GPC, TCF, Consent Mode | guide |
 | [ai-act-guidance.md](ai-act-guidance.md) | EU AI Act transparency duties for apps that use the AI proxy | guide |
+| [Data request forms](../../guides/data-request-form.md) | the public form for access, deletion and opt-out requests | guide |
 | [dsr-api.md](dsr-api.md) | the DSR and compliance Ops and webhook events | generated |
 
 Generated files are written by `mix ket.gen.compliance` (in `server/`) from the control catalog
