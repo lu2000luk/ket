@@ -75,7 +75,12 @@ endpoints.
 | `dsr.completed` | yes | A data subject request finished: erasure physically applied, export built, objection or restriction in force, or rectification applied. Propagate it to your own copies of the person's data. |
 | `dsr.export_ready` | yes | An access request's export is ready: `download_url` is a link to the zip valid until `download_expires_at` (7 days, then the export is deleted), for your backend to hand to the person. |
 | `dsr.failed` | yes | A data subject request failed: `error` says which stores could not be erased or why the subject could not be resolved. dsr.get shows the per-store tasks. |
+| `dsr.form_flood` | yes | A data request form got more submissions in an hour than its `protection.rate.form_per_hour`: it answers 429 until the hour's count falls. At most one event per form and hour. |
 | `dsr.logically_complete` | yes | A data subject erasure is logically complete: every store verified that none of the person's data is visible any more. Physical removal follows within the weekly purge (dsr.completed). |
+| `dsr.overdue` | yes | A data subject request (or a form submission nobody accepted yet) is still open 7 days before its deadline (`stage` due_soon) or at it (`stage` overdue). `id` is the `dsr_` or `dss_` id. |
+| `dsr_submission.needs_review` | yes | A submission waits for a member: `reason` says why (identifiers of different people, an uploaded file, manual review asked by the form, nothing verified). Accept or reject it with dsr_submissions.accept / reject. |
+| `dsr_submission.received` | yes | Someone submitted a data request form. The identity they gave is not in the event: read it with dsr_submissions.get (pii:read). |
+| `dsr_submission.verified` | yes | The requester of a submission proved who they are (email link or code, user token, or your app said so). |
 | `experiment.concluded` | yes | An experiment was concluded: `decision` holds the shipped variant, who, when and the comment. |
 | `experiment.guardrail_breached` | yes | An experiment analysis found a guardrail metric harmed (one-sided test at guardrail_alpha, sequential when the experiment is). Sent when a metric x variant pair is newly breached in the current window (`new`; `breached` lists all); `stopped` is true when stop_on_guardrail stopped it. |
 | `experiment.srm_mismatch` | yes | An experiment analysis found a sample ratio mismatch (chi-squared of exposed units against the split weights below srm_alpha): its results are untrustworthy until the cause is fixed. |
@@ -757,6 +762,17 @@ Received by org-level endpoints only (`webhooks.create {org_id, ...}` without `e
 }
 ```
 
+### `dsr.form_flood`
+
+```json
+{
+  "form_id": "dsf_01h455vb4pex5vsknk084sn02q",
+  "limit": 500,
+  "slug": "privacy",
+  "window": "2026-11-21T10"
+}
+```
+
 ### `dsr.logically_complete`
 
 ```json
@@ -773,6 +789,82 @@ Received by org-level endpoints only (`webhooks.create {org_id, ...}` without `e
   "status": "logically_complete",
   "subject_kind": "app_user_id",
   "type": "erase"
+}
+```
+
+### `dsr.overdue`
+
+```json
+{
+  "deadline_at": "2026-12-21T10:00:00.000000Z",
+  "id": "dsr_01h455vb4pex5vsknk084sn02q",
+  "jurisdiction": "gdpr",
+  "requested_at": "2026-11-21T10:00:00.000000Z",
+  "stage": "due_soon",
+  "status": "processing",
+  "submission_id": "dss_01h455vb4pex5vsknk084sn02q",
+  "type": "erase"
+}
+```
+
+### `dsr_submission.needs_review`
+
+```json
+{
+  "deadline_at": "2026-12-21T10:00:00.000000Z",
+  "dsr_id": null,
+  "form_id": "dsf_01h455vb4pex5vsknk084sn02q",
+  "id": "dss_01h455vb4pex5vsknk084sn02q",
+  "inserted_at": "2026-11-21T10:00:00.000000Z",
+  "jurisdiction": "gdpr",
+  "reason": "the form asks for manual review",
+  "request_type": "access",
+  "source": "page",
+  "status": "needs_review",
+  "verified_at": "2026-11-21T10:05:00.000000Z",
+  "verified_via": [
+    "email"
+  ]
+}
+```
+
+### `dsr_submission.received`
+
+```json
+{
+  "deadline_at": "2026-12-21T10:00:00.000000Z",
+  "dsr_id": null,
+  "form_id": "dsf_01h455vb4pex5vsknk084sn02q",
+  "id": "dss_01h455vb4pex5vsknk084sn02q",
+  "inserted_at": "2026-11-21T10:00:00.000000Z",
+  "jurisdiction": "gdpr",
+  "reason": null,
+  "request_type": "access",
+  "source": "page",
+  "status": "unverified",
+  "verified_at": null,
+  "verified_via": []
+}
+```
+
+### `dsr_submission.verified`
+
+```json
+{
+  "deadline_at": "2026-12-21T10:00:00.000000Z",
+  "dsr_id": null,
+  "form_id": "dsf_01h455vb4pex5vsknk084sn02q",
+  "id": "dss_01h455vb4pex5vsknk084sn02q",
+  "inserted_at": "2026-11-21T10:00:00.000000Z",
+  "jurisdiction": "gdpr",
+  "reason": null,
+  "request_type": "access",
+  "source": "page",
+  "status": "verified",
+  "verified_at": "2026-11-21T10:05:00.000000Z",
+  "verified_via": [
+    "email"
+  ]
 }
 ```
 

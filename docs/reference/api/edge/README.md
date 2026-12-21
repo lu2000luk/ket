@@ -43,6 +43,14 @@
 | [`edge.otlp_v1_logs.post`](edge.otlp_v1_logs.post.md) | `POST /otlp/v1/logs` | OTLP/HTTP logs |
 | [`edge.otlp_v1_metrics.post`](edge.otlp_v1_metrics.post.md) | `POST /otlp/v1/metrics` | OTLP/HTTP metrics |
 | [`edge.otlp_v1_traces.post`](edge.otlp_v1_traces.post.md) | `POST /otlp/v1/traces` | OTLP/HTTP traces |
+| [`edge.p_v1_dsr_download_token_.post`](edge.p_v1_dsr_download_token_.post.md) | `POST /p/v1/dsr/download/{token}` | Download a data export |
+| [`edge.p_v1_dsr_org_project_form_json.get`](edge.p_v1_dsr_org_project_form_json.get.md) | `GET /p/v1/dsr/{org}/{project}/{form}.json` | Data request form |
+| [`edge.p_v1_dsr_org_project_form_resend.post`](edge.p_v1_dsr_org_project_form_resend.post.md) | `POST /p/v1/dsr/{org}/{project}/{form}/resend` | Send the confirmation again |
+| [`edge.p_v1_dsr_org_project_form_submit.post`](edge.p_v1_dsr_org_project_form_submit.post.md) | `POST /p/v1/dsr/{org}/{project}/{form}/submit` | Submit a data request form |
+| [`edge.p_v1_dsr_org_project_form_verify.post`](edge.p_v1_dsr_org_project_form_verify.post.md) | `POST /p/v1/dsr/{org}/{project}/{form}/verify` | Confirm a data request by code |
+| [`edge.p_v1_dsr_status_token_json.get`](edge.p_v1_dsr_status_token_json.get.md) | `GET /p/v1/dsr/status/{token}.json` | Data request status |
+| [`edge.p_v1_dsr_status_token_reply.post`](edge.p_v1_dsr_status_token_reply.post.md) | `POST /p/v1/dsr/status/{token}/reply` | Answer a question about a data request |
+| [`edge.p_v1_dsr_verify_token_.post`](edge.p_v1_dsr_verify_token_.post.md) | `POST /p/v1/dsr/verify/{token}` | Confirm a data request by link |
 | [`edge.p_v1_prefs_token_.get`](edge.p_v1_prefs_token_.get.md) | `GET /p/v1/prefs/{token}` | Preference center |
 | [`edge.p_v1_prefs_token_.post`](edge.p_v1_prefs_token_.post.md) | `POST /p/v1/prefs/{token}` | Save preferences |
 | [`edge.p_v1_u_token_.get`](edge.p_v1_u_token_.get.md) | `GET /p/v1/u/{token}` | Unsubscribe page |

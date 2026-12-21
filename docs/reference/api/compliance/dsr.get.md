@@ -19,7 +19,7 @@ GET /api/v1/environments/{env_id}/dsr/{id}
 | MCP tool | [`dsr_get`](../../mcp/compliance.md#dsr_get) |
 
 Reads one data subject request: type, status (received, resolving, processing, logically_complete, complete,
-failed, canceled), deadline, the tasks of every store holding subject data (state, rows affected, attempts,
+failed, canceled, rejected), jurisdiction, deadline, the tasks of every store holding subject data (state, rows affected, attempts,
 error), report_url (the completion report, a link valid 15 minutes) and, for access requests, export_ready
 (download it with dsr.download). subject.value is null for callers without pii:read.
 
@@ -46,12 +46,14 @@ Response `200`:
 ```json
 {
   "completed_at": null,
+  "contact": "none",
   "deadline_at": "2026-12-21T10:00:00.000000Z",
   "env_id": "env_01h455vb4pex5vsknk084sn02q",
   "error": null,
   "export_expires_at": null,
   "export_ready": false,
   "id": "dsr_01h455vb4pex5vsknk084sn02q",
+  "jurisdiction": "gdpr",
   "logically_done_at": null,
   "options": {
     "include_derived": true,
@@ -67,6 +69,7 @@ Response `200`:
     "kind": "app_user_id",
     "value": "u_123"
   },
+  "submission_id": null,
   "tasks": [
     {
       "attempts": 1,
