@@ -6,7 +6,7 @@ defmodule Ket.Messaging.SyncTest do
   use Ket.AnalyticsCase, repo: true
 
   alias Ket.{Actor, Cohorts, Ops, Tenancy}
-  alias Ket.Compliance.Subject
+  alias Ket.Compliance.{Subject, Suppression}
   alias Ket.Messaging.Sync
   alias Ket.Messaging.Sync.{DSRStore, Engine}
   alias Ket.Messaging.Sync.Member, as: State
@@ -142,6 +142,26 @@ defmodule Ket.Messaging.SyncTest do
   defp state(sync_id), do: Repo.all(from m in State, where: m.sync_id == ^sync_id)
 
   defp jobs(worker), do: Repo.all(from j in Oban.Job, where: j.worker == ^worker, order_by: j.id)
+
+  # ---- opt-outs ----
+
+  test "a person who opted out of sale or sharing is left out and leaves, even with on_exit keep",
+       c do
+    emails!(c, [1, 2])
+    coh = cohort!(c, [1, 2])
+    d = dest!(c, :webhook, %{url: FakeCRM.url(c.fake, :webhook)}, %{})
+    s = sync!(c, d, coh, %{membership: %{mode: "property", name: "in"}, on_exit: "keep"})
+    assert %{"added" => 2} = run!(s.id).last_result
+
+    subject = %Subject{env_id: c.env, user_ids: [user(1)]}
+    :ok = Suppression.put(subject, :marketing_opt_out, Ket.ID.generate("dsr"), 0)
+    assert %{removes: 1, adds: 0} = op!(c, "audiences.preview_sync", %{id: s.id})
+    assert %{"removed" => 1, "added" => 0, "skipped" => 1} = run!(s.id).last_result
+    [_, {"POST", _, body}] = FakeCRM.log(c.fake, :webhook)
+    assert [%{"action" => "unset", "match" => "u1@x.io"}] = body["removes"]
+    assert [%{user_id: left}] = state(s.id)
+    assert left == user(2)
+  end
 
   # ---- webhook ----
 

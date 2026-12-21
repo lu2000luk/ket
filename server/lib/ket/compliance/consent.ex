@@ -191,6 +191,20 @@ defmodule Ket.Compliance.Consent do
   end
 
   @doc """
+  An event of a person whose sale opt-out is in force (`marketing_opt_out`, 14 §14.1), after `enforce/3`: marketing
+  is denied as for a `Sec-GPC` request (bit cleared, click ids and UTMs stripped, `$marketing_opt_out: true` in
+  `set`). A `$consent` record keeps what was sent and only sets the profile flag.
+  """
+  @spec deny_marketing(tuple()) :: tuple()
+  def deny_marketing(ev) when elem(ev, 0) == "$consent",
+    do: put_elem(ev, 9, encode(Map.put(decode(elem(ev, 9)), "$marketing_opt_out", true)))
+
+  def deny_marketing(ev) do
+    ev = put_elem(ev, 6, band(elem(ev, 6), bnot(@marketing)))
+    ev |> put_elem(8, encode(strip(decode(elem(ev, 8))))) |> strip_person(true)
+  end
+
+  @doc """
   For a crash or feedback payload (06 §5.3.3 step 2, identifiers are stripped instead of dropping the payload):
   whether its `anonymous_id` / `app_user_id` / `session_id` may be kept. `sent` is the payload's consent bitmask
   (nil: none sent, the mode decides). Cookieless keeps none for publishable keys (a daily id is no person); a server

@@ -453,6 +453,17 @@ defmodule Ket.Analytics.Dialect.DuckDB do
     "coalesce(CAST(json_extract_string(CASE WHEN json_valid(#{text}) THEN #{text} END, #{path}) AS VARCHAR[]), [])"
   end
 
+  # RFC 7396: a null in the patch removes the key
+  @impl true
+  def json_drop(col, keys, text?) do
+    patch = keys |> Map.new(&{&1, nil}) |> Jason.encode!() |> lit()
+
+    if text?,
+      do:
+        "CASE WHEN json_valid(#{col}) THEN CAST(json_merge_patch(#{col}, #{patch}) AS VARCHAR) ELSE #{col} END",
+      else: "json_merge_patch(#{col}, #{patch})"
+  end
+
   @impl true
   def json_row(cols) do
     pairs = Enum.map_join(cols, ", ", &"#{lit(&1)}, #{quote_ident(&1)}")

@@ -9,9 +9,10 @@ defmodule Ket.Messaging.Sync.Engine do
        tombstone (`id_hash` "erased", no remote id) so the members pass never re-adds the user while the
        ClickHouse erasure is still pending, and is dropped once the user has left the cohort;
     3. members pass: the cohort's members in keyset pages of 1000 (`Ket.Cohorts.export/3`) with the match key
-       (`$email` / `email`, or the app user id) and the mapped properties; members without the key are skipped and
-       counted; each page is diffed against `audience_sync_members` into adds (no row) and updates (the hash of the
-       match value and synced values changed) and written in the adapter's batch size;
+       (`$email` / `email`, or the app user id) and the mapped properties; members without the key, and those who opted
+       out of sale or sharing (`Ket.Compliance.Suppression.opted_out/2`), are skipped and counted; each page is diffed
+       against `audience_sync_members` into adds (no row) and updates (the hash of the match value and synced values
+       changed) and written in the adapter's batch size;
     4. removals: the state rows whose user is no longer a member (`Ket.Cohorts.members_among/4`, keyset pages of
        1000) get `on_exit`: `unset` removes the membership, `delete` deletes records Ket created (others are unset),
        `keep` only forgets them.
@@ -22,6 +23,7 @@ defmodule Ket.Messaging.Sync.Engine do
   import Ecto.Query, only: [from: 2]
 
   alias Ket.Cohorts
+  alias Ket.Compliance.Suppression
   alias Ket.Messaging.Sync.{AudienceSync, Destination, Member}
   alias Ket.Repo
 
@@ -115,8 +117,11 @@ defmodule Ket.Messaging.Sync.Engine do
              [properties: keys, limit: @page, after: after_id] ++ ch
            ),
          {:ok, apps} <- app_ids(sync, cohort, members, ch) do
+      out = Suppression.opted_out(sync.env_id, Enum.map(members, & &1.user_id))
+
       records =
         for m <- members,
+            not MapSet.member?(out, m.user_id),
             match when is_binary(match) <- [match(sync, m, apps)],
             do: record(sync, m, match)
 
@@ -324,8 +329,13 @@ defmodule Ket.Messaging.Sync.Engine do
 
     case Cohorts.members_among(w.sync.env_id, w.cohort, Enum.map(rows, & &1.user_id), w.ch) do
       {:ok, live} ->
-        gone = Enum.reject(rows, &MapSet.member?(live, &1.user_id))
+        out = Suppression.opted_out(w.sync.env_id, Enum.map(rows, & &1.user_id))
+        {opted_out, rest} = Enum.split_with(rows, &MapSet.member?(out, &1.user_id))
+        gone = Enum.reject(rest, &MapSet.member?(live, &1.user_id))
         acc = exit_rows(w, gone, w.sync.on_exit, acc)
+
+        # `keep` would leave an opted-out person in the audience (14 §14.1): their membership always goes
+        acc = exit_rows(w, opted_out, opt_out_exit(w.sync.on_exit), acc)
 
         if length(rows) == @page,
           do: removes_pass(w, acc, List.last(rows).user_id),
@@ -335,6 +345,9 @@ defmodule Ket.Messaging.Sync.Engine do
         {:error, e.message, acc}
     end
   end
+
+  defp opt_out_exit(:keep), do: :unset
+  defp opt_out_exit(how), do: how
 
   # erasure tombstones of users no longer in the cohort are dropped
   defp tombstones_pass(w, acc, after_id) do
@@ -475,9 +488,11 @@ defmodule Ket.Messaging.Sync.Engine do
 
     case Cohorts.members_among(sync.env_id, cohort, Enum.map(rows, & &1.user_id), ch) do
       {:ok, live} ->
+        out = Suppression.opted_out(sync.env_id, Enum.map(rows, & &1.user_id))
+
         gone =
           for s <- rows,
-              not MapSet.member?(live, s.user_id),
+              not MapSet.member?(live, s.user_id) or MapSet.member?(out, s.user_id),
               do: %{user_id: s.user_id, match: nil, props: %{}}
 
         acc = sample(%{acc | removes: acc.removes + length(gone)}, gone, to_string(sync.on_exit))

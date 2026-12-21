@@ -419,6 +419,17 @@ defmodule Ket.Analytics.Dialect.Doris do
     "ifnull(cast(json_extract(#{col}, #{path}) AS ARRAY<STRING>), cast([] AS ARRAY<STRING>))"
   end
 
+  # `json_remove` (4.x) leaves a document without the path as it is; VARIANT goes through JSON
+  @impl true
+  def json_drop(col, keys, text?) do
+    paths = Enum.map_join(keys, ", ", &lit("$." <> Jason.encode!(&1)))
+
+    if text?,
+      do:
+        "if(json_valid(#{col}) = 1, cast(json_remove(cast(#{col} AS JSON), #{paths}) AS STRING), #{col})",
+      else: "cast(json_remove(cast(#{col} AS JSON), #{paths}) AS VARIANT)"
+  end
+
   @impl true
   def json_row(cols) do
     pairs = Enum.map_join(cols, ", ", &"#{lit(&1)}, #{quote_ident(&1)}")

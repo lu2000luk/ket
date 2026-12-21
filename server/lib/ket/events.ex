@@ -140,6 +140,19 @@ defmodule Ket.Events do
     |> MapSet.new()
   end
 
+  @doc "The property keys of the project tagged with any of `tags` (hidden ones included)."
+  @spec tagged_properties(String.t(), [String.t()]) :: [String.t()]
+  def tagged_properties(project_id, tags) do
+    for {key, own} <-
+          Repo.all(
+            from d in PropertyDefinition,
+              where: d.project_id == ^project_id,
+              select: {d.key, d.tags}
+          ),
+        Enum.any?(own || [], &(&1 in tags)),
+        do: key
+  end
+
   @doc ~s(`%{key => "hash" | "drop"}` of the project's PII-tagged properties.)
   @spec pii_properties(String.t()) :: %{String.t() => String.t()}
   def pii_properties(project_id) do

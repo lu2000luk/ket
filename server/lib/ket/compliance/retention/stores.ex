@@ -97,7 +97,9 @@ defmodule Ket.Compliance.Retention.Stores do
   """
   @spec enforced?(String.t()) :: boolean()
   def enforced?(kind),
-    do: Map.has_key?(@ch, kind) or kind in ~w(audit_entries user_kv computed dsr_records)
+    do:
+      Map.has_key?(@ch, kind) or
+        kind in ~w(audit_entries user_kv computed dsr_records dsr_submissions dsr_submissions_spam)
 
   @doc """
   The daily sweep of the per-user rollups (`users`, `user_devices`, `user_platforms`): deletes every key whose last event is older
