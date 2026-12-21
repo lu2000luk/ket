@@ -35,3 +35,26 @@ Layout (docs/plan/01-architecture.md §3.1): `server/` is the single Mix project
 - Every context declares a Boundary: a top module with `use Boundary, deps: [...], exports: [...]`. A cross-context call needs the callee in `deps` and the module in its `exports`; `mix compile --warnings-as-errors` fails otherwise (proved by `server/test/ket/boundary_test.exs`).
 - Pin exact versions; verify they exist before adding them.
 - Do not edit `docs/plan/*` unless the task is a plan change.
+
+## Product feel (owner, 2026-12-21, binding; wins over `apps/web/DESIGN.md` and the vendored skills where they differ)
+
+- See a chance to build something nice: build it. Add as much quality of life as possible.
+- The UI feels made by Apple: playful but compact and professional; magical and addicting to use.
+- Every microinteraction is animated, with spring/bouncy animations (the shared motion tokens, never ad-hoc curves). No layout shift, ever. `prefers-reduced-motion` is still respected.
+- Context menus carry the primary and fastest actions on every surface. Everything in them is also reachable without them.
+- Dangerous actions require confirmation.
+- Every error message says what happened, why, and how to fix it (the exact command or setting).
+- Think through edge cases up front, installers and setup above all: missing dependencies, wrong OS or architecture, no root, ports in use, no internet, low disk or memory, reruns and half-finished runs.
+- Easy to use AND very configurable: about to hard-code a value (timeout, limit, interval, size, default)? Make it an entry in the config system instead (instance/project/env settings, `Ket.Config` env vars, `bill.toml`).
+
+## Research before designing
+
+Before designing anything, look online for proven, studied methods for that thing (for a context menu: compact context-menu references, QoL improvements, the research, the submenu "safe triangle" and why it works). Cite what you used in the PR or commit message.
+
+## Skills to follow (`.claude/skills`)
+
+`emil-design-eng`, `animate`, `animation-performance`, `fix-layout-shift`, `prototype` (Matt Pocock's; Emil's is `prototype-variants`), `frontend-design`, `vercel-react-best-practices`.
+
+## Cleanup
+
+Use as little disk as possible. When work is done, remove its worktrees, merged branches, caches, containers, volumes and images. Only remove what your own work created: this PC also hosts other projects.
