@@ -20,6 +20,7 @@ curl https://ket.example.com/api/v1/me -H "Authorization: Bearer ket_pat_…"
 | MCP tokens | `ket_mcp_`, `ket_mcr_` | a member's OAuth grant | MCP clients that signed in through the consent screen | 1 hour; refresh 30 days |
 | Agent run token | `ket_agt_` | one agent run | made by Ket for the agent | the run, at most 2 hours |
 | Monitor token | `ket_krm_` | one resource monitor | the KRM agent | optional |
+| Share key | `ket_shr_` | one Ket share | another Ket instance | the share's |
 
 A token is shown once, when it is made. Ket stores only its SHA-256 hash and its first 12 characters
 (`display_prefix`), which is what the dashboard and `keys.list` show. A token carries a checksum, so SDKs and
@@ -33,7 +34,7 @@ secret scanners can tell a typo from a real key without asking the server.
 - **Public keys** are meant to ship in apps. They reach the edge endpoints only, never an Op.
 
 AI virtual keys are made on the AI keys page of an environment (`ai_virtual_keys.create`), MCP tokens by the
-[MCP sign-in](mcp.md#signing-in) and monitor tokens from the Nodes page. The rest of this page covers the other
+[MCP sign-in](mcp.md#signing-in) and monitor tokens from the Nodes page, share keys with their share ([Ket to Ket](../guides/ket-to-ket.md)). The rest of this page covers the other
 four kinds.
 
 ## Create a key
