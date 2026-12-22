@@ -1,0 +1,216 @@
+{
+ "TargetProcess": "dotnet",
+ "StartTime": "2026-12-22T03:59:43.5930880+01:00",
+ "Events": [
+  {
+   "provider": "System.Runtime",
+   "name": "dotnet.gc.last_collection.memory.committed_size (By)",
+   "tags": "",
+   "counterType": "Metric",
+   "value": 9527296
+  },
+  {
+   "provider": "System.Runtime",
+   "name": "dotnet.process.memory.working_set (By)",
+   "tags": "",
+   "counterType": "Metric",
+   "value": 39624704
+  },
+  {
+   "provider": "System.Runtime",
+   "name": "dotnet.exceptions ({exception} / 1 sec)",
+   "tags": "error.type=InvalidOperationException",
+   "counterType": "Rate",
+   "value": 2
+  },
+  {
+   "provider": "System.Runtime",
+   "name": "dotnet.process.cpu.count ({cpu})",
+   "tags": "",
+   "counterType": "Metric",
+   "value": 16
+  },
+  {
+   "provider": "System.Runtime",
+   "name": "dotnet.gc.last_collection.heap.size (By)",
+   "tags": "gc.heap.generation=gen0",
+   "counterType": "Metric",
+   "value": 560
+  },
+  {
+   "provider": "System.Runtime",
+   "name": "dotnet.gc.last_collection.heap.size (By)",
+   "tags": "gc.heap.generation=loh",
+   "counterType": "Metric",
+   "value": 0
+  },
+  {
+   "provider": "System.Runtime",
+   "name": "dotnet.gc.last_collection.heap.size (By)",
+   "tags": "gc.heap.generation=gen2",
+   "counterType": "Metric",
+   "value": 381056
+  },
+  {
+   "provider": "System.Runtime",
+   "name": "dotnet.gc.last_collection.heap.size (By)",
+   "tags": "gc.heap.generation=gen1",
+   "counterType": "Metric",
+   "value": 122360
+  },
+  {
+   "provider": "System.Runtime",
+   "name": "dotnet.gc.last_collection.heap.size (By)",
+   "tags": "gc.heap.generation=poh",
+   "counterType": "Metric",
+   "value": 8184
+  },
+  {
+   "provider": "System.Runtime",
+   "name": "dotnet.timer.count ({timer})",
+   "tags": "",
+   "counterType": "Metric",
+   "value": 0
+  },
+  {
+   "provider": "System.Runtime",
+   "name": "dotnet.assembly.count ({assembly})",
+   "tags": "",
+   "counterType": "Metric",
+   "value": 14
+  },
+  {
+   "provider": "System.Runtime",
+   "name": "dotnet.gc.last_collection.heap.fragmentation.size (By)",
+   "tags": "gc.heap.generation=gen0",
+   "counterType": "Metric",
+   "value": 456
+  },
+  {
+   "provider": "System.Runtime",
+   "name": "dotnet.gc.last_collection.heap.fragmentation.size (By)",
+   "tags": "gc.heap.generation=loh",
+   "counterType": "Metric",
+   "value": 0
+  },
+  {
+   "provider": "System.Runtime",
+   "name": "dotnet.gc.last_collection.heap.fragmentation.size (By)",
+   "tags": "gc.heap.generation=gen2",
+   "counterType": "Metric",
+   "value": 2944
+  },
+  {
+   "provider": "System.Runtime",
+   "name": "dotnet.gc.last_collection.heap.fragmentation.size (By)",
+   "tags": "gc.heap.generation=gen1",
+   "counterType": "Metric",
+   "value": 792
+  },
+  {
+   "provider": "System.Runtime",
+   "name": "dotnet.gc.last_collection.heap.fragmentation.size (By)",
+   "tags": "gc.heap.generation=poh",
+   "counterType": "Metric",
+   "value": 0
+  },
+  {
+   "provider": "System.Runtime",
+   "name": "dotnet.gc.collections ({collection} / 1 sec)",
+   "tags": "gc.heap.generation=gen0",
+   "counterType": "Rate",
+   "value": 146
+  },
+  {
+   "provider": "System.Runtime",
+   "name": "dotnet.gc.collections ({collection} / 1 sec)",
+   "tags": "gc.heap.generation=gen2",
+   "counterType": "Rate",
+   "value": 1
+  },
+  {
+   "provider": "System.Runtime",
+   "name": "dotnet.gc.collections ({collection} / 1 sec)",
+   "tags": "gc.heap.generation=gen1",
+   "counterType": "Rate",
+   "value": 5
+  },
+  {
+   "provider": "System.Runtime",
+   "name": "dotnet.gc.heap.total_allocated (By / 1 sec)",
+   "tags": "",
+   "counterType": "Rate",
+   "value": 1263348728
+  },
+  {
+   "provider": "System.Runtime",
+   "name": "dotnet.thread_pool.work_item.count ({work_item} / 1 sec)",
+   "tags": "",
+   "counterType": "Rate",
+   "value": 1260
+  },
+  {
+   "provider": "System.Runtime",
+   "name": "dotnet.thread_pool.thread.count ({thread} / 1 sec)",
+   "tags": "",
+   "counterType": "Rate",
+   "value": 0
+  },
+  {
+   "provider": "System.Runtime",
+   "name": "dotnet.monitor.lock_contentions ({contention} / 1 sec)",
+   "tags": "",
+   "counterType": "Rate",
+   "value": 9
+  },
+  {
+   "provider": "System.Runtime",
+   "name": "dotnet.jit.compiled_methods ({method} / 1 sec)",
+   "tags": "",
+   "counterType": "Rate",
+   "value": 147
+  },
+  {
+   "provider": "System.Runtime",
+   "name": "dotnet.gc.pause.time (s / 1 sec)",
+   "tags": "",
+   "counterType": "Rate",
+   "value": 0.038192000000000004
+  },
+  {
+   "provider": "System.Runtime",
+   "name": "dotnet.thread_pool.queue.length ({work_item} / 1 sec)",
+   "tags": "",
+   "counterType": "Rate",
+   "value": 0
+  },
+  {
+   "provider": "System.Runtime",
+   "name": "dotnet.process.cpu.time (s / 1 sec)",
+   "tags": "cpu.mode=system",
+   "counterType": "Rate",
+   "value": 0.03125
+  },
+  {
+   "provider": "System.Runtime",
+   "name": "dotnet.process.cpu.time (s / 1 sec)",
+   "tags": "cpu.mode=user",
+   "counterType": "Rate",
+   "value": 0.40625
+  },
+  {
+   "provider": "System.Runtime",
+   "name": "dotnet.jit.compilation.time (s / 1 sec)",
+   "tags": "",
+   "counterType": "Rate",
+   "value": 0.09406019999999998
+  },
+  {
+   "provider": "System.Runtime",
+   "name": "dotnet.jit.compiled_il.size (By / 1 sec)",
+   "tags": "",
+   "counterType": "Rate",
+   "value": 19014
+  }
+ ]
+}

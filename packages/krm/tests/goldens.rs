@@ -68,8 +68,28 @@ fn full_config() -> Value {
                     "window": "10s", "stats": ["avg", "min", "max", "p95", "last", "count"], "drop_labels": ["state"]}}},
             "memory": {"enabled": true}, "disk": {"interval": "30s"}, "network": {"enabled": true},
             "uptime": {"enabled": false}, "temperature": {"enabled": true}, "fds": {"enabled": true},
-            "self": {"interval": "1m"}
+            "self": {"interval": "1m"},
+            "runtimes": {"enabled": true, "interval": "15s", "deadline": "10s", "filters": {}, "metrics":
+                {"jvm.memory.used": {"enabled": false}}, "detect": true, "detect_interval": "1m"}
         },
+        "runtimes": [{
+            "name": "api", "runtime": "beam", "method": "auto", "interval": "15s", "timeout": "5s", "service_name": "api",
+            "match": {"exe": "beam.smp", "name": "beam*", "cmdline": "*api*", "user": "app", "pidfile": "/run/api.pid",
+                "systemd_unit": "api", "container": "4f1c"},
+            "endpoint": "https://127.0.0.1:4000/metrics",
+            "auth": {"username": "krm", "password": "vault:api-metrics"},
+            "headers": {"x-key": "vault:api-key"},
+            "options": {"max_processes": 16, "allow_inspector_signal": false, "event_loop_delay": false,
+                "py_spy_path": "/usr/bin/py-spy", "rbspy_path": "/usr/bin/rbspy", "sampler_interval": "1m",
+                "dotnet_counters_path": "/usr/bin/dotnet-counters", "command_timeout": "30s", "node": "api@web-1",
+                "cookie": "vault:beam-cookie", "epmd_port": 4369, "dist_port": 9100, "allow_scheduler_wall_time": true,
+                "ets_top": 20, "status_path": "/status"}
+        }, {
+            "name": "one", "runtime": "go", "pid": 12, "method": "expvar", "endpoint": "http://127.0.0.1:6060",
+            "auth": {"bearer_token": "vault:go"}, "options": {"max_processes": 1, "allow_inspector_signal": true,
+                "event_loop_delay": true, "sampler_interval": "2m", "command_timeout": "10s", "epmd_port": 4369,
+                "allow_scheduler_wall_time": false, "ets_top": 0, "status_path": "/fpm"}
+        }],
         "flush_interval": "10s",
         "max_batch_series": 2000,
         "max_batch_bytes": 1048576,
@@ -142,7 +162,10 @@ fn schema_round_trips_against_the_types() {
     let full = full_config();
     let cfg: ServerConfig = serde_json::from_value(full.clone()).expect("the types accept every field");
     assert!(cfg.validate().is_empty(), "{:?}", cfg.validate());
-    assert_eq!(serde_json::to_value(&cfg).unwrap(), full, "serialize(deserialize(x)) == x");
+    // the runtimes collector has no filter dimension, so its sample is the empty map that is not written back
+    let mut written = full.clone();
+    written["collectors"]["runtimes"].as_object_mut().unwrap().remove("filters");
+    assert_eq!(serde_json::to_value(&cfg).unwrap(), written, "serialize(deserialize(x)) == x");
 
     let s = schema();
     let mut seen = BTreeSet::new();
