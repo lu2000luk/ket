@@ -49,6 +49,22 @@ defmodule Ket.Ops.Annotations.Item do
         description:
           "shown on charts: not hidden and its kind on for its env (annotations.settings_get)"
       },
+      grafana: %Schema{
+        type: :array,
+        description: "its copies in Grafana, one per `grafana` integration that syncs it",
+        items: %Schema{
+          type: :object,
+          properties: %{
+            integration_id: %Schema{type: :string},
+            url: %Schema{type: :string, nullable: true, description: "where it shows in Grafana"},
+            deleted: %Schema{
+              type: :boolean,
+              description:
+                "deleted in Grafana, so hidden here (annotations.unhide creates it again)"
+            }
+          }
+        }
+      },
       created_at: %Schema{type: :string, format: :"date-time"},
       updated_at: %Schema{type: :string, format: :"date-time"}
     }
@@ -76,6 +92,10 @@ defmodule Ket.Ops.Annotations.Item do
       hidden: a.hidden_at != nil,
       hidden_at: a.hidden_at,
       visible: Annotations.visible?(a, rules),
+      grafana:
+        for {int, %{"grafana_id" => _} = st} <- Enum.sort(a.grafana || %{}) do
+          %{integration_id: int, url: st["url"], deleted: st["deleted"] == true}
+        end,
       created_at: a.inserted_at,
       updated_at: a.updated_at
     }
@@ -105,6 +125,7 @@ defmodule Ket.Ops.Annotations.Item do
           hidden: false,
           hidden_at: nil,
           visible: true,
+          grafana: [],
           created_at: "2026-12-10T09:00:01.000000Z",
           updated_at: "2026-12-10T09:00:01.000000Z"
         },
@@ -176,7 +197,8 @@ defmodule Ket.Ops.Annotations.Common do
       url: %Schema{
         type: :string,
         maxLength: 2000,
-        description: "an http(s) link to what it marks"
+        nullable: true,
+        description: "an http(s) link to what it marks; null: none"
       }
     }
 

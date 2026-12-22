@@ -356,7 +356,6 @@ defmodule Ket.Scripts.Deployments do
       if o.track == :stable and attrs.branch == "", do: sync_schedules(t.env_id, s, v)
       if o.track == :canary, do: Repo.after_commit(fn -> CanaryMonitor.start(d.id) end)
       committed(t.env_id, [Version.version_key(v, t.env_id)], d.id)
-      Repo.after_commit(fn -> annotate(t, s, v, o) end)
 
       # 22 §19: every version going live is an automatic `script_deploy` annotation
       :ok =
@@ -372,18 +371,6 @@ defmodule Ket.Scripts.Deployments do
 
       {:ok, d}
     end
-  end
-
-  # 12 §7.4: deploys and rollbacks as Grafana annotations (never blocks the deploy)
-  defp annotate(t, s, v, o) do
-    verb = if o.replaced_status == :rolled_back, do: "Rolled back", else: "Deployed"
-    track = if o.track == :stable, do: "", else: " (#{o.track})"
-
-    Ket.Integrations.annotate(
-      Map.take(t, [:org_id, :project_id, :env_id]),
-      "deploys",
-      %{text: "#{verb} #{s.slug} v#{v.number}#{track}", tags: ["script:" <> s.slug]}
-    )
   end
 
   defp finish!(d, status, now, reason) do

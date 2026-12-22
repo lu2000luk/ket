@@ -65,7 +65,7 @@ defmodule Ket.Ops.Annotations.List do
     description: """
     Lists the project's chart annotations newest first: notes members, API keys, SDKs, the CLI and scripts wrote
     (kind manual or api) and automatic ones (deploy, release, flag, experiment, incident, broadcast,
-    script_deploy, ai_routing; source auto). Filters: env_id (that env and project-wide ones), scope/scope_id,
+    script_deploy, ai_routing; source auto) and those pulled from Grafana (kind grafana). Filters: env_id (that env and project-wide ones), scope/scope_id,
     kinds, from/to (overlapping), tags (any), q (text). Hidden ones and kinds turned off in the settings are left
     out unless include_hidden. Paged with limit/after.
     """,
@@ -275,7 +275,7 @@ defmodule Ket.Ops.Annotations.Update do
     description: """
     Changes an annotation's text, time (starts_at, ends_at; null ends_at makes it a moment), tags, color, url,
     scope or env (null: every env). Omitted fields are kept. Automatic annotations cannot be edited (hide them
-    with annotations.hide). Sends annotation.updated for manual and API ones.
+    with annotations.hide). Sends annotation.updated for manual and API ones; synced ones change in Grafana too.
     """,
     permission: "insights:write",
     scope: :project,
@@ -304,7 +304,7 @@ defmodule Ket.Ops.Annotations.Update do
     t = opts[:target]
 
     patch =
-      input |> Op.params() |> Map.take(@fields) |> Map.merge(Op.nulls(opts, [:ends_at, :env_id]))
+      input |> Op.params() |> Map.take(@fields) |> Map.merge(Op.nulls(opts, [:ends_at, :env_id, :url]))
 
     with {:ok, a} <- Common.fetch(t, input.id),
          :ok <- editable(a),
@@ -343,8 +343,9 @@ defmodule Ket.Ops.Annotations.Delete do
     name: "annotations.delete",
     summary: "Delete a chart annotation",
     description:
-      "Deletes a manual or API annotation (undo: annotations.create with its fields). Automatic annotations " <>
-        "are hidden instead (annotations.hide). Sends annotation.deleted.",
+      "Deletes a manual or API annotation, also in Grafana when it is synced (undo: annotations.create with its " <>
+        "fields). Automatic annotations and those Grafana owns are hidden instead (annotations.hide). Sends " <>
+        "annotation.deleted.",
     permission: "insights:write",
     scope: :project,
     input: IdInput,
@@ -378,6 +379,19 @@ defmodule Ket.Ops.Annotations.Delete do
     do:
       {:error,
        Error.new(:conflict, "automatic annotations are hidden, not deleted: annotations.hide")}
+
+  # the next pull would bring it back; once its integration is gone nobody else can delete it
+  defp deletable(%{source: "grafana", grafana: synced}) do
+    if Ket.Integrations.any_installed?(Map.keys(synced || %{})),
+      do:
+        {:error,
+         Error.new(
+           :conflict,
+           "this annotation belongs to Grafana and would come back with the next pull: delete it in Grafana " <>
+             "(Ket follows), or hide it here with annotations.hide"
+         )},
+      else: :ok
+  end
 
   defp deletable(_a), do: :ok
 end

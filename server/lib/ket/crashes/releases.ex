@@ -224,16 +224,7 @@ defmodule Ket.Crashes.Releases do
         inserted_at: now
       }
 
-      d = Repo.insert!(deploy)
-
-      # 12 §7.4: a release deploy is a Grafana annotation (never blocks the marker)
-      Ket.Integrations.annotate(%{project_id: project_id, env_id: env_id}, "releases", %{
-        text: "Release #{version} deployed",
-        at: d.deployed_at,
-        tags: ["release:" <> String.slice(version, 0, 100)]
-      })
-
-      {:ok, {d, rel}}
+      {:ok, {Repo.insert!(deploy), rel}}
     end
   end
 

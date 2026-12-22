@@ -1,0 +1,208 @@
+defmodule Ket.Integrations.AnnotationPull do
+  @moduledoc """
+  The pull half of the two-way Grafana annotation sync (22 §21, `Ket.Integrations.Annotations`): Grafana has no
+  annotation webhooks, so a `grafana` install with `annotation_source` whose `annotations` setting is `pull` or `both`
+  is polled every `poll_interval_s` (`Ket.Integrations.start_due_pulls/1`) over the last `annotation_window_days`.
+
+  `pull/4` reads Ket's synced rows **before** Grafana, so a push that lands in between can never look like an edit,
+  then for each annotation:
+
+    * known (by its Grafana id): a three-way merge by field against `seen`, the content both sides agreed on last.
+      A field changed only in Grafana is taken; changed on both sides, the later edit wins (`updated` against the
+      row's `updated_at`), and a winning edit of Ket is pushed.
+    * tagged `ket:id:` but unknown here: the copy of another install or Ket, never imported (no echo).
+    * else new: a row of kind and source `grafana` in the install's project, for its env when it is an env install.
+
+  A synced row missing from the answer is asked for by id before anything is dropped: a changed tag filter, dashboard
+  or window is not a deletion. Grafana answers 404 → `Ket.Integrations.Annotations.gone/2`.
+  """
+  alias Ket.Annotations
+  alias Ket.Annotations.Annotation
+  alias Ket.Integrations.Annotations, as: Sync
+  alias Ket.Integrations.Kinds.Grafana
+
+  # Grafana has no paging: a full answer is split into two windows
+  @page 1000
+  @min_window_ms 60_000
+  # shortcut: at most 50 missing rows are asked for by id per run, picked at random; the next runs take the rest
+  @max_checks 50
+
+  @zero %{read: 0, created: 0, updated: 0, deleted: 0, hidden: 0, skipped: 0}
+
+  @doc "Pulls `from`..`to` into `inst`'s project, `page` items a request. `{:ok, stats}`; a push-only install reads nothing."
+  @spec pull(map(), DateTime.t(), DateTime.t(), pos_integer()) ::
+          {:ok, map()} | {:error, String.t()}
+  def pull(inst, from, to, page \\ @page) do
+    cond do
+      not Sync.pulls?(inst.config) or "annotation_source" not in (inst.provides || []) ->
+        {:ok, @zero}
+
+      is_nil(inst.project_id) ->
+        {:error,
+         "an organization integration cannot pull annotations: it has no project to put them in. " <>
+           "Add the Grafana integration in the project's or environment's settings"}
+
+      true ->
+        rows = Annotations.synced(inst.project_id, inst.id, from, to)
+        tags = inst.config["annotation_tags"] || []
+        # Ket's own come back too, for their edits
+        ask = if tags == [], do: [], else: ["ket" | tags]
+
+        with {:ok, items} <- read(inst, ms(from), ms(to), ask, page),
+             do: {:ok, merge_all(inst, rows, items, tags)}
+    end
+  end
+
+  defp read(inst, from, to, tags, page) do
+    case Grafana.list_annotations(inst, from, to, tags, page) do
+      {:ok, items} when length(items) >= page and to - from > @min_window_ms ->
+        mid = div(from + to, 2)
+
+        with {:ok, a} <- read(inst, from, mid, tags, page),
+             {:ok, b} <- read(inst, mid, to, tags, page),
+             do: {:ok, Enum.uniq_by(a ++ b, & &1["id"])}
+
+      other ->
+        other
+    end
+  end
+
+  defp merge_all(inst, rows, items, tags) do
+    known = for a <- rows, id = a.grafana[inst.id]["grafana_id"], into: %{}, do: {id, a}
+    stats = %{@zero | read: length(items)}
+
+    stats =
+      Enum.reduce(items, stats, fn item, acc ->
+        count(acc, one(inst, known[item["id"]], item, tags))
+      end)
+
+    ids = MapSet.new(items, & &1["id"])
+
+    known
+    |> Enum.reject(fn {id, a} -> id in ids or not tracked?(a, inst) end)
+    |> Enum.take_random(@max_checks)
+    |> Enum.reduce(stats, fn {id, a}, acc -> count(acc, missing(inst, id, a, tags)) end)
+  end
+
+  defp count(stats, what) when is_map_key(stats, what), do: Map.update!(stats, what, &(&1 + 1))
+  defp count(stats, _same), do: stats
+
+  # rows pushed to (or read from) the dashboard the install is set to now, and not already found deleted
+  defp tracked?(a, inst) do
+    st = a.grafana[inst.id]
+    st["deleted"] != true and st["claim"] == nil and st["dash"] == dash(inst.config)
+  end
+
+  defp dash(config),
+    do: if(config["dashboard_uid"] in [nil, ""], do: nil, else: config["dashboard_uid"])
+
+  defp one(inst, nil, item, tags) do
+    case ket_id(item) do
+      nil -> stranger(inst, item, tags)
+      id -> moved(inst, Annotations.fetch(id), item)
+    end
+  end
+
+  defp one(inst, a, item, _tags), do: merge(inst, a, item)
+
+  defp ket_id(item) do
+    Enum.find_value(item["tags"] || [], fn
+      "ket:id:" <> id -> id
+      _ -> nil
+    end)
+  end
+
+  defp stranger(inst, item, tags) do
+    ref = "#{inst.id}:#{item["id"]}"
+
+    cond do
+      tags != [] and not Enum.any?(item["tags"] || [], &(&1 in tags)) -> :skipped
+      a = Annotations.imported(inst.project_id, ref) -> moved(inst, a, item)
+      true -> create(inst, ref, item)
+    end
+  end
+
+  # a row that Ket has outside the window: its state was read after Grafana's answer, so ask Grafana again
+  defp moved(inst, a, item) do
+    with %{grafana: %{} = states} <- a,
+         %{"grafana_id" => gid} <- states[inst.id],
+         true <- gid == item["id"],
+         {:ok, now} <- Grafana.get_annotation(inst, gid) do
+      merge(inst, a, now)
+    else
+      _ -> :skipped
+    end
+  end
+
+  defp create(inst, ref, item) do
+    seen = Sync.seen(item)
+    state = Sync.state(inst, item["id"], seen, dash_of(item), item["panelId"])
+
+    attrs =
+      Map.merge(Sync.times(seen["at"]), %{
+        env_id: inst.env_id,
+        text: seen["text"],
+        tags: Enum.take(seen["tags"], Annotation.max_tags()),
+        source_ref: ref,
+        created_by: author(item)
+      })
+
+    case Annotations.import_row(inst.project_id, inst.id, attrs, state) do
+      {:ok, _} -> :created
+      _ -> :skipped
+    end
+  end
+
+  defp dash_of(item), do: item["dashboardUID"]
+  defp author(%{"login" => l}) when is_binary(l) and l != "", do: String.slice(l, 0, 200)
+  defp author(_item), do: nil
+
+  defp merge(inst, a, item) do
+    st = a.grafana[inst.id]
+    remote = Sync.seen(item)
+    base = st["seen"] || %{}
+    theirs = for {k, v} <- remote, base[k] != v, do: k
+
+    if theirs == [] or st["claim"] != nil do
+      :same
+    else
+      ours = for {k, v} <- Sync.content(a, inst), base[k] != v, do: k
+      newer? = ms(a.updated_at) > (item["updated"] || 0)
+      take = if newer?, do: theirs -- ours, else: theirs
+      if theirs -- take != [], do: Sync.queue(inst.id, a, %{})
+      if take == [], do: :same, else: apply_edit(inst, a, st, remote, take)
+    end
+  end
+
+  defp apply_edit(inst, a, st, remote, take) do
+    done =
+      Annotations.sync(a.id, inst.id, fn row, now ->
+        if now == st,
+          do:
+            {:ok, Map.put(st, "seen", Map.merge(st["seen"] || %{}, Map.take(remote, take))),
+             Sync.attrs(row, inst, remote, take)},
+          else: {:error, :moved_on}
+      end)
+
+    if match?({:ok, _}, done), do: :updated, else: :skipped
+  end
+
+  defp missing(inst, gid, a, tags) do
+    case Grafana.get_annotation(inst, gid) do
+      :gone ->
+        Sync.gone(a, inst.id)
+
+      {:ok, item} ->
+        # an imported row mirrors what the filter selects
+        if a.source == "grafana" and tags != [] and
+             not Enum.any?(item["tags"] || [], &(&1 in tags)),
+           do: Sync.gone(a, inst.id),
+           else: merge(inst, a, item)
+
+      _ ->
+        :skipped
+    end
+  end
+
+  defp ms(%DateTime{} = t), do: DateTime.to_unix(t, :millisecond)
+end

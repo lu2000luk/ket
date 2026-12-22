@@ -31,6 +31,7 @@ defmodule Ket.Integrations do
     deps: [
       Ket.Actor,
       Ket.Alerts,
+      Ket.Annotations,
       Ket.Connectors,
       Ket.Analytics,
       Ket.Egress,
@@ -88,7 +89,7 @@ defmodule Ket.Integrations do
   alias Ket.Integrations.Jobs.Run, as: RunJob
 
   @capabilities ~w(notification_channel alert_sink alert_source script_source data_source event_source annotation_sink
-    telemetry_sink status_target backup_target benchmark_source release_source artifact_source git_source
+    annotation_source telemetry_sink status_target backup_target benchmark_source release_source artifact_source git_source
     survey_source ad_spend platform_metrics platform_edge platform_scale platform_events otel_pull otel_backfill
     otel_federated otel_push_setup dashboard_sink ket_peer token_verification)
   @script_sources Ket.Integrations.ScriptSource.kinds()
@@ -110,12 +111,12 @@ defmodule Ket.Integrations do
   def jobs,
     do: [queues: [integrations: 5], crontab: [Health.cron(), Pull.cron(), Heartbeat.cron()]]
 
-  @doc "Children of every node: the annotations listener on the internal event bus (12 §7.4)."
+  @doc "Children of every node: the listener that pushes changed annotations (22 §21)."
   def child_specs,
     do: [%{id: Annotations, start: {Annotations, :attach, []}, restart: :temporary}]
 
   @doc """
-  Queues an annotation of `kind` (`deploys`, `flags`, `releases`, `experiments`, `incidents`) for the
+  Queues a one-off annotation of `kind` without a `Ket.Annotations` row (an incident outside an environment) for the
   `annotation_sink` installs visible from `scope` (`Ket.Integrations.Annotations.annotate/3`). Never fails.
   """
   @spec annotate(map(), String.t(), map()) :: :ok
@@ -277,6 +278,7 @@ defmodule Ket.Integrations do
     with {:ok, mod} <- Kinds.fetch(attrs[:kind]),
          {:ok, provides} <- provides(mod, attrs[:provides]),
          :ok <- validate(mod, config, creds),
+         :ok <- pull_scope(Map.get(target, :project_id), config),
          {:ok, enc, kid} <- seal(creds, aad(id)) do
       base = %Integration{
         id: id,
@@ -360,6 +362,7 @@ defmodule Ket.Integrations do
          config = merge(i.config, attrs[:config]),
          creds = merge(old_creds, attrs[:credentials]),
          :ok <- validate(mod, config, creds),
+         :ok <- pull_scope(i.project_id, config),
          {:ok, enc, kid} <- reseal(creds, old_creds, i) do
       enabled = Map.get(attrs, :enabled, i.enabled) != false
 
@@ -768,10 +771,13 @@ defmodule Ket.Integrations do
     pulled = (i.cursor || %{})["pulled_at"]
     every = poll_ms(i)
 
-    if every != nil and is_integer(pulled) and now - pulled > 3 * every,
+    # never under three minutes: the poll itself starts from a one-minute tick
+    limit = if every, do: max(3 * every, 180_000)
+
+    if limit != nil and is_integer(pulled) and now - pulled > limit,
       do:
         {:degraded,
-         "the last import is #{div(now - pulled, 1000)} s old (limit #{div(3 * every, 1000)} s)"},
+         "the last import is #{div(now - pulled, 1000)} s old (limit #{div(limit, 1000)} s)"},
       else: :ok
   end
 
@@ -844,21 +850,35 @@ defmodule Ket.Integrations do
   @doc """
   Starts the due live pulls (the 1-minute `Ket.Integrations.Jobs.Pull`, 21 §4.2): a `sync` run of every enabled,
   not failing install with `otel_pull` whose `pull_signals` is set and whose last pull is `interval_s` old, or with
-  `event_source` whose kind polls (`c:Ket.Integrations.Kind.poll_interval_s/2`) and is due. Returns how many started
+  `event_source` or `annotation_source` whose kind polls (`c:Ket.Integrations.Kind.poll_interval_s/2`) and is due (an
+  organization's `annotation_source` has no project to pull into and never is). Returns how many started
   (an install with a running import run is skipped).
   """
   @spec start_due_pulls(non_neg_integer()) :: non_neg_integer()
   def start_due_pulls(now \\ System.system_time(:millisecond)) do
+    now
+    |> due_pulls()
+    |> Enum.count(fn i ->
+      target = %{org_id: i.org_id, project_id: i.project_id, env_id: i.env_id}
+      match?({:ok, _}, start_run(target, i.id, :sync, %{"pull" => true}, "system"))
+    end)
+  end
+
+  @doc """
+  Whether an install polls more often than once a minute: the tick (`Ket.Integrations.Jobs.Pull`) then runs again
+  within the minute.
+  """
+  @spec fast_pulls?() :: boolean()
+  def fast_pulls?, do: Enum.any?(pulling(), &((poll_ms(&1) || 60_000) < 60_000))
+
+  defp due_pulls(now), do: Enum.filter(pulling(), &pull_due?(&1, now))
+
+  defp pulling do
     from(i in Integration,
       where: i.enabled and is_nil(i.deleted_at) and i.status != :failing,
       order_by: i.id
     )
     |> Repo.all()
-    |> Enum.filter(&pull_due?(&1, now))
-    |> Enum.count(fn i ->
-      target = %{org_id: i.org_id, project_id: i.project_id, env_id: i.env_id}
-      match?({:ok, _}, start_run(target, i.id, :sync, %{"pull" => true}, "system"))
-    end)
   end
 
   defp pull_due?(i, now) do
@@ -873,7 +893,7 @@ defmodule Ket.Integrations do
   end
 
   defp poll_ms(i) do
-    with true <- "event_source" in (i.provides || []),
+    with true <- Enum.any?(i.provides || [], &(&1 in ["event_source", "annotation_source"])),
          {:ok, mod} <- Kinds.fetch(i.kind),
          true <- Code.ensure_loaded?(mod) and function_exported?(mod, :poll_interval_s, 2),
          s when is_integer(s) <- mod.poll_interval_s(i.config, credential_keys(i)) do
@@ -1302,22 +1322,12 @@ defmodule Ket.Integrations do
   defp received({:ok, _}, _inst), do: :ok
   defp received(other, inst), do: {:error, kind_error(other, inst, "the kind")}
 
-  @doc "Hands a queued annotation to the kind's `annotate/3` (the job); gone, disabled or unwanted ones are dropped."
-  @spec perform_annotate(map()) :: :ok | {:error, String.t()}
-  def perform_annotate(%{"int" => id} = a) do
-    with %Integration{deleted_at: nil, enabled: true} = i <- Repo.get(Integration, id),
-         {:ok, mod} <- Kinds.fetch(i.kind),
-         true <- Code.ensure_loaded?(mod) and function_exported?(mod, :annotate, 3),
-         {:ok, inst} <- resolved(i, a["env"]),
-         true <- Annotations.wants?(inst.config, a["kind"]) do
-      fn -> mod.annotate(inst, a["annotation"], []) end |> safe() |> annotated(inst)
-    else
-      _ -> :ok
-    end
-  end
-
-  defp annotated(:ok, _inst), do: :ok
-  defp annotated(other, inst), do: {:error, kind_error(other, inst, "the annotation")}
+  @doc "Whether one of the installs `ids` still exists (disabled ones do)."
+  @spec any_installed?([String.t()]) :: boolean()
+  def any_installed?(ids),
+    do:
+      ids != [] and
+        Repo.exists?(from i in Integration, where: i.id in ^ids and is_nil(i.deleted_at))
 
   @doc """
   Runs a kind callback of `inst` the way the framework does: a raise or exit is that call's failure, and an
@@ -1580,6 +1590,19 @@ defmodule Ket.Integrations do
       _ -> :ok
     end
   end
+
+  # pulled annotations need a project to go to
+  defp pull_scope(nil, %{"annotations" => d}) when d in ["pull", "both"],
+    do:
+      {:error,
+       Error.new(
+         :invalid_input,
+         "an organization integration cannot pull annotations (annotations: #{d}): it has no project to put them " <>
+           "in. Use annotations: push here, or add the integration in the project's or environment's settings",
+         %{reason: "scope"}
+       )}
+
+  defp pull_scope(_project_id, _config), do: :ok
 
   defp only(attrs, allowed, what) do
     case attrs |> Map.keys() |> Enum.reject(&(&1 in allowed)) do
