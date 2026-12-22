@@ -6,7 +6,10 @@ defmodule Ket.Messaging.Templates.Liquid do
     * `:json` (webhook, Slack, Discord and in-app bodies): every output is JSON-string escaped unless its last
       filter is `json` (a JSON value) or `raw`;
     * `:header` (subject, preheader): not escaped, but CR, LF and control characters are stripped;
-    * `:text`: no escaping.
+    * `:text`: no escaping;
+    * `:markdown` (legal documents, `Ket.Legal.Render`): Markdown characters are backslash-escaped and a line break is
+      `<br>`; a value that prints as nothing leaves a marker with its name (`Filters.missing/1`) unless it
+      has a `default` with a literal value.
 
   `parse/2` rewrites the parse tree once (an escape filter appended to each output; `assign` values are left
   alone, so an assigned value is escaped where it is printed; a printed `capture` was escaped inside it) and
@@ -14,10 +17,10 @@ defmodule Ket.Messaging.Templates.Liquid do
   is both captured and re-bound (assign, for, tablerow, counter) is escaped where it is printed.
   """
   alias Ket.Messaging.Templates.Filters
-  alias Solid.{AccessLiteral, Filter, Object, Variable}
+  alias Solid.{AccessLiteral, Filter, Literal, Object, Variable}
   alias Solid.Tags.{AssignTag, CaptureTag, CounterTag, ForTag, RenderTag, TablerowTag}
 
-  @type mode :: :html | :json | :header | :text
+  @type mode :: :html | :json | :header | :text | :markdown
   @escape "ket_escape"
   @control ~r/[\x00-\x1F\x7F]/u
 
@@ -98,12 +101,26 @@ defmodule Ket.Messaging.Templates.Liquid do
       match?(%Filter{function: "raw"}, last) -> %{o | filters: Enum.drop(fs, -1)}
       mode == :json and match?(%Filter{function: "json"}, last) -> o
       fs == [] and captured?(o.argument, captures) -> o
-      true -> %{o | filters: fs ++ [escape_filter(o)]}
+      true -> %{o | filters: fs ++ [%{escape_filter(o) | positional_arguments: printed(o, mode)}]}
     end
   end
 
   defp captured?(%Variable{identifier: id, accesses: []}, captures), do: id in captures
   defp captured?(_arg, _captures), do: false
+
+  # the name of a printed variable, for the marker of an empty one
+  defp printed(%Object{argument: %Variable{identifier: id, accesses: acc}} = o, :markdown)
+       when is_binary(id) do
+    # `default: "text"` allows it to be empty; `default: other.name` may still print nothing
+    if Enum.any?(
+         o.filters,
+         &match?(%Filter{function: "default", positional_arguments: [%Literal{} | _]}, &1)
+       ),
+       do: [],
+       else: [%Literal{loc: o.loc, value: Enum.join(path(id, acc), ".")}]
+  end
+
+  defp printed(_o, _mode), do: []
 
   defp escape_filter(o),
     do: %Filter{loc: o.loc, function: @escape, positional_arguments: [], named_arguments: %{}}

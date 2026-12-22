@@ -1,0 +1,44 @@
+{
+  "vars_schema": {
+    "type": "object",
+    "properties": {
+      "service_name": {
+        "type": "string",
+        "description": "The product the terms cover",
+        "default": "our apps and websites",
+        "maxLength": 300
+      },
+      "minimum_age": {
+        "type": "integer",
+        "description": "Youngest age of a user",
+        "default": 16,
+        "minimum": 0,
+        "maximum": 21
+      },
+      "paid": {
+        "type": "boolean",
+        "description": "The service has paid plans",
+        "default": true
+      },
+      "notice_days": {
+        "type": "integer",
+        "description": "Days of notice for changes and termination",
+        "default": 30,
+        "minimum": 1,
+        "maximum": 365
+      },
+      "liability_cap": {
+        "type": "string",
+        "description": "Limit of liability as it reads in a sentence, for example: the fees of the last 12 months",
+        "maxLength": 300
+      },
+      "privacy_url": {
+        "type": "string",
+        "description": "Address of your privacy policy (https://…)",
+        "pattern": "^https://[^\\s()<>]+$",
+        "maxLength": 1000
+      }
+    }
+  },
+  "filled_by": {}
+}

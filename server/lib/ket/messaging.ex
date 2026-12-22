@@ -129,6 +129,8 @@ defmodule Ket.Messaging do
       Suppressions,
       Template,
       Templates,
+      Templates.Filters,
+      Templates.Liquid,
       TemplateVersion,
       Topic,
       Transactional,

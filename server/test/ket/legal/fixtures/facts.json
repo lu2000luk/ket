@@ -1,0 +1,78 @@
+{
+  "env": { "id": "env_1", "name": "Production", "slug": "production" },
+  "subprocessors": [
+    {
+      "category": "ai_provider",
+      "name": "Example | AI *Inc*",
+      "purpose": "AI features",
+      "data": "prompts and answers",
+      "location": "US"
+    },
+    {
+      "category": "destination",
+      "name": "Mail Relay GmbH",
+      "purpose": "message delivery",
+      "data": "email addresses and message text",
+      "location": null
+    }
+  ],
+  "infrastructure": [
+    {
+      "category": "infrastructure",
+      "name": "Object storage",
+      "purpose": "attachments and exports",
+      "data": "content and attachments",
+      "location": "eu-central-1"
+    }
+  ],
+  "toms": [
+    {
+      "title": "Encryption",
+      "gdpr": "Art 32(1)(a)",
+      "measures": ["TLS on public listeners", "personal data encrypted at rest"]
+    },
+    {
+      "title": "Integrity",
+      "gdpr": "Art 32(1)(b)",
+      "measures": ["changes are written to an audit log"]
+    }
+  ],
+  "processing": {
+    "nature": "collection, storage, analysis, display and deletion of data about the use of the services",
+    "data_subjects": ["end users of the apps and websites that use the services"],
+    "data_categories": ["product usage events and sessions", "feedback sent by users"]
+  },
+  "retention": [
+    {
+      "kind": "events",
+      "label": "product usage events and sessions",
+      "category": "product usage events and sessions",
+      "days": 365
+    },
+    {
+      "kind": "feedback",
+      "label": "feedback you send",
+      "category": "feedback sent by users",
+      "days": null
+    }
+  ],
+  "purposes": [
+    {
+      "key": "analytics",
+      "name": "Analytics",
+      "description": "to measure how the product is used and improve it"
+    }
+  ],
+  "consent": {
+    "mode": "opt_in",
+    "description": "nothing beyond strictly necessary data is collected before you consent"
+  },
+  "cookies": [
+    {
+      "name": "session_id",
+      "provider": null,
+      "purpose": "keeps you signed in",
+      "lifetime": "30 days"
+    }
+  ]
+}
