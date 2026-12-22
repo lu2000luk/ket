@@ -13,6 +13,7 @@ settings, see the [reference](../reference/README.md).
 
 - [Insights](insights.md): trends, funnels, retention, paths and the other kinds, filters, breakdowns, caching and
   sharing
+- [Annotations](annotations.md): notes, deploys, flag changes and incidents on every time chart, CI recipes, Grafana
 - [Cohorts](cohorts.md): dynamic and static cohorts, rules, lifecycle cohorts and where cohorts are used
 - [Query builder and agent help](query-builder.md): building KetQL queries and asking the agent for them
 - [Custom views](custom-views.md): the Overview and area views, layouts, pins, private dashboards

@@ -113,7 +113,7 @@ Catalog (v1):
 | `webhook` (Standard Webhooks signed), `pagerduty`, `grafana_irm`, `alertmanager` | `notification_channel`, `alert_sink` | §4.3 |
 | `n8n`, `node_red`, `activepieces`, `windmill`, `workflow` (any HTTPS URL) | `script_source`, `notification_channel` | §5 |
 | `otlp` | `telemetry_sink` | §6.3 |
-| `grafana` | `annotation_sink`, `alert_source`, `notification_channel` (via its IRM URL) | §7 |
+| `grafana` | `annotation_sink`, `annotation_source` (22 §21), `alert_source`, `notification_channel` (via its IRM URL) | §7 |
 | `prometheus`, `loki`, `tempo` | `data_source` (+ `alert_source` for Prometheus via Alertmanager) | §7.2 |
 | `alertmanager_receiver` | `alert_source` | §10.3 |
 | `cap` | `event_source` (aggregates), `token_verification`, `alert_source` | §8 |
@@ -588,6 +588,8 @@ The `grafana` kind with `annotation_sink`: base URL, a service account token wit
 R-41 (22 §21) makes this two-way: the `grafana` kind also pulls annotations (`annotation_source`, a 60 s poll with loop prevention by `ket:id:` tags), Ket annotations of every kind (manual ones included) are pushed, updated and deleted, and the Ket data source plugin (#240) answers annotation queries.
 
 As built (#239): `Ket.Integrations.Annotations` maps bus events (`script.canary_*`, `script.quarantined` → `deploys`; `flags.rules_changed`, `flag.rollout_halted`, `flag.scheduled_change_failed` → `flags`; `experiment.started|stopped|concluded` → `experiments`) and takes direct `Ket.Integrations.annotate/3` calls where the bus has no event: script deploys and rollbacks (`Ket.Scripts.Deployments`, after commit), release deploys (`Ket.Crashes.Releases.deploy/4`) and incident transitions (`Ket.AlertRules`: a point on firing, a region on resolve, every source). Config `events` picks kinds (`deploys flags releases experiments incidents`, default all), `tags` adds tags; tags are `ket`, the env slug, the kind, then details (`script:<slug>`, `release:<version>`, the bus type, the incident source and severity). One Oban job per install (queue `integrations`, 8 attempts, exponential backoff); kinds implement the new optional `annotate/3` callback. Not built: AI routing changes (no event exists yet) and release creation (only deploys); the two-way pull, update and delete of R-41 (`annotation_source`) and manual annotations stay with their row and plug in at `Annotations`.
+
+As built (#432): two-way, see 22 §21; the `events` setting and the bus mapping above are replaced by `annotation_kinds` over the rows of `Ket.Annotations`.
 
 ## 8. Cap (proof-of-work CAPTCHA)
 

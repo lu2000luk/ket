@@ -733,7 +733,7 @@ As built (Milestone H, #431): `Ket.Annotations` (tables `annotations` and `annot
 - **SDKs and CLI.** `annotations.create` / `list` in `@ket/js` (`ket.annotations`), Go (`client.Annotations`), Elixir (`KetSdk.Annotations`) and the JVM server SDK (`ket.annotations`); `ket annotate` (`--env all` for every env, `--link` for the url, `--tag` repeated) and `ket annotations list`. The CI recipes are left for the docs row.
 - **Scripts.** The capability `annotations` (`"read"` lists, `"write"` also creates, updates and deletes) maps to the bridge ops `annotations.*`, which run with the insights permissions of their Ops.
 - **`include: ["annotations"]`** returns the visible annotations overlapping the result's range (the date range, or a dashboard's `range` / `date_from` / `date_to`, a day wider on each side; at most 200, oldest first): project-wide ones, the dashboard's and its tiles' insights' on `dashboards.get` (which also takes `env_id`, `from` and `to`), the insight's on `insights.run`.
-- **Left for #432 and §21:** the UI (§22) and the Grafana sync, whose state goes in the `grafana` column.
+- The UI (§22) and the Grafana sync (§21, state in the `grafana` column) came with #432.
 
 ## 21. Two-way Grafana sync (extends #239, 12 §7.4)
 
@@ -743,6 +743,15 @@ As built (Milestone H, #431): `Ket.Annotations` (tables `annotations` and `annot
 - **Loops.** Rows pushed by Ket carry `ket:id:<ann_id>`; the poller treats them as Ket's own and applies only edits made in Grafana after Ket's last push (text, time, tags). A Grafana-origin annotation edited in Ket is pushed back to its Grafana id. Deletes follow the side that owns the row (Ket-origin rows deleted in Grafana are hidden in Ket, not deleted, and the member sees "deleted in Grafana").
 - **Data source.** The Ket Grafana data source plugin (#240) gains annotation queries (Grafana's annotation editor can show Ket annotations without the sync).
 
+As built (Milestone H, #432): `Ket.Integrations.Annotations` (push), `Ket.Integrations.AnnotationPull` (pull) and the HTTP calls in `Ket.Integrations.Kinds.Grafana`. Decisions the plan left open or changed:
+
+- **Settings.** `annotations` (`push` default, `pull`, `both`), `annotation_kinds` (default every kind but `ai_routing`), `annotation_tags`, `dashboard_uid`, `tags`, `poll_interval_s` (15..86400, default 60) and `annotation_window_days` (1..90, default 7). The `events` setting of #239 is gone, and so is its bus mapping: deploys, releases, flags, incidents and script deploys are the automatic rows of `Ket.Annotations.Auto`. Only incidents of organization and instance alert rules, which have no project, are still posted one by one.
+- **Push.** Every write of a row emits `[:ket, :annotations, :changed]`; one `Jobs.Annotate` job per install and row reads the row as it is then and makes Grafana match, so retries and out-of-order jobs are harmless. A claim in the row's state keeps two jobs apart, and a create first searches Grafana for the `ket:id:` tag, so a lost answer never duplicates. `PATCH` carries only the changed fields. Only project-scoped rows are pushed; hidden rows and rows of a deselected kind are deleted in Grafana. Rows an outage or a new install left behind are pushed by a catch-up, 1000 per run.
+- **Pull.** Answers carry `updated` (checked in Grafana v12.1.1's source) and there is no webhook. The merge is three-way per field (`text`, `at`, `tags`) against `seen`, the content both sides agreed on last: a field changed on one side is taken, changed on both the later edit wins. Reading has no paging, so a full answer (1000) is split into two windows. A row missing from the answer is asked for by id (at most 50 per run) before it counts as deleted, so a changed filter, dashboard or window deletes nothing.
+- **Deletes.** Ket's row deleted in Grafana: hidden with `hidden_by` `grafana`, state `deleted`; unhiding creates it again. Grafana's row deleted in Grafana: deleted. Grafana's row hidden in Ket: stays in Grafana.
+- **Scope.** An env install writes what it pulls into its env, a project install into the project (`env_id` null); an organization install only pushes and says so when asked to pull. A wider range is `integrations.backfill`.
+- The data source plugin's annotation query came with #240 (`packages/grafana-datasource/pkg/plugin/annotations.go`).
+
 ## 22. Annotations in the UI
 
 - **Charts.** Every time-series chart (`ChartFrame`/`TimeSeries`, insights, dashboard tiles, the AI, crash and web analytics pages that draw time series) draws moments as hairline vertical markers and ranges as a faint band in the annotation's color, with a 16 px lane under the x-axis holding kind icons; several in one pixel column cluster into a count badge. Hover shows a card (text, kind, author or source, time, links to the entity, "Open in Grafana" for synced ones); click pins it.
@@ -750,6 +759,14 @@ As built (Milestone H, #431): `Ket.Annotations` (tables `annotations` and `annot
 - **Toggles.** A dashboard and insight toolbar toggle "Annotations" with a kind filter (stored in the URL), and per-kind settings under project settings → Annotations (§19) with env overrides.
 - **List.** `/annotations`: a `DataGrid` of annotations (time, kind, text, scope, env, source, author) with the usual filters and bulk hide/delete; rows open the chart range they mark.
 - Reduced motion: none of this animates beyond the shared popover motion.
+
+As built (Milestone H, #432): `apps/web/src/lib/annotations.ts` (placing, clustering, URL state) and `apps/web/src/components/annotations/` (provider, chart layer, card, form, toggle). Decisions the plan left open or changed:
+
+- **Layer.** `TimeSeries` calls one hook, `useAnnotationLayer`, so every time-series chart has it, without a prop, inside the environment routes' `AnnotationsProvider`; `AnnotationScope` names the dashboard or insight. Lines and bands are drawn on the uPlot canvas under the series. The lane is 20 px, its height is reserved while annotations load and when they are off, so nothing shifts. Charts under 120 px draw lines and bands only. Icons closer than 24 px become a count whose card lists all of them. Share and embed pages have no provider and draw none.
+- **Creating.** "Add annotation here" in the chart's context menu and point menu (`A`), "Add annotation…" in the toolbar button's menu and the tile menu, a click or a drag on the lane, Shift and drag on the plot.
+- **Toggle.** `?annotations=off` or a comma list of kinds; absent is all. On insights, dashboards and the metric editor.
+- **List.** `/annotations` in Product analytics. A row opens its insight, its dashboard, or page views around its time. Bulk hide, show and delete are one Op call per row, five at a time; the selection bar covers the filters, so the table does not move.
+- **Settings.** `/settings/annotations`; the Grafana install's page has an Annotations section (direction, kinds, tags, interval, last pull), its fields are in the integration's form.
 
 # Part E — Common
 
