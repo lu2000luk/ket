@@ -20,7 +20,7 @@ defmodule Ket.DataRequests.Definition do
   a member gave, so a stored form always has every setting.
   """
   alias Ket.Compliance.{DSR, Jurisdictions}
-  alias Ket.DataRequests.{Captcha, Copy, Form, Mail}
+  alias Ket.DataRequests.{Captcha, Copy, Form, Mail, Theme}
   alias Ket.{Error, Integrations}
   alias Ket.Messaging.Templates.Liquid
 
@@ -207,6 +207,7 @@ defmodule Ket.DataRequests.Definition do
     |> Enum.map(&(&1 || nil))
     |> Kernel.++(Enum.flat_map(f.fields, &field_problems/1))
     |> Kernel.++(email_problems(f.content))
+    |> Kernel.++(Theme.problems(f.theme))
   end
 
   defp dup(list), do: List.first(list -- Enum.uniq(list))

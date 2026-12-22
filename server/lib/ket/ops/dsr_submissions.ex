@@ -211,6 +211,10 @@ defmodule Ket.Ops.DsrSubmissions.List do
           env_id: Schemas.env_id(),
           form_id: %Schema{type: :string, description: "`dsf_` id"},
           status: %Schema{type: :string, enum: Submission.statuses()},
+          undecided: %Schema{
+            type: :boolean,
+            description: "true: only what waits for accept or reject (verified, needs_review)"
+          },
           type: %Schema{type: :string, enum: DSR.types()},
           dsr_id: %Schema{type: :string, description: "submissions that became this request"}
         }),
@@ -249,7 +253,7 @@ defmodule Ket.Ops.DsrSubmissions.List do
     toolset: :compliance,
     examples: [
       %{
-        input: %{env_id: Schemas.ids().env, status: "needs_review"},
+        input: %{env_id: Schemas.ids().env, undecided: true},
         output: %{submissions: [Schemas.example()], next: nil},
         note: "what waits for a decision"
       }
@@ -257,7 +261,7 @@ defmodule Ket.Ops.DsrSubmissions.List do
 
   @impl true
   def run(_actor, input, opts) do
-    filters = Map.take(input, [:form_id, :status, :type, :dsr_id, :limit, :after])
+    filters = Map.take(input, [:form_id, :status, :undecided, :type, :dsr_id, :limit, :after])
 
     with {:ok, {rows, next}} <- Submissions.list(opts[:target].env_id, filters),
          do: {:ok, %{submissions: Enum.map(rows, &Schemas.view/1), next: next}}

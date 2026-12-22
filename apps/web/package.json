@@ -14,6 +14,7 @@
     "bench:sizes": "node bench/sizes.mjs",
     "e2e": "playwright test -c e2e/playwright.config.ts --project e2e",
     "e2e:sdk-ui": "playwright test -c e2e/sdk-ui/playwright.config.ts",
+    "e2e:dsr": "playwright test -c e2e/dsr/playwright.config.ts",
     "e2e:sdk-tracing": "playwright test -c e2e/sdk-tracing/playwright.config.ts",
     "shots": "playwright test -c e2e/playwright.config.ts --project shots",
     "bench:route": "playwright test -c bench/playwright.config.ts route.spec.ts",

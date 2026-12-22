@@ -64,7 +64,11 @@ defmodule Ket.DataRequests.Captcha do
 
     with true <- c["mode"] != "off" and is_binary(c["integration"]),
          {:ok, i} <- install(f, c["integration"]) do
-      %{mode: c["mode"], endpoint: endpoint(i) <> "/"}
+      %{
+        mode: c["mode"],
+        endpoint: endpoint(i) <> "/",
+        script: String.trim_trailing(i.config["url"], "/") <> "/assets/widget.js"
+      }
     else
       _ -> nil
     end

@@ -16,8 +16,9 @@ defmodule Ket.DataRequests do
       connection, else `KET_SMTP_URL`).
     * `DSRStore` (`app:dsr_submissions`): an access export contains the person's submissions, an erasure redacts them.
 
-  `KetWeb.DataRequests` serves the public JSON endpoints under `/p/v1/dsr`; the hosted pages and the widget (#275)
-  call the same functions.
+    * `Page` (with `Theme` and `Markdown`): the HTML of the hosted pages, the preview and the widget's form, #275.
+
+  `KetWeb.DataRequests` serves the public endpoints and pages under `/p/v1/dsr`.
   """
   use Boundary,
     deps: [
@@ -41,7 +42,21 @@ defmodule Ket.DataRequests do
       Ket.Vault,
       Ket.Webhooks
     ],
-    exports: [Copy, Definition, DSRStore, Files, Form, Forms, Jobs.Sweep, Submission, Submissions]
+    exports: [
+      Assets,
+      Captcha,
+      Copy,
+      Definition,
+      DSRStore,
+      Files,
+      Form,
+      Forms,
+      Jobs.Sweep,
+      Markdown,
+      Page,
+      Submission,
+      Submissions
+    ]
 
   @doc "Oban contribution (`Ket.Jobs`): the hourly expiry and retention sweep."
   def jobs, do: [crontab: [Ket.DataRequests.Jobs.Sweep.cron()]]
