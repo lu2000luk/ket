@@ -1438,7 +1438,7 @@
         "windows",
         "freebsd"
       ],
-      "prometheus": "krm_check_tls_days_left",
+      "prometheus": "krm_check_tls_days_left_days",
       "stability": "ket",
       "unit": "d"
     },

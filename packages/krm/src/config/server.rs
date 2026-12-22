@@ -610,6 +610,7 @@ impl ServerConfig {
             }
         }
         custom::validate(&self.collectors, err);
+        custom::unresolved(self, err);
         // interval rules on the resolved values, so collector-level intervals are checked per metric too
         for rc in self.resolve() {
             if let Some(dl) = self.collectors.get(rc.name).and_then(|c| c.deadline)

@@ -184,6 +184,9 @@ fn schema_round_trips_against_the_types() {
     let mut errors = cfg.validate();
     // the custom collectors take a deadline only to say what to set instead
     errors.retain(|e| !e.contains("deadline: has no effect here"));
+    let secrets = errors.len();
+    errors.retain(|e| !(e.contains("the secret") && e.contains("has no value")));
+    assert_eq!(secrets - errors.len(), 6, "every vault reference Ket did not replace is named");
     assert!(errors.is_empty(), "{errors:?}");
     assert_eq!(serde_json::to_value(&cfg).unwrap(), full, "serialize(deserialize(x)) == x");
 

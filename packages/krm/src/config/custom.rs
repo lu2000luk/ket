@@ -938,6 +938,33 @@ fn logs(c: &LogsConfig, err: Err<'_>) {
     }
 }
 
+/// Ket replaces `vault:<name>` when it delivers a config, so one that is still here has no value (or never will: in
+/// krm.toml).
+pub fn unresolved(c: &ServerConfig, err: Err<'_>) {
+    fn walk(path: &str, v: &serde_json::Value, err: Err<'_>) {
+        match v {
+            serde_json::Value::String(s) if s.starts_with("vault:") => {
+                let name = &s["vault:".len()..];
+                err(
+                    path.into(),
+                    format!(
+                        "the secret {name:?} has no value: set it for this environment in Ket (Settings, Secrets), then \
+                         save the config again; in krm.toml write the value itself"
+                    ),
+                );
+            }
+            serde_json::Value::Array(a) => {
+                a.iter().enumerate().for_each(|(i, v)| walk(&format!("{path}.{i}"), v, err));
+            }
+            serde_json::Value::Object(o) => o.iter().for_each(|(k, v)| walk(&format!("{path}.{k}"), v, err)),
+            _ => {}
+        }
+    }
+    if let Ok(serde_json::Value::Object(o)) = serde_json::to_value(c) {
+        o.iter().for_each(|(k, v)| walk(k, v, err));
+    }
+}
+
 /// Replaces the values that may be secrets, so a printed config never shows one.
 pub fn mask(cfg: &mut ServerConfig) {
     fn hide(v: &mut String) {

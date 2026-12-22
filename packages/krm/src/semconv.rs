@@ -759,6 +759,7 @@ pub fn prom_name(name: &str, kind: Kind, unit: &str) -> String {
     let suffix = match unit {
         "By" => Some("bytes"),
         "s" => Some("seconds"),
+        "d" => Some("days"),
         "ms" => Some("milliseconds"),
         "Cel" => Some("celsius"),
         "Hz" => Some("hertz"),
