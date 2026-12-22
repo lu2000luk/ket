@@ -22,6 +22,65 @@ defmodule Ket.Krm.ConfigTest do
         )
   end
 
+  test "process watches and container sockets are checked as the agent checks them" do
+    check = fn collectors ->
+      Config.defaults() |> Config.merge(%{"collectors" => collectors}) |> Config.check()
+    end
+
+    paths = fn collectors -> for p <- check.(collectors), do: p.path end
+
+    watch = fn attrs ->
+      Map.merge(%{"name" => "db", "match" => %{"name" => "postgres"}}, attrs)
+    end
+
+    watches = fn list -> %{"process_watch" => %{"watches" => list}} end
+
+    assert check.(
+             watches.([
+               watch.(%{"aggregate" => "each"}),
+               watch.(%{"name" => "api", "match" => %{"pidfile" => "/x"}})
+             ])
+           ) == []
+
+    assert paths.(watches.([watch.(%{}), watch.(%{})])) == [
+             "collectors.process_watch.watches.1.name"
+           ]
+
+    assert paths.(watches.([watch.(%{"match" => %{}})])) == [
+             "collectors.process_watch.watches.0.match"
+           ]
+
+    assert paths.(watches.([watch.(%{"match" => %{"exe" => "/a(/"}})])) == [
+             "collectors.process_watch.watches.0.match.exe"
+           ]
+
+    assert paths.(
+             Map.put(
+               watches.([watch.(%{"match" => %{"container" => "web"}})]),
+               "containers",
+               %{"enabled" => false}
+             )
+           ) == ["collectors.process_watch.watches.0.match.container"]
+
+    # the schema's own rules: a name, a known aggregate, the bounds of top_n and ports
+    assert [_] = check.(watches.([%{"match" => %{"name" => "x"}}]))
+    assert [_] = check.(watches.([watch.(%{"aggregate" => "avg"})]))
+    assert ["collectors.processes.top_n"] = paths.(%{"processes" => %{"top_n" => 101}})
+    assert [_] = check.(%{"tcp" => %{"ports" => [0]}})
+
+    sockets = [
+      "unix:///run/podman/podman.sock",
+      "npipe:////./pipe/docker_engine",
+      "http://h:1",
+      "tcp://h:1"
+    ]
+
+    assert paths.(%{"containers" => %{"sockets" => sockets, "labels" => ["app", "/a(/"]}}) == [
+             "collectors.containers.sockets.3",
+             "collectors.containers.labels.1"
+           ]
+  end
+
   property "the highest level that sets a key wins and names the source" do
     check all(
             env <- one_of([constant(nil), member_of(@durations)]),

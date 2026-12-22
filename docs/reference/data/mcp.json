@@ -149075,7 +149075,7 @@
         "readOnlyHint": true,
         "title": "List the containers KRM agents report"
       },
-      "description": "List the containers KRM agents report.\n\nThe Containers tab of a node: one row per monitor and container (container.id, container.name) with the newest\nvalue of each container.* metric (CPU, memory usage and limit, IO, network, restarts, state, health) reported\nwithin lookback_s (default 300), with the container's labels (image, runtime). monitors narrows.\n\nRisk: read. Permission: analytics:read.\nExample input: {\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\"}",
+      "description": "List the containers KRM agents report.\n\nThe Containers tab of a node: one row per monitor and container (container.id, container.name) with the newest\nvalue of each container.* metric (CPU, memory usage and limit, IO, network, restarts, healthy) reported\nwithin lookback_s (default 300), with the container's labels (image, runtime). The state (running, exited, ...)\nis krm.container.state, 1 for the current state: read it with krm_metrics.latest. monitors narrows.\n\nRisk: read. Permission: analytics:read.\nExample input: {\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\"}",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -149613,7 +149613,7 @@
         "readOnlyHint": true,
         "title": "List the processes KRM agents report"
       },
-      "description": "List the processes KRM agents report.\n\nThe Processes tab of a node: one row per monitor and process (process.pid, process.name) with the newest value\nof each process.* metric (CPU, RSS, threads, FDs, IO, up) reported within lookback_s (default 300): the top N\nby CPU and memory each agent sends and its named process watches. monitors (ids, names, globs) narrows.\n\nRisk: read. Permission: analytics:read.\nExample input: {\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\",\"monitors\":[\"web-1\"]}",
+      "description": "List the processes KRM agents report.\n\nThe Processes tab of a node: one row per monitor and process (process.pid, process.name) with the newest value\nof each process.* metric (CPU, RSS, threads, FDs, IO, uptime) reported within lookback_s (default 300): the top N\nby CPU and memory each agent sends. Named process watches are the krm.watch.* metrics (krm.watch.up by watch):\nread them with krm_metrics.latest or krm_metrics.query. monitors (ids, names, globs) narrows.\n\nRisk: read. Permission: analytics:read.\nExample input: {\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\",\"monitors\":[\"web-1\"]}",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {

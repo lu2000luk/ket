@@ -322,7 +322,7 @@ defmodule Ket.Grafana.Generate do
          "CPU",
          prom_t(
            ctx,
-           "sum by (#{by}) (#{rate(prom("container.cpu.usage", "s", "counter"), m)})",
+           "avg by (#{by}) (#{prom("container.cpu.usage", "{cpu}", "gauge")}{#{m}})",
            "{{monitor}} {{container_name}}"
          ),
          "short"
@@ -358,7 +358,7 @@ defmodule Ket.Grafana.Generate do
          "Restarts",
          prom_t(
            ctx,
-           "sum by (#{by}) (increase(#{prom("krm.container.restarts", "{restart}", "counter")}{#{m}}[$__range]))",
+           "sum by (#{by}) (increase(#{prom("container.restarts", "{restart}", "counter")}{#{m}}[$__range]))",
            "{{monitor}} {{container_name}}"
          ),
          "short"

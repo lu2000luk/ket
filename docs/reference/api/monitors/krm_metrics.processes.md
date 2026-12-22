@@ -19,8 +19,9 @@ GET /api/v1/environments/{env_id}/krm-metrics/processes
 | MCP tool | [`krm_metrics_processes`](../../mcp/monitors.md#krm_metrics_processes) |
 
 The Processes tab of a node: one row per monitor and process (process.pid, process.name) with the newest value
-of each process.* metric (CPU, RSS, threads, FDs, IO, up) reported within lookback_s (default 300): the top N
-by CPU and memory each agent sends and its named process watches. monitors (ids, names, globs) narrows.
+of each process.* metric (CPU, RSS, threads, FDs, IO, uptime) reported within lookback_s (default 300): the top N
+by CPU and memory each agent sends. Named process watches are the krm.watch.* metrics (krm.watch.up by watch):
+read them with krm_metrics.latest or krm_metrics.query. monitors (ids, names, globs) narrows.
 
 ## Parameters
 

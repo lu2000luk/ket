@@ -939,8 +939,9 @@ defmodule Ket.Ops.Krm.MetricsProcesses do
     summary: "List the processes KRM agents report",
     description: """
     The Processes tab of a node: one row per monitor and process (process.pid, process.name) with the newest value
-    of each process.* metric (CPU, RSS, threads, FDs, IO, up) reported within lookback_s (default 300): the top N
-    by CPU and memory each agent sends and its named process watches. monitors (ids, names, globs) narrows.
+    of each process.* metric (CPU, RSS, threads, FDs, IO, uptime) reported within lookback_s (default 300): the top N
+    by CPU and memory each agent sends. Named process watches are the krm.watch.* metrics (krm.watch.up by watch):
+    read them with krm_metrics.latest or krm_metrics.query. monitors (ids, names, globs) narrows.
     """,
     permission: "analytics:read",
     scope: :environment,
@@ -989,8 +990,9 @@ defmodule Ket.Ops.Krm.MetricsContainers do
     summary: "List the containers KRM agents report",
     description: """
     The Containers tab of a node: one row per monitor and container (container.id, container.name) with the newest
-    value of each container.* metric (CPU, memory usage and limit, IO, network, restarts, state, health) reported
-    within lookback_s (default 300), with the container's labels (image, runtime). monitors narrows.
+    value of each container.* metric (CPU, memory usage and limit, IO, network, restarts, healthy) reported
+    within lookback_s (default 300), with the container's labels (image, runtime). The state (running, exited, ...)
+    is krm.container.state, 1 for the current state: read it with krm_metrics.latest. monitors narrows.
     """,
     permission: "analytics:read",
     scope: :environment,

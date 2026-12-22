@@ -236,11 +236,18 @@ defmodule Ket.AlertRules.KrmStateTest do
               not like(r.name, "Railway %")
       )
 
-    assert length(krm) == 6
+    assert length(krm) == 7
     refute Enum.any?(krm, & &1.enabled)
     assert Enum.all?(krm, &(&1.routes == []))
     assert %{no_data: :keep} = Enum.find(krm, &(&1.name == "TLS certificate expiring"))
     assert %{no_data: :alert} = Enum.find(krm, &(&1.name == "Node disk almost full"))
+
+    assert %{
+             no_data: :keep,
+             group_by: ["monitor", "watch"],
+             filters: %{"alert_if_absent" => "true"}
+           } =
+             Enum.find(krm, &(&1.name == "Watched process down"))
 
     # an org seeded before #556: no marker, no KRM rules; the next tick seeds them, the one after does not
     Repo.delete_all(from r in Rule, where: like(r.metric, "krm.%") or like(r.name, "Railway %"))
@@ -253,7 +260,7 @@ defmodule Ket.AlertRules.KrmStateTest do
     assert Repo.aggregate(
              from(r in Rule, where: like(r.metric, "krm.%") and not like(r.name, "Railway %")),
              :count
-           ) == 6
+           ) == 7
 
     assert Repo.aggregate(from(r in Rule, where: like(r.name, "Railway %")), :count) == 5
   end
