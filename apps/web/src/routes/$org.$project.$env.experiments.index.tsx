@@ -3,7 +3,7 @@
 // the setup wizard; metrics have their own page.
 
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { FlaskConical, Plus } from "lucide-react";
+import { Archive, Flag, FlaskConical, Plus } from "lucide-react";
 import { useState } from "react";
 import { ViewBand } from "@/components/dashboards/view-page";
 import { type Column, DataGrid } from "@/components/data-grid";
@@ -16,7 +16,7 @@ import { EmptyState, QueryError } from "@/components/states";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { useOpQuery } from "@/lib/api";
+import { useOpMutation, useOpQuery } from "@/lib/api";
 import { useOpPages } from "@/lib/data";
 import {
   daysBetween,
@@ -27,6 +27,7 @@ import {
 } from "@/lib/experiments";
 import { formatAgo, formatDateTime, type MessageKey, t } from "@/lib/i18n";
 import { can } from "@/lib/session";
+import { toast } from "@/lib/toast";
 import { useDebounced } from "@/lib/use-debounced";
 
 export const Route = createFileRoute("/$org/$project/$env/experiments/")({
@@ -53,6 +54,10 @@ function ExperimentsPage() {
     ...(status ? { status } : { archived: false }),
     ...(needle ? { q: needle } : {}),
   };
+  const archive = useOpMutation("experiments.archive", {
+    onSuccess: () => toast.success(t("exp.archived_done")),
+    onError: (e) => toast.error(e),
+  });
   const list = useOpPages<{
     experiments: Experiment[];
     next: string | null;
@@ -188,6 +193,27 @@ function ExperimentsPage() {
           rowKey={(e) => e.id}
           loading={list.isPending}
           onOpen={(e) => void navigate({ href: `${base}/${encodeURIComponent(e.key)}` })}
+          rowActions={(e) => [
+            !!e.flag_key && {
+              id: "flag",
+              label: t("exp.open_flag"),
+              icon: <Flag aria-hidden />,
+              href: `${flagsBase}/${encodeURIComponent(e.flag_key)}`,
+            },
+            canWrite &&
+              e.status !== "running" &&
+              e.status !== "archived" && {
+                id: "archive",
+                label: t("exp.archive"),
+                icon: <Archive aria-hidden />,
+                destructive: true,
+                confirm: {
+                  title: t("exp.archive_title", { name: e.name }),
+                  description: t("exp.archive_body"),
+                },
+                onSelect: () => archive.mutateAsync({ env_id: env.id, id: e.key }),
+              },
+          ]}
           toolbar={
             <FilterBar
               filters={[

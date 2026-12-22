@@ -297,7 +297,7 @@ test("ket dev re-runs ket types on --types-interval: prints changes only, report
       until: Promise.resolve(),
     });
     assert.equal(bad, 1);
-    assert.match(err, /--types-interval takes seconds/);
+    assert.match(err, /--types-interval is not a number of seconds\n {2}Fix: /);
   } finally {
     delete process.env.KET_TOKEN;
     await srv.close();

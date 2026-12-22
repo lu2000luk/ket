@@ -34,7 +34,12 @@ const quote = (v: string) => `'${v.replace(/\\/g, "\\\\").replace(/'/g, "\\'")}'
 
 function Loading() {
   return (
-    <div className="flex flex-col gap-2 p-2" role="status" aria-label={t("state.loading")}>
+    <div
+      className="flex flex-col gap-2 p-2"
+      role="status"
+      aria-busy="true"
+      aria-label={t("state.loading")}
+    >
       <Skeleton className="h-5 w-full" />
       <Skeleton className="h-5 w-3/4" />
       <Skeleton className="h-5 w-1/2" />

@@ -3,11 +3,18 @@
 // prompt is a numbered or plain line read from stdin, and nothing is colored.
 import type { Key, Term } from "./term.ts";
 
+/** A failure for the person at the terminal: what happened and why (`message`), and what to do about it (`fix`). */
 export class SetupError extends Error {
   exit: number;
-  constructor(message: string, exit = 1) {
+  fix: string;
+  constructor(message: string, exit: number, fix: string) {
     super(message);
     this.exit = exit;
+    this.fix = fix;
+  }
+  /** as `ket-setup` prints it after the ✖ */
+  get text(): string {
+    return this.fix === "" ? this.message : `${this.message}\n  Fix: ${this.fix}`;
   }
 }
 
@@ -56,7 +63,7 @@ export function makeUi(t: Term): Ui {
     if (k.ctrl && (k.name === "c" || k.name === "d")) {
       t.raw(false);
       t.write(`${ESC}?25h\n`);
-      throw new SetupError("cancelled", 130);
+      throw new SetupError("cancelled", 130, "");
     }
     return k;
   };
@@ -66,7 +73,11 @@ export function makeUi(t: Term): Ui {
     // never echo the answer itself: it may be a password (a hidden line's newline is not echoed either)
     if (t.echo || secret) t.write("\n");
     if (l === null) {
-      throw new SetupError("no answer: input ended (answer every prompt on stdin)", 2);
+      throw new SetupError(
+        "no answer: the input ended before the last question",
+        2,
+        "run ket-setup in a terminal, pass --yes for the defaults, or --bill bill.toml for an unattended install",
+      );
     }
     // a secret keeps its spaces, as in TTY mode
     return secret ? l : l.trim();

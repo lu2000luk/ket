@@ -102,7 +102,7 @@ function Usage() {
   ];
 
   return (
-    <div className="flex min-w-0 flex-col gap-8">
+    <div className="shows-in-order flex min-w-0 flex-col gap-8">
       <KpiStrip label={t("flags.usage_kpis")}>
         <KpiCard
           compare={false}

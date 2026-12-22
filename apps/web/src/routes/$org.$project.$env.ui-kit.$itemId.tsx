@@ -22,6 +22,7 @@ import {
 import { type FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import type { Seed } from "@/components/agent/conversation";
 import { canUseHelper } from "@/components/agent/helper";
+import { ErrorFix } from "@/components/error-fix";
 import { useFeedbackSettings } from "@/components/feedback/parts";
 import { branchesOf, useRepo } from "@/components/git/shared";
 import { Page, PageHeader } from "@/components/page";
@@ -46,6 +47,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsList, TabsTab } from "@/components/ui/tabs";
 import { UiKitAgent } from "@/components/ui-kit/agent-tab";
 import { BindDialog, SlotBadge } from "@/components/ui-kit/bind-dialog";
@@ -72,7 +74,7 @@ import { PreviewPanel } from "@/components/ui-kit/preview-panel";
 import { ApiError, invalidateOp, useApi, useOpMutation, useOpQuery } from "@/lib/api";
 import { t } from "@/lib/i18n";
 import { can } from "@/lib/session";
-import { errorMessage, toast } from "@/lib/toast";
+import { toast } from "@/lib/toast";
 import {
   BUDGET_KB,
   changes,
@@ -513,7 +515,9 @@ function Editor({ item, branch, tab }: { item: UiItem; branch: string; tab: Tab 
                   </Button>
                 )}
               </div>
-              {filesQ.isPending ? null : (
+              {filesQ.isPending ? (
+                <Skeleton className="m-1 h-32" />
+              ) : (
                 <FileTree
                   nodes={fileTree([...Object.keys(files), ...loaded.binary])}
                   open={openFile}
@@ -666,7 +670,8 @@ function Editor({ item, branch, tab }: { item: UiItem; branch: string; tab: Tab 
         </div>
       )}
 
-      {tab === "locales" && (
+      {tab === "locales" && filesQ.isPending && <Skeleton className="h-96 rounded-xl" />}
+      {tab === "locales" && !filesQ.isPending && (
         <div className="grid min-w-0 gap-4 2xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
           <LocaleMatrix
             files={files}
@@ -798,7 +803,7 @@ function DuplicateDialog({
   const params = Route.useParams();
   const navigate = useNavigate();
   const [name, setName] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
   const dup = useOpMutation<CommitResult>("ui_kit.duplicate");
   const valid = /^[a-z0-9][a-z0-9-]{0,62}$/.test(name);
   async function submit(e: FormEvent) {
@@ -816,7 +821,7 @@ function DuplicateDialog({
           search: { branch },
         });
     } catch (err) {
-      setError(errorMessage(err));
+      setError(err);
     }
   }
   return (
@@ -835,11 +840,7 @@ function DuplicateDialog({
                 autoFocus
               />
             </Field>
-            {error && (
-              <p role="alert" className="text-destructive-foreground text-sm">
-                {error}
-              </p>
-            )}
+            <ErrorFix error={error} className="text-sm" />
           </DialogPanel>
           <DialogFooter>
             <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>

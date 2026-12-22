@@ -17,6 +17,7 @@
     "e2e:dsr": "playwright test -c e2e/dsr/playwright.config.ts",
     "e2e:sdk-tracing": "playwright test -c e2e/sdk-tracing/playwright.config.ts",
     "shots": "playwright test -c e2e/playwright.config.ts --project shots",
+    "shift": "playwright test -c e2e/playwright.config.ts --project shift",
     "bench:route": "playwright test -c bench/playwright.config.ts route.spec.ts",
     "bench:view": "playwright test -c bench/playwright.config.ts view.spec.ts",
     "gen:ops": "node scripts/gen-ops.mjs",

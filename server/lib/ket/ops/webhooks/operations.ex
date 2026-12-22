@@ -269,7 +269,7 @@ defmodule Ket.Ops.IncomingWebhooks.Deliveries do
     ran the handlers), duplicate (a redelivery inside the provider's window, acknowledged without a second run) or
     rejected with the reason (source_ip, missing_signature, stale_timestamp, bad_signature, payload_too_large,
     invalid_body), the client IP and body size. Bodies and headers are never logged; replay a received one with
-    incoming_webhooks.replay. Kept 30 days.
+    incoming_webhooks.replay. Kept KET_WEBHOOK_DELIVERY_RETENTION_DAYS (30 by default).
     """,
     permission: "pipelines:read",
     scope: :environment,

@@ -160,3 +160,20 @@
   --brand-subtle: color-mix(in srgb, var(--brand-ring) 16%, transparent);
   --sidebar-accent: var(--gray-300);
 }
+
+/* the system fonts shown until the web fonts arrive, scaled to their width and line height: the swap moves nothing */
+@font-face {
+  font-family: "Inter Fallback";
+  src: local("Arial"), local("Helvetica"), local("Liberation Sans");
+  size-adjust: 107.06%;
+  ascent-override: 90.49%;
+  descent-override: 22.56%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: "Geist Mono Fallback";
+  src: local("Courier New"), local("Menlo"), local("Liberation Mono");
+  ascent-override: 100.5%;
+  descent-override: 29.5%;
+  line-gap-override: 0%;
+}

@@ -1,6 +1,6 @@
 //! `krm`: the KetResourceMonitor CLI (26 §11.1).
 
-use std::io::Read;
+use std::io::{IsTerminal, Read};
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::Arc;
@@ -120,6 +120,9 @@ enum ServiceCmd {
         /// Also delete krm.toml, the buffer and the saved token
         #[arg(long)]
         purge: bool,
+        /// Do not ask before --purge deletes
+        #[arg(long, short)]
+        yes: bool,
         #[command(flatten)]
         how: InitArgs,
     },
@@ -185,7 +188,11 @@ enum BufferCmd {
     /// Size, batches, oldest age and drops
     Stats,
     /// Delete every buffered batch
-    Clear,
+    Clear {
+        /// Do not ask
+        #[arg(long, short)]
+        yes: bool,
+    },
 }
 
 #[derive(Subcommand)]
@@ -247,7 +254,7 @@ fn main() -> ExitCode {
     match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
-            eprintln!("krm: {e}");
+            eprintln!("krm: {}", krm::hint::with_fix(&e));
             ExitCode::FAILURE
         }
     }
@@ -289,6 +296,17 @@ fn runtime(threads: usize) -> Result<tokio::runtime::Runtime, String> {
     tokio::runtime::Builder::new_multi_thread().worker_threads(threads).enable_all().build().map_err(|e| e.to_string())
 }
 
+/// Asks on a terminal before something is lost; without one (a script) the command itself is the decision.
+fn confirm(question: &str) -> Result<(), String> {
+    if !std::io::stdin().is_terminal() {
+        return Ok(());
+    }
+    eprint!("{question} [y/N] ");
+    let mut line = String::new();
+    std::io::stdin().read_line(&mut line).map_err(|e| e.to_string())?;
+    if matches!(line.trim(), "y" | "Y" | "yes") { Ok(()) } else { Err("nothing was deleted".into()) }
+}
+
 fn buffer_cmd(path: Option<&std::path::Path>, cmd: &BufferCmd) -> Result<(), String> {
     let b = load(path)?;
     let dir = b.buffer_dir.clone().unwrap_or_else(buffer::default_dir);
@@ -299,8 +317,11 @@ fn buffer_cmd(path: Option<&std::path::Path>, cmd: &BufferCmd) -> Result<(), Str
         BufferCmd::Stats => {
             println!("{}", pretty(&serde_json::json!({"stats": buf.stats(scheduler::now_ms()), "recovered": rec})));
         }
-        BufferCmd::Clear => {
+        BufferCmd::Clear { yes } => {
             let n = buf.len();
+            if n > 0 && !yes {
+                confirm(&format!("Delete {n} batches Ket has not received yet? This cannot be undone."))?;
+            }
             buf.clear().map_err(|e| e.to_string())?;
             println!("cleared {n} batches");
         }
@@ -378,7 +399,10 @@ fn service_cmd(config: Option<&std::path::Path>, cmd: ServiceCmd) -> Result<(), 
             };
             finish(&service::install(init, &layout, &opts, existing)?, how.print)
         }
-        ServiceCmd::Uninstall { purge, how } => {
+        ServiceCmd::Uninstall { purge, yes, how } => {
+            if purge && !yes && !how.print {
+                confirm("Delete krm.toml, the saved token and the buffered data of this machine too?")?;
+            }
             let init = init_of(&how)?;
             finish(&service::uninstall(init, &Layout::new(init, &env), config, purge), how.print)
         }

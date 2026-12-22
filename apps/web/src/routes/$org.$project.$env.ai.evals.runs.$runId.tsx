@@ -22,6 +22,7 @@ import {
   SheetPopup,
   SheetTitle,
 } from "@/components/ui/sheet";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import {
   bestPerColumn,
@@ -91,6 +92,7 @@ function RunPage() {
   return (
     <Page>
       <PageHeader
+        loading={datasets.isPending}
         breadcrumb={[
           { label: t("aio.evals_title"), href: `${base}/evals` },
           { label: r.name ?? r.id },
@@ -100,7 +102,12 @@ function RunPage() {
           <>
             <StatusBadge status={r.status} />
             <span>
-              {t("aio.dataset")}: {ds?.name ?? ds?.slug ?? r.dataset_id}
+              {t("aio.dataset")}:{" "}
+              {datasets.isPending ? (
+                <Skeleton className="inline-block h-3 w-20 align-middle" />
+              ) : (
+                (ds?.name ?? ds?.slug ?? r.dataset_id)
+              )}
             </span>
             <span>
               {t("aio.started")} <Ago iso={r.started_at ?? r.inserted_at} />

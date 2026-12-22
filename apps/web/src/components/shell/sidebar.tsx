@@ -52,7 +52,7 @@ import { useApi, useOpQuery } from "@/lib/api";
 import { formatNumber, t } from "@/lib/i18n";
 import { findNav, NAV, type NavSection } from "@/lib/nav";
 import { can, instanceQuery, type Me, type MeProject } from "@/lib/session";
-import { type Pin as PinEntry, type Pins, useSectionOpen } from "@/lib/sidebar";
+import { type Pin as PinEntry, type Pins, useRemembered, useSectionOpen } from "@/lib/sidebar";
 import { setTheme } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 import type { Scope } from "./app-shell";
@@ -293,7 +293,7 @@ export function EnvNav({ base, project }: { base: string; project: MeProject }) 
           })}
         </NavGroup>
       )}
-      <SharedPins base={base} rest={rest} project={project} />
+      <SharedPins key={project.id} base={base} rest={rest} project={project} />
       {rail ? (
         <div className="flex flex-col items-center gap-1 border-sidebar-border border-t pt-2">
           {sections.map((s) => (
@@ -491,7 +491,7 @@ function SharedPins({
     { project_id: project.id, pinned: true },
     { enabled: can(project, "insights:read"), retry: false },
   );
-  const list = q.data?.dashboards ?? [];
+  const list = useRemembered(`dashboards:${project.id}`, q.data?.dashboards);
   if (list.length === 0) return null;
   return (
     <NavGroup id="shared-dashboards" label={t("views.nav_dashboards")}>

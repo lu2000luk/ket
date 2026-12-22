@@ -108,6 +108,11 @@ test("args: restore takes one source as --from or the argument; its flags belong
   const b = parseArgs(["restore", "--from", "file:///x.ketbak", "--bill", "bill.toml"]);
   assert.ok(typeof b !== "string" && b.from === "file:///x.ketbak" && b.bill === "bill.toml");
   assert.equal(parseArgs(["restore", "a", "--from", "b"]), "one backup source");
+  assert.match(String(parseArgs(["--health-timeout", "5"])), /10 to 86400/);
+  assert.equal(
+    (parseArgs(["--health-timeout", "1800"]) as { healthTimeout: number }).healthTimeout,
+    1800,
+  );
   assert.match(String(parseArgs(["--from", "s3://b/k"])), /belong to restore/);
   assert.match(String(parseArgs(["restore", "a", "b"])), /unexpected argument b/);
 });
@@ -139,7 +144,12 @@ test("keys: the header and the install's keyring decide the passphrase and the k
     contents: { keyring: false },
     encryption: { recipients: [{ type: "keyring", kid: "k2" }] },
   });
-  assert.throws(() => keyPlan(keyringOnly, gen), /paste the keyring/);
+  assert.throws(
+    () => keyPlan(keyringOnly, gen),
+    (e: unknown) => {
+      return e instanceof SetupError && /paste the keyring/.test(e.fix);
+    },
+  );
   assert.deepEqual(keyPlan(keyringOnly, old), {
     needPassphrase: false,
     keyringFromBackup: false,

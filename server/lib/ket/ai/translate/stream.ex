@@ -151,7 +151,7 @@ defmodule Ket.AI.Translate.Stream do
   defp emit(acc, %{ended: true} = s, _evs), do: {acc, s}
 
   defp emit(acc, s, [{:error, msg} | _]) do
-    e = Error.new(:upstream_error, "provider: " <> msg)
+    e = Error.new(:upstream_error, "provider: " <> msg, %{own_message: true})
     {[acc, Formats.stream_error(s.ingress, e, s.rid)], %{s | ended: true}}
   end
 

@@ -4,6 +4,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { CircleAlert, CircleCheck, Info } from "lucide-react";
 import { useState } from "react";
+import { ErrorFix } from "@/components/error-fix";
 import { JsonView, StatusBadge } from "@/components/settings/kit";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -22,7 +23,6 @@ import { useOpMutation, useOpQuery } from "@/lib/api";
 import { requireMe } from "@/lib/guards";
 import { formatAgo, formatDateTime, type MessageKey, t } from "@/lib/i18n";
 import type { Proposal } from "@/lib/mcp";
-import { errorMessage } from "@/lib/toast";
 
 export const Route = createFileRoute("/approve/$proposalId")({
   validateSearch: (s: Record<string, unknown>): { org?: string } =>
@@ -68,7 +68,9 @@ function ProposalCard({ orgId }: { orgId: string }) {
       <CardPanel>
         <Alert variant="error">
           <CircleAlert aria-hidden />
-          <AlertDescription>{errorMessage(q.error)}</AlertDescription>
+          <AlertDescription>
+            <ErrorFix error={q.error} className="text-sm" />
+          </AlertDescription>
         </Alert>
       </CardPanel>
     );
@@ -166,7 +168,9 @@ function ProposalCard({ orgId }: { orgId: string }) {
         {error && (
           <Alert variant="error">
             <CircleAlert aria-hidden />
-            <AlertDescription>{errorMessage(error)}</AlertDescription>
+            <AlertDescription>
+              <ErrorFix error={error} className="text-sm" />
+            </AlertDescription>
           </Alert>
         )}
         {p.status === "pending" && blocked && (

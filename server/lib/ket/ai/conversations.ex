@@ -44,7 +44,6 @@ defmodule Ket.AI.Conversations do
   @system ~w(system developer)
   @timeout_ms 5
   @idle_ms 1_800_000
-  @retention_ms 90 * 86_400_000
   @pin_ttl_min 60
 
   @type ident :: %{
@@ -658,7 +657,7 @@ defmodule Ket.AI.Conversations do
   end
 
   @doc """
-  Retention: deletes conversations ended more than `conversation_retention_ms` (90 days) ago, their `ai_conversations`
+  Retention: deletes conversations ended more than `KET_AI_CONVERSATION_RETENTION_DAYS` (default 90) ago, their `ai_conversations`
   row and their `shard_state` entry, at most `limit` per call. Untrusted session ids would otherwise grow both tables
   forever.
   """
@@ -667,7 +666,7 @@ defmodule Ket.AI.Conversations do
     cutoff =
       DateTime.add(
         DateTime.utc_now(),
-        -Keyword.get(opts, :retention_ms, cfg(:conversation_retention_ms, @retention_ms)),
+        -Keyword.get(opts, :retention_ms, retention_ms()),
         :millisecond
       )
 
@@ -684,6 +683,8 @@ defmodule Ket.AI.Conversations do
     {n, _} = Repo.delete_all(from c in Conversation, where: c.id in ^ids)
     {:ok, n}
   end
+
+  defp retention_ms, do: Ket.Config.setting(:ai_conversation_retention_days) * 86_400_000
 
   @doc false
   def end_op(state, fallback, cutoff_ms, now) do

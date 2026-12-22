@@ -114,6 +114,17 @@ defmodule Ket.Config do
     wal_fsync: [type: {:in, [:group, :interval_10ms, :none]}, default: :group],
     crash_spool_max_bytes: [type: :pos_integer, default: 5 * 1024 * 1024 * 1024],
     crash_spool_retention_s: [type: :pos_integer, default: 7 * 86_400],
+    query_timeout_s: [type: :pos_integer, default: 30],
+    query_memory_max_bytes: [type: :pos_integer, default: 2_000_000_000],
+    session_ttl_days: [type: :pos_integer, default: 14],
+    oauth_refresh_ttl_days: [type: :pos_integer, default: 30],
+    crash_attachment_retention_days: [type: :pos_integer, default: 30],
+    debug_artifact_retention_days: [type: :pos_integer, default: 180],
+    ai_conversation_retention_days: [type: :pos_integer, default: 90],
+    job_history_retention_days: [type: :pos_integer, default: 30],
+    webhook_delivery_retention_days: [type: :pos_integer, default: 30],
+    webhook_disable_after_days: [type: :pos_integer, default: 5],
+    upload_max_mb: [type: :pos_integer, default: 200],
     symbolizer_bin: [type: :string, default: "ket-symbolizer"],
     symbolizer_memory_max: [type: :pos_integer, default: 1_610_612_736],
     symbolizer_threads: [type: :pos_integer, default: 2],
@@ -306,6 +317,23 @@ defmodule Ket.Config do
     {:crash_spool_max_bytes, "KET_CRASH_SPOOL_MAX_BYTES", :pos_int, false},
     # spooled attachments older than this are deleted by Ket.Crashes.Janitor until #89 uploads them
     {:crash_spool_retention_s, "KET_CRASH_SPOOL_RETENTION_S", :pos_int, false},
+    # limits of one dashboard, script or API read of the analytics database (01 §6.2)
+    {:query_timeout_s, "KET_QUERY_TIMEOUT_S", {:int, 5, 600}, false},
+    {:query_memory_max_bytes, "KET_QUERY_MEMORY_MAX_BYTES",
+     {:int, 100_000_000, 1_000_000_000_000}, false},
+    # retention, lifetimes and sizes an instance admin may change (01 §10.4)
+    {:session_ttl_days, "KET_SESSION_TTL_DAYS", {:int, 1, 365}, false},
+    {:oauth_refresh_ttl_days, "KET_OAUTH_REFRESH_TTL_DAYS", {:int, 1, 365}, false},
+    {:crash_attachment_retention_days, "KET_CRASH_ATTACHMENT_RETENTION_DAYS", {:int, 1, 365},
+     false},
+    {:debug_artifact_retention_days, "KET_DEBUG_ARTIFACT_RETENTION_DAYS", {:int, 1, 3650}, false},
+    {:ai_conversation_retention_days, "KET_AI_CONVERSATION_RETENTION_DAYS", {:int, 1, 3650},
+     false},
+    {:job_history_retention_days, "KET_JOB_HISTORY_RETENTION_DAYS", {:int, 1, 365}, false},
+    {:webhook_delivery_retention_days, "KET_WEBHOOK_DELIVERY_RETENTION_DAYS", {:int, 1, 365},
+     false},
+    {:webhook_disable_after_days, "KET_WEBHOOK_DISABLE_AFTER_DAYS", {:int, 1, 90}, false},
+    {:upload_max_mb, "KET_UPLOAD_MAX_MB", {:int, 1, 2048}, false},
     # ket-symbolizer sidecar on jobs nodes (06 §2.5.2): binary path or name on PATH, cgroup memory.max in bytes, worker
     # threads, process | nocgroup, the work dir, and the cap on the caches it keeps mapped
     {:symbolizer_bin, "KET_SYMBOLIZER_BIN", :string, false},
@@ -454,7 +482,16 @@ defmodule Ket.Config do
     cloudflare_api_max_pages: :live,
     cloudflare_max_accounts: :live,
     cloudflare_max_services: :live,
-    cloudflare_flush_s: :live
+    cloudflare_flush_s: :live,
+    session_ttl_days: :live,
+    oauth_refresh_ttl_days: :live,
+    crash_attachment_retention_days: :live,
+    debug_artifact_retention_days: :live,
+    ai_conversation_retention_days: :live,
+    job_history_retention_days: :live,
+    webhook_delivery_retention_days: :live,
+    webhook_disable_after_days: :live,
+    upload_max_mb: :live
   ]
 
   # KET_TRUSTED_PROXIES presets (Ket.Proxy.Presets.names/0, kept equal by Ket.ProxyTest)
@@ -482,6 +519,10 @@ defmodule Ket.Config do
     {^key, var, type, _} = List.keyfind(@vars, key, 0)
     {var, type}
   end
+
+  @doc "The effective value of a key: what this node booted with (or an admin stored since), else its default."
+  @spec setting(atom) :: term
+  def setting(key), do: Application.get_env(:ket, :boot, [])[key] || default(key)
 
   @doc "The default of a config key (nil when it has none)."
   def default(key), do: get_in(@schema, [key, :default])
@@ -535,7 +576,7 @@ defmodule Ket.Config do
       %{
         name: var,
         key: Atom.to_string(key),
-        type: Map.get(@type_names, parser, "enum"),
+        type: type_name(parser),
         values: Map.get(@enum_values, parser) || if(parser == :proxies, do: @proxy_presets),
         default: env_value(parser, default(key)),
         required: required_text(required),
@@ -544,6 +585,9 @@ defmodule Ket.Config do
       }
     end
   end
+
+  defp type_name({:int, min, max}), do: "integer #{min}–#{max}"
+  defp type_name(parser), do: Map.get(@type_names, parser, "enum")
 
   defp setting_text(nil), do: nil
   defp setting_text(mode), do: Atom.to_string(mode)
@@ -1113,6 +1157,13 @@ defmodule Ket.Config do
     case Integer.parse(raw) do
       {n, ""} when n >= 0 -> {:ok, n}
       _ -> {:error, "a non-negative integer"}
+    end
+  end
+
+  defp parse({:int, min, max}, raw) do
+    case Integer.parse(raw) do
+      {n, ""} when n in min..max//1 -> {:ok, n}
+      _ -> {:error, "an integer from #{min} to #{max}"}
     end
   end
 

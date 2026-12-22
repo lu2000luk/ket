@@ -5,7 +5,7 @@
 
 import type { Schemas } from "@ket/api";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { ArrowLeft, Blocks, Cable, Plus, Search } from "lucide-react";
+import { ArrowLeft, Blocks, Cable, Plus, RefreshCw, Search, Trash2 } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
 import { kindIcon } from "@/components/brand-icons";
 import { type Column, DataGrid } from "@/components/data-grid";
@@ -103,13 +103,16 @@ export const statText = (k: string, v: unknown) => {
 };
 const runLabel = (k: string | undefined) => (k ? label(`integrations.run.${k}`, k) : "—");
 
-function useKinds(orgId: string) {
+const NO_KINDS: Kind[] = [];
+
+/** undefined while they load */
+function useKinds(orgId: string): Kind[] | undefined {
   const q = useOpQuery<Schemas["IntegrationsKindsOutput"]>(
     "integrations.kinds",
     { org_id: orgId },
     { staleTime: Number.POSITIVE_INFINITY },
   );
-  return q.data?.kinds ?? [];
+  return q.isPending ? undefined : (q.data?.kinds ?? NO_KINDS);
 }
 
 /** A kind's logo (a neutral block for kinds without one) and its title. */
@@ -249,7 +252,8 @@ export function IntegrationList({
 }) {
   const scope = scopeOf(place);
   const navigate = useNavigate();
-  const kinds = useKinds(place.orgId);
+  const known = useKinds(place.orgId);
+  const kinds = known ?? NO_KINDS;
   const q = useOpPages<Schemas["IntegrationsListOutput"]>("integrations.list", {
     ...scope,
     limit: 200,
@@ -267,6 +271,8 @@ export function IntegrationList({
   }, [q.data, kinds]);
   const byId = new Map(rows.map((r) => [r.id, r]));
   const catOf = (i: Install) => kinds.find((k) => k.kind === i.kind)?.category;
+  const check = useSave<Install>("integrations.check_now", undefined, t("integrations.check_done"));
+  const remove = useSave("integrations.delete");
   const columns: Column<Install>[] = [
     {
       id: "name",
@@ -364,9 +370,10 @@ export function IntegrationList({
           id="integrations"
           label={t("integrations.title")}
           columns={columns}
-          rows={q.isPending ? undefined : rows}
+          rows={q.isPending || !known ? undefined : rows}
           paging={q}
-          loading={q.isPending}
+          // grouped by the category of its kind
+          loading={q.isPending || !known}
           rowKey={(i) => i.id ?? ""}
           group={
             new Set(rows.map(catOf)).size > 1
@@ -374,6 +381,26 @@ export function IntegrationList({
               : undefined
           }
           onOpen={(i) => void navigate({ href: `${base}/${i.id}` })}
+          rowActions={(i) => [
+            canWrite && {
+              id: "check",
+              label: t("integrations.check_now"),
+              icon: <RefreshCw aria-hidden />,
+              onSelect: () => check.mutate({ ...scope, id: i.id }),
+            },
+            canWrite &&
+              (!place.project || i.scope !== "org") && {
+                id: "delete",
+                label: t("settings.delete"),
+                icon: <Trash2 aria-hidden />,
+                destructive: true,
+                confirm: {
+                  title: t("integrations.delete_title"),
+                  description: t("integrations.delete_body", { name: i.name ?? "" }),
+                },
+                onSelect: () => remove.mutateAsync({ ...ownTarget(place, i), id: i.id }),
+              },
+          ]}
           empty={
             <EmptyState
               icon={<Cable aria-hidden />}
@@ -415,7 +442,8 @@ function Databases({ projectId, href }: { projectId: string; href: string }) {
     limit: 200,
   });
   const rows = q.data?.pages.flatMap((p) => p.connectors ?? []) ?? [];
-  if (q.isPending || q.isError || rows.length === 0) return null;
+  if (q.isPending) return <div aria-busy="true" className="col-span-full" />;
+  if (q.isError || rows.length === 0) return null;
   const columns: Column<Schemas["Connector"]>[] = [
     {
       id: "name",
@@ -716,7 +744,7 @@ export function IntegrationDetail({
   const scope = scopeOf(place);
   const input = { ...scope, id };
   const navigate = useNavigate();
-  const kinds = useKinds(place.orgId);
+  const kinds = useKinds(place.orgId) ?? NO_KINDS;
   const q = useOpQuery<Install>("integrations.get", input);
   const runs = useOpPages<Schemas["IntegrationRunsListOutput"]>("integration_runs.list", {
     ...input,

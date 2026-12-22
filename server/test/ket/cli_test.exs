@@ -133,8 +133,11 @@ defmodule Ket.CLITest do
 
       assert {:ok, %{"KET_CH_PASSWORD" => "hunter2-pass"}} = Ket.Config.with_secrets_dir(env)
 
-      assert {0, _, _} = run(~w(secrets rm KET_CH_PASSWORD), env: env)
       assert {1, _, err} = run(~w(secrets rm KET_CH_PASSWORD), env: env)
+      assert err =~ "not confirmed"
+      assert err =~ "--yes"
+      assert {0, _, _} = run(~w(secrets rm KET_CH_PASSWORD --yes), env: env)
+      assert {1, _, err} = run(~w(secrets rm KET_CH_PASSWORD --yes), env: env)
       assert err =~ "is not in"
       {0, "", _} = run(~w(secrets list), env: env)
     end

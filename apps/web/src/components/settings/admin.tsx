@@ -23,6 +23,7 @@ import {
 import { Disclosure } from "@/components/ui/disclosure";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
   Table,
   TableBody,
@@ -253,19 +254,25 @@ export function Health({ orgId }: { orgId: string }) {
                 controls={false}
               />
             </Section>
-            <Section title={t("admin.probes")} description={t("admin.probes_body")}>
-              <CodeBlock
-                label={t("admin.probes")}
-                text={["/_health/live", "/_health/ready", "/metrics", "/_admin/config"]
-                  .map((p) => `http://<node>:${h.node?.admin_port ?? 9090}${p}`)
-                  .join("\n")}
-              />
-              <p className="mt-3 text-meta text-muted-foreground">{t("admin.metrics_help")}</p>
-            </Section>
           </>
         );
       }}
     </Loaded>
+  );
+}
+
+export function Probes({ orgId }: { orgId: string }) {
+  const port = useHealth(orgId).data?.node?.admin_port ?? 9090;
+  return (
+    <Section title={t("admin.probes")} description={t("admin.probes_body")}>
+      <CodeBlock
+        label={t("admin.probes")}
+        text={["/_health/live", "/_health/ready", "/metrics", "/_admin/config"]
+          .map((p) => `http://<node>:${port}${p}`)
+          .join("\n")}
+      />
+      <p className="mt-3 text-meta text-muted-foreground">{t("admin.metrics_help")}</p>
+    </Section>
   );
 }
 
@@ -362,6 +369,7 @@ export function settingField(s: Setting): FieldSpec {
     label: s.unit ? `${name} (${s.unit})` : name,
     kind: KINDS[s.type as keyof typeof KINDS] ?? "text",
     min: s.min ?? undefined,
+    max: s.max ?? undefined,
     step: 1,
     nullable: true,
     options: s.options?.map((o) => ({ value: o, label: o })),
@@ -463,7 +471,7 @@ export function InstanceConfig({ orgId }: { orgId: string }) {
                   <div className="relative">
                     <Search
                       aria-hidden
-                      className="-translate-y-1/2 pointer-events-none absolute start-2 top-1/2 size-3.5 text-muted-foreground"
+                      className="-translate-y-1/2 pointer-events-none absolute start-2 top-1/2 z-10 size-3.5 text-muted-foreground"
                     />
                     <Input
                       size="sm"
@@ -980,10 +988,16 @@ export function AnalyticsBackend({ orgId }: { orgId: string }) {
   const freeze = q.data?.freeze;
   return (
     <Section
+      // its tables take the full row: so does its skeleton
+      wide
       title={t("admin.analytics")}
       description={t("admin.analytics_body")}
       actions={
-        freeze?.available ? <FreezeControl orgId={orgId} frozen={!!freeze.frozen} /> : undefined
+        q.isPending ? (
+          <Skeleton className="h-7 w-44" />
+        ) : freeze?.available ? (
+          <FreezeControl orgId={orgId} frozen={!!freeze.frozen} />
+        ) : undefined
       }
     >
       <Loaded q={q}>

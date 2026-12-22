@@ -85,6 +85,10 @@ export const railwayEn = {
   "rw.resets": "Resets",
   "rw.throttled": "Throttled",
   "rw.paused_until": "Paused until {at}",
+  "rw.untrack": "Stop tracking",
+  "rw.untrack_body":
+    "Its nodes retire (kept 30 days by default) and a running backfill stops. Stored metrics stay until their retention ends.",
+  "rw.untrack_title": "Stop tracking {name}?",
   "rw.usage": "Usage and cost",
   "rw.month_so_far": "This month so far",
   "rw.month_estimate": "Month-end estimate",

@@ -16,8 +16,10 @@ import { KvPanel } from "@/components/data/kv-panel";
 import { Choice, Confirm, LoadMore, PropList } from "@/components/data/parts";
 import { UserAvatar } from "@/components/data/user-avatar";
 import { type Column, DataGrid } from "@/components/data-grid";
+import { ErrorFix } from "@/components/error-fix";
 import { FeedbackList } from "@/components/feedback/parts";
 import { useUrlFilter } from "@/components/filter-bar";
+import { undoOverride } from "@/components/flags/undo-override";
 import { EntityIcon, type IconSpec } from "@/components/icons/entity-icon";
 import { UserTraces } from "@/components/otel/parts";
 import { DetailLayout, Facts, Page, PageHeader, Section, SidePanel } from "@/components/page";
@@ -71,7 +73,7 @@ import {
 } from "@/lib/data";
 import { formatDateTime, formatNumber, type MessageKey, t } from "@/lib/i18n";
 import { can } from "@/lib/session";
-import { errorMessage, toast } from "@/lib/toast";
+import { toast } from "@/lib/toast";
 
 export const Route = createFileRoute("/$org/$project/$env/users/$userId")({ component: UserPage });
 
@@ -316,14 +318,14 @@ function PropertiesDialog({
   writeId: Record<string, string>;
   properties: Record<string, unknown>;
 }) {
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
   const set = useOpMutation<{ accepted: number; rejected: unknown[] }>("users.set_properties", {
     onSuccess: (r) => {
       if (r.accepted === 0) return setError(t("user.properties_rejected"));
       toast.success(t("user.properties_saved"));
       onOpenChange(false);
     },
-    onError: (e) => setError(errorMessage(e)),
+    onError: (e) => setError(e),
   });
 
   function submit(e: FormEvent<HTMLFormElement>) {
@@ -366,11 +368,7 @@ function PropertiesDialog({
               <input type="checkbox" name="unset" className="size-4" />
               {t("user.property_unset")}
             </label>
-            {error && (
-              <p role="alert" className="text-body text-destructive-foreground">
-                {error}
-              </p>
-            )}
+            <ErrorFix error={error} className="text-body" />
           </DialogPanel>
           <DialogFooter>
             <DialogClose render={<Button variant="outline" />}>{t("common.cancel")}</DialogClose>
@@ -686,7 +684,7 @@ function Identities({ ctx, user }: { ctx: Ctx; user: UserProfile }) {
     { id: "at", header: t("user.merged_at"), cell: (m) => <Ago iso={m.merged_at} /> },
   ];
   return (
-    <div className="flex flex-col gap-8">
+    <div className="shows-in-order flex flex-col gap-8">
       <Section title={t("user.distinct_ids")}>
         <DataGrid
           id="user-distinct-ids"
@@ -762,13 +760,13 @@ function MergeDialog({
   envId: string;
   into: string;
 }) {
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
   const merge = useOpMutation<{ status: string }>("users.merge", {
     onSuccess: (r) => {
       toast.success(r.status === "exists" ? t("user.merge_exists") : t("user.merged"));
       onOpenChange(false);
     },
-    onError: (e) => setError(errorMessage(e)),
+    onError: (e) => setError(e),
   });
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -795,11 +793,7 @@ function MergeDialog({
                 className="font-mono"
               />
             </Field>
-            {error && (
-              <p role="alert" className="text-body text-destructive-foreground">
-                {error}
-              </p>
-            )}
+            <ErrorFix error={error} className="text-body" />
           </DialogPanel>
           <DialogFooter>
             <DialogClose render={<Button variant="outline" />}>{t("common.cancel")}</DialogClose>
@@ -1094,10 +1088,8 @@ function FlagOverrides({ ctx, userId }: { ctx: Ctx; userId: string }) {
     },
     onError: (e) => toast.error(e),
   });
-  const clear = useOpMutation("flags.clear_user_override", {
-    onSuccess: () => toast.success(t("user.override_cleared")),
-    onError: (e) => toast.error(e),
-  });
+  const clear = useOpMutation("flags.clear_user_override", { onError: (e) => toast.error(e) });
+  const again = useOpMutation("flags.set_user_override", { onError: (e) => toast.error(e) });
   const all = flags.data?.pages.flatMap((p) => p.flags) ?? [];
   const overridable = all.filter((f) => f.allow_user_overrides !== false);
   const chosen = all.find((f) => f.key === flag);
@@ -1138,7 +1130,7 @@ function FlagOverrides({ ctx, userId }: { ctx: Ctx; userId: string }) {
   ];
 
   return (
-    <div className="flex flex-col gap-8">
+    <div className="shows-in-order flex flex-col gap-8">
       <Section title={t("user.overrides")}>
         {q.isError ? (
           <QueryError error={q.error} retry={() => q.refetch()} className="" />
@@ -1158,8 +1150,15 @@ function FlagOverrides({ ctx, userId }: { ctx: Ctx; userId: string }) {
                       id: "clear",
                       label: t("user.override_clear"),
                       icon: <X aria-hidden />,
-                      onSelect: () =>
-                        clear.mutate({ env_id: ctx.env.id, key: o.flag_key, user_id: userId }),
+                      onSelect: () => {
+                        const ids = { env_id: ctx.env.id, key: o.flag_key, user_id: userId };
+                        clear.mutate(ids, {
+                          onSuccess: () =>
+                            undoOverride(o, t("user.override_cleared"), (v) =>
+                              again.mutate({ ...ids, ...v }),
+                            ),
+                        });
+                      },
                     },
                   ]
                 : undefined

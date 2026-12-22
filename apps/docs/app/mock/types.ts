@@ -72,8 +72,8 @@ export interface MockIndex {
   version: string;
   /** method, path template, operationId, tag */
   routes: [string, string, string, string][];
-  /** error code → HTTP status and meaning (`data/errors.json`) */
-  errors: Record<string, { status: number; meaning: string }>;
+  /** error code → HTTP status, meaning, cause and fix (`data/errors.json`) */
+  errors: Record<string, { status: number; meaning: string; cause?: string; fix?: Obj }>;
   tools: MockTool[];
   toolsets: string[];
   /** the ids the examples use: the mock's own org, project and environment */

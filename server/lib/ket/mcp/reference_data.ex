@@ -122,7 +122,13 @@ defmodule Ket.MCP.ReferenceData do
   defp op_result({:ok, out}), do: %{ok: out}
 
   defp op_result({:error, e}),
-    do: %{error: %{code: Atom.to_string(e.code), message: e.message, details: e.details}}
+    do: %{
+      error:
+        Map.merge(
+          %{code: Atom.to_string(e.code), message: e.message, details: e.details},
+          Ket.Error.explain(e)
+        )
+    }
 
   # -- env vars ---------------------------------------------------------------------------------------------------
 
@@ -360,8 +366,27 @@ defmodule Ket.MCP.ReferenceData do
 
     rows =
       Enum.map_join(Ket.Error.reference(), "\n", fn e ->
-        "| <a id=\"#{e.code}\"></a>`#{e.code}` | #{e.status} | #{cell(e.meaning)} | #{count[e.code] || 0} |"
+        "| <a id=\"#{e.code}\"></a>`#{e.code}` | #{e.status} | #{cell(e.meaning)} | #{cell(e.cause)} | " <>
+          "#{cell(error_fix(e.fix))} | #{count[e.code] || 0} |"
       end)
+
+    cases =
+      for e <- Ket.Error.reference(), c <- e[:cases] || [], into: "" do
+        "| `#{e.code}` | #{cell(c.cause)} | #{cell(error_fix(c.fix))} |\n"
+      end
+
+    problem =
+      %{
+        type: "urn:ket:error:invalid_input",
+        title: "invalid input",
+        status: 400,
+        code: "invalid_input",
+        details: %{errors: [%{path: "/key", message: "is required"}]},
+        request_id: "req_01jq3v6y0bfq8t2xk7m5n4c9de"
+      }
+      |> Map.merge(Ket.Error.explain(Ket.Error.new(:invalid_input, "invalid input")))
+      |> json()
+      |> String.trim_trailing()
 
     """
     #{@gen} from Ket.Error and server/priv/openapi/ket.json; do not edit -->
@@ -370,17 +395,10 @@ defmodule Ket.MCP.ReferenceData do
     Every error of the app API is an [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457) problem details body
     (`application/problem+json`) whose `code` is stable and snake_case; branch on `code`, not on `title` or the
     HTTP status. MCP tools answer the same error as a result with `isError: true` and `structuredContent`
-    `{code, message, ...details}`; scripts see it as a thrown error with the same `code`.
+    `{code, message, cause, fix, ...details}`; scripts see it as a thrown error with the same `code`.
 
     ```json
-    {
-      "type": "urn:ket:error:invalid_input",
-      "title": "invalid input",
-      "status": 400,
-      "code": "invalid_input",
-      "request_id": "req_01jq3v6y0bfq8t2xk7m5n4c9de",
-      "details": {"errors": [{"path": "/key", "message": "is required"}]}
-    }
+    #{problem}
     ```
 
     #{errors_guide()}
@@ -388,10 +406,31 @@ defmodule Ket.MCP.ReferenceData do
 
     Each Op page lists the codes it can return. *Ops* counts the Ops that list a code.
 
-    | Code | HTTP | Meaning | Ops |
-    |---|---|---|---|
+    | Code | HTTP | Meaning | Why | Fix | Ops |
+    |---|---|---|---|---|---|
     #{rows}
+
+    ## Sharper cases
+
+    Codes with many causes answer the cause and fix of the case at hand.
+
+    | Code | Why | Fix |
+    |---|---|---|
+    #{String.trim_trailing(cases)}
     """
+  end
+
+  # the text of a fix and what to act with, as one table cell
+  defp error_fix(fix) do
+    [
+      fix.text,
+      fix[:command] && "`#{fix.command}`",
+      fix[:setting] && "Setting: `#{fix.setting}`.",
+      fix[:page] && "Page: #{fix.page.label}.",
+      fix[:docs] && "[Docs](../#{fix.docs})."
+    ]
+    |> Enum.filter(& &1)
+    |> Enum.join(" ")
   end
 
   defp errors_guide,
@@ -401,6 +440,8 @@ defmodule Ket.MCP.ReferenceData do
     | `code` | the stable error code; the table below lists every one |
     | `status` | the HTTP status, also the response's status |
     | `title` | a short human message; it may change between versions |
+    | `cause` | why it happened, for a person |
+    | `fix` | how to fix it: `text`, and when they help `command` (a command for the server), `setting` (an env var), `page` (a dashboard page as `{path, label}`) and `docs` (a page of these docs) |
     | `details` | facts for this code: `errors` for `invalid_input`, `permission` for `forbidden`, `approval_request` for `approval_required` |
     | `request_id` | the request's `req_` id, also in the `ket-request-id` header, Ket's logs and the audit log |
 
@@ -409,7 +450,7 @@ defmodule Ket.MCP.ReferenceData do
     | Surface | Shape |
     |---|---|
     | App API `/api/v1` and the edge routes (`/i`, `/f`, `/c`) | the problem body above, with `retry-after` when waiting helps |
-    | MCP tools | a tool result with `isError: true` and `structuredContent` `{code, message, ...details}` |
+    | MCP tools | a tool result with `isError: true` and `structuredContent` `{code, message, cause, fix, ...details}` |
     | Scripts | a thrown `KetError` with `code` and `details` |
     | AI proxy `/ai/v1` | the error envelope of the API format you called (OpenAI, Anthropic or Gemini), with the Ket code in it |
     | `POST /api/v1/batch` | per call: `{"ok": false, "error": <problem body>}` |

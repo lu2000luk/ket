@@ -6,6 +6,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { CircleAlert, Monitor, Plus, Send, Smartphone, X } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { Choice } from "@/components/data/parts";
+import { ErrorFix } from "@/components/error-fix";
 import { SuggestField } from "@/components/insights/fields";
 import { useVocab } from "@/components/insights/vocab";
 import { AudienceBuilder, ReachTable } from "@/components/marketing/broadcast-audience";
@@ -138,9 +139,7 @@ export function Composer({
             readOnly={!write}
           />
           <ReachTable estimate={estimate} pending={est.isFetching} />
-          {est.isError && (
-            <p className="text-meta text-destructive-foreground">{est.error.message}</p>
-          )}
+          {est.isError && <ErrorFix error={est.error} />}
         </Step>
         <Step n={2} title={t("bc.step_content")}>
           <ContentStep
@@ -1134,35 +1133,46 @@ export function SummaryRail({
   );
   return (
     <Panel className="flex min-w-0 flex-col divide-y" aria-label={t("bc.summary")}>
-      <div className="flex flex-col gap-1 p-4" aria-live="polite">
-        <span className="font-medium text-meta text-muted-foreground">{t("bc.recipients")}</span>
-        {e ? (
-          <span className={cn("text-kpi tabular-nums transition-opacity", pending && "opacity-70")}>
-            {formatNumber(e.audience)}
-          </span>
-        ) : pending ? (
-          <Skeleton className="h-8 w-24" />
-        ) : (
-          <span className="text-kpi text-muted-foreground">—</span>
-        )}
-        {e?.first_reachable && (
-          <ul className="mt-1 flex flex-col gap-0.5 text-meta">
-            {e.first_reachable.map((r) => (
-              <li key={r.channel} className="flex justify-between gap-2 tabular-nums">
-                <span className="text-muted-foreground">
-                  {r.channel === "none" ? t("bc.unreachable") : label("channel", r.channel)}
-                </span>
-                {formatNumber(r.recipients)}
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-      {e && (
-        <div className="flex flex-col gap-2 p-4">
-          <span className="font-medium text-meta text-muted-foreground">{t("bc.split")}</span>
-          <SplitBar estimate={e} names={names} />
+      {!e && pending ? (
+        // recipients, channels and the split arrive together
+        <div role="status" aria-busy="true" aria-label={t("state.loading")} className="h-52 p-4">
+          <Skeleton className="mt-5 h-8 w-24" />
         </div>
+      ) : (
+        <>
+          <div className="flex flex-col gap-1 p-4" aria-live="polite">
+            <span className="font-medium text-meta text-muted-foreground">
+              {t("bc.recipients")}
+            </span>
+            {e ? (
+              <span
+                className={cn("text-kpi tabular-nums transition-opacity", pending && "opacity-70")}
+              >
+                {formatNumber(e.audience)}
+              </span>
+            ) : (
+              <span className="text-kpi text-muted-foreground">—</span>
+            )}
+            {e?.first_reachable && (
+              <ul className="mt-1 flex flex-col gap-0.5 text-meta">
+                {e.first_reachable.map((r) => (
+                  <li key={r.channel} className="flex justify-between gap-2 tabular-nums">
+                    <span className="text-muted-foreground">
+                      {r.channel === "none" ? t("bc.unreachable") : label("channel", r.channel)}
+                    </span>
+                    {formatNumber(r.recipients)}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+          {e && (
+            <div className="flex flex-col gap-2 p-4">
+              <span className="font-medium text-meta text-muted-foreground">{t("bc.split")}</span>
+              <SplitBar estimate={e} names={names} />
+            </div>
+          )}
+        </>
       )}
       <div className="flex flex-col gap-1.5 p-4 text-body">
         <Row k={t("bc.when")}>

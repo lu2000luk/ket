@@ -21,7 +21,7 @@ GET /api/v1/environments/{env_id}/crashes/{crash_id}/attachments/{id}
 Returns a download URL for one attachment of a crash occurrence (a file, minidump, view hierarchy or log
 the SDK sent with the crash), valid for 5 minutes and usable without other auth. The attachment list with
 ids is in crashes.get `payload.attachments` (entries with `stored: true` can be downloaded). Attachments are
-kept 30 days. Every call is audited as a sensitive read. Agents need an explicit pii:read grant, since
+kept KET_CRASH_ATTACHMENT_RETENTION_DAYS (30 by default). Every call is audited as a sensitive read. Agents need an explicit pii:read grant, since
 attachments can hold end-user data.
 
 ## Parameters

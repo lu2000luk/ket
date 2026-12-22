@@ -1,6 +1,8 @@
 // Sudo mode (08 §2.8): a sensitive Op answered `403 reauth_required` opens this; after the password the call retries.
+
 import { useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useEffect, useState } from "react";
+import { ErrorFix } from "@/components/error-fix";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -17,13 +19,12 @@ import { ApiError, useApi } from "@/lib/api";
 import { t } from "@/lib/i18n";
 import { onReauth, settleReauth } from "@/lib/reauth";
 import { reauth } from "@/lib/session";
-import { errorMessage } from "@/lib/toast";
 
 export function ReauthDialog() {
   const api = useApi();
   const qc = useQueryClient();
   const [open, setOpen] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
 
   useEffect(
@@ -45,9 +46,7 @@ export function ReauthDialog() {
       settleReauth(true);
     } catch (err) {
       setError(
-        err instanceof ApiError && err.code === "invalid_credentials"
-          ? t("login.invalid")
-          : errorMessage(err),
+        err instanceof ApiError && err.code === "invalid_credentials" ? t("login.invalid") : err,
       );
     } finally {
       setBusy(false);
@@ -73,11 +72,7 @@ export function ReauthDialog() {
                 autoFocus
               />
             </Field>
-            {error && (
-              <p role="alert" className="mt-2 text-destructive-foreground text-sm">
-                {error}
-              </p>
-            )}
+            <ErrorFix error={error} className="mt-2 text-sm" />
           </DialogPanel>
           <DialogFooter>
             <Button variant="outline" onClick={() => settleReauth(false)}>

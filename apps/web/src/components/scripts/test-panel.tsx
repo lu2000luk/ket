@@ -3,6 +3,7 @@
 // test is the editor's (built as a version, run by its version key) or the version deployed in this env.
 import { Check, FlaskConical, Send, X } from "lucide-react";
 import { type ReactNode, useState } from "react";
+import { ErrorFix } from "@/components/error-fix";
 import { GenerateWand } from "@/components/generate-wand";
 import {
   Autocomplete,
@@ -31,7 +32,6 @@ import {
   versionKey,
 } from "@/lib/scripts";
 import { can } from "@/lib/session";
-import { errorMessage } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import { ChoiceField, Json, JsonField, LogLines, parseJson, StatusBadge, useScope } from "./parts";
 
@@ -69,7 +69,7 @@ export function TestPanel({
   const [invId, setInvId] = useState("");
   const [eventId, setEventId] = useState("");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
   const [result, setResult] = useState<Result | null>(null);
   const [testUrl, setTestUrl] = useState(false);
   const hooks = external?.hooks ?? manifestHooks(lastBuild);
@@ -109,7 +109,7 @@ export function TestPanel({
       }
       setResult(await api.op<Result>("scripts.test", input));
     } catch (e) {
-      setError(errorMessage(e));
+      setError(e);
     } finally {
       setBusy(false);
     }
@@ -283,11 +283,7 @@ export function TestPanel({
             </div>
           </div>
           <div className="flex min-w-0 flex-col gap-4 @3xl:border-s @3xl:ps-6">
-            {error && (
-              <p role="alert" className="break-words text-destructive-foreground text-meta">
-                {error}
-              </p>
-            )}
+            <ErrorFix error={error} className="break-words" />
             {result ? (
               <TestResult result={result} />
             ) : (

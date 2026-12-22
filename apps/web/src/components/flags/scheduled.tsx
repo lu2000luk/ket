@@ -1,6 +1,8 @@
 // Scheduled flag changes (05 §5.3): a state patch applied at `run_at` by the scheduler. The list item, the patch in
 // words, and the dialog that schedules one (`flags.schedule_change`, checked with its dry run on submit).
 import { useState } from "react";
+import { ErrorFix } from "@/components/error-fix";
+import { ConfirmButton } from "@/components/settings/kit";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -19,7 +21,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useOpMutation } from "@/lib/api";
 import { describeServe, type Serve } from "@/lib/flags";
 import { formatAgo, formatDateTime, type MessageKey, t } from "@/lib/i18n";
-import { errorMessage, toast } from "@/lib/toast";
+import { toast } from "@/lib/toast";
 import { Choice } from "./choice";
 import { useApprovalSent } from "./use-flag";
 
@@ -82,16 +84,16 @@ export function ScheduledItem({
       {c.error && <p className="text-destructive-foreground text-meta">{c.error}</p>}
       {canWrite && c.status === "pending" && (
         <div>
-          <Button
+          <ConfirmButton
             size="xs"
-            variant="ghost"
-            className="-ms-2 text-destructive-foreground"
-            aria-label={t("flags.sched_cancel_of", { what })}
-            loading={cancel.isPending}
-            onClick={() => cancel.mutate({ env_id: envId, id: c.id })}
-          >
-            {t("flags.sched_cancel")}
-          </Button>
+            label={t("flags.sched_cancel")}
+            ariaLabel={t("flags.sched_cancel_of", { what })}
+            title={t("flags.sched_cancel_title")}
+            description={t("flags.sched_cancel_body", { what, at: formatDateTime(c.run_at) })}
+            confirmLabel={t("flags.sched_cancel_confirm")}
+            pending={cancel.isPending}
+            onConfirm={() => cancel.mutate({ env_id: envId, id: c.id })}
+          />
         </div>
       )}
     </li>
@@ -210,11 +212,7 @@ export function ScheduleDialog({
               </FieldLabel>
               <Textarea rows={2} value={comment} onChange={(e) => setComment(e.target.value)} />
             </Field>
-            {save.isError && (
-              <p role="alert" className="text-destructive-foreground text-sm">
-                {errorMessage(save.error)}
-              </p>
-            )}
+            {save.isError && <ErrorFix error={save.error} className="text-sm" />}
           </DialogPanel>
           <DialogFooter>
             <DialogClose render={<Button variant="ghost" />}>{t("common.cancel")}</DialogClose>

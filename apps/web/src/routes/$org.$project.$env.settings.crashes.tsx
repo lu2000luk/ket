@@ -10,6 +10,7 @@ import { AgentChangeLine } from "@/components/agent/change-line";
 import { GroupingRules, ReportFilterCard } from "@/components/crashes/crash-settings";
 import { Section, SettingsPage } from "@/components/settings/kit";
 import { NoAccess, QueryError } from "@/components/states";
+import { ActionRow, copyAction } from "@/components/ui/action-menu";
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -176,6 +177,7 @@ function Spool({ orgId }: { orgId: string }) {
   );
   return (
     <Section
+      wide
       title={t("crash_settings.spool")}
       description={t("crash_settings.spool_body")}
       actions={
@@ -216,9 +218,10 @@ function Spool({ orgId }: { orgId: string }) {
 }
 
 function SpoolRow({ n }: { n: SpoolNode }) {
+  const menu = [copyAction("copy-name", t("menu.copy_name"), n.node)];
   if (n.error)
     return (
-      <TableRow>
+      <ActionRow menu={menu}>
         <TableCell className="font-mono text-xs">{n.node}</TableCell>
         <TableCell colSpan={4}>
           {/* node errors are arbitrary Erlang terms: wrap them, a nowrap badge overflows the cell */}
@@ -226,7 +229,7 @@ function SpoolRow({ n }: { n: SpoolNode }) {
             {t("crash_settings.spool_error", { error: n.error })}
           </span>
         </TableCell>
-      </TableRow>
+      </ActionRow>
     );
   const used = n.used_bytes ?? 0;
   const max = n.max_bytes ?? 0;
@@ -235,7 +238,7 @@ function SpoolRow({ n }: { n: SpoolNode }) {
     max: formatBytes(max),
   });
   return (
-    <TableRow>
+    <ActionRow menu={menu}>
       <TableCell className="font-mono text-xs">{n.node}</TableCell>
       <TableCell className="min-w-56">
         <div className="flex flex-col gap-1">
@@ -252,6 +255,6 @@ function SpoolRow({ n }: { n: SpoolNode }) {
             })
           : "—"}
       </TableCell>
-    </TableRow>
+    </ActionRow>
   );
 }

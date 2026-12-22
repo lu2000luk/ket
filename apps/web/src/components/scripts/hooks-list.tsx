@@ -1,6 +1,7 @@
 // The hooks page's "Hooks list" tab: every hook point of the catalog (sync and `.background`) plus the keyed hook
 // ids the project's live deployments register (events.trigger:signup, jobs.run:<name>, http.route paths), grouped
 // by area, with URL-synced filters and a drawer per row (facts, TS signature, example, "New script for this hook").
+
 import { useNavigate } from "@tanstack/react-router";
 import { Plus, Search } from "lucide-react";
 import { type FormEvent, useState } from "react";
@@ -9,6 +10,7 @@ import { FilterBar, type FilterDef, ToggleChip, useUrlFilter } from "@/component
 import { Section } from "@/components/page";
 import { EnvLink, useBase, useScope } from "@/components/scripts/parts";
 import { EmptyState, QueryError } from "@/components/states";
+import { copyAction } from "@/components/ui/action-menu";
 import { Button } from "@/components/ui/button";
 import { CodeBlock } from "@/components/ui/code-block";
 import { CopyValue } from "@/components/ui/copy-value";
@@ -282,6 +284,7 @@ export function HooksList() {
         rowKey={rowKey}
         group={(r) => r.family.area ?? ""}
         onOpen={(r) => setOpen(rowKey(r))}
+        rowActions={(r) => [copyAction("copy-name", t("menu.copy_name"), r.id)]}
         toolbar={
           <FilterBar filters={filters}>
             <div className="relative order-first w-full sm:w-64">

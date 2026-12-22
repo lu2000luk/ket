@@ -99,9 +99,10 @@
   --animate-toast-error-even: toast-error-even 0.28s var(--ease-out);
   --animate-caret-blink: 1s ease-out infinite caret-blink;
   /* one sans for the UI, one mono for ids, keys, hashes, code and stack traces (never the whole UI in mono) */
-  --font-heading: "Inter Variable", "Inter", ui-sans-serif, system-ui, sans-serif;
-  --font-sans: "Inter Variable", "Inter", ui-sans-serif, system-ui, sans-serif;
-  --font-mono: "Geist Mono Variable", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  --font-heading: "Inter Variable", "Inter Fallback", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "Inter Variable", "Inter Fallback", ui-sans-serif, system-ui, sans-serif;
+  --font-mono:
+    "Geist Mono Variable", "Geist Mono Fallback", ui-monospace, "SFMono-Regular", Menlo, monospace;
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
   --color-sidebar-primary: var(--sidebar-primary);
@@ -355,6 +356,10 @@ samp {
 [data-slot="page"] > header + [data-slot="tabs"] {
   margin-top: calc(var(--spacing) * -2);
 }
+/* an env row inside another env's shell keeps its own colour */
+[data-env-kind] {
+  --env-accent: var(--color-neutral-400);
+}
 [data-env-kind="production"] {
   --env-accent: var(--color-red-600);
 }
@@ -370,8 +375,9 @@ samp {
   ::after {
     /* biome-ignore lint/complexity/noImportantStyles: reduced motion must win over every component animation */
     animation-duration: 0.01ms !important;
+    /* 0s: any other duration makes every style change a transition of `all`, painted one frame late */
     /* biome-ignore lint/complexity/noImportantStyles: same */
-    transition-duration: 0.01ms !important;
+    transition-duration: 0s !important;
   }
 }
 
@@ -447,4 +453,25 @@ samp {
 }
 .markdown hr {
   border-color: var(--color-border);
+}
+
+/*
+ * A page or a stack of sections on its first visit (lib/held-heights.ts knows no height yet): what follows a part that loads
+ * stays hidden until that part is there, so it appears once and in its place. After 1.2 s it shows anyway.
+ * `stacks-in-order`: a main column and its sidebar, for the widths where the sidebar sits below.
+ */
+@keyframes below-loading {
+  from {
+    visibility: hidden;
+  }
+}
+
+.shows-in-order > :is([data-unmeasured], :has([data-unmeasured])):not(header) ~ * {
+  animation: below-loading 0s 1.2s backwards;
+}
+
+@media (width < 64rem) {
+  .stacks-in-order > :is([data-unmeasured], :has([data-unmeasured])) ~ * {
+    animation: below-loading 0s 1.2s backwards;
+  }
 }

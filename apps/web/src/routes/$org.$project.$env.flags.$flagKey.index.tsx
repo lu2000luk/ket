@@ -27,16 +27,8 @@ import { Panel, Section } from "@/components/page";
 import { ListSkeleton } from "@/components/states";
 import { StatusBadge } from "@/components/status-badge";
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import {
-  AlertDialog,
-  AlertDialogClose,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogPopup,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
@@ -176,7 +168,7 @@ function Editor({ flag: f }: { flag: EnvFlag }) {
 
   return (
     <div className="grid min-w-0 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
-      <fieldset disabled={!canWrite} className="flex min-w-0 flex-col gap-8">
+      <fieldset disabled={!canWrite} className="shows-in-order flex min-w-0 flex-col gap-8">
         <legend className="sr-only">{t("flags.tab_targeting")}</legend>
         {(stale || !f.enabled || planList.some((p) => p.status === "halted")) && (
           <div className="flex flex-col gap-3">
@@ -353,7 +345,7 @@ function Editor({ flag: f }: { flag: EnvFlag }) {
       {/* below lg the side panels (rollouts, scheduled changes) go above the long editor, two columns from md */}
       <aside
         aria-label={t("flags.facts")}
-        className="flex min-w-0 flex-col gap-4 max-lg:order-first md:max-lg:grid md:max-lg:grid-cols-2 md:max-lg:items-start lg:sticky lg:top-6"
+        className="shows-in-order flex min-w-0 flex-col gap-4 max-lg:order-first md:max-lg:grid md:max-lg:grid-cols-2 md:max-lg:items-start lg:sticky lg:top-6"
       >
         <Facts flag={f} />
         <RolloutsPanel plans={planList} loading={plans.isPending} flag={f} canWrite={canWrite} />
@@ -383,25 +375,16 @@ function Editor({ flag: f }: { flag: EnvFlag }) {
         pending={update.isPending}
         error={update.error}
       />
-      <AlertDialog
+      <ConfirmDialog
         open={blocker.status === "blocked"}
         onOpenChange={(o) => !o && blocker.reset?.()}
-      >
-        <AlertDialogPopup>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t("flags.leave_title")}</AlertDialogTitle>
-            <AlertDialogDescription>{t("flags.leave_body")}</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogClose render={<Button variant="outline" />}>
-              {t("flags.leave_stay")}
-            </AlertDialogClose>
-            <Button variant="destructive" onClick={() => blocker.proceed?.()}>
-              {t("flags.leave_confirm")}
-            </Button>
-          </AlertDialogFooter>
-        </AlertDialogPopup>
-      </AlertDialog>
+        title={t("flags.leave_title")}
+        description={t("flags.leave_body")}
+        confirmLabel={t("flags.leave_confirm")}
+        cancelLabel={t("flags.leave_stay")}
+        keepOpen
+        onConfirm={() => blocker.proceed?.()}
+      />
     </div>
   );
 }

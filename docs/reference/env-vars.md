@@ -212,6 +212,22 @@ docker compose exec ket /opt/ket/bin/ket-entry doctor
 | <a id="ket_dist_port"></a>`KET_DIST_PORT` | integer ≥ 1 |  | fixed Erlang distribution port, set by bin/ket-entry (9100 on Railway; unset: the OTP range) |
 | <a id="ket_drain_delay_ms"></a>`KET_DRAIN_DELAY_MS` | integer ≥ 0 | `5000` | on SIGTERM: readiness and new ingest answer 503 this long before the node stops (single node: 0) |
 
+## Limits and retention
+
+| Variable | Type | Default | Meaning |
+|---|---|---|---|
+| <a id="ket_query_timeout_s"></a>`KET_QUERY_TIMEOUT_S` | integer 5–600 | `30` | longest one dashboard, script or API query may run, seconds. |
+| <a id="ket_query_memory_max_bytes"></a>`KET_QUERY_MEMORY_MAX_BYTES` | integer 100000000–1000000000000 | `2000000000` | memory one such query may use, bytes (ClickHouse and Doris; DuckDB shares KET_DUCKDB_MEMORY_LIMIT) |
+| <a id="ket_session_ttl_days"></a>`KET_SESSION_TTL_DAYS` | integer 1–365, live | `14` | days a dashboard sign-in lasts. |
+| <a id="ket_oauth_refresh_ttl_days"></a>`KET_OAUTH_REFRESH_TTL_DAYS` | integer 1–365, live | `30` | days an MCP client may go unused before it signs in again. |
+| <a id="ket_crash_attachment_retention_days"></a>`KET_CRASH_ATTACHMENT_RETENTION_DAYS` | integer 1–365, live | `30` | days crash attachments and minidumps are kept. |
+| <a id="ket_debug_artifact_retention_days"></a>`KET_DEBUG_ARTIFACT_RETENTION_DAYS` | integer 1–3650, live | `180` | days an unused source map or debug file is kept. |
+| <a id="ket_ai_conversation_retention_days"></a>`KET_AI_CONVERSATION_RETENTION_DAYS` | integer 1–3650, live | `90` | days an ended AI conversation is kept. |
+| <a id="ket_job_history_retention_days"></a>`KET_JOB_HISTORY_RETENTION_DAYS` | integer 1–365, live | `30` | days failed background jobs and script dead letters are kept. |
+| <a id="ket_webhook_delivery_retention_days"></a>`KET_WEBHOOK_DELIVERY_RETENTION_DAYS` | integer 1–365, live | `30` | days webhook deliveries, sent and received, are kept. |
+| <a id="ket_webhook_disable_after_days"></a>`KET_WEBHOOK_DISABLE_AFTER_DAYS` | integer 1–90, live | `5` | days in a row a webhook endpoint may fail before it is turned off. |
+| <a id="ket_upload_max_mb"></a>`KET_UPLOAD_MAX_MB` | integer 1–2048, live | `200` | largest audience list or ad spend file, MB; the import reads it into memory. |
+
 ## Crash reporting
 
 | Variable | Type | Default | Meaning |

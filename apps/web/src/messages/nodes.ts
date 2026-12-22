@@ -3,6 +3,13 @@
 export const nodesEn = {
   "nav.nodes": "Nodes",
 
+  "nodes.disable_body": "Ket refuses its metrics until you enable it again, and alerts on it stop.",
+  "nodes.disable_title": "Disable {name}?",
+  "nodes.rollback_body": "The node gets these settings within a few seconds, as a new version.",
+  "nodes.rollback_title": "Roll back to version {n}?",
+  "nodes.rotate_body":
+    "The current tokens stop working after 24 hours. Put the new one on the node before that.",
+  "nodes.rotate_title": "Create a new token?",
   "nodes.title": "Nodes",
   "nodes.tab_nodes": "Nodes",
   "nodes.tab_profiles": "Profiles",
@@ -226,6 +233,8 @@ export const nodesEn = {
   "nodes.no_profiles_yet": "No profiles yet",
   "nodes.keys_set": "Keys",
   "nodes.move_up": "Move {name} up",
+  "nodes.move_up_short": "Move up",
+  "nodes.move_down_short": "Move down",
   "nodes.move_down": "Move {name} down",
   "nodes.used_by": "Used by {n} nodes:",
   "nodes.profile_deleted": "Profile deleted",

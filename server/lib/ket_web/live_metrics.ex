@@ -215,7 +215,7 @@ defmodule KetWeb.LiveMetrics do
             send_or_stop(conn, st, ": ping\n\n", false)
 
           {:error, e} ->
-            send_or_stop(conn, st, event("error", %{code: e.code, message: e.message}), true)
+            send_or_stop(conn, st, event("error", KetWeb.Problem.event(e)), true)
         end
 
       # Bandit's own messages (HTTP/2 window updates, `:plug_conn` notices) stay for Bandit's selective receives

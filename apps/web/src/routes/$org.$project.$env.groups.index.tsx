@@ -8,6 +8,7 @@ import { type FormEvent, useDeferredValue, useState } from "react";
 
 import { completeRules, RulesEditor } from "@/components/data/rules-editor";
 import { type Column, DataGrid } from "@/components/data-grid";
+import { ErrorFix } from "@/components/error-fix";
 import { useUrlFilter } from "@/components/filter-bar";
 import { OptionalField, OptionalFields } from "@/components/optional-field";
 import { Page, PageHeader, Section } from "@/components/page";
@@ -30,7 +31,7 @@ import { useOpMutation, useOpQuery } from "@/lib/api";
 import { type Rule, showValue, useOpPages } from "@/lib/data";
 import { formatNumber, t } from "@/lib/i18n";
 import { can } from "@/lib/session";
-import { errorMessage, toast } from "@/lib/toast";
+import { toast } from "@/lib/toast";
 
 export const Route = createFileRoute("/$org/$project/$env/groups/")({ component: Groups });
 
@@ -224,6 +225,7 @@ function Groups() {
               rowKey={(g) => g.group_key}
               loading={q.isPending}
               onOpen={(g) => void navigate({ href: href(g) })}
+              rowId={(g) => g.group_key}
               toolbar={
                 <div className="flex min-w-0 flex-1 flex-col gap-2">
                   <Input
@@ -288,13 +290,13 @@ function RenameDialog({
   type: GroupType;
   onClose: () => void;
 }) {
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
   const save = useOpMutation("groups.update_type", {
     onSuccess: () => {
       toast.success(t("groups.renamed"));
       onClose();
     },
-    onError: (e) => setError(errorMessage(e)),
+    onError: (e) => setError(e),
   });
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -337,11 +339,7 @@ function RenameDialog({
                 </Field>
               </OptionalField>
             </OptionalFields>
-            {error && (
-              <p role="alert" className="text-body text-destructive-foreground">
-                {error}
-              </p>
-            )}
+            <ErrorFix error={error} className="text-body" />
           </DialogPanel>
           <DialogFooter>
             <DialogClose render={<Button variant="outline" />}>{t("common.cancel")}</DialogClose>

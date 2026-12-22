@@ -2,6 +2,7 @@
 // thread and composer, with the run's facts and sharing in a 320 px column), Timeline and Audit tabs. Below 1024 px
 // (the panel is a full-width sheet there) the facts and sharing are a Run tab instead of the column.
 import type { ReactNode } from "react";
+import { ListSkeleton } from "@/components/states";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs";
 import { type AgentRun, useRun } from "@/lib/agent";
@@ -36,7 +37,8 @@ export function WideRun({
   /** the run's conversation */
   children: ReactNode;
 }) {
-  const run = useRun(envId, runId).data;
+  const q = useRun(envId, runId);
+  const run = q.data;
   const share = useOpMutation<AgentRun>("agent.runs_update", { onError: (e) => toast.error(e) });
   const own = run?.member_id === memberId;
 
@@ -73,12 +75,12 @@ export function WideRun({
       {/* kept mounted: the thread keeps its scroll and the composer its draft across tabs */}
       <TabsPanel value="conversation" keepMounted className="flex min-h-0">
         <div className="mx-auto flex min-h-0 w-full min-w-0 max-w-[820px] flex-col">{children}</div>
-        {facts && !narrow && (
+        {(facts || q.isPending) && !narrow && (
           <aside
             aria-label={t("agent.facts")}
             className="w-80 shrink-0 overflow-y-auto border-s p-4"
           >
-            {facts}
+            {facts || <ListSkeleton rows={8} />}
           </aside>
         )}
       </TabsPanel>

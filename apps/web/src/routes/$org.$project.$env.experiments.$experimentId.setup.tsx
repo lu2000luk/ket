@@ -2,6 +2,7 @@
 // started the setup is frozen (05 §8.1) and reads as a summary of what it measures and how.
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
+import { ErrorFix } from "@/components/error-fix";
 import {
   AnalysisFields,
   AssignmentFields,
@@ -19,7 +20,7 @@ import { useOpMutation, useOpQuery } from "@/lib/api";
 import type { Experiment, Metric } from "@/lib/experiments";
 import { formatDateTime, type MessageKey, t } from "@/lib/i18n";
 import { can } from "@/lib/session";
-import { errorMessage, toast } from "@/lib/toast";
+import { toast } from "@/lib/toast";
 
 export const Route = createFileRoute("/$org/$project/$env/experiments/$experimentId/setup")({
   component: Setup,
@@ -91,11 +92,7 @@ function EditDraft({ experiment: e }: { experiment: Experiment }) {
             {t("exp.draft_hint")}
           </span>
         )}
-        {save.isError && (
-          <span role="alert" className="text-destructive-foreground text-meta">
-            {errorMessage(save.error)}
-          </span>
-        )}
+        {save.isError && <ErrorFix error={save.error} />}
         <Button
           disabled={all.length > 0}
           loading={save.isPending}

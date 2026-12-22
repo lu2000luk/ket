@@ -58,6 +58,7 @@ function StatusPage() {
   return (
     <Page>
       <PageHeader
+        loading={q.isPending}
         title={t("aio.status_title")}
         meta={
           q.data?.status && (

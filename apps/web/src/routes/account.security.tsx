@@ -6,6 +6,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { Laptop, LogOut, Smartphone } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { type Column, DataGrid } from "@/components/data-grid";
+import { ErrorFix } from "@/components/error-fix";
 import { Ago, ConfirmButton, Section, SettingsPage } from "@/components/settings/kit";
 import { QueryError } from "@/components/states";
 import { StatusBadge } from "@/components/status-badge";
@@ -27,7 +28,7 @@ import { ApiError, useApi } from "@/lib/api";
 import { formatDateTime, t } from "@/lib/i18n";
 import { qrEncode, qrPath } from "@/lib/qr";
 import { meQuery, type SessionRow, sessionsQuery } from "@/lib/session";
-import { errorMessage, toast } from "@/lib/toast";
+import { toast } from "@/lib/toast";
 
 export const Route = createFileRoute("/account/security")({ component: Security });
 
@@ -44,7 +45,7 @@ function Security() {
 function PasswordSection() {
   const api = useApi();
   const qc = useQueryClient();
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
   const change = useMutation({
     mutationFn: (b: { current_password: string; new_password: string }) =>
       api.request("POST", "/me/password", b),
@@ -56,7 +57,7 @@ function PasswordSection() {
       setError(
         e instanceof ApiError && e.code === "invalid_credentials"
           ? t("security.wrong_password")
-          : errorMessage(e),
+          : e,
       ),
   });
 
@@ -110,11 +111,7 @@ function PasswordSection() {
               required
             />
           </Field>
-          {error && (
-            <p role="alert" className="text-body text-destructive-foreground">
-              {error}
-            </p>
-          )}
+          <ErrorFix error={error} className="text-sm" />
         </div>
         <div className="flex min-h-12 items-center justify-between gap-4 rounded-b-xl border-t bg-muted/50 px-4 py-2.5">
           <p className="text-meta text-muted-foreground">{t("security.password_hint")}</p>
@@ -192,7 +189,7 @@ function TwoFactorSection() {
   const [enrol, setEnrol] = useState<Enrollment | null>(null);
   const [codes, setCodes] = useState<string[] | null>(null);
   const [turningOff, setTurningOff] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
   const refresh = () => qc.refetchQueries({ queryKey: meQuery(api).queryKey });
 
   const setup = useMutation({
@@ -216,11 +213,7 @@ function TwoFactorSection() {
       void refresh();
     },
     onError: (e) =>
-      setError(
-        e instanceof ApiError && e.code === "invalid_totp"
-          ? t("login.invalid_totp")
-          : errorMessage(e),
-      ),
+      setError(e instanceof ApiError && e.code === "invalid_totp" ? t("login.invalid_totp") : e),
   });
   const regenerate = useMutation({
     mutationFn: () =>
@@ -303,11 +296,7 @@ function TwoFactorSection() {
                     className="max-w-40"
                   />
                 </Field>
-                {error && (
-                  <p role="alert" className="text-body text-destructive-foreground">
-                    {error}
-                  </p>
-                )}
+                <ErrorFix error={error} className="text-sm" />
                 <div className="flex gap-2">
                   <Button type="submit" loading={enable.isPending}>
                     {t("tfa.confirm")}
@@ -377,17 +366,13 @@ function TurnOffDialog({
 }) {
   const api = useApi();
   const [recovery, setRecovery] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
   const off = useMutation({
     mutationFn: (value: string) =>
       api.request("POST", "/me/2fa/disable", recovery ? { recovery_code: value } : { code: value }),
     onSuccess: onDone,
     onError: (e) =>
-      setError(
-        e instanceof ApiError && e.code === "invalid_totp"
-          ? t("login.invalid_totp")
-          : errorMessage(e),
-      ),
+      setError(e instanceof ApiError && e.code === "invalid_totp" ? t("login.invalid_totp") : e),
   });
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
@@ -429,11 +414,7 @@ function TurnOffDialog({
                 </button>
               </FieldDescription>
             </Field>
-            {error && (
-              <p role="alert" className="text-body text-destructive-foreground">
-                {error}
-              </p>
-            )}
+            <ErrorFix error={error} className="text-sm" />
           </DialogPanel>
           <DialogFooter>
             <DialogClose render={<Button variant="ghost" />}>{t("tfa.cancel")}</DialogClose>

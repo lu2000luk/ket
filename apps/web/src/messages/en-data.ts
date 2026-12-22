@@ -72,6 +72,8 @@ export const enData = {
   "def.explore": "Explore events",
   "def.hidden": "Hidden",
   "def.hidden_help": "Hidden: left out of pickers and lists by default",
+  "perm.remove_body": "Every sender may send these events again.",
+  "perm.remove_title": "Remove the rule for {pattern}?",
   "perm.title": "Who can send",
   "perm.rejected.event_forbidden": "Refused senders (24 h)",
   "perm.rejected.event_schema_violation": "Schema violations (24 h)",

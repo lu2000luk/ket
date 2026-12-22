@@ -5,6 +5,7 @@
 import { useMutation } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import { useId, useState } from "react";
+import { ErrorFix } from "@/components/error-fix";
 import { MetricSheet } from "@/components/experiments/metric-sheet";
 import { Choice } from "@/components/flags/choice";
 import { CreateFlagDialog } from "@/components/flags/create-flag-dialog";
@@ -23,7 +24,6 @@ import { useApi, useOpQuery } from "@/lib/api";
 import type { Experiment, Metric } from "@/lib/experiments";
 import { describeServe, type EnvFlag, type Rule, ruleServe } from "@/lib/flags";
 import { formatNumber, type MessageKey, t } from "@/lib/i18n";
-import { errorMessage } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 
 export interface Draft {
@@ -640,9 +640,7 @@ export function AnalysisFields({
             {t("exp.power_run")}
           </Button>
         </div>
-        {power.isError && (
-          <p className="text-destructive-foreground text-meta">{errorMessage(power.error)}</p>
-        )}
+        {power.isError && <ErrorFix error={power.error} />}
         {power.data && (
           <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-body sm:grid-cols-3">
             <div>

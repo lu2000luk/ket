@@ -3,6 +3,7 @@
 // becomes an approval in protected envs.
 import { Link2, Plus, X } from "lucide-react";
 import { type FormEvent, useEffect, useId, useState } from "react";
+import { ErrorFix } from "@/components/error-fix";
 import { OptionalField, OptionalFields } from "@/components/optional-field";
 import { useScope } from "@/components/scripts/parts";
 import { Badge } from "@/components/ui/badge";
@@ -26,7 +27,7 @@ import {
 } from "@/components/ui/select";
 import { useOpMutation, useOpQuery } from "@/lib/api";
 import { t } from "@/lib/i18n";
-import { errorMessage, toast } from "@/lib/toast";
+import { toast } from "@/lib/toast";
 import { type Kind, SLOTS, type UiBinding } from "@/lib/ui-kit";
 import { Segmented } from "./parts";
 
@@ -55,7 +56,7 @@ export function BindDialog({
   const [source, setSource] = useState<"experiment" | "flag">("experiment");
   const [key, setKey] = useState("");
   const [rows, setRows] = useState<[string, string][]>([]);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: reset when the dialog opens
   useEffect(() => {
@@ -92,7 +93,7 @@ export function BindDialog({
       toast.success(t("uikit.bound", { slot: fullSlot, env: env.name }));
       onOpenChange(false);
     } catch (err) {
-      setError(errorMessage(err));
+      setError(err);
     }
   }
 
@@ -253,11 +254,7 @@ export function BindDialog({
                 </div>
               </OptionalField>
             </OptionalFields>
-            {error && (
-              <p role="alert" className="text-destructive-foreground text-sm">
-                {error}
-              </p>
-            )}
+            <ErrorFix error={error} className="text-sm" />
           </DialogPanel>
           <DialogFooter>
             <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>

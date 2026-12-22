@@ -102,7 +102,8 @@ function ConversationsPage() {
       options: [{ value: String(search[k]), label: String(search[k]) }],
     })),
   ];
-  const filters = defs.filter((f) => f.options.length > 0);
+  const loading = providers.isPending || aliases.isPending;
+  const filters = defs.filter((f) => f.options.length > 0 || loading);
 
   const columns: Column<Conversation>[] = [
     {

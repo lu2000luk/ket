@@ -1,6 +1,7 @@
 // "Run an Op": any registry Op by name with a JSON input, scope ids prefilled from the current org/project/env
 // (R-3: everything the dashboard can do is an Op). The server authorizes, audits and validates the input.
 import { useEffect, useState } from "react";
+import { ErrorFix } from "@/components/error-fix";
 import {
   Autocomplete,
   AutocompleteEmpty,
@@ -10,6 +11,7 @@ import {
   AutocompletePopup,
 } from "@/components/ui/autocomplete";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import {
   Dialog,
   DialogClose,
@@ -23,8 +25,8 @@ import {
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { JsonInspector } from "@/components/ui/json-inspector";
 import { Textarea } from "@/components/ui/textarea";
-import { isOpName, type OpName, opPathParams, useOpMutation } from "@/lib/api";
-import { OPS } from "@/lib/api/ops.gen";
+import { isOpName, type OpInput, type OpName, opPathParams, useOpMutation } from "@/lib/api";
+import { OPS, RISKY } from "@/lib/api/ops.gen";
 import { t } from "@/lib/i18n";
 import { errorMessage } from "@/lib/toast";
 import type { Scope } from "./app-shell";
@@ -55,6 +57,8 @@ export function OpRunner({
   const [name, setName] = useState("");
   const [input, setInput] = useState("{}");
   const [parseError, setParseError] = useState<string | null>(null);
+  /** the input of a deleting Op, waiting for the confirmation */
+  const [asking, setAsking] = useState<OpInput | null>(null);
   const valid = isOpName(name);
   const run = useOpMutation(valid ? name : "flags.list");
 
@@ -86,7 +90,8 @@ export function OpRunner({
       return;
     }
     setParseError(null);
-    run.mutate(parsed as Record<string, unknown>);
+    if (RISKY[name]) setAsking(parsed as OpInput);
+    else run.mutate(parsed as OpInput);
   }
 
   // widened: indexing the literal OPS with a name unions every entry, too complex for tsc past ~1000 Ops
@@ -95,6 +100,15 @@ export function OpRunner({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
+      <ConfirmDialog
+        open={!!asking}
+        onOpenChange={(o) => !o && setAsking(null)}
+        title={t("op.confirm_title", { op: name })}
+        description={summary}
+        confirmLabel={t("op.run")}
+        typed={RISKY[name] === "irreversible" ? name : undefined}
+        onConfirm={() => asking && run.mutate(asking)}
+      />
       <DialogPopup className="max-w-2xl">
         <DialogHeader>
           <DialogTitle>{t("palette.run_op")}</DialogTitle>
@@ -136,11 +150,7 @@ export function OpRunner({
             />
             {parseError && <p className="text-destructive-foreground text-sm">{parseError}</p>}
           </Field>
-          {run.isError && (
-            <p role="alert" className="text-destructive-foreground text-sm">
-              {errorMessage(run.error)}
-            </p>
-          )}
+          {run.isError && <ErrorFix error={run.error} className="text-sm" />}
           {run.isSuccess && (
             <Field>
               <FieldLabel>{t("op.result")}</FieldLabel>

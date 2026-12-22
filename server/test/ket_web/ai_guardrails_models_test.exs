@@ -168,7 +168,7 @@ defmodule KetWeb.AIGuardrailsModelsTest do
     r = collect(conn, ref, %{status: nil, headers: [], body: "", done: false})
     assert r.status == 400
 
-    assert %{"error" => %{"message" => "the body is not a JSON object"}} =
+    assert %{"error" => %{"message" => "the body is not a JSON object\nWhy: " <> _}} =
              JSON.decode!(r.body)
   end
 

@@ -27,7 +27,7 @@ import { isObsTile, ObsTileBody } from "@/components/dashboards/obs-tile";
 import { useMedia, WidgetBody } from "@/components/dashboards/widgets";
 import { type ExportActions, exportSubmenu, useExport } from "@/components/exports/export-menu";
 import { isRange, type Range } from "@/components/filter-bar";
-import { renderMarkdown } from "@/components/git/highlight";
+import { useMarkdown } from "@/components/git/highlight";
 import { EntityIcon } from "@/components/icons/entity-icon";
 import { KindLabel } from "@/components/insights/kinds";
 import { ResultView, type Viz } from "@/components/insights/result-view";
@@ -270,7 +270,10 @@ export function DashboardTile({
       return <ObsTileBody tile={tile} ctx={ctx} tick={tick} height={bodyPx} asTable={asTable} />;
     if (!insight)
       return insightsLoading ? (
-        <ChartSkeleton height={Math.max(bodyPx - 8, 40)} />
+        // stacked on a phone a tile is as tall as its content, at least a stat
+        <div className="max-lg:min-h-38">
+          <ChartSkeleton height={Math.max(bodyPx - 8, 40)} />
+        </div>
       ) : (
         <EmptyState
           variant="error"
@@ -979,18 +982,14 @@ function SqlTileBody({
 }
 
 export function Markdown({ text, noLinks }: { text: string; noLinks?: boolean }): ReactNode {
-  const [html, setHtml] = useState<string | null>(null);
-  useEffect(() => {
-    let live = true;
-    renderMarkdown(text, { links: !noLinks })
-      .then((h) => live && setHtml(h))
-      .catch(() => live && setHtml(null));
-    return () => {
-      live = false;
-    };
-  }, [text, noLinks]);
+  const html = useMarkdown(text, { links: !noLinks });
   if (!text.trim()) return <p className="text-muted-foreground text-sm">{t("dash.text_empty")}</p>;
-  if (html === null) return <p className="whitespace-pre-wrap text-body">{text}</p>;
+  if (html == null)
+    return (
+      <p aria-busy={html === undefined || undefined} className="whitespace-pre-wrap text-body">
+        {text}
+      </p>
+    );
   return (
     <div
       className="markdown max-w-none text-body"

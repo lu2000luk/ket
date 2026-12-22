@@ -20,7 +20,6 @@ defmodule Ket.Crashes.Attachments do
   alias Ket.{Error, Storage, Tenancy}
 
   @kinds ~w(attachments crash-dumps)
-  @retention_days 30
   @ttl_s 300
 
   @doc "Uploads the spooled `refs` (Ingest's attachment entries with `:path`) of a crash of `env_id`."
@@ -144,13 +143,13 @@ defmodule Ket.Crashes.Attachments do
   end
 
   @doc """
-  Deletes stored attachments and crash dumps whose `att_` id is older than the retention (30 days) before `now`
+  Deletes stored attachments and crash dumps whose `att_` id is older than `KET_CRASH_ATTACHMENT_RETENTION_DAYS` (default 30) before `now`
   (unix ms, opt `:now`). Returns `{:ok, deleted}`.
   """
   @spec prune(keyword()) :: {:ok, non_neg_integer()}
   def prune(opts \\ []) do
     now = Keyword.get_lazy(opts, :now, fn -> System.os_time(:millisecond) end)
-    cutoff = now - @retention_days * 86_400_000
+    cutoff = now - Ket.Config.setting(:crash_attachment_retention_days) * 86_400_000
 
     n =
       for org <- Tenancy.list_orgs(),

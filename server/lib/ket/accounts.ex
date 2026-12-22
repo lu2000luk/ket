@@ -3,7 +3,7 @@ defmodule Ket.Accounts do
   Dashboard sign-in and sessions (01 §4.4, 08 §2.8). Members, memberships and grants live in `Ket.Tenancy`.
 
   - `login/3`: email + password (Argon2id) → a session. The cookie value is 32 random bytes (base64url); the row
-    keeps only its SHA-256 (`token_hash`). Sessions last `@ttl_s` (14 days) from sign-in; `last_seen_at` is written
+    keeps only its SHA-256 (`token_hash`). Sessions last `KET_SESSION_TTL_DAYS` (default 14 days) from sign-in; `last_seen_at` is written
     at most every 5 minutes.
   - `authenticate/1`: cookie value → `{session, member}` while the session is live and the member enabled. Every
     call reads the DB (one indexed lookup), so logout, revoke and disabling a member take effect at once.
@@ -28,6 +28,7 @@ defmodule Ket.Accounts do
       Ket.Actor,
       Ket.Audit,
       Ket.Authz,
+      Ket.Config,
       Ket.Egress,
       Ket.Error,
       Ket.ID,
@@ -43,7 +44,6 @@ defmodule Ket.Accounts do
   alias Ket.Accounts.{Limiter, Session, SSO, TwoFactor}
   alias Ket.{Actor, Error, Repo, Tenancy}
 
-  @ttl_s 14 * 86_400
   @sudo_s 600
   @seen_s 300
   @min_password 12
@@ -51,6 +51,10 @@ defmodule Ket.Accounts do
 
   @doc false
   def child_spec(opts), do: Limiter.child_spec(opts)
+
+  @doc "How long a session and its cookie last from sign-in, in seconds (`KET_SESSION_TTL_DAYS`)."
+  @spec session_ttl_s() :: pos_integer()
+  def session_ttl_s, do: Ket.Config.setting(:session_ttl_days) * 86_400
 
   @doc """
   Signs in with email and password. `meta`: `ip` (rate limits, shown in the session list), `user_agent`.
@@ -105,7 +109,7 @@ defmodule Ket.Accounts do
         sso_org_id: meta[:sso_org_id],
         sudo_at: now,
         last_seen_at: now,
-        expires_at: DateTime.add(now, @ttl_s)
+        expires_at: DateTime.add(now, session_ttl_s())
       })
 
     {token, session}

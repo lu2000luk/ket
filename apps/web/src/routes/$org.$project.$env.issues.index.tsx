@@ -4,7 +4,7 @@
 // (`issues.bulk_update`) and merge (`issues.merge`) from the selection bar.
 import { useInfiniteQuery, useQueries } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { GitMerge, ListTree, Search, UserCheck } from "lucide-react";
+import { BellOff, Check, GitMerge, ListTree, RotateCcw, Search, UserCheck } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { Sparkline } from "@/components/charts/sparkline";
 import { assigneeLabel, useMemberNames } from "@/components/crashes/assignee";
@@ -269,8 +269,8 @@ function IssueTable({ search }: { search: IssueSearch }) {
       else n.delete(id);
       return n;
     });
-  const apply = (changes: IssueChanges) =>
-    bulk.mutate({ env_id: env.id, ids: chosen.map((r) => r.id), ...changes });
+  const apply = (changes: IssueChanges, ids = chosen.map((r) => r.id)) =>
+    bulk.mutate({ env_id: env.id, ids, ...changes });
   // the busiest issue keeps its id; the others fold into it
   const target = [...chosen].sort((a, b) => b.times_seen - a.times_seen)[0];
   const trendPeriod = period ?? "24h";
@@ -443,6 +443,36 @@ function IssueTable({ search }: { search: IssueSearch }) {
               params: { ...params, issueId: r.id },
             })
           }
+          rowActions={(r) => [
+            writable &&
+              r.status === "unresolved" && {
+                id: "resolve",
+                label: t("issues.resolve"),
+                icon: <Check aria-hidden />,
+                onSelect: () => apply({ status: "resolved" }, [r.id]),
+              },
+            writable &&
+              r.status === "unresolved" && {
+                id: "ignore",
+                label: t("issues.ignore_forever"),
+                icon: <BellOff aria-hidden />,
+                onSelect: () => apply({ status: "ignored", ignore: { mode: "forever" } }, [r.id]),
+              },
+            writable &&
+              r.status !== "unresolved" && {
+                id: "reopen",
+                label: t("issues.reopen"),
+                icon: <RotateCcw aria-hidden />,
+                onSelect: () => apply({ status: "unresolved" }, [r.id]),
+              },
+            writable &&
+              r.assignee_id !== me.member.id && {
+                id: "assign",
+                label: t("issues.assign_me"),
+                icon: <UserCheck aria-hidden />,
+                onSelect: () => apply({ assignee: me.member.id }, [r.id]),
+              },
+          ]}
           toolbar={
             <FilterBar
               filters={filterDefs}

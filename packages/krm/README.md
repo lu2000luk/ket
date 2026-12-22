@@ -21,4 +21,4 @@ cargo run -- docker install --print --host-mounts
 
 Commands, scrapes, checks, logs and the local OTLP receiver (26 §7) are in `src/custom`, `src/logs` and `src/otlp_local.rs`; `docs/hosting/krm/custom-collection.md` is their guide.
 
-`krm service install|uninstall|status|start|stop|restart` installs KRM as a systemd, OpenRC, launchd, Windows or rc.d service, and `krm docker install|uninstall` runs it as a container (26 §11.2). `--print` shows what would change. `dist/` holds the unit, script and plist templates and the image's Dockerfile. Releases come from the manual `.github/workflows/krm.yml` (26 §11.4).
+`krm service install|uninstall|status|start|stop|restart` installs KRM as a systemd, OpenRC, launchd, Windows or rc.d service, and `krm docker install|uninstall` runs it as a container (26 §11.2). `--print` shows what would change. `uninstall --purge` and `buffer clear` delete data that is only on this machine, so they ask first; `--yes` answers for a script. `dist/` holds the unit, script and plist templates and the image's Dockerfile. Releases come from the manual `.github/workflows/krm.yml` (26 §11.4).

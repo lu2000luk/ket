@@ -3,6 +3,7 @@
 
 import { useState } from "react";
 import type { TileContext } from "@/components/dashboards/tile";
+import { ErrorFix } from "@/components/error-fix";
 import { ChartControls, SqlChart, vizLabel } from "@/components/sql/sql-chart";
 import { ChartSkeleton, QueryError } from "@/components/states";
 import { Button } from "@/components/ui/button";
@@ -20,7 +21,6 @@ import type { Tile } from "@/lib/dashboards";
 import { t } from "@/lib/i18n";
 import type { SavedInsight } from "@/lib/insights/types";
 import { defaultViz, type SqlResult, type Viz, vizKey, vizReady } from "@/lib/sql";
-import { errorMessage } from "@/lib/toast";
 
 export function ChartTileDialog({
   edit,
@@ -123,11 +123,7 @@ function ChartEditor({
             )}
           </>
         )}
-        {!!error && (
-          <p role="alert" className="text-destructive-foreground text-sm">
-            {errorMessage(error)}
-          </p>
-        )}
+        {!!error && <ErrorFix error={error} className="text-sm" />}
       </DialogPanel>
       <DialogFooter>
         {dirty && (

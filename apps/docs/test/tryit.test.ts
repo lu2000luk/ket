@@ -291,6 +291,16 @@ describe(".env check", () => {
     ]);
     for (const v of data.config.vars) {
       if (v.values?.length || open.has(v.type)) continue;
+      const bounds = /^integer (\d+)–(\d+)$/.exec(v.type);
+      if (bounds) {
+        const [, min, max] = bounds;
+        const said = `an integer from ${min} to ${max}`;
+        expect([min, max].map((x) => typeError(v, x))).toEqual([null, null]);
+        expect(typeError(v, String(Number(max) + 1))).toBe(said);
+        expect(typeError(v, "x")).toBe(said);
+        expect(config).toContain('"an integer from #{min} to #{max}"');
+        continue;
+      }
       expect(Object.keys(bad), `a new type ${v.type}: validate it in env-check.ts`).toContain(
         v.type,
       );

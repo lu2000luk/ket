@@ -29,6 +29,7 @@ flags:
   --dry-run           print the docker commands instead of running them
   --yes               accept every default without asking
   --expert            ask every KET_* setting
+  --health-timeout <seconds>   how long each container may take to become healthy (default 600)
   --volumes           uninstall: also delete the volumes (asks to type the install name)
   --images            uninstall: also remove the pulled images
   --from <url>        restore: s3://, r2://, hf://buckets/… or file:// (or a file path as the argument)
@@ -49,6 +50,7 @@ export interface Args {
   dryRun: boolean;
   yes: boolean;
   expert: boolean;
+  healthTimeout?: number;
   volumes: boolean;
   images: boolean;
   /** restore: the source URL or file. */
@@ -96,6 +98,12 @@ export function parseArgs(argv: string[]): Args | string {
         if (a.from !== undefined) return "one backup source";
         a.from = v;
       } else a.bill = v;
+      i++;
+    } else if (arg === "--health-timeout") {
+      const n = Number(value(i));
+      if (!Number.isInteger(n) || n < 10 || n > 86_400)
+        return "--health-timeout takes seconds, 10 to 86400";
+      a.healthTimeout = n;
       i++;
     } else if (arg.startsWith("-")) {
       return `unknown flag ${arg}`;
@@ -154,6 +162,7 @@ export async function run(
     dryRun: args.dryRun,
     yes: args.yes,
     expert: args.expert,
+    ...(args.healthTimeout === undefined ? {} : { polls: Math.ceil(args.healthTimeout / 2) }),
     cwd,
     io,
   };
@@ -161,7 +170,12 @@ export async function run(
   const billPath =
     args.bill === undefined ? null : isAbsolute(args.bill) ? args.bill : join(cwd, args.bill);
   const readBill = (path: string): string => {
-    if (!io.exists(path)) throw new SetupError(`${path} does not exist`, 2);
+    if (!io.exists(path))
+      throw new SetupError(
+        `${path} does not exist`,
+        2,
+        "run ket-setup in the folder of your bill.toml, or pass its path with --bill",
+      );
     return io.read(path);
   };
   try {
@@ -205,10 +219,12 @@ export async function run(
     });
   } catch (e) {
     if (e instanceof SetupError) {
-      ui.fail(e.message);
+      ui.fail(e.text);
       return e.exit;
     }
-    ui.fail(`unexpected error: ${e instanceof Error ? e.message : String(e)}`);
+    ui.fail(
+      `unexpected error: ${e instanceof Error ? e.message : String(e)}\n  Fix: run it again with --dry-run to see each step; ket-setup status shows what exists`,
+    );
     return 1;
   }
 }

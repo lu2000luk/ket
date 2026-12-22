@@ -69,6 +69,9 @@ export interface Problem {
   title: string;
   status: number;
   code: string;
+  /** why it happened and how to fix it */
+  cause?: string;
+  fix?: Obj;
   details: Obj;
   request_id?: string;
 }
@@ -157,13 +160,17 @@ export function createEngine(deps: EngineDeps) {
   };
 
   const requestId = () => typeId("req", now(), rand);
-  const problem = (code: string, title: string, details: Obj = {}): Problem => ({
-    type: `urn:ket:error:${code}`,
-    title,
-    status: index.errors[code]?.status ?? 500,
-    code,
-    details,
-  });
+  const problem = (code: string, title: string, details: Obj = {}): Problem => {
+    const { status = 500, cause, fix } = index.errors[code] ?? {};
+    return {
+      type: `urn:ket:error:${code}`,
+      title,
+      status,
+      code,
+      ...(cause && fix ? { cause, fix } : {}),
+      details,
+    };
+  };
   const meaning = (code: string) => (index.errors[code]?.meaning ?? code).replace(/`/g, "");
 
   /** The error picker's answer: exactly the documented code, with the details Ket puts on it. */

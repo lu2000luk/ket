@@ -17,6 +17,7 @@ pub mod custom;
 pub mod filter;
 pub mod logs;
 pub mod otlp_local;
+pub mod hint;
 pub mod proto;
 pub mod runtime;
 pub mod scheduler;

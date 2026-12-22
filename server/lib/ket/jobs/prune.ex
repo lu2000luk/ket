@@ -1,15 +1,14 @@
 defmodule Ket.Jobs.Prune do
   @moduledoc """
   Oban job retention (01 §7.5): `completed` and `cancelled` jobs older than 7 days, `discarded` ones (dead letters)
-  older than 30 days, at most #{10_000} per state and run, every hour (queue `default`). It replaces
+  older than `KET_JOB_HISTORY_RETENTION_DAYS` (default 30), at most #{10_000} per state and run, every hour (queue `default`). It replaces
   `Oban.Plugins.Pruner`, whose single `max_age` cannot keep dead letters longer than finished jobs.
   """
   use Oban.Worker, queue: :default, max_attempts: 3
 
   import Ecto.Query, only: [from: 2]
 
-  @finished_s 7 * 86_400
-  @discarded_s 30 * 86_400
+  @finished_days 7
   @batch 10_000
 
   @doc "The crontab entry: minute 11 of every hour."
@@ -24,8 +23,9 @@ defmodule Ket.Jobs.Prune do
   @doc false
   # the number of deleted jobs at time `now`
   def run(now) do
-    finished = DateTime.add(now, -@finished_s)
-    discarded = DateTime.add(now, -@discarded_s)
+    days = Ket.Config.setting(:job_history_retention_days)
+    finished = DateTime.add(now, -min(@finished_days, days), :day)
+    discarded = DateTime.add(now, -days, :day)
 
     # literal states: on Postgres the column is the oban_job_state enum, which a text parameter does not compare to
     delete(from(j in Oban.Job, where: j.state == "completed" and j.completed_at < ^finished)) +

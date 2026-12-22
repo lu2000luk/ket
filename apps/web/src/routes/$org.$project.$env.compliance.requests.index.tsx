@@ -19,9 +19,10 @@ import { type Column, DataGrid } from "@/components/data-grid";
 import { KpiCard, KpiStrip } from "@/components/kpi";
 import { OptionalField, OptionalFields } from "@/components/optional-field";
 import { Ago, SettingsPage, useSave } from "@/components/settings/kit";
-import { EmptyState, NoAccess, QueryError } from "@/components/states";
+import { EmptyState, KpiStripSkeleton, NoAccess, QueryError } from "@/components/states";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import {
@@ -34,6 +35,7 @@ import {
 } from "@/components/ui/sheet";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
+import type { OpInput } from "@/lib/api";
 import { useOpPages } from "@/lib/data";
 import { DSR_STATUSES, DSR_TYPES, dsrLabel, dsrOptions, JURISDICTIONS } from "@/lib/dsr";
 import { type MessageKey, t } from "@/lib/i18n";
@@ -145,6 +147,7 @@ function RequestsPage() {
         )
       }
     >
+      {q.isPending && !filtered && <KpiStripSkeleton count={3} />}
       {rows && rows.length > 0 && !filtered && (
         <KpiStrip label={t("dsr.stats_label")}>
           <KpiCard delta={false} label={t("dsr.stat_open")} value={stats.open} />
@@ -239,6 +242,7 @@ function CreateDialog({
   const [retainProof, setRetainProof] = useState(true);
   const [derived, setDerived] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [erasing, setErasing] = useState<{ subject: string; input: OpInput } | null>(null);
   const create = useSave<Schemas["DataSubjectRequest"]>(
     "dsr.create",
     (r) => {
@@ -267,7 +271,7 @@ function CreateDialog({
     }
     const deadline = String(f.get("deadline") ?? "");
     setError(null);
-    create.mutate({
+    const input = {
       env_id: env.id,
       type,
       subject: { [kind]: value },
@@ -276,7 +280,9 @@ function CreateDialog({
       deadline_at: deadline ? new Date(deadline).toISOString() : undefined,
       options: { retain_consent_proof: retainProof, include_derived: derived },
       rectify,
-    });
+    };
+    if (type === "erase") setErasing({ subject: value, input });
+    else create.mutate(input);
   }
 
   return (
@@ -373,6 +379,15 @@ function CreateDialog({
                 {error}
               </p>
             )}
+            <ConfirmDialog
+              open={!!erasing}
+              onOpenChange={(o) => !o && setErasing(null)}
+              title={t("dsr.erase_title", { subject: erasing?.subject ?? "" })}
+              description={t("dsr.erase_warning")}
+              confirmLabel={t("dsr.submit")}
+              typed={erasing?.subject ?? ""}
+              onConfirm={() => erasing && create.mutate(erasing.input)}
+            />
             <div>
               <Button
                 type="submit"

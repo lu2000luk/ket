@@ -65,7 +65,12 @@ export function buildMock(openapiFile: string, dataDir: string, version = "lates
 
   const errors: MockIndex["errors"] = {};
   for (const e of arr(readJson(join(dataDir, "errors.json")).errors).map(obj))
-    errors[str(e.code)] = { status: Number(e.status), meaning: str(e.meaning) };
+    errors[str(e.code)] = {
+      status: Number(e.status),
+      meaning: str(e.meaning),
+      // absent in the data of an older release line
+      ...(e.fix ? { cause: str(e.cause), fix: obj(e.fix) } : {}),
+    };
 
   const mcp = readJson(join(dataDir, "mcp.json"));
   const toolsets: Record<string, Obj[]> = {};

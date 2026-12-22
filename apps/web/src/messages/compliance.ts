@@ -108,6 +108,7 @@ export const compliance = {
   "dsr.download": "Download export",
   "dsr.empty": "No data requests",
   "dsr.empty_body": "Requests created here or through the API appear with their progress.",
+  "dsr.erase_title": "Erase {subject}?",
   "dsr.erase_warning":
     "An erasure deletes this person's data from every store and cannot be undone. Their future events are suppressed.",
   "dsr.error": "Error",

@@ -6,6 +6,7 @@
 import { Check, ExternalLink, Minus, TrainFront } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { Choice } from "@/components/data/parts";
+import { ErrorFix } from "@/components/error-fix";
 import { Panel } from "@/components/page";
 import { StatusBadge } from "@/components/status-badge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -28,7 +29,7 @@ import { formatNumber, type MessageKey, t } from "@/lib/i18n";
 import { CAN_KEYS, type Service, type Status, type Check as TokenCheck } from "@/lib/railway";
 import type { Out } from "@/lib/scripts";
 import { can, type MeOrg } from "@/lib/session";
-import { errorMessage, toast } from "@/lib/toast";
+import { toast } from "@/lib/toast";
 import { useRailwayStatus } from "./parts";
 
 type Connected = Out<"railway.connect">;
@@ -254,9 +255,7 @@ function TokenStep({
             autoFocus
           />
           {checkError ? (
-            <p role="alert" className="text-destructive-foreground text-meta">
-              {errorMessage(checkError)}
-            </p>
+            <ErrorFix error={checkError} />
           ) : (
             <FieldDescription>{t("rw.token_hint")}</FieldDescription>
           )}

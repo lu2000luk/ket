@@ -263,7 +263,8 @@ this density).
 - **Context menus** (`components/ui/action-menu.tsx`): right click, long press, Shift+F10 or the Menu key on a surface
   opens its actions. The page writes one `ActionList`; `ContextMenu` draws it at the pointer and `ActionMenu` draws it
   under a "…", so **everything in a context menu is also reachable without it**: never an action that only a right click
-  finds. Plain copying of a value that can be read or selected is the one exception (chart points, JSON, code lines).
+  finds. A small plain table uses `ActionRow` instead of `TableRow`: `actions` are the row's buttons and its context menu.
+  Plain copying of a value that can be read or selected is the one exception (chart points, JSON, code lines).
   - *Order:* the most used action first, nearest to the pointer (the time to hit a target grows with its distance), then
     groups of related ones, copying, and destructive actions last behind a separator (`actionGroups` puts them there).
     At most about 12 items and three groups; more goes in one level of submenu of at most about 8 items. The order
@@ -351,8 +352,26 @@ this density).
   for first-run, no-results and error. A first-run empty list offers its create action once: the empty state's
   button (`EmptyState firstRun`), and the page's header create button, wrapped in `HideWhenEmpty`, steps aside while it shows (the page counts its first-run empty states through context). Every create button ("New …", "Add …") carries the Lucide `Plus`. Page level: a 20 icon in a 40 tile, a 14/600 title, max 360 wide. Inside a
   widget (`widget:` variant = in a `Panel`, card or table cell) the empty state keeps the widget's normal height: a
-  16 muted icon without a tile, a 13/500 title. Errors are per widget with Retry and copyable details. Destructive actions:
-  Undo toast if reversible, typed-name confirmation only if irreversible.
+  16 muted icon without a tile, a 13/500 title. Errors are per widget with Retry and copyable details.
+- **Errors say what happened, why and how to fix it.** Every error code has a cause and a fix (a command, a setting, a
+  page of the dashboard or a docs page): `Ket.Error.Fixes` on the server, `CLIENT_ERRORS` in `@ket/api`, and
+  `lib/errors.ts` for what only the dashboard knows. A screen never writes its own: it shows the error through
+  `QueryError`, `ErrorFix` or `toast.error`, which draw all three. A Ket that does not answer is one lasting toast
+  (`lib/reachability.ts`) that names the address, probes, and refetches what failed when Ket is back.
+  `node scripts/ci/error-fixes.mjs` fails on a code without a cause and a fix.
+- **Dangerous actions ask.** Anything that deletes, revokes, stops or publishes goes through `ConfirmDialog` (or a
+  menu entry's `confirm`), whose text names what is lost and whose button names the action ("Delete flag", never "Confirm"); what cannot be undone and is large asks for the typed name.
+  An undo toast instead of the question only where Undo restores everything. `src/test/destructive.test.ts` reads the
+  risky Ops from the registry (`RISKY` in `ops.gen.ts`) and fails on each call of one that does not ask.
+- **Layout shift: none.** What is there stays where it is. A skeleton is an `aria-busy` box that holds its place from the
+  first frame (only its bars wait 200 ms); from the second visit it is exactly as tall as the content was
+  (`lib/held-heights.ts`, installed on `<main>` and the agent panel, nothing to call), and gone when nothing came. On a
+  first visit the sections under one of unknown height wait for it, at most 1.2 s (`shows-in-order`, on `Page`,
+  `DetailLayout` and `SettingsGrid`; add it to any other stack of loading sections). A chart loads as `ChartPanelSkeleton`. A block that a
+  page may or may not have (an agent's change, a warning) needs a placeholder too: an empty `<div aria-busy="true" />`
+  while its question is open, or it sits after the content or floats. A list outside `<main>`, or a name that a filter or
+  a menu shows before its answer, is the one of the last visit until then (`useRemembered`). A control whose label
+  changes (Save, Saving) keeps its width.
 - **Avatars and entity icons:** an uploaded image wins; otherwise a generated DiceBear "glass" icon, rendered locally
   (`lib/identicon.ts`: `createAvatar(glass, { seed })` → data URI, style module lazy-loaded, LRU per seed and size;
   never the DiceBear HTTP API). Seeds are trimmed and lowercased: people by display name, else email, else id
@@ -527,8 +546,9 @@ The contrast targets are held by `derive()` and swept by `theme-derive.test.ts` 
   the built-in one's place),
   `Truncate`, `TwoLine`.
 - `components/status-badge.tsx`: `StatusBadge` (dot + label, tone from the status or `tone`).
+- `components/error-fix.tsx`: `ErrorFix`, `FixSteps` (message, cause, fix); `lib/errors.ts` `explainError`.
 - `components/states.tsx`: `useDelayed` / `Delayed`, `PageSkeleton`, `TableSkeleton`, `KpiStripSkeleton`,
-  `ChartSkeleton`, `ListSkeleton`, `EmptyState` (`first-run` | `no-results` | `error`), `QueryError` (Retry, Copy
+  `ChartSkeleton`, `ChartPanelSkeleton`, `ListSkeleton`, `EmptyState` (`first-run` | `no-results` | `error`), `QueryError` (Retry, Copy
   details; pass `className=""` inside a widget), `NoAccess`, `NotFound`.
 - `components/kpi.tsx`: `KpiStrip`, `KpiCard` (icon, value, delta pill vs previous period, fluid sparkline,
   selectable, `actions`), `Delta`; `charts/sparkline.tsx` `Sparkline` (`fill`, `fluid`).
@@ -569,7 +589,7 @@ The contrast targets are held by `derive()` and swept by `theme-derive.test.ts` 
 `e2e/shots.spec.ts` renders every route of `e2e/shots.manifest.ts` (route, area, mocked Ops by name, optional
 `storage` such as a theme, optional `play` steps that open a menu, tooltip or picker before the shot) against the built SPA with the mocked API, light and dark, 1280, 1024 and 768 wide, into
 `e2e/shots/<area>/<name>-<theme>-<width>.png` (gitignored). After writing the PNG a shot **fails** when the page or
-`<main>` scrolls sideways or a box with `overflow: hidden|clip` clips its content (ellipsis and scroll panes are
+`<main>` scrolls sideways, when it shows the error of an Op without a fixture, or when a box with `overflow: hidden|clip` clips its content (ellipsis and scroll panes are
 fine). `PORT=<n>` runs the harness's server on another port, so worktrees can shoot in parallel. Add your routes and
 their fixtures to the manifest, then:
 
@@ -580,6 +600,16 @@ mise x -- pnpm --filter web shots --grep @flags      # one area (the tag is the 
 ```
 
 Open the PNGs with the Read tool and fix what looks wrong before finishing.
+
+`e2e/shift.spec.ts` loads every route of the same manifest at 390 and 1440 wide with each answer and font held back, and
+sums what the browser's Layout Instability API saw move: on a first visit at most 0.025 at 1440 (a few named routes more)
+and 0.09 at 390, on the second one 0.01. A few routes also run with every animation on. A
+failure lists each moved element with its rectangles before and after.
+
+```sh
+mise x -- pnpm --filter web shift                    # every route
+mise x -- pnpm --filter web shift --grep @flags      # one area
+```
 
 ## Process for every page you touch
 
@@ -604,18 +634,19 @@ Open the PNGs with the Read tool and fix what looks wrong before finishing.
 9. Tables per the table rules above.
 10. Empty, no-results and error states with an action; no empty flash while loading.
 11. Skeletons shaped like the result; stale data kept during refetch.
-12. Per-widget errors with Retry.
+12. Per-widget errors with Retry, each with its cause and its fix.
 13. Charts per the chart rules above.
 14. Filters as URL-synced chips with Clear all.
 15. Forms per the form rules above.
-16. Destructive actions per the rules above.
+16. Destructive actions ask, and the question names what is lost.
 17. Hover, `:focus-visible` ring (2px, offset 2; inset in tables, lists, menus, sidebar), active and disabled (with
     reason) on every interactive element.
 18. Controls on the height ladder, radii from the scale, hit areas ≥ 24 (44 touch).
 19. A context menu on every object the page shows, its list also behind a "…"; most used action first.
 20. Full keyboard path: Tab order, arrows/j-k in lists, Esc closes the top layer, Cmd+K reaches the page's actions,
     shortcuts shown in tooltips.
-21. Motion rules above: every state change springs, nothing shifts, a second click mid-way turns it around.
+21. Motion rules above: every state change springs, nothing shifts (`pnpm --filter web shift --grep @<area>`), a second
+    click mid-way turns it around.
 22. Optimistic updates with rollback for toggles and renames.
 23. Holds at 1280/1024/768; no horizontal page scroll at 375.
 24. Worst-case data tried.

@@ -398,6 +398,8 @@ describe("MCP shim", () => {
                 status: 400,
                 code: r.op_result.error.code,
                 title: r.op_result.error.message,
+                cause: r.op_result.error.cause,
+                fix: r.op_result.error.fix,
                 details: r.op_result.error.details,
               },
             };

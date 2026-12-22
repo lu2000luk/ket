@@ -26,6 +26,7 @@ import {
 import { memo, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { AgentHelper, canUseHelper } from "@/components/agent/helper";
 import type { AgentWorkspace, HelperSuggestion } from "@/components/agent/workspace";
+import { ErrorFix } from "@/components/error-fix";
 import { GenerateWand } from "@/components/generate-wand";
 import { CodeEditor } from "@/components/scripts/editor-loader";
 import { ConfirmDialog, parseJson } from "@/components/scripts/parts";
@@ -1045,7 +1046,7 @@ function PromoteDialog({
 }) {
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
   useEffect(() => {
     if (open) setError(null);
   }, [open]);
@@ -1061,7 +1062,7 @@ function PromoteDialog({
             try {
               await onSave(name.trim());
             } catch (err) {
-              setError(errorMessage(err));
+              setError(err);
             } finally {
               setBusy(false);
             }
@@ -1081,11 +1082,7 @@ function PromoteDialog({
                 required
               />
             </Field>
-            {error && (
-              <p role="alert" className="mt-2 break-words text-destructive-foreground text-sm">
-                {error}
-              </p>
-            )}
+            <ErrorFix error={error} className="mt-2 break-words text-sm" />
           </DialogPanel>
           <DialogFooter>
             <Button

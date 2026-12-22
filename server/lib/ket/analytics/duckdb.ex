@@ -606,7 +606,13 @@ defmodule Ket.Analytics.DuckDB do
          not Keyword.get(opts, :read_only, false) do
       write(opts, fun)
     else
-      timeout = Keyword.get(opts, :timeout, if(pool == :batch, do: 600_000, else: 30_000))
+      timeout =
+        Keyword.get(
+          opts,
+          :timeout,
+          if(pool == :batch, do: 600_000, else: Ket.Config.setting(:query_timeout_s) * 1000)
+        )
+
       read(owner(pool), fun, timeout)
     end
   end

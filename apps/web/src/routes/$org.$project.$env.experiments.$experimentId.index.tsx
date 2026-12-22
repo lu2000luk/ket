@@ -66,7 +66,7 @@ function Results() {
     );
   if (results.isError)
     return <QueryError error={results.error} retry={() => results.refetch()} className="" />;
-  if (results.isPending)
+  if (results.isPending || readout.isLoading)
     return (
       <div className="flex flex-col gap-6" aria-busy>
         <KpiStripSkeleton count={4} />

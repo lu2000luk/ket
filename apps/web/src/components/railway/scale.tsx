@@ -66,6 +66,7 @@ export function RailwayScale({ orgId, status: s }: { orgId: string; status: Stat
   });
   return (
     <>
+      {services.isLoading && <div aria-busy="true" className="col-span-full" />}
       {writable.length > 1 && (
         <Field className="col-span-full w-fit">
           <FieldLabel>{t("rw.scale_service")}</FieldLabel>

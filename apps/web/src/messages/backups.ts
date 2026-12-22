@@ -2,6 +2,7 @@
 // restore wizard; spread into `en`.
 export const backupsEn = {
   "nav.backups": "Backups",
+  "bk.delete_backup_title": "Delete the backup of {at}?",
   "bk.title": "Backups",
   "bk.tab_plans": "Plans",
   "bk.tab_runs": "Runs",

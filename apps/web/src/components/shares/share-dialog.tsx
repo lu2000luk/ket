@@ -48,7 +48,7 @@ import {
   signingSnippet,
 } from "@/lib/shares";
 import { toast } from "@/lib/toast";
-import { popIn } from "@/lib/utils";
+import { cn, popIn } from "@/lib/utils";
 
 export interface ShareTarget {
   type: "dashboard" | "insight";
@@ -494,7 +494,11 @@ export function CopyButton({ text, label }: { text: string; label: string }) {
       }}
     >
       {done ? <Check aria-hidden className={popIn} /> : <Copy aria-hidden />}
-      {done ? t("share.copied") : t("share.copy")}
+      {/* both labels share a cell: the button is as wide as the longer one, so it does not resize */}
+      <span className="grid *:[grid-area:1/1]">
+        <span className={cn(done && "invisible")}>{t("share.copy")}</span>
+        <span className={cn(!done && "invisible")}>{t("share.copied")}</span>
+      </span>
     </Button>
   );
 }

@@ -1,4 +1,4 @@
-import { KetApiError } from "./errors.ts";
+import { CLIENT_ERRORS, type Fix, KetApiError } from "./errors.ts";
 import { type Ops, type Route, routes, type Schemas } from "./generated.ts";
 import { parseSse } from "./sse.ts";
 
@@ -494,13 +494,7 @@ export class Client {
         });
       } catch (e) {
         if (isAbort(e) || opts.signal?.aborted) throw e;
-        const err = new KetApiError({
-          code: "network_error",
-          message: e instanceof Error ? e.message : String(e),
-          status: 0,
-          requestId,
-          op,
-        });
+        const err = KetApiError.fromNetwork(e, o.baseUrl ?? "", { requestId, op });
         if (attempt >= attempts) throw err;
         await sleep((o.retry?.baseMs ?? 200) * 2 ** attempt, opts.signal);
         continue;
@@ -528,6 +522,7 @@ async function readJson(res: Response): Promise<unknown> {
   } catch {
     // e.g. an HTML page from a proxy answering 200
     throw new KetApiError({
+      ...CLIENT_ERRORS.not_ket,
       code: "internal",
       message: "the response is not JSON",
       status: res.status,
@@ -552,6 +547,8 @@ function errorEvent(data: unknown, res: Response, op: string): KetApiError {
     status: typeof d.status === "number" ? d.status : 500,
     details:
       d.details && typeof d.details === "object" ? (d.details as Record<string, unknown>) : {},
+    cause: typeof d.cause === "string" ? d.cause : null,
+    fix: (d.fix as Fix | undefined) ?? null,
     requestId: res.headers.get("x-request-id"),
     op,
   });

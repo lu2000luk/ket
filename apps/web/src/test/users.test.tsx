@@ -421,13 +421,10 @@ describe("/users/$userId", () => {
     await findByRole("table", { name: "Data subject requests" });
     expect(inputs(api, "dsr.list")[0]).toMatchObject({ user_id: "usr_ada", app_user_id: "u-ada" });
     await user.click(await findByRole("button", { name: "Erase user" }));
-    const dialog = await findByRole("dialog");
+    const dialog = await findByRole("alertdialog");
     const erase = within(dialog).getByRole("button", { name: "Erase user" });
     expect((erase as HTMLButtonElement).disabled).toBe(true);
-    await user.type(
-      within(dialog).getByRole("textbox", { name: "Type u-ada to confirm" }),
-      "u-ada",
-    );
+    await user.type(within(dialog).getByRole("textbox"), "u-ada");
     await user.click(erase);
     await waitFor(() =>
       expect(inputs(api, "dsr.create")[0]).toEqual({

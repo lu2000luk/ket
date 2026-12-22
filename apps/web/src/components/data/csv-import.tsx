@@ -2,6 +2,7 @@
 // delimiter, id type, and for an existing cohort replace or append. Shows accepted / duplicate / rejected lines.
 import { useNavigate } from "@tanstack/react-router";
 import { type FormEvent, useState } from "react";
+import { ErrorFix } from "@/components/error-fix";
 import { OptionalField, OptionalFields } from "@/components/optional-field";
 import { Button } from "@/components/ui/button";
 import {
@@ -20,7 +21,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useOpMutation } from "@/lib/api";
 import type { Cohort } from "@/lib/data";
 import { formatNumber, type MessageKey, t } from "@/lib/i18n";
-import { errorMessage, toast } from "@/lib/toast";
+import { toast } from "@/lib/toast";
 import { Choice } from "./parts";
 
 interface ImportResult {
@@ -54,14 +55,14 @@ export function CsvImportDialog({
   const [chosenDelimiter, setDelimiter] = useState<string | null>(null);
   const delimiter = chosenDelimiter ?? guessDelimiter(csv);
   const [mode, setMode] = useState("replace");
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
   const [result, setResult] = useState<ImportResult | null>(null);
   const run = useOpMutation<ImportResult>("cohorts.import_csv", {
     onSuccess: (r) => {
       setResult(r);
       toast.success(t("csv.imported", { n: formatNumber(r.accepted) }));
     },
-    onError: (e) => setError(errorMessage(e)),
+    onError: (e) => setError(e),
   });
 
   async function pick(file: File | undefined) {
@@ -191,11 +192,7 @@ export function CsvImportDialog({
                 />
               </OptionalField>
             </OptionalFields>
-            {error && (
-              <p role="alert" className="text-destructive-foreground text-sm">
-                {error}
-              </p>
-            )}
+            <ErrorFix error={error} className="text-sm" />
             {result && (
               <div role="status" className="flex flex-col gap-1 text-sm">
                 <p>

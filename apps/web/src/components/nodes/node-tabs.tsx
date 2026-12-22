@@ -20,7 +20,7 @@ import {
 import { LogsGrid } from "@/components/otel/parts";
 import { Section } from "@/components/page";
 import { Ago, useScope } from "@/components/scripts/parts";
-import { ShownOnce } from "@/components/settings/kit";
+import { ConfirmButton, ShownOnce } from "@/components/settings/kit";
 import { EmptyState, NoAccess, QueryError } from "@/components/states";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
@@ -521,15 +521,20 @@ export function NodeToken({ monitorId }: { monitorId: string }) {
       <Section
         title={t("nodes.tokens")}
         actions={
-          <Button
+          <ConfirmButton
             variant="outline"
-            size="sm"
-            loading={rotate.isPending}
-            onClick={() => rotate.mutate({ env_id: env.id, monitor: monitorId })}
-          >
-            <RefreshCw aria-hidden />
-            {t("nodes.rotate")}
-          </Button>
+            label={
+              <>
+                <RefreshCw aria-hidden />
+                {t("nodes.rotate")}
+              </>
+            }
+            title={t("nodes.rotate_title")}
+            description={t("nodes.rotate_body")}
+            confirmLabel={t("nodes.rotate")}
+            pending={rotate.isPending}
+            onConfirm={() => rotate.mutate({ env_id: env.id, monitor: monitorId })}
+          />
         }
       >
         {minted && <ShownOnce label={t("nodes.token_rotated")} secret={minted} />}

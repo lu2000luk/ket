@@ -10,6 +10,7 @@ import { fmtRatio } from "@/components/charts/format";
 import { Choice } from "@/components/data/parts";
 import { type Column, DataGrid } from "@/components/data-grid";
 import { Ago, Mono, SearchTabs } from "@/components/detail";
+import { ErrorFix } from "@/components/error-fix";
 import { ToggleChip } from "@/components/filter-bar";
 import { KpiCard, KpiStrip } from "@/components/kpi";
 import { F, label, useScope } from "@/components/marketing/shared";
@@ -631,7 +632,7 @@ function FilterTester({ filters, presets }: { filters: LinkFilters; presets: Fil
       {(q.data || q.isError) && (
         <output aria-live="polite" className="flex min-w-0 items-center gap-2 text-body">
           {q.isError ? (
-            <span className="text-destructive-foreground">{q.error.message}</span>
+            <ErrorFix error={q.error} />
           ) : (
             q.data && (
               <>

@@ -52,7 +52,8 @@ describe("every manifest route renders without the error boundary", () => {
     };
     for (const [k, v] of Object.entries(shot.storage ?? {})) localStorage.setItem(k, v);
     const { screen, user } = renderRoute(shot.route, { api: mockApi({ ops, requests }) });
-    const crashed = () => screen.queryByText(t("error.title"))?.closest("[role=alert]") ?? null;
+    const crashed = () =>
+      screen.queryByText(t("state.copy_details"))?.closest("[role=alert]") ?? null;
     // the page's h1, or the text the shot waits for (pages without an h1; SSE-fed text may never come here)
     const ready = () =>
       screen.queryAllByRole("heading", { level: 1 }).length > 0 ||

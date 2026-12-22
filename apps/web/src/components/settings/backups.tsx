@@ -896,9 +896,10 @@ function RunDrawer({
       <ConfirmDialog
         open={deleting}
         onOpenChange={setDeleting}
-        title={t("bk.delete_backup")}
+        title={t("bk.delete_backup_title", { at: when(b.started_at) })}
         description={t("bk.delete_backup_body")}
         confirmLabel={t("bk.delete_backup")}
+        typed={b.id}
         onConfirm={() => remove.mutate(input)}
       />
     </SheetPopup>
@@ -1105,7 +1106,10 @@ function MaintenanceBanner({ place }: { place: BackupPlace }) {
     { refetchInterval: 15_000 },
   );
   const set = useSave("maintenance.set", undefined, t("bk.maintenance_ended"));
+  const [ending, setEnding] = useState<{ label: string; env?: string } | null>(null);
   const m = q.data;
+  // rarely on: no room on a first visit, the height of the last one after that
+  if (q.isPending) return <div aria-busy="true" />;
   if (!m) return null;
   const lk = lookup(place);
   const envIds = Object.keys(m.envs ?? {}).filter((id) =>
@@ -1142,13 +1146,7 @@ function MaintenanceBanner({ place }: { place: BackupPlace }) {
                 size="sm"
                 variant="outline"
                 loading={set.isPending}
-                onClick={() =>
-                  set.mutate(
-                    x.env
-                      ? { org_id: place.org.id, scope: "env", env_id: x.env, on: false }
-                      : { org_id: place.org.id, scope: "instance", on: false },
-                  )
-                }
+                onClick={() => setEnding(x)}
               >
                 {t("bk.end_maintenance")}
               </Button>
@@ -1156,6 +1154,19 @@ function MaintenanceBanner({ place }: { place: BackupPlace }) {
           )}
         </Alert>
       ))}
+      <MaintenanceConfirm
+        open={!!ending}
+        onOpenChange={(o) => !o && setEnding(null)}
+        on={false}
+        target={ending?.label ?? ""}
+        onConfirm={() =>
+          set.mutate(
+            ending?.env
+              ? { org_id: place.org.id, scope: "env", env_id: ending.env, on: false }
+              : { org_id: place.org.id, scope: "instance", on: false },
+          )
+        }
+      />
     </div>
   );
 }
@@ -1255,16 +1266,16 @@ function MaintenanceConfirm({
   onOpenChange,
   on,
   target,
-  reason,
-  setReason,
+  reason = "",
+  setReason = () => {},
   onConfirm,
 }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
   on: boolean;
   target: string;
-  reason: string;
-  setReason: (s: string) => void;
+  reason?: string;
+  setReason?: (s: string) => void;
   onConfirm: () => void;
 }) {
   return (

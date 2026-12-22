@@ -30,6 +30,7 @@ import { ChartSkeleton, EmptyState, QueryError } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Picker } from "@/components/ui/picker";
+import { Skeleton } from "@/components/ui/skeleton";
 import { useOpMutation, useOpQuery } from "@/lib/api";
 import { formatAgo, formatDateTime, formatNumber, type MessageKey, t } from "@/lib/i18n";
 import type { InsightResult, SavedInsight } from "@/lib/insights/types";
@@ -215,6 +216,7 @@ export function MetricInsightEditor({
                 }
                 className="w-full"
               />
+              {q.name && names.isPending && <Skeleton className="h-5 w-48" />}
               {metric && (
                 <p className="text-meta text-muted-foreground">
                   {[

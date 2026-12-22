@@ -1,7 +1,8 @@
 // `/settings/environments` (08 §2.5, P): the project's environments, create one.
+
 import type { Schemas } from "@ket/api";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { Plus } from "lucide-react";
+import { ArrowRightLeft, Plus } from "lucide-react";
 import { useState } from "react";
 import { type Column, DataGrid } from "@/components/data-grid";
 import {
@@ -14,6 +15,7 @@ import {
 } from "@/components/settings/kit";
 import { QueryError } from "@/components/states";
 import { StatusBadge } from "@/components/status-badge";
+import { copyAction } from "@/components/ui/action-menu";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetBody, SheetHeader, SheetPopup, SheetTitle } from "@/components/ui/sheet";
 import { useOpPages } from "@/lib/data";
@@ -106,6 +108,15 @@ function Environments() {
           rowKey={(e) => e.id ?? ""}
           controls={false}
           onOpen={(e) => void navigate({ href: `${base}/${e.id}` })}
+          rowActions={(e) => [
+            e.id !== env.id && {
+              id: "switch",
+              label: t("settings.env_switch"),
+              icon: <ArrowRightLeft aria-hidden />,
+              href: `/${org.slug}/${project.slug}/${e.slug}`,
+            },
+            copyAction("copy-name", t("settings.copy_slug"), e.slug ?? ""),
+          ]}
         />
       )}
       <Sheet open={open} onOpenChange={setOpen}>

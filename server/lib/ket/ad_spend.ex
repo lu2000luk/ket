@@ -31,6 +31,7 @@ defmodule Ket.AdSpend do
     deps: [
       Ket.Actor,
       Ket.Analytics,
+      Ket.Config,
       Ket.Egress,
       Ket.Error,
       Ket.ID,

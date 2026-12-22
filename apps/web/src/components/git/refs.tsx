@@ -4,6 +4,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { GitBranch, GitCompareArrows, Plus, Search, Tag, Trash2 } from "lucide-react";
 import { type FormEvent, type ReactNode, useState } from "react";
+import { ErrorFix } from "@/components/error-fix";
 import { Panel } from "@/components/page";
 import { EnvLink, useBase, useScope } from "@/components/scripts/parts";
 import { QueryError } from "@/components/states";
@@ -26,7 +27,7 @@ import { invalidateOp, useApi } from "@/lib/api";
 import { t } from "@/lib/i18n";
 import { type Out, shortSha } from "@/lib/scripts";
 import { can } from "@/lib/session";
-import { errorMessage, toast } from "@/lib/toast";
+import { toast } from "@/lib/toast";
 import { EmptyRepo, RefSwitcher } from "./browser";
 import {
   Ago,
@@ -408,7 +409,7 @@ function CreateRefDialog({
   const [name, setName] = useState("");
   const [from, setFrom] = useState(defaultFrom);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
   const reserved = kind === "branch" && name.startsWith("env/");
 
   async function submit(e: FormEvent) {
@@ -429,7 +430,7 @@ function CreateRefDialog({
       }
       onClose();
     } catch (err) {
-      setError(errorMessage(err));
+      setError(err);
     } finally {
       setBusy(false);
     }
@@ -470,11 +471,7 @@ function CreateRefDialog({
                 className="w-full max-w-none"
               />
             </Field>
-            {error && (
-              <p role="alert" className="text-body text-destructive-foreground">
-                {error}
-              </p>
-            )}
+            <ErrorFix error={error} className="text-body" />
           </DialogPanel>
           <DialogFooter>
             <DialogClose render={<Button variant="outline" disabled={busy} />}>

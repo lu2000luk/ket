@@ -21,7 +21,7 @@ block (`KET_CH_URL`, `KET_CH_USER`, `KET_APP_DB_URL`).
 | `ket schema up` | applies the app DB and analytics backend migrations under the boot migration lock (what boot does with `KET_AUTO_MIGRATE=true`) |
 | `ket schema status` | the pending versions per store; exit 1 when a store is unreachable |
 | `ket doctor [--offline] [--json]` | checks the config, data directories, open-files limit, free disk, cgroup delegation, the build tools, and (online) the app DB, the analytics backend (ClickHouse version and cluster, DuckDB version and file, Doris version), clock skew against ClickHouse or Doris and pending migrations; exit 1 on any error |
-| `ket secrets put <NAME>` / `list` / `rm <NAME>` | manages `KET_SECRETS_DIR`: the value of `put` comes from stdin (a masked prompt on a terminal), never argv; files are mode 0600; `list` prints names only |
+| `ket secrets put <NAME>` / `list` / `rm <NAME> [--yes]` | manages `KET_SECRETS_DIR`: the value of `put` comes from stdin (a masked prompt on a terminal), never argv; files are mode 0600; `list` prints names only; `rm` asks before it deletes, and needs `--yes` without a terminal |
 | `ket admin create <email>` | creates an org owner with a password (prompted twice, or `--password-file F`, or one line on stdin); `--org SLUG` (created when missing; default the only org, or `default`), `--project SLUG` (that project of the org, created when missing with the environments `dev` and `prod`), `--name`, `--reset` (new password for an existing member) |
 | `ket analytics freeze` / `unfreeze` / `status` | the analytics write freeze of the running node (plan 11 §10.5), over Erlang distribution: run it where the node runs (`docker exec`) |
 | `ket setup` | where to get the host-side setup CLI |

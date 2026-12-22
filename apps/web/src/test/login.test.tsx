@@ -80,9 +80,11 @@ describe("/login (08 §2.8)", () => {
         },
       },
     });
+    localStorage.setItem("ket:heights", "[]");
     const { router, findByRole } = renderRoute("/logout", { api });
     expect(await findByRole("heading", { name: "Sign in" })).toBeTruthy();
     expect(out).toBe(true);
+    expect(localStorage.getItem("ket:heights")).toBeNull();
     expect(router.state.location.pathname).toBe("/login");
   });
 });

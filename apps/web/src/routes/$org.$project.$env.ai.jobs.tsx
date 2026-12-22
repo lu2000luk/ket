@@ -11,6 +11,7 @@ import { useState } from "react";
 import { Ago, Cost, Facts, Meter, Mono } from "@/components/ai-obs/parts";
 import { Choice, Confirm } from "@/components/data/parts";
 import { type Column, DataGrid } from "@/components/data-grid";
+import { ErrorFix } from "@/components/error-fix";
 import { FilterBar, useUrlFilter } from "@/components/filter-bar";
 import { HideWhenEmpty, Page, PageHeader } from "@/components/page";
 import { EmptyState, QueryError } from "@/components/states";
@@ -653,7 +654,9 @@ function Videos() {
                 {open.error && Object.keys(open.error).length > 0 && (
                   <Alert variant="error">
                     <AlertTitle>{open.error.code ?? t("aio.error")}</AlertTitle>
-                    <AlertDescription>{open.error.message}</AlertDescription>
+                    <AlertDescription>
+                      <ErrorFix error={open.error} className="text-sm" />
+                    </AlertDescription>
                   </Alert>
                 )}
                 {open.progress != null && (

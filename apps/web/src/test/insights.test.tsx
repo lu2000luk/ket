@@ -155,7 +155,7 @@ describe("insight builder (08 §2.5)", () => {
       },
     });
     const { findByText } = renderRoute(`${BASE}/insights/new?kind=trends`, { api });
-    expect(await findByText("/series/0/math: bad math")).toBeTruthy();
+    expect(await findByText("series/0/math: bad math")).toBeTruthy();
   });
 
   it("refresh re-runs once without the cache", async () => {

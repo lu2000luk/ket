@@ -4,8 +4,10 @@
 
 import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
+import { ArrowUpFromLine, Pencil, RefreshCw, Trash2, Unlink } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { AgentChangeLine } from "@/components/agent/change-line";
+import { ErrorFix } from "@/components/error-fix";
 import { KindLabel, kindOptions } from "@/components/kind-label";
 import { OptionalField, OptionalFields } from "@/components/optional-field";
 import {
@@ -18,6 +20,7 @@ import {
   When,
 } from "@/components/scripts/parts";
 import { QueryError } from "@/components/states";
+import { ActionRow, copyAction } from "@/components/ui/action-menu";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardDescription, CardHeader, CardPanel, CardTitle } from "@/components/ui/card";
@@ -47,7 +50,7 @@ import { invalidateOp, useApi, useOpMutation, useOpQuery } from "@/lib/api";
 import { t } from "@/lib/i18n";
 import { gitKindFromUrl, isEnvBranch, type Out, shortSha } from "@/lib/scripts";
 import { can } from "@/lib/session";
-import { errorMessage, toast } from "@/lib/toast";
+import { toast } from "@/lib/toast";
 
 export const Route = createFileRoute("/$org/$project/$env/settings/git")({
   component: GitSettings,
@@ -138,7 +141,21 @@ function EnvBranches({ repo }: { repo: Out<"git_repos.get"> }) {
           </TableHeader>
           <TableBody>
             {(repo.envs ?? []).map((e) => (
-              <TableRow key={e.env_id}>
+              <ActionRow
+                key={e.env_id}
+                actions={[
+                  can(project, "scripts:deploy") && {
+                    id: "promote",
+                    label: t("git.promote_into", { env: e.slug ?? "" }),
+                    icon: <ArrowUpFromLine aria-hidden />,
+                    onSelect: () => setPromote({ envId: e.env_id ?? "", name: e.slug ?? "" }),
+                  },
+                ]}
+                menu={[
+                  copyAction("copy-name", t("menu.copy_name"), e.branch ?? ""),
+                  !!e.head && copyAction("copy-commit", t("menu.copy_commit"), e.head),
+                ]}
+              >
                 <TableCell className="font-mono text-xs">{e.branch}</TableCell>
                 <TableCell className="font-mono text-xs">{shortSha(e.head)}</TableCell>
                 <TableCell className="font-mono text-xs">{shortSha(e.deployed)}</TableCell>
@@ -158,18 +175,7 @@ function EnvBranches({ repo }: { repo: Out<"git_repos.get"> }) {
                   )}
                 </TableCell>
                 <TableCell>{e.protected ? t("git.protected") : t("git.unprotected")}</TableCell>
-                <TableCell>
-                  {can(project, "scripts:deploy") && (
-                    <Button
-                      size="xs"
-                      variant="outline"
-                      onClick={() => setPromote({ envId: e.env_id ?? "", name: e.slug ?? "" })}
-                    >
-                      {t("git.promote_into", { env: e.slug ?? "" })}
-                    </Button>
-                  )}
-                </TableCell>
-              </TableRow>
+              </ActionRow>
             ))}
           </TableBody>
         </Table>
@@ -205,7 +211,7 @@ function PromoteDialog({
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<Out<"git_branches.promote"> | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
   async function submit(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
@@ -220,7 +226,7 @@ function PromoteDialog({
         }),
       );
     } catch (err) {
-      setError(errorMessage(err));
+      setError(err);
     } finally {
       setBusy(false);
     }
@@ -260,11 +266,7 @@ function PromoteDialog({
                 </Field>
               </OptionalField>
             </OptionalFields>
-            {error && (
-              <p role="alert" className="text-destructive-foreground text-sm">
-                {error}
-              </p>
-            )}
+            <ErrorFix error={error} className="text-sm" />
             {result && (
               <div className="text-sm" role="status">
                 {!result.forge?.pull_request && <StatusBadge status={result.status} />}{" "}
@@ -321,6 +323,10 @@ function Branches() {
     },
     onError: (e) => toast.error(e),
   });
+  const restore = useOpMutation("git_branches.create", {
+    onSuccess: () => invalidateOp(qc, "git_refs.list"),
+    onError: (e) => toast.error(e),
+  });
   const remove = useOpMutation("git_branches.delete", {
     onSuccess: () => invalidateOp(qc, "git_refs.list"),
     onError: (e) => toast.error(e),
@@ -354,25 +360,39 @@ function Branches() {
               {free.map((r) => {
                 const b = (r.name ?? "").replace("refs/heads/", "");
                 return (
-                  <TableRow key={r.name}>
+                  <ActionRow
+                    key={r.name}
+                    actions={[
+                      write && {
+                        id: "delete",
+                        label: t("git.delete"),
+                        name: t("git.delete_branch", { name: b }),
+                        icon: <Trash2 aria-hidden />,
+                        destructive: true,
+                        confirm: "undo",
+                        onSelect: () =>
+                          remove.mutate(
+                            { project_id: project.id, name: b },
+                            {
+                              onSuccess: () =>
+                                toast.undo(t("repo.branch_deleted", { name: b }), () =>
+                                  restore.mutate({ project_id: project.id, name: b, from: r.sha }),
+                                ),
+                            },
+                          ),
+                      },
+                    ]}
+                    menu={[
+                      copyAction("copy-name", t("menu.copy_name"), b),
+                      !!r.sha && copyAction("copy-commit", t("menu.copy_commit"), r.sha),
+                    ]}
+                  >
                     <TableCell className="font-mono text-xs">{b}</TableCell>
                     <TableCell className="font-mono text-xs">{shortSha(r.sha)}</TableCell>
                     <TableCell className="text-xs">
                       <When at={r.updated_at} /> · {r.updated_by}
                     </TableCell>
-                    <TableCell>
-                      {write && (
-                        <Button
-                          size="xs"
-                          variant="destructive-outline"
-                          aria-label={t("git.delete_branch", { name: b })}
-                          onClick={() => remove.mutate({ project_id: project.id, name: b })}
-                        >
-                          {t("git.delete")}
-                        </Button>
-                      )}
-                    </TableCell>
-                  </TableRow>
+                  </ActionRow>
                 );
               })}
             </TableBody>
@@ -528,7 +548,37 @@ function Remotes() {
             </TableHeader>
             <TableBody>
               {(q.data.remotes ?? []).map((r) => (
-                <TableRow key={r.id}>
+                <ActionRow
+                  key={r.id}
+                  actions={[
+                    admin && {
+                      id: "sync",
+                      label: t("git.sync"),
+                      icon: <RefreshCw aria-hidden />,
+                      pending: sync.isPending && sync.variables?.id === r.id,
+                      onSelect: () => sync.mutate({ project_id: project.id, id: r.id }),
+                    },
+                    admin && {
+                      id: "edit",
+                      label: t("configs.edit"),
+                      icon: <Pencil aria-hidden />,
+                      onSelect: () => setEditing(r),
+                    },
+                    admin && {
+                      id: "unlink",
+                      label: t("git.unlink"),
+                      name: t("git.unlink_named", { url: r.url ?? "" }),
+                      icon: <Unlink aria-hidden />,
+                      destructive: true,
+                      confirm: {
+                        title: t("git.unlink_title", { url: r.url ?? "" }),
+                        description: t("git.unlink_body"),
+                      },
+                      onSelect: () => remove.mutate({ project_id: project.id, id: r.id }),
+                    },
+                  ]}
+                  menu={[copyAction("copy-url", t("menu.copy_url"), r.url ?? "")]}
+                >
                   <TableCell className="max-w-72 truncate font-mono text-xs">
                     {r.url}
                     {r.kind && (
@@ -558,32 +608,7 @@ function Remotes() {
                       }
                     />
                   </TableCell>
-                  <TableCell className="flex justify-end gap-2">
-                    {admin && (
-                      <>
-                        <Button
-                          size="xs"
-                          variant="outline"
-                          loading={sync.isPending && sync.variables?.id === r.id}
-                          onClick={() => sync.mutate({ project_id: project.id, id: r.id })}
-                        >
-                          {t("git.sync")}
-                        </Button>
-                        <Button size="xs" variant="outline" onClick={() => setEditing(r)}>
-                          {t("configs.edit")}
-                        </Button>
-                        <Button
-                          size="xs"
-                          variant="destructive-outline"
-                          aria-label={t("git.unlink_named", { url: r.url ?? "" })}
-                          onClick={() => remove.mutate({ project_id: project.id, id: r.id })}
-                        >
-                          {t("git.unlink")}
-                        </Button>
-                      </>
-                    )}
-                  </TableCell>
-                </TableRow>
+                </ActionRow>
               ))}
             </TableBody>
           </Table>
@@ -640,7 +665,7 @@ function RemoteDialog({
   const [token, setToken] = useState("");
   const [prefix, setPrefix] = useState(remote?.path_prefix ?? "");
   const [poll, setPoll] = useState(String(remote?.poll_seconds ?? 300));
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
 
   async function submit(e: FormEvent) {
@@ -671,7 +696,7 @@ function RemoteDialog({
       await invalidateOp(qc, "git_remotes.list");
       onClose(r);
     } catch (err) {
-      setError(errorMessage(err));
+      setError(err);
     } finally {
       setBusy(false);
     }
@@ -771,11 +796,7 @@ function RemoteDialog({
                 </Field>
               </OptionalField>
             </OptionalFields>
-            {error && (
-              <p role="alert" className="col-span-2 text-destructive-foreground text-sm">
-                {error}
-              </p>
-            )}
+            <ErrorFix error={error} className="col-span-2 text-sm" />
           </DialogPanel>
           <DialogFooter>
             <DialogClose render={<Button variant="outline" />}>{t("common.cancel")}</DialogClose>

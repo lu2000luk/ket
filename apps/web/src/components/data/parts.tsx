@@ -2,16 +2,8 @@
 // key/value list and a delete confirmation.
 
 import type { ReactNode } from "react";
-import {
-  AlertDialog,
-  AlertDialogClose,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogPopup,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { JsonInspector } from "@/components/ui/json-inspector";
 import {
   Select,
@@ -121,6 +113,7 @@ export function Confirm({
   action,
   onConfirm,
   loading,
+  typed,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -129,24 +122,21 @@ export function Confirm({
   action: string;
   onConfirm: () => void;
   loading?: boolean;
+  /** the name to type first: irreversible and large */
+  typed?: string;
 }) {
   return (
-    <AlertDialog open={open} onOpenChange={onOpenChange}>
-      <AlertDialogPopup>
-        <AlertDialogHeader>
-          <AlertDialogTitle>{title}</AlertDialogTitle>
-          <AlertDialogDescription>{description}</AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogClose render={<Button variant="outline" />}>
-            {t("common.cancel")}
-          </AlertDialogClose>
-          <Button variant="destructive" loading={loading} onClick={onConfirm}>
-            {action}
-          </Button>
-        </AlertDialogFooter>
-      </AlertDialogPopup>
-    </AlertDialog>
+    <ConfirmDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title={title}
+      description={description}
+      confirmLabel={action}
+      onConfirm={onConfirm}
+      keepOpen
+      pending={loading}
+      typed={typed}
+    />
   );
 }
 

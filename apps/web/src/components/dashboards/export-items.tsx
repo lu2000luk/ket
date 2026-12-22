@@ -5,7 +5,7 @@ import type { MenuAction } from "@/components/ui/action-menu";
 import { toastManager } from "@/components/ui/toast";
 import type { Api } from "@/lib/api";
 import { t } from "@/lib/i18n";
-import { errorMessage } from "@/lib/toast";
+import { toast as notify } from "@/lib/toast";
 
 type Format = "xlsx" | "svg";
 interface Queued {
@@ -69,12 +69,8 @@ export async function startExport(
       },
     });
   } catch (e) {
-    toastManager.update(toast, {
-      type: "error",
-      title: t("error.title"),
-      description: errorMessage(e),
-      timeout: 8000,
-    });
+    toastManager.close(toast);
+    notify.error(e);
   }
 }
 

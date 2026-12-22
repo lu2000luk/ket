@@ -11,6 +11,7 @@ import { type FormEvent, useState } from "react";
 import { MappingSheet, type NewKind, NewSourceSheet } from "@/components/ad-spend/source-sheet";
 import { UnifiedDiff } from "@/components/agent/parts";
 import { type Column, DataGrid } from "@/components/data-grid";
+import { ErrorFix } from "@/components/error-fix";
 import { platformName, spendCrumbs, spendTabs } from "@/components/marketing/ad-spend";
 import { label, useScope } from "@/components/marketing/shared";
 import { Page, PageHeader } from "@/components/page";
@@ -37,7 +38,7 @@ import { hunks, lineDiff } from "@/lib/diff";
 import { formatNumber, type MessageKey, t } from "@/lib/i18n";
 import type { Out } from "@/lib/scripts";
 import { can } from "@/lib/session";
-import { errorMessage, toast } from "@/lib/toast";
+import { toast } from "@/lib/toast";
 
 export const Route = createFileRoute("/$org/$project/$env/attribution/spend/sources")({
   head: () => ({ meta: [{ title: `${t("mk.spend_sources")} · Ket` }] }),
@@ -243,7 +244,7 @@ function TemplateDialog({ onClose }: { onClose: () => void }) {
   const [picked, setPicked] = useState<string | null>(null);
   const [values, setValues] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
   const list = q.data?.templates ?? [];
   const tp = list.find((x) => x.id === picked) ?? null;
   const branch = q.data?.ref ?? `env/${env.slug}`;
@@ -303,7 +304,7 @@ function TemplateDialog({ onClose }: { onClose: () => void }) {
         );
       onClose();
     } catch (err) {
-      setError(errorMessage(err));
+      setError(err);
     } finally {
       setBusy(false);
     }
@@ -349,11 +350,7 @@ function TemplateDialog({ onClose }: { onClose: () => void }) {
             {tp && (
               <TemplateDetails tp={tp} branch={branch} values={values} setValues={setValues} />
             )}
-            {error && (
-              <p role="alert" className="text-destructive-foreground text-sm">
-                {error}
-              </p>
-            )}
+            <ErrorFix error={error} className="text-sm" />
           </DialogPanel>
           <DialogFooter>
             <DialogClose render={<Button variant="outline" />}>{t("common.cancel")}</DialogClose>

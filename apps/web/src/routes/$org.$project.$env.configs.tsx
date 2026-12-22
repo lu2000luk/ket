@@ -3,11 +3,15 @@
 
 import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
+import { Eraser, Pencil } from "lucide-react";
 import { type FormEvent, useState } from "react";
+import { ErrorFix } from "@/components/error-fix";
 import { KindLabel, kindOptions } from "@/components/kind-label";
 import { OptionalField, OptionalFields } from "@/components/optional-field";
 import { ChoiceField, Json, Page, PageHeader } from "@/components/scripts/parts";
+import { ConfirmButton } from "@/components/settings/kit";
 import { QueryError } from "@/components/states";
+import { ActionRow, copyAction } from "@/components/ui/action-menu";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader, CardPanel, CardTitle } from "@/components/ui/card";
 import {
@@ -35,7 +39,7 @@ import { useOpAll } from "@/lib/data";
 import { t } from "@/lib/i18n";
 import { type Out, parseValue, type VarType } from "@/lib/scripts";
 import { can } from "@/lib/session";
-import { errorMessage, toast } from "@/lib/toast";
+import { toast } from "@/lib/toast";
 
 export const Route = createFileRoute("/$org/$project/$env/configs")({ component: Configs });
 
@@ -95,6 +99,8 @@ function Configs() {
         <CardPanel>
           {resolved.data ? (
             <Json value={resolved.data.vars ?? {}} />
+          ) : resolved.isError ? (
+            <QueryError error={resolved.error} retry={() => resolved.refetch()} className="" />
           ) : (
             <Skeleton className="h-16" />
           )}
@@ -133,7 +139,28 @@ function VarRow({ v, write, onEdit }: { v: ConfigVar; write: boolean; onEdit: ()
   }
 
   return (
-    <TableRow>
+    <ActionRow
+      actions={[
+        write && {
+          id: "edit",
+          label: t("configs.edit"),
+          icon: <Pencil aria-hidden />,
+          onSelect: onEdit,
+        },
+      ]}
+      menu={[
+        // the row's own field has the same button
+        write &&
+          !!current && {
+            id: "unset",
+            label: t("configs.unset_action"),
+            icon: <Eraser aria-hidden />,
+            onSelect: () => void call("config_vars.unset_value", {}),
+          },
+        copyAction("copy-key", t("menu.copy_name"), v.key ?? ""),
+        !!current && copyAction("copy-value", t("json.copy_value"), show(current.value)),
+      ]}
+    >
       <TableCell>
         <code className="font-medium">{v.key}</code>
         {v.description && <div className="text-muted-foreground text-xs">{v.description}</div>}
@@ -177,14 +204,7 @@ function VarRow({ v, write, onEdit }: { v: ConfigVar; write: boolean; onEdit: ()
           )}
         </form>
       </TableCell>
-      <TableCell>
-        {write && (
-          <Button size="xs" variant="outline" onClick={onEdit}>
-            {t("configs.edit")}
-          </Button>
-        )}
-      </TableCell>
-    </TableRow>
+    </ActionRow>
   );
 }
 
@@ -196,7 +216,7 @@ function VarDialog({ v, onClose }: { v: ConfigVar | null; onClose: () => void })
   const [type, setType] = useState<VarType>((v?.type as VarType) ?? "string");
   const [def, setDef] = useState(show(v?.default));
   const [description, setDescription] = useState(v?.description ?? "");
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
 
   async function submit(e: FormEvent) {
@@ -227,7 +247,7 @@ function VarDialog({ v, onClose }: { v: ConfigVar | null; onClose: () => void })
       await invalidateOp(qc, "config_vars.list");
       onClose();
     } catch (err) {
-      setError(errorMessage(err));
+      setError(err);
     } finally {
       setBusy(false);
     }
@@ -240,7 +260,7 @@ function VarDialog({ v, onClose }: { v: ConfigVar | null; onClose: () => void })
       await invalidateOp(qc, "config_vars.list");
       onClose();
     } catch (err) {
-      setError(errorMessage(err));
+      setError(err);
     }
   }
 
@@ -284,17 +304,17 @@ function VarDialog({ v, onClose }: { v: ConfigVar | null; onClose: () => void })
                 </Field>
               </OptionalField>
             </OptionalFields>
-            {error && (
-              <p role="alert" className="text-destructive-foreground text-sm">
-                {error}
-              </p>
-            )}
+            <ErrorFix error={error} className="text-sm" />
           </DialogPanel>
           <DialogFooter>
             {v && (
-              <Button type="button" variant="destructive-outline" onClick={() => void remove()}>
-                {t("configs.delete")}
-              </Button>
+              <ConfirmButton
+                size="default"
+                label={t("configs.delete")}
+                title={t("configs.delete_title", { key: v.key ?? "" })}
+                description={t("configs.delete_body")}
+                onConfirm={() => void remove()}
+              />
             )}
             <DialogClose render={<Button variant="outline" />}>{t("common.cancel")}</DialogClose>
             <Button type="submit" loading={busy}>

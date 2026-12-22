@@ -324,7 +324,7 @@ describe("project and environment settings", () => {
     await user.click(await findByRole("button", { name: "Rotate secret" }));
     expect(opCalls(a, "environments.identity_rotate")).toEqual([]);
     await user.click(
-      within(await findByRole("alertdialog")).getByRole("button", { name: "Confirm" }),
+      within(await findByRole("alertdialog")).getByRole("button", { name: "Rotate secret" }),
     );
     expect(await findByText("shh-new-secret")).toBeTruthy();
   });
@@ -1075,14 +1075,14 @@ describe("analytics backend (11 §13)", () => {
     expect(within(facts).getByText("Writing")).toBeTruthy();
     await r.user.click(r.getByRole("button", { name: "Freeze analytics writes" }));
     const dlg = await r.findByRole("alertdialog");
-    await r.user.click(within(dlg).getByRole("button", { name: "Confirm" }));
+    await r.user.click(within(dlg).getByRole("button", { name: "Freeze analytics writes" }));
     expect(await within(facts).findByText("Frozen")).toBeTruthy();
     expect(within(facts).getByText(/by ada@example.com/)).toBeTruthy();
     expect(opCalls(a, "analytics.freeze")).toEqual([{ org_id: "org_acme" }]);
 
     await r.user.click(r.getByRole("button", { name: "Unfreeze writes" }));
     await r.user.click(
-      within(await r.findByRole("alertdialog")).getByRole("button", { name: "Confirm" }),
+      within(await r.findByRole("alertdialog")).getByRole("button", { name: "Unfreeze writes" }),
     );
     expect(await within(facts).findByText("Writing")).toBeTruthy();
     expect(opCalls(a, "analytics.unfreeze")).toEqual([{ org_id: "org_acme" }]);

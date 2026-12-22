@@ -445,7 +445,7 @@ describe("flag definition", () => {
     await user.click(await findByRole("button", { name: "Save" }));
     const dialog = await findByRole("alertdialog");
     expect(within(dialog).getByText(/Variants b are removed/)).toBeTruthy();
-    await user.click(within(dialog).getByRole("button", { name: "Confirm" }));
+    await user.click(within(dialog).getByRole("button", { name: "Remove variants" }));
     await waitFor(() =>
       expect(callsOf(a, "flags.update_definition")[0]).toMatchObject({
         variants: [{ key: "a", value: { x: 1 } }],
@@ -657,21 +657,27 @@ describe("history, environments, test and usage", () => {
         { env_id: "env_staging", key: "new-ui", user_id: "usr_7" },
       ]),
     );
+    // the toast's Undo sets it again
+    await user.click(await findByRole("button", { name: "Undo" }));
+    await waitFor(() =>
+      expect(callsOf(a, "flags.set_user_override")[0]).toMatchObject({
+        user_id: "usr_7",
+        variant: "on",
+      }),
+    );
     await user.click(await findByRole("button", { name: "Add override" }));
     const dialog = await findByRole("dialog");
     await user.type(within(dialog).getByLabelText("App user id"), "u_42");
     await user.type(within(dialog).getByLabelText(/Expires after/), "7");
     await user.click(within(dialog).getByRole("button", { name: "Set override" }));
     await waitFor(() =>
-      expect(callsOf(a, "flags.set_user_override")).toEqual([
-        {
-          env_id: "env_staging",
-          key: "new-ui",
-          app_user_id: "u_42",
-          variant: "on",
-          ttl_ms: 7 * 86_400_000,
-        },
-      ]),
+      expect(callsOf(a, "flags.set_user_override").at(-1)).toEqual({
+        env_id: "env_staging",
+        key: "new-ui",
+        app_user_id: "u_42",
+        variant: "on",
+        ttl_ms: 7 * 86_400_000,
+      }),
     );
     await user.click(await findByRole("button", { name: "Remove all" }));
     const confirm = await findByRole("alertdialog");

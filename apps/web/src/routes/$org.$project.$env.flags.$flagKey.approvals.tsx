@@ -5,6 +5,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { type Column, DataGrid } from "@/components/data-grid";
+import { ErrorFix } from "@/components/error-fix";
 import { DiffView } from "@/components/flags/diff-view";
 import { useFlag } from "@/components/flags/use-flag";
 import { Panel, Section } from "@/components/page";
@@ -30,7 +31,7 @@ import { invalidateOp, useOpMutation } from "@/lib/api";
 import { useOpPages } from "@/lib/data";
 import { formatAgo, formatDateTime, type MessageKey, t } from "@/lib/i18n";
 import { can } from "@/lib/session";
-import { errorMessage, toast } from "@/lib/toast";
+import { toast } from "@/lib/toast";
 
 export const Route = createFileRoute("/$org/$project/$env/flags/$flagKey/approvals")({
   component: Approvals,
@@ -268,9 +269,7 @@ function Decide({
               {t("flags.approval_reason", { reason: r.reason })}
             </p>
           )}
-          {r.error?.message && (
-            <p className="text-destructive-foreground text-meta">{r.error.message}</p>
-          )}
+          {r.error?.message && <ErrorFix error={r.error} />}
           {pending && own && (
             <p className="text-meta text-muted-foreground">{t("flags.approval_own")}</p>
           )}
@@ -295,9 +294,7 @@ function Decide({
             </Label>
           )}
           {(approve.isError || reject.isError) && (
-            <p role="alert" className="text-destructive-foreground text-sm">
-              {errorMessage(approve.error ?? reject.error)}
-            </p>
+            <ErrorFix error={approve.error ?? reject.error} className="text-sm" />
           )}
         </DialogPanel>
         <DialogFooter>

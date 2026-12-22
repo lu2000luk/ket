@@ -72,7 +72,8 @@ defmodule Ket.Messaging do
       Ket.UserKV,
       Ket.Users,
       Ket.Vault,
-      Ket.Webhooks
+      Ket.Webhooks,
+      Ket.Config
     ],
     exports: [
       Audience,

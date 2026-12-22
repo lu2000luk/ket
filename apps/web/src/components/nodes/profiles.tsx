@@ -1,7 +1,7 @@
 // /nodes/profiles (26 §5.2, §26, #557): the env's config profiles in precedence order (a node applies its profiles in
 // its own order; this order breaks ties in lists), each opening a sheet with the same schema form as a node's
 // Config tab: only the keys a profile sets are stored. Which nodes use a profile shows in the list and the sheet.
-import { ArrowDown, ArrowUp, Layers, Plus } from "lucide-react";
+import { ArrowDown, ArrowUp, Layers, Plus, Trash2 } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { ConfirmDelete } from "@/components/ai/parts";
 import { type Column, DataGrid, Truncate } from "@/components/data-grid";
@@ -49,6 +49,10 @@ export function ProfilesPage() {
   );
   const [open, setOpen] = useState<Profile | "new" | null>(null);
   const reorder = useOpMutation("krm_profiles.reorder", { onError: (e) => toast.error(e) });
+  const remove = useOpMutation("krm_profiles.delete", {
+    onSuccess: () => toast.success(t("nodes.profile_deleted")),
+    onError: (e) => toast.error(e),
+  });
   if (!read) return <NoAccess />;
   const rows = q.data?.profiles;
   const move = (i: number, by: number) => {
@@ -164,6 +168,35 @@ export function ProfilesPage() {
           loading={q.isPending}
           rowKey={(p) => p.id ?? ""}
           onOpen={(p) => setOpen(p)}
+          rowActions={(p) => [
+            write && {
+              id: "up",
+              label: t("nodes.move_up_short"),
+              icon: <ArrowUp aria-hidden />,
+              disabled: p === rows?.[0],
+              onSelect: () => move((rows ?? []).indexOf(p), -1),
+            },
+            write && {
+              id: "down",
+              label: t("nodes.move_down_short"),
+              icon: <ArrowDown aria-hidden />,
+              disabled: p === rows?.at(-1),
+              onSelect: () => move((rows ?? []).indexOf(p), 1),
+            },
+            write && {
+              id: "delete",
+              label: t("nodes.delete"),
+              icon: <Trash2 aria-hidden />,
+              destructive: true,
+              confirm: {
+                title: t("nodes.delete_profile_title", { name: p.name ?? "" }),
+                description: (p.monitor_ids ?? []).length
+                  ? t("nodes.delete_profile_used", { n: (p.monitor_ids ?? []).length })
+                  : t("nodes.delete_profile_body"),
+              },
+              onSelect: () => remove.mutateAsync({ env_id: env.id, profile: p.id }),
+            },
+          ]}
           empty={
             <EmptyState
               firstRun

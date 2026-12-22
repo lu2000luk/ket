@@ -75,6 +75,7 @@ export function SettingsPage({
   breadcrumb,
   tabs,
   agentChange,
+  loading,
   children,
 }: {
   title: ReactNode;
@@ -85,6 +86,8 @@ export function SettingsPage({
   tabs?: PageTab[];
   /** the object (or settings singleton) whose latest agent change shows under the header; env pages only */
   agentChange?: ComponentProps<typeof AgentChangeLine>;
+  /** the header's facts are still loading (`PageHeader`) */
+  loading?: boolean;
   children: ReactNode;
 }) {
   return (
@@ -96,6 +99,7 @@ export function SettingsPage({
         meta={meta}
         breadcrumb={breadcrumb}
         tabs={tabs}
+        loading={loading}
       />
       {agentChange && <AgentChangeLine {...agentChange} />}
       <SettingsGrid>{children}</SettingsGrid>
@@ -109,7 +113,7 @@ export function SettingsPage({
  */
 export function SettingsGrid({ children }: { children: ReactNode }) {
   return (
-    <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,28rem),1fr))] items-start gap-6 [&>*:not([data-slot=settings-section])]:col-span-full">
+    <div className="shows-in-order grid grid-cols-[repeat(auto-fit,minmax(min(100%,28rem),1fr))] items-start gap-6 [&>*:not([data-slot=settings-section])]:col-span-full">
       {children}
     </div>
   );
@@ -220,17 +224,16 @@ export function Loaded<T>({
   if (q.isPending)
     return (
       <div role="status" aria-busy="true" aria-label={t("state.loading")}>
-        {show && (
-          <div className="flex flex-col gap-4 p-1">
-            {Array.from({ length: rows }, (_, i) => (
-              // biome-ignore lint/suspicious/noArrayIndexKey: placeholder rows
-              <div key={i} className="flex flex-col gap-2">
-                <Skeleton className="h-3 w-24" />
-                <Skeleton className="h-8 w-full max-w-md" />
-              </div>
-            ))}
-          </div>
-        )}
+        {/* holds its place from the start, shows after the delay */}
+        <div className={cn("flex flex-col gap-4 p-1", !show && "invisible")}>
+          {Array.from({ length: rows }, (_, i) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: placeholder rows
+            <div key={i} className="flex flex-col gap-2">
+              <Skeleton className="h-3 w-24" />
+              <Skeleton className="h-8 w-full max-w-md" />
+            </div>
+          ))}
+        </div>
       </div>
     );
   if (q.isError && q.data === undefined)
@@ -840,7 +843,7 @@ export function ConfirmButton({
   typed,
   size = "sm",
 }: {
-  label: string;
+  label: ReactNode;
   title: string;
   description: string;
   confirmLabel?: string;
@@ -851,7 +854,7 @@ export function ConfirmButton({
   ariaLabel?: string;
   /** irreversible actions: the confirm button waits until this text is typed */
   typed?: string;
-  size?: "sm" | "default";
+  size?: "xs" | "sm" | "default";
 }) {
   const [open, setOpen] = useState(false);
   return (
@@ -871,7 +874,7 @@ export function ConfirmButton({
         onOpenChange={setOpen}
         title={title}
         description={description}
-        confirmLabel={confirmLabel}
+        confirmLabel={confirmLabel ?? (typeof label === "string" ? label : title)}
         onConfirm={onConfirm}
         destructive={!(variant === "outline" || variant === "default" || variant === "ghost")}
         typed={typed}

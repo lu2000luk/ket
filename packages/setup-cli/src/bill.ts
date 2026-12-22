@@ -33,6 +33,8 @@ import {
 } from "./toml.ts";
 import { SetupError } from "./tui.ts";
 
+const BILL_DOCS = "docs/reference/bill-toml.md lists every key";
+
 export const SCHEMA = 1;
 
 /** `repo:tag` → [repo, tag] (a registry port's colon is before the last `/`). */
@@ -172,14 +174,23 @@ export function toBill(a: Answers, setupVersion: string, date: string): string {
  * BILL_KEYS (bill-keys.ts), whose defaults and value lists apply unless a call passes its own. */
 function reader(root: TomlTable, table: string, required: boolean) {
   const raw = table === "" ? root : root[table];
-  if (raw === undefined && required) throw new SetupError(`bill.toml: [${table}] is missing`, 2);
+  if (raw === undefined && required)
+    throw new SetupError(
+      `bill.toml: [${table}] is missing`,
+      2,
+      `add a [${table}] table; ${BILL_DOCS}`,
+    );
   if (raw !== undefined && (typeof raw !== "object" || Array.isArray(raw)))
-    throw new SetupError(`bill.toml: ${table} must be a table`, 2);
+    throw new SetupError(
+      `bill.toml: ${table} must be a table`,
+      2,
+      `write it as [${table}] with its keys below; ${BILL_DOCS}`,
+    );
   const t = (raw ?? {}) as TomlTable;
   const used = new Set<string>();
   const where = (k: string) => (table === "" ? k : `[${table}] ${k}`);
   const fail = (k: string, msg: string): never => {
-    throw new SetupError(`bill.toml: ${where(k)}: ${msg}`, 2);
+    throw new SetupError(`bill.toml: ${where(k)}: ${msg}`, 2, `correct ${where(k)}; ${BILL_DOCS}`);
   };
   const get = (k: string): TomlValue | undefined => {
     billKey(table, k);
@@ -265,12 +276,21 @@ export function fromBill(text: string): Answers {
   try {
     root = parseToml(text);
   } catch (e) {
-    if (e instanceof TomlError) throw new SetupError(`bill.toml: ${e.message}`, 2);
+    if (e instanceof TomlError)
+      throw new SetupError(
+        `bill.toml: ${e.message}`,
+        2,
+        "correct the line named above: text values need quotes, and each key stands once per table",
+      );
     throw e;
   }
   const top = reader(root, "", true);
   if (top.int("schema", 0) !== SCHEMA)
-    throw new SetupError(`bill.toml: schema must be ${SCHEMA}`, 2);
+    throw new SetupError(
+      `bill.toml: schema must be ${SCHEMA}`,
+      2,
+      `set schema = ${SCHEMA}, or use the ket-setup version that wrote this bill`,
+    );
   const name = top.str("name", undefined, validName);
   const tables = ["image", "network", "ket", "storage", "analytics", "app_db", "env", "docs"];
   const n = names(name);
@@ -368,9 +388,17 @@ export function fromBill(text: string): Answers {
   const env: Record<string, string> = {};
   for (const key of ev.keys()) {
     if (!/^KET_[A-Z0-9_]+$/.test(key))
-      throw new SetupError(`bill.toml: [env] ${key}: not a KET_* name`, 2);
+      throw new SetupError(
+        `bill.toml: [env] ${key}: not a KET_* name`,
+        2,
+        "keep only KET_* variables in [env]; docs/reference/env-vars.md lists them",
+      );
     if (key === "KET_DOCS_UPSTREAM")
-      throw new SetupError(`bill.toml: [env] ${key}: set by the [docs] table`, 2);
+      throw new SetupError(
+        `bill.toml: [env] ${key}: set by the [docs] table`,
+        2,
+        `remove ${key} from [env] and set enabled = true in [docs]`,
+      );
     const raw = (root.env as TomlTable)[key];
     if (typeof raw === "string") {
       ev.str(key);
@@ -383,7 +411,11 @@ export function fromBill(text: string): Answers {
 
   for (const t of Object.keys(root)) {
     if (!["schema", "name", ...tables].includes(t))
-      throw new SetupError(`bill.toml: unknown key ${t}`, 2);
+      throw new SetupError(
+        `bill.toml: unknown key ${t}`,
+        2,
+        `remove ${t} or fix its spelling; ${BILL_DOCS}`,
+      );
   }
 
   return {

@@ -5,9 +5,9 @@
 //   pnpm --filter web build && pnpm --filter web shots                 every area
 //   pnpm --filter web shots --grep @shell                              one area
 import { join } from "node:path";
-import { createMockServer, type MockHandlers } from "@ket/api/mock";
 import { expect, type Page, test } from "@playwright/test";
-import { ME, SHOTS, type Shot } from "./shots.manifest";
+import { mock, unmocked } from "./mock-page";
+import { SHOTS } from "./shots.manifest";
 
 const OUT = join(import.meta.dirname, "shots");
 const THEMES = ["light", "dark"] as const;
@@ -127,49 +127,6 @@ function trackIdle(page: Page) {
   };
 }
 
-async function mock(page: Page, shot: Shot) {
-  const server = createMockServer((shot.ops ?? {}) as MockHandlers);
-  const json = (status: number, body: unknown) => ({
-    status,
-    contentType: "application/json",
-    body: JSON.stringify(body),
-  });
-  await page.route("**/api/v1/**", async (route) => {
-    const req = route.request();
-    const url = new URL(req.url());
-    if (url.pathname === "/api/v1/instance")
-      return route.fulfill(
-        json(200, {
-          version: "1.0.0",
-          auth_methods: ["password"],
-          setup_required: false,
-          source_url: "https://example.com/ket",
-          ...shot.instance,
-        }),
-      );
-    if (url.pathname === "/api/v1/me")
-      return route.fulfill(
-        shot.me === null
-          ? json(401, { error: { code: "unauthenticated", message: "Sign in" } })
-          : json(200, shot.me ?? ME),
-      );
-    const sse = Object.entries(shot.sse ?? {}).find(([suffix]) => url.pathname.endsWith(suffix));
-    if (sse) return route.fulfill({ status: 200, contentType: "text/event-stream", body: sse[1] });
-    const fixed = shot.requests?.[`${req.method()} ${url.pathname.replace(/^\/api\/v1/, "")}`];
-    if (fixed !== undefined) return route.fulfill(json(200, fixed));
-    const res = await server.fetch(url.toString(), {
-      method: req.method(),
-      headers: req.headers(),
-      body: req.method() === "GET" || req.method() === "HEAD" ? undefined : req.postData(),
-    });
-    return route.fulfill({
-      status: res.status,
-      headers: Object.fromEntries(res.headers),
-      body: Buffer.from(await res.arrayBuffer()),
-    });
-  });
-}
-
 for (const shot of SHOTS) {
   for (const theme of THEMES) {
     for (const width of shot.widths ?? WIDTHS) {
@@ -282,6 +239,7 @@ for (const shot of SHOTS) {
           path: join(OUT, shot.area, `${shot.name}-${theme}-${width}.png`),
           fullPage: !shot.click,
         });
+        expect.soft(await unmocked(page), "the page shows an error of the mock").toEqual([]);
         expect(
           await page.evaluate(overflowProblems),
           "horizontal overflow or clipped content",

@@ -10,17 +10,10 @@ import { SplitRuleDialog } from "@/components/flags/split-rule-dialog";
 import { useApprovalSent } from "@/components/flags/use-flag";
 import { EntityIconButton } from "@/components/icons/icon-picker";
 import { Page, PageHeader } from "@/components/page";
+import { ConfirmButton } from "@/components/settings/kit";
 import { QueryError } from "@/components/states";
-import {
-  AlertDialog,
-  AlertDialogClose,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogPopup,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import {
   Dialog,
   DialogClose,
@@ -41,7 +34,7 @@ import { daysBetween, type Experiment, type Readout } from "@/lib/experiments";
 import type { EnvFlag } from "@/lib/flags";
 import { formatAgo, formatDateTime, t } from "@/lib/i18n";
 import { can } from "@/lib/session";
-import { errorMessage, toast } from "@/lib/toast";
+import { toast } from "@/lib/toast";
 
 export const Route = createFileRoute("/$org/$project/$env/experiments/$experimentId")({
   loader: ({ context, params }) =>
@@ -101,9 +94,15 @@ function ExperimentLayout() {
     e && canWrite ? (
       <>
         {e.status !== "running" && e.status !== "archived" && (
-          <Button variant="ghost" loading={archive.isPending} onClick={() => archive.mutate(ref)}>
-            {t("exp.archive")}
-          </Button>
+          <ConfirmButton
+            size="default"
+            variant="ghost"
+            label={t("exp.archive")}
+            title={t("exp.archive_title", { name: e.name })}
+            description={t("exp.archive_body")}
+            pending={archive.isPending}
+            onConfirm={() => archive.mutate(ref)}
+          />
         )}
         {(e.status === "stopped" || e.status === "concluded") && (
           <Button variant="outline" loading={restart.isPending} onClick={() => restart.mutate(ref)}>
@@ -144,7 +143,7 @@ function ExperimentLayout() {
             />
           )
         }
-        title={e ? e.name : <Skeleton className="h-7 w-64" />}
+        title={e?.name}
         description={e?.hypothesis ?? undefined}
         meta={
           e && (
@@ -243,27 +242,19 @@ function Confirm({
   onClose: () => void;
 }) {
   return (
-    <AlertDialog open onOpenChange={(o) => !o && onClose()}>
-      <AlertDialogPopup>
-        <AlertDialogHeader>
-          <AlertDialogTitle>{title}</AlertDialogTitle>
-          <AlertDialogDescription>{body}</AlertDialogDescription>
-        </AlertDialogHeader>
-        {error && <ErrorFix className="px-6" error={error} fixes={fixes} />}
-        <AlertDialogFooter>
-          <AlertDialogClose render={<Button variant="outline" />}>
-            {t("common.cancel")}
-          </AlertDialogClose>
-          <Button
-            variant={destructive ? "destructive" : "default"}
-            loading={pending}
-            onClick={onConfirm}
-          >
-            {action}
-          </Button>
-        </AlertDialogFooter>
-      </AlertDialogPopup>
-    </AlertDialog>
+    <ConfirmDialog
+      open
+      onOpenChange={(o) => !o && onClose()}
+      title={title}
+      description={body}
+      confirmLabel={action}
+      destructive={destructive}
+      onConfirm={onConfirm}
+      keepOpen
+      pending={pending}
+      error={error}
+      fixes={fixes}
+    />
   );
 }
 
@@ -333,11 +324,7 @@ function Conclude({ experiment: e, onClose }: { experiment: Experiment; onClose:
             </FieldLabel>
             <Textarea rows={2} value={comment} onChange={(ev) => setComment(ev.target.value)} />
           </Field>
-          {conclude.isError && (
-            <p role="alert" className="text-destructive-foreground text-sm">
-              {errorMessage(conclude.error)}
-            </p>
-          )}
+          {conclude.isError && <ErrorFix error={conclude.error} className="text-sm" />}
         </DialogPanel>
         <DialogFooter>
           <DialogClose render={<Button variant="ghost" />}>{t("common.cancel")}</DialogClose>

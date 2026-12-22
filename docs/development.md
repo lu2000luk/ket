@@ -89,6 +89,7 @@ Plain Node scripts, after `pnpm i`:
 node scripts/ci/plan-types.mjs
 node --test scripts/ci/test/checks.test.mjs
 node scripts/ci/plan-registry.mjs
+node scripts/ci/error-fixes.mjs
 node scripts/ci/ch-row-policy.mjs
 ```
 

@@ -1,12 +1,36 @@
+import { createElement } from "react";
+import { FixSteps } from "@/components/error-fix";
 import { toastManager } from "@/components/ui/toast";
 import { ApiError } from "./api";
+import { errorMessage, explainError } from "./errors";
 import { t } from "./i18n";
+
+export { errorMessage };
 
 export const toast = {
   success: (title: string, description?: string) =>
     toastManager.add({ type: "success", title, description }),
-  error: (err: unknown, title = t("error.title")) =>
-    toastManager.add({ type: "error", title, description: errorMessage(err) }),
+  /**
+   * A failed action: what happened, why and how to fix it, 10 s (a page change does not close it). When Ket cannot be
+   * reached, the lasting toast of lib/reachability.ts explains it once, so only a caller's own title shows here.
+   * Without a caller's title, what happened is the title.
+   */
+  error: (err: unknown, title?: string) => {
+    const e = explainError(err);
+    if (err instanceof ApiError && err.unreachable)
+      return toastManager.add({ type: "error", title: title ?? e.message });
+    return toastManager.add({
+      type: "error",
+      title: title ?? e.message,
+      description: createElement(
+        "span",
+        { className: "flex flex-col gap-1" },
+        title === undefined ? null : e.message,
+        createElement(FixSteps, { explained: e }),
+      ),
+      timeout: e.fix ? 10_000 : undefined,
+    });
+  },
   /** A change done, with one button that goes on from it (open what was just made). */
   action: (title: string, label: string, onClick: () => unknown) => {
     const id = toastManager.add({
@@ -60,9 +84,3 @@ export const toast = {
     return id;
   },
 };
-
-export function errorMessage(err: unknown): string {
-  if (err instanceof ApiError) return err.message;
-  if (err instanceof Error) return err.message;
-  return t("error.unknown");
-}

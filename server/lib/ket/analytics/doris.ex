@@ -51,8 +51,7 @@ defmodule Ket.Analytics.Doris do
   @pools [
     {Ket.Analytics.Doris.Write, :write, 4,
      "SET time_zone = '+00:00', query_timeout = 600, insert_timeout = 600"},
-    {Ket.Analytics.Doris.Read, :read, 16,
-     "SET time_zone = '+00:00', query_timeout = 30, exec_mem_limit = 2000000000"},
+    {Ket.Analytics.Doris.Read, :read, 16, "SET time_zone = '+00:00'"},
     {Ket.Analytics.Doris.Batch, :batch, 4,
      "SET time_zone = '+00:00', query_timeout = 600, exec_mem_limit = 4000000000"}
   ]
@@ -87,7 +86,9 @@ defmodule Ket.Analytics.Doris do
     end
   end
 
-  defp pool_spec({name, _kind, size, session}, opts) do
+  defp pool_spec({name, kind, size, session}, opts) do
+    session = if kind == :read, do: session <> read_limits(), else: session
+
     [name: name, pool_size: size, after_connect: {__MODULE__, :session, [session]}]
     |> Kernel.++(opts)
     |> MyXQL.child_spec()
@@ -555,6 +556,11 @@ defmodule Ket.Analytics.Doris do
   defp plain(%Decimal{} = d), do: Decimal.to_string(d, :normal)
   defp plain(nil), do: nil
   defp plain(v), do: v
+
+  defp read_limits,
+    do:
+      ", query_timeout = #{Ket.Config.setting(:query_timeout_s)}, " <>
+        "exec_mem_limit = #{Ket.Config.setting(:query_memory_max_bytes)}"
 
   # the SQL editor's env user: a connection of its own for the statement (the pools log in as Ket)
   defp on_conn(c, opts, fun) do

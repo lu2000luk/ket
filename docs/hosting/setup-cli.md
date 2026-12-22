@@ -21,7 +21,9 @@ through Docker: containers, one network and volumes. It never installs Docker or
 
 Flags: `--name <install>` (prefix of every container, volume and network, default `ket`), `--version <tag>` (the
 image tag, default the ket-setup version; alone it prints the ket-setup version), `--image <repo>` (or env
-`KET_SETUP_IMAGE`), `--dry-run`, `--yes` (`-y`), `--expert`, `--volumes` and `--images` (uninstall), `-h`/`--help`.
+`KET_SETUP_IMAGE`), `--dry-run`, `--yes` (`-y`), `--expert`, `--volumes` and `--images` (uninstall),
+`--health-timeout <seconds>` (how long an install, upgrade or restore waits for Ket to be ready: 10 to 86400, default
+600), `-h`/`--help`.
 `status`, `upgrade` and `uninstall` read `./bill.toml` when it exists, or the file of `--bill`.
 
 Exit codes: 0 ok, 1 failed, 2 usage, 130 cancelled (Ctrl-C).

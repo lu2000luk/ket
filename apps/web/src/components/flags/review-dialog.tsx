@@ -1,6 +1,7 @@
 // Review before a state change (flags.update / copy_state / restore_revision): the `flags.dry_run` of the change —
 // field diff plus sample users and contexts before and after — then the confirm. Production gets the red style.
 import { useState } from "react";
+import { ErrorFix } from "@/components/error-fix";
 import { OptionalField, OptionalFields } from "@/components/optional-field";
 import { QueryError } from "@/components/states";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -30,7 +31,6 @@ import {
 import { useOpQuery } from "@/lib/api";
 import { parseIds } from "@/lib/flags";
 import { t } from "@/lib/i18n";
-import { errorMessage } from "@/lib/toast";
 import { DiffView } from "./diff-view";
 import { JsonInput } from "./value-input";
 
@@ -193,11 +193,7 @@ export function ReviewDialog({
               </Table>
             </>
           )}
-          {error !== null && error !== undefined && (
-            <p role="alert" className="text-destructive-foreground text-sm">
-              {errorMessage(error)}
-            </p>
-          )}
+          {error !== null && error !== undefined && <ErrorFix error={error} className="text-sm" />}
         </DialogPanel>
         <DialogFooter>
           <DialogClose render={<Button variant="outline" />}>{t("common.cancel")}</DialogClose>

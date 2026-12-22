@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { type FormEvent, type ReactNode, useId, useState } from "react";
 import { type Column, DataGrid } from "@/components/data-grid";
+import { ErrorFix } from "@/components/error-fix";
 import { KpiCard, KpiStrip } from "@/components/kpi";
 import { OptionalField, OptionalFields } from "@/components/optional-field";
 import { Panel } from "@/components/page";
@@ -22,16 +23,8 @@ import { Ago } from "@/components/settings/kit";
 import { Delayed, EmptyState, KpiStripSkeleton, QueryError } from "@/components/states";
 import { StatusBadge } from "@/components/status-badge";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import {
-  AlertDialog,
-  AlertDialogClose,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogPopup,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { CopyValue } from "@/components/ui/copy-value";
 import {
   Dialog,
@@ -60,7 +53,7 @@ import {
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsList, TabsPanel, TabsTab } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
-import { ApiError, type OpInput, useApi, useOpMutation, useOpQuery } from "@/lib/api";
+import { type OpInput, useApi, useOpMutation, useOpQuery } from "@/lib/api";
 import { formatDateTime, formatNumber, type MessageKey, t } from "@/lib/i18n";
 import {
   type ApiKey,
@@ -84,7 +77,7 @@ import {
   type UsageRow,
 } from "@/lib/keys";
 import type { MeOrg } from "@/lib/session";
-import { errorMessage, toast } from "@/lib/toast";
+import { toast } from "@/lib/toast";
 import { GrantEditor } from "./grant-editor";
 import { UsageChart } from "./usage-chart";
 
@@ -188,32 +181,12 @@ function SurfacePicker({
 
 function FormError({ error }: { error: unknown }) {
   if (!error) return null;
-  const violations =
-    error instanceof ApiError && Array.isArray(error.details.violations)
-      ? (error.details.violations as string[])
-      : [];
-  const fields =
-    error instanceof ApiError && Array.isArray(error.details.errors)
-      ? (error.details.errors as { path: string; message: string }[])
-      : [];
   return (
     <Alert variant="error">
       <TriangleAlert aria-hidden />
-      <AlertTitle>{errorMessage(error)}</AlertTitle>
-      {(violations.length > 0 || fields.length > 0) && (
-        <AlertDescription>
-          <ul className="list-disc ps-4">
-            {violations.map((v) => (
-              <li key={v}>{v}</li>
-            ))}
-            {fields.map((f) => (
-              <li key={f.path}>
-                {f.path}: {f.message}
-              </li>
-            ))}
-          </ul>
-        </AlertDescription>
-      )}
+      <AlertDescription>
+        <ErrorFix error={error} className="text-sm" />
+      </AlertDescription>
     </Alert>
   );
 }
@@ -348,6 +321,7 @@ export function KeysManager({ scope }: { scope: KeysScope }) {
 
   return (
     <div className="flex flex-col gap-6">
+      {q.isPending && <KpiStripSkeleton count={3} />}
       {keys.length > 0 && (
         <KpiStrip label={t("keys.summary")}>
           <KpiCard
@@ -958,28 +932,17 @@ function RevokeDialog({ k, onClose }: { k: ApiKey; onClose: () => void }) {
     onError: (e) => toast.error(e),
   });
   return (
-    <AlertDialog open onOpenChange={(o) => !o && onClose()}>
-      <AlertDialogPopup>
-        <AlertDialogHeader>
-          <AlertDialogTitle className="[overflow-wrap:anywhere]">
-            {t("keys.revoke_title", { name: k.name })}
-          </AlertDialogTitle>
-          <AlertDialogDescription>{t("keys.revoke_body")}</AlertDialogDescription>
-        </AlertDialogHeader>
-        <AlertDialogFooter>
-          <AlertDialogClose render={<Button variant="outline" />}>
-            {t("common.cancel")}
-          </AlertDialogClose>
-          <Button
-            variant="destructive"
-            loading={revoke.isPending}
-            onClick={() => revoke.mutate({ org_id: k.org_id, key_id: k.id })}
-          >
-            {t("keys.revoke")}
-          </Button>
-        </AlertDialogFooter>
-      </AlertDialogPopup>
-    </AlertDialog>
+    <ConfirmDialog
+      open
+      onOpenChange={(o) => !o && onClose()}
+      title={t("keys.revoke_title", { name: k.name })}
+      description={t("keys.revoke_body")}
+      confirmLabel={t("keys.revoke")}
+      typed={k.name}
+      onConfirm={() => revoke.mutate({ org_id: k.org_id, key_id: k.id })}
+      keepOpen
+      pending={revoke.isPending}
+    />
   );
 }
 

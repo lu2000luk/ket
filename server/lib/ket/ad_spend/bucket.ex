@@ -18,7 +18,7 @@ defmodule Ket.AdSpend.Bucket do
   `Ket.Vault` envelope on the source (`credentials_enc`, AAD `ad_spend_sources:credentials:<id>`).
 
   ETag skips: the source's `cursor.etags` holds `key => etag` of the files imported, pruned to the keys still
-  listed; a file whose ETag is there is not read again. Files over 200 MiB are skipped and reported.
+  listed; a file whose ETag is there is not read again. Files over `KET_UPLOAD_MAX_MB` (default 200) are skipped and reported.
   """
   alias Ket.AdSpend.Files
   alias Ket.ObjectStore.{Azure, S3}
@@ -26,14 +26,13 @@ defmodule Ket.AdSpend.Bucket do
   @providers ~w(s3 r2 gcs azure)
   @picks ~w(latest all)
   @keys ~w(provider bucket prefix glob format pick endpoint region account_id)
-  @max_file 200 * 1_048_576
   @max_list 50_000
 
   @doc "The providers."
   def providers, do: @providers
 
   @doc "The most bytes one file may have."
-  def max_file, do: @max_file
+  def max_file, do: Ket.Config.setting(:upload_max_mb) * 1_048_576
 
   @doc "Validates and normalizes `file`: `{:ok, file}` (defaults filled) or `{:error, message}`."
   @spec validate(term()) :: {:ok, map()} | {:error, String.t()}
@@ -125,12 +124,12 @@ defmodule Ket.AdSpend.Bucket do
 
   defp do_list(f, creds, prefix), do: f |> s3(creds) |> S3.list(prefix, max: @max_list)
 
-  @doc "The bytes of `key` (at most 200 MiB)."
+  @doc "The bytes of `key` (at most `max_file/0`)."
   @spec get(map(), map(), String.t()) :: {:ok, binary()} | {:error, Ket.Error.t()}
   def get(%{"provider" => "azure"} = f, creds, key),
-    do: f |> azure(creds) |> Azure.get_object(key, max: @max_file)
+    do: f |> azure(creds) |> Azure.get_object(key, max: max_file())
 
-  def get(f, creds, key), do: f |> s3(creds) |> S3.get_object(key, max: @max_file)
+  def get(f, creds, key), do: f |> s3(creds) |> S3.get_object(key, max: max_file())
 
   @doc "The format to read `key` with: the file's `format`, else the key's extension, else nil (sniffed)."
   @spec format(map(), String.t()) :: String.t() | nil
@@ -199,7 +198,8 @@ defmodule Ket.AdSpend.Bucket do
   """
   @spec pick([map()], map(), String.t()) :: {[map()], [map()]}
   def pick(listed, etags, pick) do
-    {large, ok} = Enum.split_with(listed, &(&1.size > @max_file))
+    max = max_file()
+    {large, ok} = Enum.split_with(listed, &(&1.size > max))
     candidates = if pick == "all", do: ok, else: Enum.take(ok, -1)
     {Enum.reject(candidates, &(&1.etag != nil and etags[&1.key] == &1.etag)), large}
   end

@@ -5,10 +5,14 @@ import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import {
   FileCode2,
   GitBranch,
+  History,
+  Pause,
+  Play,
   Plus,
   Search,
   Settings2,
   SquareTerminal,
+  Trash2,
   TriangleAlert,
   Workflow,
 } from "lucide-react";
@@ -115,6 +119,19 @@ function ScriptsPage() {
   const liveCount = new Set(deployments.map((d) => d.script_id)).size;
   const canaryCount = canary.size;
   const writable = can(project, "scripts:write");
+  const deploy = can(project, "scripts:deploy");
+  const pause = useOpMutation("scripts.pause", {
+    onSuccess: () => toast.success(t("scripts.paused")),
+    onError: (e) => toast.error(e),
+  });
+  const resume = useOpMutation("scripts.resume", {
+    onSuccess: () => toast.success(t("scripts.resumed")),
+    onError: (e) => toast.error(e),
+  });
+  const remove = useOpMutation("scripts.delete", {
+    onSuccess: () => toast.success(t("scripts.deleted")),
+    onError: (e) => toast.error(e),
+  });
 
   const filters: FilterDef[] = [
     {
@@ -223,6 +240,7 @@ function ScriptsPage() {
   return (
     <Page>
       <PageHeader
+        loading={scripts.isPending}
         title={t("scripts.title")}
         meta={
           all &&
@@ -304,6 +322,37 @@ function ScriptsPage() {
           paging={scripts}
           rowKey={(r) => r.script.id ?? r.script.slug ?? ""}
           onOpen={(r) => void navigate({ href: `${base}/scripts/${r.script.slug ?? r.script.id}` })}
+          rowActions={(r) => [
+            {
+              id: "invocations",
+              label: t("scripts.tab_invocations"),
+              icon: <History aria-hidden />,
+              href: `${base}/scripts/${r.script.slug ?? r.script.id}/invocations`,
+            },
+            deploy &&
+              !!r.stable && {
+                id: "pause",
+                label: r.stable.status === "paused" ? t("scripts.resume") : t("scripts.pause"),
+                icon: r.stable.status === "paused" ? <Play aria-hidden /> : <Pause aria-hidden />,
+                onSelect: () =>
+                  (r.stable?.status === "paused" ? resume : pause).mutate({
+                    env_id: env.id,
+                    script_id: r.script.id,
+                  }),
+              },
+            writable && {
+              id: "delete",
+              label: t("scripts.delete"),
+              icon: <Trash2 aria-hidden />,
+              destructive: true,
+              confirm: {
+                title: t("scripts.delete_title", { name: r.script.name ?? "" }),
+                description: t("scripts.delete_body"),
+                typed: r.script.name ?? "",
+              },
+              onSelect: () => remove.mutateAsync({ project_id: project.id, id: r.script.id }),
+            },
+          ]}
           toolbar={
             <FilterBar filters={filters}>
               <div className="relative w-full sm:w-64">

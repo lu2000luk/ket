@@ -18,7 +18,7 @@ export interface InstallOpts {
   expert: boolean;
   /** ms between health polls (tests use 0). */
   pollMs?: number;
-  /** health polls before giving up. */
+  /** health polls, 2 s apart, before giving up (--health-timeout). */
   polls?: number;
   /** Where bill.toml is offered (default: the working directory). */
   cwd?: string;
@@ -73,26 +73,39 @@ export async function checkDocker(docker: Docker): Promise<DockerInfo> {
   const text = `${v.out}\n${v.err}`;
   if (v.code === 127) {
     throw new SetupError(
-      "docker is not installed or not on PATH. Install Docker Engine 24+ or Docker Desktop: https://docs.docker.com/get-docker/",
+      "docker is not installed or not on PATH",
+      1,
+      "install Docker Engine 24+ or Docker Desktop: https://docs.docker.com/get-docker/",
     );
   }
   if (/permission denied/i.test(text)) {
     throw new SetupError(
-      "this user cannot reach the Docker socket. Add it to the docker group (sudo usermod -aG docker $USER, then log in again) or use rootless Docker.",
+      "this user may not use the Docker socket",
+      1,
+      "add it to the docker group (sudo usermod -aG docker $USER, then log in again) or use rootless Docker",
     );
   }
   const parsed = parseJson(v.out);
   const client = str(field(field(parsed, "Client"), "Version"));
   const server = str(field(field(parsed, "Server"), "Version"));
-  if (client === "") throw new SetupError(`docker version failed: ${v.err.trim() || "no output"}`);
+  if (client === "")
+    throw new SetupError(
+      `docker version failed: ${v.err.trim() || "no output"}`,
+      1,
+      "run docker version yourself; when it fails too, reinstall Docker: https://docs.docker.com/get-docker/",
+    );
   if (server === "" || v.code !== 0) {
     throw new SetupError(
-      "the Docker daemon is not reachable. Start Docker (Docker Desktop, or sudo systemctl start docker) and run ket-setup again.",
+      "the Docker daemon does not answer: it is not running, or DOCKER_HOST points somewhere else",
+      1,
+      "start Docker (Docker Desktop, or sudo systemctl start docker) and run ket-setup again",
     );
   }
   if (major(server) < MIN_DOCKER_MAJOR) {
     throw new SetupError(
-      `Docker Engine ${server} is too old: ket-setup needs ${MIN_DOCKER_MAJOR} or newer.`,
+      `Docker Engine ${server} is too old: ket-setup needs ${MIN_DOCKER_MAJOR} or newer`,
+      1,
+      "update Docker: https://docs.docker.com/engine/install/",
     );
   }
   const i = await docker(["info", "--format", "{{json .}}"]);
@@ -113,7 +126,12 @@ export async function checkImage(docker: Docker, ui: Ui, image: string): Promise
   let r = await ui.spin(`Checking ${image}`, () => probe());
   if (r.code === 0) return;
   if (!/unauthorized|denied|authentication required/i.test(r.err)) {
-    throw new SetupError(`cannot read ${image}: ${r.err.trim() || "manifest inspect failed"}`);
+    throw new SetupError(
+      `cannot read ${image}: ${r.err.trim() || "manifest inspect failed"}`,
+      1,
+      "check the tag (--version) and the repository (--image), and that this host reaches the registry: docker manifest inspect " +
+        image,
+    );
   }
   ui.warn(`${image} is private: ghcr.io wants a GitHub login.`);
   ui.say("  Create a token with the read:packages scope at https://github.com/settings/tokens");
@@ -127,10 +145,20 @@ export async function checkImage(docker: Docker, ui: Ui, image: string): Promise
   const login = await docker(["login", "ghcr.io", "-u", user, "--password-stdin"], {
     input: `${token.trim()}\n`,
   });
-  if (login.code !== 0) throw new SetupError(`docker login ghcr.io failed: ${login.err.trim()}`);
+  if (login.code !== 0)
+    throw new SetupError(
+      `docker login ghcr.io failed: ${login.err.trim()}`,
+      1,
+      "create a token with the read:packages scope at https://github.com/settings/tokens and run ket-setup again",
+    );
   ui.ok("Logged in to ghcr.io");
   r = await probe();
-  if (r.code !== 0) throw new SetupError(`still cannot read ${image}: ${r.err.trim()}`);
+  if (r.code !== 0)
+    throw new SetupError(
+      `still cannot read ${image}: ${r.err.trim()}`,
+      1,
+      "the account needs read access to the package: ask its owner, or pass another repository with --image",
+    );
 }
 
 /** Step 3: pull with layer progress. */
@@ -146,7 +174,12 @@ export async function pull(docker: Docker, ui: Ui, image: string): Promise<void>
         update(`Pulling ${image} (${doneCount}/${layers.size} layers)`);
       },
     });
-    if (r.code !== 0) throw new SetupError(`docker pull ${image} failed: ${r.err.trim()}`);
+    if (r.code !== 0)
+      throw new SetupError(
+        `docker pull ${image} failed: ${r.err.trim()}`,
+        1,
+        "check the network and the free disk space (docker system df), then run ket-setup again: finished layers are kept",
+      );
     update(`Pulled ${image}`);
   });
 }
@@ -256,13 +289,37 @@ export async function preflight(docker: Docker, a: Answers, steps: Step[]): Prom
     a.storage.kind === "existing" &&
     (await docker(["volume", "inspect", a.storage.source])).code !== 0
   ) {
-    throw new SetupError(`the volume ${a.storage.source} does not exist`);
+    throw new SetupError(
+      `the volume ${a.storage.source} does not exist`,
+      1,
+      `create it (docker volume create ${a.storage.source}) or choose a volume docker volume ls shows`,
+    );
   }
   if (taken.length > 0) {
     throw new SetupError(
-      `an install named ${a.name} already exists (${taken.join(", ")}). Pick another name, reconcile it with ket-setup --bill bill.toml, or remove it first (ket-setup uninstall --name ${a.name}).`,
+      `an install named ${a.name} already exists (${taken.join(", ")})`,
+      1,
+      `pick another --name, reconcile it with ket-setup --bill bill.toml, or remove it first: ket-setup uninstall --name ${a.name}`,
     );
   }
+}
+
+/** What to do about a docker step that failed, from the words Docker uses for the usual causes. */
+export function stepFix(err: string): string {
+  const e = err.toLowerCase();
+  if (e.includes("port is already allocated") || e.includes("address already in use"))
+    return "another program uses the port: stop it (ss -ltnp shows which), or choose another port in bill.toml and run ket-setup --bill bill.toml";
+  if (e.includes("no space left"))
+    return "free disk space (docker system df shows what Docker holds), then run ket-setup again";
+  if (e.includes("permission denied"))
+    return "the user or the folder lacks the right: check the owner of the bind mount, or use a Docker volume";
+  if (e.includes("already in use by container") || e.includes("already exists"))
+    return "an earlier run left it: ket-setup status shows it, ket-setup --bill bill.toml continues from there";
+  if (e.includes("cannot allocate memory") || e.includes("out of memory"))
+    return "the host is out of memory: stop other containers, or lower the memory limits in bill.toml";
+  if (e.includes("no such host") || e.includes("i/o timeout") || e.includes("tls handshake"))
+    return "this host cannot reach the registry: check its network, DNS and proxy, then run ket-setup again";
+  return "fix what Docker names above and run ket-setup again: finished steps are kept or rolled back";
 }
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -329,18 +386,29 @@ export async function apply(
         if (s.kind === "docker") {
           const r = await docker(s.args, s.input === undefined ? undefined : { input: s.input });
           if (r.code !== 0) {
-            throw new SetupError(`${s.label}: ${redacted(r.err, s.input) || `exit ${r.code}`}`);
+            throw new SetupError(
+              `${s.label}: ${redacted(r.err, s.input) || `exit ${r.code}`}`,
+              1,
+              stepFix(r.err),
+            );
           }
           return;
         }
         for (let i = 0; i < polls; i++) {
           const h = await healthPoll(docker, s.container);
           if (h === "healthy") return;
-          if (h !== "wait") throw new SetupError(h);
+          if (h !== "wait")
+            throw new SetupError(
+              h,
+              1,
+              `read why with docker logs --tail 100 ${s.container}, then run ket-setup again`,
+            );
           await sleep(pollMs);
         }
         throw new SetupError(
-          `timed out waiting for ${s.container}: see docker logs ${s.container}`,
+          `${s.container} did not become healthy in time`,
+          1,
+          `read why with docker logs --tail 100 ${s.container}; a slow host may only need more time: --health-timeout 1800`,
         );
       });
       done.push(s);
@@ -371,7 +439,11 @@ export function printPlan(ui: Ui, steps: Step[]): void {
 /** Accept every default; a prompt without one is an error (install --yes). */
 export function defaultsUi(ui: Ui): Ui {
   const none = (m: string): never => {
-    throw new SetupError(`--yes: "${m}" has no default; run without --yes`, 2);
+    throw new SetupError(
+      `--yes: "${m}" has no default`,
+      2,
+      "run it without --yes, or set the value in bill.toml and pass --bill",
+    );
   };
   return {
     ...ui,
@@ -458,7 +530,12 @@ export async function install(docker: Docker, ui: Ui, opts: InstallOpts): Promis
           input: `${admin.password}\n`,
         },
       );
-      if (r.code !== 0) throw new SetupError(`ket admin create failed: ${(r.out + r.err).trim()}`);
+      if (r.code !== 0)
+        throw new SetupError(
+          `ket admin create failed: ${(r.out + r.err).trim()}`,
+          1,
+          `Ket itself runs. Create the account again: docker exec -it ${n.ket} /opt/ket/bin/ket-entry admin create you@example.com`,
+        );
     });
   }
   ui.ok(`Ket is up: ${a.publicUrl}`);

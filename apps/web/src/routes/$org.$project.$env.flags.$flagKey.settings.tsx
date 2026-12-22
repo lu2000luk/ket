@@ -3,21 +3,14 @@
 
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
+import { ErrorFix } from "@/components/error-fix";
 import { Choice } from "@/components/flags/choice";
 import { useFlag } from "@/components/flags/use-flag";
 import { OptionalField, OptionalFields } from "@/components/optional-field";
 import { Section } from "@/components/page";
 import { SettingsGrid } from "@/components/settings/kit";
-import {
-  AlertDialog,
-  AlertDialogClose,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogPopup,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -27,7 +20,7 @@ import { useOpMutation } from "@/lib/api";
 import { type EnvFlag, FLAG_KEY } from "@/lib/flags";
 import { formatDateTime, t } from "@/lib/i18n";
 import { can } from "@/lib/session";
-import { errorMessage, toast } from "@/lib/toast";
+import { toast } from "@/lib/toast";
 
 export const Route = createFileRoute("/$org/$project/$env/flags/$flagKey/settings")({
   component: Settings,
@@ -184,11 +177,7 @@ function SettingsForm({ flag: f }: { flag: EnvFlag }) {
                 {problems.join(" · ")}
               </p>
             )}
-            {save.isError && (
-              <p role="alert" className="text-destructive-foreground text-sm">
-                {errorMessage(save.error)}
-              </p>
-            )}
+            {save.isError && <ErrorFix error={save.error} className="text-sm" />}
             <div>
               <Button
                 disabled={problems.length > 0}
@@ -249,11 +238,7 @@ function SettingsForm({ flag: f }: { flag: EnvFlag }) {
             {!FLAG_KEY.test(newKey) && (
               <p className="text-destructive-foreground text-sm">{t("flags.key_help")}</p>
             )}
-            {rename.isError && (
-              <p role="alert" className="text-destructive-foreground text-sm">
-                {errorMessage(rename.error)}
-              </p>
-            )}
+            {rename.isError && <ErrorFix error={rename.error} className="text-sm" />}
           </fieldset>
         </div>
       </Section>
@@ -290,31 +275,17 @@ function SettingsForm({ flag: f }: { flag: EnvFlag }) {
         </div>
       </Section>
 
-      <AlertDialog open={archive} onOpenChange={setArchive}>
-        <AlertDialogPopup>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{t("flags.archive_title", { key: f.key })}</AlertDialogTitle>
-            <AlertDialogDescription>{t("flags.archive_help")}</AlertDialogDescription>
-          </AlertDialogHeader>
-          {archiveOp.isError && (
-            <p role="alert" className="px-6 text-destructive-foreground text-sm">
-              {errorMessage(archiveOp.error)}
-            </p>
-          )}
-          <AlertDialogFooter>
-            <AlertDialogClose render={<Button variant="outline" />}>
-              {t("common.cancel")}
-            </AlertDialogClose>
-            <Button
-              variant="destructive"
-              loading={archiveOp.isPending}
-              onClick={() => archiveOp.mutate(ids)}
-            >
-              {t("flags.archive")}
-            </Button>
-          </AlertDialogFooter>
-        </AlertDialogPopup>
-      </AlertDialog>
+      <ConfirmDialog
+        open={archive}
+        onOpenChange={setArchive}
+        title={t("flags.archive_title", { key: f.key })}
+        description={t("flags.archive_help")}
+        confirmLabel={t("flags.archive")}
+        onConfirm={() => archiveOp.mutate(ids)}
+        keepOpen
+        pending={archiveOp.isPending}
+        error={archiveOp.error}
+      />
     </SettingsGrid>
   );
 }

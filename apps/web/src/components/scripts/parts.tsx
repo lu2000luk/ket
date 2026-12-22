@@ -1,20 +1,11 @@
 // Small building blocks shared by the automation pages (scripts, hooks, jobs, configs, secrets, connectors, git).
 import { Link, useRouteContext } from "@tanstack/react-router";
 import { Braces } from "lucide-react";
-import { type ReactNode, useEffect, useState } from "react";
+import type { ReactNode } from "react";
 import { UnifiedDiff } from "@/components/agent/parts";
-import {
-  AlertDialog,
-  AlertDialogClose,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogPopup,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
+import { ConfirmDialog as SharedConfirm } from "@/components/ui/confirm-dialog";
 import { CopyValue } from "@/components/ui/copy-value";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { JsonInspector, JsonText } from "@/components/ui/json-inspector";
@@ -437,38 +428,18 @@ export function ConfirmDialog({
   pending: boolean;
   onConfirm: () => void;
 }) {
-  const [ok, setOk] = useState(false);
-  useEffect(() => {
-    if (open) setOk(false);
-  }, [open]);
   return (
-    <AlertDialog open={open} onOpenChange={(o) => (o || !pending) && onOpenChange(o)}>
-      <AlertDialogPopup>
-        <AlertDialogHeader>
-          <AlertDialogTitle className="break-words">{title}</AlertDialogTitle>
-          <AlertDialogDescription className="break-words">{body}</AlertDialogDescription>
-        </AlertDialogHeader>
-        {production && (
-          // biome-ignore lint/a11y/noLabelWithoutControl: the Checkbox renders the control inside the label
-          <label className="mx-6 mb-4 flex cursor-pointer items-center gap-2 text-sm">
-            <Checkbox checked={ok} onCheckedChange={(v) => setOk(v === true)} />
-            {t("deploy.confirm_production")}
-          </label>
-        )}
-        <AlertDialogFooter>
-          <AlertDialogClose render={<Button variant="outline" disabled={pending} />}>
-            {t("common.cancel")}
-          </AlertDialogClose>
-          <Button
-            variant={production ? "destructive" : "default"}
-            disabled={production && !ok}
-            loading={pending}
-            onClick={onConfirm}
-          >
-            {confirm}
-          </Button>
-        </AlertDialogFooter>
-      </AlertDialogPopup>
-    </AlertDialog>
+    <SharedConfirm
+      open={open}
+      onOpenChange={onOpenChange}
+      title={title}
+      description={body}
+      confirmLabel={confirm}
+      onConfirm={onConfirm}
+      keepOpen
+      pending={pending}
+      destructive={production}
+      check={production ? t("deploy.confirm_production") : undefined}
+    />
   );
 }

@@ -113,6 +113,7 @@ function AuditPage() {
   return (
     <Page>
       <PageHeader
+        loading={q.isPending}
         title={t("mk.ad_spend")}
         tabs={spendTabs(base)}
         description={

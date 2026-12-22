@@ -1,0 +1,24 @@
+{
+  "errors": [
+    { "code": "no_fix", "status": 500, "meaning": "x", "cause": null, "fix": null },
+    {
+      "code": "bad_links",
+      "status": 500,
+      "meaning": "x",
+      "cause": "y",
+      "fix": {
+        "text": "z",
+        "setting": "KET_NOPE",
+        "docs": "hosting/a.md#gone",
+        "page": { "path": "/nope", "label": "Nope" }
+      }
+    },
+    {
+      "code": "fine",
+      "status": 500,
+      "meaning": "x",
+      "cause": "y",
+      "fix": { "text": "z", "docs": "hosting/a.md#ket-does-not-start" }
+    }
+  ]
+}

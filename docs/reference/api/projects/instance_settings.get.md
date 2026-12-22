@@ -19,7 +19,7 @@ GET /api/v1/orgs/{org_id}/admin/settings
 | MCP tool | [`instance_settings_get`](../../mcp/projects.md#instance_settings_get) |
 
 The boot settings an instance admin can also store in the instance (worker counts, private-network egress,
-WAL and spool caps, trusted proxies and CDN geo headers, MCP, public URL, ...): each with its KET_* variable,
+WAL and spool caps, retention days, session length, trusted proxies and CDN geo headers, MCP, public URL, ...): each with its KET_* variable,
 type and unit, effective value, default, source (env: the variable is set and wins, read-only; instance:
 stored; default) and restart (true: the change applies after an instance restart). restart_allowed: instance.restart is available.
 Needs instance admin.
