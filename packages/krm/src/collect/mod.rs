@@ -49,6 +49,18 @@ pub enum CollectError {
     Failed(String),
 }
 
+impl CollectError {
+    pub fn reason(&self) -> &str {
+        let (Self::Unavailable(r) | Self::PermissionDenied(r) | Self::Failed(r)) = self;
+        r
+    }
+
+    fn reason_mut(&mut self) -> &mut String {
+        let (Self::Unavailable(r) | Self::PermissionDenied(r) | Self::Failed(r)) = self;
+        r
+    }
+}
+
 impl fmt::Display for CollectError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -139,14 +151,30 @@ pub fn build(rc: &ResolvedCollector, host: Arc<dyn Host>, stats: Arc<Stats>) -> 
     }
 }
 
-/// Keeps the first `max` items (0 = no cap) and says how many were cut.
-pub(crate) fn cap<T>(items: &mut Vec<T>, max: usize) -> usize {
+/// Keeps the first `max` items (0 = no cap); the note says how many `what` were cut and `how` to see them.
+pub(crate) fn cap<T>(items: &mut Vec<T>, max: usize, what: &str, how: &str) -> Option<CollectError> {
     if max == 0 || items.len() <= max {
-        return 0;
+        return None;
     }
     let cut = items.len() - max;
     items.truncate(max);
-    cut
+    Some(CollectError::Unavailable(format!("{cut} {what} over the limit of {max} are not reported: {how}")))
+}
+
+/// Adds `e` to what a run already reports: the kind of the first problem, the text of each one once.
+pub(crate) fn note(to: &mut Option<CollectError>, e: impl Into<Option<CollectError>>) {
+    const MAX_CHARS: usize = 1000;
+    let Some(e) = e.into() else { return };
+    match to {
+        None => *to = Some(e),
+        Some(first) => {
+            let (all, more) = (first.reason_mut(), e.reason());
+            if !all.contains(more) && all.len() + more.len() < MAX_CHARS {
+                all.push_str("; ");
+                all.push_str(more);
+            }
+        }
+    }
 }
 
 /// State series (`…state{state}` = 1): when a thing changes state, the state it left is sent once as 0, so the old

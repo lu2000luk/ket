@@ -158,10 +158,7 @@ impl Host for SysinfoHost {
     }
 
     fn gpus(&self) -> (Vec<Gpu>, Option<CollectError>) {
-        match native::gpus() {
-            Ok(v) => (v, None),
-            Err(e) => (Vec::new(), Some(e)),
-        }
+        native::gpus()
     }
 
     fn windows_services(&self) -> R<Vec<WinService>> {
@@ -446,7 +443,7 @@ mod native {
         }])
     }
 
-    pub fn gpus() -> R<Vec<Gpu>> {
+    pub fn gpus() -> (Vec<Gpu>, Option<CollectError>) {
         super::super::nvml::read()
     }
 
@@ -576,10 +573,14 @@ mod native {
 mod native {
     use std::collections::HashMap;
 
-    use super::super::host::{Battery, CpuTimes, Fds, Gpu, Proc, R, TcpTable, WinService, run_command};
+    use super::super::host::{Battery, CpuTimes, Fds, Gpu, Proc, R, TOOL_TIMEOUT, TcpTable, WinService, run_command};
     use super::super::{power, tcp};
     use super::CollectError;
     use crate::collect::freebsd::SysctlDump;
+
+    fn tool(argv: &[&str]) -> R<String> {
+        run_command(argv, TOOL_TIMEOUT)
+    }
 
     pub fn user_name(uid: &str) -> String {
         uid.into()
@@ -602,7 +603,7 @@ mod native {
 
     #[cfg(not(target_os = "macos"))]
     pub fn threads(_: &[Proc]) -> HashMap<u32, u64> {
-        let out = run_command(&["ps", "-ax", "-o", "pid=,nlwp="]).unwrap_or_default();
+        let out = tool(&["ps", "-ax", "-o", "pid=,nlwp="]).unwrap_or_default();
         out.lines()
             .filter_map(|l| {
                 let mut f = l.split_whitespace();
@@ -612,23 +613,25 @@ mod native {
     }
 
     pub fn tcp() -> R<TcpTable> {
-        tcp::netstat(run_command)
+        tcp::netstat(tool)
     }
 
     pub fn batteries() -> R<Vec<Battery>> {
         if cfg!(target_os = "macos") {
-            return Ok(power::parse_ioreg(&run_command(&["ioreg", "-r", "-w", "0", "-c", "AppleSmartBattery"])?));
+            return Ok(power::parse_ioreg(&tool(&["ioreg", "-r", "-w", "0", "-c", "AppleSmartBattery"])?));
         }
-        let d = SysctlDump::parse(&run_command(&["sysctl", "-i", "hw.acpi.battery"])?);
+        let d = SysctlDump::parse(&tool(&["sysctl", "-i", "hw.acpi.battery"])?);
         Ok(power::acpi(&d))
     }
 
-    pub fn gpus() -> R<Vec<Gpu>> {
+    pub fn gpus() -> (Vec<Gpu>, Option<CollectError>) {
         if cfg!(target_os = "macos") {
-            let out = run_command(&["ioreg", "-r", "-d", "1", "-w", "0", "-c", "IOAccelerator"])?;
-            return Ok(super::super::gpu::parse_ioreg(&out));
+            return match tool(&["ioreg", "-r", "-d", "1", "-w", "0", "-c", "IOAccelerator"]) {
+                Ok(out) => (super::super::gpu::parse_ioreg(&out), None),
+                Err(e) => (Vec::new(), Some(e)),
+            };
         }
-        Err(CollectError::Unavailable("KRM reads no GPUs on this system".into()))
+        (Vec::new(), Some(CollectError::Unavailable("KRM reads no GPUs on this system".into())))
     }
 
     pub fn services() -> R<Vec<WinService>> {

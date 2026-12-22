@@ -66,19 +66,21 @@ fn full_config() -> Value {
                 "filters": {"cpus": {"include": ["0", "1"], "exclude": ["/[2-9]/"]}},
                 "metrics": {"system.cpu.utilization": {"enabled": true, "interval": "1s", "aggregate": "window",
                     "window": "10s", "stats": ["avg", "min", "max", "p95", "last", "count"], "drop_labels": ["state"]}}},
-            "memory": {"enabled": true}, "disk": {"interval": "30s"}, "network": {"enabled": true},
+            "memory": {"enabled": true}, "disk": {"interval": "30s", "max_items": 300}, "network": {"enabled": true},
             "uptime": {"enabled": false}, "temperature": {"enabled": true}, "fds": {"enabled": true},
             "processes": {"enabled": true, "interval": "15s", "deadline": "5s", "top_n": 20, "cmdline": "redacted",
                 "filters": {"users": {"exclude": ["root"]}}, "metrics": {"process.uptime": {"enabled": false}}},
-            "process_watch": {"enabled": true, "interval": "15s", "deadline": "5s",
+            "process_watch": {"enabled": true, "interval": "15s", "deadline": "5s", "max_items": 10,
                 "metrics": {"krm.watch.uptime": {"enabled": false}},
                 "watches": [{"name": "api", "aggregate": "each", "alert_if_absent": true, "match": {"exe": "*/node",
                     "name": "node", "cmdline": "*server.js*", "user": "app", "pidfile": "/run/api.pid",
                     "systemd_unit": "api.service", "container": "api"}}]},
-            "containers": {"enabled": true, "interval": "10s", "deadline": "5s", "sockets": ["unix:///run/docker.sock"],
+            "containers": {"enabled": true, "interval": "10s", "deadline": "5s", "max_items": 800, "sockets": ["unix:///run/docker.sock"],
                 "labels": ["com.docker.compose.*"], "filters": {"images": {"exclude": ["*pause*"]}},
                 "metrics": {"container.uptime": {"enabled": false}}},
-            "gpu": {"enabled": true}, "battery": {"enabled": false}, "systemd": {"enabled": true},
+            "gpu": {"enabled": true, "interval": "10s", "deadline": "5s", "max_items": 8, "max_processes": 20,
+                "filters": {"gpus": {"include": ["0"]}}, "metrics": {"hw.gpu.clock": {"enabled": false}}},
+            "battery": {"enabled": false}, "systemd": {"enabled": true},
             "windows_services": {"enabled": true},
             "tcp": {"enabled": true, "interval": "30s", "deadline": "5s", "ports": [443],
                 "metrics": {"krm.tcp.retransmits": {"enabled": false}}},
@@ -162,8 +164,10 @@ fn schema_round_trips_against_the_types() {
     let mut seen = BTreeSet::new();
     walk(&s, &s, "ServerConfig", &full, "", &mut seen);
     // every property the schema declares is one the sample sets, so the schema has nothing the types lack
-    // process_watch and tcp have nothing to filter; their `filters` is the shared property
-    seen.extend(["ProcessWatchConfig.filters", "TcpConfig.filters"].map(String::from));
+    // shared properties of collectors that have nothing to filter or no max_items
+    let shared =
+        ["ProcessWatchConfig.filters", "TcpConfig.filters", "TcpConfig.max_items", "ProcessesConfig.max_items"];
+    seen.extend(shared.map(String::from));
     let mut declared = BTreeSet::new();
     for k in s["properties"].as_object().unwrap().keys() {
         declared.insert(format!("ServerConfig.{k}"));

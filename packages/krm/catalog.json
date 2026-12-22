@@ -205,7 +205,7 @@
           "label": "process.owner"
         }
       ],
-      "max_items": 200,
+      "max_items": 0,
       "name": "processes",
       "platforms": [
         "linux",
@@ -288,7 +288,7 @@
       "default_enabled": true,
       "description": "Battery charge, state, health, cycles and time left",
       "filters": [],
-      "max_items": 16,
+      "max_items": 0,
       "name": "battery",
       "platforms": [
         "linux",
@@ -337,7 +337,7 @@
       "default_enabled": true,
       "description": "TCP connections by state and by local port, retransmits and listen drops",
       "filters": [],
-      "max_items": 64,
+      "max_items": 0,
       "name": "tcp",
       "platforms": [
         "linux",

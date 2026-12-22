@@ -3,14 +3,24 @@
 
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::Duration;
 
 use reqwest::{Client, StatusCode};
 use serde_json::Value;
+use tokio::sync::Semaphore;
 
 use super::CollectError;
 use super::containers::{Container, Usage};
 use super::host::R;
+
+/// API calls in flight per engine.
+const CONCURRENCY: usize = 16;
+/// Largest answers KRM reads: a rootless socket belongs to its user, who can answer anything. The list takes about 4 KiB
+/// per container.
+const MAX_LIST: usize = 16 << 20;
+const MAX_ANSWER: usize = 1 << 20;
+const PICK_SOCKETS: &str = "name the sockets to read in collectors.containers.sockets";
 
 /// Where an engine listens.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -107,11 +117,17 @@ pub fn connect_error(ep: &Endpoint, kind: ErrorKind, detail: &str) -> CollectErr
     }
 }
 
-/// Opens and closes the socket, for an error reqwest would only report as "error sending request".
-fn probe(ep: &Endpoint) -> R<()> {
+/// A socket that accepts and never answers (a stuck engine, or no engine at all).
+fn silent(ep: &Endpoint) -> CollectError {
+    CollectError::Failed(format!("{ep} does not answer in time: restart that container engine, or {PICK_SOCKETS}"))
+}
+
+/// Opens and closes the socket, for an error reqwest would only report as "error sending request". Async, because a
+/// blocking `connect` waits forever on a socket with a full backlog.
+async fn probe(ep: &Endpoint) -> R<()> {
     let r: std::io::Result<()> = match ep {
         #[cfg(unix)]
-        Endpoint::Unix(p) => std::os::unix::net::UnixStream::connect(p).map(|_| ()),
+        Endpoint::Unix(p) => tokio::net::UnixStream::connect(p).await.map(|_| ()),
         #[cfg(not(unix))]
         Endpoint::Unix(_) => Err(ErrorKind::NotFound.into()),
         #[cfg(windows)]
@@ -149,12 +165,23 @@ pub struct Engine {
     base: String,
     ep: Endpoint,
     timeout: Duration,
+    slots: Arc<Semaphore>,
     pub runtime: &'static str,
 }
 
 impl Engine {
-    pub async fn connect(ep: &Endpoint, timeout: Duration) -> R<Self> {
-        probe(ep)?;
+    /// The engine at `ep` and its containers, within `timeout`; later calls each get the same time.
+    pub async fn open(ep: &Endpoint, timeout: Duration) -> R<(Self, Vec<Container>)> {
+        let listed = async {
+            let engine = Self::connect(ep, timeout).await?;
+            let all = engine.list().await?;
+            Ok((engine, all))
+        };
+        tokio::time::timeout(timeout, listed).await.unwrap_or_else(|_| Err(silent(ep)))
+    }
+
+    async fn connect(ep: &Endpoint, timeout: Duration) -> R<Self> {
+        probe(ep).await?;
         crate::transport::client::install_crypto();
         let mut b = Client::builder().timeout(timeout).no_proxy();
         match ep {
@@ -169,8 +196,15 @@ impl Engine {
             Endpoint::Http(u) => u.clone(),
             _ => "http://localhost".into(),
         };
-        let mut engine = Self { http, base, ep: ep.clone(), timeout, runtime: "docker" };
-        let v = engine.get("/version").await?.unwrap_or_default();
+        let mut engine = Self {
+            http,
+            base,
+            ep: ep.clone(),
+            timeout,
+            slots: Arc::new(Semaphore::new(CONCURRENCY)),
+            runtime: "docker",
+        };
+        let v = engine.get("/version", MAX_ANSWER).await?.unwrap_or_default();
         let podman = |c: &Value| c["Name"].as_str().is_some_and(|n| n.starts_with("Podman"));
         if v["Components"].as_array().is_some_and(|c| c.iter().any(podman)) {
             engine.runtime = "podman";
@@ -179,14 +213,18 @@ impl Engine {
     }
 
     /// `None` when the container is gone (404) or not running (409).
-    async fn get(&self, path: &str) -> R<Option<Value>> {
+    async fn get(&self, path: &str, max: usize) -> R<Option<Value>> {
+        let _slot = self.slots.acquire().await;
         let fail = |e: &reqwest::Error| {
+            if e.is_timeout() {
+                return silent(&self.ep);
+            }
             let at = innermost(e);
             let kind = at.downcast_ref::<std::io::Error>().map_or(ErrorKind::Other, |e| e.kind());
-            connect_error(&self.ep, kind, &if e.is_timeout() { "timed out".into() } else { at.to_string() })
+            connect_error(&self.ep, kind, &at.to_string())
         };
         let started = std::time::Instant::now();
-        let res = loop {
+        let mut res = loop {
             match self.http.get(format!("{}{path}", self.base)).send().await {
                 // all instances of a Windows pipe are taken for a moment
                 Err(e) if pipe_busy(&e) && started.elapsed() < self.timeout => {
@@ -196,7 +234,23 @@ impl Engine {
             }
         };
         match res.status() {
-            s if s.is_success() => res.json().await.map(Some).map_err(|e| fail(&e)),
+            s if s.is_success() => {
+                let mut body = Vec::new();
+                while let Some(chunk) = res.chunk().await.map_err(|e| fail(&e))? {
+                    if body.len() + chunk.len() > max {
+                        return Err(CollectError::Failed(format!(
+                            "{}: GET {} answered more than {} MiB: {PICK_SOCKETS}",
+                            self.ep,
+                            path.split('?').next().unwrap(),
+                            max >> 20
+                        )));
+                    }
+                    body.extend_from_slice(&chunk);
+                }
+                serde_json::from_slice(&body).map(Some).map_err(|e| {
+                    CollectError::Failed(format!("{}: not a container engine's answer ({e}): {PICK_SOCKETS}", self.ep))
+                })
+            }
             StatusCode::NOT_FOUND | StatusCode::CONFLICT => Ok(None),
             s => {
                 Err(CollectError::Failed(format!("{}: GET {} answered {s}", self.ep, path.split('?').next().unwrap())))
@@ -204,18 +258,25 @@ impl Engine {
         }
     }
 
-    pub async fn list(&self) -> R<Vec<Container>> {
-        let v = self.get("/containers/json?all=true").await?.unwrap_or_default();
+    async fn list(&self) -> R<Vec<Container>> {
+        let v = self.get("/containers/json?all=true", MAX_LIST).await?.unwrap_or_default();
         Ok(v.as_array().into_iter().flatten().filter_map(|c| listed(c, self.runtime)).collect())
     }
 
+    pub fn endpoint(&self) -> String {
+        self.ep.to_string()
+    }
+
     pub async fn inspect(&self, id: &str) -> R<Option<Inspect>> {
-        Ok(self.get(&format!("/containers/{id}/json")).await?.map(|v| Inspect::parse(&v)))
+        Ok(self.get(&format!("/containers/{id}/json"), MAX_ANSWER).await?.map(|v| Inspect::parse(&v)))
     }
 
     pub async fn stats(&self, id: &str) -> R<Option<Usage>> {
         // one-shot: do not wait a second for a second sample; KRM keeps the previous one itself
-        Ok(self.get(&format!("/containers/{id}/stats?stream=false&one-shot=true")).await?.map(|v| usage(&v)))
+        Ok(self
+            .get(&format!("/containers/{id}/stats?stream=false&one-shot=true"), MAX_ANSWER)
+            .await?
+            .map(|v| usage(&v)))
     }
 }
 

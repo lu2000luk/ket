@@ -42,6 +42,11 @@ fn state_name(c: &str) -> &'static str {
     }
 }
 
+/// A file whose text may hold a process name: the kernel writes any bytes, and can cut the name inside a character.
+pub fn lossy(path: &Path) -> std::io::Result<String> {
+    Ok(String::from_utf8_lossy(&fs::read(path)?).into_owned())
+}
+
 /// `/proc/<pid>/stat` with the machine's uptime (seconds) and page size.
 pub fn parse_pid_stat(src: &str, uptime: f64, page: u64) -> Option<Proc> {
     // the name is in parentheses and may itself hold spaces and parentheses
@@ -79,8 +84,7 @@ fn basename(p: &str) -> &str {
 }
 
 fn cmdline(dir: &Path) -> Vec<String> {
-    let raw = fs::read(dir.join("cmdline")).unwrap_or_default();
-    let raw = String::from_utf8_lossy(&raw);
+    let raw = lossy(&dir.join("cmdline")).unwrap_or_default();
     let raw = raw.trim_end_matches(['\0', '\n']);
     if raw.is_empty() { Vec::new() } else { raw.split('\0').map(str::to_string).collect() }
 }
@@ -101,7 +105,7 @@ pub fn processes(root: &Path, want: ProcWant) -> R<ProcTable> {
         .and_then(|v| v.parse().ok())
         .ok_or_else(|| CollectError::Failed("bad /proc/uptime".into()))?;
     let cpus = super::linux::parse_stat(&fs::read_to_string(proc.join("stat"))?).1.len() as u64;
-    let passwd = fs::read_to_string(root.join("etc/passwd")).unwrap_or_default();
+    let passwd = lossy(&root.join("etc/passwd")).unwrap_or_default();
     let users = parse_passwd(&passwd);
     let page = page_size();
     let mut procs = Vec::new();
@@ -111,17 +115,19 @@ pub fn processes(root: &Path, want: ProcWant) -> R<ProcTable> {
         }
         let dir = e.path();
         // a process may end between the listing and the reads
-        let Some(mut p) = fs::read_to_string(dir.join("stat")).ok().and_then(|s| parse_pid_stat(&s, at_s, page)) else {
+        let Some(mut p) = lossy(&dir.join("stat")).ok().and_then(|s| parse_pid_stat(&s, at_s, page)) else {
             continue;
         };
-        if let Ok(status) = fs::read_to_string(dir.join("status"))
+        if let Ok(status) = lossy(&dir.join("status"))
             && let Some(uid) = status.lines().find_map(|l| l.strip_prefix("Uid:")?.split_whitespace().next())
         {
             p.user = Some(users.get(uid).copied().unwrap_or(uid).to_string());
         }
         if want.cmdline || p.name.len() >= COMM_MAX {
             p.cmdline = cmdline(&dir);
-            if let Some(full) = p.cmdline.first().map(|a| basename(a)).filter(|n| n.starts_with(&p.name)) {
+            // the character the kernel cut in half
+            let cut = p.name.trim_end_matches('\u{FFFD}');
+            if let Some(full) = p.cmdline.first().map(|a| basename(a)).filter(|n| n.starts_with(cut)) {
                 p.name = full.to_string();
             }
         }
@@ -129,7 +135,7 @@ pub fn processes(root: &Path, want: ProcWant) -> R<ProcTable> {
             p.exe = exe(&dir, &p.cmdline);
         }
         if want.cgroup {
-            p.cgroup = fs::read_to_string(dir.join("cgroup")).ok();
+            p.cgroup = lossy(&dir.join("cgroup")).ok();
         }
         procs.push(p);
     }

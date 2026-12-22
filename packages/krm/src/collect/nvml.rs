@@ -7,8 +7,8 @@ use nvml_wrapper::enums::device::UsedGpuMemory;
 use nvml_wrapper::error::NvmlError;
 use nvml_wrapper::{Device, Nvml};
 
-use super::CollectError;
 use super::host::{Gpu, R};
+use super::{CollectError, note};
 
 /// Loading and initializing the library takes a while, so it stays open.
 static NVML: Mutex<Option<Nvml>> = Mutex::new(None);
@@ -70,19 +70,55 @@ fn gpu(nvml: &Nvml, i: u32, d: &Device) -> R<Gpu> {
     })
 }
 
-pub fn read() -> R<Vec<Gpu>> {
+/// The cards that can be read; the error names the ones that cannot (one that fell off the bus must not hide the others).
+fn each(count: u32, read: impl Fn(u32) -> R<Gpu>) -> (Vec<Gpu>, Option<CollectError>) {
+    let (mut gpus, mut why) = (Vec::new(), None);
+    for i in 0..count {
+        match read(i) {
+            Ok(g) => gpus.push(g),
+            Err(mut e) => {
+                e.reason_mut().insert_str(0, &format!("GPU {i}: "));
+                note(&mut why, e);
+            }
+        }
+    }
+    (gpus, why)
+}
+
+pub fn read() -> (Vec<Gpu>, Option<CollectError>) {
     let mut slot = NVML.lock().unwrap_or_else(|p| p.into_inner());
     if slot.is_none() {
-        *slot = Some(Nvml::init().map_err(err)?);
+        match Nvml::init() {
+            Ok(nvml) => *slot = Some(nvml),
+            Err(e) => return (Vec::new(), Some(err(e))),
+        }
     }
     let nvml = slot.as_ref().expect("initialized above");
-    let all = nvml
-        .device_count()
-        .map_err(err)
-        .and_then(|n| (0..n).map(|i| gpu(nvml, i, &nvml.device_by_index(i).map_err(err)?)).collect());
-    if matches!(all, Err(CollectError::Failed(_))) {
-        // a driver update or a lost GPU invalidates the library: load it again next time
+    let (gpus, why) = match nvml.device_count() {
+        Ok(n) => each(n, |i| gpu(nvml, i, &nvml.device_by_index(i).map_err(err)?)),
+        Err(e) => (Vec::new(), Some(err(e))),
+    };
+    if gpus.is_empty() && matches!(why, Some(CollectError::Failed(_))) {
+        // a driver update invalidates the library: load it again next time
         *slot = None;
     }
-    all
+    (gpus, why)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_lost_card_does_not_hide_the_others() {
+        let (gpus, why) = each(4, |i| match i {
+            1 | 3 => Err(err(NvmlError::GpuLost)),
+            i => Ok(Gpu { id: i.to_string(), ..Gpu::default() }),
+        });
+        assert_eq!(gpus.iter().map(|g| g.id.as_str()).collect::<Vec<_>>(), ["0", "2"]);
+        assert!(
+            matches!(&why, Some(CollectError::Failed(m)) if m.contains("GPU 1: ") && m.contains("GPU 3: ")),
+            "{why:?}"
+        );
+    }
 }

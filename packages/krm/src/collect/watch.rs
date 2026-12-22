@@ -7,7 +7,7 @@ use std::sync::Arc;
 use super::host::{Host, Proc, ProcWant};
 use super::processes::{CpuShares, emit_io};
 use super::selfmon::Stats;
-use super::{CollectError, Collector, Due, Sample, containerd};
+use super::{CollectError, Collector, Due, Sample, cap, containerd, note};
 use crate::config::server::{ResolvedCollector, WatchAggregate};
 use crate::filter::Filter;
 
@@ -137,20 +137,26 @@ impl Collector for WatchCollector {
         let table = self.host.processes(self.want)?;
         let shares = self.shares.next(&table);
         let containers = self.stats.containers.lock().unwrap_or_else(|p| p.into_inner()).clone();
-        let mut note = None;
+        let mut why = None;
         for w in &mut self.watches {
             if (w.unit.is_some() || w.container.is_some()) && table.procs.iter().all(|p| p.cgroup.is_none()) {
-                note = Some(CollectError::Unavailable(format!(
-                    "watch {:?}: systemd_unit and container matching read Linux cgroups; match on name or exe here",
-                    w.name
-                )));
+                note(
+                    &mut why,
+                    CollectError::Unavailable(format!(
+                        "watch {:?}: systemd_unit and container matching read Linux cgroups; match on name or exe here",
+                        w.name
+                    )),
+                );
                 continue;
             }
             if w.container.is_some() && containers.is_none() {
-                note = Some(CollectError::Unavailable(format!(
-                    "watch {:?}: container names are not known yet (they come from the containers collector)",
-                    w.name
-                )));
+                note(
+                    &mut why,
+                    CollectError::Unavailable(format!(
+                        "watch {:?}: container names are not known yet (they come from the containers collector)",
+                        w.name
+                    )),
+                );
                 continue;
             }
             let pid = match w.pidfile.as_deref().map(|f| (f, self.host.read_file(f))) {
@@ -158,14 +164,17 @@ impl Collector for WatchCollector {
                 None | Some((_, Err(CollectError::Unavailable(_)))) => None,
                 Some((_, Ok(text))) => text.split_whitespace().next().and_then(|p| p.parse().ok()),
                 Some((f, Err(e))) => {
-                    note = Some(match e {
-                        CollectError::PermissionDenied(_) => CollectError::PermissionDenied(format!(
-                            "watch {:?}: cannot read {f}: let the krm user read it, or reinstall with `krm service \
+                    note(
+                        &mut why,
+                        match e {
+                            CollectError::PermissionDenied(_) => CollectError::PermissionDenied(format!(
+                                "watch {:?}: cannot read {f}: let the krm user read it, or reinstall with `krm service \
                              install --run-as root`",
-                            w.name
-                        )),
-                        e => CollectError::Failed(format!("watch {:?}: {f}: {e}", w.name)),
-                    });
+                                w.name
+                            )),
+                            e => CollectError::Failed(format!("watch {:?}: {f}: {e}", w.name)),
+                        },
+                    );
                     continue;
                 }
             };
@@ -176,7 +185,7 @@ impl Collector for WatchCollector {
             if due.any(DETAIL) {
                 for p in &mut procs {
                     if let Err(e) = self.host.process_detail(p) {
-                        note = Some(e);
+                        note(&mut why, e);
                     }
                 }
             }
@@ -212,7 +221,10 @@ impl Collector for WatchCollector {
                 }
             };
             if w.each {
-                for p in procs.iter().take(self.max_each) {
+                let what = format!("processes of watch {:?}", w.name);
+                let how = "use aggregate \"sum\", narrow its match, or raise collectors.process_watch.max_items";
+                note(&mut why, cap(&mut procs, self.max_each, &what, how));
+                for p in &procs {
                     emit(std::slice::from_ref(p), (p.read_bytes, p.write_bytes), &|m, v| {
                         base(m, v).label("process.pid", p.pid.to_string()).label("process.name", p.name.clone())
                     });
@@ -222,7 +234,7 @@ impl Collector for WatchCollector {
                 emit(&procs, (known.then_some(w.io.0), known.then_some(w.io.1)), &base);
             }
         }
-        note.map_or(Ok(()), Err)
+        why.map_or(Ok(()), Err)
     }
 }
 

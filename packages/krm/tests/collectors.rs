@@ -106,6 +106,32 @@ fn process_filters_and_command_lines_off_by_default() {
     std::fs::remove_dir_all(root).unwrap();
 }
 
+/// The kernel cuts a name at 15 bytes, here inside its eighth character, and a user can put any bytes into it.
+#[test]
+fn processes_with_names_that_are_not_utf8() {
+    let root = tree("server.t0");
+    let stat = std::fs::read_to_string(root.join("proc/900/stat")).unwrap();
+    let write = |pid: &str, name: &[u8], cmdline: &str| {
+        let dir = root.join("proc").join(pid);
+        std::fs::create_dir_all(&dir).unwrap();
+        let fields = &stat[stat.rfind(')').unwrap()..];
+        std::fs::write(dir.join("stat"), [pid.as_bytes(), b" (", name, fields.as_bytes()].concat()).unwrap();
+        std::fs::write(dir.join("status"), [&b"Name:\t"[..], name, b"\nUid:\t0\t0\t0\t0\n"].concat()).unwrap();
+        std::fs::write(dir.join("cmdline"), cmdline).unwrap();
+    };
+    write("901", &"сервисов".as_bytes()[..15], "/opt/сервисов\0");
+    write("902", b"\xff\xfe", "");
+    let host: Arc<dyn Host> = Arc::new(linux(&root));
+    let s = Run::new("processes", json!({}), host.clone()).samples();
+    let owner = ("process.owner", "root");
+    assert_eq!(count(&s, "process.uptime", &[("process.pid", "901"), ("process.name", "сервисов"), owner]), 1);
+    assert_eq!(count(&s, "process.uptime", &[("process.pid", "902"), owner]), 1);
+    let s =
+        Run::new("process_watch", json!({"watches": [{"name": "w", "match": {"name": "сервисов"}}]}), host).samples();
+    assert_eq!(value(&s, "krm.watch.up", &[]), 1.0);
+    std::fs::remove_dir_all(root).unwrap();
+}
+
 /// A host whose per-process details need a grant.
 struct Denied(LinuxHost);
 
@@ -215,7 +241,7 @@ fn watches_match_sum_and_count_restarts() {
 // ------------------------------------------------------------------------------------------------- containers
 
 /// A Docker Engine API that answers `path → body`; an array under a stats path is answered one element per call, and
-/// an unknown path is a 404.
+/// an unknown path is a 404. `"silent"` accepts the request and never answers, `"endless"` never stops answering.
 fn engine(mut routes: serde_json::Map<String, Value>) -> String {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
@@ -231,6 +257,16 @@ fn engine(mut routes: serde_json::Map<String, Value>) -> String {
                 reader.read_line(&mut line).unwrap();
                 let path = line.split(' ').nth(1).unwrap_or("").to_string();
                 while reader.read_line(&mut line).is_ok_and(|n| n > 2) {}
+                match state.0.get(&path).and_then(Value::as_str) {
+                    Some("silent") => return std::thread::park(),
+                    Some("endless") => {
+                        let mut conn = reader.into_inner();
+                        let _ = conn.write_all(b"HTTP/1.1 200 OK\r\nconnection: close\r\n\r\n");
+                        while conn.write_all(&[b' '; 65536]).is_ok() {}
+                        return;
+                    }
+                    _ => {}
+                }
                 let body = state.0.get(&path).map(|v| match v {
                     Value::Array(all) if path.contains("/stats") => {
                         let mut calls = state.1.lock().unwrap();
@@ -330,6 +366,30 @@ fn an_engine_that_does_not_answer() {
     let (s, r) = run.result();
     assert!(s.is_empty());
     assert!(matches!(&r, Err(CollectError::Unavailable(m)) if m.contains("start the container engine")), "{r:?}");
+}
+
+#[test]
+fn a_bad_socket_leaves_the_other_engines() {
+    let one = |answers: Value| engine(answers.as_object().unwrap().clone());
+    let silent = one(json!({"/version": "silent"}));
+    let endless = one(json!({"/version": {}, "/containers/json?all=true": "endless"}));
+    let id = "ee".repeat(32);
+    let stats = format!("/containers/{id}/stats?stream=false&one-shot=true");
+    // answers the list, then nothing more
+    let stuck = one(json!({"/version": {}, "/containers/json?all=true":
+        [{"Id": id, "Names": ["/stuck"], "Image": "x", "State": "running"}],
+        format!("/containers/{id}/json"): {}, stats: "silent"}));
+    let sockets = json!([silent, endless, stuck, recorded_engine("docker")]);
+    let mut run = Run::new("containers", json!({"sockets": sockets, "deadline": "5s"}), no_host());
+    let started = std::time::Instant::now();
+    let (s, r) = run.result();
+    assert!(started.elapsed() < std::time::Duration::from_secs(5), "inside the deadline: {:?}", started.elapsed());
+    assert_eq!(label_values(&s, "container.cpu.time", "container.name"), ["api", "db"]);
+    assert_eq!(value(&s, "krm.container.state", &[("container.name", "stuck")]), 1.0);
+    let Err(CollectError::Failed(why)) = r else { panic!("{r:?}") };
+    for part in [format!("{silent} does not answer"), format!("{endless}: GET /containers/json answered more"), stuck] {
+        assert!(why.contains(&part), "{part} in {why}");
+    }
 }
 
 #[test]
@@ -439,6 +499,9 @@ fn nvidia_gpus_from_recorded_nvml_readings() {
     let vllm = [a[0], ("process.pid", "4200"), ("process.name", "vllm")];
     assert_eq!(value(&s, "krm.gpu.process.memory.usage", &vllm), 17_179_869_184.0);
     assert_eq!(value(&s, "hw.gpu.fan.speed", &[("gpu", "1")]), 0.3);
+    let (s, r) = Run::new("gpu", json!({"max_items": 1, "max_processes": 1}), host.clone()).result();
+    assert_eq!((count(&s, "hw.gpu.power", &[]), count(&s, "krm.gpu.process.memory.usage", &[])), (1, 1));
+    assert!(matches!(&r, Err(CollectError::Unavailable(m)) if m.contains("collectors.gpu.max_items")), "{r:?}");
     let s = Run::new("gpu", json!({"filters": {"models": {"include": ["*H100*"]}}}), host).samples();
     assert_eq!(label_values(&s, "hw.gpu.utilization", "gpu"), ["0"]);
 }
@@ -517,11 +580,15 @@ fn systemd_units() {
     let s = run.samples();
     assert_eq!((value(&s, "krm.systemd.unit.state", &failed), value(&s, "krm.systemd.units.failed", &[])), (0.0, 0.0));
 
+    let (s, r) = Run::new("systemd", json!({"max_items": 1}), host.clone()).result();
+    assert_eq!(count(&s, "krm.systemd.unit.state", &[]), 1);
+    assert!(matches!(&r, Err(CollectError::Unavailable(m)) if m.contains("1 units over the limit of 1")), "{r:?}");
+
     let all = json!({"filters": {"units": {"include": ["*.timer"]}}});
     let s = Run::new("systemd", all, host).samples();
     assert_eq!(label_values(&s, "krm.systemd.unit.state", "unit"), ["apt.timer"]);
     // KRM in a container cannot ask the host's systemd
-    let err = LinuxHost::system(Path::new("/host")).command(&["systemctl", "show"]).unwrap_err();
+    let err = LinuxHost::system(Path::new("/host")).command(&["systemctl", "show"], TOOL_TIMEOUT).unwrap_err();
     assert!(err.to_string().contains("krm service install"), "{err}");
 }
 

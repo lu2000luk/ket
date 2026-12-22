@@ -5,45 +5,41 @@ use std::fs;
 use std::path::Path;
 use std::sync::Arc;
 
-use super::host::{Gpu, Host, R};
+use super::host::{Gpu, Host};
 use super::linux::{file_name, num, sorted_dir};
-use super::{CollectError, Collector, Due, Sample, cap, ioreg};
+use super::{CollectError, Collector, Due, Sample, cap, ioreg, note};
 use crate::config::server::ResolvedCollector;
 use crate::filter::Filter;
 
 /// Processes reported per GPU, by memory.
-const MAX_PROCESSES: usize = 50;
+const DEFAULT_MAX_PROCESSES: u32 = 50;
 
 /// The GPUs of a Linux machine: AMD cards from sysfs, NVIDIA cards from NVML.
 pub fn linux(root: &Path) -> (Vec<Gpu>, Option<CollectError>) {
     let mut gpus = amd(root);
     let driver = root.join("proc/driver/nvidia/version").exists();
-    let note = match nvidia(root, driver) {
-        Ok(more) => {
-            gpus.extend(more);
-            None
-        }
-        Err(e) => driver.then_some(e),
-    };
-    (gpus, note)
+    let (more, why) = nvidia(root, driver);
+    gpus.extend(more);
+    (gpus, why.filter(|_| driver))
 }
 
 #[cfg(all(target_os = "linux", target_env = "gnu"))]
-fn nvidia(root: &Path, driver: bool) -> R<Vec<Gpu>> {
+fn nvidia(root: &Path, driver: bool) -> (Vec<Gpu>, Option<CollectError>) {
     if !driver && root != Path::new("/") {
-        return Ok(Vec::new());
+        return (Vec::new(), None);
     }
     super::nvml::read()
 }
 
 #[cfg(not(all(target_os = "linux", target_env = "gnu")))]
-fn nvidia(_: &Path, _: bool) -> R<Vec<Gpu>> {
+fn nvidia(_: &Path, _: bool) -> (Vec<Gpu>, Option<CollectError>) {
     let arch = if std::env::consts::ARCH == "x86_64" { "amd64" } else { "arm64" };
-    Err(CollectError::Unavailable(format!(
+    let why = CollectError::Unavailable(format!(
         "NVIDIA GPUs need the GPU build of KRM (this one is static and cannot load the driver's library): install \
          krm-{}-linux-{arch}-gpu",
         crate::VERSION
-    )))
+    ));
+    (Vec::new(), Some(why))
 }
 
 /// `sys/class/drm/card*/device` of AMD cards. Values the card or driver does not have stay empty.
@@ -107,11 +103,18 @@ pub struct GpuCollector {
     ids: Filter,
     models: Filter,
     max: usize,
+    max_processes: usize,
 }
 
 impl GpuCollector {
     pub fn new(host: Arc<dyn Host>, rc: &ResolvedCollector) -> Self {
-        Self { host, ids: rc.filter("gpus"), models: rc.filter("models"), max: rc.max_items }
+        Self {
+            host,
+            ids: rc.filter("gpus"),
+            models: rc.filter("models"),
+            max: rc.max_items,
+            max_processes: rc.options.gpu.max_processes.unwrap_or(DEFAULT_MAX_PROCESSES) as usize,
+        }
     }
 }
 
@@ -121,12 +124,13 @@ impl Collector for GpuCollector {
     }
 
     fn collect(&mut self, due: &Due, out: &mut Vec<Sample>) -> Result<(), CollectError> {
-        let (mut gpus, note) = self.host.gpus();
-        if gpus.is_empty() && note.is_none() {
+        let (mut gpus, mut why) = self.host.gpus();
+        if gpus.is_empty() && why.is_none() {
             return Err(CollectError::Unavailable("no GPU found".into()));
         }
         gpus.retain(|g| self.ids.allows(&g.id) && self.models.allows(&g.name));
-        cap(&mut gpus, self.max);
+        let how = "filter with gpus or models, or raise collectors.gpu.max_items";
+        note(&mut why, cap(&mut gpus, self.max, "GPUs", how));
         for mut g in gpus {
             let s = |metric: &'static str, v: f64| {
                 Sample::new(metric, v).label("gpu", g.id.clone()).label("hw.name", g.name.clone())
@@ -155,7 +159,8 @@ impl Collector for GpuCollector {
             }
             if due.has("krm.gpu.process.memory.usage") {
                 g.processes.sort_by(|a, b| b.2.cmp(&a.2).then(a.0.cmp(&b.0)));
-                g.processes.truncate(MAX_PROCESSES);
+                let what = format!("processes of GPU {}", g.id);
+                note(&mut why, cap(&mut g.processes, self.max_processes, &what, "raise collectors.gpu.max_processes"));
                 for (pid, name, bytes) in g.processes {
                     out.push(
                         Sample::new("krm.gpu.process.memory.usage", bytes as f64)
@@ -166,7 +171,7 @@ impl Collector for GpuCollector {
                 }
             }
         }
-        note.map_or(Ok(()), Err)
+        why.map_or(Ok(()), Err)
     }
 }
 

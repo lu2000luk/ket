@@ -6,7 +6,7 @@ use std::thread;
 use std::time::Duration;
 
 use super::host::{FsUsage, Host, Mount};
-use super::{CollectError, Collector, Due, Sample, cap};
+use super::{CollectError, Collector, Due, Sample, cap, note};
 use crate::config::server::ResolvedCollector;
 use crate::filter::Filter;
 
@@ -69,13 +69,14 @@ impl Collector for DiskCollector {
     }
 
     fn collect(&mut self, due: &Due, out: &mut Vec<Sample>) -> Result<(), CollectError> {
-        let mut first_err = None;
+        let (mut first_err, mut cut) = (None, None);
         // IO first: it never touches mounts, so a hung share cannot delay it
         if due.any(IO) {
             match self.host.disk_io() {
                 Ok(all) => {
                     let mut devs: Vec<_> = all.into_iter().filter(|d| self.devices.allows(&d.device)).collect();
-                    cap(&mut devs, self.max);
+                    let how = "filter with devices, or raise collectors.disk.max_items";
+                    note(&mut cut, cap(&mut devs, self.max, "devices", how));
                     for d in devs {
                         let s = |metric: &'static str, v: f64| Sample::new(metric, v).label("device", d.device.clone());
                         if due.has("system.disk.io") {
@@ -104,7 +105,8 @@ impl Collector for DiskCollector {
                         .into_iter()
                         .filter(|m| self.mounts.allows(&m.mountpoint) && self.fs_types.allows(&m.fstype))
                         .collect();
-                    cap(&mut mounts, self.max);
+                    let how = "filter with mounts or fs_types, or raise collectors.disk.max_items";
+                    note(&mut cut, cap(&mut mounts, self.max, "mounts", how));
                     for m in mounts {
                         // one unreadable or hung mount (a stale NFS share, a permission) must not hide the others
                         let Some(u) = self.probe(&m) else { continue };
@@ -145,7 +147,7 @@ impl Collector for DiskCollector {
         }
         match first_err {
             Some(e) if out.is_empty() => Err(e),
-            _ => Ok(()),
+            _ => cut.map_or(Ok(()), Err),
         }
     }
 }

@@ -1,6 +1,7 @@
 //! `systemd` (unit states, restarts, failed units, through `systemctl show`) and `windows_services` (26 §4.3).
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use super::host::Host;
 use super::{CollectError, Collector, Due, Sample, States, cap};
@@ -43,6 +44,7 @@ pub struct SystemdCollector {
     /// What systemctl is asked for: `*.service`, or every unit when the include list names other kinds.
     pattern: &'static str,
     max: usize,
+    timeout: Duration,
     states: States,
 }
 
@@ -55,6 +57,8 @@ impl SystemdCollector {
             units: rc.filter("units"),
             pattern: if services_only { "*.service" } else { "*" },
             max: rc.max_items,
+            // before the deadline, so the reason still gets reported
+            timeout: rc.deadline.duration() * 9 / 10,
             states: States::default(),
         }
     }
@@ -67,7 +71,8 @@ impl Collector for SystemdCollector {
 
     fn collect(&mut self, due: &Due, out: &mut Vec<Sample>) -> Result<(), CollectError> {
         let props = "--property=Id,LoadState,ActiveState,SubState,NRestarts";
-        let text = self.host.command(&["systemctl", "show", props, "--no-pager", "--all", self.pattern])?;
+        let text =
+            self.host.command(&["systemctl", "show", props, "--no-pager", "--all", self.pattern], self.timeout)?;
         let mut units = parse_show(&text);
         // named by another unit, but no such file
         units.retain(|u| u.load != "not-found" && self.units.allows(&u.id));
@@ -77,7 +82,7 @@ impl Collector for SystemdCollector {
             let failed = units.iter().filter(|u| u.active == "failed").count();
             out.push(Sample::new("krm.systemd.units.failed", failed as f64));
         }
-        cap(&mut units, self.max);
+        let cut = cap(&mut units, self.max, "units", "filter with units, or raise collectors.systemd.max_items");
         for u in units {
             let s = |metric: &'static str, v: f64| Sample::new(metric, v).label("unit", u.id.clone());
             if due.has("krm.systemd.unit.state") {
@@ -91,7 +96,7 @@ impl Collector for SystemdCollector {
         if due.has("krm.systemd.unit.state") {
             self.states.forget_unseen();
         }
-        Ok(())
+        cut.map_or(Ok(()), Err)
     }
 }
 
@@ -118,7 +123,8 @@ impl Collector for WindowsServicesCollector {
         all.retain(|s| self.services.allows(&s.name));
         // auto-start services first: the ones worth an alert stay inside the cap
         all.sort_by(|a, b| (!a.auto_start, &a.name).cmp(&(!b.auto_start, &b.name)));
-        cap(&mut all, self.max);
+        let how = "filter with services, or raise collectors.windows_services.max_items";
+        let cut = cap(&mut all, self.max, "services", how);
         for svc in all {
             let s = |metric: &'static str, v: f64| Sample::new(metric, v).label("service", svc.name.clone());
             if due.has("krm.windows.service.state") {
@@ -131,7 +137,7 @@ impl Collector for WindowsServicesCollector {
         if due.has("krm.windows.service.state") {
             self.states.forget_unseen();
         }
-        Ok(())
+        cut.map_or(Ok(()), Err)
     }
 }
 

@@ -17,6 +17,10 @@ use crate::semconv::{self, Kind};
 
 pub const MIN_INTERVAL: Dur = Dur::ms(100);
 pub const MAX_INTERVAL: Dur = Dur::hours(1);
+/// Upper bounds of what a config may ask for.
+const MAX_ITEMS: u32 = 10_000;
+const MAX_GPU_PROCESSES: u32 = 1_000;
+const MAX_PORTS: usize = 1_024;
 
 /// Full configuration of one monitor.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -82,7 +86,7 @@ pub struct Collectors {
     pub processes: ProcessesConfig,
     pub process_watch: ProcessWatchConfig,
     pub containers: ContainersConfig,
-    pub gpu: CollectorConfig,
+    pub gpu: GpuConfig,
     pub battery: CollectorConfig,
     pub systemd: CollectorConfig,
     pub windows_services: CollectorConfig,
@@ -104,7 +108,7 @@ impl Collectors {
             "processes" => &self.processes.base,
             "process_watch" => &self.process_watch.base,
             "containers" => &self.containers.base,
-            "gpu" => &self.gpu,
+            "gpu" => &self.gpu.base,
             "battery" => &self.battery,
             "systemd" => &self.systemd,
             "windows_services" => &self.windows_services,
@@ -127,6 +131,11 @@ pub struct CollectorConfig {
     /// Longest a run may take before it counts as missed [80 % of the interval].
     #[serde(skip_serializing_if = "Option::is_none")]
     pub deadline: Option<Dur>,
+    /// Most things reported after the filters: mounts, interfaces, sensors, containers, GPUs, units, services, or the
+    /// processes of one `each` watch (1..10000) [the catalog's `max_items`; 0 there: the collector has no such limit].
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schemars(range(min = 1, max = 10000))]
+    pub max_items: Option<u32>,
     /// Include/exclude per dimension (`mounts`, `fs_types`, `devices`, `interfaces`, `cpus`, `sensors`,
     /// `processes`, `containers`, …: the catalog lists each collector's).
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
@@ -239,15 +248,27 @@ pub struct ContainersConfig {
     pub labels: Vec<String>,
 }
 
+/// The `gpu` collector.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(default)]
+pub struct GpuConfig {
+    #[serde(flatten)]
+    pub base: CollectorConfig,
+    /// Most processes reported per GPU, by GPU memory (1..1000) [50].
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schemars(range(min = 1, max = 1000))]
+    pub max_processes: Option<u32>,
+}
+
 /// The `tcp` collector.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
 #[serde(default)]
 pub struct TcpConfig {
     #[serde(flatten)]
     pub base: CollectorConfig,
-    /// Local ports to count connections for, by state (at most 64) [none].
+    /// Local ports to count connections for, by state (at most 1024) [none].
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    #[schemars(length(max = 64), inner(range(min = 1)))]
+    #[schemars(length(max = 1024), inner(range(min = 1)))]
     pub ports: Vec<u16>,
 }
 
@@ -616,7 +637,7 @@ impl ServerConfig {
                     tick,
                     deadline,
                     filters,
-                    max_items: def.max_items,
+                    max_items: cc.max_items.map_or(def.max_items, |n| n as usize),
                     metrics,
                     options: options.clone(),
                 }
@@ -704,6 +725,16 @@ impl ServerConfig {
             {
                 err(format!("{base}.interval"), "must be between 100ms and 1h".into());
             }
+            match cc.max_items {
+                Some(_) if def.max_items == 0 => {
+                    let instead = if def.name == "processes" { ": use top_n" } else { "" };
+                    err(format!("{base}.max_items"), format!("the {} collector has no such limit{instead}", def.name));
+                }
+                Some(n) if !(1..=MAX_ITEMS).contains(&n) => {
+                    err(format!("{base}.max_items"), format!("must be between 1 and {MAX_ITEMS}"));
+                }
+                _ => {}
+            }
             for (dim, spec) in &cc.filters {
                 if !def.filters.iter().any(|f| f.dimension == dim) {
                     let known: Vec<&str> = def.filters.iter().map(|f| f.dimension).collect();
@@ -769,6 +800,9 @@ impl ServerConfig {
         if c.processes.top_n.is_some_and(|n| !(1..=100).contains(&n)) {
             err("collectors.processes.top_n".into(), "must be between 1 and 100".into());
         }
+        if c.gpu.max_processes.is_some_and(|n| !(1..=MAX_GPU_PROCESSES).contains(&n)) {
+            err("collectors.gpu.max_processes".into(), format!("must be between 1 and {MAX_GPU_PROCESSES}"));
+        }
         if c.process_watch.watches.len() > 100 {
             err("collectors.process_watch.watches".into(), "at most 100 watches".into());
         }
@@ -823,8 +857,8 @@ impl ServerConfig {
                 err(format!("collectors.containers.labels.{i}"), e);
             }
         }
-        if c.tcp.ports.len() > 64 {
-            err("collectors.tcp.ports".into(), "at most 64 ports".into());
+        if c.tcp.ports.len() > MAX_PORTS {
+            err("collectors.tcp.ports".into(), format!("at most {MAX_PORTS} ports"));
         }
         if c.tcp.ports.contains(&0) {
             err("collectors.tcp.ports".into(), "ports are 1 to 65535".into());
@@ -960,7 +994,8 @@ mod tests {
                 {"name": "web", "match": {"container": "web"}}
             ]},
             "containers": {"enabled": false, "sockets": ["unix:///run/podman/podman.sock", "tcp://x"]},
-            "tcp": {"ports": [443, 0]}
+            "tcp": {"ports": [443, 0], "max_items": 5},
+            "systemd": {"max_items": 700}, "gpu": {"max_items": 0, "max_processes": 2000}
         }}));
         let errs = c.validate().join("\n");
         for needle in [
@@ -971,6 +1006,9 @@ mod tests {
             "watches.3.match.container: needs the containers collector",
             "containers.sockets.1",
             "tcp.ports",
+            "tcp.max_items: the tcp collector has no such limit",
+            "gpu.max_items: must be between",
+            "gpu.max_processes",
         ] {
             assert!(errs.contains(needle), "missing {needle} in\n{errs}");
         }
@@ -978,6 +1016,8 @@ mod tests {
         let r = c.resolve();
         assert!(r.iter().any(|c| c.name == "process_watch" && c.enabled));
         assert_eq!(r.iter().find(|c| c.name == "processes").unwrap().tick, Dur::secs(30));
+        let max = |n: &str| r.iter().find(|c| c.name == n).unwrap().max_items;
+        assert_eq!((max("systemd"), max("containers")), (700, 500));
     }
 
     #[test]

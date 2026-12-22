@@ -184,6 +184,9 @@ impl Pipeline {
 
 // ---------------------------------------------------------------------------------------------------------------
 
+/// How long a stop waits for the collectors that are running.
+const STOP_GRACE: Duration = Duration::from_secs(1);
+
 /// Whether the collector can produce anything on this OS.
 fn runs_here(rc: &ResolvedCollector) -> bool {
     semconv::collector(rc.name).is_none_or(|c| c.platforms.contains(&std::env::consts::OS))
@@ -270,8 +273,14 @@ async fn collector_loop(
                 Some((r, samples))
             });
             let deadline = rc.deadline.duration().min(backoff.interval().duration());
+            // a stop lets a running collector finish, but does not wait out one that hangs
+            let mut stop = shutdown.clone();
+            let run = tokio::select! {
+                r = tokio::time::timeout(deadline, job) => r,
+                () = async { let _ = stop.changed().await; tokio::time::sleep(STOP_GRACE).await } => return,
+            };
             let mut out = Vec::new();
-            let (result, missed) = match tokio::time::timeout(deadline, job).await {
+            let (result, missed) = match run {
                 Ok(Ok(Some((r, samples)))) => {
                     pipeline.lock().unwrap_or_else(|p| p.into_inner()).process(&due, now, samples, &mut out);
                     (r, false)
@@ -521,5 +530,35 @@ mod tests {
         assert_eq!(stats.statuses()["memory"].state, "ok");
         stop.send(true).unwrap();
         task.await.unwrap();
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_stop_does_not_wait_for_a_collector_that_hangs() {
+        struct Hangs(std::sync::mpsc::Receiver<()>, mpsc::Sender<Vec<Point>>);
+        impl Collector for Hangs {
+            fn name(&self) -> &'static str {
+                "systemd"
+            }
+            fn collect(&mut self, _: &Due, _: &mut Vec<Sample>) -> Result<(), CollectError> {
+                let _ = self.1.try_send(Vec::new()); // it runs
+                let _ = self.0.recv();
+                Ok(())
+            }
+        }
+        let c = ServerConfig::default();
+        let resolved = c.resolve();
+        let rc = resolved.iter().find(|c| c.name == "systemd").unwrap().clone();
+        let stats = Arc::new(Stats::default());
+        let pipeline = Arc::new(Mutex::new(Pipeline::new("m", "h", &c, &resolved, stats.clone())));
+        let (release, gate) = std::sync::mpsc::channel();
+        let (tx, mut rx) = mpsc::channel(4);
+        let (stop, shutdown) = tokio::sync::watch::channel(false);
+        let hangs: Box<dyn Collector> = Box::new(Hangs(gate, tx.clone()));
+        let task = tokio::spawn(collector_loop(rc, Arc::new(Mutex::new(hangs)), pipeline, stats, tx, shutdown));
+        rx.recv().await.unwrap();
+        stop.send(true).unwrap();
+        // its deadline is 48 s
+        tokio::time::timeout(Duration::from_secs(30), task).await.expect("stopped").unwrap();
+        drop(release);
     }
 }

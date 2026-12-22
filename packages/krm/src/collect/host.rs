@@ -3,9 +3,13 @@
 //! `sysinfo` ([`super::sys`]); tests use [`RecordedHost`] with recorded readings.
 
 use std::collections::BTreeMap;
+use std::io::Read;
 use std::path::Path;
-use std::sync::Arc;
+use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, mpsc};
+use std::thread;
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 
@@ -283,19 +287,60 @@ fn unavailable<T>() -> R<T> {
     Err(CollectError::Unavailable("not available on this system".into()))
 }
 
-/// Runs a command and returns its stdout. A missing program or a non-zero exit is `Unavailable` with the reason:
+/// How long the short tools of the OS (`netstat`, `ioreg`, `ps`, `sysctl`) may take: under every collector's default
+/// deadline.
+pub const TOOL_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// Runs a command for at most `timeout` and returns its stdout. A missing program or a non-zero exit is `Unavailable` with the reason:
 /// these tools (systemctl, netstat, ioreg) fail when what they show does not exist here.
-pub fn run_command(argv: &[&str]) -> R<String> {
-    let out = std::process::Command::new(argv[0]).args(&argv[1..]).output().map_err(|e| match e.kind() {
+pub fn run_command(argv: &[&str], timeout: Duration) -> R<String> {
+    let until = Instant::now() + timeout;
+    let failed = |e: std::io::Error| match e.kind() {
         std::io::ErrorKind::NotFound => CollectError::Unavailable(format!("{} is not installed", argv[0])),
         _ => CollectError::Failed(format!("{}: {e}", argv[0])),
-    })?;
-    if out.status.success() {
-        return Ok(String::from_utf8_lossy(&out.stdout).into_owned());
+    };
+    let mut cmd = Command::new(argv[0]);
+    cmd.args(&argv[1..]).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    let mut child = cmd.spawn().map_err(failed)?;
+    let (out, err) = (read_all(child.stdout.take()), read_all(child.stderr.take()));
+    let left = || until.saturating_duration_since(Instant::now());
+    let status = loop {
+        match child.try_wait().map_err(failed)? {
+            Some(status) => break Some(status),
+            None if left().is_zero() => break None,
+            None => thread::sleep(Duration::from_millis(10).min(left())),
+        }
+    };
+    // a process it left behind can hold the pipes open after it ended
+    let text = |rx: mpsc::Receiver<Vec<u8>>| rx.recv_timeout(left().max(Duration::from_millis(100))).ok();
+    let Some((status, out, err)) = status.and_then(|s| Some((s, text(out)?, text(err)?))) else {
+        let _ = child.kill();
+        // reaped on its own thread: a process stuck in the kernel does not even end when it is killed
+        thread::spawn(move || child.wait());
+        return Err(CollectError::Failed(format!(
+            "`{}` did not end within {} s and was stopped: run it by hand to see what it waits for",
+            argv.join(" "),
+            timeout.as_secs_f64()
+        )));
+    };
+    if status.success() {
+        return Ok(String::from_utf8_lossy(&out).into_owned());
     }
-    let err = String::from_utf8_lossy(&out.stderr);
+    let err = String::from_utf8_lossy(&err);
     let first: String = err.trim().lines().next().unwrap_or("").chars().take(300).collect();
-    Err(CollectError::Unavailable(format!("{} exited with {}: {first}", argv[0], out.status)))
+    Err(CollectError::Unavailable(format!("{} exited with {status}: {first}", argv[0])))
+}
+
+fn read_all(pipe: Option<impl Read + Send + 'static>) -> mpsc::Receiver<Vec<u8>> {
+    let (tx, rx) = mpsc::channel();
+    thread::spawn(move || {
+        let mut buf = Vec::new();
+        if let Some(mut p) = pipe {
+            let _ = p.read_to_end(&mut buf);
+        }
+        let _ = tx.send(buf);
+    });
+    rx
 }
 
 /// Where host readings come from. Implementations are cheap to call repeatedly and safe to share. Sources that exist
@@ -325,8 +370,8 @@ pub trait Host: Send + Sync {
     fn windows_services(&self) -> R<Vec<WinService>> {
         unavailable()
     }
-    /// `systemctl` and its like, run on the measured machine.
-    fn command(&self, _argv: &[&str]) -> R<String> {
+    /// `systemctl` and its like, run on the measured machine for at most `timeout`.
+    fn command(&self, _argv: &[&str], _timeout: Duration) -> R<String> {
         unavailable()
     }
     /// A small text file of the measured machine (a pidfile).
@@ -469,7 +514,7 @@ impl Host for RecordedHost {
     fn windows_services(&self) -> R<Vec<WinService>> {
         self.get(|s| &s.windows_services, "windows services")
     }
-    fn command(&self, argv: &[&str]) -> R<String> {
+    fn command(&self, argv: &[&str], _: Duration) -> R<String> {
         recorded_command(&self.get(|s| &s.commands, "commands")?, argv)
     }
 }
@@ -482,4 +527,22 @@ pub fn recorded_command(all: &BTreeMap<String, String>, argv: &[&str]) -> R<Stri
         .max_by_key(|(k, _)| k.len())
         .map(|(_, v)| v.clone())
         .ok_or_else(|| CollectError::Unavailable(format!("{} is not recorded", argv[0])))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn commands_end_at_their_timeout() {
+        let shell = |line: &'static str| if cfg!(windows) { ["cmd", "/c", line] } else { ["sh", "-c", line] };
+        assert_eq!(run_command(&shell("echo hi"), Duration::from_secs(30)).unwrap().trim(), "hi");
+        assert!(matches!(run_command(&shell("exit 3"), Duration::from_secs(30)), Err(CollectError::Unavailable(_))));
+        assert!(matches!(run_command(&["krm-no-such-tool"], TOOL_TIMEOUT), Err(CollectError::Unavailable(_))));
+        let hang: &[&str] = if cfg!(windows) { &["ping", "-n", "60", "127.0.0.1"] } else { &["sleep", "60"] };
+        let started = Instant::now();
+        let r = run_command(hang, Duration::from_millis(200));
+        assert!(matches!(&r, Err(CollectError::Failed(m)) if m.contains(hang[0])), "{r:?}");
+        assert!(started.elapsed() < Duration::from_secs(30));
+    }
 }

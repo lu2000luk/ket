@@ -60,7 +60,6 @@ impl TcpCollector {
         let mut ports = rc.options.tcp.ports.clone();
         ports.sort_unstable();
         ports.dedup();
-        ports.truncate(rc.max_items);
         Self { host, ports }
     }
 }

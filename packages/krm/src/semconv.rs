@@ -68,7 +68,7 @@ pub struct CollectorDef {
     pub default_enabled: bool,
     pub platforms: &'static [&'static str],
     pub filters: &'static [FilterDef],
-    /// Upper bound on enumerated things after filters (26 §4.1), 0 = none.
+    /// Default of the collector's `max_items`: the most things reported after filters (26 §4.1), 0 = it has no such limit.
     pub max_items: usize,
     pub description: &'static str,
 }
@@ -189,7 +189,7 @@ pub static COLLECTORS: &[CollectorDef] = &[
             FilterDef { dimension: "cmdlines", label: "process.command_line", include: &[], exclude: &[] },
             FilterDef { dimension: "users", label: "process.owner", include: &[], exclude: &[] },
         ],
-        max_items: 200,
+        max_items: 0,
         description: "Top processes by CPU and by memory (top_n of each), and process counts by state",
     },
     CollectorDef {
@@ -228,7 +228,7 @@ pub static COLLECTORS: &[CollectorDef] = &[
         default_enabled: true,
         platforms: ALL,
         filters: &[],
-        max_items: 16,
+        max_items: 0,
         description: "Battery charge, state, health, cycles and time left",
     },
     CollectorDef {
@@ -252,7 +252,7 @@ pub static COLLECTORS: &[CollectorDef] = &[
         default_enabled: true,
         platforms: ALL,
         filters: &[],
-        max_items: 64,
+        max_items: 0,
         description: "TCP connections by state and by local port, retransmits and listen drops",
     },
     CollectorDef {

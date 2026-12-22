@@ -4,6 +4,7 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use super::CollectError;
 use super::host::{
@@ -14,7 +15,7 @@ use super::{gpu, power, procfs};
 
 type StatFs = Box<dyn Fn(&Path) -> R<FsUsage> + Send + Sync>;
 
-type Command = Box<dyn Fn(&[&str]) -> R<String> + Send + Sync>;
+type Command = Box<dyn Fn(&[&str], Duration) -> R<String> + Send + Sync>;
 
 pub struct LinuxHost {
     root: PathBuf,
@@ -25,7 +26,11 @@ pub struct LinuxHost {
 impl LinuxHost {
     /// Reads the files under `root`; `statfs` measures a mount (given as the path under `root`).
     pub fn new(root: impl Into<PathBuf>, statfs: StatFs) -> Self {
-        Self { root: root.into(), statfs, command: Box::new(|_| Err(CollectError::Unavailable("not recorded".into()))) }
+        Self {
+            root: root.into(),
+            statfs,
+            command: Box::new(|_, _| Err(CollectError::Unavailable("not recorded".into()))),
+        }
     }
 
     /// Replaces how commands run (`systemctl`).
@@ -40,7 +45,7 @@ impl LinuxHost {
         if root == Path::new("/") {
             return host.with_command(Box::new(run_command));
         }
-        host.with_command(Box::new(|argv| {
+        host.with_command(Box::new(|argv, _| {
             Err(CollectError::Unavailable(format!(
                 "{} runs on the host, not in KRM's container: install KRM as a service (`krm service install`)",
                 argv[0]
@@ -313,8 +318,8 @@ impl Host for LinuxHost {
         gpu::linux(&self.root)
     }
 
-    fn command(&self, argv: &[&str]) -> R<String> {
-        (self.command)(argv)
+    fn command(&self, argv: &[&str], timeout: Duration) -> R<String> {
+        (self.command)(argv, timeout)
     }
 
     fn cpu(&self) -> R<CpuStat> {
