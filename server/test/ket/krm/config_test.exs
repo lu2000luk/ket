@@ -290,4 +290,31 @@ defmodule Ket.Krm.ConfigTest do
 
     assert custom("otlp_local", %{"http" => "localhost", "enabled" => true}) == ["http"]
   end
+
+  test "secrets: every string but labels resolves; values stay out of the config they are missing from" do
+    config = %{
+      "labels" => %{"password" => "vault:one"},
+      "transport" => %{"otlp" => %{"headers" => %{"x" => "vault:one"}, "endpoint" => "https://o"}},
+      "collectors" => %{
+        "exec" => %{"commands" => [%{"name" => "c", "command" => ["x", "vault:two"]}]},
+        "scrape" => %{
+          "targets" => [%{"auth" => %{"bearer" => "vault:gone"}, "url" => "a vault:one"}]
+        }
+      }
+    }
+
+    {out, values} = Config.resolve_secrets(config, &%{"one" => "1", "two" => "2"}[&1])
+    assert values == %{"one" => "1", "two" => "2", "gone" => nil}
+    assert out["labels"] == config["labels"]
+    assert out["transport"]["otlp"]["headers"] == %{"x" => "1"}
+    assert [%{"command" => ["x", "2"]}] = out["collectors"]["exec"]["commands"]
+    assert out["collectors"]["scrape"] == config["collectors"]["scrape"]
+
+    assert Enum.sort(Config.secret_uses(config)) ==
+             Enum.sort([
+               {"https://o", "vault:one"},
+               %{"command" => ["x", "vault:two"]},
+               %{"auth" => %{"bearer" => "vault:gone"}, "url" => "a vault:one"}
+             ])
+  end
 end

@@ -20,9 +20,15 @@ monitor whose overrides set `checks` does not also run the checks of its profile
 
 Passwords, tokens and headers belong in **Settings > Secrets**, not in the config. A value that is only
 `vault:<name>` is replaced by that secret's value for the monitor's environment when Ket sends the config to the
-agent. The stored config, its history, the audit log and the dashboard keep the reference. When the secret has no
-value, the agent rejects the version, keeps the last good one and reports which secret is missing. After you rotate a
-secret, change the config or restart the agent to deliver the new value.
+agent; labels are stored in the clear, so nothing in them is replaced. The stored config, its history, the audit log
+and the dashboard keep the reference. After you rotate a secret, the agent gets the new value within seconds. While a
+secret has no value, only the command, target or check that uses it fails, with the name of the missing secret as its
+error; an OTLP header without a value makes the agent reject the version and keep the last good one.
+
+Whoever writes such a reference decides where the secret goes. Adding one, or changing the address or command of a
+target that has one, therefore needs the permission `secrets:reveal` besides `monitors:write`, in a monitor's config, a
+profile and the environment's defaults alike, and a model can never do it. Everything else about such a target
+(interval, timeout, labels) needs only `monitors:write`.
 
 ## Commands (`exec`)
 
@@ -99,6 +105,7 @@ the same name, the scraped one becomes `exported_<label>`; `honor_labels: true` 
 for `monitor` and `host.name`.
 
 `metric_relabel` rules work as Prometheus' `metric_relabel_configs` with the actions `keep`, `drop` and `replace`.
+A redirect is followed only within the same scheme, host and port, so credentials never reach another server.
 Past `max_series` samples (10000) the rest is cut and reported. A sample's time is the scrape's: timestamps in the
 exposition are not used. `krm.scrape.up`, `krm.scrape.duration` and `krm.scrape.samples` describe each target.
 

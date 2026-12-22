@@ -589,21 +589,46 @@ defmodule Ket.Krm.IngestTest do
         "patch" => %{"collectors" => %{"scrape" => %{"targets" => [target]}}}
       })
 
-    conn =
+    poll = fn query ->
       :get
-      |> conn("/krm/v1/config?wait=0")
+      |> conn("/krm/v1/config?" <> query)
       |> put_req_header("authorization", "Bearer " <> ctx.token)
       |> KetWeb.PathDispatch.call(KetWeb.PathDispatch.init([]))
+    end
+
+    conn = poll.("wait=0")
 
     assert conn.status == 200
     config = json(conn)["config"]["config"] || json(conn)["config"]
     [%{"auth" => auth}] = config["collectors"]["scrape"]["targets"]
     assert auth["bearer"] == "s3cret"
-    # the agent refuses the version and names the secret
+    # the agent fails this target and names the secret
     assert auth["headers"]["x-a"] == "vault:missing"
 
     m = Repo.get!(Monitor, ctx.monitor.id)
     stored = Repo.get!(Ket.Krm.ConfigVersion, m.config_version_id)
     refute Jason.encode!(stored.config) =~ "s3cret"
+
+    # a rotated secret wakes the poll with the same version under another id
+    have = json(conn)["config"]["id"]
+    assert poll.("wait=0&have=#{have}").status == 304
+    wait = Task.async(fn -> poll.("wait=10&have=#{have}") end)
+    Process.sleep(100)
+
+    {:ok, _, _} =
+      Ket.Secrets.rotate(ctx.env.project_id, "nodeToken", ctx.env.id, "n3w", "test")
+
+    two = json(Task.await(wait, 5_000))["config"]
+    assert [%{"auth" => %{"bearer" => "n3w"}}] = two["config"]["collectors"]["scrape"]["targets"]
+    assert two["id"] != have
+
+    ack = Jason.encode!(%{"version" => two["id"], "ok" => true})
+    assert post("/krm/v1/config/ack", ctx.token, ack, "application/json").status == 200
+
+    # a token without the scope config gets the references
+    {:ok, ingest, _} = Ket.Krm.mint_token(m, %{scopes: ["ingest"]}, nil)
+    hello = Jason.encode!(%{"protocol_min" => 1, "protocol_max" => 1})
+    out = json(post("/krm/v1/hello", ingest, hello, "application/json"))["config"]["config"]
+    assert [%{"auth" => %{"bearer" => "vault:" <> _}}] = out["collectors"]["scrape"]["targets"]
   end
 end

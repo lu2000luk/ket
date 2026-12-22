@@ -2,7 +2,6 @@ defmodule Ket.Ops.Krm.Agent do
   @moduledoc false
   # shared parts of the agent API Ops (26 §9.3): only a `ket_krm_` token reaches them, through `KetWeb.Krm`, which
   # passes the authenticated token as `opts[:krm]`
-  alias Ket.Krm.Secrets
   alias Ket.Ops.Krm.Schemas
   alias OpenApiSpex.Schema
 
@@ -23,13 +22,7 @@ defmodule Ket.Ops.Krm.Agent do
 
   @doc false
   # `sha256` is the stored version's, whose secrets are still references
-  def config(v),
-    do: %{
-      id: v.id,
-      version: v.version,
-      sha256: v.sha256,
-      config: Secrets.resolve(v.config, v.env_id)
-    }
+  def config(v), do: %{id: v.id, version: v.version, sha256: v.sha256, config: v.config}
 
   @doc false
   def config_schema,
@@ -37,7 +30,10 @@ defmodule Ket.Ops.Krm.Agent do
       type: :object,
       nullable: true,
       properties: %{
-        id: %Schema{type: :string, description: "`krv_` id; send it back as `have`"},
+        id: %Schema{
+          type: :string,
+          description: "opaque version id (starts with `krv_`); send it back as `have`"
+        },
         version: %Schema{type: :integer},
         sha256: %Schema{type: :string},
         config: Schemas.json("the resolved monitor config")
@@ -210,7 +206,10 @@ defmodule Ket.Ops.Krm.ConfigPoll do
 
     OpenApiSpex.schema(
       Schemas.input("KrmConfigPollInput", %{
-        have: %Schema{type: :string, description: "the `krv_` id the agent runs"},
+        have: %Schema{
+          type: :string,
+          description: "the config id the agent runs, as last answered"
+        },
         wait: %Schema{
           type: :integer,
           minimum: 0,
@@ -246,7 +245,8 @@ defmodule Ket.Ops.Krm.ConfigPoll do
     The KRM agent's config long poll (GET /krm/v1/config?have=<krv>&wait=55 with its ket_krm_ token; not for
     members or models): answers the monitor's current config version at once when it differs from have, else
     waits up to wait seconds for a change pushed on any Ket node (about a second after it is saved) and answers
-    changed: false (304) when none came. Counts as contact for the online state.
+    changed: false (304) when none came. Vault references (vault:<secret name>) in the config are answered resolved,
+    and a changed secret counts as a change. Counts as contact for the online state.
     """,
     permission: "monitors:read",
     scope: :environment,
@@ -291,7 +291,7 @@ defmodule Ket.Ops.Krm.ConfigAck do
         "KrmConfigAckInput",
         %{
           version: %Schema{
-            description: "the `krv_` id (or the number) the agent applied or rejected"
+            description: "the config id (or the version number) the agent applied or rejected"
           },
           ok: %Schema{type: :boolean},
           error: %Schema{

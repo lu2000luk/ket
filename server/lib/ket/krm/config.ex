@@ -19,6 +19,9 @@ defmodule Ket.Krm.Config do
   (`Ket.Krm.Config.Custom`). Metric names are the agent's to check
   (a rejected push comes back as the ack's `config_error`).
 
+  **Secrets** are written as `vault:<secret name>` and resolved into what the agent receives, never into what is
+  stored (`resolve_secrets/2`).
+
   Paths are dotted (`collectors.disk.interval`); a key that holds dots (a metric name under `metrics`, a label key)
   is one step, as in the agent.
   """
@@ -603,6 +606,69 @@ defmodule Ket.Krm.Config do
   end
 
   defp known?(_schema, _parts), do: false
+
+  # --- secrets ----------------------------------------------------------------------------------------------------
+
+  # labels are stored with every point, so nothing in them is ever replaced by a secret
+  @no_secrets ~w(labels rename_labels)
+
+  @doc """
+  Replaces the vault references of a config (any string that is only `vault:<name>`, except in labels) by what `fetch`
+  returns for the name; one it returns `nil` for stays, and the agent reports it as not set. Also returns the values
+  used, by name.
+  """
+  @spec resolve_secrets(map(), (String.t() -> String.t() | nil)) ::
+          {map(), %{String.t() => String.t() | nil}}
+  def resolve_secrets(config, fetch), do: secrets(config, %{}, fetch)
+
+  defp secrets(m, acc, fetch) when is_map(m) do
+    {pairs, acc} =
+      Enum.map_reduce(m, acc, fn
+        {k, v}, acc when k in @no_secrets ->
+          {{k, v}, acc}
+
+        {k, v}, acc ->
+          {v, acc} = secrets(v, acc, fetch)
+          {{k, v}, acc}
+      end)
+
+    {Map.new(pairs), acc}
+  end
+
+  defp secrets(l, acc, fetch) when is_list(l),
+    do: Enum.map_reduce(l, acc, &secrets(&1, &2, fetch))
+
+  defp secrets("vault:" <> name = ref, acc, fetch) do
+    acc = Map.put_new_lazy(acc, name, fn -> fetch.(name) end)
+    {acc[name] || ref, acc}
+  end
+
+  defp secrets(v, acc, _fetch), do: {v, acc}
+
+  # settings of a target that do not change where its secrets go
+  @no_destination ~w(name labels interval timeout fail_after max_series honor_labels)
+
+  @doc """
+  Where a config sends secrets: every list entry that holds a vault reference (a scrape target, a command, a check)
+  without the settings that do not matter for it, and `{endpoint, reference}` for the ones outside lists (the OTLP
+  headers). A change that adds one hands a secret to a new place.
+  """
+  @spec secret_uses(map()) :: [term()]
+  def secret_uses(config), do: uses(config, nil)
+
+  defp uses(m, endpoint) when is_map(m) do
+    endpoint = Map.get(m, "endpoint", endpoint)
+    for {k, v} <- m, k not in @no_secrets, use <- uses(v, endpoint), do: use
+  end
+
+  defp uses(l, _endpoint) when is_list(l) do
+    for item <- l, uses(item, nil) != [] do
+      if is_map(item), do: Map.drop(item, @no_destination), else: item
+    end
+  end
+
+  defp uses("vault:" <> _ = ref, endpoint), do: [{endpoint, ref}]
+  defp uses(_v, _endpoint), do: []
 
   # --- versions ---------------------------------------------------------------------------------------------------
 

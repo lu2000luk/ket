@@ -13,7 +13,8 @@ defmodule Ket.Krm do
     * **Configuration** (`Ket.Krm.Config`): every change that alters a monitor's resolved config (its overrides,
       profiles, a profile it uses, the env defaults) writes a `krm_config_versions` row (`krv_`) and wakes the
       agent's long poll on `krm:monitor:<id>` on every node (Phoenix PubSub). History, diff and rollback; at most
-      200 versions per monitor.
+      200 versions per monitor. Vault references (`vault:<name>`) in it are resolved only into the answer to an
+      agent whose token has the `config` scope (#548); a changed secret sends the version again.
     * **Tokens** (`api_keys` kind `krm`, `ket_krm_`): one or more per monitor, scopes ⊂ `ingest`, `logs`,
       `config`, `otlp`, `ip_allow`, expiry, rotation with grace (`Ket.Keys.rotate/3`) and instant revoke; valid
       on the agent API only. **Enrollment keys** (same kind, scope `enroll`, `krm_enroll` = name pattern,
@@ -69,7 +70,6 @@ defmodule Ket.Krm do
       Read,
       Retention,
       Rollup,
-      Secrets,
       Self,
       SelfReport
     ]
@@ -546,6 +546,31 @@ defmodule Ket.Krm do
         error -> {:halt, error}
       end
     end)
+  end
+
+  @doc """
+  What the env's configs do with secrets (`Ket.Krm.Config.secret_uses/1`): its defaults, its profiles and the current
+  configs of `monitors` (ids, or `:all`). An Op that changes a config compares this before and after its change.
+  """
+  @spec secret_uses(String.t(), [String.t()] | :all) :: MapSet.t()
+  def secret_uses(env_id, monitors) do
+    settings = settings(Ket.Tenancy.get_environment(env_id))
+    profiles = Repo.all(from(p in Profile, where: p.env_id == ^env_id, select: p.config))
+
+    current =
+      from(m in Monitor,
+        join: v in ConfigVersion,
+        on: v.id == m.config_version_id,
+        where: m.env_id == ^env_id,
+        select: v.config
+      )
+
+    current =
+      if monitors == :all, do: current, else: from([m, _v] in current, where: m.id in ^monitors)
+
+    [settings["defaults"] || %{} | profiles ++ Repo.all(current)]
+    |> Enum.flat_map(&Config.secret_uses/1)
+    |> MapSet.new()
   end
 
   @doc """
@@ -1036,10 +1061,13 @@ defmodule Ket.Krm do
 
       with {:ok, m} <- contact(m),
            {:ok, v} <- current_version(m) do
+        # an enrolled monitor's own token has every agent scope
+        config? = is_map(auth[:enroll]) or scope?(auth, "config")
+
         {:ok,
          %{
            monitor: m,
-           version: v,
+           version: if(config?, do: delivered(m, v), else: v),
            token: token,
            protocol: protocol,
            server_time_ms: DateTime.to_unix(now, :millisecond),
@@ -1201,9 +1229,36 @@ defmodule Ket.Krm do
 
   defp current_version(m), do: {:ok, Repo.get!(ConfigVersion, m.config_version_id)}
 
+  # the version as its agent gets it: vault references replaced by their values. The id then carries a MAC of those
+  # values, so the agent's `have` tells a rotated secret from the one it runs.
+  defp delivered(m, v) do
+    case Config.resolve_secrets(v.config, &secret(m, &1)) do
+      {_config, values} when values == %{} ->
+        v
+
+      {config, values} ->
+        mac = :crypto.mac(:hmac, :sha256, key_base(), :erlang.term_to_binary(Enum.sort(values)))
+        tag = mac |> binary_part(0, 12) |> Base.url_encode64()
+        %{v | id: "#{v.id}~#{tag}", config: config}
+    end
+  end
+
+  defp secret(m, name) do
+    case Ket.Secrets.value(m.project_id, m.env_id, name) do
+      {:ok, value} -> value
+      {:error, _} -> nil
+    end
+  end
+
+  defp key_base,
+    do:
+      Application.get_env(:ket, :boot, [])[:secret_key_base] ||
+        "ket-dev-krm-config-key-base-not-for-production"
+
   @doc """
-  `krm.config_poll`: the monitor's current version when it differs from `have` (a `krv_` id), else waits up to
-  `wait_ms` for a change pushed on any node (`krm:monitor:<id>`) and answers `:unchanged` when none came.
+  `krm.config_poll`: the monitor's current version when it differs from `have` (the id of the last answer), else waits
+  up to `wait_ms` for a change pushed on any node (`krm:monitor:<id>`, or a secret the config refers to) and answers
+  `:unchanged` when none came.
   """
   @spec config_poll(map(), String.t() | nil, non_neg_integer()) ::
           {:ok, ConfigVersion.t() | :unchanged} | {:error, Error.t()}
@@ -1211,40 +1266,43 @@ defmodule Ket.Krm do
     with {:ok, m} <- agent_monitor(auth), {:ok, _} <- contact(m) do
       topic = "krm:monitor:#{m.id}"
       Phoenix.PubSub.subscribe(Ket.PubSub, topic)
+      Phoenix.PubSub.subscribe(Ket.PubSub, Ket.Secrets.topic())
 
       try do
         await(m.id, have, System.monotonic_time(:millisecond) + wait_ms)
       after
         Phoenix.PubSub.unsubscribe(Ket.PubSub, topic)
+        Phoenix.PubSub.unsubscribe(Ket.PubSub, Ket.Secrets.topic())
         flush_wakeups()
       end
     end
   end
 
   defp await(monitor_id, have, deadline) do
-    m = Repo.get!(Monitor, monitor_id)
+    m = %{project_id: project_id} = Repo.get!(Monitor, monitor_id)
 
-    cond do
-      m.config_version_id != nil and m.config_version_id != have ->
-        {:ok, Repo.get!(ConfigVersion, m.config_version_id)}
+    with {:ok, v} <- current_version(m) do
+      case delivered(m, v) do
+        %{id: ^have} ->
+          left = deadline - System.monotonic_time(:millisecond)
 
-      m.config_version_id == nil ->
-        current_version(m)
+          receive do
+            {:krm_config, _} -> await(monitor_id, have, deadline)
+            {:secrets_changed, ^project_id} -> await(monitor_id, have, deadline)
+          after
+            max(left, 0) -> {:ok, :unchanged}
+          end
 
-      true ->
-        left = deadline - System.monotonic_time(:millisecond)
-
-        receive do
-          {:krm_config, _} -> await(monitor_id, have, deadline)
-        after
-          max(left, 0) -> {:ok, :unchanged}
-        end
+        v ->
+          {:ok, v}
+      end
     end
   end
 
   defp flush_wakeups do
     receive do
       {:krm_config, _} -> flush_wakeups()
+      {:secrets_changed, _} -> flush_wakeups()
     after
       0 -> :ok
     end
@@ -1257,7 +1315,7 @@ defmodule Ket.Krm do
   @spec config_ack(map(), map()) :: {:ok, Monitor.t()} | {:error, Error.t()}
   def config_ack(auth, payload) do
     with {:ok, m} <- agent_monitor(auth),
-         {:ok, v} <- get_version(m, payload["version"]) do
+         {:ok, v} <- get_version(m, version_ref(payload["version"])) do
       ok = payload["ok"] != false
 
       error =
@@ -1290,6 +1348,10 @@ defmodule Ket.Krm do
       with {:ok, m} <- contact(m), do: settle(m)
     end
   end
+
+  # the id as delivered (`delivered/2`) without the tag of its secrets
+  defp version_ref(ref) when is_binary(ref), do: ref |> String.split("~") |> hd()
+  defp version_ref(ref), do: ref
 
   @doc """
   `krm.status_report` (every 60 s and on change): `collectors` (name → `%{state, reason?, message?, grant?}`),

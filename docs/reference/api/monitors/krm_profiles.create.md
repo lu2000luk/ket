@@ -20,7 +20,8 @@ POST /api/v1/environments/{env_id}/krm-profiles
 
 Creates a KRM config profile, last in the list: name (unique per env), description and config, a partial
 monitor config validated against krm_config.schema (e.g. {"collectors": {"disk": {"interval": "60s"}},
-"labels": {"role": "web"}}). Assign it with krm_monitors.update profile_ids.
+"labels": {"role": "web"}}). Assign it with krm_monitors.update profile_ids. A vault:<secret name> reference in it
+needs secrets:reveal (never a model).
 
 ## Parameters
 

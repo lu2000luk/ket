@@ -253,7 +253,7 @@ end
 
 defmodule Ket.Ops.Krm.MonitorsCreate do
   @moduledoc "Op `krm_monitors.create` (26 §9.1)."
-  alias Ket.Ops.Krm.{MonitorFields, MonitorView, Schemas}
+  alias Ket.Ops.Krm.{MonitorFields, MonitorView, Schemas, VaultRefs}
   alias OpenApiSpex.Schema
 
   defmodule Input do
@@ -320,15 +320,18 @@ defmodule Ket.Ops.Krm.MonitorsCreate do
 
   @impl true
   def run(actor, input, opts) do
+    seen = VaultRefs.seen(opts[:target], [])
+
     with {:ok, m} <-
            Ket.Krm.create_monitor(opts[:target], MonitorFields.attrs(input, opts), actor.id),
+         :ok <- VaultRefs.allowed(actor, opts[:target], [m.id], seen),
          do: {:ok, Schemas.monitor(m)}
   end
 end
 
 defmodule Ket.Ops.Krm.MonitorsUpdate do
   @moduledoc "Op `krm_monitors.update` (26 §9.1)."
-  alias Ket.Ops.Krm.{MonitorFields, MonitorView, Schemas}
+  alias Ket.Ops.Krm.{MonitorFields, MonitorView, Schemas, VaultRefs}
   alias OpenApiSpex.Schema
 
   defmodule Input do
@@ -375,7 +378,9 @@ defmodule Ket.Ops.Krm.MonitorsUpdate do
   @impl true
   def run(actor, input, opts) do
     with {:ok, m} <- Ket.Krm.get_monitor(opts[:target], input.monitor),
+         seen = VaultRefs.seen(opts[:target], [m.id]),
          {:ok, m} <- Ket.Krm.update_monitor(m, MonitorFields.attrs(input, opts), actor.id),
+         :ok <- VaultRefs.allowed(actor, opts[:target], [m.id], seen),
          do: {:ok, Schemas.monitor(Ket.Krm.status(m))}
   end
 end
