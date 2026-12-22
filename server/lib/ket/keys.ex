@@ -412,7 +412,16 @@ defmodule Ket.Keys do
       old
       |> Map.take(
         [:kind, :org_id, :env_id, :client_id, :member_id, :name, :description, :scopes] ++
-          [:grants, :ip_allow, :surfaces, :expires_at, :monitor_id, :krm_enroll, :share_id, :binding]
+          [
+            :grants,
+            :ip_allow,
+            :surfaces,
+            :expires_at,
+            :monitor_id,
+            :krm_enroll,
+            :share_id,
+            :binding
+          ]
       )
       |> Map.merge(%{
         family_id: old.family_id || old.id,
