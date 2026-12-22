@@ -20338,6 +20338,10 @@ export interface Ops {
           /** default suspicious once an integration is named */
           mode?: "off" | "suspicious" | "always";
         };
+        /** the zip's link after link and code were given; default 900 */
+        download_link_ttl_s?: number;
+        /** a loaded form can be sent this long; default 86400 */
+        form_ttl_s?: number;
         /** default 65536 */
         max_answer_bytes?: number;
         /** downloads of one export; default 5 */
@@ -20360,9 +20364,9 @@ export interface Ops {
           ip_per_day?: number;
           /** default 5 */
           ip_per_hour?: number;
-          /** open submissions per person; default 3 */
+          /** confirmed open submissions per person; default 3 */
           subject_open?: number;
-          /** default 10 */
+          /** confirmed ones; default 10 */
           subject_per_30_days?: number;
         };
       };
@@ -20594,6 +20598,10 @@ export interface Ops {
           /** default suspicious once an integration is named */
           mode?: "off" | "suspicious" | "always";
         };
+        /** the zip's link after link and code were given; default 900 */
+        download_link_ttl_s?: number;
+        /** a loaded form can be sent this long; default 86400 */
+        form_ttl_s?: number;
         /** default 65536 */
         max_answer_bytes?: number;
         /** downloads of one export; default 5 */
@@ -20616,9 +20624,9 @@ export interface Ops {
           ip_per_day?: number;
           /** default 5 */
           ip_per_hour?: number;
-          /** open submissions per person; default 3 */
+          /** confirmed open submissions per person; default 3 */
           subject_open?: number;
-          /** default 10 */
+          /** confirmed ones; default 10 */
           subject_per_30_days?: number;
         };
       };

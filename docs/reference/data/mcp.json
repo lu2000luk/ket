@@ -43720,6 +43720,18 @@
                 "required": [],
                 "type": "object"
               },
+              "download_link_ttl_s": {
+                "description": "the zip's link after link and code were given; default 900",
+                "maximum": 86400,
+                "minimum": 60,
+                "type": "integer"
+              },
+              "form_ttl_s": {
+                "description": "a loaded form can be sent this long; default 86400",
+                "maximum": 604800,
+                "minimum": 300,
+                "type": "integer"
+              },
               "max_answer_bytes": {
                 "description": "default 65536",
                 "maximum": 1048576,
@@ -43785,13 +43797,13 @@
                     "type": "integer"
                   },
                   "subject_open": {
-                    "description": "open submissions per person; default 3",
+                    "description": "confirmed open submissions per person; default 3",
                     "maximum": 1000,
                     "minimum": 1,
                     "type": "integer"
                   },
                   "subject_per_30_days": {
-                    "description": "default 10",
+                    "description": "confirmed ones; default 10",
                     "maximum": 10000,
                     "minimum": 1,
                     "type": "integer"
@@ -45784,6 +45796,18 @@
                 "required": [],
                 "type": "object"
               },
+              "download_link_ttl_s": {
+                "description": "the zip's link after link and code were given; default 900",
+                "maximum": 86400,
+                "minimum": 60,
+                "type": "integer"
+              },
+              "form_ttl_s": {
+                "description": "a loaded form can be sent this long; default 86400",
+                "maximum": 604800,
+                "minimum": 300,
+                "type": "integer"
+              },
               "max_answer_bytes": {
                 "description": "default 65536",
                 "maximum": 1048576,
@@ -45849,13 +45873,13 @@
                     "type": "integer"
                   },
                   "subject_open": {
-                    "description": "open submissions per person; default 3",
+                    "description": "confirmed open submissions per person; default 3",
                     "maximum": 1000,
                     "minimum": 1,
                     "type": "integer"
                   },
                   "subject_per_30_days": {
-                    "description": "default 10",
+                    "description": "confirmed ones; default 10",
                     "maximum": 10000,
                     "minimum": 1,
                     "type": "integer"

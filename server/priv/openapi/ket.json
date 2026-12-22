@@ -79889,6 +79889,8 @@
                           "integration": null,
                           "mode": "off"
                         },
+                        "download_link_ttl_s": 900,
+                        "form_ttl_s": 86400,
                         "max_answer_bytes": 65536,
                         "max_downloads": 5,
                         "max_file_bytes": 10485760,
@@ -91970,6 +91972,8 @@
                           "integration": null,
                           "mode": "off"
                         },
+                        "download_link_ttl_s": 900,
+                        "form_ttl_s": 86400,
                         "max_answer_bytes": 65536,
                         "max_downloads": 5,
                         "max_file_bytes": 10485760,
@@ -124660,6 +124664,8 @@
                           "integration": null,
                           "mode": "off"
                         },
+                        "download_link_ttl_s": 900,
+                        "form_ttl_s": 86400,
                         "max_answer_bytes": 65536,
                         "max_downloads": 5,
                         "max_file_bytes": 10485760,
@@ -125322,6 +125328,22 @@
                         "x-struct": null,
                         "x-validate": null
                       },
+                      "download_link_ttl_s": {
+                        "description": "the zip's link after link and code were given; default 900",
+                        "maximum": 86400,
+                        "minimum": 60,
+                        "type": "integer",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "form_ttl_s": {
+                        "description": "a loaded form can be sent this long; default 86400",
+                        "maximum": 604800,
+                        "minimum": 300,
+                        "type": "integer",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
                       "max_answer_bytes": {
                         "description": "default 65536",
                         "maximum": 1048576,
@@ -125407,7 +125429,7 @@
                             "x-validate": null
                           },
                           "subject_open": {
-                            "description": "open submissions per person; default 3",
+                            "description": "confirmed open submissions per person; default 3",
                             "maximum": 1000,
                             "minimum": 1,
                             "type": "integer",
@@ -125415,7 +125437,7 @@
                             "x-validate": null
                           },
                           "subject_per_30_days": {
-                            "description": "default 10",
+                            "description": "confirmed ones; default 10",
                             "maximum": 10000,
                             "minimum": 1,
                             "type": "integer",
@@ -125789,6 +125811,8 @@
                           "integration": null,
                           "mode": "off"
                         },
+                        "download_link_ttl_s": 900,
+                        "form_ttl_s": 86400,
                         "max_answer_bytes": 65536,
                         "max_downloads": 5,
                         "max_file_bytes": 10485760,
@@ -137532,6 +137556,22 @@
                         "x-struct": null,
                         "x-validate": null
                       },
+                      "download_link_ttl_s": {
+                        "description": "the zip's link after link and code were given; default 900",
+                        "maximum": 86400,
+                        "minimum": 60,
+                        "type": "integer",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
+                      "form_ttl_s": {
+                        "description": "a loaded form can be sent this long; default 86400",
+                        "maximum": 604800,
+                        "minimum": 300,
+                        "type": "integer",
+                        "x-struct": null,
+                        "x-validate": null
+                      },
                       "max_answer_bytes": {
                         "description": "default 65536",
                         "maximum": 1048576,
@@ -137617,7 +137657,7 @@
                             "x-validate": null
                           },
                           "subject_open": {
-                            "description": "open submissions per person; default 3",
+                            "description": "confirmed open submissions per person; default 3",
                             "maximum": 1000,
                             "minimum": 1,
                             "type": "integer",
@@ -137625,7 +137665,7 @@
                             "x-validate": null
                           },
                           "subject_per_30_days": {
-                            "description": "default 10",
+                            "description": "confirmed ones; default 10",
                             "maximum": 10000,
                             "minimum": 1,
                             "type": "integer",
@@ -138003,6 +138043,8 @@
                           "integration": null,
                           "mode": "off"
                         },
+                        "download_link_ttl_s": 900,
+                        "form_ttl_s": 86400,
                         "max_answer_bytes": 65536,
                         "max_downloads": 5,
                         "max_file_bytes": 10485760,
@@ -208840,6 +208882,8 @@
                           "integration": null,
                           "mode": "off"
                         },
+                        "download_link_ttl_s": 900,
+                        "form_ttl_s": 86400,
                         "max_answer_bytes": 65536,
                         "max_downloads": 5,
                         "max_file_bytes": 10485760,

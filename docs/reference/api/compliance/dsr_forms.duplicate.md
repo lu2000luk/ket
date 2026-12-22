@@ -92,6 +92,8 @@ Response `200`:
       "integration": null,
       "mode": "off"
     },
+    "download_link_ttl_s": 900,
+    "form_ttl_s": 86400,
     "max_answer_bytes": 65536,
     "max_downloads": 5,
     "max_file_bytes": 10485760,
