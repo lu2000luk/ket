@@ -197,12 +197,14 @@ describe("project and environment settings", () => {
       primary_source: "sdk",
       strict_schema: false,
     });
-    const a = api(adminMe(["projects:read", "events:read"], ["integrations:read"]), {
+    const a = api(adminMe(["projects:read", "events:read", "insights:read"]), {
       "ingest.get_settings": settings,
       "ingest.list_warnings": () => ({ warnings: [] }),
-      "integrations.list": () => ({
-        integrations: [{ id: "int_1", kind: "posthog", status: "ok" }],
-        next: null,
+      "insights.sources": () => ({
+        sources: [
+          { source: "sdk", name: "Ket SDK", kind: null, aggregate_only: false, primary: true },
+          { source: "import:umami", name: "Umami", kind: "umami", aggregate_only: false },
+        ],
       }),
     });
     const { findByText } = renderRoute("/acme/app/production/settings/ingest", { api: a });
@@ -210,10 +212,20 @@ describe("project and environment settings", () => {
   });
 
   it("hides the primary analytics source without an event import", async () => {
-    const a = api(adminMe(["projects:read", "events:read"], ["integrations:read"]), {
-      "ingest.get_settings": () => ({ store_ip: "none", bot_policy: "tag", strict_schema: false }),
+    const a = api(adminMe(["projects:read", "events:read", "insights:read"]), {
+      "ingest.get_settings": () => ({
+        store_ip: "none",
+        bot_policy: "tag",
+        primary_source: "sdk",
+        strict_schema: false,
+      }),
       "ingest.list_warnings": () => ({ warnings: [] }),
-      "integrations.list": () => ({ integrations: [], next: null }),
+      "insights.sources": () => ({
+        sources: [
+          { source: "sdk", name: "Ket SDK", kind: null, aggregate_only: false, primary: true },
+          { source: "all", name: "All sources", kind: null, aggregate_only: false },
+        ],
+      }),
     });
     const { findByText, queryByText } = renderRoute("/acme/app/production/settings/ingest", {
       api: a,

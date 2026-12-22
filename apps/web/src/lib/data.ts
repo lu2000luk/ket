@@ -138,7 +138,10 @@ export function useOpPages<P extends Paged>(
   opts: {
     enabled?: boolean;
     staleTime?: number;
-    refetchInterval?: number | false;
+    refetchInterval?:
+      | number
+      | false
+      | ((q: { state: { data?: { pages: P[] } } }) => number | false);
     refetchOnWindowFocus?: boolean;
   } = {},
 ) {

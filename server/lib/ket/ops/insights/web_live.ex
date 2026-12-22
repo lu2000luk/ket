@@ -2,6 +2,7 @@ defmodule Ket.Ops.Insights.WebLive do
   @moduledoc "Op `insights.web_live` (02 §10.4 [added]): current visitors of one environment."
 
   alias Ket.{Insights, Op}
+  alias Ket.Integrations.Imports
   alias Ket.Ops.Insights.Query
   alias OpenApiSpex.Schema
 
@@ -88,6 +89,7 @@ defmodule Ket.Ops.Insights.WebLive do
         database: Query.database(),
         request_id: actor.request_id
       )
+      |> Keyword.merge(Keyword.take(Imports.query_opts(opts[:target]), [:aggregate]))
     )
   end
 end

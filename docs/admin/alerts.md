@@ -64,6 +64,12 @@ offline for 2 minutes, node disk above 90 %, memory above 95 %, CPU steal above 
 under 14 days, buffer dropping and watched process down (the
 [process watches](../hosting/krm/collectors.md#watch-a-process) with `alert_if_absent`).
 
+### Import metrics
+
+| Metric | Scope | Value | Filters and `group_by` |
+|---|---|---|---|
+| `import.lag` | any | seconds since the last complete poll of each enabled Umami, Matomo or Plausible import; compare it with a few times the poll interval (`> 600` for a 60 s import) | `kind`, `name` |
+
 ### Railway metrics
 
 On Railway ([Running Ket on Railway](../hosting/railway.md)) the services and replicas are KRM monitors, so

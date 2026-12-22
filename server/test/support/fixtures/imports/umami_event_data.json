@@ -1,0 +1,5 @@
+[
+  {"websiteId": "b59e9c65-ae32-47f1-8400-119fcf4861c4", "eventId": "7a0e1c50-6f0a-4b53-9d6c-3f2f9f5a0003", "dataKey": "sku", "stringValue": "BT-9", "numberValue": null, "dateValue": null, "dataType": 1},
+  {"websiteId": "b59e9c65-ae32-47f1-8400-119fcf4861c4", "eventId": "7a0e1c50-6f0a-4b53-9d6c-3f2f9f5a0003", "dataKey": "price", "stringValue": "89.5000", "numberValue": "89.5000", "dateValue": null, "dataType": 2},
+  {"websiteId": "b59e9c65-ae32-47f1-8400-119fcf4861c4", "eventId": "7a0e1c50-6f0a-4b53-9d6c-3f2f9f5a0003", "dataKey": "gift", "stringValue": "true", "numberValue": null, "dateValue": null, "dataType": 3}
+]

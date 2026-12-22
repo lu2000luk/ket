@@ -5,7 +5,7 @@ import type { Schemas } from "@ket/api";
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { type Column, DataGrid } from "@/components/data-grid";
-import { sourceLabel, useImportSources } from "@/components/insights/vocab";
+import { sourceOptions, useAnalyticsSources } from "@/components/insights/vocab";
 import {
   Ago,
   Facts,
@@ -31,8 +31,8 @@ type Warning = Schemas["IngestListWarningsOutput"]["warnings"][number];
 const GROUPS: {
   title: () => string;
   description?: () => string;
-  /** `sources`: the env's event-import sources; the primary source shows only with one (or a saved value) */
-  fields: (sources: string[]) => FieldSpec[];
+  /** `sources`: what the primary source can be; empty without an import, so its field hides */
+  fields: (sources: { value: string; label: string }[]) => FieldSpec[];
 }[] = [
   {
     title: () => t("settings.ingest_collection"),
@@ -62,10 +62,7 @@ const GROUPS: {
               name: "primary_source",
               label: t("settings.primary_source"),
               kind: "select",
-              options: [...new Set(["sdk", "all", ...sources])].map((s) => ({
-                value: s,
-                label: sourceLabel(s),
-              })),
+              options: sources,
               help: t("settings.primary_source_help"),
             } satisfies FieldSpec,
           ]
@@ -123,8 +120,8 @@ const GROUPS: {
 ];
 
 function IngestSettings() {
-  const { org, project, env } = Route.useRouteContext();
-  const sources = useImportSources(org, project, env);
+  const { project, env } = Route.useRouteContext();
+  const sources = useAnalyticsSources(project, env);
   const q = useOpQuery<Schemas["IngestSettings"]>("ingest.get_settings", { env_id: env.id });
   const w = useOpQuery<Schemas["IngestListWarningsOutput"]>(
     "ingest.list_warnings",
@@ -193,7 +190,9 @@ function IngestSettings() {
                 update="ingest.update_settings"
                 input={{ env_id: env.id }}
                 canWrite={can(project, "events:write")}
-                fields={g.fields(withSaved(sources, s.primary_source))}
+                fields={g.fields(
+                  sourceOptions(sources, s.primary_source === "sdk" ? null : s.primary_source),
+                )}
               />
             )}
           </Loaded>
@@ -231,9 +230,4 @@ function WarningSheet({ warning: w, onClose }: { warning: Warning; onClose: () =
       </SheetPopup>
     </Sheet>
   );
-}
-
-/** The import sources plus a saved `import:<kind>` whose install is gone, so it stays visible and changeable. */
-function withSaved(sources: string[], saved: string | null | undefined): string[] {
-  return saved?.startsWith("import:") && !sources.includes(saved) ? [...sources, saved] : sources;
 }

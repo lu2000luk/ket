@@ -26,6 +26,10 @@ defmodule Ket.Integrations.Kind do
     three intervals old is `degraded`.
   - optional `heartbeat/2` (`status_target`): sends Ket's health `%{up?, text, ping_ms}` to the other tool
     (`Ket.Integrations.Jobs.Heartbeat`), at most every `config["push_interval_s"]`.
+  - optional `poll_ms/1` (polling analytics imports, 12 §9.2): how often a `sync` run starts by itself, from the
+    install's config. Its live and backfill runs may overlap in time, so `sync/3` returns only the cursor keys it
+    owns (`polled_at` in ms after a live poll), and may answer `{:more, stats, cursor, seconds}` to end a slice of
+    a long run and continue it later.
 
   The install a callback gets: `%{id, name, kind, org_id, project_id, env_id, provides, config, credentials, cursor}`
   with the env's override merged in and secret refs resolved (`Ket.Integrations.resolved/2`).
@@ -53,7 +57,11 @@ defmodule Ket.Integrations.Kind do
   @callback validate(map(), map()) :: :ok | {:error, String.t()}
   @callback deliver(install(), map(), keyword()) :: :ok | {:error, String.t()}
   @callback receive(install(), map(), keyword()) :: {:ok, map()} | {:error, String.t()}
-  @callback sync(install(), map(), keyword()) :: {:ok, map(), map()} | {:error, String.t()}
+  @callback sync(install(), map(), keyword()) ::
+              {:ok, map(), map()}
+              | {:more, map(), map(), non_neg_integer()}
+              | {:error, String.t()}
+  @callback poll_ms(map()) :: pos_integer()
   @callback query(install(), map(), keyword()) :: {:ok, map()} | {:error, String.t()}
   @callback annotate(install(), map(), keyword()) :: :ok | {:error, String.t()}
   @callback poll_interval_s(map(), [String.t()]) :: pos_integer() | nil
@@ -66,5 +74,6 @@ defmodule Ket.Integrations.Kind do
                       annotate: 3,
                       validate: 2,
                       poll_interval_s: 2,
-                      heartbeat: 2
+                      heartbeat: 2,
+                      poll_ms: 1
 end

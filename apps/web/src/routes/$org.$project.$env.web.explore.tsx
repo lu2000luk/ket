@@ -23,9 +23,14 @@ import { CacheInfo } from "@/components/insights/cache";
 import { ChoiceField, NumberField, TextField } from "@/components/insights/fields";
 import { FilterList } from "@/components/insights/filters";
 import { DateRangeField } from "@/components/insights/options";
-import { useVocab } from "@/components/insights/vocab";
-import { Page, PageHeader } from "@/components/page";
-import { NoAccess, QueryError } from "@/components/states";
+import {
+  aggregateSource,
+  sourceOptions,
+  useAnalyticsSources,
+  useVocab,
+} from "@/components/insights/vocab";
+import { Page, PageHeader, Panel } from "@/components/page";
+import { AggregateOnly, NoAccess, QueryError } from "@/components/states";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardDescription, CardHeader, CardPanel, CardTitle } from "@/components/ui/card";
@@ -85,7 +90,7 @@ type WebResult = Period & {
   interval: string;
   timezone: string;
   compare: Period | null;
-  meta: QueryMeta;
+  meta: QueryMeta & { aggregate_only?: boolean };
 };
 interface Goal {
   name: string;
@@ -200,7 +205,16 @@ function rowsOf(name: string, rows: Row[]) {
   };
 }
 
-function Releases({ envId, range }: { envId: string; range: DateRange }) {
+function Releases({
+  envId,
+  range,
+  totals,
+}: {
+  envId: string;
+  range: DateRange;
+  /** the page counts an aggregate-only source: no events is no surprise */
+  totals: boolean;
+}) {
   const r = useOpQuery<{
     versions: string[];
     buckets: { ts: number; versions: { version: string; share: number }[] }[];
@@ -221,6 +235,12 @@ function Releases({ envId, range }: { envId: string; range: DateRange }) {
   }, [r.data]);
   if (r.isError) return <QueryError error={r.error} retry={() => r.refetch()} />;
   if (!cols) return <Skeleton className="h-48 w-full" />;
+  if (!cols.xs.length && totals)
+    return (
+      <Panel>
+        <AggregateOnly title={t("source.aggregate_only_one", { what: t("web.releases") })} />
+      </Panel>
+    );
   if (!cols.xs.length)
     return <p className="text-muted-foreground text-sm">{t("insights.no_data")}</p>;
   return (
@@ -255,6 +275,8 @@ function Releases({ envId, range }: { envId: string; range: DateRange }) {
 function WebAnalytics() {
   const { org, project, env } = Route.useRouteContext();
   const vocab = useVocab(project, env);
+  const sources = useAnalyticsSources(project, env);
+  const [source, setSource] = useState<string | undefined>(undefined);
   const [range, setRange] = useState<DateRange>({ from: "-7d" });
   const [interval, setBucket] = useState<Interval | undefined>(undefined);
   const [compare, setCompare] = useState(true);
@@ -266,6 +288,9 @@ function WebAnalytics() {
   const [refreshing, setRefreshing] = useState(false);
   const api = useApi();
   const qc = useQueryClient();
+  // its numbers cannot be filtered: what was typed stays, but is not sent
+  const aggregate = aggregateSource(sources, source);
+  const off = aggregate && t("source.totals_only", { name: aggregate.name ?? "" });
 
   // typed fields (prefix, custom range, timezone) send once they settle, not per keystroke
   const input = useDebounced({
@@ -273,9 +298,10 @@ function WebAnalytics() {
     date_range: range,
     ...(interval ? { interval } : {}),
     ...(compare ? { compare: "previous_period" } : {}),
-    bots,
-    ...(prefix ? { path_prefix: prefix } : {}),
-    ...(filters.length ? { filters } : {}),
+    bots: off ? "exclude" : bots,
+    ...(source ? { source } : {}),
+    ...(prefix && !off ? { path_prefix: prefix } : {}),
+    ...(filters.length && !off ? { filters } : {}),
     ...(goals.filter((g) => g.name && (g.event || g.path)).length
       ? { goals: goals.filter((g) => g.name && (g.event || g.path)) }
       : {}),
@@ -305,6 +331,10 @@ function WebAnalytics() {
   const d = q.data;
   const prev = d?.compare;
   const ov = d?.overview;
+  const picks = sourceOptions(sources, source);
+  // totals only (Plausible): no live visitors, vitals or engagement, and only the breakdowns it has
+  const totals = d ? d.meta.aggregate_only === true : !!aggregate;
+  const tables = TABLES.filter((name) => !totals || d?.tables[name]);
   const cols = d
     ? toColumns(
         (["visitors", "pageviews", "sessions"] as const).map((k) => ({
@@ -332,15 +362,28 @@ function WebAnalytics() {
         ]}
         title={t("views.explore")}
         actions={
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={onRefresh}
-            disabled={q.isFetching || refreshing}
-          >
-            <RefreshCw aria-hidden />
-            {t("insights.refresh")}
-          </Button>
+          <>
+            {/* here it moves nothing when the sources arrive */}
+            {picks.length > 0 && (
+              <ChoiceField
+                label={t("insights.source")}
+                hideLabel
+                value={source ?? "default"}
+                options={[{ value: "default", label: t("web.source_default") }, ...picks]}
+                onChange={(v) => setSource(v === "default" ? undefined : v)}
+                className="w-48"
+              />
+            )}
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={onRefresh}
+              disabled={q.isFetching || refreshing}
+            >
+              <RefreshCw aria-hidden />
+              {t("insights.refresh")}
+            </Button>
+          </>
         }
       />
 
@@ -379,6 +422,7 @@ function WebAnalytics() {
             }))}
             onChange={setBots}
             className="w-36"
+            off={off}
           />
           <TextField
             label={t("web.path_prefix")}
@@ -386,6 +430,7 @@ function WebAnalytics() {
             placeholder="/blog"
             onChange={setPrefix}
             className="w-40"
+            off={off}
           />
           <NumberField
             label={t("web.limit")}
@@ -401,6 +446,7 @@ function WebAnalytics() {
           filters={filters}
           vocab={vocab}
           onChange={setFilters}
+          off={off}
         />
         <div className="flex flex-col gap-2">
           <span className="text-muted-foreground text-xs">{t("web.goals")}</span>
@@ -466,7 +512,8 @@ function WebAnalytics() {
       {q.isError && <QueryError error={q.error} retry={() => q.refetch()} />}
 
       <div className="grid grid-cols-[repeat(auto-fill,minmax(12rem,1fr))] gap-3">
-        <Live envId={env.id} />
+        {/* it has no source filter, so a picked source hides it */}
+        {!totals && !source && <Live envId={env.id} />}
         {ov ? (
           <>
             <Stat
@@ -568,13 +615,13 @@ function WebAnalytics() {
       {d && (
         <Tabs defaultValue="pages">
           <TabsList aria-label={t("web.tables")} className="flex-wrap">
-            {TABLES.map((name) => (
+            {tables.map((name) => (
               <TabsTab key={name} value={name}>
                 {t(`web.table.${name}` as MessageKey)}
               </TabsTab>
             ))}
           </TabsList>
-          {TABLES.map((name) => {
+          {tables.map((name) => {
             const { columns, rows } = rowsOf(name, d.tables[name] ?? []);
             return (
               <TabsPanel key={name} value={name} className="pt-3">
@@ -591,6 +638,12 @@ function WebAnalytics() {
             );
           })}
         </Tabs>
+      )}
+
+      {totals && (
+        <Panel>
+          <AggregateOnly what={t("web.vitals_engagement")} />
+        </Panel>
       )}
 
       {d?.vitals && (
@@ -671,7 +724,7 @@ function WebAnalytics() {
 
       <section className="flex flex-col gap-3" aria-label={t("web.releases")}>
         <h2 className="font-semibold text-lg">{t("web.releases")}</h2>
-        <Releases envId={env.id} range={range} />
+        <Releases envId={env.id} range={range} totals={totals} />
       </section>
     </Page>
   );

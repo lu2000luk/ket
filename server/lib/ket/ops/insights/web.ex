@@ -120,10 +120,10 @@ defmodule Ket.Ops.Insights.Web do
         config_version: target.env.config_version,
         env_id: target.env_id,
         timezone: Tenancy.get_project(target.project_id).timezone,
-        primary_source: Imports.primary_source(target),
         database: Query.database(),
         request_id: actor.request_id
       )
+      |> Keyword.merge(Imports.query_opts(target, input.source))
     )
   end
 end

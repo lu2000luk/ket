@@ -833,8 +833,9 @@ defmodule Ket.Ops.Integrations.Backfill do
     summary: "Backfill an integration's history",
     description: """
     Starts a backfill run of an install whose kind imports data: the history between from and to (default now),
-    independent of the saved cursor; imported rows dedupe against what is already stored. One import run per
-    install at a time (conflict otherwise); cancel it with integrations.cancel_run.
+    independent of the saved cursor; imported rows dedupe against what is already stored. One backfill per
+    install at a time (conflict otherwise; for PostHog no sync either); live polls go on meanwhile. The same from/to
+    resumes an unfinished backfill; cancel it with integrations.cancel_run.
     """,
     permission: "integrations:write",
     scope: :org,
@@ -988,7 +989,7 @@ defmodule Ket.Ops.Integrations.Runs do
     description: """
     The runs of one install, newest first: health checks, tests, sync and backfill imports, with status (running,
     ok, partial, error, cancelled), stats (rows read, written, deduped, skipped, pages, rate-limit waits) and the
-    error. Filter by kind; paged with limit/after. Health runs are kept 2 days, the others 30.
+    error. Filter by kind; paged with limit/after. Health runs and scheduled polls are kept 2 days, the others 30.
     """,
     permission: "integrations:read",
     scope: :org,

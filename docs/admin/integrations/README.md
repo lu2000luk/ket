@@ -50,6 +50,9 @@ what it can provide. Ket ships these today:
 | `cap` | event source, alert source, token checks | Share links or server URL and API key, site key secret (credentials), site keys, poll interval, history; see [Cap](cap.md) |
 | `uptime_kuma` | alert source, event source, status target | Push URL (credential), server URL and status page slug, severity, intervals; see [Uptime Kuma](uptime-kuma.md) |
 | `alertmanager_receiver` | alert source | Forward; see [Alertmanager](alertmanager.md) |
+| `umami` | event source | Umami URL, website ID, API key or user name and password (credentials), poll interval; see [Umami](../../guides/ket-as-non-collector.md#setting-up-umami) |
+| `matomo` | event source | Matomo URL, site ID, auth token (credential), event names, custom dimensions, poll interval; see [Matomo](../../guides/ket-as-non-collector.md#setting-up-matomo) |
+| `plausible` | event source | Site, Stats API key (credential), breakdowns, requests per hour; totals only; see [Plausible](../../guides/ket-as-non-collector.md#setting-up-plausible) |
 | `otlp` | telemetry sink | Endpoint, protocol, compression, headers (credential), signals, sample ratio, bridge spans, AI content, service name; see [OpenTelemetry](../../guides/opentelemetry.md#exporting-to-your-own-backend) |
 | `prometheus`, `loki`, `tempo` | data source (`prometheus`: alert source too) | Base URL, tenant (`X-Scope-OrgID`), bearer token or username/password (credentials); see [Prometheus, Loki and Tempo](prometheus-loki-tempo.md) |
 | `ket` | another Ket instance's data and Ops | Address, share key (credential); see [Ket to Ket](../../guides/ket-to-ket.md) |
@@ -67,8 +70,8 @@ what it can provide. Ket ships these today:
 Every notification kind answers HTTP 429 by waiting the `Retry-After` it got (Discord: `X-RateLimit-Reset-After`)
 before the next attempt. "Scripts" means an [external script](../../scripts/external-scripts.md) can send hooks there.
 Ops alert rules ([alerts guide](../alerts.md)), crash alert rules (`{"integration": "<name>"}`
-actions) and scripts (`utils.notify`) send through these installs by name. More kinds (analytics imports,
-forges, form platforms) arrive with their own features; they use the same pages and Ops.
+actions) and scripts (`utils.notify`) send through these installs by name. More kinds arrive with
+their own features; they use the same pages and Ops.
 
 ## Credentials
 
@@ -121,11 +124,18 @@ Incoming webhook schemes added for integrations, also usable for plain incoming 
 
 ## Imports and runs
 
-Kinds that import data have "Sync now" (`integrations.sync_now`) and `integrations.backfill` (`from`, `to`). Kinds
-that poll do so on their own every `poll_interval_s`; a kind that also takes webhooks polls early when one arrives.
-Imported counts that belong to no user (Cap, Uptime Kuma) are read with `imported_metrics.query`. One
-import runs at a time per install; `integrations.cancel_run` stops a running one. `integration_runs.list` shows
-every run with its stats and error.
+Kinds that import data have "Sync now" (`integrations.sync_now`) and `integrations.backfill` (`from`, `to`; the
+**Backfill** button of analytics imports). Kinds that poll do so on their own every `poll_interval_s`; a kind that
+also takes webhooks polls early when one arrives. Imported counts that belong to no user (Cap, Uptime Kuma) are read
+with `imported_metrics.query`. One import runs at a time per install; Umami, Matomo and Plausible may run one sync and
+one backfill side by side. `integrations.cancel_run` stops a running one. `integration_runs.list` shows every run with
+its stats and error.
+
+Analytics imports (PostHog, Umami, Matomo, Plausible) write into one environment: create them in it, or set `env_id`
+in the config of a project or org install; without one `integrations.create` refuses them.
+
+Umami, Matomo and Plausible are polled on a schedule. An install whose last poll failed or whose last
+complete poll is too old becomes `degraded`, and the alert metric `import.lag` measures it. Scheduled polls are kept 2 days, like health runs.
 
 ## API
 

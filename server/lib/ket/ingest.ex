@@ -372,6 +372,7 @@ defmodule Ket.Ingest do
       user_agent: req[:user_agent],
       region: req[:region],
       geo: req[:geo],
+      source: req[:source],
       received_at: received_at,
       ts_offset_ms: offset
     })

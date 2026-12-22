@@ -33,7 +33,7 @@ defmodule Ket.AlertRules.Metrics do
   is an error, never rows.
 
   As built (#232): `connector_query` (needs a Prometheus data source, #238), `otel.rejected` (#235),
-  `import.lag` (#243), `analytics.size` and `ingest.rejected` (no node counter yet) are not in the catalog; each
+  `analytics.size` and `ingest.rejected` (no node counter yet) are not in the catalog; each
   arrives with the row that adds its source. `backup.age` (threshold, per plan) and the `backup.failed` /
   `backup.verify_failed` events arrived with #252 (13 §7.5).
 
@@ -52,6 +52,8 @@ defmodule Ket.AlertRules.Metrics do
   alias Ket.AlertRules.{Imported, Krm, NodeMetrics, Railway, Rule}
   alias Ket.Backups.Lifecycle
   alias Ket.Error
+  alias Ket.Integrations.Imports
+  alias Ket.Integrations.Kinds
   alias Ket.Query.Prop
   alias Ket.Repo
 
@@ -323,6 +325,19 @@ defmodule Ket.AlertRules.Metrics do
       aggregations: ["max"],
       default: "max",
       description: "Hours since each enabled ad spend source last wrote spend"
+    },
+    %{
+      key: "import.lag",
+      title: "Analytics import lag",
+      unit: "s",
+      source: "imports",
+      scope: "any",
+      filters: ["kind", "name"],
+      group_by: ["kind", "name"],
+      aggregations: ["max"],
+      default: "max",
+      description:
+        "Seconds since the last complete poll of each enabled Umami, Matomo or Plausible import"
     }
   ]
 
@@ -602,6 +617,7 @@ defmodule Ket.AlertRules.Metrics do
   defp local("integrations", rule, _now), do: integrations(rule)
   defp local("backups", rule, now), do: backups(rule, now)
   defp local("ad_spend", rule, now), do: ad_spend(rule, now)
+  defp local("imports", rule, now), do: import_lag(rule, now)
   defp local(_source, _rule, _now), do: []
 
   defp raw(key), do: Enum.find(@analytics, &(&1.key == key))
@@ -1051,7 +1067,30 @@ defmodule Ket.AlertRules.Metrics do
           matches?(labels, filters),
           do: {labels, a.age_h * 1.0}
 
-    case {rows, rule.group_by || []} do
+    group_max(rows, rule.group_by || [])
+  end
+
+  # import.lag (12 §9.6): seconds since each polling import's last complete poll, or since it was made without one
+  defp import_lag(rule, now) do
+    kinds = Imports.event_kinds() ++ Imports.aggregate_kinds()
+
+    rows =
+      for i <- Ket.Integrations.org_installs(rule.org_id, kinds),
+          {:ok, mod} <- [Kinds.fetch(i.kind)],
+          Imports.polls?(mod),
+          rule.project_id in [nil, i.project_id] or i.project_id == nil,
+          rule.env_id in [nil, i.env_id] or i.env_id == nil,
+          labels = %{"kind" => i.kind, "name" => i.name},
+          matches?(labels, rule.filters || %{}) do
+        ms = Imports.lag_ms(mod, i, DateTime.to_unix(now, :millisecond))
+        {labels, if(ms, do: ms / 1000, else: DateTime.diff(now, i.inserted_at) * 1.0)}
+      end
+
+    group_max(rows, rule.group_by || [])
+  end
+
+  defp group_max(rows, group) do
+    case {rows, group} do
       {[], _} ->
         []
 

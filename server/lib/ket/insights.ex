@@ -57,6 +57,7 @@ defmodule Ket.Insights do
   alias Ket.Error
 
   alias Ket.Insights.{
+    Aggregates,
     Async,
     Cache,
     Correlation,
@@ -85,9 +86,38 @@ defmodule Ket.Insights do
   With the cache on, trends ranges relative to now refresh incrementally (`Ket.Insights.Incremental`), an
   abandoned statement is killed in ClickHouse, and an insight slower than 10 s is refreshed in the background
   (`Ket.Insights.Cache`).
+
+  `:aggregate` (`Ket.Integrations.Imports.query_opts/2`) says that the query's source has no events: the answer then
+  comes from its imported numbers (`Ket.Insights.Aggregates`).
   """
   @spec run(map | Ket.Query.Ast.t(), keyword) :: {:ok, map} | {:error, Error.t()}
   def run(ast, opts) do
+    case Keyword.pop(opts, :aggregate) do
+      {nil, opts} -> run_events(ast, opts)
+      {src, opts} -> run_aggregate(ast, src, opts)
+    end
+  end
+
+  defp run_aggregate(ast, src, opts) do
+    {exec, ctx_opts} = Keyword.split(opts, [:conn, :cache, :config_version, :executor])
+
+    with {:ok, ast, prep, ctx} <- ast |> sourceless() |> Query.prepare(no_primary(ctx_opts)),
+         {:ok, pairs} <- Aggregates.trends(ast, prep, ctx, src, exec) do
+      {:ok,
+       ast
+       |> shape(prep, pairs)
+       |> Trends.display(ast)
+       |> cache_meta(Enum.map(pairs, &elem(&1, 1)))
+       |> Map.update!(:meta, &Map.merge(&1, Aggregates.meta(src)))}
+    end
+  end
+
+  # the source is chosen already: no event filter for it
+  defp sourceless(q) when is_struct(q), do: %{q | source: nil}
+  defp sourceless(q), do: Map.drop(q, [:source, "source"])
+  defp no_primary(opts), do: Keyword.drop(opts, [:primary_source, :auto_sample])
+
+  defp run_events(ast, opts) do
     {exec, ctx_opts} = Keyword.split(opts, [:conn, :cache, :config_version, :executor])
     conn = Keyword.get(exec, :conn, :read)
     executor = Keyword.get(exec, :executor, &Query.execute/2)
@@ -229,6 +259,29 @@ defmodule Ket.Insights do
   """
   @spec web(map, keyword) :: {:ok, map} | {:error, Error.t()}
   def web(query, opts) do
+    case Keyword.pop(opts, :aggregate) do
+      {nil, opts} -> web_events(query, opts)
+      {src, opts} -> web_aggregate(query, src, opts)
+    end
+  end
+
+  defp web_aggregate(query, src, opts) do
+    {exec, ctx_opts} = Keyword.split(opts, [:conn, :cache, :config_version, :executor])
+    ctx_opts = ctx_opts |> no_primary() |> Keyword.put_new(:op, "insights.web")
+
+    with {:ok, q, prep, ctx} <- query |> sourceless() |> Query.Web.prepare(ctx_opts),
+         prep = Map.put(prep, :now, ctx.now),
+         {:ok, pairs, unavailable} <- Aggregates.web(q, prep, ctx, src, exec) do
+      {:ok,
+       q
+       |> Ket.Insights.Web.shape(prep, pairs)
+       |> Ket.Insights.Web.without(unavailable)
+       |> cache_meta(Enum.map(pairs, &elem(&1, 1)))
+       |> Map.update!(:meta, &Map.merge(&1, Aggregates.meta(src, unavailable)))}
+    end
+  end
+
+  defp web_events(query, opts) do
     {exec, ctx_opts} = Keyword.split(opts, [:conn, :cache, :config_version, :executor])
     conn = Keyword.get(exec, :conn, :read)
     executor = Keyword.get(exec, :executor, &Query.execute/2)
@@ -255,6 +308,13 @@ defmodule Ket.Insights do
   """
   @spec web_live(map, keyword) :: {:ok, map} | {:error, Error.t()}
   def web_live(query, opts) do
+    case Keyword.pop(opts, :aggregate) do
+      {nil, opts} -> web_live_events(query, opts)
+      {src, _opts} -> Aggregates.unsupported("the current visitors view", src)
+    end
+  end
+
+  defp web_live_events(query, opts) do
     {exec, ctx_opts} = Keyword.split(opts, [:conn, :cache, :config_version, :executor])
     conn = Keyword.get(exec, :conn, :read)
     executor = Keyword.get(exec, :executor, &Query.execute/2)

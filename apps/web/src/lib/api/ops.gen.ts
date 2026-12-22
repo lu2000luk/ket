@@ -699,6 +699,7 @@ export const OPS = {
   "insights.query_result": ["GET", "/environments/{env_id}/queries/{query_id}", "Get a long insight query's result"],
   "insights.release_adoption": ["POST", "/environments/{env_id}/release_adoption", "Release adoption"],
   "insights.run": ["POST", "/environments/{env_id}/insights/{id}/run", "Run a saved insight"],
+  "insights.sources": ["GET", "/environments/{env_id}/analytics-sources", "Analytics sources"],
   "insights.summarize": ["POST", "/environments/{env_id}/insights/summarize", "Explain this chart"],
   "insights.update": ["PATCH", "/projects/{project_id}/insights/{id}", "Update a saved insight"],
   "insights.web": ["POST", "/environments/{env_id}/web", "Web analytics dashboard"],

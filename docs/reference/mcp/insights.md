@@ -797,6 +797,14 @@ Run a saved insight. Permission `insights:read`, risk read (read-only, idempoten
 | `refresh` | boolean |  |  |
 | `variables` | object |  | SQL insights: {date_from}, {date_to}, {interval}, {filters} |
 
+### `insights_sources`
+
+Analytics sources. Permission `insights:read`, risk read (read-only, idempotent) · REST: [`insights.sources`](../api/insights/insights.sources.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `env_id` | string | yes | Environment id (`env_...`) |
+
 ### `insights_summarize`
 
 Explain this chart. Permission `insights:read`, risk read (read-only, idempotent) · REST: [`insights.summarize`](../api/insights/insights.summarize.md).

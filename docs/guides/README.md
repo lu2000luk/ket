@@ -34,7 +34,7 @@ settings, see the [reference](../reference/README.md).
 - [OpenTelemetry (OTLP) ingest](opentelemetry.md): endpoints, SDK and Collector setup, limits, linking
 - [Cloudflare Workers](cloudflare.md): traces and logs from Workers, Logpush jobs, destinations and their keys,
   connecting an account
-- [Ket as a non-collector](ket-as-non-collector.md): PostHog imports, `events.source`, overlap, the primary
+- [Ket as a non-collector](ket-as-non-collector.md): PostHog, Umami, Matomo and Plausible imports, `events.source`, overlap, the primary
   analytics source
 - [Git forges](forges.md): GitHub, GitLab, Bitbucket, Gitea and Forgejo as release and debug file sources
 - [Keep your scripts on a git forge](git-forge-primary.md): the forge as the primary repository, Ket follows and writes through it

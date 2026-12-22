@@ -108,6 +108,9 @@ See [OpenTelemetry](opentelemetry.md).
 | Symptom | Cause and fix |
 |---|---|
 | Insights count only SDK events | With imports, insights count the environment's primary source (`sdk` by default). Set it to `all` under **Settings > Ingest**, or pass `source` per insight. |
+| "not available for aggregate-only sources" | The source is Plausible, or Matomo with its Visits Log off: it gives totals, not events. Pick another source, or see [what works](ket-as-non-collector.md#aggregate-only-sources). |
+| A Matomo import is `degraded`: Visits Log off | Turn on Matomo's Visits Log (**Administration > Privacy**). Until then Ket imports totals; it goes back to visits by itself. |
+| An import run says "Rate limited" | It continues by itself when the tool allows it. For Plausible, choose fewer `breakdowns` or a longer `poll_interval_s`. |
 | Worry about duplicates after a backfill | An imported event's `uuid` comes from the source's id, so a repeated backfill stores it once. |
 
 See [Ket as a non-collector](ket-as-non-collector.md).

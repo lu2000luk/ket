@@ -1,6 +1,6 @@
 // Loading, empty, no-access and error states every page reuses (08 §2.6, §2.8: 403 is inline, not a redirect).
 import { type ErrorComponentProps, Link, useRouter } from "@tanstack/react-router";
-import { CircleAlert, Copy, Inbox, Lock, SearchX } from "lucide-react";
+import { ChartNoAxesColumn, CircleAlert, Copy, Inbox, Lock, SearchX } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { FixSteps } from "@/components/error-fix";
 import { useFirstRunEmpty } from "@/components/page";
@@ -17,7 +17,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError } from "@/lib/api";
 import { explainError, isChunkError } from "@/lib/errors";
-import { t } from "@/lib/i18n";
+import { type MessageKey, t } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
 /** True once `active` has lasted `ms` (DESIGN.md "States": nothing under ~200 ms, then a skeleton). */
@@ -266,6 +266,43 @@ export function EmptyState({
   );
 }
 
+/**
+ * What an aggregate-only analytics source (Plausible, 12 §9.5) has no data for: never an empty chart, as if there
+ * were none. `what` names the part ("Filtering").
+ */
+export function AggregateOnly({
+  what,
+  title,
+  description,
+}: {
+  /** a plural: "Users" */
+  what?: string;
+  /** the whole title, instead of `what` */
+  title?: string;
+  description?: string;
+}) {
+  return (
+    <State
+      icon={<ChartNoAxesColumn aria-hidden />}
+      title={
+        title ?? (what ? t("source.aggregate_only_what", { what }) : t("source.aggregate_only"))
+      }
+      description={description}
+    />
+  );
+}
+
+/** What an `aggregate_only` refusal says, by the part it names; undefined for every other error. */
+function refusedTitle(error: unknown): string | undefined {
+  if (!(error instanceof ApiError) || error.details?.reason !== "aggregate_only") return undefined;
+  const what = String(error.details.what ?? "");
+  if (!what) return t("source.aggregate_only");
+  const kinds = t(`source.kinds.${what.replace("the insight kind ", "")}` as MessageKey);
+  return kinds !== undefined
+    ? t("source.aggregate_only_what", { what: kinds })
+    : t("source.aggregate_only_one", { what: what.charAt(0).toUpperCase() + what.slice(1) });
+}
+
 /** Inline error for a failed query: 403 → no access, else what happened, why and the fix, with a retry. */
 export function QueryError({
   error,
@@ -281,6 +318,9 @@ export function QueryError({
   className?: string;
 }) {
   if (error instanceof ApiError && error.status === 403) return <NoAccess error={error} />;
+  const refused = refusedTitle(error);
+  if (refused !== undefined)
+    return <AggregateOnly title={refused} description={t("source.aggregate_only_body")} />;
   const e = explainError(error, crash);
   const known = e.cause !== null && !crash;
   const chunk = isChunkError(error);

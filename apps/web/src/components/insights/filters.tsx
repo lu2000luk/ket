@@ -3,9 +3,11 @@
 import { Plus, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Picker } from "@/components/ui/picker";
+import { Tip } from "@/components/ui/tooltip";
 import { type MessageKey, t } from "@/lib/i18n";
 import { LIST_OPS, NO_VALUE_OPS, OPS, SCOPES } from "@/lib/insights/ast";
 import type { InsightFilter } from "@/lib/insights/types";
+import { cn } from "@/lib/utils";
 import { ChoiceField, Labelled, SuggestField, TextField } from "./fields";
 import type { Vocab } from "./vocab";
 
@@ -148,17 +150,36 @@ export function FilterList({
   vocab,
   onChange,
   label,
+  off,
 }: {
   filters: InsightFilter[] | null | undefined;
   vocab: Vocab;
   onChange: (f: InsightFilter[]) => void;
   label: string;
+  /** disabled, with the reason */
+  off?: string;
 }) {
   const list = filters ?? [];
+  const add = (
+    <Button
+      variant="outline"
+      size="xs"
+      className="self-start"
+      disabled={!!off}
+      onClick={() => onChange([...list, { scope: "event", prop: "", op: "eq", value: "" }])}
+    >
+      <Plus aria-hidden />
+      {t("filter.add_named", { what: label })}
+    </Button>
+  );
   return (
     <div className="flex flex-col gap-2">
       {list.length > 0 && (
-        <ul className="flex flex-col gap-2" aria-label={label}>
+        <ul
+          className={cn("flex flex-col gap-2", off && "opacity-64")}
+          aria-label={label}
+          inert={!!off}
+        >
           {list.map((f, i) => (
             <FilterRow
               // filters have no ids; their position is their identity while editing
@@ -173,15 +194,16 @@ export function FilterList({
           ))}
         </ul>
       )}
-      <Button
-        variant="outline"
-        size="xs"
-        className="self-start"
-        onClick={() => onChange([...list, { scope: "event", prop: "", op: "eq", value: "" }])}
-      >
-        <Plus aria-hidden />
-        {t("filter.add_named", { what: label })}
-      </Button>
+      {off ? (
+        <Tip label={off}>
+          <span className="self-start">
+            {add}
+            <span className="sr-only">{off}</span>
+          </span>
+        </Tip>
+      ) : (
+        add
+      )}
     </div>
   );
 }

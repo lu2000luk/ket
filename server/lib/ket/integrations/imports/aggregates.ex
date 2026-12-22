@@ -9,9 +9,26 @@ defmodule Ket.Integrations.Imports.Aggregates do
       interval. How values add up is fixed per metric (`metrics/0`): counts are summed, averages averaged over
       buckets, ratios are one sum over another. Buckets are UTC, as the tools keep them.
 
+  A row is `%{metric, at, seconds, dims, value}`. `write/2` takes the web metrics of tools without raw events (Plausible,
+  Matomo without its Visits Log), written the same way by every source, so `Ket.Insights` reads them all alike:
+
+    * `visitors`, `visits`, `pageviews`, `bounces`, `duration_s` (the summed visit length) and `events` (goals), per
+      hour: `at` is the UTC instant of the hour;
+    * the same with `_day` (`visitors_day`, ...) per day of the site's own calendar: `at` is that date at 00:00 UTC.
+      Hours and days need their own names: `bucket_seconds` is not part of the table's key.
+
+  `dims` has at most one dimension: `page`, `hostname`, `goal`, `entry_page`, `exit_page`, `source`, `channel`,
+  `utm_source`, `utm_medium`, `utm_campaign`, `utm_content`, `utm_term`, `device`, `browser`, `os`, `country`
+  (ISO 3166-1 alpha-2), `region`, `city` (both with `within`: the country), empty for the totals. A rate is stored as
+  its parts (`bounces`, `duration_s`), so any range adds up.
+
+  shortcut: a value a source stops reporting for a re-read bucket stays (numbers of a past hour only grow); delete
+  the window's older versions as `Ket.AdSpend.Store` does if a source starts to take values back.
+
   `config :ket, #{inspect(__MODULE__)}, conn: c, database: db` points reads and writes at a test connection.
   """
   alias Ket.Error
+  alias Ket.Integrations.Imports
 
   @table "imported_aggregates"
   @columns ~w(env_id integration_id source metric bucket_start bucket_seconds dims value version)
@@ -74,7 +91,31 @@ defmodule Ket.Integrations.Imports.Aggregates do
   @spec intervals() :: [String.t()]
   def intervals, do: @intervals
 
+  @type row :: %{
+          metric: String.t(),
+          at: DateTime.t(),
+          seconds: pos_integer(),
+          dims: %{optional(String.t()) => String.t()},
+          value: number()
+        }
+
   # --- writing ------------------------------------------------------------------------------------------------------
+
+  @doc "Writes `rows` into the environment of `inst`; values of the same metric, bucket and dims are added up first."
+  @spec write(Ket.Integrations.Kind.install(), [row()]) ::
+          {:ok, non_neg_integer()} | {:error, String.t()}
+  def write(inst, rows) do
+    rows =
+      rows
+      |> Enum.group_by(&{&1.metric, &1.at, &1.seconds, &1.dims}, & &1.value)
+      |> Enum.map(fn {{metric, at, seconds, dims}, values} ->
+        %{metric: metric, at: at, seconds: seconds, dims: dims, value: Enum.sum(values)}
+      end)
+
+    with {:ok, env_id} <- Imports.env_id(inst),
+         :ok <- write(inst, env_id, rows),
+         do: {:ok, length(rows)}
+  end
 
   @doc """
   Writes `rows` (`%{metric, at: DateTime, seconds, dims, value}`) of `inst` into `env_id`. With `replace: {from, to}`
@@ -95,7 +136,7 @@ defmodule Ket.Integrations.Imports.Aggregates do
           do: [
             env,
             inst.id,
-            inst.kind,
+            "import:" <> inst.kind,
             r.metric,
             r.at,
             r.seconds,
