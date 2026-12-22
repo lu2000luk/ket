@@ -4,7 +4,8 @@ defmodule Ket.Ops do
   `use Ket.Op` and listed in `@ops`; `all/0` and `fetch/1` introspect the registry, `run/4` calls an Op:
 
   1. cast `params` to the Op's `input` schema (`invalid_input` with `details.errors [{path, message}]`)
-  2. resolve the target from the scope's id field (`org_id`, `project_id`, `env_id`; `not_found` if not live); an
+  2. resolve the target from the scope's id field (`org_id`, `project_id`, `env_id`; `not_found` if not live; an
+     `:instance` Op has none, a peer's call then belongs to its share's org); an
      `:org` Op whose input also has `env_id` (or `project_id`) set targets that environment (or project) of the org
      instead; while the instance or that environment is in maintenance mode (`Ket.Maintenance`, 13 §8.6) the call
      answers `maintenance` (503) unless the Op is `maintenance_ok`
@@ -23,6 +24,9 @@ defmodule Ket.Ops do
   it. A second member's `approval_requests.approve` runs the stored call (`opts[:approval_request]`, audited with
   `approval_request` in its changes). Dry runs and `approval_exempt?/1` inputs (the kill switch turning a flag off)
   pass.
+
+  A `:peer` actor (another Ket instance with a share key, 21 §8) passes `Ket.Ops.PeerGate` first, which gives it the
+  scopes of this one call; every call of it, reads and refusals included, writes an audit row.
 
   A `pii_output` Op called by an actor without `pii:read` on the target also gets `opts[:mask_pii]`: the
   project's PII-tagged property keys (a `MapSet`, maybe empty) whose values it must mask (OD-26); `nil` otherwise.
@@ -91,6 +95,7 @@ defmodule Ket.Ops do
       Ket.Obs.Tiles,
       Ket.Op,
       Ket.Otel,
+      Ket.Peering,
       Ket.Pipelines,
       Ket.Policies,
       Ket.Proxy,
@@ -118,7 +123,7 @@ defmodule Ket.Ops do
   require Logger
 
   alias Ket.{Actor, Error, Op, Repo, Tenancy}
-  alias Ket.Ops.Approvals
+  alias Ket.Ops.{Approvals, PeerGate}
 
   @ops [
     Ket.Ops.AdCampaignMaps.Create,
@@ -493,6 +498,27 @@ defmodule Ket.Ops do
     Ket.Ops.Obs.ConnectSnippet,
     Ket.Ops.Obs.PromQL,
     Ket.Ops.Obs.TraceQL,
+    Ket.Ops.Peering.SharesList,
+    Ket.Ops.Peering.SharesGet,
+    Ket.Ops.Peering.SharesCreate,
+    Ket.Ops.Peering.SharesUpdate,
+    Ket.Ops.Peering.SharesRevoke,
+    Ket.Ops.Peering.SharesRotateKey,
+    Ket.Ops.Peering.SharesUsage,
+    Ket.Ops.Peering.RequestsList,
+    Ket.Ops.Peering.RequestsGet,
+    Ket.Ops.Peering.RequestsApprove,
+    Ket.Ops.Peering.RequestsReject,
+    Ket.Ops.Peering.SettingsGet,
+    Ket.Ops.Peering.SettingsUpdate,
+    Ket.Ops.Peering.RequestCreate,
+    Ket.Ops.Peering.RequestStatus,
+    Ket.Ops.Peering.Hello,
+    Ket.Ops.Peering.PeeringOps,
+    Ket.Ops.Peering.PeersPair,
+    Ket.Ops.Peering.PeersPairStatus,
+    Ket.Ops.Peering.PeersHandshake,
+    Ket.Ops.Peering.PeersOps,
     Ket.Ops.Krm.MonitorsList,
     Ket.Ops.Krm.MonitorsGet,
     Ket.Ops.Krm.MonitorsStatus,
@@ -1314,11 +1340,15 @@ defmodule Ket.Ops do
     :telemetry.span([:ket, :op], %{op: op.name, actor_kind: actor.kind}, fn ->
       result =
         with :ok <- check_exposure(actor, op),
-             {:ok, input} <- cast(op, params),
+             {:ok, actor} <- PeerGate.check(actor, op, opts),
+             {:ok, input} <- op |> cast(params) |> PeerGate.mismatch(actor, op, opts),
              :ok <- check_sensitive(actor, op, input),
-             :ok <- Approvals.gate(op, actor, params, input, opts),
-             do: dispatch(op, actor, input, Keyword.put(opts, :nulls, nulls(params, input)))
+             :ok <- Approvals.gate(op, actor, params, input, opts) do
+          opts = Keyword.put(opts, :nulls, nulls(params, input))
+          in_slot(op, actor, input, opts)
+        end
 
+      PeerGate.note_refusal(result, actor, op, opts)
       ok = match?({:ok, _}, result)
       if ok, do: trace_env(params)
       # #146 keys.usage: every call over a key, allowed or not
@@ -1326,6 +1356,9 @@ defmodule Ket.Ops do
       {result, %{op: op.name, actor_kind: actor.kind, ok: ok}}
     end)
   end
+
+  defp in_slot(op, actor, input, opts),
+    do: PeerGate.slot(actor, op, fn -> dispatch(op, actor, input, opts) end)
 
   # an authorized call names the request's env (a session or an org key has no env of its own)
   defp trace_env(%{"env_id" => env}), do: Ket.Trace.env(env)
@@ -1354,6 +1387,7 @@ defmodule Ket.Ops do
 
   defp run_prepare(op, actor, input, opts) do
     with {:ok, target} <- resolve(op.scope, input),
+         target = peer_org(target, actor),
          actor = in_org(actor, target),
          :ok <- authorize(actor, op, target, input),
          :ok <- confirm(actor, op, target, input, opts),
@@ -1450,6 +1484,7 @@ defmodule Ket.Ops do
 
   defp authz(op, actor, input, opts) do
     with {:ok, target} <- resolve(op.scope, input),
+         target = peer_org(target, actor),
          :ok <- maintenance(op, target),
          actor = in_org(actor, target),
          :ok <- authorize(actor, op, target, input),
@@ -1468,6 +1503,12 @@ defmodule Ket.Ops do
 
   defp in_org(actor, _target), do: actor
 
+  # an `:instance` Op names no target: a peer's call (`peering.hello`) is its share's org's
+  defp peer_org(%{org_id: nil} = target, %Actor{kind: :peer, org_id: org}),
+    do: %{target | org_id: org}
+
+  defp peer_org(target, _actor), do: target
+
   # OD-26: without pii:read, a pii_output Op masks the values of PII-tagged keys (read fresh: a new tag applies now)
   defp pii_mask(%{pii_output: true}, actor, target) do
     # 07 §5.14 control 4: the agent always sees PII masked until org setting `agent.allow_pii_read` exists
@@ -1481,6 +1522,10 @@ defmodule Ket.Ops do
   @doc false
   # the target of an Op's input (step 2); `Ket.Ops.Approvals` uses it
   def resolve(scope, input)
+
+  # the public and share-key Ops of `/api/v1/peering` (21 §8.3-§8.4)
+  def resolve(:instance, _input),
+    do: {:ok, %{org_id: nil, project_id: nil, env_id: nil, env: nil}}
 
   # an org-scoped Op whose input also carries `env_id` targets that environment (`webhooks.*`, OD-84)
   def resolve(:org, %{org_id: org_id, env_id: env_id} = input) when is_binary(env_id) do
@@ -1526,12 +1571,18 @@ defmodule Ket.Ops do
     if Ket.Authz.can?(actor, op.permission, keyed(actor, op.resource_key, target, input)) or
          self_service?(actor, op, target, input),
        do: :ok,
-       else:
-         {:error,
-          Error.new(:forbidden, "missing permission #{op.permission}", %{
-            permission: op.permission
-          })}
+       else: {:error, denied(actor, op)}
   end
+
+  # the gate already allowed the Op, so what is left is the project and environment
+  defp denied(%Actor{kind: :peer}, _op),
+    do:
+      Error.new(:forbidden, "the share does not reach this project or environment", %{
+        reason: "scope"
+      })
+
+  defp denied(_actor, op),
+    do: Error.new(:forbidden, "missing permission #{op.permission}", %{permission: op.permission})
 
   # `Ket.Op` `self_service?/3`: an Op that lets an actor act on its own records without the permission
   defp self_service?(actor, op, target, input) do
@@ -1641,6 +1692,13 @@ defmodule Ket.Ops do
        )
        when model?(kind, via),
        do: audit(%{op | audit_read: true}, actor, target, result, changes, opts)
+
+  # 21 §8.1: every call through a Ket share is an audit entry, reads and no-op writes too
+  defp audit(%{risk: :read, audit_read: false} = op, %{kind: :peer} = actor, t, result, ch, opts),
+    do: audit(%{op | audit_read: true}, actor, t, result, ch, opts)
+
+  defp audit(op, %{kind: :peer} = actor, target, result, :unchanged, opts),
+    do: audit(op, actor, target, result, %{}, opts)
 
   defp audit(%{risk: :read, audit_read: false}, _actor, _target, _result, _changes, _opts),
     do: :ok

@@ -132,6 +132,8 @@ defmodule Ket.Ops.Keys.Schemas do
   """
   def fetch(target, key_id) do
     case Keys.get(target.org_id, key_id) do
+      # a share's key is the share's admins' to rotate and revoke (`ket_shares.*`, 21 §8.2)
+      %{kind: :shr} -> {:error, Error.new(:not_found, "key not found")}
       %{env_id: env_id} = k when is_nil(target.env_id) or env_id == target.env_id -> {:ok, k}
       _ -> {:error, Error.new(:not_found, "key not found")}
     end

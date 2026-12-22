@@ -191,7 +191,7 @@ defmodule Ket.Config.Instance do
 
   defp type_info(key, type) do
     case type do
-      :bool ->
+      t when t in [:bool, :on_off] ->
         %{type: "bool"}
 
       :pos_int ->

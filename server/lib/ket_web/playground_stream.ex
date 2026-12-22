@@ -27,7 +27,7 @@ defmodule KetWeb.PlaygroundStream do
 
   alias Ket.AI.Playground
   alias Ket.{Error, Ops}
-  alias KetWeb.{EventsTail, Problem}
+  alias KetWeb.{EventsTail, OpsRouter, Problem}
 
   @ping_ms 15_000
   @max_ms 360_000
@@ -35,9 +35,11 @@ defmodule KetWeb.PlaygroundStream do
   @doc "Serves the stream of the run in `params` (`env_id`, `run_id`)."
   @spec call(Plug.Conn.t(), map(), String.t() | nil) :: Plug.Conn.t()
   def call(conn, params, request_id) do
+    opts = [subscribe: true] ++ OpsRouter.audit_opts(conn)
+
     with {:ok, actor} <- EventsTail.actor(conn, request_id, params["env_id"]),
          {:ok, %{run_id: run}} <-
-           Ops.run("ai_playground.stream", actor, params, subscribe: true) do
+           Ops.run("ai_playground.stream", actor, params, opts) do
       conn =
         conn
         |> put_resp_content_type("text/event-stream")

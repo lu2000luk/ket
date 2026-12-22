@@ -103,6 +103,7 @@ Each kind is a module implementing `Ket.Integrations.Kind` (`config_schema/0`, `
 | `benchmark_source` | in | model and provider benchmark data synced on a schedule (interval, cron or manual) into persisted snapshots: kinds `artificial_analysis`, `openrouter_stats` (16 §13, R-35) |
 | `release_source`, `artifact_source`, `git_source` | in (git: in + out) | forge releases, debug artifacts and the primary git repository (14 Part A, R-32) |
 | `survey_source` | in | form platform definitions and responses as Ket surveys (14 Part B, R-32) |
+| `ket_peer` | in | another Ket instance: its shared data and Ops (kind `ket`, 21 Part B, #411) |
 
 Catalog (v1):
 

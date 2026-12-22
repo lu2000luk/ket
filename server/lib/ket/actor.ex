@@ -4,7 +4,8 @@ defmodule Ket.Actor do
   an api-key actor came from (`:pk` and `:sk` are both `kind: :api_key`); nil for other actors. `key_id` is the `api_keys.id` of the key that authenticated (also for PATs, whose `id` is the member).
   `grants` is `:all` (no key-level restriction) or the R-19 grants compiled by `Ket.Keys.Grants.compile/2`; `via`
   the surface the key authenticated on (`:rest | :mcp | :git | :sdk | :obs`, nil when not over a key; `:scratchpad` for the
-  calls of a scratch run, 03 §22).
+  calls of a scratch run, 03 §22). A `:peer` actor (21 §8.2) is another Ket instance using a `ket_shr_` key: `id` is
+  the `ksh_` share, `on_behalf_of` the peer's instance id, `share` the share's scope (`Ket.Ops.PeerGate` checks it).
   """
   use Boundary, deps: [], exports: []
 
@@ -26,6 +27,7 @@ defmodule Ket.Actor do
     :key_kind,
     :key_id,
     :via,
+    :share,
     scopes: :all,
     env_ids: :all,
     grants: :all
@@ -41,7 +43,8 @@ defmodule Ket.Actor do
             | :script
             | :system
             | :share
-            | :krm,
+            | :krm
+            | :peer,
           id: String.t(),
           org_id: String.t() | nil,
           on_behalf_of: String.t() | nil,
@@ -51,6 +54,7 @@ defmodule Ket.Actor do
           key_kind: atom() | nil,
           key_id: String.t() | nil,
           via: :rest | :mcp | :git | :sdk | :obs | :cli | :scratchpad | nil,
-          grants: :all | map()
+          grants: :all | map(),
+          share: map() | nil
         }
 end

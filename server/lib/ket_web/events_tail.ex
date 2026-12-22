@@ -25,8 +25,8 @@ defmodule KetWeb.EventsTail do
 
   alias Ket.{Accounts, Error, Keys, Ops}
   alias Ket.Ingest.{Enrich, Tail}
+  alias KetWeb.{OpsRouter, Problem}
   alias KetWeb.Plugs.ClientIP
-  alias KetWeb.Problem
 
   @defaults [rate: 1000, flush_ms: 100, heartbeat_ms: 25_000]
   @timers [:ket_tail_flush, :ket_tail_heartbeat]
@@ -47,7 +47,7 @@ defmodule KetWeb.EventsTail do
       conn.query_params |> wrap("event") |> json_param("props") |> Map.put("env_id", env_id)
 
     with {:ok, actor} <- authorize(token, ip, request_id, env_id),
-         {:ok, filter} <- run(actor, params),
+         {:ok, filter} <- run(conn, actor, params),
          :ok <- Tail.admit(filter.env_id, {actor.kind, actor.id}, filter.stream) do
       stream(conn, %{
         token: token,
@@ -144,11 +144,12 @@ defmodule KetWeb.EventsTail do
     end
   end
 
-  defp run(actor, params), do: Ops.run("events.tail", actor, params)
+  defp run(conn, actor, params),
+    do: Ops.run("events.tail", actor, params, OpsRouter.audit_opts(conn))
 
   # the heartbeat re-check: the token still authenticates and still grants the tail
-  defp recheck(token, ip, params) do
-    with {:ok, actor} <- authorize(token, ip, nil, params["env_id"]), do: run(actor, params)
+  defp recheck(conn, token, ip, params) do
+    with {:ok, actor} <- authorize(token, ip, nil, params["env_id"]), do: run(conn, actor, params)
   end
 
   defp stream(conn, st) do
@@ -190,7 +191,7 @@ defmodule KetWeb.EventsTail do
       :ket_tail_heartbeat ->
         timer(:ket_tail_heartbeat, config(:heartbeat_ms))
 
-        case recheck(st.token, st.ip, st.params) do
+        case recheck(conn, st.token, st.ip, st.params) do
           {:ok, _} ->
             send_or_stop(conn, st, ": ping\n\n", false)
 

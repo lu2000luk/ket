@@ -46,7 +46,7 @@ defmodule Ket.Backups.Tables do
     flag_code_refs flag_lifecycle_states flags forge_sources git_objects git_repos group_types insights message_templates metrics offers
     project_counters project_grants property_definitions registries releases script_versions scripts secrets
     subscription_topics surveys ui_items event_permissions)
-  @org ~w(alert_deliveries audit_checkpoints audit_sinks memberships oauth_codes oauth_grants sso_connections
+  @org ~w(alert_deliveries audit_checkpoints audit_sinks ket_shares memberships oauth_codes oauth_grants sso_connections
     verified_domains)
 
   @special %{
@@ -68,6 +68,12 @@ defmodule Ket.Backups.Tables do
     # Railway scale changes (27 §14.1) travel with their railway install
     "railway_scale_changes" => {:via, "integration_id", "integrations", "id"},
     "railway_autoscale_rules" => {:via, "integration_id", "integrations", "id"},
+    # the pinned identity of a Ket peer (21 §8.4) travels with its integration
+    "ket_peers" => {:via, "integration_id", "integrations", "id"},
+    "ket_peer_schemas" =>
+      {:excluded, "a cache of the peer's Op schemas; the next handshake reads them"},
+    "ket_pairings" => {:excluded, "pairings in progress, 24 h"},
+    "peering_requests" => {:excluded, "pairing requests of other instances, 24 h"},
     "issue_activities" => {:via, "issue_id", "issues", "id"},
     "release_commits" => {:via, "release_id", "releases", "id"},
     "journey_node_counts" => {:via, "journey_id", "journeys", "id"},

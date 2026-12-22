@@ -70,6 +70,7 @@ Each name links to its meaning, type and default in the
 | Ingest | [`ingest_sync_hook_max_ms`](../reference/env-vars.md#ket_ingest_sync_hook_max_ms), [`ingest_skew_threshold_ms`](../reference/env-vars.md#ket_ingest_skew_threshold_ms) | [`wal_max_bytes`](../reference/env-vars.md#ket_wal_max_bytes) |
 | Crashes | [`crash_spool_retention_s`](../reference/env-vars.md#ket_crash_spool_retention_s), [`crash_spool_max_bytes`](../reference/env-vars.md#ket_crash_spool_max_bytes) | [`symbolizer_threads`](../reference/env-vars.md#ket_symbolizer_threads) |
 | Plugins | | [`plugins_enabled`](../reference/env-vars.md#ket_plugins_enabled) |
+| Ket to Ket | [`peering_requests`](../reference/env-vars.md#ket_peering_requests), [`instance_name`](../reference/env-vars.md#ket_instance_name) | |
 | Docs for the agent | `docs_mcp`, `docs_public_url`, `docs_auto_refresh`, `docs_bundle_url` | |
 
 The docs settings have [their own page](docs-settings.md).

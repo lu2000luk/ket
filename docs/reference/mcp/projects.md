@@ -358,9 +358,11 @@ Store instance settings. Permission `instance:admin`, risk write (idempotent) ·
 | `ingest_skew_threshold_ms` | integer \| null |  | KET_INGEST_SKEW_THRESHOLD_MS; null clears back to the default |
 | `ingest_sync_hook_max_ms` | integer \| null |  | KET_INGEST_SYNC_HOOK_MAX_MS; null clears back to the default |
 | `ingest_trusted_proxies` | string[] \| null |  | KET_INGEST_TRUSTED_PROXIES; null clears back to the default |
+| `instance_name` | string \| null |  | KET_INSTANCE_NAME; null clears back to the default |
 | `mcp_profile` | "full" \| "docs-only" \| null |  | KET_MCP_PROFILE; null clears back to the default |
 | `mcp_public_docs` | boolean \| null |  | KET_MCP_PUBLIC_DOCS; null clears back to the default |
 | `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
+| `peering_requests` | boolean \| null |  | KET_PEERING_REQUESTS; null clears back to the default |
 | `plugins_enabled` | boolean \| null |  | KET_PLUGINS_ENABLED; null clears back to the default |
 | `proxy_ranges_auto_update` | boolean \| null |  | KET_PROXY_RANGES_AUTO_UPDATE; null clears back to the default |
 | `public_url` | string \| null |  | KET_PUBLIC_URL; null clears back to the default |

@@ -35,6 +35,7 @@ settings, see the [reference](../reference/README.md).
   analytics source
 - [Git forges](forges.md): GitHub, GitLab, Bitbucket, Gitea and Forgejo as release and debug file sources
 - [Form platforms](form-platforms.md): Typeform, Tally, Google Forms and others as survey sources
+- [Ket to Ket](ket-to-ket.md): sharing data and Ops with another Ket instance, by key or pairing code
 
 ## Growth
 

@@ -672,6 +672,86 @@ export const ENV_GROUPS: { group: string; vars: EnvVar[] }[] = [
     ]
   },
   {
+    "group": "Ket to Ket (21 §8)",
+    "vars": [
+      {
+        "name": "KET_PEERING_REQUESTS",
+        "def": "off",
+        "help": "on: other Ket instances may ask this one for a pairing (an admin approves each); a dashboard window opens it for a while"
+      },
+      {
+        "name": "KET_INSTANCE_NAME",
+        "def": "",
+        "help": "the name other instances see (default: the host of KET_PUBLIC_URL)"
+      },
+      {
+        "name": "KET_PEERING_WINDOW_S",
+        "def": "1800",
+        "help": "how long an opened window takes pairing requests, seconds"
+      },
+      {
+        "name": "KET_PEERING_REQUEST_TTL_S",
+        "def": "86400",
+        "help": "how long a pairing request waits for an answer, and an approval for its requester, seconds"
+      },
+      {
+        "name": "KET_PEERING_REQUESTS_PER_HOUR",
+        "def": "10",
+        "help": "pairing requests one address (IPv6: one /64) may make per hour"
+      },
+      {
+        "name": "KET_PEERING_MAX_PENDING",
+        "def": "50",
+        "help": "pairing requests that may wait for an answer at once"
+      },
+      {
+        "name": "KET_PEERING_POLL_S",
+        "def": "5",
+        "help": "how often this instance asks whether its pairing was approved, seconds"
+      },
+      {
+        "name": "KET_PEERING_HANDSHAKE_S",
+        "def": "3600",
+        "help": "how often this instance repeats the handshake with each connected one, seconds"
+      },
+      {
+        "name": "KET_PEERING_TIMEOUT_MS",
+        "def": "10000",
+        "help": "timeout of one call to another Ket instance, milliseconds"
+      },
+      {
+        "name": "KET_PEERING_MAX_ANSWER_MB",
+        "def": "32",
+        "help": "largest answer read from another Ket instance, megabytes; all pages of its Op list count together"
+      },
+      {
+        "name": "KET_PEERING_MAX_HELLO_KB",
+        "def": "256",
+        "help": "largest handshake and pairing answer read from another Ket instance, kilobytes"
+      },
+      {
+        "name": "KET_PEERING_ALLOW_HTTP",
+        "def": "false",
+        "help": "true: connect to another Ket instance over plain http outside the private network (the share key is readable on the way)"
+      },
+      {
+        "name": "KET_PEERING_POLLS_PER_MIN",
+        "def": "60",
+        "help": "pairing requests and polls one address may send per minute, half of them at once"
+      },
+      {
+        "name": "KET_PEERING_KEEP_DAYS",
+        "def": "90",
+        "help": "how long decided pairing requests are kept, days"
+      },
+      {
+        "name": "KET_PEERING_MAX_GRACE_DAYS",
+        "def": "30",
+        "help": "longest time an old share key may still work after a rotation, days"
+      }
+    ]
+  },
+  {
     "group": "Railway (27 §4, §5, §21)",
     "vars": [
       {
