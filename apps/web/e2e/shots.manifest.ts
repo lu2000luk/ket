@@ -18,6 +18,7 @@ import { BROADCAST_SHOTS } from "./shots.broadcasts";
 import { CRASH_SHOTS } from "./shots.crash";
 import { DOCS_SHOTS } from "./shots.docs";
 import { GIT_SHOTS } from "./shots.git";
+import { GUARD_SHOTS } from "./shots.guards";
 import { HELPER_SHOTS } from "./shots.helpers";
 import { ICON_SHOTS } from "./shots.icons";
 import { insightShots } from "./shots.insights";
@@ -427,6 +428,25 @@ const adminSettingsOps = (info: unknown) => ({
         source: "env",
         restart: false,
       },
+      ...(
+        [
+          ["session_ttl_days", 14, 7, 1, 365, "days"],
+          ["upload_max_mb", 200, 200, 1, 2048, "MB"],
+          ["webhook_delivery_retention_days", 30, 30, 1, 365, "days"],
+          ["job_history_retention_days", 30, 90, 1, 365, "days"],
+        ] as const
+      ).map(([key, dflt, value, min, max, unit]) => ({
+        key,
+        env_var: `KET_${key.toUpperCase()}`,
+        type: "integer",
+        min,
+        max,
+        unit,
+        value,
+        default: dflt,
+        source: value === dflt ? "default" : "instance",
+        restart: false,
+      })),
     ],
   },
 });
@@ -757,6 +777,7 @@ const PAGE_SHOTS: Shot[] = [
   ...reportShots,
   ...AGENT_SHOTS,
   ...HELPER_SHOTS,
+  ...GUARD_SHOTS,
   ...GIT_SHOTS,
   ...ICON_SHOTS,
   ...OTEL_SHOTS,

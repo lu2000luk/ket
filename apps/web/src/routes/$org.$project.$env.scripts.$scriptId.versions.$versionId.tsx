@@ -352,15 +352,6 @@ function Diff({ from, to, fromLabel }: { from: string; to: string; fromLabel: st
   return (
     <Section
       title={t("versions.changes_since", { from: fromLabel })}
-      description={
-        diff
-          ? t("versions.changes_summary", {
-              files: formatNumber(files.length),
-              added: formatNumber(added),
-              removed: formatNumber(removed),
-            })
-          : "\u00a0"
-      }
       actions={
         <Tabs
           value={view}
@@ -390,6 +381,13 @@ function Diff({ from, to, fromLabel }: { from: string; to: string; fromLabel: st
               <AlertDescription className="font-mono">{capDiff(escalation)}</AlertDescription>
             </Alert>
           )}
+          <p className="text-meta text-muted-foreground">
+            {t("versions.changes_summary", {
+              files: formatNumber(files.length),
+              added: formatNumber(added),
+              removed: formatNumber(removed),
+            })}
+          </p>
           <ChangeChips diff={diff} />
           {/* sources gone (purged) or failing: one error, and each file falls back to its patch */}
           {view === "split" && sources.isError && (

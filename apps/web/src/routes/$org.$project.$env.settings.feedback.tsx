@@ -44,7 +44,7 @@ function FeedbackSettingsPage() {
         title={t("fb.ai_triage_env", { env: env.name })}
         description={t("fb.ai_triage_body")}
       >
-        <Loaded q={envQ}>
+        <Loaded q={envQ} rows={5}>
           {(e) => (
             <OpSettings
               value={e.effective as Record<string, unknown>}

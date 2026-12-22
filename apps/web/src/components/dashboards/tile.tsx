@@ -270,7 +270,10 @@ export function DashboardTile({
       return <ObsTileBody tile={tile} ctx={ctx} tick={tick} height={bodyPx} asTable={asTable} />;
     if (!insight)
       return insightsLoading ? (
-        <ChartSkeleton height={Math.max(bodyPx - 8, 40)} />
+        // stacked on a phone a tile is as tall as its content, at least a stat
+        <div className="max-lg:min-h-30">
+          <ChartSkeleton height={Math.max(bodyPx - 8, 40)} />
+        </div>
       ) : (
         <EmptyState
           variant="error"

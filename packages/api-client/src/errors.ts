@@ -39,7 +39,7 @@ export const CLIENT_ERRORS = {
     fix: {
       text: "Check your connection, then that Ket runs on its server.",
       command: CHECK,
-      docs: "hosting/troubleshooting.md#ket-does-not-start",
+      docs: "hosting/troubleshooting.md#ket-does-not-answer",
     },
   },
   bad_gateway: {

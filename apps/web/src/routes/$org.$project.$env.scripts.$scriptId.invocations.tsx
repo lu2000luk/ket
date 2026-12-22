@@ -173,7 +173,7 @@ function Invocations() {
   const filters: FilterDef[] = logsView
     ? [{ key: "level", label: t("invocations.level"), options: LEVELS.map(opt) }]
     : [
-        ...(hooks.length > 0
+        ...(hooks.length > 0 || handlers.isPending
           ? [{ key: "hook", label: t("invocations.hook"), options: hooks.map(opt) }]
           : []),
         {

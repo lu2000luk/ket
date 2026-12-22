@@ -371,8 +371,9 @@ samp {
   ::after {
     /* biome-ignore lint/complexity/noImportantStyles: reduced motion must win over every component animation */
     animation-duration: 0.01ms !important;
+    /* 0s: any other duration makes every style change a transition of `all`, painted one frame late */
     /* biome-ignore lint/complexity/noImportantStyles: same */
-    transition-duration: 0.01ms !important;
+    transition-duration: 0s !important;
   }
 }
 

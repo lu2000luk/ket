@@ -212,7 +212,8 @@ export function PageHeader({
           </div>
         )}
       </ContextMenu>
-      {tabs && <PageTabs tabs={tabs} />}
+      {/* at the bottom, also while the header is held taller than what it shows yet */}
+      {tabs && <PageTabs tabs={tabs} className="mt-auto" />}
     </header>
   );
 }

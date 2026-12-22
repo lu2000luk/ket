@@ -142,10 +142,10 @@ that container (`docker compose exec ket /opt/ket/bin/ket-entry analytics status
 
 Exit codes: 0 ok, 1 failed, 2 usage error.
 
-## "Ket does not answer"
+## Ket does not answer
 
-The dashboard, `ket` and the SDKs say this, with the address they tried, when a request got no answer at all: the
-server is stopped, the address is wrong, or something between you and it (DNS, a firewall, the reverse proxy) drops the
+The dashboard, `ket` and the SDKs say this, or "Ket cannot be reached at" the address they tried, when a request got
+no answer at all: the server is stopped, the address is wrong, or something between you and it (DNS, a firewall, the reverse proxy) drops the
 connection. On the host, `docker ps` shows whether the container runs (`docker start ket` starts it, `docker logs ket`
 says why it stopped) and `curl -i http://127.0.0.1:<port>/_health/ready` whether it is ready. When it works there and
 not from your machine, look at the [reverse proxy](reverse-proxy.md) and the address in `KET_PUBLIC_URL`.
