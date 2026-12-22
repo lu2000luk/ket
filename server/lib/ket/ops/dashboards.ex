@@ -286,7 +286,13 @@ defmodule Ket.Ops.Dashboards.Create do
         variables: Dashboard.variables_schema(),
         icon: Icon.input(),
         private: Dashboard.private_schema(),
-        sidebar: Dashboard.sidebar_schema()
+        sidebar: Dashboard.sidebar_schema(),
+        from_dashboard_id: %Schema{
+          type: :string,
+          description:
+            "`dsh_` id of a dashboard to copy: its description, tiles, variables, icon, live settings and what its " <>
+              "Grafana import kept, where this call does not set them"
+        }
       },
       required: [:project_id, :name],
       additionalProperties: false
@@ -301,6 +307,7 @@ defmodule Ket.Ops.Dashboards.Create do
     insight; text tiles hold markdown; `w` is the width in twelfths, `h` the height in rows) and dashboard-level
     variables (date range, interval, filters, SQL params) that apply to every tile, and an optional icon.
     `private: true` keeps it to the caller; `sidebar: {"pinned": true}` pins it for everyone (insights:admin).
+    `from_dashboard_id` duplicates a dashboard under the new name.
     """,
     permission: "insights:write",
     resource_key: {:dashboard, :name},
@@ -333,10 +340,29 @@ defmodule Ket.Ops.Dashboards.Create do
     project_id = opts[:target].project_id
 
     with {:ok, icon} <- Icon.attrs(input, opts),
-         attrs = input |> Ket.Op.params() |> Map.drop([:project_id, :icon]) |> Map.merge(icon),
+         {:ok, copy} <- copy(actor, input.from_dashboard_id, opts[:target]),
+         attrs =
+           input
+           |> Ket.Op.params()
+           |> Map.drop([:project_id, :icon, :from_dashboard_id])
+           |> Map.merge(icon)
+           |> then(&Map.merge(copy, &1)),
          {:ok, attrs} <- Dashboard.ownership(attrs, nil, actor, opts[:target]),
          {:ok, d} <- Dashboards.create(project_id, attrs, actor.id) do
       {:ok, Dashboard.render(d, actor, opts[:target]), %{name: [nil, d.name]}}
+    end
+  end
+
+  defp copy(_actor, nil, _target), do: {:ok, %{}}
+
+  # the tiles the caller may see (15 §5.3)
+  defp copy(actor, id, target) do
+    with {:ok, d} <- Dashboard.fetch(actor, target.project_id, id) do
+      {:ok,
+       d
+       |> Dashboard.render(actor, target)
+       |> Map.take([:description, :tiles, :variables, :icon, :live, :live_step, :live_window_s])
+       |> Map.put(:grafana, Dashboards.grafana(d))}
     end
   end
 end

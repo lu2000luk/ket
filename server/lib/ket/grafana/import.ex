@@ -224,7 +224,8 @@ defmodule Ket.Grafana.Import do
 
   def plan(json, opts) when is_map(json) do
     with {:ok, d} <- unwrap(json) do
-      panels = d["panels"] |> maps() |> flatten() |> Enum.take(@max_panels)
+      d = tidy(d)
+      panels = d["panels"] |> flatten() |> Enum.take(@max_panels) |> Enum.map(&tidy_panel/1)
       sources = sources(d, panels, opts[:datasources] || %{})
       {vars, var_warnings} = variables(d, sources, opts[:values] || fn _, _, _ -> [] end)
       c = %{sources: sources, vars: vars, check: opts[:check] || fn _ -> :ok end}
@@ -317,6 +318,39 @@ defmodule Ket.Grafana.Import do
         do: {key, l[k]}
   end
 
+  # what the export reads back as it stands: a value of the wrong type would make every later export fail
+  defp tidy(d) do
+    d
+    |> Map.update!("panels", &maps/1)
+    |> only("__inputs", &is_list/1)
+    |> only("templating", &is_map/1)
+    |> then(fn d ->
+      d = if d["__inputs"], do: Map.update!(d, "__inputs", &maps/1), else: d
+      if d["templating"]["list"], do: update_in(d, ["templating", "list"], &maps/1), else: d
+    end)
+  end
+
+  defp tidy_panel(p) do
+    p =
+      p
+      |> only("gridPos", &is_map/1)
+      |> only("fieldConfig", &is_map/1)
+      |> only("panels", &is_list/1)
+      |> only("maxPerRow", &(is_integer(&1) and &1 > 0))
+
+    if p["gridPos"],
+      do: %{
+        p
+        | "gridPos" =>
+            Map.reject(p["gridPos"], fn {k, v} -> k in ~w(x y w h) and not cell?(v) end)
+      },
+      else: p
+  end
+
+  defp only(m, key, ok?), do: if(ok?.(m[key]), do: m, else: Map.delete(m, key))
+
+  defp cell?(n), do: is_number(n) and abs(n) <= 100_000
+
   # ---- panels in order ----
 
   # rows, and the panels inside collapsed ones, as one list in reading order: `{panel, section}`
@@ -335,24 +369,30 @@ defmodule Ket.Grafana.Import do
 
   defp opened(p), do: [p]
 
-  # `{panel (with the value filled in), original, repeat, copy?}`; a repeated row repeats its panels too
+  # `{panel (with the value filled in), original, repeat, copy?}`; a repeated row repeats its panels too. Lazy: a file
+  # can ask for millions of copies, and only the first ones are made
   defp repeated(panels, c) do
     panels
     |> sections()
-    |> Enum.flat_map(fn {row, children} ->
+    |> Stream.flat_map(fn {row, children} ->
       row |> values(c) |> section(row, children, c)
     end)
     |> Enum.take(@max_panels)
   end
 
   defp section([], row, children, c),
-    do: for(r <- List.wrap(row), do: {r, r, 0}) ++ Enum.flat_map(children, &copies(&1, c, %{}, 0))
+    do:
+      Stream.concat(
+        for(r <- List.wrap(row), do: {r, r, 0}),
+        Stream.flat_map(children, &copies(&1, c, %{}, 0))
+      )
 
   defp section(vs, row, children, c) do
-    for {v, n} <- Enum.with_index(vs),
-        p <- [row | children],
-        item <- section_copy(p, row, v, n, c),
-        do: item
+    vs
+    |> Stream.with_index()
+    |> Stream.flat_map(fn {v, n} ->
+      Stream.flat_map([row | children], &section_copy(&1, row, v, n, c))
+    end)
   end
 
   defp section_copy(row, row, v, n, _c), do: [{filled(row, row["repeat"], v), row, n}]
@@ -419,8 +459,10 @@ defmodule Ket.Grafana.Import do
     |> Enum.with_index(1)
     |> Enum.map_reduce({MapSet.new(), %{}, nil}, fn {{p, original, n}, i},
                                                     {seen, firsts, section} ->
-      base = if is_integer(p["id"]) and p["id"] >= 0, do: "g#{p["id"]}", else: "n#{i}"
-      key = unique(ket_id(p) || if(n > 0, do: "#{base}-#{n + 1}", else: base), seen, i)
+      base =
+        if is_integer(p["id"]) and p["id"] in 0..999_999_999_999, do: "g#{p["id"]}", else: "n#{i}"
+
+      key = unique(ket_id(p) || if(n > 0, do: "#{base}-#{n + 1}", else: base), seen)
       firsts = if n == 0, do: Map.put(firsts, original, key), else: firsts
       row? = p["type"] == "row"
       section = if row?, do: string(p["title"], "", 200), else: section
@@ -441,8 +483,16 @@ defmodule Ket.Grafana.Import do
 
   defp ket_id(_p), do: nil
 
-  defp unique(key, seen, i),
-    do: if(key in seen, do: "n#{i}-#{System.unique_integer([:positive])}", else: key)
+  # the same for the preview and the import: `skip` names these keys. A tile id has at most 32 characters
+  defp unique(key, seen) do
+    if key in seen,
+      do:
+        2
+        |> Stream.iterate(&(&1 + 1))
+        |> Stream.map(&"#{String.slice(key, 0, 26)}-d#{&1}")
+        |> Enum.find(&(&1 not in seen)),
+      else: key
+  end
 
   # ---- one panel ----
 
@@ -499,7 +549,7 @@ defmodule Ket.Grafana.Import do
   defp tile(%{"ket" => %{"tile" => %{"type" => type} = t, "hash" => hash}} = p, c)
        when type in @tile_types do
     if hash == Export.signature(p),
-      do: %{ket: true, tile: t, status: "ok"},
+      do: ket_tile(t),
       else: p |> Map.delete("ket") |> tile(c)
   end
 
@@ -529,6 +579,30 @@ defmodule Ket.Grafana.Import do
       do: queries(p, c),
       else: note(p, no_chart(p))
   end
+
+  # the hash is no signature: whoever wrote the file chose the job, so its button always asks first
+  defp ket_tile(%{"type" => "action", "action" => %{} = a} = t) do
+    defaults =
+      for %{"name" => name, "default" => v} <- maps(a["params"]),
+          v not in [nil, ""],
+          is_binary(name) do
+        "#{name} = #{v |> Jason.encode!() |> String.slice(0, 80)}"
+      end
+
+    with_args = if defaults == [], do: "", else: " with #{Enum.join(defaults, ", ")}"
+
+    %{
+      ket: true,
+      tile: Map.put(t, "action", Map.put(a, "confirm", true)),
+      status: "approximate",
+      notes: [
+        "a button that runs the job #{string(a["job"], "?", 100)} of your script #{string(a["script"], "?", 100)}#{with_args}: " <>
+          "it asks before each run. Leave it out if you do not trust this file"
+      ]
+    }
+  end
+
+  defp ket_tile(t), do: %{ket: true, tile: t, status: "ok"}
 
   defp no_chart(%{"libraryPanel" => %{}}),
     do:
@@ -599,9 +673,8 @@ defmodule Ket.Grafana.Import do
     conds =
       for %{"tag" => tag} = f <- maps(t["filters"]),
           is_binary(tag),
-          v = f["value"],
-          v not in [nil, "", []] do
-        values = v |> List.wrap() |> Enum.map(&to_string/1)
+          values = f["value"] |> List.wrap() |> Enum.filter(&scalar?/1) |> Enum.map(&to_string/1),
+          values not in [[], [""]] do
         quoted? = f["valueType"] not in ["int", "float", "duration", "keyword", "boolean"]
         lit = Enum.join(values, "|")
         op = if length(values) > 1, do: "=~", else: string(f["operator"], "=", 2)
@@ -611,6 +684,8 @@ defmodule Ket.Grafana.Import do
 
     "{ #{Enum.join(conds, " && ")} }"
   end
+
+  defp scalar?(v), do: is_binary(v) or is_number(v) or is_boolean(v)
 
   defp scope(s) when s in ["resource", "span"], do: s <> "."
   defp scope("intrinsic"), do: ""

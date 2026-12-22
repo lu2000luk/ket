@@ -32,6 +32,7 @@ export function ParamsBar({
             name={name}
             value={params[name]}
             source={src}
+            sources={sources}
             envId={envId}
             params={params}
             onCommit={commit}
@@ -90,15 +91,27 @@ export const paramLabel = (name: string) => {
 
 const RE_CHARS = /[.*+?^${}()[\]\\]/g;
 
+type Sources = Record<string, ParamSource> | undefined;
+/** Values listed from labels are plain text; a typed, constant or custom one may be a regex, as in Grafana. */
+const plain = (s: ParamSource | undefined) => !!s && s.kind !== "options";
+
 /**
  * A label source's selector with the other params filled in (`node_uname_info{job="$job"}`): several values (`a|b`)
  * or none match as a regex, as in a tile's query (`Ket.Obs.Tiles.Text`). LogQL needs one matcher that is not empty,
- * so there "none" is `.+`.
+ * so there "none" is `.+`. Inside a regex, the values of params with a label source (every param without `sources`)
+ * match as they are written.
  */
-export const fillSelector = (query: string, params: Record<string, string>, loki = false) =>
+export const fillSelector = (
+  query: string,
+  params: Record<string, string>,
+  loki = false,
+  sources?: Sources,
+) =>
   query.replace(
-    /(?<!\|)(=~|!~|!=|=)(\s*)"((?:[^"\\]|\\.)*)"/g,
-    (whole, op: string, sp: string, text: string) => {
+    /(?<!\|)(=~|!~|!=|=)(\s*)(?:"((?:[^"\\]|\\.)*)"|`([^`]*)`)/g,
+    (whole, op: string, sp: string, quoted?: string, raw?: string) => {
+      // a raw literal has no escapes: it is written as the "..." of the same string
+      const text = quoted ?? (raw ?? "").replace(/[\\"]/g, "\\$&").replace(/\n/g, "\\n");
       let regex = op.endsWith("~");
       const refs = /\$\{(\w+)(?::\w+)?\}|\$(\w+)|\[\[(\w+)\]\]/g;
       const names = [...text.matchAll(refs)].map((m) => m[1] ?? m[2] ?? m[3]);
@@ -110,7 +123,8 @@ export const fillSelector = (query: string, params: Record<string, string>, loki
         if (!Object.hasOwn(params, name)) return ref;
         const v = params[name];
         if (!v) return loki ? ".+" : ".*";
-        const parts = v.split("|").map((x) => (regex ? x.replace(RE_CHARS, "\\$&") : x));
+        const asText = regex && (!sources || plain(sources[name]));
+        const parts = v.split("|").map((x) => (asText ? x.replace(RE_CHARS, "\\$&") : x));
         const s = parts.length > 1 ? `(${parts.join("|")})` : parts[0];
         return s.replace(/[\\"]/g, "\\$&");
       });
@@ -118,6 +132,26 @@ export const fillSelector = (query: string, params: Record<string, string>, loki
       return `${to}${sp}"${filled}"`;
     },
   );
+
+/** A tile's config with the params picked from label values filled into its queries; the server fills the rest. */
+export function fillPicked<
+  C extends {
+    promql?: string;
+    logql?: string;
+    traceql?: string;
+    queries?: { query: string }[];
+  },
+>(config: C, params: Record<string, string>, sources: Sources): C {
+  const picked = Object.fromEntries(
+    Object.entries(params).filter(([k, v]) => v !== "" && plain(sources?.[k])),
+  );
+  if (Object.keys(picked).length === 0) return config;
+  const fill = (q: string) => fillSelector(q, picked, false, sources);
+  const next = { ...config };
+  for (const k of ["promql", "logql", "traceql"] as const) if (next[k]) next[k] = fill(next[k]);
+  if (next.queries) next.queries = next.queries.map((q) => ({ ...q, query: fill(q.query) }));
+  return next;
+}
 
 interface VariableValue {
   value: string;
@@ -129,6 +163,7 @@ function ParamPicker({
   name,
   value,
   source,
+  sources = {},
   envId,
   params,
   onCommit,
@@ -136,6 +171,7 @@ function ParamPicker({
   name: string;
   value: string;
   source: ParamSource;
+  sources: Sources;
   envId: string;
   params: Record<string, string>;
   onCommit: (v: string) => void;
@@ -149,7 +185,7 @@ function ParamPicker({
       ...(source.metric ? { metric: source.metric } : {}),
       ...(source.label ? { label: source.label } : {}),
       ...(source.query
-        ? { query: fillSelector(source.query, params, source.kind === "loki_label") }
+        ? { query: fillSelector(source.query, params, source.kind === "loki_label", sources) }
         : {}),
     },
     { staleTime: 60_000, enabled: source.kind !== "options" },

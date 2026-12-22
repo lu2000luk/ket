@@ -131,6 +131,13 @@ export function tileSpan(tile: Tile) {
   };
 }
 
+/** A text tile that is one heading, one row high (a Grafana row): it is drawn on the page, over its tiles. */
+const isHeading = (tile: Tile) =>
+  tile.type === "text" &&
+  !tile.title &&
+  tile.h === 1 &&
+  /^#{1,6} .*$/.test(tile.text?.trim() ?? "");
+
 /** The dashboard context with a tile's `lock` (15 §5.1) applied: its own range and interval. */
 export function lockedCtx(tile: Tile, ctx: TileContext): TileContext {
   const range = tile.lock?.range;
@@ -330,6 +337,22 @@ export function DashboardTile({
       />
     );
   })();
+
+  if (isHeading(tile))
+    return (
+      <ContextMenu
+        actions={list}
+        className={cn("flex min-w-0 items-end gap-2 lg:self-end", span)}
+        style={style}
+        data-tile={tile.id}
+        data-heading
+      >
+        <div className="min-w-0 flex-1 overflow-hidden">{body}</div>
+        <div className="shrink-0" data-export-skip>
+          {menu}
+        </div>
+      </ContextMenu>
+    );
 
   // a stat, and a text or action tile without a title, have no header: the menu floats top right
   if (tile.type === "stat" || ((tile.type === "text" || tile.type === "action") && !tile.title))

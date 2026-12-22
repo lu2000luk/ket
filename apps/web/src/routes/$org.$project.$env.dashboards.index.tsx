@@ -178,10 +178,7 @@ function DashboardsList() {
                         {
                           project_id: project.id,
                           name: t("insights.copy_of", { name: d.name }),
-                          ...(d.description ? { description: d.description } : {}),
-                          ...(d.icon ? { icon: d.icon } : {}),
-                          tiles: d.tiles,
-                          variables: d.variables,
+                          from_dashboard_id: d.id,
                         },
                         {
                           onSuccess: (c) =>

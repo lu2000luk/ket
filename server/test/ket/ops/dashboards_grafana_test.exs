@@ -9,6 +9,7 @@ defmodule Ket.Ops.DashboardsGrafanaTest do
   alias Ket.{Error, Ops}
   alias Ket.Grafana.Import
   alias Ket.Insights.Dashboards
+  alias Ket.Ops.Dashboards.ImportGrafana
   alias Ket.Test.ConnectorsFixture
 
   @node Path.expand("../../fixtures/grafana/import/node.json", __DIR__)
@@ -124,6 +125,57 @@ defmodule Ket.Ops.DashboardsGrafanaTest do
              op(c, "import_grafana", %{"json" => %{json | "panels" => [panel]}})
 
     assert text =~ "is not a saved insight"
+  end
+
+  test "a copy exports the original panels too; the copied tiles are what the caller asked for",
+       c do
+    {:ok, d} = op(c, "import_grafana", %{"json" => c.json})
+
+    assert {:ok, copy} =
+             op(c, "create", %{"name" => "Copy of Hosts", "from_dashboard_id" => d.id})
+
+    assert copy.id != d.id
+    assert {copy.tiles, copy.variables} == {d.tiles, d.variables}
+    {:ok, a} = op(c, "export_grafana", %{"id" => d.id})
+    {:ok, b} = op(c, "export_grafana", %{"id" => copy.id})
+    assert b.dashboard == %{a.dashboard | "title" => "Copy of Hosts"}
+
+    assert {:ok, %{tiles: [], description: "mine"}} =
+             op(c, "create", %{
+               "name" => "Empty",
+               "description" => "mine",
+               "tiles" => [],
+               "from_dashboard_id" => d.id
+             })
+
+    assert {:error, %Error{code: :not_found}} =
+             op(c, "create", %{
+               "name" => "X",
+               "from_dashboard_id" => "dsh_01h455vb4pex5vsknk084sn02q"
+             })
+  end
+
+  test "the values are queried before the write transaction", c do
+    input = %{
+      json: c.json,
+      url: nil,
+      env_id: c.env,
+      datasources: nil,
+      skip: nil,
+      name: nil,
+      icon: nil,
+      private: nil
+    }
+
+    {:ok, target} = Ops.resolve(:project, %{project_id: c.project})
+
+    assert {:ok, opts} =
+             ImportGrafana.prepare(c.admin, input, target: target)
+
+    assert %{name: "Hosts", tiles: [_ | _]} = opts[:plan]
+    # run/3 takes that plan: the JSON is not read again
+    assert {:ok, %{name: "Hosts"}, _} =
+             ImportGrafana.run(c.admin, %{input | json: nil}, opts)
   end
 
   test "an environment of another project, no input, both inputs", c do

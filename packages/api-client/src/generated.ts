@@ -19325,6 +19325,8 @@ export interface Ops {
   "dashboards.create": {
     input: {
       description?: string;
+      /** `dsh_` id of a dashboard to copy: its description, tiles, variables, icon, live settings and what its Grafana import kept, where this call does not set them */
+      from_dashboard_id?: string;
       /** sets the icon; null removes it. emoji: value = one emoji. icon: value = a Lucide icon name (kebab case), color? = brand, success, warning, destructive, info, chart-1, chart-2, chart-3, chart-4, chart-5, chart-6, chart-7, chart-8, chart-9, chart-10. image: data = a base64 PNG, WebP or SVG (at most 256 KB; SVGs are sanitized), or value = an image icon already uploaded. */
       icon?: {
         color?: "brand" | "success" | "warning" | "destructive" | "info" | "chart-1" | "chart-2" | "chart-3" | "chart-4" | "chart-5" | "chart-6" | "chart-7" | "chart-8" | "chart-9" | "chart-10";

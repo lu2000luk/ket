@@ -172,7 +172,7 @@ the JSON). The preview shows what every panel becomes before anything is written
 | Status | Meaning |
 |---|---|
 | Ready | the tile shows what the panel showed |
-| Partly | the tile works, the line below it says what is missing (a transformation, a second query, a gauge drawn as a number) |
+| Partly | the tile works, the line below it says what is missing (a transformation, a second query, a gauge drawn as a number) or what an action button runs |
 | Unsupported | the query uses something Ket's query language lacks; the tile keeps the query and says what, and **Edit query** fixes it |
 | As a note | Ket has no chart for the panel type; a text tile says so |
 
@@ -190,7 +190,7 @@ larger one: per tile, per row, or "Keep the first 50".
 | several queries in a panel | one tile with up to 10 queries, PromQL, LogQL and TraceQL mixed |
 | rows | headings; a repeated panel or row is made once per current value of its variable |
 | units, decimals, min, max, thresholds, legend | kept |
-| `label_values()`, `custom`, `interval`, `textbox`, `constant` variables | dashboard params (`$node`, `${node:regex}` and `[[node]]` work in queries and titles) |
+| `label_values()`, `custom`, `interval`, `textbox`, `constant` variables | dashboard params (`$node`, `${node:regex}` and `[[node]]` work in queries and titles; a value picked from `label_values()` matches as it is written, a typed or constant one inside `=~` is a regex) |
 | other variables, annotations, transformations, overrides, value mappings | not applied; kept for the export |
 
 Only the classic dashboard JSON is read, not Grafana's v2 (`elements`) schema: in Grafana's export dialog pick the
@@ -202,8 +202,11 @@ curl -X POST "$KET_URL/api/v1/projects/$PROJECT/dashboards/grafana" \
   -d '{"env_id": "env_…", "url": "https://grafana.com/grafana/dashboards/1860-node-exporter-full/", "skip": ["g17"]}'
 ```
 
-A download may take `KET_GRAFANA_IMPORT_TIMEOUT_MS` and be `KET_GRAFANA_IMPORT_MAX_KB` large. It goes out through
-Ket's egress rules, so a private address needs to be allowed there first.
+A download may take `KET_GRAFANA_IMPORT_TIMEOUT_MS` and be `KET_GRAFANA_IMPORT_MAX_KB` large. A Grafana on your
+private network works; loopback, link-local and cloud metadata addresses are refused, so import the JSON file there.
+
+An export of another Ket can hold action buttons. The preview names the script and job each one runs, and an imported
+button always asks before it runs: leave it out when you do not trust the file.
 
 ## Export a dashboard to Grafana JSON
 

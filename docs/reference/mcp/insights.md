@@ -226,6 +226,7 @@ Create a dashboard. Permission `insights:write`, risk write · REST: [`dashboard
 |---|---|---|---|
 | `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
 | `description` | string |  |  |
+| `from_dashboard_id` | string |  | `dsh_` id of a dashboard to copy: its description, tiles, variables, icon, live settings and what its Grafana import kept, where this call does not set them |
 | `icon` | object \| null |  | sets the icon; null removes it. emoji: value = one emoji. icon: value = a Lucide icon name (kebab case), color? = brand, success, warning, destructive, info, chart-1, chart-2, chart-3, chart-4, chart-5, chart-6, chart-7, chart-8, chart-9, chart-10. image: data = a base64 PNG, WebP or SVG (at most 256 KB; SVGs are sanitized), or value = an image icon already uploaded.  |
 | `name` | string | yes |  |
 | `private` | boolean |  | true: only the caller (a member) lists and opens it; false: the whole project |

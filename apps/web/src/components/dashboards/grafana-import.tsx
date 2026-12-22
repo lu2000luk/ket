@@ -5,7 +5,7 @@ import { FileJson, Minus, Plus, Upload } from "lucide-react";
 import { type ReactNode, useMemo, useRef, useState } from "react";
 import { Choice } from "@/components/data/parts";
 import { StatusBadge, type Tone } from "@/components/status-badge";
-import { type ActionList, ContextMenu, copyAction } from "@/components/ui/action-menu";
+import { type ActionList, ActionMenu, ContextMenu, copyAction } from "@/components/ui/action-menu";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -413,10 +413,10 @@ function TileRow({
     <ContextMenu
       actions={actions}
       render={<li />}
-      className="border-t transition-colors first:border-t-0 hover:bg-accent/50"
+      className="flex items-start border-t transition-colors first:border-t-0 hover:bg-accent/50"
     >
       {/* biome-ignore lint/a11y/noLabelWithoutControl: the Checkbox inside is the control */}
-      <label className="flex min-h-9 min-w-0 cursor-pointer items-start gap-3 px-3 py-2">
+      <label className="flex min-h-9 min-w-0 flex-1 cursor-pointer items-start gap-3 py-2 ps-3">
         <Checkbox
           aria-label={t("gjson.keep", { name })}
           className="mt-0.5"
@@ -451,6 +451,12 @@ function TileRow({
           className="mt-0.5 w-24 shrink-0 text-meta"
         />
       </label>
+      <ActionMenu
+        actions={actions}
+        size="icon-xs"
+        label={t("insights.actions_for", { name })}
+        className="mx-1.5 my-1.5"
+      />
     </ContextMenu>
   );
 }
@@ -592,7 +598,7 @@ function DropZone({
         onFile(e.dataTransfer.files[0]);
       }}
       className={cn(
-        "flex min-h-52 flex-1 flex-col items-center justify-center gap-3 rounded-xl border border-dashed p-6 pt-12 text-center transition-colors",
+        "flex min-h-52 flex-1 flex-col items-center justify-center gap-3 rounded-xl border border-muted-foreground/50 border-dashed p-6 pt-12 text-center transition-colors",
         over && "border-ring bg-brand-subtle",
       )}
     >

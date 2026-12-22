@@ -496,18 +496,22 @@ defmodule Ket.Ops.Dashboards.ImportGrafana do
     ]
 
   @impl true
-  # the URL is fetched outside the transaction
-  def prepare(_actor, input, opts) do
-    with {:ok, json} <- GrafanaShape.json(input), do: {:ok, Keyword.put(opts, :json, json)}
+  # the URL is fetched and the variables' values are queried outside the transaction
+  def prepare(actor, input, opts) do
+    with {:ok, plan} <- plan(actor, input, opts), do: {:ok, Keyword.put(opts, :plan, plan)}
+  end
+
+  defp plan(actor, input, opts) do
+    with {:ok, target} <- GrafanaShape.env(opts[:target], input.env_id),
+         {:ok, json} <- GrafanaShape.json(input),
+         do: GrafanaShape.plan(actor, input, json, target, opts)
   end
 
   @impl true
   def run(actor, input, opts) do
     project = opts[:target]
 
-    with {:ok, target} <- GrafanaShape.env(project, input.env_id),
-         {:ok, json} <- if(opts[:json], do: {:ok, opts[:json]}, else: GrafanaShape.json(input)),
-         {:ok, plan} <- GrafanaShape.plan(actor, input, json, target, opts),
+    with {:ok, plan} <- if(opts[:plan], do: {:ok, opts[:plan]}, else: plan(actor, input, opts)),
          {:ok, attrs} <- Import.attrs(plan, input.skip || [], input.name),
          {:ok, icon} <- Icon.attrs(input, opts),
          {:ok, attrs} <-

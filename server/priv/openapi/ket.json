@@ -213086,7 +213086,7 @@
       },
       "post": {
         "callbacks": {},
-        "description": "Creates a dashboard of the project: a name, optional tiles (insight, stat and view tiles name a saved\ninsight; text tiles hold markdown; `w` is the width in twelfths, `h` the height in rows) and dashboard-level\nvariables (date range, interval, filters, SQL params) that apply to every tile, and an optional icon.\n`private: true` keeps it to the caller; `sidebar: {\"pinned\": true}` pins it for everyone (insights:admin).\n",
+        "description": "Creates a dashboard of the project: a name, optional tiles (insight, stat and view tiles name a saved\ninsight; text tiles hold markdown; `w` is the width in twelfths, `h` the height in rows) and dashboard-level\nvariables (date range, interval, filters, SQL params) that apply to every tile, and an optional icon.\n`private: true` keeps it to the caller; `sidebar: {\"pinned\": true}` pins it for everyone (insights:admin).\n`from_dashboard_id` duplicates a dashboard under the new name.\n",
         "operationId": "dashboards.create",
         "parameters": [
           {
@@ -213110,6 +213110,12 @@
                 "properties": {
                   "description": {
                     "maxLength": 1000,
+                    "type": "string",
+                    "x-struct": null,
+                    "x-validate": null
+                  },
+                  "from_dashboard_id": {
+                    "description": "`dsh_` id of a dashboard to copy: its description, tiles, variables, icon, live settings and what its Grafana import kept, where this call does not set them",
                     "type": "string",
                     "x-struct": null,
                     "x-validate": null

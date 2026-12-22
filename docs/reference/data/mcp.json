@@ -96336,7 +96336,7 @@
         "readOnlyHint": false,
         "title": "Create a dashboard"
       },
-      "description": "Create a dashboard.\n\nCreates a dashboard of the project: a name, optional tiles (insight, stat and view tiles name a saved\ninsight; text tiles hold markdown; `w` is the width in twelfths, `h` the height in rows) and dashboard-level\nvariables (date range, interval, filters, SQL params) that apply to every tile, and an optional icon.\n`private: true` keeps it to the caller; `sidebar: {\"pinned\": true}` pins it for everyone (insights:admin).\n\nRisk: write. Permission: insights:write.\nExample input: {\"description\":\"Weekly growth review\",\"name\":\"Growth\",\"project_id\":\"prj_01h455vb4pex5vsknk084sn02q\",\"tiles\":[{\"insight_id\":\"ins_01h455vb4pex5vsknk084sn02q\",\"type\":\"insight\"},{\"text\":\"## Notes\",\"type\":\"text\"}],\"variables\":{\"interval\":\"day\",\"range\":\"30d\"}}",
+      "description": "Create a dashboard.\n\nCreates a dashboard of the project: a name, optional tiles (insight, stat and view tiles name a saved\ninsight; text tiles hold markdown; `w` is the width in twelfths, `h` the height in rows) and dashboard-level\nvariables (date range, interval, filters, SQL params) that apply to every tile, and an optional icon.\n`private: true` keeps it to the caller; `sidebar: {\"pinned\": true}` pins it for everyone (insights:admin).\n`from_dashboard_id` duplicates a dashboard under the new name.\n\nRisk: write. Permission: insights:write.\nExample input: {\"description\":\"Weekly growth review\",\"name\":\"Growth\",\"project_id\":\"prj_01h455vb4pex5vsknk084sn02q\",\"tiles\":[{\"insight_id\":\"ins_01h455vb4pex5vsknk084sn02q\",\"type\":\"insight\"},{\"text\":\"## Notes\",\"type\":\"text\"}],\"variables\":{\"interval\":\"day\",\"range\":\"30d\"}}",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -96346,6 +96346,10 @@
           },
           "description": {
             "maxLength": 1000,
+            "type": "string"
+          },
+          "from_dashboard_id": {
+            "description": "`dsh_` id of a dashboard to copy: its description, tiles, variables, icon, live settings and what its Grafana import kept, where this call does not set them",
             "type": "string"
           },
           "icon": {

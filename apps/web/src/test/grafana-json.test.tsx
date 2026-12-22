@@ -4,7 +4,7 @@ import { configure, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { parseDashboard, rowGroups } from "@/components/dashboards/grafana-import";
 import { reducePoints } from "@/components/dashboards/obs-tile";
-import { fillSelector } from "@/components/dashboards/params-bar";
+import { fillPicked, fillSelector } from "@/components/dashboards/params-bar";
 import type { OpName } from "@/lib/api";
 import { fillTitle } from "@/lib/dashboards";
 import { thresholdColor, unitFormat } from "@/lib/grafana-units";
@@ -136,6 +136,30 @@ describe("Grafana helpers", () => {
     expect(fillSelector('up{job="$other"}', { job: "x" })).toBe('up{job="$other"}');
   });
 
+  it("matches a picked value as it is written and leaves regexes to who wrote them", () => {
+    const sources = {
+      mount: { kind: "prom_label", label: "mountpoint", multi: true },
+      env: { kind: "options", options: ["prod.*"] },
+    } as const;
+    const params = { mount: "/mnt/a+b|x (old)", env: "prod.*", job: "node|.*exporter", none: "" };
+    const q = 'x{m=~"$mount",e=~"$env",j=~"$job",n="$none"}';
+    const picked = 'x{m=~"(/mnt/a\\\\+b|x \\\\(old\\\\))",e=~"$env",j=~"$job",n="$none"}';
+    expect(fillPicked({ promql: q }, params, sources as never)).toEqual({ promql: picked });
+    expect(
+      fillPicked({ queries: [{ lang: "promql", query: q }] }, params, sources as never),
+    ).toEqual({ queries: [{ lang: "promql", query: picked }] });
+    // a raw literal becomes the quoted one of the same string
+    expect(fillPicked({ logql: "{m=~`$mount\\d`}" }, { mount: "a.b" }, sources as never)).toEqual({
+      logql: '{m=~"a\\\\.b\\\\d"}',
+    });
+    const same = { promql: q };
+    expect(fillPicked(same, params, undefined)).toBe(same);
+    // a picker's own selector: a constant's regex stays one
+    expect(fillSelector('up{j=~"$job"}', params, false, sources as never)).toBe(
+      'up{j=~"(node|.*exporter)"}',
+    );
+  });
+
   it("groups tiles by row and refuses JSON that is no object", () => {
     expect(rowGroups(TILES as never).map((g) => [g.head?.key, g.tiles.map((x) => x.key)])).toEqual([
       ["g1", ["g2", "g3"]],
@@ -171,6 +195,12 @@ describe("Import Grafana dashboard", () => {
         api.calls.filter((c) => c.name === "dashboards.import_grafana_preview").at(-1)?.input,
       ).toMatchObject({ json: { title: "Node Exporter" }, datasources: { DS_PROM: "loki" } }),
     );
+
+    // the row's menu, without a right click
+    await r.user.click(dlg.getByRole("button", { name: "Actions for Used" }));
+    await r.user.click(await r.findByRole("menuitem", { name: "Leave out the whole row" }));
+    expect(dlg.getByText("3 of 50 tiles")).toBeTruthy();
+    await r.user.click(dlg.getByRole("checkbox", { name: "Keep Memory" }));
 
     await r.user.click(dlg.getByRole("button", { name: "Leave out unsupported" }));
     await r.user.click(dlg.getByRole("checkbox", { name: "Keep Memory" }));
@@ -212,6 +242,20 @@ describe("Import Grafana dashboard", () => {
 });
 
 describe("imported tiles and export", () => {
+  it("duplicates on the server, with what the import kept", async () => {
+    const api = apiWith({ "dashboards.create": () => dashboard([]) });
+    const r = renderRoute(`${BASE}/dashboards`, { api });
+    await r.user.click(await r.findByRole("button", { name: "Actions for Nodes" }));
+    await r.user.click(await r.findByRole("menuitem", { name: "Duplicate" }));
+    await waitFor(() =>
+      expect(api.calls.find((c) => c.name === "dashboards.create")?.input).toEqual({
+        project_id: "prj_app",
+        name: "Nodes (copy)",
+        from_dashboard_id: "dsh_1",
+      }),
+    );
+  });
+
   it("fixes the query of an unsupported tile", async () => {
     const api = apiWith({
       "dashboards.get": () =>

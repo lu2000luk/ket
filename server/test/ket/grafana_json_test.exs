@@ -399,6 +399,7 @@ defmodule Ket.GrafanaJSONTest do
           "options" => a,
           "datasource" => b,
           "repeat" => a,
+          "maxPerRow" => b,
           "transformations" => a,
           "yaxes" => b,
           "ket" => a
@@ -420,7 +421,8 @@ defmodule Ket.GrafanaJSONTest do
                          "current" => a,
                          "datasource" => b
                        },
-                       %{"name" => "c", "type" => "custom", "query" => a, "label" => b}
+                       %{"name" => "c", "type" => "custom", "query" => a, "label" => b},
+                       %{"name" => "x", "type" => "constant", "query" => "a|b"}
                      ]
                    },
                    "annotations" => b,
@@ -429,7 +431,88 @@ defmodule Ket.GrafanaJSONTest do
                  })
 
         assert is_binary(plan.name)
+
+        # and what it keeps exports: a panel of its own, one that repeats, one without a chart, changed or not
+        {d, g} = imported(plan)
+        assert %{"panels" => [_ | _]} = export({d, g})
+        tiles = Enum.map(d.tiles, &Map.merge(&1, %{"w" => 3, "viz" => %{"unit" => "s"}}))
+        assert %{"panels" => [_ | _]} = export({%{d | tiles: tiles}, g})
       end
+
+      # a repeat over a constant with a junk maxPerRow, whole dashboard fields and hashed panels of junk
+      for a <- junk ++ [0, 1.5, -1] do
+        p = %{"id" => 1, "type" => "stat", "repeat" => "x", "maxPerRow" => a, "gridPos" => a}
+
+        search = %{
+          "queryType" => "traceqlSearch",
+          "filters" => [%{"tag" => "t", "value" => a}, %{"tag" => "u", "value" => [a]}]
+        }
+
+        json = %{
+          "panels" => [
+            Map.put(p, "targets", [%{"expr" => "up"}]),
+            %{"type" => "traces", "targets" => [search], "datasource" => %{"type" => "tempo"}},
+            %{
+              "type" => "text",
+              "options" => a,
+              "targets" => [a, %{"url_options" => a}],
+              "ket" => %{"tile" => %{"type" => "text", "text" => "x"}, "hash" => "x"}
+            },
+            %{"type" => "row", "collapsed" => true, "panels" => a}
+          ],
+          "templating" => if(a == 0, do: %{"list" => 0}, else: a),
+          "__inputs" => a
+        }
+
+        repeats = %{"list" => [%{"name" => "x", "type" => "constant", "query" => "a|b"}]}
+
+        for json <- [json, %{json | "templating" => repeats}],
+            do: assert(%{"panels" => [_ | _]} = json |> plan!() |> imported() |> export())
+      end
+    end
+
+    test "copies of repeats stop at the panel limit instead of being made first" do
+      many = 1..50 |> Enum.map_join("|", &"v#{&1}")
+      vars = for n <- ["r", "p"], do: %{"name" => n, "type" => "constant", "query" => many}
+
+      panels =
+        for i <- 1..999,
+            do: %{"id" => i, "type" => "text", "repeat" => "p", "options" => %{"content" => "$p"}}
+
+      row = %{"id" => 1000, "type" => "row", "repeat" => "r"}
+      json = %{"panels" => [row | panels], "templating" => %{"list" => vars}}
+
+      # 2.5 million copies otherwise: the work done is bounded, whatever the machine
+      {:reductions, before} = Process.info(self(), :reductions)
+      assert length(plan!(json).tiles) == 1000
+      {:reductions, now} = Process.info(self(), :reductions)
+      assert now - before < 50_000_000
+    end
+
+    test "panels that share an id get the same keys every time" do
+      panels = for t <- ["a", "b", "c"], do: %{"id" => 7, "type" => "text", "title" => t}
+      keys = fn -> for t <- plan!(%{"panels" => panels}).tiles, do: t.key end
+      assert keys.() == ["g7", "g7-d2", "g7-d3"]
+      assert keys.() == keys.()
+    end
+
+    test "an action button in a file asks first, and the preview says what it runs" do
+      action = %{
+        "script" => "ops",
+        "job" => "wipe",
+        "label" => "Refresh",
+        "confirm" => false,
+        "params" => [%{"name" => "all", "type" => "boolean", "default" => true}]
+      }
+
+      d = dashboard([%{"type" => "action", "action" => action}])
+      assert [t] = {d, nil} |> export() |> plan!() |> Map.get(:tiles)
+      assert t.tile["action"] == %{action | "confirm" => true}
+      assert t.status == "approximate"
+      assert [note] = t.notes
+
+      assert note =~
+               "runs the job wipe of your script ops with all = true: it asks before each run"
     end
 
     test "more than 50 tiles: the keys to leave out" do

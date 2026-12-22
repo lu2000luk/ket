@@ -359,14 +359,18 @@ defmodule Ket.Grafana.Export do
   @spec signature(map()) :: String.t()
   def signature(p) do
     targets =
-      for t <- List.wrap(p["targets"]) do
-        t["expr"] || t["query"] || get_in(t, ["url_options", "data"]) ||
+      for %{} = t <- List.wrap(p["targets"]) do
+        t["expr"] || t["query"] || field(t["url_options"], "data") ||
           Map.drop(t, ["datasource"])
       end
 
-    text = if p["type"] == "text", do: get_in(p, ["options", "content"])
+    text = if p["type"] == "text", do: field(p["options"], "content")
     [p["type"], targets, text] |> Generate.hash() |> binary_part(0, 16)
   end
+
+  # an import hashes panels of any shape
+  defp field(%{} = m, key), do: m[key]
+  defp field(_, _key), do: nil
 
   # ---- tiles as panels ----
 

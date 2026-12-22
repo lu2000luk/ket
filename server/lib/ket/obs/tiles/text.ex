@@ -8,7 +8,9 @@ defmodule Ket.Obs.Tiles.Text do
   `$__rate_interval`, `$__auto`, `$__range`, `$__range_s`, `$__range_ms`, `$__from` and `$__to`
   (https://grafana.com/docs/grafana/latest/dashboards/variables/add-template-variables/#global-variables). An empty
   param means "every value": inside a regex matcher (`=~`, `!~`) it is `.*` (`.+` for a whole LogQL matcher, whose
-  selectors must not match the empty string), and `label="$param"` becomes that regex matcher. A `$name` that is neither stays as written; `${name}` empties.
+  selectors must not match the empty string), and `label="$param"` becomes that regex matcher. A `$name` that is
+  neither stays as written; `${name}` empties. Values are escaped for their string literal only: inside a regex matcher
+  a value is a regex (the dashboard escapes the ones picked from a list of label values before it asks).
   """
 
   alias Ket.Error
@@ -17,8 +19,9 @@ defmodule Ket.Obs.Tiles.Text do
   # Grafana's $__rate_interval: at least four scrapes of 15 s (its default scrape interval)
   @scrape_s 15
   @ref ~r/\$\{(\w+)(?::[^}]*)?\}|\[\[(\w+)(?::[^\]]*)?\]\]|\$(\w+)/
-  @regex_matcher ~r/(=~|!~)(\s*)("(?:[^"\\]|\\.)*"|`[^`]*`)/
-  @equals ~r/(?<![=!<>~|])=(\s*)(["`])(\$\w+|\$\{\w+(?::[^}]*)?\}|\[\[\w+(?::[^\]]*)?\]\])\2/
+  @literal ~r/"(?:[^"\\]|\\.)*"|`([^`]*)`/
+  @regex_matcher ~r/(=~|!~)(\s*)"((?:[^"\\]|\\.)*)"/
+  @equals ~r/(?<![=!<>~|])=(\s*)"(\$\w+|\$\{\w+(?::[^}]*)?\}|\[\[\w+(?::[^\]]*)?\]\])"/
   @parsers %{"promql" => PromQL.Parser, "logql" => LogQL.Parser, "traceql" => TraceQL.Parser}
 
   @doc "`text` of `lang` with `vars` (and the built-ins of window `w`) filled in."
@@ -27,21 +30,28 @@ defmodule Ket.Obs.Tiles.Text do
     vars = Map.merge(vars, builtins(w))
 
     text =
-      Regex.replace(@equals, text, fn whole, space, q, ref ->
-        if refs(ref, vars, "") == "", do: "=~" <> space <> q <> every(lang) <> q, else: whole
+      Regex.replace(@equals, quoted(lang, text), fn whole, space, ref ->
+        if refs(ref, vars, "") == "", do: ~s(=~#{space}"#{every(lang)}"), else: whole
       end)
 
     @regex_matcher
     |> Regex.replace(text, fn _m, op, space, lit ->
-      q = String.first(lit)
-
-      case refs(String.slice(lit, 1..-2//1), vars, ".*") do
-        ".*" when lang == "logql" and op == "=~" -> op <> space <> q <> every(lang) <> q
-        v -> op <> space <> q <> v <> q
+      case refs(lit, vars, ".*") do
+        ".*" when lang == "logql" and op == "=~" -> ~s(#{op}#{space}"#{every(lang)}")
+        v -> ~s(#{op}#{space}"#{v}")
       end
     end)
     |> refs(vars, "")
   end
+
+  # a raw `...` literal has no escapes, so one with a variable is written as the "..." of the same string
+  defp quoted(lang, text) when is_map_key(@parsers, lang) do
+    Regex.replace(@literal, text, fn lit, raw ->
+      if raw =~ @ref, do: ~s("#{escape(raw)}"), else: lit
+    end)
+  end
+
+  defp quoted(_legend, text), do: text
 
   defp every("logql"), do: ".+"
   defp every(_lang), do: ".*"
@@ -97,7 +107,12 @@ defmodule Ket.Obs.Tiles.Text do
   end
 
   # a param stays inside its string literal
-  defp escape(v), do: v |> String.replace("\\", "\\\\") |> String.replace("\"", "\\\"")
+  defp escape(v),
+    do:
+      v
+      |> String.replace("\\", "\\\\")
+      |> String.replace("\"", "\\\"")
+      |> String.replace("\n", "\\n")
 
   defp builtins(nil), do: %{}
 

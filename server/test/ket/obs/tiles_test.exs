@@ -430,6 +430,13 @@ defmodule Ket.Obs.TilesTest do
     assert fill.("logql", ~S'{app=~"$app"} |= "$q" | json [$__auto]', %{"app" => "", "q" => ""}) ==
              ~S'{app=~".+"} |= "" | json [30s]'
 
+    # a raw literal has no escapes: with a variable it becomes the quoted one of the same string, and stays closed
+    assert fill.("promql", ~S'x{a=~`^/\w+$a`,b=`\d`,c="`$a"}', %{"a" => ~S|\.x`"|}) ==
+             ~S'x{a=~"^/\\w+\\.x`\"",b=`\d`,c="`\\.x`\""}'
+
+    assert {:ok, :logs} = Tiles.check("logql", "{a=~`.+`} |= `$a`", %{"a" => ~S|C:\x`y|})
+    assert fill.("logql", "{a=~`$a`}", %{"a" => ""}) == ~S'{a=~".+"}'
+
     assert Tiles.Text.legend("{{ job }}/{{mode}}", %{"job" => "a"}) == "a/"
     assert Tiles.Text.legend("__auto", %{}) == nil
 

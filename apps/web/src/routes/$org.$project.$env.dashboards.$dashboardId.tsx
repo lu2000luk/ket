@@ -493,7 +493,8 @@ function DashboardView({ dashboard: d }: { dashboard: Dashboard }) {
           >
             <section
               aria-label={t("dash.tiles")}
-              className="grid grid-cols-12 lg:auto-rows-(--row)"
+              // a heading sits at the bottom of its row: the first one needs no space over it
+              className="grid grid-cols-12 lg:auto-rows-(--row) lg:has-[>[data-heading]:first-child]:-mt-12"
               style={{ "--row": `${ROW_PX}px`, gap: `${GAP_PX}px` } as CSSProperties}
             >
               {d.tiles.map((tile, i) => {

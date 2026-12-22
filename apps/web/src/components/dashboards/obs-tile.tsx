@@ -54,6 +54,7 @@ import {
 import { cn } from "@/lib/utils";
 import { seriesLabel } from "./external-tile";
 import { useLiveTile } from "./live";
+import { fillPicked, paramStrings } from "./params-bar";
 import type { TileContext } from "./tile";
 
 export const OBS_TILE_TYPES = [
@@ -197,7 +198,11 @@ export function obsTileInput(
   return {
     env_id: ctx.envId,
     type: tile.type,
-    config: tile.config ?? {},
+    config: fillPicked(
+      (tile.config ?? {}) as ObsConfig,
+      paramStrings(params),
+      ctx.variables.param_sources,
+    ),
     from_ms: Date.parse(b.from),
     to_ms: Date.parse(b.to),
     ...(Object.keys(params).length ? { params } : {}),
@@ -243,7 +248,7 @@ export function ObsTileBody({
 }) {
   // "Refresh" moves the bounds: the tick is part of the input, so each refresh asks for a fresh window. The params
   // are keyed by value: the page builds `ctx.variables` anew on every render, which would re-read the clock each time
-  const paramsKey = JSON.stringify(ctx.variables.params ?? {});
+  const paramsKey = JSON.stringify([ctx.variables.params, ctx.variables.param_sources]);
   // a live board: streamed tiles draw the stream, node status refetches on a status change, the rest every 10 s
   const live = useLiveTile(tile.id);
   const streams = live?.streams;
@@ -1078,15 +1083,18 @@ function QueryRows({ rows, onChange }: { rows: QueryRow[]; onChange: (r: QueryRo
               }))}
               onChange={(v) => set(r.id, { lang: v as Lang })}
             />
-            <Input
-              size="sm"
-              aria-label={t("obs_tile.legend")}
-              value={r.legend}
-              onChange={(e) => set(r.id, { legend: e.target.value })}
-              maxLength={1000}
-              placeholder={`${t("obs_tile.legend")}, {{service_name}}`}
-              className="min-w-0 flex-1 font-mono"
-            />
+            {/* biome-ignore lint/a11y/noLabelWithoutControl: the Input inside is the control */}
+            <label className="flex min-w-0 flex-1 items-center gap-2 text-meta text-muted-foreground">
+              {t("obs_tile.legend")}
+              <Input
+                size="sm"
+                value={r.legend}
+                onChange={(e) => set(r.id, { legend: e.target.value })}
+                maxLength={1000}
+                placeholder="{{service_name}}"
+                className="min-w-0 flex-1 font-mono text-foreground"
+              />
+            </label>
             {rows.length > 1 && (
               <Button
                 type="button"
