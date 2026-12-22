@@ -1,0 +1,46 @@
+/api/default/v1/logs
+application/json
+{
+  "resourceLogs": [
+    {
+      "resource": {
+        "attributes": [
+          {
+            "key": "service.name",
+            "value": {
+              "stringValue": "checkout"
+            }
+          }
+        ]
+      },
+      "scopeLogs": [
+        {
+          "logRecords": [
+            {
+              "attributes": [
+                {
+                  "key": "order",
+                  "value": {
+                    "stringValue": "o-1"
+                  }
+                }
+              ],
+              "body": {
+                "stringValue": "payment declined"
+              },
+              "observedTimeUnixNano": "1793491200000000000",
+              "severityNumber": 17,
+              "severityText": "error",
+              "spanId": "",
+              "timeUnixNano": "1793491200000000000",
+              "traceId": ""
+            }
+          ],
+          "scope": {
+            "name": "ket.import"
+          }
+        }
+      ]
+    }
+  ]
+}

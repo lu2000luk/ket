@@ -1,0 +1,49 @@
+/v1/traces
+application/json
+{
+  "resourceSpans": [
+    {
+      "resource": {
+        "attributes": [
+          {
+            "key": "service.name",
+            "value": {
+              "stringValue": "checkout"
+            }
+          }
+        ]
+      },
+      "scopeSpans": [
+        {
+          "scope": {
+            "name": "ket.import"
+          },
+          "spans": [
+            {
+              "attributes": [
+                {
+                  "key": "http.route",
+                  "value": {
+                    "stringValue": "/items"
+                  }
+                }
+              ],
+              "endTimeUnixNano": "1793491200250000000",
+              "events": [],
+              "kind": 2,
+              "name": "GET /items",
+              "parentSpanId": "",
+              "spanId": "eee19b7ec3c1b174",
+              "startTimeUnixNano": "1793491200000000000",
+              "status": {
+                "code": 2,
+                "message": "boom"
+              },
+              "traceId": "5b8efff798038103d269b633813fc60c"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

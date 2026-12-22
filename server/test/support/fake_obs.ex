@@ -18,14 +18,20 @@ defmodule Ket.Test.FakeObs do
   and records every POST (`posts/1`: the path, headers and raw body), so export goldens check the wire. Checks
   `Authorization: Bearer <key>` when started with a key. `rate_limit(f, n)` makes the next `n` GETs answer 429
   with `Retry-After: 0`; `requests(f)` lists `{path, query}` of the GETs.
+
+  `start(data, key, vendor)` answers as one of the vendors of `Ket.Test.FakeObsVendors` (#398) instead: its paths, its
+  auth headers, reads by POST (listed in `requests/1` as `{path, body}`); OTLP export paths are still `posts/1`.
   """
   use Boundary, check: [in: false, out: false]
   import Plug.Conn
 
   alias Ket.Integrations.Obs.{Otlp, Wire}
+  alias Ket.Test.FakeObsVendors
 
-  def start(data \\ %{}, key \\ nil) do
+  def start(data \\ %{}, key \\ nil, vendor \\ nil) do
     st = %{
+      vendor: vendor,
+      retry_after: 0,
       spans: data[:spans] || [],
       logs: data[:logs] || [],
       samples: data[:samples] || [],
@@ -63,7 +69,9 @@ defmodule Ket.Test.FakeObs do
     end)
   end
 
-  def rate_limit(%{agent: a}, n), do: Agent.update(a, &%{&1 | limited: n})
+  def rate_limit(%{agent: a}, n, retry_after \\ 0),
+    do: Agent.update(a, &%{&1 | limited: n, retry_after: retry_after})
+
   def requests(%{agent: a}), do: Agent.get(a, &Enum.reverse(&1.requests))
   def posts(%{agent: a}), do: Agent.get(a, &Enum.reverse(&1.posts))
 
@@ -75,32 +83,74 @@ defmodule Ket.Test.FakeObs do
     st = Agent.get(agent, & &1)
 
     cond do
-      st.key && get_req_header(conn, "authorization") != ["Bearer " <> st.key] ->
-        json(conn, 401, %{"error" => "unauthorized"})
-
-      conn.method == "POST" ->
+      export?(conn, st) ->
         post = %{path: conn.request_path, headers: Map.new(conn.req_headers), body: body}
         Agent.update(agent, &%{&1 | posts: [post | &1.posts]})
         send_resp(conn, 204, "")
+
+      st.key && not authorized?(conn, st) ->
+        json(conn, 401, %{"error" => "unauthorized"})
 
       st.limited > 0 ->
         Agent.update(agent, &%{&1 | limited: &1.limited - 1})
 
         conn
-        |> put_resp_header("retry-after", "0")
+        |> put_resp_header("retry-after", to_string(st.retry_after))
         |> json(429, %{"error" => "too many requests"})
 
       true ->
-        Agent.update(
-          agent,
-          &%{&1 | requests: [{conn.request_path, conn.query_params} | &1.requests]}
-        )
-
-        case reply(conn.path_info, conn.query_params, st) do
-          {:ok, body} -> json(conn, 200, body)
-          :not_found -> json(conn, 404, %{"error" => "not found"})
-        end
+        answer(conn, body, st, agent)
     end
+  end
+
+  defp answer(conn, body, st, agent) do
+    asked = if body == "", do: conn.query_params, else: Jason.decode!(body)
+    Agent.update(agent, &%{&1 | requests: [{conn.request_path, asked} | &1.requests]})
+    answer = if st.vendor, do: FakeObsVendors.reply(st.vendor, conn, asked, st), else: :pass
+
+    case if(answer == :pass, do: reply(conn.path_info, conn.query_params, st), else: answer) do
+      {:ok, body} ->
+        json(conn, 200, body)
+
+      {:raw, status, headers, body} ->
+        conn |> merge_resp_headers(headers) |> send_resp(status, body)
+
+      {:error, status, message} ->
+        json(conn, status, %{"message" => message})
+
+      :not_found ->
+        json(conn, 404, %{"error" => "not found"})
+    end
+  end
+
+  # an unauthenticated POST of a first kind stays a 401; a vendor's export headers are checked by the goldens
+  defp export?(%{method: "POST"} = conn, %{vendor: nil} = st),
+    do: st.key == nil or authorized?(conn, st)
+
+  defp export?(conn, _st),
+    do: conn.method == "POST" and conn.request_path =~ ~r{/v1/(traces|logs|metrics)\z}
+
+  defp authorized?(conn, %{vendor: nil} = st),
+    do: get_req_header(conn, "authorization") == ["Bearer " <> st.key]
+
+  defp authorized?(conn, st), do: FakeObsVendors.authorized?(st.vendor, conn, st.key)
+
+  @doc "A Tempo or Prometheus read below a vendor's prefix."
+  def compatible(path_info, params, st), do: reply(path_info, params, st)
+
+  @doc "The Prometheus matrix of `query` from the samples (`from` and `to` in ms, `step` in ms)."
+  def matrix(st, query, from, to, step) do
+    name = metric_name(query)
+    grid = if step > 0 and from <= to, do: Enum.to_list(from..to//step), else: []
+
+    st.samples
+    |> Enum.filter(&(&1["name"] == name))
+    |> Enum.group_by(& &1["labels"])
+    |> Enum.map(fn {labels, ss} ->
+      values = for t <- grid, s = latest(ss, t), s != nil, do: [t / 1000, to_string(s["value"])]
+      %{"metric" => Map.put(labels, "__name__", name), "values" => values}
+    end)
+    |> Enum.reject(&(&1["values"] == []))
   end
 
   # --- jaeger ---
@@ -266,22 +316,7 @@ defmodule Ket.Test.FakeObs do
   # --- prometheus ---
 
   defp reply(["api", "v1", "query_range"], q, st) do
-    name = metric_name(q["query"] || "")
-    step = int(q["step"]) * 1000
-    from = ms(q["start"])
-    to = ms(q["end"])
-    grid = if step > 0 and from <= to, do: Enum.to_list(from..to//step), else: []
-
-    result =
-      st.samples
-      |> Enum.filter(&(&1["name"] == name))
-      |> Enum.group_by(& &1["labels"])
-      |> Enum.map(fn {labels, ss} ->
-        values = for t <- grid, s = latest(ss, t), s != nil, do: [t / 1000, to_string(s["value"])]
-        %{"metric" => Map.put(labels, "__name__", name), "values" => values}
-      end)
-      |> Enum.reject(&(&1["values"] == []))
-
+    result = matrix(st, q["query"] || "", ms(q["start"]), ms(q["end"]), int(q["step"]) * 1000)
     {:ok, %{"status" => "success", "data" => %{"resultType" => "matrix", "result" => result}}}
   end
 

@@ -135146,7 +135146,7 @@
         "readOnlyHint": true,
         "title": "Query an integration data source"
       },
-      "description": "Query an integration data source.\n\nRuns a query through an install whose kind is a data source (integrations.kinds `queries`), in env_id when\ngiven, with the kind's limits (rows, lines, traces) and the egress guard. The result is the kind's own shape.\nObservability kinds (jaeger, zipkin, tempo, loki, prometheus) also answer normalized queries: `shape` plus its\nfields (trace_get: trace_id; trace_search: service, span_name, status, min/max_duration_ms, attributes;\nlog_search: contains, regex, min_severity, trace_id, services; metric_range: name, aggregation, matchers, by,\nstep_s; labels: signal, name; from_ms/to_ms default the last hour).\nUpstream failures are connector_error with the upstream message (credentials masked).\n\nRisk: read. Permission: integrations:read.\nExample input: {\"id\":\"prometheus\",\"org_id\":\"org_01h455vb4pex5vsknk084sn02q\",\"project_id\":\"prj_01h455vb4pex5vsknk084sn02q\",\"query\":{\"op\":\"query\",\"query\":\"up\"}}",
+      "description": "Query an integration data source.\n\nRuns a query through an install whose kind is a data source (integrations.kinds `queries`), in env_id when\ngiven, with the kind's limits (rows, lines, traces) and the egress guard. The result is the kind's own shape.\nObservability kinds (jaeger, zipkin, tempo, loki, prometheus, openobserve, signoz, uptrace, hyperdx,\notel_clickhouse, elastic_apm) also answer normalized queries: `shape` plus its\nfields (trace_get: trace_id; trace_search: service, span_name, status, min/max_duration_ms, attributes;\nlog_search: contains, regex, min_severity, trace_id, services; metric_range: name, aggregation, matchers, by,\nstep_s; labels: signal, name; from_ms/to_ms default the last hour).\nUpstream failures are connector_error with the upstream message (credentials masked).\n\nRisk: read. Permission: integrations:read.\nExample input: {\"id\":\"prometheus\",\"org_id\":\"org_01h455vb4pex5vsknk084sn02q\",\"project_id\":\"prj_01h455vb4pex5vsknk084sn02q\",\"query\":{\"op\":\"query\",\"query\":\"up\"}}",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -136031,7 +136031,7 @@
         "readOnlyHint": false,
         "title": "Get the push guide of an observability kind"
       },
-      "description": "Get the push guide of an observability kind.\n\nReturns ready-to-paste configuration that sends the same traces, logs and metrics to a vendor (jaeger, zipkin,\ntempo, loki, prometheus) and to this environment's OTLP receiver: an OpenTelemetry Collector config and a\nGrafana Alloy config with both exporters in the same pipelines, the OTEL_EXPORTER_OTLP_* variables for SDK\ndual shipping, and vendor notes. Give an install (`integration`, its URLs fill the vendor side) or a `kind`.\nThe key is a placeholder unless `mint_key` is true: then an ingest-only secret key (surfaces: sdk) is minted\nand returned once (needs keys:write; not available to models).\n\nRisk: write. Permission: integrations:read.\nExample input: {\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\",\"kind\":\"tempo\",\"signals\":[\"traces\"]}",
+      "description": "Get the push guide of an observability kind.\n\nReturns ready-to-paste configuration that sends the same traces, logs and metrics to a vendor (jaeger, zipkin,\ntempo, loki, prometheus, openobserve, signoz, uptrace, hyperdx, otel_clickhouse, elastic_apm) and to this environment's OTLP receiver: an OpenTelemetry Collector config and a\nGrafana Alloy config with both exporters in the same pipelines, the OTEL_EXPORTER_OTLP_* variables for SDK\ndual shipping, and vendor notes. Give an install (`integration`, its URLs fill the vendor side) or a `kind`.\nThe key is a placeholder unless `mint_key` is true: then an ingest-only secret key (surfaces: sdk) is minted\nand returned once (needs keys:write; not available to models).\n\nRisk: write. Permission: integrations:read.\nExample input: {\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\",\"kind\":\"tempo\",\"signals\":[\"traces\"]}",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -136048,7 +136048,7 @@
             "type": "string"
           },
           "kind": {
-            "description": "an observability kind (jaeger, zipkin, tempo, loki, prometheus), without an install",
+            "description": "an observability kind (integrations.kinds with a `matrix`: jaeger, zipkin, tempo, loki, prometheus, openobserve, signoz, uptrace, hyperdx, otel_clickhouse, elastic_apm), without an install",
             "type": "string"
           },
           "mint_key": {

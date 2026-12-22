@@ -46,6 +46,9 @@ what it can provide. Ket ships these today:
 | `prometheus`, `loki`, `tempo` | data source | Base URL, tenant (`X-Scope-OrgID`), bearer token or username/password (credentials); see [Prometheus, Loki and Tempo](prometheus-loki-tempo.md) |
 | `ket` | another Ket instance's data and Ops | Address, share key (credential); see [Ket to Ket](../../guides/ket-to-ket.md) |
 | `cloudflare` | telemetry source | API token (credential), account IDs; connect with `cloudflare.connect`; see [Cloudflare Workers](../../guides/cloudflare.md) |
+| `jaeger`, `zipkin` | traces: pull, backfill, live queries; telemetry sink | Base URL, bearer token or username/password (credentials), export endpoint; see [OpenTelemetry](../../guides/opentelemetry.md) |
+| `openobserve`, `signoz`, `uptrace`, `hyperdx`, `elastic_apm` | traces, logs and metrics: pull, backfill, live queries; telemetry sink | Base URL and the backend's own credentials, services, metrics to pull, export endpoint; see [OpenObserve, SigNoz, Uptrace, HyperDX, ClickHouse and Elastic](open-source-observability.md) |
+| `otel_clickhouse` | traces, logs and metrics: pull, backfill, live queries | ClickHouse URL and a read-only user (credentials), database and table names; see [the same page](open-source-observability.md#clickhouse-with-the-collectors-schema) |
 | `google_ads` | ad spend | OAuth client ID and secret, developer token, refresh token (credentials), manager account ID; see [Ad spend](../../guides/ad-spend-and-roas.md) |
 | `meta_ads` | ad spend | App ID, app secret and access token (credentials); connect with `integrations.oauth_start`; see [Ad spend](../../guides/ad-spend-and-roas.md) |
 | `linkedin_ads` | ad spend | Client ID, client secret, refresh or access token (credentials); see [Ad spend](../../guides/ad-spend-and-roas.md) |

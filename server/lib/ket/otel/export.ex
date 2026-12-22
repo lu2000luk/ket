@@ -3,7 +3,7 @@ defmodule Ket.Otel.Export do
   Per-env OTLP export (12 §6.3, #238): script invocations, AI proxy requests, script logs, kept request traces
   (13 §14, #258) and (opt-in) crash occurrences of an environment go to every `otlp` integration (`Ket.Integrations.Kinds.Otlp`, capability
   `telemetry_sink`) that resolves in it, and to every observability kind install with `telemetry_sink`
-  (`Ket.Integrations.Obs`, #397: jaeger, zipkin, tempo, loki, prometheus), in the vendor's wire format
+  (`Ket.Integrations.Obs`, #397, #398: every kind with an export capability), in the vendor's wire format
   (`Ket.Integrations.Obs.post/4`: OTLP, Zipkin v2, Loki push, Prometheus remote write) for the signals its matrix
   exports. Ket's own process telemetry stays with #125 (the global Erlang SDK, which cannot route per env).
 

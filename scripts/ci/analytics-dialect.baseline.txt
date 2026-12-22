@@ -4,6 +4,7 @@
 # As built #194: DuckDB reads these lines' ClickHouse functions through its shim (priv/duckdb/compat.sql and
 # Ket.Analytics.DuckDB.Compat, 11 §7.3), so the "#194 #197" lines stay until Doris (#197) needs them moved.
 allow server/lib/ket/connectors/clickhouse.ex the clickhouse connector talks to a customer's ClickHouse (03 §12)
+allow server/lib/ket/integrations/obs/click_house.ex the hyperdx and otel_clickhouse kinds read the vendor's ClickHouse (21 §3.4)
 allow server/lib/ket/query/ast.ex OpenAPI description prose ("sampled reads SAMPLE 0.1"), not SQL
 allow server/lib/ket/ops/sql/query.ex OpenAPI description prose about the editor's SETTINGS rule, not SQL
 allow server/lib/ket/query/builder.ex prints KetQL (ClickHouse-flavoured, 15 §7), which Ket.Query translates per backend

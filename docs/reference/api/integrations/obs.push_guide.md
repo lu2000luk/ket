@@ -20,7 +20,7 @@ POST /api/v1/environments/{env_id}/obs/push_guide
 | MCP tool | [`obs_push_guide`](../../mcp/integrations.md#obs_push_guide) |
 
 Returns ready-to-paste configuration that sends the same traces, logs and metrics to a vendor (jaeger, zipkin,
-tempo, loki, prometheus) and to this environment's OTLP receiver: an OpenTelemetry Collector config and a
+tempo, loki, prometheus, openobserve, signoz, uptrace, hyperdx, otel_clickhouse, elastic_apm) and to this environment's OTLP receiver: an OpenTelemetry Collector config and a
 Grafana Alloy config with both exporters in the same pipelines, the OTEL_EXPORTER_OTLP_* variables for SDK
 dual shipping, and vendor notes. Give an install (`integration`, its URLs fill the vendor side) or a `kind`.
 The key is a placeholder unless `mint_key` is true: then an ingest-only secret key (surfaces: sdk) is minted
@@ -32,7 +32,7 @@ and returned once (needs keys:write; not available to models).
 |---|---|---|---|---|
 | `env_id` | path | string | yes | Environment id (`env_...`) |
 | `integration` | body | string |  | an observability install (id or name): its URLs fill the vendor side |
-| `kind` | body | string |  | an observability kind (jaeger, zipkin, tempo, loki, prometheus), without an install |
+| `kind` | body | string |  | an observability kind (integrations.kinds with a `matrix`: jaeger, zipkin, tempo, loki, prometheus, openobserve, signoz, uptrace, hyperdx, otel_clickhouse, elastic_apm), without an install |
 | `mint_key` | body | boolean |  | mint an ingest-only secret key (surfaces: sdk) for the guide instead of a placeholder; needs keys:write |
 | `signals` | body | "traces" \| "logs" \| "metrics"[] |  | default: every signal the kind receives |
 

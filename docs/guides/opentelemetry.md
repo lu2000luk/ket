@@ -219,6 +219,9 @@ Honeycomb, an OpenTelemetry Collector). Install it at org, project or env level 
 or `integrations.create`); every env it resolves in exports. Ket's own process telemetry (`KET_TELEMETRY_OTLP_*`,
 `/metrics`) is separate: see `docs/self-hosting/observability.md`.
 
+OpenObserve, SigNoz, Uptrace, HyperDX and Elastic have kinds of their own, which also read what is stored there:
+see [Open-source observability backends](../admin/integrations/open-source-observability.md).
+
 | Setting | Default | Meaning |
 |---|---|---|
 | `endpoint` | — | Base URL; Ket appends `/v1/traces` and `/v1/logs` |
