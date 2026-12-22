@@ -42,6 +42,9 @@ what it can provide. Ket ships these today:
 | `hf_bucket` | backup target | Namespace, bucket, prefix, HFAK S3 key from a Hugging Face token (credential); see [Backups](../../hosting/backups.md#hugging-face-storage-buckets-hf_bucket) |
 | `grafana` | alert source, annotation sink, notifications | Grafana URL, service-account token (credential), dashboard UID, annotated events, extra tags, forward, signature and timestamp headers, IRM webhook URL (credential); see [Grafana](grafana.md) |
 | `posthog` | event source | Inbound destination URL (bearer secret), environment, overlap, consent basis, include/exclude/rename; history from a batch export bucket (access key credentials) or HogQL (personal API key credential); see [Ket as a non-collector](../../guides/ket-as-non-collector.md) |
+| `umami` | event source | Umami URL, website ID, API key or user name and password (credentials), poll interval; see [Umami](../../guides/ket-as-non-collector.md#setting-up-umami) |
+| `matomo` | event source | Matomo URL, site ID, auth token (credential), event names, custom dimensions, poll interval; see [Matomo](../../guides/ket-as-non-collector.md#setting-up-matomo) |
+| `plausible` | event source | Site, Stats API key (credential), breakdowns, requests per hour; totals only; see [Plausible](../../guides/ket-as-non-collector.md#setting-up-plausible) |
 | `otlp` | telemetry sink | Endpoint, protocol, compression, headers (credential), signals, sample ratio, bridge spans, AI content, service name; see [OpenTelemetry](../../guides/opentelemetry.md#exporting-to-your-own-backend) |
 | `prometheus`, `loki`, `tempo` | data source | Base URL, tenant (`X-Scope-OrgID`), bearer token or username/password (credentials); see [Prometheus, Loki and Tempo](prometheus-loki-tempo.md) |
 | `google_ads` | ad spend | OAuth client ID and secret, developer token, refresh token (credentials), manager account ID; see [Ad spend](../../guides/ad-spend-and-roas.md) |
@@ -53,8 +56,8 @@ what it can provide. Ket ships these today:
 
 Every notification kind answers HTTP 429 by waiting the `Retry-After` it got (Discord: `X-RateLimit-Reset-After`)
 before the next attempt. Ops alert rules ([alerts guide](../alerts.md)), crash alert rules (`{"integration": "<name>"}`
-actions) and scripts (`utils.notify`) send through these installs by name. More kinds (analytics imports,
-forges, form platforms) arrive with their own features; they use the same pages and Ops.
+actions) and scripts (`utils.notify`) send through these installs by name. More kinds arrive with their own features;
+they use the same pages and Ops.
 
 ## Credentials
 
@@ -106,9 +109,12 @@ Incoming webhook schemes added for integrations, also usable for plain incoming 
 
 ## Imports and runs
 
-Kinds that import data have "Sync now" (`integrations.sync_now`) and `integrations.backfill` (`from`, `to`). One
-import runs at a time per install; `integrations.cancel_run` stops a running one. `integration_runs.list` shows
-every run with its stats and error.
+Kinds that import data have "Sync now" (`integrations.sync_now`) and `integrations.backfill` (`from`, `to`; the
+**Backfill** button of analytics imports). One sync and one backfill run at a time per install;
+`integrations.cancel_run` stops a running one. `integration_runs.list` shows every run with its stats and error.
+
+Umami, Matomo and Plausible are polled on a schedule. An install whose last complete poll is too old becomes
+`degraded`, and the alert metric `import.lag` measures it. Scheduled polls are kept 2 days, like health runs.
 
 ## API
 

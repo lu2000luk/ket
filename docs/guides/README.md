@@ -32,7 +32,7 @@ settings, see the [reference](../reference/README.md).
 ## Data in and out
 
 - [OpenTelemetry (OTLP) ingest](opentelemetry.md): endpoints, SDK and Collector setup, limits, linking
-- [Ket as a non-collector](ket-as-non-collector.md): PostHog imports, `events.source`, overlap, the primary
+- [Ket as a non-collector](ket-as-non-collector.md): PostHog, Umami, Matomo and Plausible imports, `events.source`, overlap, the primary
   analytics source
 - [Git forges](forges.md): GitHub, GitLab, Bitbucket, Gitea and Forgejo as release and debug file sources
 - [Form platforms](form-platforms.md): Typeform, Tally, Google Forms and others as survey sources
