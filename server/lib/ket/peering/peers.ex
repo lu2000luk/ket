@@ -7,7 +7,7 @@ defmodule Ket.Peering.Peers do
 
   Handshake: `fetch/2` reads `peering.hello` and, when the remote's Ops changed, every page of `peering.ops`;
   `store/2` pins the instance id, keeps the hello and replaces the cached schemas. A remote whose id is not the
-  pinned one stores `peer_identity_changed` and changes nothing else until a handshake with `confirm: true`.
+  pinned one stores `peer_identity_changed` and changes nothing else until a handshake with `confirm:` that id.
   `op_call/3` and `trim/2` are what a remote Op call sends (#412): the cached hash and only the fields the remote
   knows.
   """
@@ -21,8 +21,12 @@ defmodule Ket.Peering.Peers do
 
   @requests "/api/v1/peering/requests"
   @page 100
-  # a remote that never ends its Op list
+  # a remote that never ends its Op list with pages too small for the byte budget; far above any real list
   @max_pages 200
+  # what is kept of an answer: a remote cannot fill the database with fields nobody reads
+  @hello ~w(instance_id name ket_version peering_protocol min_protocol api_version analytics_backend
+    analytics_capabilities share limits environments row_schemas ops_hash)
+  @op ~w(name summary description risk scope method path input_schema output_schema schema_hash)
 
   # --- pairing ------------------------------------------------------------------------------------------------------
 
@@ -46,7 +50,7 @@ defmodule Ket.Peering.Peers do
            public_key: Base.encode64(public),
            requested: Map.reject(requested, &(elem(&1, 1) == nil))
          },
-         {:ok, a} <- Client.request(:post, url, @requests, body: body),
+         {:ok, a} <- Client.request(:post, url, @requests, body: body, max: Client.max_hello()),
          {:ok, answer} <- pairing_answer(a, public) do
       {:ok,
        Map.merge(answer, %{url: url, private: private, public: public, requested: requested})}
@@ -206,7 +210,8 @@ defmodule Ket.Peering.Peers do
     with {:ok, s} <- secrets(p),
          {:ok, answer} <-
            Client.request(:get, p.remote_url, "#{@requests}/#{p.id}",
-             headers: [{"ket-poll-secret", s.poll_secret}]
+             headers: [{"ket-poll-secret", s.poll_secret}],
+             max: Client.max_hello()
            ) do
       answered(p, s, answer)
     else
@@ -258,20 +263,11 @@ defmodule Ket.Peering.Peers do
     do: finish(p, :failed, "the key was already taken; pair again")
 
   defp connect(p, key) do
-    target = Map.take(p, [:org_id, :project_id, :env_id])
-
-    attrs = %{
-      kind: "ket",
-      name: p.name,
-      config: %{"url" => p.remote_url},
-      credentials: %{"share_key" => key}
-    }
-
-    case create(target, attrs, p) do
-      {:ok, i, _} ->
+    case create(p, key) do
+      {:ok, i} ->
         # the remote drops the sealed key on this first hello; a failure is retried by the health check
         handshake(i, p.env_id)
-        finish(p, :connected, nil, integration_id: i.id)
+        :done
 
       {:error, _} ->
         finish(p, :failed, "the integration #{p.name} could not be created; pair again")
@@ -279,16 +275,28 @@ defmodule Ket.Peering.Peers do
   end
 
   # the name may be taken since the request: the key is worth more than the name
-  defp create(target, attrs, p) do
-    with {:error, %Ecto.Changeset{}} <- Integrations.create(target, attrs, p.created_by) do
-      suffix = String.slice(p.id, -6, 6)
+  defp create(p, key) do
+    with {:error, %Ecto.Changeset{}} <- create(p, key, p.name),
+         do: create(p, key, "#{String.slice(p.name, 0, 56)}-#{String.slice(p.id, -6, 6)}")
+  end
 
-      Integrations.create(
-        target,
-        %{attrs | name: "#{String.slice(p.name, 0, 56)}-#{suffix}"},
-        p.created_by
-      )
-    end
+  # the integration and the end of the pairing together: a crash in the handshake leaves a connected pairing
+  defp create(p, key, name) do
+    attrs = %{
+      kind: "ket",
+      name: name,
+      config: %{"url" => p.remote_url},
+      credentials: %{"share_key" => key}
+    }
+
+    Repo.transact_write(fn ->
+      target = Map.take(p, [:org_id, :project_id, :env_id])
+
+      with {:ok, i, _} <- Integrations.create(target, attrs, p.created_by) do
+        finish(p, :connected, nil, integration_id: i.id)
+        {:ok, i}
+      end
+    end)
   end
 
   defp note(p, message), do: p |> Ecto.Changeset.change(error: message) |> Repo.update()
@@ -340,55 +348,64 @@ defmodule Ket.Peering.Peers do
       ket_version: Instance.version()
     }
 
-    case get_json(inst, "/api/v1/peering/hello", query: query) do
-      {:ok, %{"instance_id" => id, "peering_protocol" => v} = hello}
-      when is_binary(id) and id != "" and is_integer(v) ->
-        if v >= oldest,
-          do: {:ok, hello},
-          else:
-            {:error,
-             Error.new(
-               :peer_upgrade_required,
-               "the other instance speaks peering protocol #{v}, this one needs #{oldest} or newer: upgrade the other instance",
-               %{min_protocol: oldest}
-             )}
-
-      {:ok, _} ->
-        {:error, unexpected()}
-
-      error ->
-        error
+    with {:ok, hello, _} <-
+           get_json(inst, "/api/v1/peering/hello", query: query, max: Client.max_hello()),
+         {:ok, v} <- spoken(hello) do
+      if v >= oldest,
+        do: {:ok, Map.take(hello, @hello)},
+        else:
+          {:error,
+           Error.new(
+             :peer_upgrade_required,
+             "the other instance speaks peering protocol #{v}, this one needs #{oldest} or newer: upgrade the other instance",
+             %{min_protocol: oldest}
+           )}
     end
   end
 
+  defp spoken(%{"instance_id" => id, "peering_protocol" => v})
+       when is_binary(id) and is_integer(v) do
+    if id =~ ~r/\A[A-Za-z0-9-]{8,64}\z/, do: {:ok, v}, else: {:error, unexpected()}
+  end
+
+  defp spoken(_hello), do: {:error, unexpected()}
+
   defp get_json(inst, path, opts) do
     opts = Keyword.put(opts, :key, inst.credentials["share_key"])
-    Client.request(:get, String.trim_trailing(inst.config["url"], "/"), path, opts)
+    Client.sized(:get, String.trim_trailing(inst.config["url"], "/"), path, opts)
   end
 
   defp schemas(inst, hello, peer, opts) do
     if opts[:force] != true and peer != nil and peer.schemas_at != nil and
          is_binary(hello["ops_hash"]) and peer.ops_hash == hello["ops_hash"],
        do: {:ok, nil},
-       else: pages(inst, nil, [], @max_pages)
+       else: pages(inst, nil, [], {@max_pages, Client.max_answer()})
   end
 
-  defp pages(_inst, _cursor, _acc, 0), do: {:error, unexpected()}
+  # one byte budget for all pages together
+  defp pages(_inst, _cursor, _acc, {0, _max}), do: {:error, unexpected()}
 
-  defp pages(inst, cursor, acc, left) do
+  defp pages(inst, cursor, acc, {left, {bytes, setting} = max}) do
     query = %{limit: @page, after: cursor}
 
-    case get_json(inst, "/api/v1/peering/ops", query: query) do
-      {:ok, %{"ops" => ops} = page} when is_list(ops) ->
+    case get_json(inst, "/api/v1/peering/ops", query: query, max: max) do
+      {:ok, %{"ops" => ops} = page, read} when is_list(ops) ->
         acc =
-          acc ++ for %{"name" => n, "schema_hash" => h} = o <- ops, name?(n), is_binary(h), do: o
+          acc ++
+            for %{"name" => n, "schema_hash" => h} = o <- ops,
+                name?(n),
+                is_binary(h),
+                do: Map.take(o, @op)
 
         case page["next"] do
-          next when is_binary(next) -> pages(inst, next, acc, left - 1)
-          _ -> {:ok, Enum.uniq_by(acc, & &1["name"])}
+          next when is_binary(next) ->
+            pages(inst, next, acc, {left - 1, {max(bytes - read, 1), setting}})
+
+          _ ->
+            {:ok, Enum.uniq_by(acc, & &1["name"])}
         end
 
-      {:ok, _} ->
+      {:ok, _, _} ->
         {:error, unexpected()}
 
       error ->
@@ -399,8 +416,8 @@ defmodule Ket.Peering.Peers do
   defp name?(n), do: is_binary(n) and n =~ ~r/\A[a-z][a-z0-9_]{0,99}\.[a-z][a-z0-9_]{0,99}\z/
 
   @doc """
-  Keeps a `fetch/2` result. `confirm: true` pins the id the remote has now. A failed fetch is stored on the peer
-  row and returned.
+  Keeps a `fetch/2` result. `confirm: id` pins that id instead of the present one, if the remote has it. A failed
+  fetch is stored on the peer row and returned.
   """
   @spec store({:ok, map()} | {:error, String.t() | nil, Error.t()}, keyword()) ::
           {:ok, Peer.t()} | {:error, Error.t()}
@@ -415,22 +432,31 @@ defmodule Ket.Peering.Peers do
   end
 
   def store({:ok, %{id: id, hello: hello} = r}, opts) do
-    peer = get(id) || %Peer{integration_id: id}
     remote = hello["instance_id"]
 
-    if peer.instance_id in [nil, remote] or opts[:confirm] == true do
-      Repo.transact_write(fn -> save(peer, remote, r) end)
-    else
-      e =
-        Error.new(
-          :peer_identity_changed,
-          "the address now answers as another Ket instance (#{remote}, pinned #{peer.instance_id}). If that is expected, an admin confirms it with ket_peers.handshake {confirm_identity: true}",
-          %{pinned_instance_id: peer.instance_id, seen_instance_id: remote}
-        )
+    Repo.transact_write(fn ->
+      peer = get(id) || %Peer{integration_id: id}
 
-      put(peer, seen_instance_id: remote, error_code: to_string(e.code), error: e.message)
-      {:error, e}
+      if peer.instance_id in [nil, remote] or opts[:confirm] == remote,
+        do: save(peer, remote, r),
+        else: {:error, {:changed, peer}}
+    end)
+    |> case do
+      {:error, {:changed, peer}} -> {:error, changed(peer, remote)}
+      result -> result
     end
+  end
+
+  defp changed(peer, remote) do
+    e =
+      Error.new(
+        :peer_identity_changed,
+        "the address now answers as another Ket instance (#{remote}, pinned #{peer.instance_id}). If that is expected, an admin confirms it with ket_peers.handshake {confirm_instance_id: \"#{remote}\"}",
+        %{pinned_instance_id: peer.instance_id, seen_instance_id: remote}
+      )
+
+    put(peer, seen_instance_id: remote, error_code: to_string(e.code), error: e.message)
+    e
   end
 
   defp save(peer, remote, %{hello: hello, schemas: schemas}) do
@@ -458,7 +484,15 @@ defmodule Ket.Peering.Peers do
     end
   end
 
-  defp put(peer, set), do: peer |> Ecto.Changeset.change(set) |> Repo.insert_or_update()
+  # the health check and the pairing may both write the first row
+  defp put(peer, set) do
+    peer
+    |> Ecto.Changeset.change(set)
+    |> Repo.insert_or_update(
+      on_conflict: {:replace, [:updated_at | Keyword.keys(set)]},
+      conflict_target: :integration_id
+    )
+  end
 
   defp replace(id, schemas, version, now) do
     Repo.delete_all(from s in PeerSchema, where: s.integration_id == ^id)
@@ -474,7 +508,9 @@ defmodule Ket.Peering.Peers do
             inserted_at: now
           }
 
-    for chunk <- Enum.chunk_every(rows, 100), do: Repo.insert_all(PeerSchema, chunk)
+    for chunk <- Enum.chunk_every(rows, 100),
+        do: Repo.insert_all(PeerSchema, chunk, on_conflict: :nothing)
+
     :ok
   end
 

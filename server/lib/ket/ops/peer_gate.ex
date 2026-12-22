@@ -13,18 +13,21 @@ defmodule Ket.Ops.PeerGate do
     * `allow_destructive`: destructive, irreversible and egress Ops, and those marked for confirmation
     * `data_kinds`: every kind the Op reads or writes (`kinds/1`) must be shared
     * `ops`: the Op must match a pattern; without patterns, every read Op of the shared kinds is allowed, except the
-      ones that spend AI budget (`@costly`)
+      ones that spend AI budget (`@costly`) and those that only compute over the kinds (`@derived`)
     * `sql`: the raw SQL Ops need `sql: true`; they reach every table, so also every kind that has rows
     * `row_filter`: an Op that reads a filtered kind is refused, because Ops do not apply row filters
-      (`peering.query` does, #412)
+      (`peering.query` does, #412); so is an Op whose kinds nobody declared (`known?/1`)
+
+  A refusal of the gate or of the share's scope is audited like an allowed call (`note_refusal/4`). An Op that runs
+  another one passes its actor on: the inner call is checked against the same share.
 
   Projects and environments are `Ket.Authz`'s check; `pii: masked` leaves out `pii:read`, so results mask as for a
   member without it.
   """
-  alias Ket.{Actor, Authz, Error, Peering}
+  alias Ket.{Actor, Audit, Authz, Error, Peering}
   alias Ket.Keys.Grants
   alias Ket.Ops.PeerSchemas
-  alias Ket.Peering.{Filters, Shares}
+  alias Ket.Peering.{Filters, Share, Shares}
 
   @own ~w(peering.hello peering.ops)
   # raw SQL (and the ES query DSL) can name any table
@@ -36,6 +39,9 @@ defmodule Ket.Ops.PeerGate do
   @never ~w(ops.call shares.view shares.export report_runs.view approval_requests.approve
     approval_requests.reject deploy_requests.approve deploy_requests.reject proposals.approve
     proposals.reject agent.proposals_decide agent.proposals_undo)
+
+  # Ops that can answer from any table: a definition or a script picks what they read
+  @every Share.kinds()
 
   # data kinds by Op name or resource, the longest first; else by the permission's resource
   @by_name %{
@@ -52,7 +58,9 @@ defmodule Ket.Ops.PeerGate do
     "otel_logs" => ["logs"],
     "obs.logql" => ["logs"],
     "otel_metrics" => ["metrics"],
-    "product_metrics" => ["metrics"],
+    # the definition names its source: events, revenue, AI requests, crashes ...
+    "product_metrics" => @every,
+    "product_metrics.sources" => ["metrics"],
     "krm_metrics" => ["metrics"],
     "obs.promql" => ["metrics"],
     "obs" => ["traces", "logs", "metrics"],
@@ -100,15 +108,109 @@ defmodule Ket.Ops.PeerGate do
     "computed" => ["computed"]
   }
 
+  # Ops of other features that compute over, or show, rows of the kinds: the kinds must be shared too, and only a
+  # pattern in `ops` allows them
+  @people ["events", "users"]
+  @derived %{
+    "ad_campaign_maps" => ["insights", "events"],
+    "ad_spend" => ["insights", "events"],
+    "agent" => @every,
+    "ai_budgets" => ["ai_requests"],
+    "ai_cache" => ["ai_requests"],
+    "ai_decide" => ["ai_requests"],
+    "ai_endpoints" => ["ai_requests"],
+    "ai_eval_datasets" => ["ai_requests"],
+    "ai_eval_results" => ["ai_requests"],
+    "ai_eval_runs" => ["ai_requests"],
+    "ai_evals" => ["ai_requests"],
+    "ai_files" => ["ai_requests"],
+    "ai_playground" => ["ai_requests"],
+    "ai_virtual_keys" => ["ai_requests"],
+    "alert_incidents" => @every,
+    "alert_rules.test" => @every,
+    "audience_lists" => @people,
+    "audiences" => @people,
+    "behavior_spaces" => @people,
+    "broadcasts" => @people,
+    "crash_alert_rules" => ["crashes"],
+    "deliveries" => @people,
+    "experiments" => @people,
+    "forms" => ["feedback" | @people],
+    "in_app" => @people,
+    "incoming_webhooks.deliveries" => @people,
+    "journeys" => @people,
+    "krm_monitors" => ["metrics"],
+    "links.stats" => @people,
+    "messages" => @people,
+    "offers" => @people,
+    "policies" => @people,
+    "railway_metrics" => ["metrics"],
+    "referrals" => @people,
+    "release_health" => ["events", "sessions", "crashes"],
+    "releases" => ["events", "sessions", "crashes"],
+    "script_dead_letters" => @every,
+    "script_handlers.stats" => @every,
+    "script_invocations" => @every,
+    "script_logs" => @every,
+    # test runs and canaries: the script reads what it wants
+    "scripts" => @every,
+    "subscriptions" => ["users"],
+    "suppressions" => ["users"],
+    "surveys" => ["feedback" | @people],
+    "templates.render_preview" => @people,
+    "ui_kit.props" => @every,
+    "ui_kit.stats" => @people,
+    "webhooks.deliveries" => @every
+  }
+
+  # settings, definitions, code and data of other systems: no row of any kind (a new read Op goes here, or gets its
+  # kinds above; `Ket.Peering.UnitsTest` fails for one that is in neither)
+  @no_rows MapSet.new(~w(
+    ad_spend_settings ad_spend_sources ai_aliases ai_catalog ai_direct_models ai_evaluators ai_guardrails ai_presets
+    ai_prompts ai_providers ai_rate_limits ai_routing_rules ai_search_providers ai_settings ai_status alert_rules
+    alert_settings approval_requests artifact_sources artifacts channels config_vars connector_settings connectors deploy_requests
+    environments forges git git_blobs git_branches git_commits git_refs git_remotes git_repos git_trees
+    grafana_dashboards incoming_webhooks integration_runs integrations krm krm_config krm_profiles krm_runtimes
+    krm_settings layers links mcp_settings messaging_settings metrics orgs projects railway_deployments railway_edge_settings
+    railway_replicas railway_services railway_tracing railway_usage registries release_sources revenue_settings revenue_sources
+    script_breakers script_cache script_deployments script_egress script_handlers script_runtime script_schedules
+    script_settings script_types script_versions scripts.get scripts.hooks_catalog scripts.list scripts.typecheck
+    sync_destinations templates topics ui_kit webhooks
+  ))
+
   @doc "The data kinds Op `op` reads or writes; `[]` for configuration and other Ops outside the kinds."
   @spec kinds(Ket.Op.t()) :: [String.t()]
   def kinds(op) do
+    case source(op) do
+      {_, kinds} -> kinds
+      :unknown -> []
+    end
+  end
+
+  @doc "Whether somebody declared what `op` reads: its kinds, or that it reads no rows."
+  @spec known?(Ket.Op.t()) :: boolean()
+  def known?(op), do: source(op) != :unknown
+
+  # `{:own | :derived | :none, kinds}`: an entry of the Op itself wins over one of its resource
+  defp source(op) do
     [resource, _] = String.split(op.name, ".")
+    permission = hd(String.split(op.permission, ":"))
 
     cond do
-      sql?(op) -> Filters.tables() |> Map.keys() |> Enum.sort()
-      k = @by_name[op.name] || @by_name[resource] -> k
-      true -> Map.get(@by_permission, hd(String.split(op.permission, ":")), [])
+      sql?(op) -> {:own, Filters.tables() |> Map.keys() |> Enum.sort()}
+      s = declared(op.name) -> s
+      s = declared(resource) -> s
+      k = @by_permission[permission] -> {:own, k}
+      true -> :unknown
+    end
+  end
+
+  defp declared(name) do
+    cond do
+      k = @by_name[name] -> {:own, k}
+      k = @derived[name] -> {:derived, k}
+      name in @no_rows -> {:none, []}
+      true -> nil
     end
   end
 
@@ -120,7 +222,8 @@ defmodule Ket.Ops.PeerGate do
   """
   @spec check(Actor.t(), Ket.Op.t(), keyword()) :: {:ok, Actor.t()} | {:error, Error.t()}
   def check(%Actor{kind: :peer, share: share} = actor, op, opts) do
-    peer = opts[:peer] || %{}
+    # an Op called by an Op: the outer call proved the instance, and only this gate sets `on_behalf_of`
+    peer = opts[:peer] || %{instance_id: actor.on_behalf_of}
 
     with :ok <- protocol(peer[:protocol]),
          :ok <- identity(op, share.peer_instance_id, peer[:instance_id]),
@@ -226,13 +329,19 @@ defmodule Ket.Ops.PeerGate do
   defp refuse("ops", share, op, kinds),
     do: unless_ok(matches?(share, op, kinds), "no pattern in its ops matches")
 
-  defp refuse("row_filter", share, _op, kinds) do
+  defp refuse("row_filter", share, op, kinds) do
     filtered = Enum.filter(Filters.closure(kinds), &is_map_key(share.row_filters, &1))
 
-    unless_ok(
-      filtered == [],
-      "#{Enum.join(filtered, ", ")} has a row filter, which Ops do not apply"
-    )
+    cond do
+      filtered != [] ->
+        "#{Enum.join(filtered, ", ")} has a row filter, which Ops do not apply"
+
+      share.row_filters != %{} and not known?(op) ->
+        "it has row filters, and Ket cannot tell which data this Op reads; remove the row filters or leave the Op out"
+
+      true ->
+        nil
+    end
   end
 
   defp unless_ok(ok, fix), do: if(ok, do: nil, else: fix)
@@ -250,10 +359,10 @@ defmodule Ket.Ops.PeerGate do
 
   defp risky?(op), do: op.risk in [:destructive, :irreversible, :egress] or op.confirm != :never
 
-  defp matches?(%{ops: nil}, op, kinds),
+  defp matches?(%{ops: nil}, op, _kinds),
     do:
-      kinds != [] and op.risk == :read and String.ends_with?(op.permission, ":read") and
-        op.name not in @costly
+      match?({:own, _}, source(op)) and op.risk == :read and
+        String.ends_with?(op.permission, ":read") and op.name not in @costly
 
   defp matches?(%{ops: patterns}, op, _kinds),
     do: Enum.any?(patterns, &Grants.glob?(String.split(&1, "*"), op.name))
@@ -322,6 +431,45 @@ defmodule Ket.Ops.PeerGate do
   end
 
   def mismatch(result, _actor, _op, _opts), do: result
+
+  @refusals [:forbidden, :peer_identity_changed, :peer_upgrade_required]
+
+  @doc """
+  Audits a refused call of a peer (21 §8.1): a key that leaked and is tried out leaves a trace. The row has the
+  reason and the instance id the caller claimed.
+  """
+  @spec note_refusal(term(), Actor.t(), Ket.Op.t(), keyword()) :: :ok
+  def note_refusal({:error, %Error{} = e}, %Actor{kind: :peer} = actor, op, opts) do
+    reason = e.details[:reason]
+
+    if e.code in @refusals or reason == "handshake_required" do
+      {:ok, _} =
+        Audit.record(%{
+          org_id: actor.org_id,
+          actor_kind: "peer",
+          actor_id: actor.id,
+          on_behalf_of: actor.share.peer_instance_id,
+          key_id: actor.key_id,
+          op: if(op.risk == :read, do: "read:" <> op.name, else: op.name),
+          resource_type: op.name |> String.split(".") |> hd(),
+          changes: %{
+            refused: [nil, reason || to_string(e.code)],
+            caller_instance_id: [nil, claimed((opts[:peer] || %{})[:instance_id])]
+          },
+          ip: opts[:ip],
+          user_agent: opts[:user_agent],
+          request_id: actor.request_id
+        })
+    end
+
+    :ok
+  end
+
+  def note_refusal(_result, _actor, _op, _opts), do: :ok
+
+  # a header: any bytes
+  defp claimed(id) when is_binary(id), do: if(String.valid?(id), do: String.slice(id, 0, 64))
+  defp claimed(_id), do: nil
 
   @doc "Runs `fun` in one of the share's concurrency slots (`concurrent_queries`); the handshake is not counted."
   def slot(%Actor{kind: :peer, share: share}, %{name: name}, fun) when name not in @own,

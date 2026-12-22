@@ -157499,13 +157499,14 @@
         "readOnlyHint": false,
         "title": "Handshake with a connected Ket instance now"
       },
-      "description": "Handshake with a connected Ket instance now.\n\nCalls the other instance behind a ket integration: checks that it is still the pinned one and speaks a common\nprotocol, and refreshes what it shares, its limits, environments and Op schemas. Ket does this by itself every\nhour and after an error; use it right after the other admin changed the share. When another instance answers\n(peer_identity_changed) nothing is sent or changed until an admin calls it with confirm_identity: true.\n\nRisk: write. Permission: integrations:write.\nExample input: {\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\",\"integration\":\"partner\"}",
+      "description": "Handshake with a connected Ket instance now.\n\nCalls the other instance behind a ket integration: checks that it is still the pinned one and speaks a common\nprotocol, and refreshes what it shares, its limits, environments and Op schemas. Ket does this by itself every\nhour and after an error; use it right after the other admin changed the share. When another instance answers\n(peer_identity_changed) nothing is sent or changed until an admin calls it with confirm_instance_id:\nthe id it saw.\n\nRisk: write. Permission: integrations:write.\nExample input: {\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\",\"integration\":\"partner\"}",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
-          "confirm_identity": {
-            "description": "pin the instance that answers now, after peer_identity_changed (the other side was reinstalled)",
-            "type": "boolean"
+          "confirm_instance_id": {
+            "description": "pin this instance, the seen_instance_id of peer_identity_changed (the other side was reinstalled)",
+            "maxLength": 64,
+            "type": "string"
           },
           "confirmation_id": {
             "description": "`prp_` id of an approved proposal: repeats a call that answered confirmation_required",
@@ -161440,8 +161441,8 @@
             "type": "string"
           },
           "code": {
-            "description": "only the request with this pairing code (`KET-XXXX-XXXX`)",
-            "maxLength": 20,
+            "description": "only the request with this pairing code (`KET-XXXX-XXXX-XXXX`)",
+            "maxLength": 40,
             "type": "string"
           },
           "limit": {

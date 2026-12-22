@@ -45,7 +45,7 @@ Response `200`:
 
 ```json
 {
-  "code": "KET-7F3K-9QXT",
+  "code": "KET-7F3K-9QXT-2M8D",
   "created_at": "2026-12-01T10:00:00.000000Z",
   "decided_at": "2026-12-01T10:00:00.000000Z",
   "decided_by": "mem_01h455vb4pex5vsknk084sn02q",

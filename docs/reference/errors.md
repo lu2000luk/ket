@@ -116,7 +116,7 @@ Each Op page lists the codes it can return. *Ops* counts the Ops that list a cod
 | <a id="not_found"></a>`not_found` | 404 | The resource does not exist, or the caller may not see it. | 1164 |
 | <a id="output_expired"></a>`output_expired` | 410 | The generated output is no longer stored here or at the provider. | 0 |
 | <a id="payload_too_large"></a>`payload_too_large` | 413 | The body exceeds the route's size limit. | 587 |
-| <a id="peer_identity_changed"></a>`peer_identity_changed` | 409 | The Ket instance behind the address or the share key is not the pinned one. If that is expected, an admin confirms it (`ket_peers.handshake` with `confirm_identity`, or `ket_shares.update` with `reset_peer`). | 0 |
+| <a id="peer_identity_changed"></a>`peer_identity_changed` | 409 | The Ket instance behind the address or the share key is not the pinned one. If that is expected, an admin confirms it (`ket_peers.handshake` with `confirm_instance_id`, or `ket_shares.update` with `reset_peer`). | 0 |
 | <a id="peer_schema_changed"></a>`peer_schema_changed` | 409 | The other Ket instance changed an Op since its schemas were read; the next handshake reads them again. | 0 |
 | <a id="peer_upgrade_required"></a>`peer_upgrade_required` | 426 | The calling Ket instance speaks a peering protocol this one no longer serves; `details.min_protocol` names the oldest one. Upgrade the calling instance. | 0 |
 | <a id="precondition_failed"></a>`precondition_failed` | 412 | An agent guard: a step this call needs has not happened in the run. | 0 |

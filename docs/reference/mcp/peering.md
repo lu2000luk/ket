@@ -9,7 +9,7 @@ Handshake with a connected Ket instance now. Permission `integrations:write`, ri
 
 | Argument | Type | Required | Description |
 |---|---|---|---|
-| `confirm_identity` | boolean |  | pin the instance that answers now, after peer_identity_changed (the other side was reinstalled) |
+| `confirm_instance_id` | string |  | pin this instance, the seen_instance_id of peer_identity_changed (the other side was reinstalled) |
 | `confirmation_id` | string |  | `prp_` id of an approved proposal: repeats a call that answered confirmation_required |
 | `env_id` | string | yes | Environment id (`env_...`) |
 | `integration` | string | yes | the `ket` integration: `int_` id or name |
@@ -154,7 +154,7 @@ List pairing requests of other Ket instances. Permission `shares:admin`, risk re
 | Argument | Type | Required | Description |
 |---|---|---|---|
 | `after` | string |  | `next` of the previous page |
-| `code` | string |  | only the request with this pairing code (`KET-XXXX-XXXX`) |
+| `code` | string |  | only the request with this pairing code (`KET-XXXX-XXXX-XXXX`) |
 | `limit` | integer |  | page size (default 50) |
 | `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
 | `status` | "pending" \| "approved" \| "rejected" \| "expired" \| "claimed" |  |  |

@@ -25,7 +25,8 @@ defmodule Ket.Ops.Peering.RequestCreate do
             description: "its public URL, shown to the admin, never called"
           },
           version: %Schema{type: :string, maxLength: 50, nullable: true},
-          protocol: %Schema{type: :integer, minimum: 1},
+          # an old one gets 426 from the gate, not a schema error
+          protocol: %Schema{type: :integer, minimum: 0},
           public_key: %Schema{
             type: :string,
             maxLength: 64,
@@ -92,7 +93,7 @@ defmodule Ket.Ops.Peering.RequestCreate do
         },
         output: %{
           id: Schemas.ids().request_id,
-          code: "KET-7F3K-9QXT",
+          code: "KET-7F3K-9QXT-2M8D",
           nonce: "nJ1m2pQ7r9sT4uVwXyZ0Ag==",
           poll_secret: "wJ8kq2N5vXyT0rL7bC3dF6hG9mP1sU4zA_eR-iKoQxY",
           expires_at: "2026-12-02T10:00:00.000000Z",

@@ -70,7 +70,7 @@ defmodule Ket.Ops.Peering.RequestView do
         %{
           id: Schemas.ids().request_id,
           status: "pending",
-          code: "KET-7F3K-9QXT",
+          code: "KET-7F3K-9QXT-2M8D",
           requester: %{
             instance_id: Schemas.ids().local_instance,
             name: "ket.partner.example",
@@ -110,8 +110,8 @@ defmodule Ket.Ops.Peering.RequestsList do
           status: %Schema{type: :string, enum: Enum.map(Request.statuses(), &to_string/1)},
           code: %Schema{
             type: :string,
-            maxLength: 20,
-            description: "only the request with this pairing code (`KET-XXXX-XXXX`)"
+            maxLength: 40,
+            description: "only the request with this pairing code (`KET-XXXX-XXXX-XXXX`)"
           }
         }),
         [:org_id]

@@ -166,7 +166,7 @@ defmodule Ket.Ops.Peering.PairingView do
         %{
           id: Schemas.ids().request_id,
           status: "pending",
-          code: "KET-7F3K-9QXT",
+          code: "KET-7F3K-9QXT-2M8D",
           name: "partner",
           remote: %{
             url: "https://ket.example.com",
@@ -344,10 +344,11 @@ defmodule Ket.Ops.Peering.PeersHandshake do
         "KetPeersHandshakeInput",
         Map.merge(Schemas.env(), %{
           integration: Schemas.integration_ref(),
-          confirm_identity: %Schema{
-            type: :boolean,
+          confirm_instance_id: %Schema{
+            type: :string,
+            maxLength: 64,
             description:
-              "pin the instance that answers now, after peer_identity_changed (the other side was reinstalled)"
+              "pin this instance, the seen_instance_id of peer_identity_changed (the other side was reinstalled)"
           }
         }),
         [:env_id, :integration]
@@ -362,7 +363,8 @@ defmodule Ket.Ops.Peering.PeersHandshake do
     Calls the other instance behind a ket integration: checks that it is still the pinned one and speaks a common
     protocol, and refreshes what it shares, its limits, environments and Op schemas. Ket does this by itself every
     hour and after an error; use it right after the other admin changed the share. When another instance answers
-    (peer_identity_changed) nothing is sent or changed until an admin calls it with confirm_identity: true.
+    (peer_identity_changed) nothing is sent or changed until an admin calls it with confirm_instance_id:
+    the id it saw.
     """,
     permission: "integrations:write",
     scope: :environment,
@@ -394,19 +396,21 @@ defmodule Ket.Ops.Peering.PeersHandshake do
              else: handshake(actor, input, opts[:target])
            ) do
       {:ok, PeerView.render(peer),
-       %{instance_id: [nil, peer.instance_id], confirm_identity: [nil, input.confirm_identity]}}
+       %{
+         instance_id: [nil, peer.instance_id],
+         confirm_instance_id: [nil, input.confirm_instance_id]
+       }}
     end
   end
 
   defp handshake(actor, input, target) do
     with {:ok, i} <- PeerView.integration(target, input.integration),
-         :ok <- owner(input.confirm_identity, actor, i),
-         do:
-           Peers.handshake(i, target.env_id, force: true, confirm: input.confirm_identity == true)
+         :ok <- owner(input.confirm_instance_id, actor, i),
+         do: Peers.handshake(i, target.env_id, force: true, confirm: input.confirm_instance_id)
   end
 
   # confirming changes the peer for every environment that sees the integration
-  defp owner(true, actor, i) do
+  defp owner(id, actor, i) when is_binary(id) do
     perm = if i.project_id, do: "integrations:write", else: "integrations:admin"
     level = %{org_id: i.org_id, project_id: i.project_id, env_id: i.env_id}
 

@@ -21,7 +21,8 @@ POST /api/v1/environments/{env_id}/ket_peers/{integration}/handshake
 Calls the other instance behind a ket integration: checks that it is still the pinned one and speaks a common
 protocol, and refreshes what it shares, its limits, environments and Op schemas. Ket does this by itself every
 hour and after an error; use it right after the other admin changed the share. When another instance answers
-(peer_identity_changed) nothing is sent or changed until an admin calls it with confirm_identity: true.
+(peer_identity_changed) nothing is sent or changed until an admin calls it with confirm_instance_id:
+the id it saw.
 
 ## Parameters
 
@@ -29,7 +30,7 @@ hour and after an error; use it right after the other admin changed the share. W
 |---|---|---|---|---|
 | `env_id` | path | string | yes | Environment id (`env_...`) |
 | `integration` | path | string | yes | the `ket` integration: `int_` id or name |
-| `confirm_identity` | body | boolean |  | pin the instance that answers now, after peer_identity_changed (the other side was reinstalled) |
+| `confirm_instance_id` | body | string |  | pin this instance, the seen_instance_id of peer_identity_changed (the other side was reinstalled) |
 
 ## Example
 

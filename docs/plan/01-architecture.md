@@ -1345,6 +1345,8 @@ All env vars, validated at boot by `Ket.Config` (NimbleOptions); invalid config 
 | `KET_PEERING_REQUESTS` / `KET_INSTANCE_NAME` | `off` / host of `KET_PUBLIC_URL` | whether other Ket instances may ask for a pairing (also live instance settings; a dashboard window opens it for a while), and the name they see (21 §8.3) |
 | `KET_PEERING_WINDOW_S` / `KET_PEERING_REQUEST_TTL_S` / `KET_PEERING_REQUESTS_PER_HOUR` / `KET_PEERING_MAX_PENDING` | 1800 / 86400 / 10 / 50 | pairing: length of an opened window, life of a request and of an unclaimed approval, requests per address and hour, requests waiting on the instance (21 §8.3) |
 | `KET_PEERING_POLL_S` / `KET_PEERING_HANDSHAKE_S` / `KET_PEERING_TIMEOUT_MS` | 5 / 3600 / 10000 | local side: poll of a pairing, repeat of the handshake, timeout of a call to a peer (21 §8.3–§8.4) |
+| `KET_PEERING_MAX_ANSWER_MB` / `KET_PEERING_MAX_HELLO_KB` / `KET_PEERING_ALLOW_HTTP` | 32 / 256 / `false` | local side: largest answer of a peer (its whole Op list) and largest handshake answer; plain http outside the private network (21 §8.4) |
+| `KET_PEERING_POLLS_PER_MIN` / `KET_PEERING_KEEP_DAYS` / `KET_PEERING_MAX_GRACE_DAYS` | 60 / 90 / 30 | remote side: pairing calls per address and minute, life of decided requests, longest rotation grace (21 §8.2–§8.3) |
 | `KET_AUTO_MIGRATE` | `true` | run app-DB/CH migrations at boot (08 §6) |
 | `KET_STOP_ON_ROLE_FAILURE` | `true` | stop the BEAM (exit 1) when the role keeper gives up on a role, so the restart policy starts a fresh node (§12) |
 | `KET_PHONE_HOME` | `off` | opt-in anonymous usage ping (08 §9.5) |

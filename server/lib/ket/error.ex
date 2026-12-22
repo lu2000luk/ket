@@ -220,7 +220,7 @@ defmodule Ket.Error do
         "names the oldest one. Upgrade the calling instance.",
     peer_identity_changed:
       "The Ket instance behind the address or the share key is not the pinned one. If that is expected, an " <>
-        "admin confirms it (`ket_peers.handshake` with `confirm_identity`, or `ket_shares.update` with `reset_peer`).",
+        "admin confirms it (`ket_peers.handshake` with `confirm_instance_id`, or `ket_shares.update` with `reset_peer`).",
     peer_schema_changed:
       "The other Ket instance changed an Op since its schemas were read; the next handshake reads them again.",
     internal: "An unexpected server error; the `request_id` finds it in the logs."

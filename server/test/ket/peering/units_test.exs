@@ -3,7 +3,7 @@ defmodule Ket.Peering.UnitsTest do
   use ExUnit.Case, async: true
 
   alias Ket.Ops.{PeerGate, PeerSchemas}
-  alias Ket.Peering.{Filters, Peers, PeerSchema, Rows, Scope, Seal, Share}
+  alias Ket.Peering.{Client, Filters, Peers, PeerSchema, Rows, Scope, Seal, Share}
 
   describe "seal" do
     test "opens only with the requester's key, in the same context, unchanged" do
@@ -30,7 +30,7 @@ defmodule Ket.Peering.UnitsTest do
 
     test "both sides derive the same code; it changes with every input" do
       code = Seal.code("kpr_1", <<1::256>>, "inst", "nonce")
-      assert code =~ ~r/\AKET-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}\z/
+      assert code =~ ~r/\AKET-[0-9A-HJKMNP-TV-Z]{4}(-[0-9A-HJKMNP-TV-Z]{4}){2}\z/
       assert code == Seal.code("kpr_1", <<1::256>>, "inst", "nonce")
 
       for other <- [
@@ -42,11 +42,37 @@ defmodule Ket.Peering.UnitsTest do
     end
 
     test "a typed code is read as shown" do
-      for typed <- ["KET-7F3K-9QXT", "ket 7f3k 9qxt", "7f3k9qxt", " 7F3K-9QXT "],
-          do: assert(Seal.normalize_code(typed) == "KET-7F3K-9QXT")
+      for typed <- [
+            "KET-7F3K-9QXT-2M8D",
+            "ket 7f3k 9qxt 2m8d",
+            "7f3k9qxt2m8d",
+            " 7F3K-9QXT-2M8D "
+          ],
+          do: assert(Seal.normalize_code(typed) == "KET-7F3K-9QXT-2M8D")
 
-      assert Seal.normalize_code("ket-o1il-0000") == "KET-0111-0000"
-      assert Seal.normalize_code("KET12345") == "KET-KET1-2345"
+      assert Seal.normalize_code("ket-o1il-0000-abcd") == "KET-0111-0000-ABCD"
+      assert Seal.normalize_code("KET123456789") == "KET-KET1-2345-6789"
+      assert Seal.normalize_code("") == "KET-"
+    end
+  end
+
+  describe "the peer's address" do
+    test "takes http on the private network only: the share key is in every request" do
+      for ok <- [
+            "https://ket.example.com",
+            "http://10.0.0.5:4000",
+            "http://192.168.1.2",
+            "http://[fd12::1]:4000",
+            "http://ket:4000",
+            "http://ket.home.arpa",
+            "http://ket.default.svc.cluster.local"
+          ],
+          do: assert({:ok, ^ok} = Client.base_url(ok), ok)
+
+      for bad <- ["http://ket.example.com", "http://203.0.113.7", "http://8.8.8.8"] do
+        assert {:error, msg} = Client.base_url(bad)
+        assert msg =~ "KET_PEERING_ALLOW_HTTP=true", bad
+      end
     end
   end
 
@@ -197,6 +223,59 @@ defmodule Ket.Peering.UnitsTest do
         refute String.ends_with?(op.permission, ":admin"), op.name
       end
     end
+
+    # a new Op nobody sorted would slip past `data_kinds` and row filters
+    test "every read Op a share can reach says which data it reads, or that it reads none" do
+      share = %{
+        name: "all",
+        mode: :read_write,
+        allow_destructive: true,
+        data_kinds: Share.kinds(),
+        sql: true,
+        ops: ["*"],
+        row_filters: %{}
+      }
+
+      unsorted =
+        for op <- PeerGate.ops(share), op.risk == :read, not PeerGate.known?(op), do: op.name
+
+      assert unsorted == [],
+             "add them to @by_name, @derived or @no_rows of Ket.Ops.PeerGate: #{Enum.join(unsorted, " ")}"
+    end
+
+    test "an Op that computes over a kind needs the kind, a pattern and no row filter" do
+      share = %{name: "s", mode: :read, data_kinds: ["metrics"], ops: nil, row_filters: %{}}
+      deny = fn share, name -> PeerGate.deny(gated(share), op(name)) end
+
+      # an ad-hoc definition may name events, revenue or AI requests
+      assert {"data_kinds", fix} = deny.(share, "product_metrics.preview")
+      assert fix =~ "events" and fix =~ "ai_requests"
+      assert deny.(share, "product_metrics.sources") == nil
+
+      people = %{share | data_kinds: ["events", "users"]}
+      # not one of the read Ops of the kinds themselves
+      assert {"ops", _} = deny.(people, "experiments.results")
+      named = %{people | ops: ["experiments.*", "projects.*", "git.*", "flags.*"]}
+      assert deny.(named, "experiments.results") == nil
+      assert {"data_kinds", _} = deny.(%{named | data_kinds: ["events"]}, "experiments.results")
+
+      filtered = %{named | row_filters: %{"events" => "props.region == 'eu'"}}
+      assert {"row_filter", _} = deny.(filtered, "experiments.results")
+      assert deny.(filtered, "projects.get") == nil
+
+      # an Op nobody sorted
+      new = %{op("projects.get") | name: "brand_new.get"}
+      assert PeerGate.deny(gated(%{named | ops: ["brand_new.*"]}), new) == nil
+      assert {"row_filter", fix} = PeerGate.deny(gated(%{filtered | ops: ["brand_new.*"]}), new)
+      assert fix =~ "cannot tell"
+    end
+
+    defp op(name) do
+      {:ok, op} = Ket.Ops.fetch(name)
+      op
+    end
+
+    defp gated(share), do: Map.merge(%{allow_destructive: false, sql: false}, share)
 
     test "a read share gets read Ops of its kinds only" do
       share = %{name: "r", mode: :read, data_kinds: ["flags"], ops: nil}

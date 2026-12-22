@@ -21,7 +21,7 @@ The answer holds the share key (`ket_shr_…`) once.
 | | Share key | Pairing code |
 |---|---|---|
 | Who starts | the sharing side | the connecting side |
-| What travels between the admins | the key, a secret | an 8-character code, not a secret |
+| What travels between the admins | the key, a secret | a 12-character code, not a secret |
 | Good for | automation, one admin of both | two companies |
 
 ### With a share key
@@ -60,12 +60,12 @@ curl -X POST https://local.example.com/api/v1/orgs/<org_id>/integrations \
      }'
    ```
 
-   The answer has a code such as `KET-7F3K-9QXT`. Read it to the other admin, by phone or chat.
+   The answer has a code such as `KET-7F3K-9QXT-2M8D`. Read it to the other admin, by phone or chat.
 
 3. On the sharing instance, find the request by its code, compare it, and approve it, or less than it:
 
    ```sh
-   curl "https://ket.example.com/api/v1/orgs/<org_id>/peering/requests?code=KET-7F3K-9QXT" \
+   curl "https://ket.example.com/api/v1/orgs/<org_id>/peering/requests?code=KET-7F3K-9QXT-2M8D" \
      -H "Authorization: Bearer ket_pat_…"
    curl -X POST https://ket.example.com/api/v1/orgs/<org_id>/peering/requests/<kpr_id>/approve \
      -H "Authorization: Bearer ket_pat_…" -H "Content-Type: application/json" \
@@ -114,18 +114,22 @@ Row filters read the event as `event.name` and `props.<key>`, and any column of 
 ```
 
 A filtered kind is not readable through Ops yet, because an Op would also show the rows the filter hides: the
-call answers `forbidden` with `details.reason` `row_filter`. This holds for insights, cohorts and computed values
-over filtered events too.
+call answers `forbidden` with `details.reason` `row_filter`. This holds for everything computed over the kind too:
+insights, cohorts and computed values, experiment results, message statistics, alert previews.
+
+Those Ops of other features need the data kinds they read, and a pattern in `ops` that names them. For example
+`experiments.results` needs `events` and `users` in `data_kinds` and `experiments.*` in `ops`. Ops that can read
+anything (`product_metrics.preview`, `script_logs.query`, `alert_rules.test`) need every data kind.
 
 ## Change, rotate, revoke
 
 - `ket_shares.update` changes the share. The peer's next call follows the new rules, on every node within a
   second.
 - `ket_shares.rotate_key` returns a new key. The old one works for another day, or `grace_s` seconds (at most 30
-  days). Pass `0` when the key leaked.
-- `ket_shares.revoke` ends the share and its keys on every node within a second. Data the peer already copied
-  stays with it.
-- `ket_shares.usage` shows its calls per hour and per Op. Each call, reads too, is in the
+  days, [`KET_PEERING_MAX_GRACE_DAYS`](../reference/env-vars.md#ket_peering_max_grace_days)). Pass `0` when the key leaked.
+- `ket_shares.revoke` ends the share and its keys on every node within a second. An open stream (`events.tail`,
+  `live_metrics.stream`) ends at its next check, within 25 seconds. Data the peer already copied stays with it.
+- `ket_shares.usage` shows its calls per hour and per Op. Each call, reads and refused ones too, is in the
   [audit log](../admin/audit-log.md) with actor kind `peer`, the share's `ksh_` id and the peer's instance id.
 
 These Ops need `shares:read` or `shares:admin`, which org owners and admins have.
@@ -138,7 +142,7 @@ result.
 
 - **Identity.** Each side remembers the other's instance id. When another instance answers at the address, or uses
   the key, calls stop with `peer_identity_changed`. After a planned move or reinstall, an admin confirms the new
-  one: `ket_peers.handshake` with `"confirm_identity": true` on the connecting side, `ket_shares.update` with
+  one: `ket_peers.handshake` with `"confirm_instance_id": "<seen_instance_id>"` on the connecting side, `ket_shares.update` with
   `"reset_peer": true` on the sharing side.
 - **Versions.** The two instances may run different Ket versions. A call sends only the fields the other side
   knows. When an Op changed so much that the input no longer fits, the answer is `invalid_input` with
@@ -159,7 +163,9 @@ host of your public URL. The connecting side needs a [public URL](../reference/e
 for a pairing. Timings and limits are the other `KET_PEERING_*` [variables](../reference/env-vars.md).
 
 The connecting instance calls the sharing one over HTTPS; the sharing one never calls back. Addresses in a private
-network are allowed, loopback and cloud metadata addresses are not.
+network are allowed, also over plain `http`; loopback and cloud metadata addresses are not. For `http` to any other
+address, such as a public name inside a VPN, set
+[`KET_PEERING_ALLOW_HTTP`](../reference/env-vars.md#ket_peering_allow_http): the share key is in every request.
 
 ## When it does not work
 
@@ -170,4 +176,5 @@ network are allowed, loopback and cloud metadata addresses are not.
 | `handshake_required` | the key was used before the first hello | connect through a `ket` integration, or call `GET /api/v1/peering/hello` first |
 | `forbidden` with `reason` | the share does not allow the call: `mode`, `data_kinds`, `ops`, `allow_destructive`, `sql`, `row_filter` or `scope` (project or environment) | the sharing admin changes that field with `ket_shares.update` |
 | `code_mismatch` | something between the two instances changed the request | check the address and proxies; do not approve |
+| `too_large` | the other instance answered more than this one reads | raise the `KET_PEERING_MAX_…` variable the message names |
 | `rate_limited` | the share's own limit | raise `limits`, or call less |

@@ -73,6 +73,11 @@ defmodule Ket.Peering.SharesTest do
 
   # a request with its own headers (the client names this instance and the current protocol)
   defp raw(c, path, key, headers) do
+    {status, body} = raw_text(c, path, key, headers)
+    {status, Jason.decode!(body)}
+  end
+
+  defp raw_text(c, path, key, headers) do
     {:ok, res} =
       Ket.Egress.request(
         "GET",
@@ -83,7 +88,7 @@ defmodule Ket.Peering.SharesTest do
         allow_hosts: ["127.0.0.1"]
       )
 
-    {res.status, Jason.decode!(res.body)}
+    {res.status, res.body}
   end
 
   # the remote's error as `KetWeb.Problem` sent it
@@ -292,6 +297,10 @@ defmodule Ket.Peering.SharesTest do
     assert {:ok, %{scopes: ["users:read", "pii:read"], on_behalf_of: "x"} = actor} =
              Ops.PeerGate.check(pinned, get, peer: %{instance_id: "x", protocol: 1})
 
+    # an Op it calls passes with the checked actor, a caller that names no instance does not
+    assert {:ok, _} = Ops.PeerGate.check(actor, get, [])
+    assert {:error, %{code: :peer_identity_changed}} = Ops.PeerGate.check(pinned, get, [])
+
     here = %{org_id: c.org.id, project_id: c.p.id, env_id: c.env}
     assert Ket.Authz.can?(actor, "pii:read", here)
     refute Ket.Authz.can?(actor, "pii:read", %{here | project_id: c.p2.id, env_id: c.env2})
@@ -352,26 +361,58 @@ defmodule Ket.Peering.SharesTest do
     {:ok, _} = hello(c, key)
     {:ok, _} = flags(c, key)
     {"forbidden", _} = refused(flags(c, key, c.env2))
+    # refused calls too: a leaked key that is tried out leaves a trace
+    {:error, _} = hello(c, key, Ecto.UUID.generate())
 
     rows =
       Repo.all(
         from a in Ket.Audit.Entry,
           where: a.actor_kind == "peer",
           order_by: a.inserted_at,
-          select: {a.op, a.actor_id, a.on_behalf_of, a.org_id}
+          select: {a.op, a.actor_id, a.on_behalf_of, a.org_id, a.changes}
       )
 
     me = Instance.id()
 
-    assert rows == [
-             {"read:peering.hello", s.id, me, c.org.id},
-             {"read:flags.list", s.id, me, c.org.id}
-           ]
+    assert [
+             {"read:peering.hello", id, ^me, org, _},
+             {"read:flags.list", id, ^me, org, _},
+             {"read:flags.list", id, ^me, org, scope},
+             {"read:peering.hello", id, ^me, org, other}
+           ] = rows
+
+    assert {id, org} == {s.id, c.org.id}
+    assert scope["refused"] == [nil, "scope"]
+    assert other["refused"] == [nil, "peer_identity_changed"]
 
     Cache.flush_usage()
     assert {:ok, u} = op(c, "ket_shares.usage", %{"share_id" => s.id})
-    assert u.total == %{calls: 3, errors: 1}
+    assert u.total == %{calls: 4, errors: 2}
     assert %{op: "flags.list", calls: 2, errors: 1} = hd(u.ops)
+  end
+
+  test "a stream takes the share key and ends with the share", c do
+    Application.put_env(:ket, KetWeb.EventsTail, heartbeat_ms: 50)
+    on_exit(fn -> Application.delete_env(:ket, KetWeb.EventsTail) end)
+    {s, key} = share(c, %{"data_kinds" => ["events"]})
+    {:ok, _} = hello(c, key)
+
+    tail =
+      Task.async(fn ->
+        raw_text(c, "/api/v1/environments/#{c.env}/events/tail", key, [
+          {"ket-peer-instance", Instance.id()}
+        ])
+      end)
+
+    tails = fn ->
+      Repo.aggregate(from(a in Ket.Audit.Entry, where: a.op == "read:events.tail"), :count)
+    end
+
+    # connected and checked again at least once
+    assert eventually(fn -> tails.() > 1 end)
+    {:ok, _} = op(c, "ket_shares.revoke", %{"share_id" => s.id})
+    assert {200, body} = Task.await(tail)
+    assert body =~ ": ping" and body =~ "event: error" and body =~ "unauthenticated"
   end
 
   test "protocol and schema negotiation", c do

@@ -7,9 +7,10 @@ defmodule Ket.Peering.Seal do
   keys and `context` in `info`, AES-256-GCM with `context` as AAD: the shape of HPKE base mode (RFC 9180), which
   OTP does not ship. An all-zero shared secret (a low-order public key) is refused, as RFC 9180 §7.1.4 demands.
 
-  `code/4`: 40 bits of SHA-256 over the request id, the requester's public key and instance id, and a nonce of the
-  remote, as `KET-XXXX-XXXX`. The local instance computes it from its own key, so a changed key or id shows as a
-  different code when the two admins compare.
+  `code/4`: 60 bits of SHA-256 over the request id, the requester's public key and instance id, and a nonce of the
+  remote, as `KET-XXXX-XXXX-XXXX`. The local instance computes it from its own key, so a changed key or id shows as a
+  different code when the two admins compare. Who sits between the two picks an id and a nonce and may try them until
+  the codes agree: 40 bits fall to one GPU in minutes, 60 bits take it years and a request lives a day.
   """
   @label "ket-peering-seal-v1"
   @code_label "ket-peering-code-v1"
@@ -92,18 +93,19 @@ defmodule Ket.Peering.Seal do
       for p <- [@code_label, request_id, public_key, instance_id, nonce],
           do: [<<byte_size(p)::32>>, p]
 
-    <<bits::bitstring-40, _::bitstring>> = :crypto.hash(:sha256, parts)
-    <<a::binary-4, b::binary-4>> = for <<i::5 <- bits>>, into: "", do: <<Enum.at(@alphabet, i)>>
-    "KET-#{a}-#{b}"
+    <<bits::bitstring-60, _::bitstring>> = :crypto.hash(:sha256, parts)
+    shown(for <<i::5 <- bits>>, into: "", do: <<Enum.at(@alphabet, i)>>)
   end
+
+  defp shown(chars),
+    do: "KET-" <> (~r/.{1,4}/ |> Regex.scan(chars) |> Enum.map_join("-", &hd/1))
 
   @doc "A typed code in its shown form: upper case, dashes and spaces fixed, Crockford's I L O read as digits."
   @spec normalize_code(String.t()) :: String.t()
   def normalize_code(text) do
     chars = text |> String.upcase() |> String.replace(~r/[^0-9A-Z]/, "")
-    chars = if byte_size(chars) > 8, do: String.replace_prefix(chars, "KET", ""), else: chars
-    chars = String.replace(chars, ~w(I L O), &%{"I" => "1", "L" => "1", "O" => "0"}[&1])
-    "KET-" <> String.slice(chars, 0, 4) <> "-" <> String.slice(chars, 4, 100)
+    chars = if byte_size(chars) > 12, do: String.replace_prefix(chars, "KET", ""), else: chars
+    chars |> String.replace(~w(I L O), &%{"I" => "1", "L" => "1", "O" => "0"}[&1]) |> shown()
   end
 
   @doc "What a code or poll secret is stored as."

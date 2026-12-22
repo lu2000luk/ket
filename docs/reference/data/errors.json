@@ -227,7 +227,7 @@
     },
     {
       "code": "peer_identity_changed",
-      "meaning": "The Ket instance behind the address or the share key is not the pinned one. If that is expected, an admin confirms it (`ket_peers.handshake` with `confirm_identity`, or `ket_shares.update` with `reset_peer`).",
+      "meaning": "The Ket instance behind the address or the share key is not the pinned one. If that is expected, an admin confirms it (`ket_peers.handshake` with `confirm_instance_id`, or `ket_shares.update` with `reset_peer`).",
       "status": 409
     },
     {

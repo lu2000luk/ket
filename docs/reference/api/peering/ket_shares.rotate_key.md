@@ -28,7 +28,7 @@ leaked key pass grace_s: 0. An older key still in its own grace ends now.
 |---|---|---|---|---|
 | `org_id` | path | string | yes | Org id (`org_...`) |
 | `share_id` | path | string | yes | `ksh_` id |
-| `grace_s` | body | integer |  | seconds the old key still works (default 86400, at most 30 days; 0: ends now) |
+| `grace_s` | body | integer |  | seconds the old key still works (default 86400, at most KET_PEERING_MAX_GRACE_DAYS, 30 days; 0: ends now) |
 
 ## Example
 

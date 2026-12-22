@@ -53,7 +53,7 @@ Response `200`:
     "unknown": []
   },
   "request": {
-    "code": "KET-7F3K-9QXT",
+    "code": "KET-7F3K-9QXT-2M8D",
     "created_at": "2026-12-01T10:00:00.000000Z",
     "decided_at": null,
     "decided_by": null,

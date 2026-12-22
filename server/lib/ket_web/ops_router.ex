@@ -330,11 +330,12 @@ defmodule KetWeb.OpsRouter do
   end
 
   # pairing by code (21 §8.3): no credentials; the poll secret comes as a header, so it is in no access log. Bodies are
-  # small, and one address asks at most once a second (burst 30: a poll every 5 s for several pairings)
-  @pairing_rate {1, 30}
-
+  # small, and one address asks at most `KET_PEERING_POLLS_PER_MIN` times a minute, half of them at once (a poll every
+  # 5 s for several pairings)
   defp pairing_route(conn, rid, name, path_params) do
-    with {:ok, conn} <- share_limit(conn, {:pairing_ip, client_ip(conn)}, @pairing_rate),
+    rate = Ket.Peering.pairing_rate()
+
+    with {:ok, conn} <- share_limit(conn, {:pairing_ip, client_ip(conn)}, rate),
          {:ok, body, _raw, conn} <- read_json(conn, @share_max_body),
          {:ok, path} <- decode_path(path_params) do
       input =
@@ -712,8 +713,9 @@ defmodule KetWeb.OpsRouter do
     ArgumentError -> {:error, Error.new(:invalid_input, "malformed percent-encoding in the path")}
   end
 
-  # `proxy`: how the request reached Ket (`proxy_settings.get` shows it to the caller)
-  defp audit_opts(conn),
+  @doc false
+  # `proxy`: how the request reached Ket (`proxy_settings.get` shows it to the caller); the streams pass them too
+  def audit_opts(conn),
     do: [
       ip: client_ip(conn),
       user_agent: conn |> get_req_header("user-agent") |> List.first(),

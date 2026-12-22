@@ -63,7 +63,7 @@ Response `200`:
 
 ```json
 {
-  "code": "KET-7F3K-9QXT",
+  "code": "KET-7F3K-9QXT-2M8D",
   "created_at": "2026-12-01T10:00:00.000000Z",
   "error": null,
   "expires_at": "2026-12-02T10:00:00.000000Z",

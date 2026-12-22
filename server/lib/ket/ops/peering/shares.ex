@@ -374,9 +374,8 @@ defmodule Ket.Ops.Peering.SharesRotateKey do
           grace_s: %Schema{
             type: :integer,
             minimum: 0,
-            maximum: Shares.max_grace_s(),
             description:
-              "seconds the old key still works (default 86400, at most 30 days; 0: ends now)"
+              "seconds the old key still works (default 86400, at most KET_PEERING_MAX_GRACE_DAYS, 30 days; 0: ends now)"
           }
         }),
         [:org_id, :share_id]

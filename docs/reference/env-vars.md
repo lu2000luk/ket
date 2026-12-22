@@ -286,6 +286,12 @@ docker compose exec ket /opt/ket/bin/ket-entry doctor
 | <a id="ket_peering_poll_s"></a>`KET_PEERING_POLL_S` | integer ≥ 1 | `5` | how often this instance asks whether its pairing was approved, seconds. |
 | <a id="ket_peering_handshake_s"></a>`KET_PEERING_HANDSHAKE_S` | integer ≥ 1 | `3600` | how often this instance repeats the handshake with each connected one, seconds. |
 | <a id="ket_peering_timeout_ms"></a>`KET_PEERING_TIMEOUT_MS` | integer ≥ 1 | `10000` | timeout of one call to another Ket instance, milliseconds. |
+| <a id="ket_peering_max_answer_mb"></a>`KET_PEERING_MAX_ANSWER_MB` | integer ≥ 1 | `32` | largest answer read from another Ket instance, megabytes; all pages of its Op list count together. |
+| <a id="ket_peering_max_hello_kb"></a>`KET_PEERING_MAX_HELLO_KB` | integer ≥ 1 | `256` | largest handshake and pairing answer read from another Ket instance, kilobytes. |
+| <a id="ket_peering_allow_http"></a>`KET_PEERING_ALLOW_HTTP` | boolean | `false` | true: connect to another Ket instance over plain http outside the private network (the share key is readable on the way) |
+| <a id="ket_peering_polls_per_min"></a>`KET_PEERING_POLLS_PER_MIN` | integer ≥ 1 | `60` | pairing requests and polls one address may send per minute, half of them at once. |
+| <a id="ket_peering_keep_days"></a>`KET_PEERING_KEEP_DAYS` | integer ≥ 1 | `90` | how long decided pairing requests are kept, days. |
+| <a id="ket_peering_max_grace_days"></a>`KET_PEERING_MAX_GRACE_DAYS` | integer ≥ 1 | `30` | longest time an old share key may still work after a rotation, days. |
 
 ## Railway
 

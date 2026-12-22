@@ -8,13 +8,8 @@ defmodule Ket.Peering.Shares do
 
   alias Ecto.Changeset, as: C
   alias Ket.{Error, Keys, Repo, Tenancy}
-  alias Ket.Peering.{Request, Share}
+  alias Ket.Peering.{Instance, Request, Share}
   alias Ket.Repo.Page
-
-  @max_grace_s 30 * 86_400
-
-  @doc "The longest rotation grace, seconds."
-  def max_grace_s, do: @max_grace_s
 
   @doc "One page of `org_id`'s shares, newest first: `limit`, `after`, `q` (name), `revoked` (include them)."
   def list(org_id, opts) do
@@ -127,11 +122,20 @@ defmodule Ket.Peering.Shares do
 
   def revoke(_share, _by), do: revoked()
 
-  @doc "A new key for the share; the old one works for `grace_s` more seconds (at most 30 days)."
+  @doc "A new key for the share; the old one works for `grace_s` more seconds (at most `KET_PEERING_MAX_GRACE_DAYS`)."
   @spec rotate_key(Share.t(), non_neg_integer(), String.t() | nil) ::
           {:ok, String.t(), Keys.Key.t()} | {:error, term()}
   def rotate_key(%Share{revoked_at: nil} = share, grace_s, by) do
+    days = Instance.setting(:peering_max_grace_days)
+
     case Keys.share_keys(share.id) do
+      _ when grace_s > days * 86_400 ->
+        {:error,
+         Error.new(
+           :invalid_input,
+           "grace_s: an old key works at most #{days} days longer (#{days * 86_400}); KET_PEERING_MAX_GRACE_DAYS changes that"
+         )}
+
       [key | older] ->
         replace_key(key, older, grace_s, by)
 

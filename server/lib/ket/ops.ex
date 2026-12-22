@@ -26,7 +26,7 @@ defmodule Ket.Ops do
   pass.
 
   A `:peer` actor (another Ket instance with a share key, 21 §8) passes `Ket.Ops.PeerGate` first, which gives it the
-  scopes of this one call; every call of it, reads included, writes an audit row.
+  scopes of this one call; every call of it, reads and refusals included, writes an audit row.
 
   A `pii_output` Op called by an actor without `pii:read` on the target also gets `opts[:mask_pii]`: the
   project's PII-tagged property keys (a `MapSet`, maybe empty) whose values it must mask (OD-26); `nil` otherwise.
@@ -1348,6 +1348,7 @@ defmodule Ket.Ops do
           in_slot(op, actor, input, opts)
         end
 
+      PeerGate.note_refusal(result, actor, op, opts)
       ok = match?({:ok, _}, result)
       if ok, do: trace_env(params)
       # #146 keys.usage: every call over a key, allowed or not

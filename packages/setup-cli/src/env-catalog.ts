@@ -718,6 +718,36 @@ export const ENV_GROUPS: { group: string; vars: EnvVar[] }[] = [
         "name": "KET_PEERING_TIMEOUT_MS",
         "def": "10000",
         "help": "timeout of one call to another Ket instance, milliseconds"
+      },
+      {
+        "name": "KET_PEERING_MAX_ANSWER_MB",
+        "def": "32",
+        "help": "largest answer read from another Ket instance, megabytes; all pages of its Op list count together"
+      },
+      {
+        "name": "KET_PEERING_MAX_HELLO_KB",
+        "def": "256",
+        "help": "largest handshake and pairing answer read from another Ket instance, kilobytes"
+      },
+      {
+        "name": "KET_PEERING_ALLOW_HTTP",
+        "def": "false",
+        "help": "true: connect to another Ket instance over plain http outside the private network (the share key is readable on the way)"
+      },
+      {
+        "name": "KET_PEERING_POLLS_PER_MIN",
+        "def": "60",
+        "help": "pairing requests and polls one address may send per minute, half of them at once"
+      },
+      {
+        "name": "KET_PEERING_KEEP_DAYS",
+        "def": "90",
+        "help": "how long decided pairing requests are kept, days"
+      },
+      {
+        "name": "KET_PEERING_MAX_GRACE_DAYS",
+        "def": "30",
+        "help": "longest time an old share key may still work after a rotation, days"
       }
     ]
   },

@@ -5,7 +5,6 @@ defmodule Ket.Peering.PairingTest do
 
   alias Ket.{Actor, Config, Integrations, Ops, Peering, Tenancy}
   alias Ket.Ingest.RateLimit
-  alias Ket.Ops.PeerGate
   alias Ket.Peering.{Client, Instance, Pairing, Peer, Peers, Request, Seal, Shares}
   alias Ket.Peering.Jobs.{Pair, Sweep}
   alias Ket.Tenancy.{Member, Membership, ProjectGrant}
@@ -167,19 +166,18 @@ defmodule Ket.Peering.PairingTest do
           ],
           do: assert({:error, %{code: :invalid_input}} = post.(bad), inspect(bad))
 
-      assert {:error, %{code: :peer_upgrade_required}} = post.(%{protocol: 0}) |> upgrade()
-    end
+      assert {:error, %{code: :peer_upgrade_required, details: %{"min_protocol" => 1}}} =
+               post.(%{protocol: 0})
 
-    # protocol 0 is refused by the schema already; an old major would be 426
-    defp upgrade({:error, %{code: :invalid_input}}),
-      do: PeerGate.protocol(0)
+      assert List.last(PeerInstance.calls(c.peer)).status == 426
+    end
   end
 
   describe "pairing by code" do
     test "approve, narrowed: the integration appears here with the sealed key", c do
       open(c, "on")
       assert {:ok, p} = pair(c)
-      assert p.status == "pending" and p.code =~ ~r/\AKET-....-....\z/
+      assert p.status == "pending" and p.code =~ ~r/\AKET-....-....-....\z/
       assert p.remote.instance_id == c.peer.id
       assert_enqueued_pair(p.id)
       assert {:snooze, 5} = poll(p.id)
@@ -195,7 +193,7 @@ defmodule Ket.Peering.PairingTest do
       assert r.id == p.id and r.code == p.code and r.requester.url == "https://local.example.com"
 
       assert {:ok, %{requests: []}} =
-               there(c, "peering_requests.list", %{"code" => "KET-0000-0000"})
+               there(c, "peering_requests.list", %{"code" => "KET-0000-0000-0000"})
 
       assert {:ok, %{in_org: in_org}} =
                there(c, "peering_requests.get", %{"request_id" => p.id})
@@ -266,6 +264,54 @@ defmodule Ket.Peering.PairingTest do
     defp assert_enqueued_pair(id) do
       assert [%{args: %{"id" => ^id}}] =
                Repo.all(from j in Oban.Job, where: j.worker == "Ket.Peering.Jobs.Pair")
+    end
+
+    test "the pairing is connected before the handshake: a crash there loses nothing", c do
+      open(c, "on")
+      {:ok, p} = pair(c)
+      {:ok, _} = there(c, "peering_requests.approve", %{"request_id" => p.id})
+      me = self()
+
+      PeerInstance.patch(c.peer, fn
+        %{"peering_protocol" => _} ->
+          send(me, {:at_hello, Repo.get!(Pairing, p.id)})
+          %{"not" => "a Ket"}
+
+        other ->
+          other
+      end)
+
+      assert :ok = poll(p.id)
+      assert_received {:at_hello, %{status: :connected, integration_id: "int_" <> _, error: nil}}
+
+      # the health check goes on from there
+      PeerInstance.patch(c.peer, nil)
+      {:ok, i} = Integrations.get(target(c), "partner")
+      assert Peers.get(i.id).error_code == "upstream_error"
+      assert :ok = Peering.Kind.health(resolved(i, c), [])
+      assert Peers.get(i.id).instance_id == c.peer.id
+    end
+
+    test "a name taken since the request does not lose the key", c do
+      open(c, "on")
+      {:ok, p} = pair(c)
+      {:ok, _} = there(c, "peering_requests.approve", %{"request_id" => p.id})
+
+      {:ok, _, _} =
+        Integrations.create(
+          target(c),
+          %{
+            kind: "ket",
+            name: "partner",
+            config: %{"url" => c.peer.url},
+            credentials: %{"share_key" => "ket_shr_other"}
+          },
+          c.local.actor.id
+        )
+
+      assert :ok = poll(p.id)
+      assert %{status: :connected, integration_id: id} = Repo.get!(Pairing, p.id)
+      assert Repo.get!(Integrations.Integration, id).name =~ ~r/\Apartner-.{6}\z/
     end
 
     test "Op patterns are compared by the Ops they allow", c do
@@ -355,7 +401,7 @@ defmodule Ket.Peering.PairingTest do
 
     test "a changed code means somebody sits between the two", c do
       open(c, "on")
-      PeerInstance.patch(c.peer, &Map.replace(&1, "code", "KET-0000-0000"))
+      PeerInstance.patch(c.peer, &Map.replace(&1, "code", "KET-0000-0000-0000"))
       assert {:error, %{details: %{reason: "code_mismatch"}}} = pair(c)
       assert Repo.aggregate(Pairing, :count) == 0
     end
@@ -374,8 +420,18 @@ defmodule Ket.Peering.PairingTest do
       assert Peers.get(i.id).instance_id == c.peer.id
       assert {:error, _} = Peering.Kind.health(resolved(i, c), [])
 
+      # a third one answers by the time the admin confirms: only the id they saw is pinned
+      third = Ecto.UUID.generate()
+      PeerInstance.become(c.peer, third)
+      confirm = Map.put(params, "confirm_instance_id", new)
+
+      assert {:error, %{code: :peer_identity_changed, details: %{seen_instance_id: ^third}}} =
+               here(c, "ket_peers.handshake", confirm)
+
+      PeerInstance.become(c.peer, new)
+
       assert {:ok, %{instance_id: ^new, seen_instance_id: nil, error: nil}} =
-               here(c, "ket_peers.handshake", Map.put(params, "confirm_identity", true))
+               here(c, "ket_peers.handshake", confirm)
 
       # the other direction: the remote pinned this instance
       Repo.update_all(from(s in Peering.Share, where: s.id == ^share.id),
@@ -420,6 +476,35 @@ defmodule Ket.Peering.PairingTest do
       assert msg =~ "events"
       # known until the next handshake, without another call
       assert {:degraded, _} = Peering.Kind.health(resolved(i, c), [])
+    end
+
+    test "a peer cannot fill the memory or the database", c do
+      {i, _} = connected(c)
+      params = %{"integration" => "partner"}
+      cursor = Base.url_encode64(~s(["a"]), padding: false)
+
+      PeerInstance.patch(c.peer, fn
+        # pages without an end, each within the limit
+        %{"ops" => _} = page ->
+          Map.merge(page, %{"pad" => String.duplicate("x", 700_000), "next" => cursor})
+
+        hello ->
+          Map.put(hello, "junk", String.duplicate("x", 1000))
+      end)
+
+      boot(peering_max_answer_mb: 1)
+      n = length(PeerInstance.calls(c.peer))
+      assert {:error, e} = here(c, "ket_peers.handshake", params)
+      assert e.details.reason == "too_large" and e.message =~ "KET_PEERING_MAX_ANSWER_MB"
+      assert length(PeerInstance.calls(c.peer)) == n + 3
+
+      PeerInstance.patch(c.peer, &Map.put(&1, "junk", String.duplicate("x", 1000)))
+      assert {:ok, _} = here(c, "ket_peers.handshake", params)
+      refute is_map_key(Peers.get(i.id).hello, "junk")
+
+      boot(peering_max_hello_kb: 1)
+      assert {:error, %{message: msg}} = here(c, "ket_peers.handshake", params)
+      assert msg =~ "KET_PEERING_MAX_HELLO_KB"
     end
 
     test "a peer that is too old or no Ket says so", c do

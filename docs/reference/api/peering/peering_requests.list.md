@@ -30,7 +30,7 @@ New requests arrive only while peering_settings.get says window or on.
 |---|---|---|---|---|
 | `org_id` | path | string | yes | Org id (`org_...`) |
 | `after` | query | string |  | `next` of the previous page |
-| `code` | query | string |  | only the request with this pairing code (`KET-XXXX-XXXX`) |
+| `code` | query | string |  | only the request with this pairing code (`KET-XXXX-XXXX-XXXX`) |
 | `limit` | query | integer |  | page size (default 50) |
 | `status` | query | "pending" \| "approved" \| "rejected" \| "expired" \| "claimed" |  |  |
 
@@ -52,7 +52,7 @@ Response `200`:
   "next": null,
   "requests": [
     {
-      "code": "KET-7F3K-9QXT",
+      "code": "KET-7F3K-9QXT-2M8D",
       "created_at": "2026-12-01T10:00:00.000000Z",
       "decided_at": null,
       "decided_by": null,

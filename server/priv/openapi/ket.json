@@ -65241,7 +65241,7 @@
                     "summary": "events only, of the events and flags asked for",
                     "value": {
                       "request": {
-                        "code": "KET-7F3K-9QXT",
+                        "code": "KET-7F3K-9QXT-2M8D",
                         "created_at": "2026-12-01T10:00:00.000000Z",
                         "decided_at": "2026-12-01T10:00:00.000000Z",
                         "decided_by": "mem_01h455vb4pex5vsknk084sn02q",
@@ -65763,7 +65763,7 @@
                         "unknown": []
                       },
                       "request": {
-                        "code": "KET-7F3K-9QXT",
+                        "code": "KET-7F3K-9QXT-2M8D",
                         "created_at": "2026-12-01T10:00:00.000000Z",
                         "decided_at": null,
                         "decided_by": null,
@@ -71660,13 +71660,13 @@
             }
           },
           {
-            "description": "only the request with this pairing code (`KET-XXXX-XXXX`)",
+            "description": "only the request with this pairing code (`KET-XXXX-XXXX-XXXX`)",
             "in": "query",
             "name": "code",
             "required": false,
             "schema": {
-              "description": "only the request with this pairing code (`KET-XXXX-XXXX`)",
-              "maxLength": 20,
+              "description": "only the request with this pairing code (`KET-XXXX-XXXX-XXXX`)",
+              "maxLength": 40,
               "type": "string",
               "x-struct": null,
               "x-validate": null
@@ -71715,7 +71715,7 @@
                       "next": null,
                       "requests": [
                         {
-                          "code": "KET-7F3K-9QXT",
+                          "code": "KET-7F3K-9QXT-2M8D",
                           "created_at": "2026-12-01T10:00:00.000000Z",
                           "decided_at": null,
                           "decided_by": null,
@@ -86358,7 +86358,7 @@
                   "example1": {
                     "summary": "approved",
                     "value": {
-                      "code": "KET-7F3K-9QXT",
+                      "code": "KET-7F3K-9QXT-2M8D",
                       "created_at": "2026-12-01T10:00:00.000000Z",
                       "error": null,
                       "expires_at": "2026-12-02T10:00:00.000000Z",
@@ -119875,7 +119875,7 @@
                     "x-validate": null
                   },
                   "protocol": {
-                    "minimum": 1,
+                    "minimum": 0,
                     "type": "integer",
                     "x-struct": null,
                     "x-validate": null
@@ -120060,7 +120060,7 @@
                   "example1": {
                     "summary": "events of the project `shop`",
                     "value": {
-                      "code": "KET-7F3K-9QXT",
+                      "code": "KET-7F3K-9QXT-2M8D",
                       "expires_at": "2026-12-02T10:00:00.000000Z",
                       "id": "kpr_01h455vb4pex5vsknk084sn02q",
                       "instance": {
@@ -126675,8 +126675,7 @@
                 "additionalProperties": false,
                 "properties": {
                   "grace_s": {
-                    "description": "seconds the old key still works (default 86400, at most 30 days; 0: ends now)",
-                    "maximum": 2592000,
+                    "description": "seconds the old key still works (default 86400, at most KET_PEERING_MAX_GRACE_DAYS, 30 days; 0: ends now)",
                     "minimum": 0,
                     "type": "integer",
                     "x-struct": null,
@@ -167955,7 +167954,7 @@
                   "example1": {
                     "summary": "it asked for too much",
                     "value": {
-                      "code": "KET-7F3K-9QXT",
+                      "code": "KET-7F3K-9QXT-2M8D",
                       "created_at": "2026-12-01T10:00:00.000000Z",
                       "decided_at": "2026-12-01T10:00:00.000000Z",
                       "decided_by": "mem_01h455vb4pex5vsknk084sn02q",
@@ -188001,7 +188000,7 @@
     "/api/v1/environments/{env_id}/ket_peers/{integration}/handshake": {
       "post": {
         "callbacks": {},
-        "description": "Calls the other instance behind a ket integration: checks that it is still the pinned one and speaks a common\nprotocol, and refreshes what it shares, its limits, environments and Op schemas. Ket does this by itself every\nhour and after an error; use it right after the other admin changed the share. When another instance answers\n(peer_identity_changed) nothing is sent or changed until an admin calls it with confirm_identity: true.\n",
+        "description": "Calls the other instance behind a ket integration: checks that it is still the pinned one and speaks a common\nprotocol, and refreshes what it shares, its limits, environments and Op schemas. Ket does this by itself every\nhour and after an error; use it right after the other admin changed the share. When another instance answers\n(peer_identity_changed) nothing is sent or changed until an admin calls it with confirm_instance_id:\nthe id it saw.\n",
         "operationId": "ket_peers.handshake",
         "parameters": [
           {
@@ -188035,9 +188034,10 @@
               "schema": {
                 "additionalProperties": false,
                 "properties": {
-                  "confirm_identity": {
-                    "description": "pin the instance that answers now, after peer_identity_changed (the other side was reinstalled)",
-                    "type": "boolean",
+                  "confirm_instance_id": {
+                    "description": "pin this instance, the seen_instance_id of peer_identity_changed (the other side was reinstalled)",
+                    "maxLength": 64,
+                    "type": "string",
                     "x-struct": null,
                     "x-validate": null
                   }
@@ -188335,7 +188335,7 @@
                   "example1": {
                     "summary": "events and flags of the other side's shop",
                     "value": {
-                      "code": "KET-7F3K-9QXT",
+                      "code": "KET-7F3K-9QXT-2M8D",
                       "created_at": "2026-12-01T10:00:00.000000Z",
                       "error": null,
                       "expires_at": "2026-12-02T10:00:00.000000Z",

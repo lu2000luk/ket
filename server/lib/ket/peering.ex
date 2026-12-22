@@ -48,8 +48,8 @@ defmodule Ket.Peering do
     ]
 
   alias Ket.Error
+  alias Ket.Peering.{Instance, Share}
   alias Ket.Peering.Jobs.Sweep
-  alias Ket.Peering.Share
 
   @slots __MODULE__.Slots
 
@@ -91,5 +91,12 @@ defmodule Ket.Peering do
   def rate(share) do
     per_min = Share.effective_limits(share)["requests_per_min"]
     {ceil(per_min / 60), max(div(per_min, 10), 1)}
+  end
+
+  @doc "The rate `{per_second, burst}` of one address on the pairing endpoints (`KET_PEERING_POLLS_PER_MIN`)."
+  @spec pairing_rate() :: {pos_integer(), pos_integer()}
+  def pairing_rate do
+    per_min = Instance.setting(:peering_polls_per_min)
+    {ceil(per_min / 60), max(div(per_min, 2), 1)}
   end
 end

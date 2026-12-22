@@ -24553,8 +24553,8 @@ export interface Ops {
   /** Handshake with a connected Ket instance now */
   "ket_peers.handshake": {
     input: {
-      /** pin the instance that answers now, after peer_identity_changed (the other side was reinstalled) */
-      confirm_identity?: boolean;
+      /** pin this instance, the seen_instance_id of peer_identity_changed (the other side was reinstalled) */
+      confirm_instance_id?: string;
       /** Environment id (`env_...`) */
       env_id: string;
       /** the `ket` integration: `int_` id or name */
@@ -24700,7 +24700,7 @@ export interface Ops {
   /** Give a Ket share a new key */
   "ket_shares.rotate_key": {
     input: {
-      /** seconds the old key still works (default 86400, at most 30 days; 0: ends now) */
+      /** seconds the old key still works (default 86400, at most KET_PEERING_MAX_GRACE_DAYS, 30 days; 0: ends now) */
       grace_s?: number;
       /** Org id (`org_...`) */
       org_id: string;
@@ -26978,7 +26978,7 @@ export interface Ops {
     input: {
       /** `next` of the previous page */
       after?: string;
-      /** only the request with this pairing code (`KET-XXXX-XXXX`) */
+      /** only the request with this pairing code (`KET-XXXX-XXXX-XXXX`) */
       code?: string;
       /** page size (default 50) */
       limit?: number;
