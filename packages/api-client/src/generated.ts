@@ -4470,6 +4470,15 @@ export interface Schemas {
     dsr_id?: string | null;
     env_id?: string;
     expires_at?: string | null;
+    /** the fields of the published form in its first language, to name the keys and choices of answers and documents; a key can be missing when the form was changed since */
+    fields?: Array<{
+      key?: string;
+      label?: string;
+      options?: Array<{
+        label?: string;
+        value?: string;
+      }>;
+    }>;
     /** uploaded documents */
     files?: number;
     form?: {

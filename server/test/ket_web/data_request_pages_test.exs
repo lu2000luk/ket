@@ -9,7 +9,7 @@ defmodule KetWeb.DataRequestPagesTest do
   import Plug.Conn
   import Plug.Test
 
-  alias Ket.DataRequests.{Assets, Submission, Submissions, Tokens}
+  alias Ket.DataRequests.{Assets, Forms, Submission, Submissions, Tokens}
   alias Ket.Ops
   alias Ket.Test.ConnectorsFixture
 
@@ -119,7 +119,7 @@ defmodule KetWeb.DataRequestPagesTest do
     json =
       Regex.replace(~r/page\.js\?v=[0-9a-f]+/, json, "page.js?v=1")
       |> String.replace(~r/nonce(=\\"|-)[A-Za-z0-9+\/]{22}==/, "nonce\\1NONCE")
-      |> String.replace(~r/\d{10}\.[\w-]{43}/, "1700000000.FORMTOKEN")
+      |> String.replace(~r/\d{10}\.\d+\.[\w-]{43}/, "1700000000.FORMTOKEN")
       |> String.replace(~r/20\d\d-\d\d-\d\d/, "2027-01-15")
 
     # the same id or link becomes the same number everywhere
@@ -406,6 +406,18 @@ defmodule KetWeb.DataRequestPagesTest do
     assert stale.resp_body =~ "This page was open for too long."
     assert stale.resp_body =~ ~s(value="a@example.com")
     assert follow(post(stale, "acme/app/privacy", fields)).resp_body =~ "Check your email"
+
+    # published again while the form was open: sent again at once with the token of the answer, it is no robot
+    form!(c, "slow", %{protection: %{min_fill_s: 60}})
+    open = page("acme/app/slow")
+    {:ok, _} = op(c, "dsr_forms.publish", %{id: "slow"})
+    # the first page was open for longer than the fill time
+    {:ok, f} = Forms.get(c.env_id, "slow")
+    old = Tokens.form(%{f | version: 1}, 90)
+    stale = post(open, "acme/app/slow", fields ++ [{"form_token", old}])
+    assert stale.status == 400 and stale.resp_body =~ "This page was open for too long."
+    assert follow(post(stale, "acme/app/slow", fields)).resp_body =~ "Check your email"
+    assert Repo.get_by!(Submission, form_id: f.id).status == "unverified"
 
     big = post(blank, "acme/app/privacy", [{"x", String.duplicate("a", 100_000)}])
     assert big.status == 413 and big.resp_body =~ "This file is too large."

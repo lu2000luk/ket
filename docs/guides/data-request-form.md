@@ -148,7 +148,8 @@ for submissions held as spam.
 it or ask for more; the next one follows. `J` and `K` move through the list. With the API:
 
 - `dsr_submissions.list` with `undecided: true` shows what waits: `needs_review` (with `reason`) and `verified`.
-- `dsr_submissions.get` shows what they typed, for members with `pii:read`. Every read is in the audit log.
+- `dsr_submissions.get` shows what they typed, for members with `pii:read`, and in `fields` what the form calls each
+  answer and choice. Every read is in the audit log.
 - `accept` files the request. Pass `subject` when the submission names nobody or different people.
 - `reject` tells the requester why. `mark_spam` tells nobody.
 - `request_info` emails a question. They answer on their status page, and the submission comes back as `needs_review`.
@@ -224,6 +225,8 @@ const answer = await fetch(`${base}/submit`, {
 
 - A wrong field answers 400 with `details.fields`, such as `{"email": "invalid_email"}`; the matching text is the string
   `error.invalid_email`.
+- `details.reason: "form_token"` means the form was open for over a day or was published again: load `<url>.json` again
+  and send with `details.form_token`, which keeps the time the person already spent.
 - With `verify: "code"`, send `{submission, code}` to `<url>/verify`. `<url>/resend` sends another one.
 - Add a hidden field named `website` and leave it empty: whatever fills it is held as spam.
 - Send documents as `multipart/form-data`, in `files[<field key>]`.

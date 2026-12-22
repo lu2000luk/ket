@@ -122,10 +122,11 @@ defmodule Ket.DataRequests.Submissions do
   defp trap(f, input, true) do
     case Tokens.form_age(f, input[:form_token]) do
       :error ->
-        {:error,
-         Error.new(:invalid_input, "the form has expired or was changed: load it again", %{
-           reason: "form_token"
-         })}
+        {:error, stale(Tokens.form(f))}
+
+      # the person filled the form in once: sent again at once, it is not "too fast"
+      {:stale, age} ->
+        {:error, stale(Tokens.form(f, min(age, f.protection["min_fill_s"])))}
 
       {:ok, age} ->
         {:ok,
@@ -136,6 +137,14 @@ defmodule Ket.DataRequests.Submissions do
          end}
     end
   end
+
+  defp stale(token),
+    do:
+      Error.new(
+        :invalid_input,
+        "the form_token is missing, over a day old or of an earlier version of the form: send again with details.form_token",
+        %{reason: "form_token", form_token: token}
+      )
 
   defp captcha(_f, _input, _client, _recent, false), do: {:ok, "skipped"}
 

@@ -136,11 +136,12 @@ test("a stale form is loaded again with what was typed; a code is asked for in p
   createDataRequestForm({ url: URL_, container: "#at" });
   await ready();
   fill();
-  answer = () => reply(400, { details: { reason: "form_token" } });
+  answer = () => reply(400, { details: { reason: "form_token", form_token: "back-dated" } });
   submit();
   await vi.waitFor(() => expect(get(".summary").textContent).toContain("open for too long"));
   expect(get<HTMLInputElement>("#i-email").value).toBe("a@example.com");
   expect(get<HTMLInputElement>("#t-access input").checked).toBe(true);
+  expect(form().querySelector<HTMLInputElement>("[name=form_token]")?.value).toBe("back-dated");
 
   answer = (url) =>
     url.endsWith("/verify")
@@ -182,6 +183,21 @@ test("a trigger opens the dialog; a form that cannot load says so and links to t
   w.destroy();
   (document.querySelector("#go") as HTMLElement).click();
   expect(onOpen).toHaveBeenCalledOnce();
+});
+
+test("a script that runs before <body> adds its dialog once the page is parsed", async () => {
+  const body = document.body;
+  body.remove();
+  const w = createDataRequestForm({ url: URL_, trigger: "#go" });
+  const gone = createDataRequestForm({ url: URL_, trigger: "#other" });
+  w.open();
+  gone.destroy();
+  document.documentElement.append(body);
+  document.dispatchEvent(new Event("DOMContentLoaded"));
+  expect(document.querySelectorAll("[data-ket-dsr]")).toHaveLength(1);
+  expect(get<HTMLDialogElement>("dialog").open).toBe(true);
+  await ready();
+  w.destroy();
 });
 
 test("files are checked before they are sent", async () => {

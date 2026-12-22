@@ -247,8 +247,8 @@ defmodule KetWeb.DataRequests do
     errors = page_errors(e)
     values = Map.take(p, ~w(type jurisdiction identity answers))
     v = %{errors: errors, values: values, files?: match?({:ok, [_ | _]}, uploads(p["files"]))}
-    fresh? = p["form_token"] in [nil, ""] or errors["form"] == "form_token"
-    v = if fresh?, do: v, else: Map.put(v, :token, p["form_token"])
+    token = e.details[:form_token] || p["form_token"]
+    v = if is_binary(token) and token != "", do: Map.put(v, :token, token), else: v
 
     case e.code do
       :unauthenticated -> Html.send(conn, 401, f, locale, {:message, "sign_in"})

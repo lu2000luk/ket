@@ -17,7 +17,7 @@ interface Definition {
 }
 interface Problem {
   title?: string;
-  details?: { fields?: Errors; reason?: string; html?: string };
+  details?: { fields?: Errors; reason?: string; form_token?: string; html?: string };
 }
 
 // the page is the server's: its values are escaped there
@@ -41,6 +41,9 @@ function el<K extends keyof HTMLElementTagNameMap>(
   e.append(...children);
   return e;
 }
+
+const parsed = (run: () => void) =>
+  document.addEventListener("DOMContentLoaded", run, { once: true });
 
 const only = (e: Element | string) => (typeof e === "string" ? document.querySelector(e) : e);
 
@@ -103,8 +106,11 @@ export function createDataRequestForm(options: DataRequestOptions): DataRequestW
     });
   const json = async (r: Response) => (await r.json().catch(() => ({}))) as Problem;
 
-  /** Loads the form; `kept` is what was typed into the one before, `errors` what to say above it. */
-  async function load(kept?: FormData, errors?: Errors) {
+  /**
+   * Loads the form; `kept` is what was typed into the one before, `errors` what to say above it, `issued` the token the
+   * server gave for it, which counts the time that form was open.
+   */
+  async function load(kept?: FormData, errors?: Errors, issued?: string) {
     body.setAttribute("aria-busy", "true");
     if (!kept) view(el("div", { className: "wait" }));
     try {
@@ -148,7 +154,7 @@ export function createDataRequestForm(options: DataRequestOptions): DataRequestW
         const c = form.elements.namedItem(name) as HTMLInputElement | null;
         if (c && value) c.value = value;
       };
-      set("form_token", r.headers.get("ket-form-token"));
+      set("form_token", issued ?? r.headers.get("ket-form-token"));
       set("jurisdiction", r.headers.get("ket-form-jurisdiction"));
       if (options.type) set("type", options.type);
       if (kept) restore(form, kept);
@@ -228,7 +234,8 @@ export function createDataRequestForm(options: DataRequestOptions): DataRequestW
       else if (r.status === 401)
         view(title(), el("p", { className: "md", role: "alert", textContent: s("sign_in") }));
       // open for a day, or published again meanwhile: the new form with what was typed
-      else if (reason === "form_token") await load(data, { form: "form_token" });
+      else if (reason === "form_token")
+        await load(data, { form: "form_token" }, p.details?.form_token);
       else if (reason.startsWith("captcha")) {
         captcha(form);
         show(form, { captcha: "captcha" });
@@ -328,6 +335,7 @@ export function createDataRequestForm(options: DataRequestOptions): DataRequestW
 
   function open() {
     if (!dialog || dialog.open || gone) return;
+    if (!document.body) return parsed(open);
     opener = document.activeElement;
     dialog.showModal();
     if (!def || done) {
@@ -366,7 +374,10 @@ export function createDataRequestForm(options: DataRequestOptions): DataRequestW
       if (e.clientX < b.left || e.clientX > b.right || e.clientY < b.top || e.clientY > b.bottom)
         close();
     });
-    document.body.append(host);
+    // a cached async script in <head> can run before <body> is there
+    const mount = () => gone || document.body.append(host);
+    if (document.body) mount();
+    else parsed(mount);
     if (options.trigger) document.addEventListener("click", onClick);
   } else {
     container?.append(host);
