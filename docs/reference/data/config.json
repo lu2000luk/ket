@@ -2200,6 +2200,20 @@
     },
     {
       "compose_only": false,
+      "default": "120",
+      "example": null,
+      "group": "Cloudflare",
+      "key": "cloudflare_join_window_s",
+      "meaning": "how far a Worker's spans and log rows may be from the request they join by ray id, in seconds (1 to 3600)",
+      "name": "KET_CLOUDFLARE_JOIN_WINDOW_S",
+      "required": false,
+      "secret": false,
+      "setting": "live",
+      "type": "integer ≥ 1",
+      "values": null
+    },
+    {
+      "compose_only": false,
       "default": "100",
       "example": null,
       "group": "Cloudflare",

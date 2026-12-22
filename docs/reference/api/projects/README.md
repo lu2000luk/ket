@@ -30,6 +30,7 @@
 | [`backups.list`](backups.list.md) | `GET /api/v1/orgs/{org_id}/backups` | List backups |
 | [`backups.upload_url`](backups.upload_url.md) | `POST /api/v1/orgs/{org_id}/backups/uploads` | Get an upload link for a backup file |
 | [`backups.verify`](backups.verify.md) | `POST /api/v1/orgs/{org_id}/backups/{backup_id}/verify` | Verify a backup |
+| [`cloudflare_edge.http_log_instance`](cloudflare_edge.http_log_instance.md) | `GET /api/v1/orgs/{org_id}/admin/cloudflare/edge/{id}` | Get Cloudflare's side of an env-less request |
 | [`environments.create`](environments.create.md) | `POST /api/v1/projects/{project_id}/environments` | Create an environment in a project |
 | [`environments.get`](environments.get.md) | `GET /api/v1/environments/{env_id}` | Get an environment |
 | [`environments.identity_get`](environments.identity_get.md) | `GET /api/v1/environments/{env_id}/identity` | Show an environment's identity verification state |

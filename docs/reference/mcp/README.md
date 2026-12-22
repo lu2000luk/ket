@@ -25,7 +25,7 @@ keeps read tools only and `?profile=docs` serves the docs tools only. Usage: [MC
 | [exports](exports.md) | 18 |
 | [feedback](feedback.md) | 30 |
 | [flags](flags.md) | 42 |
-| [insights](insights.md) | 100 |
+| [insights](insights.md) | 101 |
 | [integrations](integrations.md) | 72 |
 | [keys](keys.md) | 8 |
 | [legal](legal.md) | 29 |
@@ -34,7 +34,7 @@ keeps read tools only and `?profile=docs` serves the docs tools only. Usage: [MC
 | [monitors](monitors.md) | 55 |
 | [offers](offers.md) | 10 |
 | [peering](peering.md) | 15 |
-| [projects](projects.md) | 89 |
+| [projects](projects.md) | 90 |
 | [revenue](revenue.md) | 11 |
 | [scripts](scripts.md) | 103 |
 | [ui_kit](ui_kit.md) | 23 |

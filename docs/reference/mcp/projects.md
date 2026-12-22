@@ -235,6 +235,17 @@ Verify a backup. Permission `backups:write`, risk write · REST: [`backups.verif
 | `level` | "header" \| "full" \| "deep" |  | header (default, now), full or deep (queued) |
 | `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
 
+### `cloudflare_edge_http_log_instance`
+
+Get Cloudflare's side of an env-less request. Permission `instance:admin`, risk read (read-only, idempotent) · REST: [`cloudflare_edge.http_log_instance`](../api/projects/cloudflare_edge.http_log_instance.md).
+
+| Argument | Type | Required | Description |
+|---|---|---|---|
+| `from` | string (date-time) |  | for a ray id without an HTTP row: default 24 hours ago |
+| `id` | string | yes | a ray id (`cf-ray`, with or without the data center) or Ket's `req_...` |
+| `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
+| `to` | string (date-time) |  |  |
+
 ### `environments_create`
 
 Create an environment in a project. Permission `projects:admin`, risk write · REST: [`environments.create`](../api/projects/environments.create.md).
@@ -345,6 +356,7 @@ Store instance settings. Permission `instance:admin`, risk write (idempotent) ·
 | `cloudflare_dedupe_s` | integer \| null |  | KET_CLOUDFLARE_DEDUPE_S; null clears back to the default |
 | `cloudflare_flush_s` | integer \| null |  | KET_CLOUDFLARE_FLUSH_S; null clears back to the default |
 | `cloudflare_items_per_min` | integer \| null |  | KET_CLOUDFLARE_ITEMS_PER_MIN; null clears back to the default |
+| `cloudflare_join_window_s` | integer \| null |  | KET_CLOUDFLARE_JOIN_WINDOW_S; null clears back to the default |
 | `cloudflare_max_accounts` | integer \| null |  | KET_CLOUDFLARE_MAX_ACCOUNTS; null clears back to the default |
 | `cloudflare_max_destinations` | integer \| null |  | KET_CLOUDFLARE_MAX_DESTINATIONS; null clears back to the default |
 | `cloudflare_max_installs` | integer \| null |  | KET_CLOUDFLARE_MAX_INSTALLS; null clears back to the default |
@@ -691,8 +703,9 @@ List Railway's HTTP logs of Ket's own service. Permission `instance:admin`, risk
 |---|---|---|---|
 | `after` | string |  | `next` of the previous page |
 | `deployment_id` | string |  |  |
+| `edge_kind` | "railway" \| "cloudflare" |  | only this edge's logs (default both) |
 | `edge_only` | boolean |  | true: only requests Ket never saw; false: only requests Ket kept |
-| `edge_region` | string |  |  |
+| `edge_region` | string |  | a Railway region or a Cloudflare data center (FRA) |
 | `from` | string (date-time) |  | default 24 hours ago |
 | `limit` | integer |  | page size (default 50) |
 | `org_id` | string |  | Org id (`org_...`); defaults to the token's org |
@@ -923,9 +936,9 @@ List kept env-less request traces. Permission `instance:admin`, risk read (read-
 |---|---|---|---|
 | `after` | string |  | `next` of the previous page |
 | `deployment_id` | string |  | a Railway deployment id |
-| `edge_kind` | string |  | railway: came through Railway's edge |
-| `edge_region` | string |  | the edge's region, e.g. us-west2 |
-| `edge_request_id` | string |  | the edge's request id |
+| `edge_kind` | string |  | railway or cloudflare: came through that edge |
+| `edge_region` | string |  | the edge's region, e.g. us-west2, or a Cloudflare data center, e.g. FRA |
+| `edge_request_id` | string |  | the edge's request id; a Cloudflare ray id with or without its data center |
 | `error_code` | string |  |  |
 | `from` | string (date-time) |  | default 24 hours ago |
 | `has_error` | boolean |  | 5xx, a failed span or an error code |

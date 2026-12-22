@@ -4,7 +4,7 @@
 
 [insights](README.md) · [All tags](../README.md)
 
-List Railway's HTTP logs of an environment.
+List the edge HTTP logs of an environment.
 
 ```http
 GET /api/v1/environments/{env_id}/railway/edge
@@ -19,12 +19,13 @@ GET /api/v1/environments/{env_id}/railway/edge
 | Paged | `limit` / `after` |
 | MCP tool | [`railway_edge_list`](../../mcp/insights.md#railway_edge_list) |
 
-Lists the Railway edge HTTP logs stored for the environment, newest first: the status the client got from the
-edge, total time at the edge vs upstream, edge region, replica, deployment, upstream errors, and edge_only for
-requests Ket never saw (502s during a deploy, upstream connect errors, edge timeouts) with no request trace.
-Default range: the last 24 hours (from/to). Filters: edge_only, status, status_class (5 = 5xx at the edge),
-edge_region, replica_id, deployment_id, service_id. Kept requests open with request_traces.get (request_id),
-edge-only ones with railway_edge.http_log (edge_request_id). IP and user agent need pii:read. Paged with limit
+Lists the edge HTTP logs stored for the environment, Railway's and Cloudflare's (edge_kind), newest first: the
+status the client got from the edge, total time at the edge vs upstream, edge region, replica, deployment, upstream
+errors, Cloudflare's cache, security and Worker facts, and edge_only for requests Ket never saw (502s during a
+deploy, connect errors, timeouts, WAF blocks) with no request trace. Default range: the last 24 hours (from/to).
+Filters: edge_kind, edge_only, status, status_class (5 = 5xx at the edge), edge_region, replica_id, deployment_id,
+service_id. Kept requests open with request_traces.get (request_id), edge-only ones with railway_edge.http_log or
+cloudflare_edge.http_log (edge_request_id). IP and user agent need pii:read. Paged with limit
 (default 50) and after.
 
 ## Parameters
@@ -34,8 +35,9 @@ edge-only ones with railway_edge.http_log (edge_request_id). IP and user agent n
 | `env_id` | path | string | yes | Environment id (`env_...`) |
 | `after` | query | string |  | `next` of the previous page |
 | `deployment_id` | query | string |  |  |
+| `edge_kind` | query | "railway" \| "cloudflare" |  | only this edge's logs (default both) |
 | `edge_only` | query | boolean |  | true: only requests Ket never saw; false: only requests Ket kept |
-| `edge_region` | query | string |  |  |
+| `edge_region` | query | string |  | a Railway region or a Cloudflare data center (FRA) |
 | `from` | query | string (date-time) |  | default 24 hours ago |
 | `limit` | query | integer |  | page size (default 50) |
 | `replica_id` | query | string |  |  |
@@ -62,8 +64,10 @@ Response `200`:
 {
   "logs": [
     {
+      "cloudflare": null,
       "deployment_id": "9b8c7d6e-5f40-4a1b-9c2d-3e4f5a6b7c8d",
       "downstream_proto": "HTTP/2.0",
+      "edge_kind": "railway",
       "edge_only": true,
       "edge_region": "us-west2",
       "edge_request_id": "Xq1Lz9TpRmKc2bN7wE4dYg",

@@ -327,6 +327,7 @@ docker compose exec ket /opt/ket/bin/ket-entry doctor
 | <a id="ket_cloudflare_max_accounts"></a>`KET_CLOUDFLARE_MAX_ACCOUNTS` | integer ≥ 1, live | `20` | the most Cloudflare accounts one connection uses. |
 | <a id="ket_cloudflare_max_services"></a>`KET_CLOUDFLARE_MAX_SERVICES` | integer ≥ 1, live | `200` | the most Workers in the service_map of one destination. |
 | <a id="ket_cloudflare_flush_s"></a>`KET_CLOUDFLARE_FLUSH_S` | integer ≥ 1, live | `60` | how often delivery counters are written to the database, in seconds (5 to 3600) |
+| <a id="ket_cloudflare_join_window_s"></a>`KET_CLOUDFLARE_JOIN_WINDOW_S` | integer ≥ 1, live | `120` | how far a Worker's spans and log rows may be from the request they join by ray id, in seconds (1 to 3600) |
 | <a id="ket_logpush_max_body_mb"></a>`KET_LOGPUSH_MAX_BODY_MB` | integer ≥ 1, live | `100` | largest Logpush upload Ket takes, decompressed, in MB (1 to 10240) |
 | <a id="ket_logpush_max_lines"></a>`KET_LOGPUSH_MAX_LINES` | integer ≥ 1, live | `500000` | the most lines of one Logpush upload. |
 | <a id="ket_logpush_timeout_s"></a>`KET_LOGPUSH_TIMEOUT_S` | integer ≥ 1, live | `120` | how long one Logpush upload may take, in seconds (10 to 3600) |
