@@ -1,6 +1,6 @@
 // Umami, Matomo and Plausible imports in the dashboard (12 §9, roadmap #244, #245): the source pickers, the notices of
 // aggregate-only sources and the backfill dialog, against a mocked API client.
-import { configure, fireEvent, waitFor } from "@testing-library/react";
+import { configure, fireEvent, waitFor, within } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { type AnalyticsSource, aggregateSource, sourceOptions } from "@/components/insights/vocab";
 import { ApiError, type OpName } from "@/lib/api";
@@ -87,7 +87,7 @@ describe("aggregate-only notices", () => {
       "insights.sources": () => ({ sources: [SDK, { ...PLAUSIBLE, primary: true }] }),
     });
     const r = renderRoute(`${BASE}/users`, { api });
-    expect(await r.findByText("Users: not available for aggregate-only sources")).toBeTruthy();
+    expect(await r.findByText("Users are not available for aggregate-only sources")).toBeTruthy();
     expect(r.getByText("Plausible imports totals only, so it brings no users.")).toBeTruthy();
   });
 
@@ -111,6 +111,7 @@ describe("aggregate-only notices", () => {
         compare: null,
         meta: { aggregate_only: true },
       }),
+      "insights.release_adoption": () => ({ versions: [], buckets: [] }),
       "insights.sources": () => ({ sources: [SDK, { ...PLAUSIBLE, primary: true }] }),
     });
     const r = renderRoute(`${BASE}/web/explore`, { api });
@@ -118,9 +119,19 @@ describe("aggregate-only notices", () => {
     expect(r.getAllByRole("tab")).toHaveLength(1);
     expect(
       r.getByText(
-        "Live visitors, web vitals and engagement: not available for aggregate-only sources",
+        "Live visitors, web vitals and engagement are not available for aggregate-only sources",
       ),
     ).toBeTruthy();
+    expect(
+      await r.findByText("Release adoption is not available for aggregate-only sources"),
+    ).toBeTruthy();
+    // what the source would refuse is disabled and says why
+    expect((r.getByRole("textbox", { name: "Path prefix" }) as HTMLInputElement).disabled).toBe(
+      true,
+    );
+    expect(
+      r.getAllByText("Plausible imports totals only, so they cannot be filtered."),
+    ).toHaveLength(3);
     expect(r.queryByText(/in the last 5 minutes/i)).toBeNull();
     expect(r.getByRole("combobox", { name: "Source" })).toBeTruthy();
   });
@@ -137,9 +148,55 @@ describe("aggregate-only notices", () => {
     });
     const r = renderRoute(`${BASE}/insights/new?kind=lifecycle`, { api });
     expect(
-      await r.findByText("The insight kind lifecycle: not available for aggregate-only sources"),
+      await r.findByText("Lifecycle insights are not available for aggregate-only sources"),
     ).toBeTruthy();
     expect(r.queryByRole("button", { name: "Retry" })).toBeNull();
+  });
+});
+
+describe("a new import", () => {
+  it("goes to the environment of the page", async () => {
+    const api = apiWith({
+      "integrations.list": () => ({ integrations: [], next: null }),
+      "integrations.kinds": () => ({
+        kinds: [
+          {
+            kind: "umami",
+            title: "Umami",
+            category: "analytics",
+            capabilities: ["event_source"],
+            config_schema: {
+              type: "object",
+              required: ["website_id"],
+              properties: {
+                website_id: { type: "string", title: "Website id" },
+                env_id: { type: "string", title: "Environment" },
+              },
+            },
+          },
+        ],
+      }),
+      "integrations.create": () => ({ id: "int_1", kind: "umami", name: "umami" }),
+    });
+    const r = renderRoute(`${BASE}/settings/integrations`, { api });
+    await r.findByText("No integrations");
+    await r.user.click(r.getAllByRole("button", { name: "Add integration" })[0]);
+    const sheet = within(await r.findByRole("dialog"));
+    await r.user.click(await sheet.findByRole("button", { name: "Umami" }));
+    const lands = await sheet.findByRole("textbox", { name: "Environment" });
+    expect((lands as HTMLInputElement).value).toBe("Production");
+    await r.user.type(sheet.getByRole("textbox", { name: /Website id/ }), "site-1");
+    await r.user.click(sheet.getByRole("button", { name: "Create" }));
+    await waitFor(() =>
+      expect(api.calls.find((c) => c.name === "integrations.create")?.input).toEqual({
+        org_id: "org_acme",
+        project_id: "prj_app",
+        env_id: "env_production",
+        kind: "umami",
+        name: "umami",
+        config: { website_id: "site-1" },
+      }),
+    );
   });
 });
 
@@ -180,7 +237,7 @@ describe("backfill of an import", () => {
     await r.user.click(r.getByRole("button", { name: "30 days" }));
     const day = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString().slice(0, 10);
     expect((r.getByLabelText("From") as HTMLInputElement).value).toBe(day(30));
-    // an earlier end is sent as the end of that day; today is left to the server
+    // an earlier end counts that whole day: the end is exclusive; today is left to the server
     fireEvent.change(r.getByLabelText("To"), { target: { value: day(10) } });
     await r.user.click(r.getByRole("button", { name: "Start backfill" }));
     await waitFor(() =>
@@ -190,7 +247,7 @@ describe("backfill of an import", () => {
         env_id: "env_production",
         id: "int_1",
         from: `${day(30)}T00:00:00Z`,
-        to: `${day(10)}T23:59:59Z`,
+        to: `${day(9)}T00:00:00Z`,
       }),
     );
     await waitFor(() => expect(r.queryByRole("dialog")).toBeNull());

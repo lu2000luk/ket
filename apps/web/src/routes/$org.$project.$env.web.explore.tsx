@@ -205,7 +205,16 @@ function rowsOf(name: string, rows: Row[]) {
   };
 }
 
-function Releases({ envId, range }: { envId: string; range: DateRange }) {
+function Releases({
+  envId,
+  range,
+  totals,
+}: {
+  envId: string;
+  range: DateRange;
+  /** the page counts an aggregate-only source: no events is no surprise */
+  totals: boolean;
+}) {
   const r = useOpQuery<{
     versions: string[];
     buckets: { ts: number; versions: { version: string; share: number }[] }[];
@@ -226,6 +235,12 @@ function Releases({ envId, range }: { envId: string; range: DateRange }) {
   }, [r.data]);
   if (r.isError) return <QueryError error={r.error} retry={() => r.refetch()} />;
   if (!cols) return <Skeleton className="h-48 w-full" />;
+  if (!cols.xs.length && totals)
+    return (
+      <Panel>
+        <AggregateOnly title={t("source.aggregate_only_one", { what: t("web.releases") })} />
+      </Panel>
+    );
   if (!cols.xs.length)
     return <p className="text-muted-foreground text-sm">{t("insights.no_data")}</p>;
   return (
@@ -273,6 +288,9 @@ function WebAnalytics() {
   const [refreshing, setRefreshing] = useState(false);
   const api = useApi();
   const qc = useQueryClient();
+  // its numbers cannot be filtered: what was typed stays, but is not sent
+  const aggregate = aggregateSource(sources, source);
+  const off = aggregate && t("source.totals_only", { name: aggregate.name ?? "" });
 
   // typed fields (prefix, custom range, timezone) send once they settle, not per keystroke
   const input = useDebounced({
@@ -280,10 +298,10 @@ function WebAnalytics() {
     date_range: range,
     ...(interval ? { interval } : {}),
     ...(compare ? { compare: "previous_period" } : {}),
-    bots,
+    bots: off ? "exclude" : bots,
     ...(source ? { source } : {}),
-    ...(prefix ? { path_prefix: prefix } : {}),
-    ...(filters.length ? { filters } : {}),
+    ...(prefix && !off ? { path_prefix: prefix } : {}),
+    ...(filters.length && !off ? { filters } : {}),
     ...(goals.filter((g) => g.name && (g.event || g.path)).length
       ? { goals: goals.filter((g) => g.name && (g.event || g.path)) }
       : {}),
@@ -315,7 +333,7 @@ function WebAnalytics() {
   const ov = d?.overview;
   const picks = sourceOptions(sources, source);
   // totals only (Plausible): no live visitors, vitals or engagement, and only the breakdowns it has
-  const totals = d ? d.meta.aggregate_only === true : !!aggregateSource(sources, source);
+  const totals = d ? d.meta.aggregate_only === true : !!aggregate;
   const tables = TABLES.filter((name) => !totals || d?.tables[name]);
   const cols = d
     ? toColumns(
@@ -344,15 +362,28 @@ function WebAnalytics() {
         ]}
         title={t("views.explore")}
         actions={
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={onRefresh}
-            disabled={q.isFetching || refreshing}
-          >
-            <RefreshCw aria-hidden />
-            {t("insights.refresh")}
-          </Button>
+          <>
+            {/* here it moves nothing when the sources arrive */}
+            {picks.length > 0 && (
+              <ChoiceField
+                label={t("insights.source")}
+                hideLabel
+                value={source ?? "default"}
+                options={[{ value: "default", label: t("web.source_default") }, ...picks]}
+                onChange={(v) => setSource(v === "default" ? undefined : v)}
+                className="w-48"
+              />
+            )}
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={onRefresh}
+              disabled={q.isFetching || refreshing}
+            >
+              <RefreshCw aria-hidden />
+              {t("insights.refresh")}
+            </Button>
+          </>
         }
       />
 
@@ -391,22 +422,15 @@ function WebAnalytics() {
             }))}
             onChange={setBots}
             className="w-36"
+            off={off}
           />
-          {picks.length > 0 && (
-            <ChoiceField
-              label={t("insights.source")}
-              value={source ?? "default"}
-              options={[{ value: "default", label: t("insights.source_default") }, ...picks]}
-              onChange={(v) => setSource(v === "default" ? undefined : v)}
-              className="w-44"
-            />
-          )}
           <TextField
             label={t("web.path_prefix")}
             value={prefix}
             placeholder="/blog"
             onChange={setPrefix}
             className="w-40"
+            off={off}
           />
           <NumberField
             label={t("web.limit")}
@@ -422,6 +446,7 @@ function WebAnalytics() {
           filters={filters}
           vocab={vocab}
           onChange={setFilters}
+          off={off}
         />
         <div className="flex flex-col gap-2">
           <span className="text-muted-foreground text-xs">{t("web.goals")}</span>
@@ -699,7 +724,7 @@ function WebAnalytics() {
 
       <section className="flex flex-col gap-3" aria-label={t("web.releases")}>
         <h2 className="font-semibold text-lg">{t("web.releases")}</h2>
-        <Releases envId={env.id} range={range} />
+        <Releases envId={env.id} range={range} totals={totals} />
       </section>
     </Page>
   );

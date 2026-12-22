@@ -14,6 +14,7 @@ export const integrationsEn = {
   "integrations.scope.project": "Project",
   "integrations.scope.environment": "Environment",
   "integrations.scope_here": "Where",
+  "integrations.lands_in": "Environment",
   "integrations.scope_project": "Every environment",
   "integrations.scope_env": "Only {env}",
   "integrations.status": "Status",

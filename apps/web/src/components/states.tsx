@@ -15,7 +15,7 @@ import {
 } from "@/components/ui/empty";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ApiError } from "@/lib/api";
-import { t } from "@/lib/i18n";
+import { type MessageKey, t } from "@/lib/i18n";
 import { errorMessage } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 
@@ -255,21 +255,37 @@ export function EmptyState({
  * What an aggregate-only analytics source (Plausible, 12 §9.5) has no data for: never an empty chart, as if there
  * were none. `what` names the part ("Filtering").
  */
-export function AggregateOnly({ what, description }: { what?: string; description?: string }) {
+export function AggregateOnly({
+  what,
+  title,
+  description,
+}: {
+  /** a plural: "Users" */
+  what?: string;
+  /** the whole title, instead of `what` */
+  title?: string;
+  description?: string;
+}) {
   return (
     <State
       icon={<ChartNoAxesColumn aria-hidden />}
-      title={what ? t("source.aggregate_only_what", { what }) : t("source.aggregate_only")}
+      title={
+        title ?? (what ? t("source.aggregate_only_what", { what }) : t("source.aggregate_only"))
+      }
       description={description}
     />
   );
 }
 
-/** The part an `aggregate_only` refusal names, as the start of a sentence; undefined for every other error. */
-function refusedPart(error: unknown): string | undefined {
+/** What an `aggregate_only` refusal says, by the part it names; undefined for every other error. */
+function refusedTitle(error: unknown): string | undefined {
   if (!(error instanceof ApiError) || error.details?.reason !== "aggregate_only") return undefined;
   const what = String(error.details.what ?? "");
-  return what.charAt(0).toUpperCase() + what.slice(1);
+  if (!what) return t("source.aggregate_only");
+  const kinds = t(`source.kinds.${what.replace("the insight kind ", "")}` as MessageKey);
+  return kinds !== undefined
+    ? t("source.aggregate_only_what", { what: kinds })
+    : t("source.aggregate_only_one", { what: what.charAt(0).toUpperCase() + what.slice(1) });
 }
 
 /** Inline error for a failed query: 403 → no access, else the message with a retry. */
@@ -284,9 +300,9 @@ export function QueryError({
   className?: string;
 }) {
   if (error instanceof ApiError && error.status === 403) return <NoAccess />;
-  const part = refusedPart(error);
-  if (part !== undefined)
-    return <AggregateOnly what={part} description={t("source.aggregate_only_body")} />;
+  const refused = refusedTitle(error);
+  if (refused !== undefined)
+    return <AggregateOnly title={refused} description={t("source.aggregate_only_body")} />;
   const details =
     error instanceof ApiError
       ? JSON.stringify(

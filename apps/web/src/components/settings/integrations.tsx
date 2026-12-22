@@ -645,6 +645,12 @@ function CreateForm({
 }) {
   const schema = kind.config_schema as KindSchema | undefined;
   const create = useSave<Install>("integrations.create", onCreated);
+  // an analytics import writes into one environment: this page's, or the one an org install names
+  const landing = (kind.capabilities ?? []).includes("event_source");
+  const here = landing ? place.env : undefined;
+  const settings = schemaFields(
+    landing && !here ? { ...schema, required: [...(schema?.required ?? []), "env_id"] } : schema,
+  ).filter((f) => !here || f.name !== "env_id");
   const fields: FieldSpec[] = [
     {
       name: "name",
@@ -653,7 +659,17 @@ function CreateForm({
       required: true,
       help: t("integrations.name_help"),
     },
-    ...(place.project && place.env
+    ...(here
+      ? [
+          {
+            name: "where",
+            label: t("integrations.lands_in"),
+            kind: "text" as const,
+            readOnly: true,
+          },
+        ]
+      : []),
+    ...(place.project && place.env && !here
       ? [
           {
             name: "where",
@@ -666,7 +682,7 @@ function CreateForm({
           },
         ]
       : []),
-    ...schemaFields(schema),
+    ...settings,
   ];
   return (
     <>
@@ -679,7 +695,7 @@ function CreateForm({
       </div>
       <SettingsForm
         layout="plain"
-        value={{ ...switchDefaults(schema), name: kind.kind, where: "project" }}
+        value={{ ...switchDefaults(schema), name: kind.kind, where: here?.name ?? "project" }}
         fields={fields}
         saveLabel={t("integrations.create")}
         pending={create.isPending}
@@ -690,7 +706,7 @@ function CreateForm({
               ? {
                   org_id: place.orgId,
                   project_id: place.project.id,
-                  ...(where === "env" ? { env_id: place.env.id } : {}),
+                  ...(here || where === "env" ? { env_id: place.env.id } : {}),
                 }
               : { org_id: place.orgId };
           create.mutate({
@@ -875,8 +891,10 @@ function BackfillForm({ input, onDone }: { input: OpInput; onDone: (started: boo
         start.mutate({
           ...input,
           from: `${from}T00:00:00Z`,
-          // today: up to now (the server's default); another day counts whole
-          ...(to < isoDay(0) ? { to: `${to}T23:59:59Z` } : {}),
+          // today: up to now (the server's default); another day counts whole, and the end is exclusive
+          ...(to < isoDay(0)
+            ? { to: new Date(Date.parse(to) + 86_400_000).toISOString().replace(".000", "") }
+            : {}),
         });
       }}
     >
@@ -1214,6 +1232,13 @@ function duration(r: Run): string {
   return ms < 1000 ? `${formatNumber(ms)} ms` : `${formatNumber(Math.round(ms / 100) / 10)} s`;
 }
 
+const runResult = (r: Run) =>
+  r.error ||
+  Object.entries(r.stats ?? {})
+    .map(([k, v]) => statText(k, v))
+    .join(" · ") ||
+  undefined;
+
 function Runs({
   q,
   scope,
@@ -1242,17 +1267,18 @@ function Runs({
       id: "result",
       header: t("integrations.stats"),
       className: "max-w-96",
-      title: (r) => r.error ?? undefined,
-      cell: (r) =>
-        r.error ? (
-          <span className="truncate text-destructive-foreground">{r.error}</span>
-        ) : (
-          <span className="truncate text-muted-foreground tabular-nums">
-            {Object.entries(r.stats ?? {})
-              .map(([k, v]) => statText(k, v))
-              .join(" · ") || "—"}
-          </span>
-        ),
+      title: runResult,
+      cell: (r) => (
+        <span
+          className={
+            r.error
+              ? "truncate text-destructive-foreground"
+              : "truncate text-muted-foreground tabular-nums"
+          }
+        >
+          {runResult(r) ?? "—"}
+        </span>
+      ),
     },
     ...(canWrite
       ? [
