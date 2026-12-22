@@ -5,6 +5,8 @@ defmodule Ket.Integrations.Imports.Dedupe do
   (mapped) name exists within 2 s. One bounded read per import batch over the batch's users, names and time span
   (`statement/5`, ClickHouse SQL that `Ket.Analytics` rewrites for DuckDB and Doris). When the read fails, every
   event is kept: a duplicate is better than a lost event.
+
+  `stored/3` is the other overlap: what a polling import (#244) already wrote and reads again.
   """
   require Logger
 
@@ -92,6 +94,60 @@ defmodule Ket.Integrations.Imports.Dedupe do
     %{
       sql: sql,
       params: %{"env" => env, "ids" => ids, "names" => names, "from" => from, "to" => to},
+      settings: []
+    }
+  end
+
+  @doc """
+  Which of `events` (`{uuid, ts}`) the env's `events` table already has: a set of uuids, read 1000 at a time over
+  their time span. Empty when a read fails (the uuid dedupe still collapses the rows).
+  """
+  @spec stored(String.t(), [{String.t(), integer() | String.t()}], keyword()) :: MapSet.t()
+  def stored(env_id, events, opts \\ []) do
+    timed = for {u, ts} <- events, t = ts_ms(ts), is_integer(t), do: {u, t}
+
+    case env_uuid(env_id) do
+      {:ok, env} ->
+        timed
+        |> Enum.chunk_every(1000)
+        |> Enum.flat_map(&stored_chunk(env, &1, opts))
+        |> MapSet.new()
+
+      _ ->
+        MapSet.new()
+    end
+  end
+
+  defp stored_chunk(env, chunk, opts) do
+    {lo, hi} = chunk |> Enum.map(&elem(&1, 1)) |> Enum.min_max()
+    db = Keyword.get_lazy(opts, :database, &Ket.Analytics.database/0)
+    at = &DateTime.from_unix!(&1, :millisecond)
+    ids = Enum.map(chunk, &elem(&1, 0))
+    %{sql: sql, params: params} = stored_statement({env, db}, ids, at.(lo), at.(hi))
+
+    case Ket.Analytics.query({sql, params}, conn: Keyword.get(opts, :conn, :read)) do
+      {:ok, %{rows: rows}} ->
+        Enum.map(rows, fn [u] -> u |> to_string() |> String.downcase() end)
+
+      {:error, reason} ->
+        Logger.warning("import overlap read failed: #{inspect(reason)}")
+        []
+    end
+  end
+
+  @doc "The stored events with a uuid in `uuids` between `from` and `to` (`DateTime`s). `{env_uuid, database}`."
+  @spec stored_statement({String.t(), String.t()}, [String.t()], DateTime.t(), DateTime.t()) ::
+          %{sql: String.t(), params: map(), settings: list()}
+  def stored_statement({env, db}, uuids, from, to) do
+    sql = """
+    SELECT DISTINCT toString(uuid) AS id FROM #{db}.events
+    WHERE env_id = {env:UUID} AND uuid IN {uuids:Array(UUID)}
+      AND ts >= {from:DateTime64(3)} AND ts <= {to:DateTime64(3)}
+    """
+
+    %{
+      sql: sql,
+      params: %{"env" => env, "uuids" => uuids, "from" => from, "to" => to},
       settings: []
     }
   end

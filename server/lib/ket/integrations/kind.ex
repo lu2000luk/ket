@@ -21,6 +21,10 @@ defmodule Ket.Integrations.Kind do
     action}`), `receive/3` (a verified inbound request: `%{headers, body, received_at, verified}`), `sync/3` (one
     import run: `%{kind: :sync | :backfill, params, cursor}` → `{:ok, stats, new_cursor}`), `query/3`
     (`data_source` passthrough) and `annotate/3` (`annotation_sink`: one `Ket.Integrations.Annotations` payload).
+  - optional `poll_ms/1` (polling analytics imports, 12 §9.2): how often a `sync` run starts by itself, from the
+    install's config. Its live and backfill runs may overlap in time, so `sync/3` returns only the cursor keys it
+    owns (`polled_at` in ms after a live poll), and may answer `{:more, stats, cursor, seconds}` to end a slice of
+    a long run and continue it later.
 
   The install a callback gets: `%{id, name, kind, org_id, project_id, env_id, provides, config, credentials, cursor}`
   with the env's override merged in and secret refs resolved (`Ket.Integrations.resolved/2`).
@@ -48,8 +52,18 @@ defmodule Ket.Integrations.Kind do
   @callback validate(map(), map()) :: :ok | {:error, String.t()}
   @callback deliver(install(), map(), keyword()) :: :ok | {:error, String.t()}
   @callback receive(install(), map(), keyword()) :: {:ok, map()} | {:error, String.t()}
-  @callback sync(install(), map(), keyword()) :: {:ok, map(), map()} | {:error, String.t()}
+  @callback sync(install(), map(), keyword()) ::
+              {:ok, map(), map()}
+              | {:more, map(), map(), non_neg_integer()}
+              | {:error, String.t()}
+  @callback poll_ms(map()) :: pos_integer()
   @callback query(install(), map(), keyword()) :: {:ok, map()} | {:error, String.t()}
   @callback annotate(install(), map(), keyword()) :: :ok | {:error, String.t()}
-  @optional_callbacks deliver: 3, receive: 3, sync: 3, query: 3, annotate: 3, validate: 2
+  @optional_callbacks deliver: 3,
+                      receive: 3,
+                      sync: 3,
+                      query: 3,
+                      annotate: 3,
+                      validate: 2,
+                      poll_ms: 1
 end

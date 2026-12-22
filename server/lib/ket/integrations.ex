@@ -54,6 +54,7 @@ defmodule Ket.Integrations do
       EnvOverride,
       Forms,
       Imports,
+      Imports.Aggregates,
       Integration,
       Kind,
       Kinds,
@@ -77,7 +78,7 @@ defmodule Ket.Integrations do
   require Logger
 
   alias Ket.{Actor, Error, Keys, Repo, Vault, Webhooks}
-  alias Ket.Integrations.{Annotations, EnvOverride, Integration, Kinds, Obs, Run, Schema}
+  alias Ket.Integrations.{Annotations, EnvOverride, Imports, Integration, Kinds, Obs, Run, Schema}
   alias Ket.Integrations.Jobs.Health
   alias Ket.Integrations.Jobs.Pull
   alias Ket.Integrations.Jobs.Receive
@@ -699,9 +700,11 @@ defmodule Ket.Integrations do
 
   defp fresh(i) do
     with {:ok, mod} <- Kinds.fetch(i.kind),
-         {:degraded, msg} <- Obs.freshness(mod, i) do
+         :skip <- Obs.freshness(mod, i),
+         {:degraded, msg} <- Imports.freshness(mod, i) do
       {:degraded, msg}
     else
+      {:degraded, msg} -> {:degraded, msg}
       _ -> {:ok, nil}
     end
   end
@@ -734,14 +737,21 @@ defmodule Ket.Integrations do
     |> length()
   end
 
-  @doc "Deletes health runs older than 2 days and other finished runs older than 30 days."
+  @doc """
+  Deletes health runs and scheduled `sync` runs (a polling import makes one a minute) older than 2 days, other
+  finished runs older than 30 days.
+  """
   @spec prune_runs() :: non_neg_integer()
   def prune_runs do
     now = DateTime.utc_now()
 
     {a, _} =
       Repo.delete_all(
-        from r in Run, where: r.kind == :health and r.started_at < ^DateTime.add(now, -2, :day)
+        from r in Run,
+          where:
+            (r.kind == :health or
+               (r.kind == :sync and r.created_by == "system" and r.status != :running)) and
+              r.started_at < ^DateTime.add(now, -2, :day)
       )
 
     {b, _} =
@@ -755,11 +765,14 @@ defmodule Ket.Integrations do
 
   @doc """
   Starts the due live pulls (the 1-minute `Ket.Integrations.Jobs.Pull`, 21 §4.2): a `sync` run of every enabled,
-  not failing install with `otel_pull` whose `pull_signals` is set and whose last pull is `interval_s` old. Returns
-  how many started (an install with a running import run is skipped).
+  not failing install with `otel_pull` whose `pull_signals` is set and whose last pull is `interval_s` old, or of a
+  polling analytics import (`Ket.Integrations.Kind` `poll_ms/1`, 12 §9.2) whose last poll is that old. Returns how
+  many started (an install with a running import run is skipped). Runs a stopped node left `running` are ended first.
   """
   @spec start_due_pulls(non_neg_integer()) :: non_neg_integer()
   def start_due_pulls(now \\ System.system_time(:millisecond)) do
+    end_lost_runs()
+
     from(i in Integration,
       where: i.enabled and is_nil(i.deleted_at) and i.status != :failing,
       order_by: i.id
@@ -775,15 +788,67 @@ defmodule Ket.Integrations do
   defp pull_due?(i, now) do
     pulled = (i.cursor || %{})["pulled_at"]
 
-    "otel_pull" in (i.provides || []) and (i.config["pull_signals"] || []) != [] and
-      (not is_integer(pulled) or now - pulled >= Obs.interval_ms(i) - 5_000)
+    poll_due?(i, now) or
+      ("otel_pull" in (i.provides || []) and (i.config["pull_signals"] || []) != [] and
+         (not is_integer(pulled) or now - pulled >= Obs.interval_ms(i) - 5_000))
   end
+
+  defp poll_due?(i, now) do
+    with {:ok, mod} <- Kinds.fetch(i.kind),
+         ms when is_integer(ms) <- Imports.poll_ms(mod, i) do
+      polled = (i.cursor || %{})["polled_at"]
+      not is_integer(polled) or now - polled >= ms - 5_000
+    else
+      _ -> false
+    end
+  end
+
+  @lost "the node stopped during the run; start it again: it continues where it stopped"
+
+  # a run whose job is over (or was executing when this node last stopped) would block the install's next run
+  defp end_lost_runs do
+    boot =
+      DateTime.from_unix!(
+        System.convert_time_unit(
+          :erlang.system_info(:start_time) + :erlang.time_offset(),
+          :native,
+          :microsecond
+        ),
+        :microsecond
+      )
+
+    me = to_string(Oban.config().node)
+
+    for {run, job} <-
+          Repo.all(
+            from r in Run,
+              left_join: j in Oban.Job,
+              on: j.id == r.job_id,
+              where: r.status == :running and r.kind in [:sync, :backfill],
+              select: {r, j}
+          ),
+        lost?(run, job, me, boot) do
+      finish(run, :error, run.stats || %{}, @lost)
+      if job, do: Oban.cancel_job(job.id)
+    end
+
+    :ok
+  end
+
+  # a run row exists a moment before its job does
+  defp lost?(run, nil, _me, _boot), do: DateTime.diff(DateTime.utc_now(), run.started_at) > 60
+
+  defp lost?(_run, %{state: "executing"} = job, me, boot),
+    do: hd(job.attempted_by || [nil]) == me and DateTime.before?(job.attempted_at, boot)
+
+  defp lost?(_run, job, _me, _boot), do: job.state in ~w(completed discarded cancelled)
 
   # --- runs ---------------------------------------------------------------------------------------------------------
 
   @doc """
   Starts a `sync` or `backfill` run of install `ref` (kinds with `sync/3`) in `target.env_id` (nil: the install's
-  own settings): a `running` row plus its job. `conflict` while another import run of the install is running.
+  own settings): a `running` row plus its job. `conflict` while another import run of the install is running (of
+  the same kind for a polling import: live polls go on during a backfill).
   """
   @spec start_run(target(), String.t(), :sync | :backfill, map(), String.t()) ::
           {:ok, Run.t()} | {:error, Error.t()}
@@ -791,7 +856,7 @@ defmodule Ket.Integrations do
     with {:ok, i} <- get(target, ref),
          {:ok, mod} <- Kinds.fetch(i.kind),
          :ok <- supports(mod, :sync, i.kind),
-         :ok <- idle(i) do
+         :ok <- idle(i, mod, kind) do
       run =
         Repo.insert!(%Run{
           integration_id: i.id,
@@ -808,18 +873,23 @@ defmodule Ket.Integrations do
     end
   end
 
-  defp idle(i) do
+  defp idle(i, mod, kind) do
+    kinds = if Imports.polls?(mod), do: [kind], else: [:sync, :backfill]
+
     if Repo.exists?(
          from r in Run,
-           where:
-             r.integration_id == ^i.id and r.status == :running and r.kind in [:sync, :backfill]
+           where: r.integration_id == ^i.id and r.status == :running and r.kind in ^kinds
        ),
        do: {:error, Error.new(:conflict, "an import run of this integration is running")},
        else: :ok
   end
 
-  @doc "Runs import run `run_id` (the job): the kind's `sync/3`, then the run's stats and the install's cursor."
-  @spec perform_run(String.t()) :: :ok
+  @doc """
+  Runs import run `run_id` (the job): the kind's `sync/3`, then the run's stats and the install's cursor.
+  `{:more, seconds}` when the kind stopped at a slice (`{:more, stats, cursor, seconds}`): the run stays `running`
+  and its job continues after that long.
+  """
+  @spec perform_run(String.t()) :: :ok | {:more, non_neg_integer()}
   def perform_run(run_id) do
     with %Run{status: :running} = run <- Repo.get(Run, run_id),
          %Integration{deleted_at: nil} = i <- Repo.get(Integration, run.integration_id),
@@ -828,7 +898,6 @@ defmodule Ket.Integrations do
       args = %{kind: run.kind, params: run.params || %{}, cursor: i.cursor}
 
       fn -> mod.sync(inst, args, run_id: run.id) end |> safe() |> record_sync(run, i, inst)
-      :ok
     else
       {:error, %Error{message: m}} ->
         if run = Repo.get(Run, run_id), do: finish(run, :error, %{}, m)
@@ -840,12 +909,56 @@ defmodule Ket.Integrations do
   end
 
   defp record_sync({:ok, stats, cursor}, run, i, _inst) when is_map(cursor) do
-    finish(run, :ok, stats, nil)
-    from(x in Integration, where: x.id == ^i.id) |> Repo.update_all(set: [cursor: cursor])
+    store_cursor(i, cursor)
+    finish(run, :ok, add_stats(run.stats, stats), nil)
+    :ok
   end
 
-  defp record_sync(other, run, _i, inst),
-    do: finish(run, :error, %{}, kind_error(other, inst, "the import"))
+  defp record_sync({:more, stats, cursor, seconds}, run, i, _inst) when is_map(cursor) do
+    store_cursor(i, cursor)
+
+    Repo.update_all(from(r in Run, where: r.id == ^run.id and r.status == :running),
+      set: [stats: run.stats |> add_stats(stats) |> stringify()]
+    )
+
+    {:more, seconds}
+  end
+
+  defp record_sync(other, run, _i, inst) do
+    finish(run, :error, run.stats || %{}, kind_error(other, inst, "the import"))
+    :ok
+  end
+
+  # a polling import's live and backfill runs write their own cursor keys side by side
+  defp store_cursor(i, cursor) do
+    with {:ok, mod} <- Kinds.fetch(i.kind), true <- Imports.polls?(mod) do
+      merge_cursor(i.id, cursor)
+      polled(mod, i.id)
+    else
+      _ -> from(x in Integration, where: x.id == ^i.id) |> Repo.update_all(set: [cursor: cursor])
+    end
+  end
+
+  # what a poll found out shows at once (Matomo's Visits Log is off), not at the next health check
+  defp polled(mod, id) do
+    i = Repo.get!(Integration, id)
+
+    case {Imports.freshness(mod, i), i.status} do
+      {{:degraded, msg}, s} when s != :failing -> set_status(i, :degraded, msg)
+      {:ok, :degraded} -> set_status(i, :ok, nil)
+      _ -> :ok
+    end
+  end
+
+  defp set_status(i, status, error),
+    do: i |> Ecto.Changeset.change(status: status, last_error: error) |> Repo.update!()
+
+  defp add_stats(old, new) do
+    Map.merge(stringify(old || %{}), stringify(new), fn
+      _k, a, b when is_number(a) and is_number(b) -> a + b
+      _k, _a, b -> b
+    end)
+  end
 
   # a kind callback's error, masked, or what it returned instead of a valid result
   defp kind_error({:error, msg}, inst, _what), do: mask(msg, inst.credentials)
@@ -1132,6 +1245,55 @@ defmodule Ket.Integrations do
 
     :ok
   end
+
+  @doc """
+  Merges the top-level keys of `part` into install `id`'s cursor, atomically: a polling import's live and backfill
+  runs each keep their own keys. `part` may be a function of the stored cursor. Returns the new cursor.
+  """
+  @spec merge_cursor(String.t(), map() | (map() -> map())) :: map()
+  def merge_cursor(id, part) do
+    {:ok, cursor} =
+      Repo.transact_write(fn ->
+        q = from(x in Integration, where: x.id == ^id, select: x.cursor)
+        q = if Repo.dialect() == :sqlite, do: q, else: from(x in q, lock: "FOR UPDATE")
+        old = Repo.one(q) || %{}
+        part = if is_function(part), do: part.(old), else: part
+        new = Map.merge(old, stringify(part))
+        Repo.update_all(from(x in Integration, where: x.id == ^id), set: [cursor: new])
+        {:ok, new}
+      end)
+
+    cursor
+  end
+
+  @doc "The cursors of every live install of `kind` in the instance (imports that share one vendor quota)."
+  @spec cursors(String.t()) :: [map()]
+  def cursors(kind),
+    do:
+      Repo.all(
+        from i in Integration, where: i.kind == ^kind and is_nil(i.deleted_at), select: i.cursor
+      )
+
+  @doc "The enabled installs of `kinds` that apply in `target`, by name (an env target: what applies there)."
+  @spec enabled(target(), [String.t()]) :: [Integration.t()]
+  def enabled(target, kinds),
+    do:
+      Repo.all(
+        from i in visible(target),
+          where: i.kind in ^kinds and i.enabled == true,
+          order_by: [i.name, i.id]
+      )
+
+  @doc "Every enabled install of `kinds` in org `org_id` (alert metrics)."
+  @spec org_installs(String.t(), [String.t()]) :: [Integration.t()]
+  def org_installs(org_id, kinds),
+    do:
+      Repo.all(
+        from i in Integration,
+          where:
+            i.org_id == ^org_id and i.kind in ^kinds and i.enabled == true and
+              is_nil(i.deleted_at)
+      )
 
   @doc "Whether an enabled install of one of `kinds` is visible from `target` (an env target: what applies there)."
   @spec any_enabled?(target(), [String.t()]) :: boolean()

@@ -26,6 +26,15 @@ defmodule Ket.Integrations.ImportsGoldenTest do
     end)
   end
 
+  test "what an overlapping poll already stored" do
+    uuids = ["8a000000-0000-8000-8000-000000000001", "8a000000-0000-8000-8000-000000000002"]
+    {from, to} = {~U[2026-12-01 09:55:00.000Z], ~U[2026-12-01 10:00:00.000Z]}
+
+    Golden.check!("imports", :stored, fn ->
+      [Dedupe.stored_statement({@env, "ket"}, uuids, from, to)]
+    end)
+  end
+
   test "source filters" do
     assert Validate.source_filters(nil, nil) == []
     assert Validate.source_filters("all", "sdk") == []

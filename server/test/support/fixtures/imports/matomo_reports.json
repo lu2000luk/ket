@@ -1,0 +1,23 @@
+{
+  "SitesManager.getSiteFromId": {"idsite": "3", "name": "Shop", "main_url": "https://shop.test", "timezone": "Europe/Rome", "currency": "EUR"},
+  "VisitTime.getVisitInformationPerServerTime": [
+    {"label": "00", "nb_visits": 0, "nb_uniq_visitors": 0, "nb_actions": 0, "bounce_count": 0, "sum_visit_length": 0},
+    {"label": "09", "nb_visits": 4, "nb_uniq_visitors": 3, "nb_actions": 11, "bounce_count": 1, "sum_visit_length": 480},
+    {"label": "10", "nb_visits": 2, "nb_uniq_visitors": 2, "nb_actions": 3, "bounce_count": 1, "sum_visit_length": 60}
+  ],
+  "VisitsSummary.get": {"nb_uniq_visitors": 4, "nb_users": 1, "nb_visits": 6, "nb_actions": 14, "nb_visits_converted": 1, "bounce_count": 2, "sum_visit_length": 540, "max_actions": 6, "bounce_rate": "33%", "nb_actions_per_visit": 2.3, "avg_time_on_site": 90},
+  "Actions.getPageUrls": [
+    {"label": "/index", "nb_visits": 4, "nb_uniq_visitors": 3, "nb_hits": 6, "sum_time_spent": 100},
+    {"label": "/boots", "nb_visits": 2, "nb_uniq_visitors": 2, "nb_hits": 4, "sum_time_spent": 50}
+  ],
+  "Referrers.getReferrerType": [
+    {"label": "Direct Entry", "nb_visits": 4, "nb_uniq_visitors": 3, "nb_actions": 9, "bounce_count": 1, "sum_visit_length": 300},
+    {"label": "Search Engines", "nb_visits": 2, "nb_uniq_visitors": 1, "nb_actions": 5, "bounce_count": 1, "sum_visit_length": 240}
+  ],
+  "UserCountry.getCountry": [
+    {"label": "Italy", "code": "it", "nb_visits": 5, "nb_uniq_visitors": 3, "nb_actions": 12, "bounce_count": 1, "sum_visit_length": 500},
+    {"label": "Unknown", "code": "xx", "nb_visits": 1, "nb_uniq_visitors": 1, "nb_actions": 2, "bounce_count": 1, "sum_visit_length": 40}
+  ],
+  "Goals.getGoals": {"2": {"idsite": "3", "idgoal": "2", "name": "Newsletter"}},
+  "Goals.get": {"nb_conversions": 2, "nb_visits_converted": 1, "revenue": 10, "conversion_rate": "16%"}
+}

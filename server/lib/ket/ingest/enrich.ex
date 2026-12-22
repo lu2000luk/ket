@@ -183,6 +183,7 @@ defmodule Ket.Ingest.Enrich do
     %{
       env_id: meta.env_id,
       sk?: meta.key_kind == :sk,
+      import?: is_binary(meta[:source]),
       # a trusted proxy's geo headers (publishable keys: the request is the end user's)
       header_geo: if(meta.key_kind == :pk, do: header_geo(meta)),
       geoip?: Ket.Proxy.geo_source() != :headers,
@@ -384,10 +385,17 @@ defmodule Ket.Ingest.Enrich do
       g ->
         case explicit_country(props) do
           nil -> g
-          c -> Map.put(g, :country_code, c)
+          c -> g |> Map.put(:country_code, c) |> Map.merge(source_geo(props, req))
         end
     end
   end
+
+  # an analytics import is a server path: the source tool resolved the region and city itself (12 §9.3)
+  defp source_geo(props, %{import?: true}) do
+    %{region: str(props["$geo_region"]), city: str(props["$geo_city"])}
+  end
+
+  defp source_geo(_props, _req), do: %{}
 
   defp located(%{"$geoip_disable" => true}, _ip, _req), do: %{}
 
