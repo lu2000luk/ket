@@ -1447,6 +1447,23 @@ defmodule Ket.AlertRules do
     }
   ]
 
+  # 26 §4.4 (#547): every process watch with alert_if_absent, seeded disabled the same way (its own marker)
+  @watch_defaults [
+    %{
+      "name" => "Watched process down",
+      "metric" => "krm.metric",
+      "filters" => %{"metric" => "krm.watch.up", "alert_if_absent" => "true"},
+      "aggregation" => "max",
+      "op" => "<",
+      "threshold" => 1,
+      "for_s" => 120,
+      # a watch removed from the config is not a process that is down
+      "no_data" => "keep",
+      "group_by" => ["monitor", "watch"],
+      "severity" => "error"
+    }
+  ]
+
   # 27 §8.3 (#565): the Railway rules, seeded disabled the same way (their own marker)
   @railway_defaults [
     %{
@@ -1502,11 +1519,17 @@ defmodule Ket.AlertRules do
   ]
 
   @krm_marker "alerts_krm_seeded"
+  @watch_marker "alerts_krm_watch_seeded"
   @railway_marker "alerts_railway_seeded"
 
   @doc "The default rules seeded per org (12 §4.2; the KRM ones of 26 §14 and the Railway ones of 27 §8.3 disabled)."
   def defaults,
-    do: @defaults ++ Enum.map(@krm_defaults ++ @railway_defaults, &Map.put(&1, "enabled", false))
+    do:
+      @defaults ++
+        Enum.map(
+          @krm_defaults ++ @watch_defaults ++ @railway_defaults,
+          &Map.put(&1, "enabled", false)
+        )
 
   @doc "Seeds the default rules of org `org_id` once (an org-level settings row marks it seeded)."
   @spec seed(String.t()) :: :ok
@@ -1518,7 +1541,7 @@ defmodule Ket.AlertRules do
         nil ->
           Repo.insert!(%Settings{org_id: org_id, default_routes: [], quiet_hours: nil})
           Enum.each(defaults(), &seed_rule(org_id, &1))
-          mark_seeded(org_id, [@krm_marker, @railway_marker])
+          mark_seeded(org_id, [@krm_marker, @watch_marker, @railway_marker])
           {:ok, :seeded}
 
         _ ->
@@ -1547,28 +1570,27 @@ defmodule Ket.AlertRules do
   defp seed_extras(org) do
     settings = org.settings || %{}
     if settings[@krm_marker] != true, do: seed_krm(org.id)
+    if settings[@watch_marker] != true, do: seed_watch(org.id)
     if settings[@railway_marker] != true, do: seed_railway(org.id)
     :ok
   end
 
   @doc "Seeds the disabled KRM rules (26 §14) of an org seeded before they existed, once."
   @spec seed_krm(String.t()) :: :ok
-  def seed_krm(org_id) do
-    Repo.transact_write(fn ->
-      Enum.each(@krm_defaults, &seed_rule(org_id, Map.put(&1, "enabled", false)))
-      mark_seeded(org_id, [@krm_marker])
-      {:ok, :seeded}
-    end)
+  def seed_krm(org_id), do: seed_once(org_id, @krm_defaults, @krm_marker)
 
-    :ok
-  end
+  @doc "Seeds the disabled process watch rule (26 §4.4) of an org seeded before it existed, once."
+  @spec seed_watch(String.t()) :: :ok
+  def seed_watch(org_id), do: seed_once(org_id, @watch_defaults, @watch_marker)
 
   @doc "Seeds the disabled Railway rules (27 §8.3) of an org seeded before they existed, once."
   @spec seed_railway(String.t()) :: :ok
-  def seed_railway(org_id) do
+  def seed_railway(org_id), do: seed_once(org_id, @railway_defaults, @railway_marker)
+
+  defp seed_once(org_id, rules, marker) do
     Repo.transact_write(fn ->
-      Enum.each(@railway_defaults, &seed_rule(org_id, Map.put(&1, "enabled", false)))
-      mark_seeded(org_id, [@railway_marker])
+      Enum.each(rules, &seed_rule(org_id, Map.put(&1, "enabled", false)))
+      mark_seeded(org_id, [marker])
       {:ok, :seeded}
     end)
 

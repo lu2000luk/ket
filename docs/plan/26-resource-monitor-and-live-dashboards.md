@@ -129,7 +129,7 @@ No crate for journald (static musl cannot link `libsystemd`): KRM reads `journal
 - **Committed copies.** `packages/krm/config.schema.json` and `packages/krm/catalog.json` are the committed copies, which tests keep current (`KRM_BLESS=1 cargo test --test goldens` regenerates them). The server copies them into `priv/krm/` with #551.
 - **CI.** Job `krm` (`gh workflow run ci.yml -f jobs=krm`) runs `cargo test` on Linux, macOS and Windows. On Linux it also runs fmt, `clippy -D warnings` and the two `cargo-zigbuild` musl builds, which it checks are statically linked.
 - **Left to later rows.** These sit behind the catalog, `Collectors` and `Sink` seams and are not built here:
-  - processes, watches, containers, GPUs, battery, systemd, Windows services and TCP (#547);
+  - processes, watches, containers, GPUs, battery, systemd, Windows services and TCP (#547, built: §4.4);
   - runtimes (#548);
   - exec, scrape, checks, logs and `otlp_local` (#549);
   - service install, `dist/` and `krm.yml` (#550);
@@ -182,6 +182,22 @@ The full catalog (every metric with kind, unit, labels, default interval, platfo
 - **Filters** on every collector that enumerates things: `include` and `exclude` lists for disks, mounts, filesystem types, interfaces, processes (by name, exe path, cmdline, user), containers (by name, image, label), systemd units and GPUs. Each entry is a glob (`globset`) or a regex written `/…/` (RE2-compatible subset of `regex`); `exclude` wins. Defaults exclude pseudo filesystems (`tmpfs`, `overlay`, `proc`, `sysfs`, `devtmpfs`, `squashfs`), loopback and container veth interfaces (`lo`, `veth*`, `docker*`, `br-*`), and KRM itself from the top N.
 - **Named process watches** (`process_watch`): `{name, match: {exe?, name?, cmdline?, user?, pidfile?, systemd_unit?, container?}, aggregate: sum | each, alert_if_absent?}`. `sum` adds all matching processes into one series (`watch=<name>`), `each` keeps one series per pid. A watch with no match reports `up = 0`.
 - **Command lines** are not collected by default (they carry secrets). `cmdline: redacted` keeps the executable and masks values after `=`, `--password`-style flags and URL credentials; `cmdline: full` is an audited admin choice.
+
+**As built (#547, processes, containers, GPUs and extras; Milestone H).** Collectors `processes`, `process_watch`, `containers`, `gpu`, `battery`, `systemd`, `windows_services` and `tcp` in `packages/krm/src/collect/`.
+- **Docker and Podman without `bollard`.** Three read-only calls (list, inspect, one-shot stats) go through the `reqwest` the crate already has, over a Unix socket, a named pipe or `http://`. The collector looks for the usual sockets itself (rootless and Docker Desktop too); `containers.sockets` replaces the search. So §10.2's "Docker socket if mounted" is not a process watch.
+- **Untrusted sockets.** `/run/user/<uid>` belongs to its user, and KRM may run as root. Engines are asked at the same time, each within 40 % of the deadline, answers are capped (16 MiB for the list, 1 MiB otherwise), and an engine that fails is named in the status while the others are reported.
+- **containerd** is read from its state directory (`config.json` of each task, also k3s and MicroK8s) and cgroup v2, not over gRPC. It keeps no restart count: KRM counts a new container under the same name from its own start.
+- **Series caps.** A process enters the top N from its second appearance, so short-lived processes do not fill the cap. `max_items` on a collector changes its catalog limit (500 containers, running first; 100 processes per `each` watch), `gpu.max_processes` the 50 processes per GPU, and the status says how many were left out. State series send 1 for the current state and 0 once for the state left.
+- **Names.**
+  - Watches are `krm.watch.*{watch}` (`krm.watch.up`, `.restarts`, `.processes`, …), separate from `process.*`: read them with `krm_metrics.latest` or `.query`, not in the `krm_metrics.processes` table.
+  - The container state is `krm.container.state{state}`; `container.restarts` and `container.healthy` sit beside the semconv `container.*`. Chosen labels are `container.label.<key>`.
+  - Paths and command lines are only on `process.info`.
+- **`permission_denied` with samples.** A collector returns the reason with the command that grants the access and still sends what it could read. The server does not count that as degraded.
+- **GPUs.** NVML through `nvml-wrapper` on Windows and glibc Linux; the static musl build cannot load the driver library and names the `-gpu` build when it sees an NVIDIA device. AMD from sysfs, Apple from `ioreg`. Intel GPUs are not covered.
+- **Self profile.** `ket-self` watches `beam.smp`, `workerd` and `ket-symbolizer`. An existing profile keeps its config.
+- **Alert.** The shipped rule "Watched process down" (disabled) reads `krm.watch.up` of watches with `alert_if_absent`.
+- **Tests.** `packages/krm/tests/collectors.rs` on a fake Engine API with Docker and Podman fixtures, recorded trees (`tests/fixtures/trees`), recorded NVML readings and a 500-container case. The native macOS and FreeBSD calls are compiled and smoke-tested only by CI.
+- **Sources.** [Process](https://github.com/open-telemetry/semantic-conventions/blob/main/docs/system/process-metrics.md), [container](https://github.com/open-telemetry/semantic-conventions/blob/main/docs/system/container-metrics.md), [GPU](https://github.com/open-telemetry/semantic-conventions/blob/main/docs/hardware/gpu.md) and [battery](https://github.com/open-telemetry/semantic-conventions/blob/main/docs/hardware/battery.md) conventions; [Docker container stats](https://docs.docker.com/reference/api/engine/version/v1.57/operations/ContainerStats/).
 
 ## 5. Configuration
 
@@ -450,7 +466,7 @@ They appear on the Nodes page as a "Ket" tab of the self-monitor and as the ship
 - **`Ket.Krm.Local`** (`api` role, `config :ket, start_krm_local:`, off in tests) is in the process group `:ket_krm_local`, so a toggle reaches every node (`Local.apply_all/1`, 30 s per node). States: `off`, `starting`, `running`, `backoff`, `crashed`, `no_binary`. MuonTrap runs KRM **without output capture**: MuonTrap's output acknowledgements go through the child's stdin, which `--parent-watch` reads as the parent's liveness. KRM's stderr goes to Ket's stderr. The cgroup is `ket/krm` (64 MiB `memory.max`, `memory.oom.group`, 0.5 core) when `Ket.Scripts.Runtime.Cgroup.delegate/1` succeeds, else no cgroup. The Port mode (Windows, and the `--parent-watch` test) logs KRM's output lines. Backoff is 1, 2, 4, 8, 16, 32, 60 s; a run of 60 s resets it. The fifth exit within 10 min stops restarts, sets the monitor `degraded` with the reason, and waits for `krm_self.enable` (which resets the count). A missing or non-executable `KET_KRM_BIN` (default `/opt/ket/krm/krm`) gives `no_binary`, and SelfReport still runs.
 - **Local socket.** A Bandit listener on `{:local, KET_KRM_SOCKET}` (default `<data_dir>/krm/krm.sock`, mode 0600, removed on disable) serves `KetWeb.Krm.Local`. That plug routes `/krm/v1/*` like the network listener, with a fixed `:krm` actor for the node's monitor (scopes `ingest logs config otlp`, no key). The bootstrap `krm.toml` (0600) holds `name`, `endpoint = "unix://<socket>"` and `buffer_dir`. The plug module comes from `config :ket, Ket.Krm.Local, plug:` because `Ket.Krm` cannot depend on `KetWeb`. There is no Windows named-pipe listener (no native Windows server build).
 - **Windows Job Object: not built.** A job that KRM puts itself in kills only KRM's own children when KRM exits. Killing KRM when Ket dies would need Ket to create the job, and `--parent-watch` (stdin EOF) already covers that.
-- **Self profile.** Built-in profile `ket-self` with `{"labels": {"ket_self": "true"}}`. The default process watches of §10.2 wait for the process collector (#547).
+- **Self profile.** Built-in profile `ket-self` with `{"labels": {"ket_self": "true"}}`. The default process watches of §10.2 came with the process collector (#547, §4.4).
 - **krm-host** is the override file `deploy/compose/krm-host.yml`, not a compose profile: a profile cannot change an existing service. It sets `pid: host` and `KRM_HOST_ROOT=/host`, and mounts `/` at `/host` read-only (`rslave`) with `/proc` and `/sys` at `/host/proc` and `/host/sys`. KRM reads `<host_root>/etc`, `/proc` and `/sys`, so the root is `/host`, not `/host/root`.
 - **SelfReport.** Points are written straight through `Ket.Krm.Ingest` under the self-monitor every `report_ms` (10 s), followed by a contact. Scheduler utilization comes from `:erlang.statistics(:scheduler_wall_time_all)` deltas (`runtime_tools` is not in the release), with `scheduler` labels plus `total`. The largest message queue is labelled with a hash of the pid. The Ket group is every Peep metric (counters as totals; distributions as `<name>.p95` over the 10 s delta plus `<name>.count`), `ket.roles.up{role}` and `ket.oban.queue.oldest_age{queue}`. workerd processes and inflight per pool and state, and open breakers, became Peep metrics (`ket.workerd.processes`, `ket.workerd.inflight`, `ket.scripts.breakers.open`, polled every 10 s), so Prometheus shows them too. The App DB group on Postgres reports connections, max connections, transaction and rollback totals, deadlocks, cache hit ratio, size and replay lag; on SQLite it reports file and `-wal` size. The analytics group is the new `Ket.Analytics.Backend.health/1`, labelled `backend`:
   - ClickHouse: `system.metrics` and `system.asynchronous_metrics`, parts per table (top 20), replication queue.
@@ -460,7 +476,7 @@ They appear on the Nodes page as a "Ket" tab of the self-monitor and as the ship
   - Doris compaction score and load errors.
   - ClickHouse insert and query errors.
   - SQLite busy timeouts.
-  - workerd isolates, restarts and per-process RSS and CPU (the process watch, #547).
+  - workerd isolates, restarts and per-process RSS and CPU (the process watch, built with #547).
   - Ecto pool queue time p95 (it is in the Peep repo metrics when present).
 
   The Nodes page toggle and "Ket" tab are #557. Railway replica adoption by name is #572.
@@ -545,7 +561,7 @@ The Helm chart (#126) gains `krm.daemonset.enabled` (off): a DaemonSet with host
 - **`--parent-watch`.** Already in #545; a test now checks the exit when stdin closes. KRM placing itself in a Windows Job Object stays with #553.
 - **Release (`krm.yml`, manual).**
   - Native tests run on Linux, macOS and Windows.
-  - The musl and glibc 2.28 GPU builds use cargo-zigbuild. The GPU variant is the same code until the NVML collector (#547).
+  - The musl and glibc 2.28 GPU builds use cargo-zigbuild. The GPU variant is the same code plus the NVML collector (#547), which needs glibc.
   - macOS builds are native on the Apple Silicon runner and ad-hoc signed.
   - Windows builds natively with MSVC.
   - FreeBSD 15 builds run in `vmactions/freebsd-vm` 1.5.9: x86_64 with rustup, aarch64 with the ports `rust` **[verify that it is at least 1.100 and the QEMU runner time]**.

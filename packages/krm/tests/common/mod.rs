@@ -78,3 +78,49 @@ pub fn copy_dir(from: &Path, to: &Path) {
         }
     }
 }
+
+/// A recorded file tree (`tests/fixtures/trees/<name>.tree`) written into a fresh temp dir. One file holds the whole
+/// tree, because cgroup paths are too long to check out on Windows: `@@ <path>` starts a file (`^@` is a NUL byte in
+/// it), `-- <path>` removes a directory (in a later recording applied with [`apply_tree`]).
+pub fn tree(name: &str) -> PathBuf {
+    static N: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let n = N.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    let dir = std::env::temp_dir().join(format!("krm-tree-{}-{n}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    apply_tree(&dir, name);
+    dir
+}
+
+pub fn apply_tree(dir: &Path, name: &str) {
+    let src = std::fs::read_to_string(fixture(&format!("trees/{name}.tree"))).unwrap().replace("\r\n", "\n");
+    let mut file: Option<(PathBuf, Vec<&str>)> = None;
+    let write = |f: Option<(PathBuf, Vec<&str>)>| {
+        if let Some((path, lines)) = f {
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, (lines.join("\n") + "\n").replace("^@", "\0")).unwrap();
+        }
+    };
+    for l in src.trim_end_matches('\n').split('\n') {
+        if let Some(path) = l.strip_prefix("@@ ") {
+            write(file.replace((dir.join(path), Vec::new())));
+        } else if let Some(path) = l.strip_prefix("-- ") {
+            write(file.take());
+            std::fs::remove_dir_all(dir.join(path)).unwrap();
+        } else if let Some((_, lines)) = &mut file {
+            lines.push(l);
+        }
+    }
+    write(file);
+}
+
+/// Every sample is a catalog metric of this collector with only the labels the catalog lists (or the ones its
+/// description names as optional).
+pub fn check_catalog(samples: &[Sample]) {
+    for s in samples {
+        let m = krm::semconv::metric(s.metric).unwrap_or_else(|| panic!("{} is not in the catalog", s.metric));
+        for (k, _) in &s.labels {
+            let optional = k.starts_with("container.label.") || k.starts_with("k8s.");
+            assert!(optional || m.labels.contains(&k.as_str()), "{} carries the unlisted label {k}", s.metric);
+        }
+    }
+}

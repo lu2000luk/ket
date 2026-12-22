@@ -1,0 +1,16 @@
+[
+  {
+    "gpus": [
+      {
+        "id": "0", "name": "NVIDIA H100 80GB HBM3", "utilization": 0.93, "mem_used": 68719476736,
+        "mem_total": 85899345920, "celsius": 61.0, "power_w": 612.5, "power_limit_w": 700.0,
+        "core_hz": 1980000000.0, "memory_hz": 2619000000.0,
+        "processes": [[4100, "python3", 51539607552], [4200, "vllm", 17179869184]]
+      },
+      {
+        "id": "1", "name": "NVIDIA GeForce RTX 4090 Laptop GPU", "utilization": 0.0, "mem_used": 0,
+        "mem_total": 17171480576, "celsius": 41.0, "fan": 0.3
+      }
+    ]
+  }
+]

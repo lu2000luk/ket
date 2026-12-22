@@ -19,8 +19,9 @@ GET /api/v1/environments/{env_id}/krm-metrics/containers
 | MCP tool | [`krm_metrics_containers`](../../mcp/monitors.md#krm_metrics_containers) |
 
 The Containers tab of a node: one row per monitor and container (container.id, container.name) with the newest
-value of each container.* metric (CPU, memory usage and limit, IO, network, restarts, state, health) reported
-within lookback_s (default 300), with the container's labels (image, runtime). monitors narrows.
+value of each container.* metric (CPU, memory usage and limit, IO, network, restarts, healthy) reported
+within lookback_s (default 300), with the container's labels (image, runtime). The state (running, exited, ...)
+is krm.container.state, 1 for the current state: read it with krm_metrics.latest. monitors narrows.
 
 ## Parameters
 

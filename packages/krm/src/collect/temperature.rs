@@ -30,8 +30,9 @@ impl Collector for TemperatureCollector {
         }
         let mut temps: Vec<_> =
             self.host.temperatures()?.into_iter().filter(|t| self.sensors.allows(&t.sensor)).collect();
-        cap(&mut temps, self.max);
+        let how = "filter with sensors, or raise collectors.temperature.max_items";
+        let cut = cap(&mut temps, self.max, "sensors", how);
         out.extend(temps.into_iter().map(|t| Sample::new("hw.temperature", t.celsius).label("sensor", t.sensor)));
-        Ok(())
+        cut.map_or(Ok(()), Err)
     }
 }

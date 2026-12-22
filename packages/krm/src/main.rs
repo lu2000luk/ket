@@ -482,7 +482,7 @@ fn run(path: Option<&std::path::Path>, parent_watch: bool, external: Option<Stop
     let monitor = b.monitor_name();
     let host_name = sysinfo::System::host_name().unwrap_or_else(|_| monitor.clone());
     let rt = runtime(cfg.agent.worker_threads.into())?;
-    rt.block_on(async move {
+    let result = rt.block_on(async move {
         let (stop, shutdown) = external.unwrap_or_else(|| {
             let (stop, shutdown) = tokio::sync::watch::channel(false);
             (Arc::new(stop), shutdown)
@@ -519,5 +519,8 @@ fn run(path: Option<&std::path::Path>, parent_watch: bool, external: Option<Stop
         let opts = agent::Options::new(&b, host, host_name);
         eprintln!("krm {}: monitor {monitor}", krm::VERSION);
         agent::run(b, opts, shutdown).await
-    })
+    });
+    // dropping the runtime would wait for a read that hangs
+    rt.shutdown_timeout(Duration::from_secs(1));
+    result
 }

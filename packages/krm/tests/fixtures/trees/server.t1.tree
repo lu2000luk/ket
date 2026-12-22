@@ -1,0 +1,85 @@
+@@ proc/uptime
+10010.00 19010.00
+@@ proc/812/stat
+812 (postgres) S 1 812 812 0 -1 4194560 2210 0 3 0 350 50 0 0 20 0 1 0 10000 230000000 50000 18446744073709551615 0 0 0
+@@ proc/812/status
+Name:	postgres
+Umask:	0022
+Uid:	113	113	113	113
+Gid:	113	113	113	113
+@@ proc/812/cmdline
+/usr/lib/postgresql/17/bin/postgres^@-D^@/var/lib/postgresql/17/main^@
+@@ proc/812/cgroup
+0::/system.slice/postgresql.service
+@@ proc/812/io
+rchar: 1
+wchar: 2
+syscr: 3
+syscw: 4
+read_bytes: 1500
+write_bytes: 2000
+cancelled_write_bytes: 0
+@@ proc/812/fd/0
+
+@@ proc/812/fd/1
+
+@@ proc/812/fd/2
+
+@@ proc/812/fd/3
+
+@@ proc/812/fd/4
+
+@@ proc/900/stat
+900 (node) R 1 900 900 0 -1 4194560 2210 0 3 0 1500 0 0 0 20 0 11 0 20000 1200000000 80000 18446744073709551615 0 0 0
+@@ proc/900/status
+Name:	node
+Umask:	0022
+Uid:	1000	1000	1000	1000
+Gid:	1000	1000	1000	1000
+@@ proc/900/cmdline
+/usr/local/bin/node^@server.js^@--db-password=hunter2^@--port^@8080^@
+@@ proc/900/cgroup
+0::/system.slice/docker-a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1.scope
+@@ proc/900/io
+rchar: 1
+wchar: 2
+syscr: 3
+syscw: 4
+read_bytes: 900
+write_bytes: 0
+cancelled_write_bytes: 0
+@@ proc/900/fd/0
+
+@@ proc/900/fd/1
+
+@@ proc/900/fd/2
+
+@@ proc/900/fd/3
+
+@@ proc/900/fd/4
+
+@@ proc/900/fd/5
+
+@@ proc/900/fd/6
+
+@@ proc/1001/stat
+1001 (backup) R 1 1001 1001 0 -1 4194560 2210 0 3 0 600 0 0 0 20 0 1 0 1000500 1000000 90000 18446744073709551615 0 0 0
+@@ proc/1001/status
+Name:	backup
+Umask:	0022
+Uid:	0	0	0	0
+Gid:	0	0	0	0
+@@ proc/1001/cmdline
+/usr/bin/backup^@
+@@ proc/1001/cgroup
+0::/user.slice
+@@ proc/1001/io
+rchar: 1
+wchar: 2
+syscr: 3
+syscw: 4
+read_bytes: 1
+write_bytes: 1
+cancelled_write_bytes: 0
+@@ proc/1001/fd/0
+

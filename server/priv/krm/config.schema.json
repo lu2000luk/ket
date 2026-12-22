@@ -96,6 +96,14 @@
       },
       "type": "object"
     },
+    "CmdlineMode": {
+      "enum": [
+        "off",
+        "redacted",
+        "full"
+      ],
+      "type": "string"
+    },
     "CollectorConfig": {
       "description": "One collector. Unset fields take the catalog defaults.",
       "properties": {
@@ -120,7 +128,7 @@
           "additionalProperties": {
             "$ref": "#/$defs/FilterSpec"
           },
-          "description": "Include/exclude per dimension (`mounts`, `fs_types`, `devices`, `interfaces`, `cpus`, `sensors`).",
+          "description": "Include/exclude per dimension (`mounts`, `fs_types`, `devices`, `interfaces`, `cpus`, `sensors`,\n`processes`, `containers`, …: the catalog lists each collector's).",
           "type": "object"
         },
         "interval": {
@@ -134,6 +142,16 @@
           ],
           "description": "Interval for every metric of the collector (100ms..1h); a metric's own interval wins."
         },
+        "max_items": {
+          "description": "Most things reported after the filters: mounts, interfaces, sensors, containers, GPUs, units, services, or the\nprocesses of one `each` watch (1..10000) [the catalog's `max_items`; 0 there: the collector has no such limit].",
+          "format": "uint32",
+          "maximum": 10000,
+          "minimum": 1,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
         "metrics": {
           "additionalProperties": {
             "$ref": "#/$defs/MetricConfig"
@@ -146,6 +164,14 @@
     },
     "Collectors": {
       "properties": {
+        "battery": {
+          "$ref": "#/$defs/CollectorConfig",
+          "default": {}
+        },
+        "containers": {
+          "$ref": "#/$defs/ContainersConfig",
+          "default": {}
+        },
         "cpu": {
           "$ref": "#/$defs/CollectorConfig",
           "default": {}
@@ -158,6 +184,10 @@
           "$ref": "#/$defs/CollectorConfig",
           "default": {}
         },
+        "gpu": {
+          "$ref": "#/$defs/GpuConfig",
+          "default": {}
+        },
         "memory": {
           "$ref": "#/$defs/CollectorConfig",
           "default": {}
@@ -166,8 +196,24 @@
           "$ref": "#/$defs/CollectorConfig",
           "default": {}
         },
+        "process_watch": {
+          "$ref": "#/$defs/ProcessWatchConfig",
+          "default": {}
+        },
+        "processes": {
+          "$ref": "#/$defs/ProcessesConfig",
+          "default": {}
+        },
         "self": {
           "$ref": "#/$defs/CollectorConfig",
+          "default": {}
+        },
+        "systemd": {
+          "$ref": "#/$defs/CollectorConfig",
+          "default": {}
+        },
+        "tcp": {
+          "$ref": "#/$defs/TcpConfig",
           "default": {}
         },
         "temperature": {
@@ -175,6 +221,10 @@
           "default": {}
         },
         "uptime": {
+          "$ref": "#/$defs/CollectorConfig",
+          "default": {}
+        },
+        "windows_services": {
           "$ref": "#/$defs/CollectorConfig",
           "default": {}
         }
@@ -188,6 +238,80 @@
         "none"
       ],
       "type": "string"
+    },
+    "ContainersConfig": {
+      "description": "The `containers` collector.",
+      "properties": {
+        "deadline": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Duration"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Longest a run may take before it counts as missed [80 % of the interval]."
+        },
+        "enabled": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "filters": {
+          "additionalProperties": {
+            "$ref": "#/$defs/FilterSpec"
+          },
+          "description": "Include/exclude per dimension (`mounts`, `fs_types`, `devices`, `interfaces`, `cpus`, `sensors`,\n`processes`, `containers`, …: the catalog lists each collector's).",
+          "type": "object"
+        },
+        "interval": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Duration"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Interval for every metric of the collector (100ms..1h); a metric's own interval wins."
+        },
+        "labels": {
+          "description": "Container labels to add to every series as `container.label.<key>`: globs, or regexes written `/…/` [none].",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 32,
+          "type": "array"
+        },
+        "max_items": {
+          "description": "Most things reported after the filters: mounts, interfaces, sensors, containers, GPUs, units, services, or the\nprocesses of one `each` watch (1..10000) [the catalog's `max_items`; 0 there: the collector has no such limit].",
+          "format": "uint32",
+          "maximum": 10000,
+          "minimum": 1,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "metrics": {
+          "additionalProperties": {
+            "$ref": "#/$defs/MetricConfig"
+          },
+          "description": "Per-metric settings by metric name.",
+          "type": "object"
+        },
+        "sockets": {
+          "description": "Docker or Podman API endpoints (`unix:///path`, `npipe://name` or `http://host:port`) [the usual sockets].",
+          "items": {
+            "type": "string"
+          },
+          "maxItems": 16,
+          "type": "array"
+        }
+      },
+      "type": "object"
     },
     "Duration": {
       "anyOf": [
@@ -222,6 +346,74 @@
             "array",
             "null"
           ]
+        }
+      },
+      "type": "object"
+    },
+    "GpuConfig": {
+      "description": "The `gpu` collector.",
+      "properties": {
+        "deadline": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Duration"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Longest a run may take before it counts as missed [80 % of the interval]."
+        },
+        "enabled": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "filters": {
+          "additionalProperties": {
+            "$ref": "#/$defs/FilterSpec"
+          },
+          "description": "Include/exclude per dimension (`mounts`, `fs_types`, `devices`, `interfaces`, `cpus`, `sensors`,\n`processes`, `containers`, …: the catalog lists each collector's).",
+          "type": "object"
+        },
+        "interval": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Duration"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Interval for every metric of the collector (100ms..1h); a metric's own interval wins."
+        },
+        "max_items": {
+          "description": "Most things reported after the filters: mounts, interfaces, sensors, containers, GPUs, units, services, or the\nprocesses of one `each` watch (1..10000) [the catalog's `max_items`; 0 there: the collector has no such limit].",
+          "format": "uint32",
+          "maximum": 10000,
+          "minimum": 1,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "max_processes": {
+          "description": "Most processes reported per GPU, by GPU memory (1..1000) [50].",
+          "format": "uint32",
+          "maximum": 1000,
+          "minimum": 1,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "metrics": {
+          "additionalProperties": {
+            "$ref": "#/$defs/MetricConfig"
+          },
+          "description": "Per-metric settings by metric name.",
+          "type": "object"
         }
       },
       "type": "object"
@@ -400,6 +592,151 @@
       ],
       "type": "string"
     },
+    "ProcessWatchConfig": {
+      "description": "The `process_watch` collector: processes watched by name (26 §4.4). Off until a watch exists.",
+      "properties": {
+        "deadline": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Duration"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Longest a run may take before it counts as missed [80 % of the interval]."
+        },
+        "enabled": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "filters": {
+          "additionalProperties": {
+            "$ref": "#/$defs/FilterSpec"
+          },
+          "description": "Include/exclude per dimension (`mounts`, `fs_types`, `devices`, `interfaces`, `cpus`, `sensors`,\n`processes`, `containers`, …: the catalog lists each collector's).",
+          "type": "object"
+        },
+        "interval": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Duration"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Interval for every metric of the collector (100ms..1h); a metric's own interval wins."
+        },
+        "max_items": {
+          "description": "Most things reported after the filters: mounts, interfaces, sensors, containers, GPUs, units, services, or the\nprocesses of one `each` watch (1..10000) [the catalog's `max_items`; 0 there: the collector has no such limit].",
+          "format": "uint32",
+          "maximum": 10000,
+          "minimum": 1,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "metrics": {
+          "additionalProperties": {
+            "$ref": "#/$defs/MetricConfig"
+          },
+          "description": "Per-metric settings by metric name.",
+          "type": "object"
+        },
+        "watches": {
+          "description": "Watches (at most 100, unique names).",
+          "items": {
+            "$ref": "#/$defs/Watch"
+          },
+          "maxItems": 100,
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
+    "ProcessesConfig": {
+      "description": "The `processes` collector: the `top_n` processes using most CPU and the `top_n` using most memory.",
+      "properties": {
+        "cmdline": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CmdlineMode"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Command lines on `process.info` [off]. They often hold secrets: `redacted` masks values after `=`,\npassword-style flags and URL credentials as well as it can; `full` sends them as they are."
+        },
+        "deadline": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Duration"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Longest a run may take before it counts as missed [80 % of the interval]."
+        },
+        "enabled": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "filters": {
+          "additionalProperties": {
+            "$ref": "#/$defs/FilterSpec"
+          },
+          "description": "Include/exclude per dimension (`mounts`, `fs_types`, `devices`, `interfaces`, `cpus`, `sensors`,\n`processes`, `containers`, …: the catalog lists each collector's).",
+          "type": "object"
+        },
+        "interval": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Duration"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Interval for every metric of the collector (100ms..1h); a metric's own interval wins."
+        },
+        "max_items": {
+          "description": "Most things reported after the filters: mounts, interfaces, sensors, containers, GPUs, units, services, or the\nprocesses of one `each` watch (1..10000) [the catalog's `max_items`; 0 there: the collector has no such limit].",
+          "format": "uint32",
+          "maximum": 10000,
+          "minimum": 1,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "metrics": {
+          "additionalProperties": {
+            "$ref": "#/$defs/MetricConfig"
+          },
+          "description": "Per-metric settings by metric name.",
+          "type": "object"
+        },
+        "top_n": {
+          "description": "How many processes to report by CPU, and how many by memory (1..100) [10].",
+          "format": "uint32",
+          "maximum": 100,
+          "minimum": 1,
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
+    },
     "Retention": {
       "properties": {
         "1d": {
@@ -449,6 +786,75 @@
         }
       ]
     },
+    "TcpConfig": {
+      "description": "The `tcp` collector.",
+      "properties": {
+        "deadline": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Duration"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Longest a run may take before it counts as missed [80 % of the interval]."
+        },
+        "enabled": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "filters": {
+          "additionalProperties": {
+            "$ref": "#/$defs/FilterSpec"
+          },
+          "description": "Include/exclude per dimension (`mounts`, `fs_types`, `devices`, `interfaces`, `cpus`, `sensors`,\n`processes`, `containers`, …: the catalog lists each collector's).",
+          "type": "object"
+        },
+        "interval": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Duration"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Interval for every metric of the collector (100ms..1h); a metric's own interval wins."
+        },
+        "max_items": {
+          "description": "Most things reported after the filters: mounts, interfaces, sensors, containers, GPUs, units, services, or the\nprocesses of one `each` watch (1..10000) [the catalog's `max_items`; 0 there: the collector has no such limit].",
+          "format": "uint32",
+          "maximum": 10000,
+          "minimum": 1,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "metrics": {
+          "additionalProperties": {
+            "$ref": "#/$defs/MetricConfig"
+          },
+          "description": "Per-metric settings by metric name.",
+          "type": "object"
+        },
+        "ports": {
+          "description": "Local ports to count connections for, by state (at most 1024) [none].",
+          "items": {
+            "format": "uint16",
+            "maximum": 65535,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "maxItems": 1024,
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
     "Temporality": {
       "enum": [
         "cumulative",
@@ -483,6 +889,97 @@
         "otlp"
       ],
       "type": "string"
+    },
+    "Watch": {
+      "description": "One named watch: `krm.watch.up` is 1 while at least one process matches.",
+      "properties": {
+        "aggregate": {
+          "$ref": "#/$defs/WatchAggregate",
+          "default": "sum",
+          "description": "`sum` adds all matching processes into one series, `each` keeps one series per process [sum]."
+        },
+        "alert_if_absent": {
+          "default": false,
+          "description": "Labels `krm.watch.up` with `alert_if_absent=\"true\"`, which Ket's \"Watched process down\" alert rule selects.",
+          "type": "boolean"
+        },
+        "match": {
+          "$ref": "#/$defs/WatchMatch"
+        },
+        "name": {
+          "description": "The `watch` label.",
+          "maxLength": 64,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "match"
+      ],
+      "type": "object"
+    },
+    "WatchAggregate": {
+      "enum": [
+        "sum",
+        "each"
+      ],
+      "type": "string"
+    },
+    "WatchMatch": {
+      "description": "What a process must have; every field that is set must match. Patterns are globs, or regexes written `/…/`.",
+      "properties": {
+        "cmdline": {
+          "description": "Whole command line, arguments joined by spaces (read on the machine, never sent).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "container": {
+          "description": "Container name (Linux; needs the `containers` collector).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "exe": {
+          "description": "Executable path, or its file name.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "name": {
+          "description": "Process name.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "pidfile": {
+          "description": "Path of a file that holds the process id.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "systemd_unit": {
+          "description": "systemd unit (Linux); `.service` may be left out.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "user": {
+          "description": "Owner.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "type": "object"
     }
   },
   "$id": "https://ket.dev/schemas/krm/config.schema.json",
@@ -512,14 +1009,22 @@
     "collectors": {
       "$ref": "#/$defs/Collectors",
       "default": {
+        "battery": {},
+        "containers": {},
         "cpu": {},
         "disk": {},
         "fds": {},
+        "gpu": {},
         "memory": {},
         "network": {},
+        "process_watch": {},
+        "processes": {},
         "self": {},
+        "systemd": {},
+        "tcp": {},
         "temperature": {},
-        "uptime": {}
+        "uptime": {},
+        "windows_services": {}
       },
       "description": "Built-in collectors (26 §4.3); every one can be switched off, re-timed and filtered."
     },

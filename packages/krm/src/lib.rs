@@ -3,7 +3,8 @@
 //! The crate core (#545) holds the configuration model, the metric catalog, the collector scheduler with local
 //! aggregation, filters and cardinality caps, and the host collectors. #546 adds the native protocol ([`proto`]), the
 //! transports and the shipper ([`transport`]), the offline buffer ([`buffer`]) and the agent loop with the agent API
-//! ([`agent`]). #550 adds the service installers and `krm docker` ([`service`]).
+//! ([`agent`]). #547 adds processes and watches, containers, GPUs, battery, services and TCP ([`collect`]). #550 adds the
+//! service installers and `krm docker` ([`service`]).
 
 pub mod agent;
 pub mod aggregate;

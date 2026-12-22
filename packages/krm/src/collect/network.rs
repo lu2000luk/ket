@@ -28,7 +28,8 @@ impl Collector for NetworkCollector {
         let mut nets: Vec<_> =
             self.host.net_io()?.into_iter().filter(|n| self.interfaces.allows(&n.interface)).collect();
         nets.sort_by(|a, b| a.interface.cmp(&b.interface));
-        cap(&mut nets, self.max);
+        let how = "filter with interfaces, or raise collectors.network.max_items";
+        let cut = cap(&mut nets, self.max, "interfaces", how);
         for n in nets {
             let mut pair = |metric: &'static str, rx: Option<u64>, tx: Option<u64>| {
                 if !due.has(metric) {
@@ -49,6 +50,6 @@ impl Collector for NetworkCollector {
             pair("system.network.errors", Some(n.rx_errors), Some(n.tx_errors));
             pair("system.network.dropped", n.rx_dropped, n.tx_dropped);
         }
-        Ok(())
+        cut.map_or(Ok(()), Err)
     }
 }

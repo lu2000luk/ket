@@ -54,9 +54,10 @@ still reports), but while the monitor is offline its groups keep their state and
 `krm.check` and `krm.buffer` only read monitors that still report, for the same reason.
 
 The rule editor lists the metric names your monitors sent and, for the chosen metric, its label keys and values
-(`alert_rules.metrics` with `krm: true` or `krm_metric`). Six KRM rules ship disabled and without routes: monitor
+(`alert_rules.metrics` with `krm: true` or `krm_metric`). Seven KRM rules ship disabled and without routes: monitor
 offline for 2 minutes, node disk above 90 %, memory above 95 %, CPU steal above 20 %, TLS certificate expiring in
-under 14 days and buffer dropping.
+under 14 days, buffer dropping and watched process down (the
+[process watches](../hosting/krm/collectors.md#watch-a-process) with `alert_if_absent`).
 
 ### Railway metrics
 

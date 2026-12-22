@@ -1,7 +1,7 @@
 //! `self`: KRM's own CPU and RSS, collector durations and misses, series counts, and the transport and buffer
 //! counters (`krm.*`).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -38,6 +38,8 @@ pub struct Stats {
     pub dropped_batches: AtomicU64,
     pub dropped_points: AtomicU64,
     pub collectors: Mutex<BTreeMap<&'static str, CollectorStatus>>,
+    /// Full container id → name, from the last `containers` run (`None` before it), for `process_watch`.
+    pub containers: Mutex<Option<HashMap<String, String>>>,
 }
 
 impl Stats {

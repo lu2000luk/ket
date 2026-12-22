@@ -9,7 +9,7 @@ defmodule Ket.Krm.LocalTest do
   import Ecto.Query, only: [from: 2]
 
   alias Ket.{Actor, IngestWALMemory, Ops, Tenancy}
-  alias Ket.Krm.{IngestState, Local, Monitor, Self}
+  alias Ket.Krm.{Config, IngestState, Local, Monitor, Self}
   alias Ket.Tenancy.{Member, Membership}
 
   @fake Path.expand("../../support/fixtures/krm/fake_krm.escript", __DIR__)
@@ -152,6 +152,15 @@ defmodule Ket.Krm.LocalTest do
     assert m.state == "online"
     {:ok, profile} = Ket.Krm.get_profile(%{env_id: c.env.id}, "ket-self")
     assert m.profile_ids == [profile.id]
+
+    # Ket's own processes are watched, and the profile is a config the agent accepts
+    assert ["beam.smp", "workerd", "ket-symbolizer"] =
+             for(
+               w <- profile.config["collectors"]["process_watch"]["watches"],
+               do: w["match"]["name"]
+             )
+
+    assert Config.check(Config.resolve([{"p", profile.config}]).config) == []
 
     # the config stays editable through the normal Ops
     {:ok, _} =

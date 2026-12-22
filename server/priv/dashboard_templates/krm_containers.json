@@ -78,7 +78,7 @@
       "title": "Restarts",
       "config": {
         "signal": "krm",
-        "name": "krm.container.restarts",
+        "name": "container.restarts",
         "aggregation": "increase",
         "by": ["monitor", "container.name"],
         "matchers": [["monitor", "=~", "${monitor}"]]

@@ -30,6 +30,8 @@ Operate:
   verification, restore (API, `ket backup`, `ket-setup restore`), maintenance mode
 - [Moving data with `ket migrate`](migrate.md): between SQLite, Turso and Postgres, or ClickHouse, DuckDB and Doris
 - [Script resource limits](script-limits.md): cgroup limits for workerd and the crash symbolizer
+- [Processes, containers, GPUs and services](krm/collectors.md): what the `krm` agent measures, process watches,
+  command lines, permissions
 - [Platform monitors (Railway)](krm/platform-monitors.md): Railway services and replicas as resource monitors,
   states, metric names
 - [Profiling a node and deciding native offloads](profiling.md): harnesses, flame graphs, call counts
