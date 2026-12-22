@@ -15,8 +15,8 @@ value) has a menu with what you can do to it.
 All of them open the same list. Rows and cards that only have the built-in actions show their "…" when you point at or
 focus them.
 
-`Shift` + right click opens the browser's own menu. So does a right click on a text field, on selected text and where
-there is nothing to do.
+`Shift` + right click opens the browser's own menu. So does a right click or a long press on a text field, on selected
+text and where there is nothing to do.
 
 ## What is in it
 

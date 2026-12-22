@@ -202,13 +202,8 @@ function Members() {
               : undefined
           }
           rowActionsLabel={(m) => t("settings.member_actions", { name: m.name || m.email || "" })}
-          onOpen={
-            manage
-              ? (m) => {
-                  if (editable(m)) setEditing(m);
-                }
-              : undefined
-          }
+          onOpen={manage ? setEditing : undefined}
+          canOpen={editable}
           toolbar={
             <FilterBar
               filters={[

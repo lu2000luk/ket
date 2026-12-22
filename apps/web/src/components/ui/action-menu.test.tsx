@@ -1,9 +1,12 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { pointActions } from "@/components/charts/point-menu";
 import { type Column, DataGrid } from "@/components/data-grid";
+import { watchInputMode } from "@/lib/input-mode";
 import { type ActionList, ActionMenu, actionGroups, ContextMenu } from "./action-menu";
+
+afterEach(() => vi.useRealTimers());
 
 const names = () => screen.getAllByRole("menuitem").map((i) => i.textContent);
 // a mouse's right click (button 2); the Menu key sends button 0
@@ -94,6 +97,48 @@ describe("<ActionMenu> and <ContextMenu>", () => {
     expect(names()).toEqual(["One"]);
   });
 
+  it("leaves a long press on a text field or a target without actions to the browser", () => {
+    vi.useFakeTimers();
+    render(
+      <ContextMenu
+        actions={({ target }) => (target.dataset.id ? [{ id: "a", label: target.dataset.id }] : [])}
+      >
+        <input aria-label="q" data-id="field" />
+        <span data-id="One">one</span>
+        <span>none</span>
+      </ContextMenu>,
+    );
+    const press = (el: Element) => {
+      fireEvent.touchStart(el, { touches: [{ clientX: 5, clientY: 5 }] });
+      act(() => vi.advanceTimersByTime(600));
+      fireEvent.touchEnd(el);
+    };
+    press(screen.getByRole("textbox"));
+    press(screen.getByText("none"));
+    expect(screen.queryByRole("menu")).toBeNull();
+    press(screen.getByText("one"));
+    expect(names()).toEqual(["One"]);
+  });
+
+  it("asks before a checked item runs and shows its shortcut and why it is disabled", async () => {
+    const onSelect = vi.fn();
+    const user = userEvent.setup();
+    render(
+      <ActionMenu
+        actions={[
+          { id: "a", label: "A", shortcut: "C", checked: true, disabled: "Locked" },
+          { id: "b", label: "B", checked: false, confirm: { title: "Sure?", description: "" }, onSelect },
+        ]}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "More actions" }));
+    const items = screen.getAllByRole("menuitemcheckbox");
+    expect(items.map((i) => i.textContent)).toEqual(["ALockedC", "B"]);
+    await user.click(items[1] as Element);
+    await screen.findByRole("alertdialog", { name: "Sure?" });
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+
   it("draws nothing without actions", () => {
     const { container } = render(<ActionMenu actions={[false, "separator"]} />);
     expect(container.innerHTML).toBe("");
@@ -138,6 +183,41 @@ describe("<DataGrid> rows", () => {
     await user.click(screen.getByRole("menuitem", { name: "Open" }));
     expect(onOpen).toHaveBeenCalledWith(rows[0]);
   });
+
+  it("offer no Open, click or Enter on a row that does not open", async () => {
+    const onOpen = vi.fn();
+    const user = userEvent.setup();
+    render(
+      <DataGrid
+        label="People"
+        columns={columns}
+        rows={rows}
+        rowKey={(r) => r.id}
+        onOpen={onOpen}
+        canOpen={(r) => r.name !== "Bob"}
+      />,
+    );
+    const bob = screen.getByText("Bob").closest("tr") as HTMLElement;
+    expect(bob.className).not.toContain("cursor-pointer");
+    await user.click(bob);
+    fireEvent.keyDown(bob, { key: "Enter" });
+    expect(onOpen).not.toHaveBeenCalled();
+    rightClick(screen.getByText("Bob"));
+    await screen.findByRole("menu");
+    expect(names()).toEqual(["Copy ID"]);
+  });
+});
+
+it("the document knows whether a key or the pointer acted last", () => {
+  const stop = watchInputMode();
+  const mode = () => document.documentElement.dataset.input;
+  fireEvent.keyDown(document.body, { key: "Enter" });
+  expect(mode()).toBe("key");
+  fireEvent.pointerDown(document.body);
+  expect(mode()).toBe("pointer");
+  stop();
+  fireEvent.keyDown(document.body, { key: "Enter" });
+  expect(mode()).toBe("pointer");
 });
 
 it("a chart point's menu: its time, what a click does, then its values", () => {

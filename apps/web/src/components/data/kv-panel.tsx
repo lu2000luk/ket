@@ -117,7 +117,8 @@ export function KvPanel({
           }
           rowId={(e) => e.key}
           loading={q.isPending}
-          onOpen={canWrite ? (e) => !e.key.startsWith("$") && setEditing(e) : undefined}
+          onOpen={canWrite ? setEditing : undefined}
+          canOpen={(e) => !e.key.startsWith("$")}
           toolbar={
             <>
               <Input

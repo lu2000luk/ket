@@ -227,7 +227,8 @@ function KeysPage() {
           paging={q}
           rowKey={(k) => k.id}
           loading={q.isPending}
-          onOpen={(k) => !k.revoked && setOpen(k)}
+          onOpen={setOpen}
+          canOpen={(k) => !k.revoked}
           toolbar={
             <>
               <Input

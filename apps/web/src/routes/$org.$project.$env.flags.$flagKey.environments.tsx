@@ -146,7 +146,8 @@ function Environments() {
                 ]
           }
           rowId={(e) => e.id}
-          onOpen={(e) => e.id !== env.id && setCompare(e)}
+          onOpen={setCompare}
+          canOpen={(e) => e.id !== env.id}
         />
       </Section>
       {compare && (

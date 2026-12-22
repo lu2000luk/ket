@@ -5,7 +5,7 @@
 import { ContextMenu as ContextMenuPrimitive } from "@base-ui/react/context-menu";
 import { Link } from "@tanstack/react-router";
 import { Copy, Ellipsis, ExternalLink, Link2 } from "lucide-react";
-import { createContext, Fragment, type MouseEvent, type ReactElement, type ReactNode, useState } from "react";
+import { createContext, Fragment, type ReactElement, type ReactNode, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { writeClipboard } from "@/components/ui/copy-value";
@@ -46,24 +46,41 @@ interface ActionBase {
   icon?: ReactNode;
   /** an action id of lib/actions.ts, or literal keys ("C") */
   shortcut?: string;
-  /** a returned promise keeps the confirmation open until it settles */
-  onSelect?: () => unknown;
-  /** a link in place of `onSelect`: a path of the app, or a full URL */
-  href?: string;
-  newTab?: boolean;
   /** why it cannot run now, shown under the label (true: a reason the row already shows) */
   disabled?: string | boolean;
+}
+
+interface LinkAction {
+  /** a path of the app, or a full URL: it opens in place of `onSelect`, so nothing can ask first */
+  href: string;
+  newTab?: boolean;
+  onSelect?: never;
+  confirm?: never;
+  destructive?: false;
+  checked?: never;
+  items?: never;
+}
+
+interface RunAction {
+  /** a returned promise keeps the confirmation open until it settles */
+  onSelect?: () => unknown;
   /** a toggle or one of a set of choices */
   checked?: boolean;
   /** one level of submenu, at most about eight items */
   items?: ActionList;
+  href?: undefined;
+  newTab?: never;
 }
 
 /** `confirm: "dialog"`: `onSelect` opens its own dialog; `"undo"`: it runs at once and its toast offers Undo. */
 export type MenuAction = ActionBase &
   (
-    | { destructive?: false; confirm?: ActionConfirm }
-    | { destructive: true; confirm: ActionConfirm | "dialog" | "undo" }
+    | LinkAction
+    | (RunAction &
+        (
+          | { destructive?: false; confirm?: ActionConfirm }
+          | { destructive: true; confirm: ActionConfirm | "dialog" | "undo" }
+        ))
   );
 
 export type ActionList = readonly (
@@ -190,12 +207,19 @@ export function ActionItems({
 function Item({ a, run }: { a: MenuAction; run: (a: MenuAction) => void }) {
   const disabled = !!a.disabled;
   const keys = a.shortcut && (actionOf(a.shortcut) ? shortcutText(a.shortcut) : a.shortcut);
+  // the reason stays readable: everything but it is dimmed
+  const why = typeof a.disabled === "string";
+  const dim = why
+    ? "data-disabled:opacity-100 data-disabled:[&_:is(svg,kbd,[data-label])]:opacity-64"
+    : undefined;
   const body = (
     <>
       {a.icon}
       <span className="flex min-w-0 flex-col">
-        <span className="truncate">{a.label}</span>
-        {typeof a.disabled === "string" && (
+        <span data-label className="truncate">
+          {a.label}
+        </span>
+        {why && (
           <span className="text-balance text-meta text-muted-foreground">{a.disabled}</span>
         )}
       </span>
@@ -205,7 +229,7 @@ function Item({ a, run }: { a: MenuAction; run: (a: MenuAction) => void }) {
   if (a.items)
     return (
       <MenuSub>
-        <MenuSubTrigger disabled={disabled}>{body}</MenuSubTrigger>
+        <MenuSubTrigger disabled={disabled} className={dim}>{body}</MenuSubTrigger>
         <MenuSubPopup className="max-h-96">
           <ActionItems actions={a.items} run={run} />
         </MenuSubPopup>
@@ -217,9 +241,10 @@ function Item({ a, run }: { a: MenuAction; run: (a: MenuAction) => void }) {
         checked={a.checked}
         disabled={disabled}
         closeOnClick
+        className={dim}
         onCheckedChange={() => run(a)}
       >
-        {a.label}
+        <span className="flex min-w-0 items-center gap-2 [&>svg]:text-muted-foreground">{body}</span>
       </MenuCheckboxItem>
     );
   if (a.href && !disabled)
@@ -234,6 +259,7 @@ function Item({ a, run }: { a: MenuAction; run: (a: MenuAction) => void }) {
     <MenuItem
       variant={a.destructive ? "destructive" : "default"}
       disabled={disabled}
+      className={dim}
       onClick={() => run(a)}
     >
       {body}
@@ -303,7 +329,7 @@ function at(e: Event): At {
 }
 
 /** Whether the browser's own menu is the useful one: Shift+right click, a text field, or selected text. */
-function browserMenu(e: MouseEvent): boolean {
+function browserMenu(e: { target: EventTarget; shiftKey: boolean; button?: number }): boolean {
   const el = e.target as HTMLElement;
   if (e.shiftKey && e.button === 2) return true;
   if (el.closest("input, textarea, select, [contenteditable]:not([contenteditable=false])"))
@@ -362,7 +388,12 @@ export function ContextMenu({
           }}
           onTouchStart={(e) => {
             props.onTouchStart?.(e);
-            if (!e.currentTarget.contains(e.target as Node)) e.preventBaseUIHandler();
+            if (!e.currentTarget.contains(e.target as Node)) return e.preventBaseUIHandler();
+            // Base UI times the long press itself and never asks `onContextMenu`
+            if (browserMenu(e) || actionGroups(listAt(at(e.nativeEvent))).length === 0) {
+              e.stopPropagation();
+              e.preventBaseUIHandler();
+            }
           }}
           onKeyDown={(e) => {
             props.onKeyDown?.(e);

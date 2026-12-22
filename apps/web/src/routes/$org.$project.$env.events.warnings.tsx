@@ -130,7 +130,8 @@ function Warnings() {
           rows={q.data?.warnings}
           rowKey={(w) => `${w.code}:${w.event}`}
           loading={q.isPending}
-          onOpen={(w) => w.sample && setOpen(w)}
+          onOpen={setOpen}
+          canOpen={(w) => !!w.sample}
           toolbar={
             <>
               <Input

@@ -190,6 +190,7 @@ export function DataGrid<T>({
   rows,
   rowKey,
   onOpen,
+  canOpen,
   rowActions,
   rowActionsLabel,
   rowId,
@@ -214,6 +215,8 @@ export function DataGrid<T>({
   rowKey: (row: T) => string;
   /** row click / Enter: open the row (drawer or detail page) */
   onOpen?: (row: T) => void;
+  /** false for a row that does not open: no Open in its menu, no pointer cursor, no Enter (default: every row) */
+  canOpen?: (row: T) => boolean;
   /** the page's own actions on a row, most used first; the grid adds Open, the row's link and its ID around them */
   rowActions?: (row: T) => ActionList;
   /** the accessible name of a row's "…" (default: "More actions" and the first cell) */
@@ -360,6 +363,7 @@ export function DataGrid<T>({
 
   const uid = useId();
   const idOf = rowId ?? ((row: T) => (KET_ID.test(rowKey(row)) ? rowKey(row) : undefined));
+  const opens = (row: T) => !!onOpen && (canOpen?.(row) ?? true);
   const hasMenu = !!rowActions || !!onOpen || (list.length > 0 && !!idOf(list[0]));
   const cols = shown.length + (hasMenu ? 1 : 0);
   const [run, confirm] = useActionRunner();
@@ -370,7 +374,7 @@ export function DataGrid<T>({
   const actionsOf = (row: T, from?: Element | null): ActionList => {
     // a page's own "open" (often "Edit") is what Enter and a click on the row do
     const own = (rowActions?.(row) ?? []).map((a) =>
-      onOpen && a && typeof a === "object" && "id" in a && a.id === "open"
+      opens(row) && a && typeof a === "object" && "id" in a && a.id === "open"
         ? { shortcut: "↵", ...a }
         : a,
     );
@@ -379,12 +383,12 @@ export function DataGrid<T>({
     const href = (from?.closest("a[href]") ?? el?.querySelector("a[href]"))?.getAttribute("href");
     const [newTab, copyLink] = href ? linkActions(href) : [];
     const rid = idOf(row);
-    const open: MenuAction | false = !!onOpen && {
+    const open: MenuAction | false = opens(row) && {
       id: "open",
       label: t("menu.open"),
       icon: <ArrowRight aria-hidden />,
       shortcut: "↵",
-      onSelect: () => onOpen(row),
+      onSelect: () => onOpen?.(row),
     };
     const builtIn = (...items: (MenuAction | false | undefined)[]) =>
       items.filter((a) => a && !ids.has(a.id));
@@ -407,7 +411,7 @@ export function DataGrid<T>({
     if (!(e.target instanceof HTMLTableRowElement)) return;
     if (e.key === "Enter" && onOpen && focus >= 0 && list[focus]) {
       e.preventDefault();
-      onOpen(list[focus]);
+      if (opens(list[focus])) onOpen(list[focus]);
       return;
     }
     const n = nextRow(e.key, focus, list.length);
@@ -628,12 +632,12 @@ export function DataGrid<T>({
                             )
                           )
                             return;
-                          onOpen?.(row);
+                          if (opens(row)) onOpen?.(row);
                         }}
                         className={cn(
                           // instant hover (no transition); the focus ring is inset
                           "group/row border-b outline-none last:border-0 hover:bg-muted focus-visible:bg-muted data-menu:bg-muted focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-2",
-                          onOpen && "cursor-pointer",
+                          opens(row) && "cursor-pointer",
                         )}
                       >
                         {shown.map((c, j) => {
@@ -668,13 +672,12 @@ export function DataGrid<T>({
                         {hasMenu && (
                           <td
                             className={cn(
-                              // a hidden "…" hides no text under it either
-                              own ? "bg-card" : "has-focus-visible:bg-card pointer-coarse:bg-card",
-                              "group-hover/row:bg-muted group-focus-visible/row:bg-muted group-data-menu/row:bg-muted",
+                              // painted like the header's: text ends at one edge, and hover covers nothing more
+                              "bg-card group-hover/row:bg-muted group-focus-visible/row:bg-muted group-data-menu/row:bg-muted",
                               MENU_CELL,
                             )}
                           >
-                            {(own || !!onOpen || !!idOf(row)) && (
+                            {(own || opens(row) || !!idOf(row)) && (
                               <MenuTrigger
                                 handle={menus}
                                 payload={rowKey(row)}

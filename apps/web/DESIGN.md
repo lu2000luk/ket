@@ -126,19 +126,20 @@ this density).
 
   | Utility | Feels like | Use it for |
   |---|---|---|
-  | `spring-snappy` (270ms) | arrives fast, a hint of overshoot | the default: thumbs (switch, tab, segment), disclosure, dialogs, chevrons |
-  | `spring-bouncy` (460ms, 10 % over) | playful, small things only | popups growing out of a trigger, checks, chips, icons, a press letting go |
-  | `spring-gentle` (450ms, never over) | a large surface settling | sheets, drawers, toasts moving up, panels, progress |
+  | `spring-snappy` (270ms) | arrives fast, a hint of overshoot | the default: thumbs (switch, tab, segment), dialogs, tooltips |
+  | `spring-bouncy` (460ms, 10 % over) | playful, small things only | popups growing out of a trigger, checks, chips, icons, chevrons, a press letting go |
+  | `spring-gentle` (450ms, never over) | a large surface settling | sheets, drawers, toasts, panels, disclosures, progress |
   | `ease-out` + `--duration-exit` (100ms) | gone | every exit; `--duration-fast` (120ms) for color on hover of a control |
 
   - **What moves:** `transform` (`scale`, `translate`, `rotate`) and `opacity`, never `transition: all`. Sizes only in
     `Disclosure`/`Accordion` and the sidebar's sections (a small subtree). Anything that would push its neighbours is a
     bug: reserve the space, or put the moving part on top.
   - **Interruptible:** CSS transitions with `starting:` for the entrance, not keyframes; a transition turns around from
-    where it is. Keyframes are for a loading skeleton only.
+    where it is. Keyframes are for a loading skeleton, and for a toast's nudge when it updates in place.
   - **Press:** the `press` utility (scale .96, springs back); `Button` has it, icon buttons press deeper. Anything else
     that is clicked and is not a row or a link takes it.
-  - **At once:** keyboard actions (a menu opened by keys, j/k, `data-instant` popups), the command palette, a tooltip
+  - **At once:** keyboard actions (a menu or a drawer opened by keys, j/k, `data-instant` popups; `lib/input-mode.ts` keeps
+    `data-input="key"` on the document for `in-data-[input=key]:`), the command palette, a tooltip
     after the first one, row and nav hover, focus rings, navigation tabs' text, live data and tables. A shortcut's
     result never waits for an animation.
   - **Exits** are shorter than entrances and never bounce.
@@ -189,7 +190,7 @@ this density).
   - *Width and edge:* the right edge (`SidebarEdge`, a focusable separator) shows a 2px hairline and a "Drag to
     resize, click to collapse `[`" tooltip that follows the pointer after 200 ms; dragging sets 200–360
     (`ket:panel:sidebar:w`, default 224), a click without moving toggles the rail, ArrowLeft/Right resize by 16 and
-    Enter toggles. The footer toggle's chevron turns 180° between collapse and expand (`spring-snappy`).
+    Enter toggles. The footer toggle's chevron turns 180° between collapse and expand (`spring-bouncy`).
   - *Own sections:* sections the member owns (Pinned, the account sidebar) pass `NavGroup own`: the chevron is
     foreground at a 2.25 stroke instead of muted.
   - *Rail:* `[` or the footer button collapses to a 56px icon rail (`ket:panel:sidebar`); items keep their names as
@@ -197,7 +198,7 @@ this density).
     opens a flyout menu of its items. Below `md` the full sidebar is a left drawer.
   - *Keyboard:* Tab reaches every row; ArrowUp/ArrowDown/Home/End move between visible rows (collapsed rows are
     skipped), Enter opens; `:focus-visible` rings are inset in the sidebar (rows are full-bleed).
-  - *Motion:* section collapse animates grid rows + opacity on `spring-snappy` (a small subtree), the chevron with it;
+  - *Motion:* section collapse animates grid rows + opacity on `spring-gentle` (a small subtree), its chevron on `spring-bouncy`;
     none on keyboard toggles.
   - *Context menu:* a nav link offers Open in new tab, Copy link and Pin (or Unpin).
   - *Data:* the env nav comes only from `lib/nav.ts` (sections, items, perms, `g` keys, `also` paths); area pages add
@@ -408,7 +409,7 @@ this density).
   one; the rare ones sit behind `+` chips.
 - **Disclosure** (`components/ui/disclosure.tsx`): the one show/hide block, never a native `<details>`. A button with
   a 14 chevron (12 on triggers under 28) that turns 90°, the focus-visible ring (2px, offset 2), and a panel that
-  opens by height (grid rows + opacity on `spring-snappy`; instant on keyboard toggles). The
+  opens by height (grid rows + opacity on `spring-gentle`, the chevron on `spring-bouncy`; instant on keyboard toggles). The
   panel mounts on first open and stays mounted, inert, while closed.
 - **Agent panel:** right-hand panel; proposals shown as diffs or Op previews with Approve/Reject, a visible run
   timeline, undo for applied actions. The agent lives only in this panel: there is no agent page or nav item.
@@ -521,7 +522,7 @@ The contrast targets are held by `derive()` and swept by `theme-derive.test.ts` 
   `SectionHeader`, `Panel` (the one card surface), `FactsList`, `DetailLayout`, `BuilderLayout`, `ListRow`.
 - `components/data-grid.tsx`: `DataGrid` (sticky header, density toggle, numeric columns with units, `lines={2}`,
   j/k/arrows + Enter, column visibility, shaped loading rows after 200 ms, empty row; choices in `ket:grid:<id>`;
-  `rowActions(row)` gives the row's `ActionList`, `rowActionsLabel(row)` names its "…", `rowId(row)` is what Copy ID
+  `rowActions(row)` gives the row's `ActionList`, `rowActionsLabel(row)` names its "…", `canOpen(row)` says which rows `onOpen` opens, `rowId(row)` is what Copy ID
   copies when the row key is not a Ket id; a page action with the id `open`, `new-tab`, `copy-link` or `copy-id` takes
   the built-in one's place),
   `Truncate`, `TwoLine`.

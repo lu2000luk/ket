@@ -550,7 +550,7 @@ function QuestionCard({
           id: "duplicate",
           label: t("fb.q_duplicate"),
           icon: <Copy aria-hidden />,
-          disabled: total >= 20,
+          disabled: total >= 20 && t("fb.q_max"),
           onSelect: () => onDuplicate(),
         },
         {
@@ -573,7 +573,7 @@ function QuestionCard({
           icon: <Trash2 aria-hidden />,
           destructive: true,
           confirm: "undo",
-          disabled: total <= 1,
+          disabled: total <= 1 && t("fb.q_min"),
           onSelect: () => onRemove(),
         },
       ];

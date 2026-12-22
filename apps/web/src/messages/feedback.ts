@@ -234,6 +234,8 @@ export const feedbackEn = {
   "fb.q_move_up": "Move up",
   "fb.q_move_down": "Move down",
   "fb.q_remove_short": "Delete",
+  "fb.q_max": "A survey has at most 20 questions",
+  "fb.q_min": "A survey needs at least one question",
   "fb.q_removed": "Question {n} deleted",
   "fb.has_logic": "Has logic",
   "fb.q_id_n": "Id of question {n}",

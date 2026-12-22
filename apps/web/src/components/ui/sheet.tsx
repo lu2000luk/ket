@@ -44,6 +44,8 @@ export function SheetPopup({
         className={cn(
           "fixed z-50 flex flex-col border-popover-border bg-popover text-popover-foreground outline-none",
           "transition-[translate] spring-gentle data-ending-style:duration-(--duration-snappy) data-ending-style:ease-out",
+          // opened or closed by a key: there at once. Duration, not `transition-none`, so a slide under way finishes
+          "in-data-[input=key]:duration-0!",
           SIDE[side],
           size && { sm: "[--sheet-w:480px]", md: "[--sheet-w:560px]", lg: "[--sheet-w:720px]" }[size],
           className,
