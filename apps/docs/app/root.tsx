@@ -90,7 +90,7 @@ export function Layout({ children }: { children: ReactNode }) {
         <link rel="icon" href="data:," />
         {/* blocking on purpose: switches, the `js` class and the theme apply before the body paints (30 §12.4) */}
         <script src={`${base}_config.js`} />
-        <script src={bootJs} data-base={base} defer />
+        <script id="boot" src={bootJs} data-base={base} defer />
         <Meta />
         <Links />
       </head>

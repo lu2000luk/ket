@@ -81,7 +81,8 @@ export function readPublic(env: Record<string, string | undefined>): boolean {
 }
 
 /** The `_config.js` body: sets the config, the switch attributes, the `js` and `mac` classes and the theme before first paint
- * (a stored choice in `ket-docs:theme`, else the system preference; storage may throw, the page works without it). */
+ * (a stored choice in `ket-docs:theme`, else the system preference; storage may throw, the page works without it). When boot.js does not load (a cached page from before a
+ * deploy), the `js` class goes: the page then looks as it does without JavaScript, with nothing hidden. */
 export function configScript(config: {
   features: Features;
   publicUrl: string;
@@ -90,5 +91,5 @@ export function configScript(config: {
   openIn?: OpenIn[];
 }): string {
   const json = JSON.stringify(config).replace(/</g, "\\u003c");
-  return `(function(){var c=${json};window.__KET_DOCS__=c;var d=document.documentElement;d.classList.add("js");if(/Mac|iPhone|iPad/.test(navigator.platform||navigator.userAgent))d.classList.add("mac");for(var k in c.features)d.setAttribute("data-f-"+k.replace(/_/g,"-"),c.features[k]?"on":"off");var t=null;try{t=localStorage.getItem("ket-docs:theme")}catch(e){}var m=false;try{m=matchMedia("(prefers-color-scheme: dark)").matches}catch(e){}d.classList.toggle("dark",t==="dark"||(t!=="light"&&m))})();\n`;
+  return `(function(){var c=${json};window.__KET_DOCS__=c;var d=document.documentElement;d.classList.add("js");addEventListener("error",function(e){if(e.target.id==="boot")d.classList.remove("js")},true);if(/Mac|iPhone|iPad/.test(navigator.platform||navigator.userAgent))d.classList.add("mac");for(var k in c.features)d.setAttribute("data-f-"+k.replace(/_/g,"-"),c.features[k]?"on":"off");var t=null;try{t=localStorage.getItem("ket-docs:theme")}catch(e){}var m=false;try{m=matchMedia("(prefers-color-scheme: dark)").matches}catch(e){}d.classList.toggle("dark",t==="dark"||(t!=="light"&&m))})();\n`;
 }

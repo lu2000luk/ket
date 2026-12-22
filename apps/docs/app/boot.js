@@ -1,14 +1,48 @@
 // The only script a page runs before the reader acts (30 §16): the table of contents' highlight, the later sections of
-// a large reference page, and the React app on demand. The page is complete HTML; root.tsx leaves the app's entry inert (`#app-entry`), and the first hover, focus,
-// press or shortcut on a control starts it. A click or shortcut that arrives before the app is live is held and
-// replayed. Plain JavaScript: Vite serves this file as it is (`?url`).
+// a large reference page, the copy buttons of code blocks, and the React app on demand. The page is complete HTML;
+// root.tsx leaves the app's entry inert (`#app-entry`), and the first hover, focus, press or shortcut on a control
+// starts it. A click or shortcut that arrives before the app is live is held and replayed. When this file itself does
+// not load, `_config.js` puts the page in its look without JavaScript. Plain JavaScript: Vite serves this
+// file as it is (`?url`).
 (() => {
   const BASE = document.currentScript.dataset.base;
   const LINK_WAIT_MS = 1000;
-  const CONTROL = "a[href], button, [data-feature=versions] > summary";
+  const SECTIONS_WAIT_MS = 10_000;
+  const NOTE_MS = 8000;
+  const CONTROL = "a[href], button:not([data-copy]), [data-feature=versions] > summary";
   const held = [];
   let started = false;
   let live = false;
+  let failed = false;
+
+  // one message at the bottom of the window; with `reload` it stays and offers that
+  let note;
+  let noteTimer;
+  function say(text, reload) {
+    clearTimeout(noteTimer);
+    note?.remove();
+    note = document.createElement("div");
+    note.className = "boot-note";
+    note.setAttribute("role", "alert");
+    note.append(text);
+    if (reload) {
+      // no `type`: the click handler below holds `button[type=button]`
+      const again = document.createElement("button");
+      again.textContent = "Reload";
+      again.onclick = () => location.reload();
+      note.append(again);
+    } else noteTimer = setTimeout(() => note.remove(), NOTE_MS);
+    document.body.append(note);
+  }
+  const sayFailed = () =>
+    say("The page's controls did not load. Check your connection, then reload the page.", true);
+
+  // offline, or a page from before a deploy whose files are gone: links open as normal pages, the rest says why
+  function fail() {
+    if (live) return;
+    failed = true;
+    for (const h of held.splice(0)) h.fail();
+  }
 
   function start() {
     if (started) return;
@@ -19,10 +53,12 @@
       const link = document.createElement("link");
       link.rel = "modulepreload";
       link.href = href;
+      link.onerror = fail;
       document.head.append(link);
     }
     const script = document.createElement("script");
     script.type = "module";
+    script.onerror = fail;
     script.textContent = entry.textContent;
     document.head.append(script);
   }
@@ -39,26 +75,71 @@
     return !a.pathname.endsWith(".md") && !(a.hash && a.pathname === location.pathname);
   };
 
+  // Copying happens here, in the reader's gesture: Safari refuses the clipboard to a click replayed later.
+  async function copyCode(button) {
+    const pre = button
+      .closest("figure")
+      ?.querySelector('[role="tabpanel"]:not([hidden]) pre, :scope > pre');
+    if (!pre) return;
+    try {
+      await navigator.clipboard.writeText(pre.textContent.replace(/\n$/, ""));
+    } catch {
+      getSelection().selectAllChildren(pre);
+      const why = isSecureContext ? "" : " because this site is not served over HTTPS";
+      const how = matchMedia("(pointer: coarse)").matches
+        ? "from the selection's menu"
+        : `with ${document.documentElement.classList.contains("mac") ? "⌘C" : "Ctrl+C"}`;
+      say(`The browser blocked copying${why}. The code is selected: copy it ${how}.`);
+      return;
+    }
+    button.dataset.copied = "";
+    button.setAttribute("aria-label", "Copied");
+    setTimeout(() => {
+      delete button.dataset.copied;
+      button.setAttribute("aria-label", "Copy code");
+    }, 1500);
+  }
+
+  // "Copy page" before the app: the write starts now and the replayed click takes its outcome (page-actions.tsx)
+  function copyPage() {
+    const button = document.querySelector("button[data-copy-page]");
+    if (!button?.offsetParent || window.ketCopy) return;
+    if (!navigator.clipboard?.write || typeof ClipboardItem === "undefined") return;
+    const text = fetch(button.dataset.copyPage)
+      .then((r) => (r.ok ? r.text() : Promise.reject(new Error(`HTTP ${r.status}`))))
+      .then((t) => new Blob([t], { type: "text/plain" }));
+    window.ketCopy = navigator.clipboard.write([new ClipboardItem({ "text/plain": text })]);
+    window.ketCopy.catch(() => {});
+  }
+
   addEventListener(
     "click",
     (e) => {
+      const code = e.target.closest?.("button[data-copy]");
+      if (code) return void copyCode(code);
       if (live || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
       const el = e.target.closest?.("a[href], button[type=button]");
-      if (!el || (el.localName === "a" && !inApp(el))) return;
+      const isLink = el?.localName === "a";
+      if (!el || (isLink && (failed || !inApp(el)))) return;
       e.preventDefault();
       e.stopPropagation();
-      start();
+      if (failed) return sayFailed();
+      if (el.matches("[data-copy-page]")) copyPage();
       let done = false;
-      held.push(() => {
-        if (!done) el.click();
+      const open = () => {
+        if (live || done) return;
+        done = true;
+        location.assign(el.href);
+      };
+      held.push({
+        run: () => {
+          if (!done) el.click();
+        },
+        fail: isLink ? open : sayFailed,
       });
-      // a slow or failed load never blocks a link: it opens as a normal page
-      if (el.localName === "a")
-        setTimeout(() => {
-          if (live) return;
-          done = true;
-          location.assign(el.href);
-        }, LINK_WAIT_MS);
+      start();
+      // a slow load never blocks a link: it opens as a normal page
+      if (isLink) setTimeout(open, LINK_WAIT_MS);
     },
     true,
   );
@@ -73,17 +154,23 @@
       if (!search && !plain) return;
       if (plain && e.target.closest?.("input, textarea, select, [contenteditable=true]")) return;
       e.preventDefault();
-      start();
+      if (failed) return sayFailed();
+      if (e.key === "c" && !getSelection().toString()) copyPage();
       const { target, key, code, metaKey, ctrlKey, shiftKey } = e;
       const init = { key, code, metaKey, ctrlKey, shiftKey, bubbles: true, cancelable: true };
-      held.push(() => target.dispatchEvent(new KeyboardEvent("keydown", init)));
+      held.push({
+        run: () => target.dispatchEvent(new KeyboardEvent("keydown", init)),
+        fail: sayFailed,
+      });
+      start();
     },
     true,
   );
 
   addEventListener("ket:live", () => {
     live = true;
-    for (const replay of held.splice(0)) replay();
+    if (failed) note?.remove();
+    for (const h of held.splice(0)) h.run();
   });
 
   // the heading being read, marked in "On this page"; the app asks again after it opens another page
@@ -134,7 +221,7 @@
     });
   }
   if (gaps.length)
-    fetch(gaps[0].dataset.src)
+    fetch(gaps[0].dataset.src, { signal: AbortSignal.timeout(SECTIONS_WAIT_MS) })
       .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
       .then(fill)
       // the headings and a link to the markdown stay

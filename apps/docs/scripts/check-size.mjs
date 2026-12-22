@@ -1,5 +1,5 @@
 // check:size (30 §16): file-size budgets of a built `docker` target, gzip level 9. A CI file check, not a timing:
-// initial JS of a prose page ≤ 90 KB gz, CSS ≤ 20 KB gz, prerendered HTML of a reference page ≤ 150 KB, search index
+// initial JS of a prose page ≤ 90 KB gz, the app it starts on demand ≤ 135 KB gz, CSS ≤ 20 KB gz, prerendered HTML of a reference page ≤ 150 KB, search index
 // per version ≤ 600 KB gz, `llms-full.txt` ≤ 5 MB; the try-it core (panel and mock worker) ≤ 120 KB gz, each validator
 // chunk ≤ 60 KB gz (30 §8.5), the script runner's worker with its chunks ≤ 250 KB gz (30 §8.6) and a docs bundle ≤ 64 MB.
 //   pnpm --filter @ket/docs build && pnpm --filter @ket/docs check:size
@@ -21,7 +21,7 @@ const problems = [];
 
 // the scripts a prose page loads by itself: script tags, module preloads and the imports of inline module scripts.
 // The app (React, React Router, the page's modules) waits inert in `#app-entry` for the first control the reader
-// reaches (app/boot.js); its size is printed.
+// reaches (app/boot.js) and has its own budget: wide reference pages start it at load.
 const size = (srcs) =>
   [...new Set(srcs)]
     .filter((s) => s.includes("/assets/"))
@@ -43,6 +43,7 @@ const app = size([
 ]);
 if (!app) problems.push(`no app entry found in ${prose}`);
 if (js > 90 * KB) problems.push(`initial JS ${(js / KB).toFixed(1)} KB gz > 90 KB (${prose})`);
+if (app > 135 * KB) problems.push(`app ${(app / KB).toFixed(1)} KB gz > 135 KB (${prose})`);
 const css = files.filter((f) => f.endsWith(".css")).reduce((n, f) => n + gz(f), 0);
 if (css > 20 * KB) problems.push(`CSS ${(css / KB).toFixed(1)} KB gz > 20 KB`);
 let largest = 0;

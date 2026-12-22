@@ -170,7 +170,11 @@ export function PageActions({ path, title }: { path: string; title: string }) {
 
   const copy = () => {
     setFailed(false);
-    copyMarkdown(mdHref).then(flash, () => setFailed(true));
+    // a click from before the app: boot.js copied in that gesture
+    const w = window as { ketCopy?: Promise<void> };
+    const early = w.ketCopy;
+    w.ketCopy = undefined;
+    (early ?? copyMarkdown(mdHref)).then(flash, () => setFailed(true));
   };
 
   // `c` copies the page (30 §15)
@@ -291,6 +295,7 @@ export function PageActions({ path, title }: { path: string; title: string }) {
       <button
         type="button"
         data-feature="copy"
+        data-copy-page={mdHref}
         onClick={copy}
         title="Copy page (C)"
         className={`${btn} rounded-l-lg px-2.5`}

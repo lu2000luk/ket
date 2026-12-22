@@ -120,6 +120,73 @@ test("links work when the app cannot load", async ({ page }) => {
   await expect(page.locator("article h1")).toHaveText(/Connecting app databases/);
 });
 
+test("copying works in the reader's own tap, before and without the app", async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  const scripts = scriptsOf(page);
+  // Windows keeps CRLF on the clipboard
+  const clipboard = async () =>
+    (await page.evaluate(() => navigator.clipboard.readText())).replaceAll("\r\n", "\n");
+  // the app never arrives: what is copied, the tap itself copied
+  await page.route(/\/assets\/entry\.client/, () => {});
+  await page.goto("/docs/hosting/docker", { waitUntil: "networkidle" });
+  const block = page.locator("article figure.code").first();
+  await block.locator("[data-copy]").click();
+  await expect(block.locator("[data-copied]")).toHaveAttribute("aria-label", "Copied");
+  expect(await clipboard()).toBe(
+    ((await block.locator("pre").first().textContent()) ?? "").replace(/\n$/, ""),
+  );
+  expect(scripts).toEqual(["boot"]);
+  await page.getByRole("button", { name: "Copy page" }).click();
+  await expect.poll(clipboard).toMatch(/^# /);
+
+  // a refused copy says so and leaves the code selected
+  await page.evaluate(() => {
+    navigator.clipboard.writeText = () => Promise.reject(new Error("no gesture"));
+  });
+  await block.locator("[data-copy]").click();
+  await expect(page.getByRole("alert")).toContainText("The browser blocked copying");
+  expect(await page.evaluate(() => getSelection()?.toString().length)).toBeGreaterThan(0);
+});
+
+test("a copy from before the app shows its outcome once the app is live", async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.goto("/docs/admin/alerts", { waitUntil: "networkidle" });
+  let twins = 0;
+  page.on("request", (r) => {
+    if (r.url().endsWith("/admin/alerts.md")) twins++;
+  });
+  await page.keyboard.press("c");
+  await expect(page.getByRole("button", { name: "Copied" })).toBeVisible();
+  expect(twins).toBe(1);
+});
+
+test("controls whose app cannot load say so and offer a reload", async ({ page }) => {
+  await page.route(/\/assets\/entry\.client/, (r) => r.abort());
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/docs/admin/alerts");
+  await page.getByRole("button", { name: /Toggle theme/ }).click();
+  const note = page.getByRole("alert");
+  await expect(note).toContainText("Check your connection, then reload the page.");
+  await page.unroute(/\/assets\/entry\.client/);
+  await note.getByRole("button", { name: "Reload" }).click();
+  await expect(note).toHaveCount(0);
+  await expect(page.locator("article h1")).toHaveText("Alerts");
+});
+
+test("without boot.js the page falls back to its look without JavaScript", async ({ page }) => {
+  await page.route(/\/assets\/boot-/, (r) => r.fulfill({ status: 404 }));
+  await page.goto("/docs/reference/hooks");
+  await expect(page.locator("html")).not.toHaveClass(/\bjs\b/);
+  await expect(page.getByRole("link", { name: "View as markdown" })).toBeVisible();
+  await expect(page.locator(".prose h3").last()).toBeVisible();
+});
+
 test("a large reference page fills in its later sections and keeps the linked one in place", async ({
   page,
 }) => {

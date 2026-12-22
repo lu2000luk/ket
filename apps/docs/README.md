@@ -89,7 +89,7 @@ cd apps/docs && pnpm dlx wrangler@4.168.0 pages dev build/client
 
 Page weight: a page is complete HTML and loads one small script, `app/boot.js`. React starts on the first hover, focus,
 press or shortcut on a control (`LateScripts` in `app/root.tsx`), so an effect that must run before that belongs in
-`boot.js` or CSS, not in a component. Large reference pages load the bodies past 80 KB from `_sections/`
+`boot.js` or CSS, not in a component; so does anything that needs the reader's gesture, such as copying. Large reference pages load the bodies past 80 KB from `_sections/`
 (`app/content/sections.ts`). `react-router dev` starts React at once.
 
 Routes: every page at `<base>/<path>`, its markdown twin at `<base>/<path>.md` (home: `<base>/index.md`) and on

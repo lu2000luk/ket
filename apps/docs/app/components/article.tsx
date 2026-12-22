@@ -84,22 +84,6 @@ const BASE = import.meta.env.BASE_URL;
 /** the two-column reference layout (app.css `.ref-split`) */
 const WIDE = "(min-width: 1280px)";
 
-function copyCode(button: HTMLElement) {
-  const figure = button.closest("figure");
-  const pre = figure?.querySelector<HTMLElement>(
-    '[role="tabpanel"]:not([hidden]) pre, :scope > pre',
-  );
-  if (!pre) return;
-  void navigator.clipboard?.writeText((pre.textContent ?? "").replace(/\n$/, "")).then(() => {
-    button.dataset.copied = "";
-    button.setAttribute("aria-label", "Copied");
-    setTimeout(() => {
-      delete button.dataset.copied;
-      button.setAttribute("aria-label", "Copy code");
-    }, 1500);
-  });
-}
-
 function selectTab(tab: HTMLElement, focus = false) {
   const list = tab.closest('[role="tablist"]');
   const figure = tab.closest("figure");
@@ -116,7 +100,7 @@ function selectTab(tab: HTMLElement, focus = false) {
   if (focus) tab.focus();
 }
 
-/** The page's prerendered HTML; copy buttons, code tabs and internal links work through one delegated handler each
+/** The page's prerendered HTML; code tabs and internal links work through one delegated handler each, the copy buttons through boot.js
  * (the HTML is built once at build time, 30 §5.1, and ships as a string, not as a React tree). A document carries it
  * once, in its body: the hydration data has none, so that page's is read back from there. */
 export function Article({ html: sent }: { html?: string }) {
@@ -154,8 +138,6 @@ export function Article({ html: sent }: { html?: string }) {
       }
       return;
     }
-    const copy = t.closest<HTMLElement>("button[data-copy]");
-    if (copy) return copyCode(copy);
     const tab = t.closest<HTMLElement>('[role="tab"]');
     if (tab) return selectTab(tab);
     const a = t.closest("a[href]") as HTMLAnchorElement | null;

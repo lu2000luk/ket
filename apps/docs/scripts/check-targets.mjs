@@ -112,11 +112,10 @@ async function verify(target) {
       const headers = readFileSync(join(client, "_headers"), "utf8");
       assert.match(headers, /Content-Security-Policy: default-src 'self'/);
       assert.match(headers, /X-Content-Type-Options: nosniff/);
-      assert.ok(
-        headers.includes(
-          `${at(base, "assets/*")}\n  Cache-Control: public, max-age=31536000, immutable`,
-        ),
-      );
+      for (const p of ["assets/*", "_sections/*"])
+        assert.ok(
+          headers.includes(`${at(base, p)}\n  Cache-Control: public, max-age=31536000, immutable`),
+        );
       const redirects = readFileSync(join(client, "_redirects"), "utf8")
         .split("\n")
         .filter(Boolean);

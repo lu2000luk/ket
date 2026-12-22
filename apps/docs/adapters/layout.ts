@@ -110,10 +110,11 @@ export { CSP, SECURITY } from "../app/security.ts";
 
 export const IMMUTABLE = "public, max-age=31536000, immutable";
 
-/** The `_headers` file of Cloudflare Pages and Netlify (same syntax): security headers everywhere, hashed assets
- * cached for a year. Pages and HTML keep the hosts' revalidating default; both hosts type `.md` as `text/markdown`. */
+/** The `_headers` file of Cloudflare Pages and Netlify (same syntax): security headers everywhere, hashed files
+ * (assets, and the sections of large pages in every version) cached for a year. Pages and HTML keep the hosts' revalidating default; both hosts type `.md` as `text/markdown`. */
 export function headersFile(base: string): string {
   const lines = ["/*", ...Object.entries(SECURITY).map(([k, v]) => `  ${k}: ${v}`)];
-  lines.push(at(base, "assets/*"), `  Cache-Control: ${IMMUTABLE}`);
+  for (const p of ["assets", "_sections", "next/_sections", "v/:version/_sections"])
+    lines.push(at(base, `${p}/*`), `  Cache-Control: ${IMMUTABLE}`);
   return `${lines.join("\n")}\n`;
 }

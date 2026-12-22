@@ -121,6 +121,8 @@ describe("host files", () => {
     expect(h).toMatch(/^\/\*\n {2}Content-Security-Policy: default-src 'self'/);
     expect(h).toContain("X-Content-Type-Options: nosniff");
     expect(h).toContain("/docs/assets/*\n  Cache-Control: public, max-age=31536000, immutable");
+    for (const p of ["_sections", "next/_sections", "v/:version/_sections"])
+      expect(h).toContain(`/docs/${p}/*\n  Cache-Control: public, max-age=31536000, immutable`);
     // the try-it script runner evaluates code in a worker
     expect(h).toMatch(/script-src [^;]*'unsafe-eval'/);
   });
@@ -146,6 +148,17 @@ describe("host files", () => {
       status: 301,
       headers: { Location: "/docs/guides/new" },
     });
+    const cached = new RegExp(
+      c.routes.find((r) => r.headers?.["Cache-Control"]?.includes("immutable"))?.src ?? "$^",
+    );
+    for (const p of [
+      "assets/a-1.js",
+      "_sections/reference/hooks.1.json",
+      "next/_sections/x.1.json",
+    ])
+      expect(cached.test(`/docs/${p}`)).toBe(true);
+    expect(cached.test("/docs/v/1.2/_sections/reference/hooks.1.json")).toBe(true);
+    expect(cached.test("/docs/guides/new")).toBe(false);
     const handles = c.routes.map((r) => r.handle).filter(Boolean);
     expect(handles).toEqual(["filesystem"]);
     const fn = c.routes.find((r) => r.dest?.startsWith("/_ket-docs-api?"));
