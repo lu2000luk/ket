@@ -71,6 +71,14 @@ defmodule Ket.Analytics.Backend do
   @callback editor_forget(env_id :: String.t(), opts :: keyword) :: :ok
   @callback editor_check(sql :: String.t(), env_id :: String.t()) :: :ok | {:error, term}
 
+  # a share's scope (21 §9.1, `Ket.Analytics.Scope`): users with row policies, or filtered views
+  @callback scope_ensure(Ket.Analytics.Scope.t(), opts :: keyword) ::
+              {:ok, Ket.Analytics.Scope.creds()} | {:error, term}
+  @callback scope_forget(Ket.Analytics.Scope.t(), opts :: keyword) :: :ok
+  @callback scope_sweep(keep :: [String.t()], opts :: keyword) ::
+              {:ok, non_neg_integer} | {:error, term}
+  @callback scope_version() :: String.t()
+
   # export files written for Ket to upload (`COPY … TO`, Doris paged rows; 11 §4.4; #195, #198): `{:ok, %{path,
   # bytes}}`; `{:object, destination, path}` is a destination the database writes itself (Doris `INTO OUTFILE`:
   # `{:ok, %{files: names}}`) or `{:error, :unsupported}`. A backend that writes to destinations itself

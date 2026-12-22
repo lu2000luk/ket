@@ -45,6 +45,7 @@ defmodule Ket.Analytics.Doris do
     Export,
     Migrator,
     Rollups,
+    Scope,
     StreamLoad
   }
 
@@ -725,6 +726,18 @@ defmodule Ket.Analytics.Doris do
 
   @impl true
   def editor_forget(env, opts), do: Editor.forget(env, opts)
+
+  @impl true
+  def scope_ensure(scope, opts), do: Scope.ensure(scope, opts)
+
+  @impl true
+  def scope_forget(scope, opts), do: Scope.forget(scope, opts)
+
+  @impl true
+  def scope_sweep(keep, opts), do: Scope.sweep(keep, opts)
+
+  @impl true
+  def scope_version, do: Scope.version()
 
   # isolation is the env's Doris user, its view database and the row policies, not the statement text
   @impl true

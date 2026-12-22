@@ -20,6 +20,7 @@ defmodule Ket.Analytics.DuckDB.Editor do
 
   alias Ket.Analytics.DuckDB.Conn
   alias Ket.Analytics.Result
+  alias Ket.Analytics.Scope
   alias Ket.Error
 
   @path Path.expand("../../../../priv/duckdb/sql_views/env.sql", __DIR__)
@@ -35,7 +36,8 @@ defmodule Ket.Analytics.DuckDB.Editor do
   @denied ~w(ket_canon query query_table json_execute_serialized_sql getenv current_setting getvariable
              sql_auto_complete glob nextval currval checkpoint force_checkpoint)
   @denied_prefixes ~w(read_ duckdb_ pragma_ parquet_ sniff_ iceberg_ delta_ json_execute)
-  @schema_re ~r/\Aket_sql_[0-9a-f]{32}\z/
+  # an environment's views, or the ones a share gives of it (`Ket.Analytics.DuckDB.Scope`)
+  @schema_re ~r/\Aket_(?:sql|shr)_[0-9a-f]{32}\z/
 
   @doc "The view names (the ClickHouse editor's)."
   @spec views() :: [String.t()]
@@ -79,23 +81,35 @@ defmodule Ket.Analytics.DuckDB.Editor do
   @spec check(reference, String.t(), String.t()) :: :ok | {:error, term}
   def check(conn, sql, schema) do
     case Conn.query(conn, "SELECT CAST(json_serialize_sql($1) AS VARCHAR)", [sql], :read) do
-      {:ok, %Result{rows: [[json]]}} -> json |> Jason.decode!() |> tree(schema)
-      {:error, _} = e -> e
+      {:ok, %Result{rows: [[json]]}} ->
+        json |> Jason.decode!() |> tree(schema, views_of(conn, schema))
+
+      {:error, _} = e ->
+        e
     end
   end
 
-  defp tree(%{"error" => true, "error_message" => msg}, _schema) do
+  # a share has only some of the views, and never the merged ids alone
+  defp views_of(conn, "ket_shr_" <> _ = schema) do
+    sql = "SELECT view_name FROM duckdb_views() WHERE schema_name = $1"
+    {:ok, %Result{rows: rows}} = Conn.query(conn, sql, [schema], :read)
+    List.flatten(rows) -- Scope.overrides()
+  end
+
+  defp views_of(_conn, _schema), do: @views
+
+  defp tree(%{"error" => true, "error_message" => msg}, _schema, _views) do
     if msg =~ "Only SELECT",
       do: refuse("only a single SELECT (or WITH … SELECT) query is allowed"),
       else: {:error, %Ket.Analytics.Error{kind: :failed, message: msg}}
   end
 
-  defp tree(%{"statements" => [stmt]}, schema) do
+  defp tree(%{"statements" => [stmt]}, schema, views) do
     ctes = stmt |> collect_ctes([]) |> MapSet.new()
-    walk(stmt, %{schema: schema, ctes: ctes})
+    walk(stmt, %{schema: schema, ctes: ctes, views: views})
   end
 
-  defp tree(%{"statements" => _}, _schema), do: refuse("only one statement is allowed")
+  defp tree(%{"statements" => _}, _schema, _views), do: refuse("only one statement is allowed")
 
   defp collect_ctes(%{"cte_map" => %{"map" => entries}} = node, acc) do
     names = for %{"key" => k} <- entries, do: String.downcase(k)
@@ -157,8 +171,8 @@ defmodule Ket.Analytics.DuckDB.Editor do
   defp lower(nil), do: ""
   defp lower(s), do: String.downcase(s)
 
-  defp readable?("", name, %{ctes: ctes}), do: name in @views or MapSet.member?(ctes, name)
-  defp readable?(schema, name, %{schema: schema}), do: name in @views
+  defp readable?("", name, st), do: name in st.views or MapSet.member?(st.ctes, name)
+  defp readable?(schema, name, %{schema: schema} = st), do: name in st.views
   defp readable?(_, _, _), do: false
 
   # the refused name is not echoed: it may name another environment's schema

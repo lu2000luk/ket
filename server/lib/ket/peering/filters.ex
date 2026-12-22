@@ -2,12 +2,13 @@ defmodule Ket.Peering.Filters do
   @moduledoc """
   Row filters of shares and pushes (21 §8.1): one KEX expression per data kind over the row. Every kind stored in an
   analytics table reads its columns as `row.<column>` (typed from `Ket.Analytics.Schema`; a JSON or map column as
-  `row.<column>.<key>`); `events` also has `event.name`, `props.<key>`. This module checks and names them; the
-  backend row policies that apply them come with `peering.query` (#412), and until then `Ket.Ops.PeerGate` refuses
-  an Op that reads a filtered kind.
+  `row.<column>.<key>`); `events` also has `event.name`, `props.<key>`, and traces, logs and metrics have
+  `attrs.<key>` and `resource.<key>`, as the forward rules do. This module checks and names them;
+  `Ket.Peering.FilterSQL` turns them into SQL, which `Ket.Peering.Scopes` puts into the backend's row policies.
+  Other Ops do not apply them, so `Ket.Ops.PeerGate` refuses an Op that reads a filtered kind.
   """
   alias Ket.Analytics.Schema
-  alias Ket.Flags.Expr
+  alias Ket.Flags.{Expr, KIR}
 
   @tables %{
     "events" => "events",
@@ -29,7 +30,13 @@ defmodule Ket.Peering.Filters do
     "computed" => ~w(events users)
   }
 
-  @extra %{"events" => %{"event.name" => :string, "props.*" => :dyn}}
+  @attrs %{"attrs.*" => :dyn, "resource.*" => :dyn}
+  @extra %{
+    "events" => %{"event.name" => :string, "props.*" => :dyn},
+    "traces" => @attrs,
+    "logs" => @attrs,
+    "metrics" => @attrs
+  }
   @alert %{"alert.name" => :string, "alert.severity" => :string, "alert.labels.*" => :dyn}
 
   @doc "The analytics table of each data kind that has rows."
@@ -79,8 +86,68 @@ defmodule Ket.Peering.Filters do
          "takes no row filter (kinds with rows: #{@tables |> Map.keys() |> Enum.sort() |> Enum.join(", ")})"}
 
       vars ->
-        with {:error, e} <- Expr.compile(src, vars: vars),
-             do: {:error, "line #{e.line}, column #{e.col}: #{e.message}"}
+        case Expr.compile(src, vars: vars) do
+          {:ok, %{locality: :server}} -> {:error, "cannot use cohorts or other server lookups"}
+          {:error, e} -> {:error, "line #{e.line}, column #{e.col}: #{e.message}"}
+          ok -> ok
+        end
     end
+  end
+
+  # --- outside the database: pushed rows -----------------------------------------------------------------------------
+
+  # roots whose keys may hold dots
+  @maps ~w(attrs resource props)
+
+  @doc """
+  A push filter ready for `passes?/2`. nil or empty matches everything; one that no longer compiles (a language
+  change) matches nothing.
+  """
+  @spec load(String.t(), String.t() | nil) :: term()
+  def load(_kind, src) when src in [nil, ""], do: true
+
+  def load(kind, src) do
+    with {:ok, c} <- compile(kind, src),
+         {:ok, kir} <- KIR.load(flat(c.kir), %{"regex" => c.regex}) do
+      kir
+    else
+      _ -> false
+    end
+  end
+
+  @doc "Whether the row with `vars` (`variables/1`, string keys) passes a loaded filter."
+  @spec passes?(term(), map()) :: boolean()
+  def passes?(loaded, _vars) when is_boolean(loaded), do: loaded
+  def passes?(kir, vars), do: KIR.Eval.eval_condition(kir, vars, unit: "") == {:ok, true}
+
+  defp flat([op, path]) when op in ["v", "has"] do
+    case if(is_binary(path), do: String.split(path, "."), else: path) do
+      [root, _ | _] = segs when root in @maps ->
+        [op, [root, segs |> tl() |> Enum.join(".")]]
+
+      ["alert", "labels", _ | _] = segs ->
+        [op, ["alert", "labels", segs |> Enum.drop(2) |> Enum.join(".")]]
+
+      ["row", col, _ | _] = segs ->
+        [op, ["row", col, segs |> Enum.drop(2) |> Enum.join(".")]]
+
+      _ ->
+        [op, path]
+    end
+  end
+
+  defp flat(l) when is_list(l), do: Enum.map(l, &flat/1)
+  defp flat(v), do: v
+
+  @doc "The attribute map `m` with its nested maps also under their dotted keys."
+  @spec dotted(map()) :: map()
+  def dotted(m) do
+    Enum.reduce(m, m, fn
+      {k, %{} = v}, acc ->
+        v |> dotted() |> Map.new(fn {j, x} -> {k <> "." <> j, x} end) |> Map.merge(acc)
+
+      _, acc ->
+        acc
+    end)
   end
 end

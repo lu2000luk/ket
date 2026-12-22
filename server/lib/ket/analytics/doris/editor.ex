@@ -118,6 +118,10 @@ defmodule Ket.Analytics.Doris.Editor do
       render(@shared, vars) ++ render(@env_sql, vars) ++ [record_sql(db, hex)]
   end
 
+  @doc false
+  # the workload groups of shared.sql
+  def shared_statements(db), do: render(@shared, %{"database" => db})
+
   defp render(template, vars), do: template |> Migrator.render(vars) |> Migrator.statements()
 
   defp bookkeeping_ddl(db) do
@@ -158,7 +162,8 @@ defmodule Ket.Analytics.Doris.Editor do
     end
   end
 
-  defp secret(opts) do
+  @doc false
+  def secret(opts) do
     case opts[:secret] do
       s when is_binary(s) and byte_size(s) >= 16 ->
         {:ok, s}
@@ -173,7 +178,8 @@ defmodule Ket.Analytics.Doris.Editor do
   def password(secret, env),
     do: :crypto.mac(:hmac, :sha256, secret, env) |> Base.encode16(case: :lower)
 
-  defp run_all(conn, sqls) do
+  @doc false
+  def run_all(conn, sqls) do
     Enum.reduce_while(sqls, :ok, fn sql, :ok ->
       case query(conn, sql) do
         {:ok, _} -> {:cont, :ok}
@@ -182,7 +188,8 @@ defmodule Ket.Analytics.Doris.Editor do
     end)
   end
 
-  defp query(conn, sql) do
+  @doc false
+  def query(conn, sql) do
     case MyXQL.query(conn, sql, [], query_type: :text, timeout: 60_000) do
       {:ok, r} -> {:ok, r.rows || []}
       {:error, e} -> failed(e)

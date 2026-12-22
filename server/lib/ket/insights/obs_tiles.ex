@@ -28,7 +28,7 @@ defmodule Ket.Insights.ObsTiles do
 
   @max_text 4096
   @max_query 16_384
-  @source {:str, 64}
+  @source {:str, 200}
   @filters %{
     "source" => @source,
     "service" => {:str, 256},

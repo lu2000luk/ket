@@ -35,6 +35,7 @@ defmodule Ket.Analytics.DuckDB do
     Layout,
     Migrator,
     Owner,
+    Scope,
     Values,
     Writer
   }
@@ -817,13 +818,14 @@ defmodule Ket.Analytics.DuckDB do
 
       if :persistent_term.get(key, nil) == Editor.version(),
         do: {:ok, [database: Editor.schema(env)]},
-        else: create_views(owner, key, env)
+        else:
+          create_views(owner, key, Editor.version(), Editor.ddl(env, @schema),
+            database: Editor.schema(env)
+          )
     end
   end
 
-  defp create_views(owner, key, env) do
-    ddl = Editor.ddl(env, @schema)
-
+  defp create_views(owner, key, version, ddl, creds) do
     res =
       Owner.write(owner, fn c ->
         Conn.exec!(c, "BEGIN TRANSACTION")
@@ -834,8 +836,8 @@ defmodule Ket.Analytics.DuckDB do
 
     case res do
       :ok ->
-        :persistent_term.put(key, Editor.version())
-        {:ok, [database: Editor.schema(env)]}
+        :persistent_term.put(key, version)
+        {:ok, creds}
 
       {:error, %Error{} = e} ->
         {:error, e}
@@ -869,6 +871,49 @@ defmodule Ket.Analytics.DuckDB do
 
     :ok
   end
+
+  @impl true
+  def scope_ensure(scope, opts) do
+    owner = owner(Keyword.get(opts, :conn, :write))
+    {hex, creds} = Scope.creds(scope)
+    key = {Scope, owner, hex}
+
+    if :persistent_term.get(key, nil),
+      do: {:ok, creds},
+      else: create_views(owner, key, Scope.version(), Scope.ddl(scope, @schema), creds)
+  end
+
+  @impl true
+  def scope_forget(scope, opts) do
+    {hex, _} = Scope.creds(scope)
+    :persistent_term.erase({Scope, owner(Keyword.get(opts, :conn, :write)), hex})
+    :ok
+  end
+
+  @impl true
+  def scope_sweep(keep, opts) do
+    owner = owner(Keyword.get(opts, :conn, :write))
+
+    Owner.write(owner, fn c ->
+      {:ok, %{rows: rows}} =
+        Conn.query(c, "SELECT DISTINCT schema_name FROM duckdb_schemas()", [], :write)
+
+      gone =
+        for([name] <- rows, hex = Ket.Analytics.Scope.parse(name), do: hex) |> Enum.uniq()
+
+      gone = gone -- keep
+
+      for hex <- gone do
+        :persistent_term.erase({Scope, owner, hex})
+        Enum.each(Scope.drop_sql(hex), &Conn.exec!(c, &1))
+      end
+
+      {:ok, length(gone)}
+    end)
+  end
+
+  @impl true
+  def scope_version, do: Scope.version()
 
   @impl true
   def editor_check(sql, env_id),

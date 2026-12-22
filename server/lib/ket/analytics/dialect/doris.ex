@@ -369,6 +369,9 @@ defmodule Ket.Analytics.Dialect.Doris do
   @impl true
   def md5_hex(x), do: "md5(#{x})"
 
+  @impl true
+  def sha256_hex(x), do: "sha2(#{x}, 256)"
+
   # pool sessions run in UTC (`SET time_zone = '+00:00'`), so now(3) is UTC wall time like the stored DATETIMEs
   @impl true
   def now64, do: "now(3)"
