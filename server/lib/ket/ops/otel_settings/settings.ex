@@ -28,10 +28,15 @@ defmodule Ket.Ops.OtelSettings.Settings do
             description: "OTLP/HTTP base path on the edge: <edge>/otlp/v1/{traces,logs,metrics}"
           },
           enabled: %Schema{type: :boolean},
-          accept_publishable_keys: %Schema{type: :boolean}
+          accept_publishable_keys: %Schema{type: :boolean},
+          store: %Schema{
+            type: :string,
+            enum: Stored.stores(),
+            description: "forward_only: received items are forwarded and not kept"
+          }
         },
-        Map.new(Stored.limits(), fn {k, _, _, _} ->
-          {String.to_atom(k), %Schema{type: :integer}}
+        Map.new(Stored.limits(), fn {k, d, _, _} ->
+          {String.to_atom(k), %Schema{type: :integer, description: "default #{d}"}}
         end)
       )
   })
