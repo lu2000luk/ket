@@ -11,14 +11,18 @@ defmodule Ket.Insights.ObsTiles do
 
   | Kind | Config |
   |---|---|
-  | `trace_stats` | `service`, `span_name`, `status` (`error`), `min_duration_ms`, `max_duration_ms`, `breakdown` (`none`, `service`, `span_name`, `source`), or `traceql` (a TraceQL metrics query, Ket's data) |
+  | `trace_stats` | `service`, `span_name`, `status` (`error`), `min_duration_ms`, `max_duration_ms`, `breakdown` (`none`, `service`, `span_name`, `source`), or `traceql` (a TraceQL metrics query, Ket's data) with a `legend` |
   | `trace_list` | the same filters, `order` (`latest`, `slowest`), `limit` (1..100), or `traceql` (a search) |
-  | `log_volume` | `service`, `min_severity` (1..24), `contains`, `breakdown` (`severity`, `service`, `source`, `none`) |
-  | `log_stream` | `service`, `min_severity`, `contains`, `limit` (1..500) |
-  | `metric` | `name`, `matchers` (`[label, op, value]`), `aggregation` (`sum`, `avg`, `min`, `max`, `count`), `by` (labels), or `promql` (Ket's data); `signal: "krm"` reads KRM node metrics (`Ket.Krm.Read`, label `monitor` is the `krm_` id) and also takes `last`, `p95`, and `rate` and `increase` for counters |
+  | `log_volume` | `service`, `min_severity` (1..24), `contains`, `breakdown` (`severity`, `service`, `source`, `none`), or `logql` (a LogQL metric query, Ket's data) with a `legend` |
+  | `log_stream` | `service`, `min_severity`, `contains`, or `logql` (a LogQL log query); `limit` (1..500) |
+  | `metric` | `name`, `matchers` (`[label, op, value]`), `aggregation` (`sum`, `avg`, `min`, `max`, `count`), `by` (labels), or `promql` (Ket's data) with a `legend`, or `queries` (1..10 of `{lang, query, legend?}`, `lang` `promql`, `logql` or `traceql`: several series queries in one chart); `signal: "krm"` reads KRM node metrics (`Ket.Krm.Read`, label `monitor` is the `krm_` id) and also takes `last`, `p95`, and `rate` and `increase` for counters |
   | `web_vitals` | `page` (URL path), `device`, `country` (ISO code) |
   | `node_status` | `monitor` (`krm_` ids or names, `a\|b`), `state`, `label` (`key` or `key=value`): the env's KRM monitors with state and last seen (26 §16.2) |
   | `top_processes` | `monitor`, `by` (`cpu`, `memory`), `limit` (1..50): the latest KRM process points (26 §16.2) |
+
+  Query-language text also takes Grafana's syntax (#560): `$param`, `${param:format}`, `[[param]]` and `$__interval`,
+  `$__rate_interval`, `$__range`, `$__auto`; an empty param inside a regex matcher matches everything. `legend` names a
+  series from its labels (`{{instance}} {{mode}}`).
 
   `metric` (with a name, not PromQL, and not `rate` or `increase`), `node_status` and `top_processes` tiles stream on
   a live dashboard (`live_metrics.stream`, 26 §16); the others refresh there at their normal interval.
@@ -28,6 +32,8 @@ defmodule Ket.Insights.ObsTiles do
 
   @max_text 4096
   @max_query 16_384
+  @langs ~w(promql logql traceql)
+  @legend {:str, 1024}
   @source {:str, 64}
   @filters %{
     "source" => @source,
@@ -49,7 +55,8 @@ defmodule Ket.Insights.ObsTiles do
       config:
         Map.merge(@filters, %{
           "breakdown" => {:enum, ~w(none service span_name source)},
-          "traceql" => {:str, @max_query}
+          "traceql" => {:str, @max_query},
+          "legend" => @legend
         }),
       size: {12, 3}
     },
@@ -63,10 +70,18 @@ defmodule Ket.Insights.ObsTiles do
       size: {6, 4}
     },
     "log_volume" => %{
-      config: Map.put(@logs, "breakdown", {:enum, ~w(severity service source none)}),
+      config:
+        Map.merge(@logs, %{
+          "breakdown" => {:enum, ~w(severity service source none)},
+          "logql" => {:str, @max_query},
+          "legend" => @legend
+        }),
       size: {6, 3}
     },
-    "log_stream" => %{config: Map.put(@logs, "limit", {:int, 1, 500}), size: {6, 4}},
+    "log_stream" => %{
+      config: Map.merge(@logs, %{"limit" => {:int, 1, 500}, "logql" => {:str, @max_query}}),
+      size: {6, 4}
+    },
     "metric" => %{
       config: %{
         "source" => @source,
@@ -75,7 +90,9 @@ defmodule Ket.Insights.ObsTiles do
         "matchers" => :matchers,
         "aggregation" => {:enum, ~w(sum avg min max count last p95 rate increase)},
         "by" => {:strings, 10},
-        "promql" => {:str, @max_query}
+        "promql" => {:str, @max_query},
+        "legend" => @legend,
+        "queries" => :queries
       },
       size: {6, 3}
     },
@@ -125,6 +142,12 @@ defmodule Ket.Insights.ObsTiles do
 
   def check(_type, _config), do: bad("tile type is one of #{Enum.join(@types, ", ")}")
 
+  defp needs("metric", %{"queries" => [_ | _]} = c) do
+    if c["signal"] == "krm" or present?(c["name"]) or present?(c["promql"]),
+      do: bad("a metric tile has a metric name, a PromQL query or queries, only one of them"),
+      else: :ok
+  end
+
   defp needs("metric", c) do
     krm? = c["signal"] == "krm"
 
@@ -133,7 +156,7 @@ defmodule Ket.Insights.ObsTiles do
         bad("a metric tile has a metric name or a PromQL query, not both")
 
       {false, false} ->
-        bad("a metric tile needs config.name (a metric) or config.promql")
+        bad("a metric tile needs config.name (a metric), config.promql or config.queries")
 
       {_, true} when krm? ->
         bad("a node metric tile has a metric name, not a PromQL query")
@@ -149,6 +172,13 @@ defmodule Ket.Insights.ObsTiles do
     if present?(c["traceql"]) and Enum.any?(~w(service span_name status), &present?(c[&1])),
       do: bad("a #{type} tile has filters or a TraceQL query, not both"),
       else: :ok
+  end
+
+  defp needs(type, c) when type in ~w(log_volume log_stream) do
+    if present?(c["logql"]) and
+         (is_integer(c["min_severity"]) or Enum.any?(~w(service contains), &present?(c[&1]))),
+       do: bad("a #{type} tile has filters or a LogQL query, not both"),
+       else: :ok
   end
 
   defp needs(_type, _c), do: :ok
@@ -174,6 +204,23 @@ defmodule Ket.Insights.ObsTiles do
       do: nil,
       else: bad(~s(#{k} lists at most 20 [label, op, value] with op one of = != =~ !~))
   end
+
+  defp field(:queries, k, v) do
+    if is_list(v) and length(v) in 1..10 and Enum.all?(v, &query?/1),
+      do: nil,
+      else:
+        bad(
+          "#{k} lists 1 to 10 {lang, query, legend?} with lang one of #{Enum.join(@langs, ", ")}"
+        )
+  end
+
+  defp query?(%{"lang" => lang, "query" => q} = m),
+    do:
+      map_size(Map.drop(m, ~w(lang query legend))) == 0 and lang in @langs and present?(q) and
+        byte_size(q) <= @max_query and
+        (m["legend"] == nil or (is_binary(m["legend"]) and byte_size(m["legend"]) <= 1024))
+
+  defp query?(_), do: false
 
   defp matcher?([l, op, v]),
     do: is_binary(l) and op in ~w(= != =~ !~) and is_binary(v) and byte_size(v) <= 1024

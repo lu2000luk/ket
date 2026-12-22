@@ -24,7 +24,10 @@
 | [`dashboards.create_from_template`](dashboards.create_from_template.md) | `POST /api/v1/projects/{project_id}/dashboards/templates` | Create a dashboard from a template |
 | [`dashboards.delete`](dashboards.delete.md) | `DELETE /api/v1/projects/{project_id}/dashboards/{id}` | Delete a dashboard |
 | [`dashboards.export`](dashboards.export.md) | `POST /api/v1/environments/{env_id}/dashboards/{id}/export` | Export a dashboard as a file |
+| [`dashboards.export_grafana`](dashboards.export_grafana.md) | `GET /api/v1/projects/{project_id}/dashboards/{id}/grafana` | Export a dashboard as Grafana JSON |
 | [`dashboards.get`](dashboards.get.md) | `GET /api/v1/projects/{project_id}/dashboards/{id}` | Get a dashboard |
+| [`dashboards.import_grafana`](dashboards.import_grafana.md) | `POST /api/v1/projects/{project_id}/dashboards/grafana` | Import a Grafana dashboard |
+| [`dashboards.import_grafana_preview`](dashboards.import_grafana_preview.md) | `POST /api/v1/projects/{project_id}/dashboards/grafana/preview` | Preview the import of a Grafana dashboard |
 | [`dashboards.layout_update`](dashboards.layout_update.md) | `PUT /api/v1/projects/{project_id}/dashboards/{id}/layout` | Reorder and resize a dashboard's tiles |
 | [`dashboards.list`](dashboards.list.md) | `GET /api/v1/projects/{project_id}/dashboards` | List dashboards |
 | [`dashboards.remove_tile`](dashboards.remove_tile.md) | `DELETE /api/v1/projects/{project_id}/dashboards/{id}/tiles/{tile_id}` | Remove a tile from a dashboard |

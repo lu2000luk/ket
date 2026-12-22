@@ -368,6 +368,8 @@ Store instance settings. Permission `instance:admin`, risk write (idempotent) ·
 | `geo_custom_headers` | string[] \| null |  | KET_GEO_CUSTOM_HEADERS; null clears back to the default |
 | `geo_headers` | "auto" \| "off" \| "cloudflare" \| "vercel" \| "cloudfront" \| "fastly" \| "custom" \| null |  | KET_GEO_HEADERS; null clears back to the default |
 | `geo_source` | "headers_then_geoip" \| "geoip" \| "headers" \| null |  | KET_GEO_SOURCE; null clears back to the default |
+| `grafana_import_max_kb` | integer \| null |  | KET_GRAFANA_IMPORT_MAX_KB; null clears back to the default |
+| `grafana_import_timeout_ms` | integer \| null |  | KET_GRAFANA_IMPORT_TIMEOUT_MS; null clears back to the default |
 | `ingest_region_header` | string \| null |  | KET_INGEST_REGION_HEADER; null clears back to the default |
 | `ingest_region_subdivision_header` | string \| null |  | KET_INGEST_REGION_SUBDIVISION_HEADER; null clears back to the default |
 | `ingest_skew_threshold_ms` | integer \| null |  | KET_INGEST_SKEW_THRESHOLD_MS; null clears back to the default |

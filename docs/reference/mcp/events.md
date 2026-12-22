@@ -265,10 +265,10 @@ Run an observability dashboard tile. Permission `analytics:read`, risk read (rea
 
 | Argument | Type | Required | Description |
 |---|---|---|---|
-| `config` | object |  | the tile's config: source (all, local or a source name); trace_stats/trace_list: service, span_name, status, min_duration_ms, max_duration_ms, breakdown (none, service, span_name, source), order (latest, slowest), limit, or traceql; log_volume/log_stream: service, min_severity, contains, breakdown (severity, service, source, none), limit; metric: name, matchers, aggregation, by, or promql, signal (otel, or krm for node metrics); web_vitals: page, device, country; node_status: monitor, state, label; top_processes: monitor, by (cpu, memory), limit |
+| `config` | object |  | the tile's config: source (all, local or a source name); trace_stats/trace_list: service, span_name, status, min_duration_ms, max_duration_ms, breakdown (none, service, span_name, source), order (latest, slowest), limit, or traceql; log_volume/log_stream: service, min_severity, contains, breakdown (severity, service, source, none), limit, or logql; metric: name, matchers, aggregation, by, or promql, or queries [{lang (promql, logql, traceql), query, legend}], signal (otel, or krm for node metrics); legend names query series from their labels ({{instance}}); web_vitals: page, device, country; node_status: monitor, state, label; top_processes: monitor, by (cpu, memory), limit |
 | `env_id` | string | yes | Environment id (`env_...`) |
 | `from_ms` | integer |  | unix ms (default: an hour before to_ms) |
-| `params` | object |  | dashboard params filling ${name} in the config |
+| `params` | object |  | dashboard params filling ${name} (in query text also $name) in the config; query text also takes Grafana's $__interval, $__rate_interval, $__range and $__auto |
 | `step_s` | integer |  | bucket size (default ~ 120 buckets) |
 | `timeout_ms` | integer |  |  |
 | `to_ms` | integer |  | unix ms (default: now) |

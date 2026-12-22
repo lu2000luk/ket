@@ -24,6 +24,7 @@ import { TimeSeries, type TimeSeriesMode } from "@/components/charts/time-series
 import { ActionTileBody } from "@/components/dashboards/action-tile";
 import { ExternalTileBody } from "@/components/dashboards/external-tile";
 import { isObsTile, ObsTileBody } from "@/components/dashboards/obs-tile";
+import { UnsupportedTileBody } from "@/components/dashboards/unsupported-tile";
 import { useMedia, WidgetBody } from "@/components/dashboards/widgets";
 import { type ExportActions, exportSubmenu, useExport } from "@/components/exports/export-menu";
 import { isRange, type Range } from "@/components/filter-bar";
@@ -49,6 +50,7 @@ import { Button } from "@/components/ui/button";
 import { useOpQuery } from "@/lib/api";
 import {
   type DashboardVariables,
+  fillTitle,
   SIZES,
   type Size,
   sizeOf,
@@ -111,7 +113,7 @@ export interface TileActions {
   onEditAction?: () => void;
   /** edits an external tile's connector query */
   onEditExternal?: () => void;
-  /** edits a trace, log, metric or web vitals tile */
+  /** edits a trace, log, metric or web vitals tile, or the query of an unsupported one */
   onEditObs?: () => void;
   /** edits a SQL insight tile's chart */
   onEditChart?: () => void;
@@ -128,6 +130,13 @@ export function tileSpan(tile: Tile) {
     style: { "--w": tile.w, "--h": tile.h } as CSSProperties,
   };
 }
+
+/** A text tile that is one heading, one row high (a Grafana row): it is drawn on the page, over its tiles. */
+const isHeading = (tile: Tile) =>
+  tile.type === "text" &&
+  !tile.title &&
+  tile.h === 1 &&
+  /^#{1,6} .*$/.test(tile.text?.trim() ?? "");
 
 /** The dashboard context with a tile's `lock` (15 §5.1) applied: its own range and interval. */
 export function lockedCtx(tile: Tile, ctx: TileContext): TileContext {
@@ -178,7 +187,7 @@ export function DashboardTile({
   const external = tile.type === "external";
   const obs = isObsTile(tile);
   const title =
-    tile.title ||
+    (tile.title && fillTitle(tile.title, ctx.variables.params)) ||
     insight?.name ||
     (external ? String(tile.config?.connector ?? "") : "") ||
     (obs ? t(`obs_tile.kind_${tile.type}` as MessageKey) : "") ||
@@ -189,7 +198,10 @@ export function DashboardTile({
   const bodyPx = tilePx(tile.h) - HEADER_PX - GAP_PX;
   // a widget's own refresh only where its menu exists anyway (the Overview's widgets stay menu-free)
   const onRefresh =
-    tile.type === "text" || tile.type === "action" || (tile.type === "widget" && !actions.canWrite)
+    tile.type === "text" ||
+    tile.type === "action" ||
+    tile.type === "unsupported" ||
+    (tile.type === "widget" && !actions.canWrite)
       ? undefined
       : () => setRefreshing((n) => n + 1);
   const exp = useExport(
@@ -268,6 +280,13 @@ export function DashboardTile({
       );
     if (obs)
       return <ObsTileBody tile={tile} ctx={ctx} tick={tick} height={bodyPx} asTable={asTable} />;
+    if (tile.type === "unsupported")
+      return (
+        <UnsupportedTileBody
+          config={tile.config}
+          onEdit={actions.canWrite ? actions.onEditObs : undefined}
+        />
+      );
     if (!insight)
       return insightsLoading ? (
         // stacked on a phone a tile is as tall as its content, at least a stat
@@ -321,6 +340,22 @@ export function DashboardTile({
       />
     );
   })();
+
+  if (isHeading(tile))
+    return (
+      <ContextMenu
+        actions={list}
+        className={cn("flex min-w-0 items-end gap-2 lg:self-end", span)}
+        style={style}
+        data-tile={tile.id}
+        data-heading
+      >
+        <div className="min-w-0 flex-1 overflow-hidden">{body}</div>
+        <div className="shrink-0" data-export-skip>
+          {menu}
+        </div>
+      </ContextMenu>
+    );
 
   // a stat, and a text or action tile without a title, have no header: the menu floats top right
   if (tile.type === "stat" || ((tile.type === "text" || tile.type === "action") && !tile.title))
@@ -478,6 +513,11 @@ function tileActions(
         edit("edit", t("dash.edit_text"), tile.type === "text" && actions.onEditText),
         edit("edit", t("ext.edit"), tile.type === "external" && actions.onEditExternal),
         edit("edit", t("obs_tile.edit_ellipsis"), isObsTile(tile) && actions.onEditObs),
+        edit(
+          "edit",
+          t("gjson.edit_query"),
+          tile.type === "unsupported" && !!tile.config?.query && actions.onEditObs,
+        ),
         edit("edit", t("dash.edit_action"), tile.type === "action" && actions.onEditAction),
         !!actions.onEditChart && {
           id: "chart",

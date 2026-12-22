@@ -1,0 +1,580 @@
+{
+  "dashboard": {
+    "__inputs": [
+      {
+        "description": "",
+        "label": "Ket Infinity",
+        "name": "DS_KET_INFINITY",
+        "pluginId": "yesoreyeram-infinity-datasource",
+        "pluginName": "Infinity",
+        "type": "datasource"
+      },
+      {
+        "description": "",
+        "label": "Ket Loki",
+        "name": "DS_KET_LOKI",
+        "pluginId": "loki",
+        "pluginName": "Loki",
+        "type": "datasource"
+      },
+      {
+        "description": "",
+        "label": "Ket Prometheus",
+        "name": "DS_KET_PROMETHEUS",
+        "pluginId": "prometheus",
+        "pluginName": "Prometheus",
+        "type": "datasource"
+      }
+    ],
+    "annotations": {
+      "list": []
+    },
+    "editable": true,
+    "graphTooltip": 1,
+    "ket": {
+      "live": true,
+      "live_step": 5,
+      "live_window_s": 900,
+      "variables": {
+        "param_sources": {
+          "monitor": {
+            "kind": "krm_monitor",
+            "multi": true,
+            "title": "Node"
+          },
+          "mount": {
+            "kind": "krm_label",
+            "label": "system.filesystem.mountpoint",
+            "metric": "system.filesystem.utilization"
+          },
+          "service": {
+            "kind": "loki_label",
+            "label": "service_name",
+            "multi": true
+          },
+          "size": {
+            "kind": "options",
+            "options": [
+              "s",
+              "m"
+            ]
+          }
+        },
+        "params": {
+          "job": "",
+          "monitor": "krm_01h455vb4pex5vsknk084sn02q",
+          "mount": "",
+          "service": "a|b",
+          "size": "s"
+        }
+      }
+    },
+    "links": [],
+    "panels": [
+      {
+        "datasource": {
+          "type": "yesoreyeram-infinity-datasource",
+          "uid": "${DS_KET_INFINITY}"
+        },
+        "fieldConfig": {
+          "defaults": {
+            "custom": {
+              "drawStyle": "bars",
+              "fillOpacity": 80,
+              "lineWidth": 1
+            },
+            "unit": "short"
+          },
+          "overrides": []
+        },
+        "gridPos": {
+          "h": 8,
+          "w": 12,
+          "x": 0,
+          "y": 0
+        },
+        "id": 1,
+        "ket": {
+          "hash": "f61cb296e6345f70",
+          "tile": {
+            "h": 3,
+            "id": "t1",
+            "insight_id": "ins_01h455vb4pex5vsknk084sn02q",
+            "title": "Tile 1",
+            "type": "insight",
+            "w": 6
+          }
+        },
+        "options": {
+          "legend": {
+            "displayMode": "list",
+            "placement": "bottom",
+            "showLegend": true
+          },
+          "tooltip": {
+            "mode": "multi",
+            "sort": "desc"
+          }
+        },
+        "targets": [
+          {
+            "columns": [
+              {
+                "selector": "Time",
+                "text": "time",
+                "type": "timestamp_epoch"
+              },
+              {
+                "selector": "Series",
+                "text": "series",
+                "type": "string"
+              },
+              {
+                "selector": "Value",
+                "text": "value",
+                "type": "number"
+              }
+            ],
+            "datasource": {
+              "type": "yesoreyeram-infinity-datasource",
+              "uid": "${DS_KET_INFINITY}"
+            },
+            "format": "timeseries",
+            "parser": "backend",
+            "refId": "A",
+            "root_selector": "records",
+            "source": "url",
+            "type": "json",
+            "url": "https://ket.example.com/api/v1/environments/env_01h455vb4pex5vsknk084sn02q/insights/frame",
+            "url_options": {
+              "body_content_type": "application/json",
+              "body_type": "raw",
+              "data": "{\"insight_id\":\"ins_01h455vb4pex5vsknk084sn02q\",\"shape\":\"long\",\"from\":${__from},\"to\":${__to},\"interval_ms\":${__interval_ms},\"records\":true}",
+              "method": "POST"
+            }
+          }
+        ],
+        "title": "Tile 1",
+        "type": "timeseries"
+      },
+      {
+        "datasource": {
+          "type": "yesoreyeram-infinity-datasource",
+          "uid": "${DS_KET_INFINITY}"
+        },
+        "fieldConfig": {
+          "defaults": {
+            "unit": "short"
+          },
+          "overrides": []
+        },
+        "gridPos": {
+          "h": 3,
+          "w": 6,
+          "x": 12,
+          "y": 0
+        },
+        "id": 2,
+        "ket": {
+          "hash": "9b49c37256b8ec4f",
+          "tile": {
+            "h": 1,
+            "id": "t2",
+            "insight_id": "ins_01h455vb4pex5vsknk084sn02q",
+            "title": "Tile 2",
+            "type": "stat",
+            "w": 3
+          }
+        },
+        "options": {
+          "graphMode": "none",
+          "reduceOptions": {
+            "calcs": [
+              "lastNotNull"
+            ],
+            "values": false
+          }
+        },
+        "targets": [
+          {
+            "columns": [
+              {
+                "selector": "Time",
+                "text": "time",
+                "type": "timestamp_epoch"
+              },
+              {
+                "selector": "Series",
+                "text": "series",
+                "type": "string"
+              },
+              {
+                "selector": "Value",
+                "text": "value",
+                "type": "number"
+              }
+            ],
+            "datasource": {
+              "type": "yesoreyeram-infinity-datasource",
+              "uid": "${DS_KET_INFINITY}"
+            },
+            "format": "timeseries",
+            "parser": "backend",
+            "refId": "A",
+            "root_selector": "records",
+            "source": "url",
+            "type": "json",
+            "url": "https://ket.example.com/api/v1/environments/env_01h455vb4pex5vsknk084sn02q/insights/frame",
+            "url_options": {
+              "body_content_type": "application/json",
+              "body_type": "raw",
+              "data": "{\"insight_id\":\"ins_01h455vb4pex5vsknk084sn02q\",\"shape\":\"long\",\"from\":${__from},\"to\":${__to},\"interval_ms\":${__interval_ms},\"records\":true}",
+              "method": "POST"
+            }
+          }
+        ],
+        "title": "Tile 2",
+        "type": "stat"
+      },
+      {
+        "datasource": {
+          "type": "yesoreyeram-infinity-datasource",
+          "uid": "${DS_KET_INFINITY}"
+        },
+        "fieldConfig": {
+          "defaults": {},
+          "overrides": []
+        },
+        "gridPos": {
+          "h": 8,
+          "w": 12,
+          "x": 0,
+          "y": 8
+        },
+        "id": 3,
+        "ket": {
+          "hash": "1b856d07c3d6accd",
+          "tile": {
+            "h": 3,
+            "id": "t3",
+            "query": {
+              "dialect": "ketql",
+              "kind": "sql",
+              "query": "SELECT 1 AS n"
+            },
+            "title": "Tile 3",
+            "type": "query",
+            "w": 6
+          }
+        },
+        "options": {
+          "showHeader": true
+        },
+        "targets": [
+          {
+            "columns": [],
+            "datasource": {
+              "type": "yesoreyeram-infinity-datasource",
+              "uid": "${DS_KET_INFINITY}"
+            },
+            "format": "table",
+            "parser": "backend",
+            "refId": "A",
+            "root_selector": "records",
+            "source": "url",
+            "type": "json",
+            "url": "https://ket.example.com/api/v1/environments/env_01h455vb4pex5vsknk084sn02q/insights/frame",
+            "url_options": {
+              "body_content_type": "application/json",
+              "body_type": "raw",
+              "data": "{\"sql\":{\"dialect\":\"ketql\",\"query\":\"SELECT 1 AS n\"},\"from\":${__from},\"to\":${__to},\"interval_ms\":${__interval_ms},\"records\":true}",
+              "method": "POST"
+            }
+          }
+        ],
+        "title": "Tile 3",
+        "type": "table"
+      },
+      {
+        "gridPos": {
+          "h": 8,
+          "w": 12,
+          "x": 12,
+          "y": 8
+        },
+        "id": 4,
+        "ket": {
+          "hash": "c14d9689f912e7a1",
+          "tile": {
+            "h": 3,
+            "id": "t4",
+            "text": "## Notes",
+            "title": "Tile 4",
+            "type": "text",
+            "w": 6
+          }
+        },
+        "options": {
+          "content": "## Notes",
+          "mode": "markdown"
+        },
+        "title": "Tile 4",
+        "type": "text"
+      },
+      {
+        "gridPos": {
+          "h": 8,
+          "w": 12,
+          "x": 0,
+          "y": 16
+        },
+        "id": 5,
+        "ket": {
+          "hash": "879496af4e826907",
+          "tile": {
+            "h": 3,
+            "id": "t5",
+            "title": "Tile 5",
+            "type": "widget",
+            "w": 6,
+            "widget": "events.top"
+          }
+        },
+        "options": {
+          "content": "Ket widget `events.top` runs in [Ket](https://ket.example.com).",
+          "mode": "markdown"
+        },
+        "title": "Tile 5",
+        "type": "text"
+      },
+      {
+        "gridPos": {
+          "h": 8,
+          "w": 12,
+          "x": 12,
+          "y": 16
+        },
+        "id": 6,
+        "ket": {
+          "hash": "ff9f016c1a4dcdeb",
+          "tile": {
+            "action": {
+              "job": "restart",
+              "script": "ops"
+            },
+            "h": 3,
+            "id": "t6",
+            "title": "Tile 6",
+            "type": "action",
+            "w": 6
+          }
+        },
+        "options": {
+          "content": "Ket action `restart` runs in [Ket](https://ket.example.com).",
+          "mode": "markdown"
+        },
+        "title": "Tile 6",
+        "type": "text"
+      },
+      {
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${DS_KET_PROMETHEUS}"
+        },
+        "fieldConfig": {
+          "defaults": {
+            "decimals": 1,
+            "max": 100,
+            "thresholds": {
+              "mode": "absolute",
+              "steps": [
+                {
+                  "color": "green",
+                  "value": null
+                },
+                {
+                  "color": "red",
+                  "value": 80
+                }
+              ]
+            },
+            "unit": "percent"
+          },
+          "overrides": []
+        },
+        "gridPos": {
+          "h": 8,
+          "w": 12,
+          "x": 0,
+          "y": 24
+        },
+        "id": 7,
+        "ket": {
+          "hash": "0fac39254c2b4c13",
+          "tile": {
+            "config": {
+              "promql": "up{job=\"${job}\"}"
+            },
+            "h": 3,
+            "id": "t7",
+            "title": "Tile 7",
+            "type": "metric",
+            "viz": {
+              "decimals": 1,
+              "max": 100,
+              "mode": "value",
+              "thresholds": [
+                {
+                  "color": "red",
+                  "value": 80
+                }
+              ],
+              "unit": "percent"
+            },
+            "w": 6
+          }
+        },
+        "options": {
+          "graphMode": "none",
+          "reduceOptions": {
+            "calcs": [
+              "lastNotNull"
+            ],
+            "values": false
+          }
+        },
+        "targets": [
+          {
+            "datasource": {
+              "type": "prometheus",
+              "uid": "${DS_KET_PROMETHEUS}"
+            },
+            "expr": "up{job=~\"${job}\"}",
+            "range": true,
+            "refId": "A"
+          }
+        ],
+        "title": "Tile 7",
+        "type": "stat"
+      }
+    ],
+    "refresh": "5s",
+    "schemaVersion": 39,
+    "tags": [
+      "ket"
+    ],
+    "templating": {
+      "list": [
+        {
+          "current": {
+            "text": ".*",
+            "value": ".*"
+          },
+          "name": "job",
+          "query": ".*",
+          "type": "textbox"
+        },
+        {
+          "allValue": ".*",
+          "current": {
+            "text": "web-1.example",
+            "value": "web-1.example"
+          },
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_KET_PROMETHEUS}"
+          },
+          "definition": "label_values(system_uptime_seconds, monitor)",
+          "includeAll": true,
+          "label": "Node",
+          "multi": true,
+          "name": "monitor",
+          "query": "label_values(system_uptime_seconds, monitor)",
+          "refresh": 2,
+          "sort": 1,
+          "type": "query"
+        },
+        {
+          "allValue": ".*",
+          "current": {
+            "text": "All",
+            "value": "$__all"
+          },
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_KET_PROMETHEUS}"
+          },
+          "definition": "label_values(system_filesystem_utilization_ratio, system_filesystem_mountpoint)",
+          "includeAll": true,
+          "multi": false,
+          "name": "mount",
+          "query": "label_values(system_filesystem_utilization_ratio, system_filesystem_mountpoint)",
+          "refresh": 2,
+          "sort": 1,
+          "type": "query"
+        },
+        {
+          "allValue": ".*",
+          "current": {
+            "text": [
+              "a",
+              "b"
+            ],
+            "value": [
+              "a",
+              "b"
+            ]
+          },
+          "datasource": {
+            "type": "loki",
+            "uid": "${DS_KET_LOKI}"
+          },
+          "definition": "",
+          "includeAll": true,
+          "multi": true,
+          "name": "service",
+          "query": {
+            "label": "service_name",
+            "refId": "LokiVariableQueryEditor-VariableQuery",
+            "stream": "",
+            "type": 1
+          },
+          "refresh": 2,
+          "sort": 1,
+          "type": "query"
+        },
+        {
+          "allValue": ".*",
+          "current": {
+            "text": "s",
+            "value": "s"
+          },
+          "includeAll": true,
+          "multi": false,
+          "name": "size",
+          "query": "s,m",
+          "type": "custom"
+        }
+      ]
+    },
+    "time": {
+      "from": "now-15m",
+      "to": "now"
+    },
+    "timezone": "browser",
+    "title": "Board",
+    "uid": "dsh_01h455vb4pex5vsknk084sn02q"
+  },
+  "notes": [
+    {
+      "note": "a Ket widget has no Grafana panel: exported as a note",
+      "tile_id": "t5",
+      "title": "Tile 5"
+    },
+    {
+      "note": "an action button runs in Ket only: exported as a note",
+      "tile_id": "t6",
+      "title": "Tile 6"
+    }
+  ]
+}

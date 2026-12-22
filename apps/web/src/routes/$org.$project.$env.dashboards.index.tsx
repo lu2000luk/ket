@@ -1,10 +1,13 @@
 // `/dashboards` (08 §2.5, 02 §10.9): the project's dashboards in one table (name, tiles, updated), search in the
 // URL, row opens the grid; "New dashboard" names one and opens it, "From template" makes one of a shipped template
-// (21 §7); the row menu renames, duplicates or deletes.
+// (21 §7), "Import Grafana dashboard" one of a Grafana JSON (26 §19); the row menu renames, duplicates, exports or
+// deletes.
 
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { Copy, LayoutTemplate, Pencil, Plus, Trash2 } from "lucide-react";
+import { Copy, FileJson, LayoutTemplate, Pencil, Plus, Trash2, Upload } from "lucide-react";
 import { useState } from "react";
+import { GrafanaExportDialog } from "@/components/dashboards/grafana-export";
+import { GrafanaImportDialog } from "@/components/dashboards/grafana-import";
 import { TemplateDialog } from "@/components/dashboards/template-dialog";
 import { type Column, DataGrid } from "@/components/data-grid";
 import { FilterBar, useUrlFilter } from "@/components/filter-bar";
@@ -13,6 +16,7 @@ import { areaTabs } from "@/components/insights/area";
 import { ConfirmDialog, SaveDialog } from "@/components/insights/dialogs";
 import { HideWhenEmpty, Page, PageHeader } from "@/components/page";
 import { EmptyState, NoAccess, QueryError } from "@/components/states";
+import type { MenuAction } from "@/components/ui/action-menu";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useOpMutation } from "@/lib/api";
@@ -36,6 +40,8 @@ function DashboardsList() {
   const [dialog, setDialog] = useState<{ kind: "new" | "rename"; d?: Dashboard } | null>(null);
   const [deleting, setDeleting] = useState<Dashboard | null>(null);
   const [templating, setTemplating] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const [exporting, setExporting] = useState<Dashboard | null>(null);
   const base = `/${org.slug}/${project.slug}/${env.slug}`;
   const canRead = can(project, "insights:read");
   const canWrite = can(project, "insights:write");
@@ -117,6 +123,19 @@ function DashboardsList() {
     </Button>
   );
 
+  const importButton = (
+    <Button variant="outline" onClick={() => setImporting(true)}>
+      <Upload aria-hidden />
+      {t("gjson.import_title")}
+    </Button>
+  );
+  const exportAction = (d: Dashboard): MenuAction => ({
+    id: "export-grafana",
+    label: t("gjson.export"),
+    icon: <FileJson aria-hidden />,
+    onSelect: () => setExporting(d),
+  });
+
   return (
     <Page>
       <PageHeader
@@ -125,6 +144,7 @@ function DashboardsList() {
         actions={
           canWrite && (
             <HideWhenEmpty>
+              {importButton}
               {templateButton}
               {newButton("default")}
             </HideWhenEmpty>
@@ -158,10 +178,7 @@ function DashboardsList() {
                         {
                           project_id: project.id,
                           name: t("insights.copy_of", { name: d.name }),
-                          ...(d.description ? { description: d.description } : {}),
-                          ...(d.icon ? { icon: d.icon } : {}),
-                          tiles: d.tiles,
-                          variables: d.variables,
+                          from_dashboard_id: d.id,
                         },
                         {
                           onSuccess: (c) =>
@@ -170,6 +187,7 @@ function DashboardsList() {
                         },
                       ),
                   },
+                  exportAction(d),
                   {
                     id: "delete",
                     label: t("dash.delete"),
@@ -179,7 +197,7 @@ function DashboardsList() {
                     onSelect: () => setDeleting(d),
                   },
                 ]
-              : undefined
+              : (d) => [exportAction(d)]
           }
           rowActionsLabel={(d) => t("insights.actions_for", { name: d.name })}
           loading={list.isPending}
@@ -219,6 +237,7 @@ function DashboardsList() {
                     <div className="flex flex-wrap justify-center gap-2">
                       {newButton("outline")}
                       {templateButton}
+                      {importButton}
                     </div>
                   )
                 }
@@ -263,6 +282,21 @@ function DashboardsList() {
           setTemplating(false);
           open(d);
         }}
+      />
+      <GrafanaImportDialog
+        open={importing}
+        projectId={project.id}
+        envId={env.id}
+        onClose={() => setImporting(false)}
+        onImported={(d) => {
+          setImporting(false);
+          open(d);
+        }}
+      />
+      <GrafanaExportDialog
+        dashboard={exporting}
+        envId={env.id}
+        onClose={() => setExporting(null)}
       />
       <ConfirmDialog
         open={!!deleting}

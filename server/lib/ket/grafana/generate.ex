@@ -1188,8 +1188,9 @@ defmodule Ket.Grafana.Generate do
       "keepTime" => true
     }
 
-  # 24-column rows from each panel's width and height
-  defp layout(panels) do
+  @doc false
+  # 24-column rows from each panel's width and height, ids from 1
+  def layout(panels) do
     {out, _} =
       panels
       |> Enum.with_index(1)

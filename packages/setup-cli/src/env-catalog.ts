@@ -775,6 +775,16 @@ export const ENV_GROUPS: { group: string; vars: EnvVar[] }[] = [
         "help": "batch export destinations may be private hosts (e.g. an S3-compatible store on the same network)"
       },
       {
+        "name": "KET_GRAFANA_IMPORT_MAX_KB",
+        "def": "8192",
+        "help": "the largest JSON file (KB) read when a Grafana dashboard is imported from a URL"
+      },
+      {
+        "name": "KET_GRAFANA_IMPORT_TIMEOUT_MS",
+        "def": "15000",
+        "help": "how long (ms) Ket waits for that file"
+      },
+      {
         "name": "KET_CONNECTORS_ALLOW_LOCAL_FILES",
         "def": "false",
         "help": "sqlite app-DB connectors may open local files (mount them into the container first)"

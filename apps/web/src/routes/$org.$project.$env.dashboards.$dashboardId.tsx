@@ -9,6 +9,7 @@ import {
   Activity,
   BarChart3,
   ChevronDown,
+  FileJson,
   Flame,
   House,
   ListFilter,
@@ -31,8 +32,9 @@ import { ChartTileDialog } from "@/components/dashboards/chart-tile-dialog";
 import { InsightPickerDialog, TextTileDialog } from "@/components/dashboards/dialogs";
 import { exportItems } from "@/components/dashboards/export-items";
 import { ExternalTileDialog } from "@/components/dashboards/external-tile";
+import { GrafanaExportDialog } from "@/components/dashboards/grafana-export";
 import { LiveControl, LiveProvider } from "@/components/dashboards/live";
-import { ObsTileDialog } from "@/components/dashboards/obs-tile";
+import { editableTile, ObsTileDialog } from "@/components/dashboards/obs-tile";
 import { ParamsBar, paramStrings } from "@/components/dashboards/params-bar";
 import { DashboardTile, GAP_PX, ROW_PX, type TileContext } from "@/components/dashboards/tile";
 import { RunProvider } from "@/components/dashboards/view-run";
@@ -135,6 +137,7 @@ function DashboardView({ dashboard: d }: { dashboard: Dashboard }) {
     | "obs"
     | "rename"
     | "delete"
+    | "grafana"
     | { text: Tile }
     | { action: Tile }
     | { external: Tile }
@@ -435,6 +438,12 @@ function DashboardView({ dashboard: d }: { dashboard: Dashboard }) {
             id: d.id,
             variables: { range, interval, filters },
           }),
+          {
+            id: "export-grafana",
+            label: t("gjson.export"),
+            icon: <FileJson aria-hidden />,
+            onSelect: () => setDialog("grafana"),
+          },
           canWrite && {
             id: "delete",
             label: t("dash.delete"),
@@ -484,7 +493,8 @@ function DashboardView({ dashboard: d }: { dashboard: Dashboard }) {
           >
             <section
               aria-label={t("dash.tiles")}
-              className="grid grid-cols-12 lg:auto-rows-(--row)"
+              // a heading sits at the bottom of its row: the first one needs no space over it
+              className="grid grid-cols-12 lg:auto-rows-(--row) lg:has-[>[data-heading]:first-child]:-mt-12"
               style={{ "--row": `${ROW_PX}px`, gap: `${GAP_PX}px` } as CSSProperties}
             >
               {d.tiles.map((tile, i) => {
@@ -519,7 +529,7 @@ function DashboardView({ dashboard: d }: { dashboard: Dashboard }) {
                       onEditText: () => setDialog({ text: tile }),
                       onEditAction: () => setDialog({ action: tile }),
                       onEditExternal: () => setDialog({ external: tile }),
-                      onEditObs: () => setDialog({ obs: tile }),
+                      onEditObs: () => setDialog({ obs: editableTile(tile) }),
                       onEditChart:
                         canWrite && tile.type === "insight" && ins?.query.kind === "sql"
                           ? () => setDialog({ chart: tile })
@@ -609,11 +619,11 @@ function DashboardView({ dashboard: d }: { dashboard: Dashboard }) {
         envId={env.id}
         initial={editing && "obs" in editing ? editing.obs : undefined}
         onClose={() => setDialog(null)}
-        onSave={async ({ type, title, config, mode }) => {
+        onSave={async ({ type, title, config, viz }) => {
           const tile = {
             type,
             config: config as Record<string, unknown>,
-            ...(mode ? { viz: { mode } } : {}),
+            viz,
             ...(title ? { title } : {}),
           };
           await (editing && "obs" in editing
@@ -669,6 +679,11 @@ function DashboardView({ dashboard: d }: { dashboard: Dashboard }) {
         action={t("dash.delete")}
         onClose={() => setDialog(null)}
         onConfirm={() => del.mutate({ project_id: project.id, id: d.id })}
+      />
+      <GrafanaExportDialog
+        dashboard={dialog === "grafana" ? d : null}
+        envId={env.id}
+        onClose={() => setDialog(null)}
       />
       <ShareDialog
         open={sharing}

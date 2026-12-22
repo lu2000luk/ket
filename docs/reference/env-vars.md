@@ -297,6 +297,8 @@ docker compose exec ket /opt/ket/bin/ket-entry doctor
 |---|---|---|---|
 | <a id="ket_webhooks_allow_private_network"></a>`KET_WEBHOOKS_ALLOW_PRIVATE_NETWORK` | boolean, live | `false` | outbound webhooks may reach RFC 1918 / CGNAT / ULA targets. |
 | <a id="ket_exports_allow_private_network"></a>`KET_EXPORTS_ALLOW_PRIVATE_NETWORK` | boolean, live | `false` | batch export destinations may be private hosts (e.g. an S3-compatible store on the same network) |
+| <a id="ket_grafana_import_max_kb"></a>`KET_GRAFANA_IMPORT_MAX_KB` | integer ≥ 1, live | `8192` | the largest JSON file (KB) read when a Grafana dashboard is imported from a URL. |
+| <a id="ket_grafana_import_timeout_ms"></a>`KET_GRAFANA_IMPORT_TIMEOUT_MS` | integer ≥ 1, live | `15000` | how long (ms) Ket waits for that file. |
 | <a id="ket_connectors_allow_local_files"></a>`KET_CONNECTORS_ALLOW_LOCAL_FILES` | boolean, live | `false` | sqlite app-DB connectors may open local files (mount them into the container first) |
 
 ## Ket to Ket

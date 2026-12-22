@@ -21,6 +21,7 @@ import { DSR_FORM_SHOTS } from "./shots.dsr-forms";
 import { EXTERNAL_SHOTS } from "./shots.external";
 import { GIT_SHOTS } from "./shots.git";
 import { GUARD_SHOTS } from "./shots.guards";
+import { GRAFANA_JSON_SHOTS } from "./shots.grafana-json";
 import { HELPER_SHOTS } from "./shots.helpers";
 import { ICON_SHOTS } from "./shots.icons";
 import { importShots } from "./shots.imports";
@@ -794,6 +795,7 @@ const PAGE_SHOTS: Shot[] = [
   ...OBSERVABILITY_SHOTS,
   ...OBS_TILE_SHOTS,
   ...LIVE_BOARD_SHOTS,
+  ...GRAFANA_JSON_SHOTS,
   ...NODE_SHOTS,
   ...DOCS_SHOTS,
   ...railwayShots(overviewOps),

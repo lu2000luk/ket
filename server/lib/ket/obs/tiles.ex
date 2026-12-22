@@ -7,11 +7,13 @@ defmodule Ket.Obs.Tiles do
   (default) both. Aggregates (`trace_stats`, `log_volume`) are exact on local data (`Ket.Otel.Stats`) and computed
   from a search sample on federated sources (at most 2000 traces or 5000 log records per source; such groups
   carry `sampled: true`); lists and metrics go through `Ket.Obs.Federation`, merged and masked like `obs.query`.
-  TraceQL (`trace_stats`, `trace_list`) and PromQL (`metric`) configs run on Ket's own data only; with
+  TraceQL (`trace_stats`, `trace_list`), PromQL (`metric`), LogQL (`log_volume`, `log_stream`) and `metric` `queries`
+  (series queries of any of the three) run on Ket's own data only; with
   `source: "all"` the federated sources are listed as `skipped`. `web_vitals` reads Ket's SDK spans only.
 
   `${param}` placeholders in the config's strings are filled from `params.vars` (the dashboard's params); a filter
-  left empty is dropped, and so is a matcher whose placeholder value is left empty. KRM tiles (`metric` with
+  left empty is dropped, and so is a matcher whose placeholder value is left empty. Query-language text is filled by
+  `Ket.Obs.Tiles.Text` (Grafana's variable syntax). KRM tiles (`metric` with
   `signal: "krm"`, `node_status`, `top_processes`; 26 §16.2) read Ket's KRM tables (`Ket.Obs.Tiles.Krm`).
   """
   use Boundary,
@@ -19,8 +21,9 @@ defmodule Ket.Obs.Tiles do
     deps: [Ket.Error, Ket.Krm, Ket.Live, Ket.Obs, Ket.Obs.Federation, Ket.Obs.Query, Ket.Otel]
 
   alias Ket.Error
-  alias Ket.Obs.{Federation, PromQL, Query, TraceQL}
+  alias Ket.Obs.{Federation, LogQL, PromQL, Query, TraceQL}
   alias Ket.Obs.Tiles.Krm, as: KrmTiles
+  alias Ket.Obs.Tiles.Text
   alias Ket.Otel.{Read, Stats}
 
   @trace_sample 2000
@@ -34,14 +37,14 @@ defmodule Ket.Obs.Tiles do
   Runs tile `type` with checked `config` over `params` (`from_ms`, `to_ms`, optional `step_s`, `vars`) for env
   target `target`: `{:ok, %{"type", "result", "sources", "partial", "step_s"}}`. `opts`: `:mask` (PII policy),
   `:read_opts` (as `Ket.Obs.Federation.query/3`), `:query_opts` (TraceQL/PromQL options: `mask_pii`,
-  `masked_keys`, `timeout`), `:limits` (`max_series`, `max_points`, `max_traces`), `:timeout_ms`.
+  `masked_keys`, `timeout`), `:limits` (`max_series`, `max_points`, `max_range_days`), `:timeout_ms`.
   """
   @spec run(map(), String.t(), map(), map(), keyword()) :: {:ok, map()} | {:error, Error.t()}
   def run(target, type, config, params, opts \\ []) do
-    c = fill(config, params[:vars] || %{})
     span_s = max(div(params.to_ms - params.from_ms, 1000), 1)
     step = step(params[:step_s], span_s)
     w = %{from_ms: params.from_ms, to_ms: params.to_ms, step_s: step}
+    c = fill(config, params[:vars] || %{}, w)
 
     with {:ok, result, statuses} <- tile(type, c, w, target, opts) do
       {:ok,
@@ -67,18 +70,29 @@ defmodule Ket.Obs.Tiles do
     end
   end
 
+  @doc "What query `text` of `lang` answers once `vars` fill it, or why Ket cannot run it (`Ket.Obs.Tiles.Text.check/3`)."
+  @spec check(String.t(), String.t(), map()) ::
+          {:ok, :series | :logs | :traces} | {:error, Error.t()}
+  defdelegate check(lang, text, vars), to: Text
+
+  @doc "Query `text` of `lang` with `vars` filled in (`Ket.Obs.Tiles.Text.fill/4`), its built-ins left alone."
+  @spec fill_text(String.t(), String.t(), map()) :: String.t()
+  def fill_text(lang, text, vars), do: Text.fill(lang, text, vars)
+
   # ---- tiles ----
 
-  defp tile("trace_stats", %{"traceql" => q} = c, w, target, opts) do
-    with :ok <- local_only(c) do
-      params = %{
-        window: window(w),
-        step_ms: w.step_s * 1000,
-        max_series: opts[:limits][:max_series] || 500,
-        max_points: opts[:limits][:max_points] || 11_000
-      }
+  defp tile("trace_stats", %{"traceql" => q} = c, w, target, opts),
+    do: series_tile(target, c, [%{"lang" => "traceql", "query" => q}], w, opts)
 
-      timed_local(target, c, fn -> traceql_metrics(target, q, params, opts) end)
+  defp tile("log_volume", %{"logql" => q} = c, w, target, opts),
+    do: series_tile(target, c, [%{"lang" => "logql", "query" => q}], w, opts)
+
+  defp tile("metric", %{"queries" => [_ | _] = qs} = c, w, target, opts),
+    do: series_tile(target, c, qs, w, opts)
+
+  defp tile("log_stream", %{"logql" => q} = c, w, target, opts) do
+    with :ok <- local_only(c) do
+      timed_local(target, c, fn -> logql_logs(target, q, logql_params(c, w, opts), opts) end)
     end
   end
 
@@ -214,19 +228,8 @@ defmodule Ket.Obs.Tiles do
         KrmTiles.top_processes(target.env_id, c, w, ro(opts))
       end)
 
-  defp tile("metric", %{"promql" => q} = c, w, target, opts) do
-    with :ok <- local_only(c) do
-      params = %{
-        start: w.from_ms,
-        end: w.to_ms,
-        step: w.step_s * 1000,
-        max_series: opts[:limits][:max_series] || 500,
-        max_points: opts[:limits][:max_points] || 11_000
-      }
-
-      timed_local(target, c, fn -> promql_range(target, q, params, opts) end)
-    end
-  end
+  defp tile("metric", %{"promql" => q} = c, w, target, opts),
+    do: series_tile(target, c, [%{"lang" => "promql", "query" => q}], w, opts)
 
   defp tile("metric", c, w, target, opts) do
     query =
@@ -256,28 +259,149 @@ defmodule Ket.Obs.Tiles do
   defp tile(type, _c, _w, _target, _opts),
     do: {:error, Error.new(:invalid_input, "unknown observability tile #{inspect(type)}")}
 
-  # the query-language tiles, on Ket's own data
-  defp traceql_metrics(target, q, params, opts) do
-    with {:ok, res} <- TraceQL.metrics(target.env_id, q, params, opts[:query_opts] || []) do
-      series = Enum.map(res.series, &traceql_series/1)
-      {:ok, %{"series" => series, "truncated" => res.truncated}, length(series)}
+  # the query-language tiles, on Ket's own data: the series of every query in one chart, named by its legend
+  defp series_tile(target, c, queries, w, opts) do
+    with :ok <- local_only(c) do
+      timed_local(target, c, fn -> all_results(target, c, queries, w, opts) end)
     end
   end
 
-  defp traceql_series(s),
+  defp all_results(target, c, queries, w, opts) do
+    with {:ok, results} <- all_series(target, queries, w, opts) do
+      r = one_result(results, queries, c["legend"])
+      {:ok, r, length(r["series"])}
+    end
+  end
+
+  defp one_result(results, queries, legend) do
+    series =
+      for {r, q} <- Enum.zip(results, queries),
+          s <- r["series"],
+          do: named(s, Text.legend(q["legend"] || legend, s["labels"]))
+
+    results
+    |> Enum.reduce(&Map.merge(&2, &1, fn _k, a, b -> both(a, b) end))
+    |> Map.put("series", series)
+  end
+
+  defp named(s, nil), do: s
+  defp named(s, legend), do: Map.put(s, "legend", legend)
+
+  defp both(a, b) when is_list(a), do: a ++ b
+  defp both(a, b), do: a or b
+
+  defp all_series(target, queries, w, opts) do
+    queries
+    |> Enum.with_index(1)
+    |> Enum.reduce_while({:ok, []}, fn {%{"lang" => lang, "query" => q}, n}, {:ok, acc} ->
+      case series(lang, target, q, w, opts) do
+        {:ok, r} -> {:cont, {:ok, [r | acc]}}
+        {:error, e} when length(queries) == 1 -> {:halt, {:error, e}}
+        {:error, e} -> {:halt, {:error, %{e | message: "query #{n}: #{e.message}"}}}
+      end
+    end)
+    |> case do
+      {:ok, rs} -> {:ok, Enum.reverse(rs)}
+      err -> err
+    end
+  end
+
+  defp series("traceql", target, q, w, opts) do
+    params = Map.merge(limits(opts), %{window: window(w), step_ms: w.step_s * 1000})
+
+    with {:ok, res} <- TraceQL.metrics(target.env_id, q, params, opts[:query_opts] || []),
+         do:
+           {:ok,
+            %{"series" => Enum.map(res.series, &points_series/1), "truncated" => res.truncated}}
+  end
+
+  defp series("logql", target, q, w, opts) do
+    case LogQL.query(target.env_id, q, logql_params(%{}, w, opts), opts[:query_opts] || []) do
+      {:ok, %{series: series} = res} ->
+        {:ok, %{"series" => Enum.map(series, &points_series/1), "warnings" => res.warnings}}
+
+      {:ok, _streams} ->
+        {:error,
+         Error.new(
+           :invalid_input,
+           "LogQL: this query answers log lines, not numbers: count them, as in count_over_time(... [$__auto]), or show them in a log_stream tile"
+         )}
+
+      err ->
+        err
+    end
+  end
+
+  defp series("promql", target, q, w, opts) do
+    params =
+      Map.merge(limits(opts), %{start: w.from_ms, end: w.to_ms, step: w.step_s * 1000})
+
+    with {:ok, res} <- PromQL.query_range(target.env_id, q, params, opts[:query_opts] || []),
+         do:
+           {:ok, %{"series" => Enum.map(res.result, &prom_series/1), "warnings" => res.warnings}}
+  end
+
+  defp limits(opts),
+    do: %{
+      max_series: opts[:limits][:max_series] || 500,
+      max_points: opts[:limits][:max_points] || 11_000
+    }
+
+  defp logql_params(c, w, opts) do
+    Map.merge(limits(opts), %{
+      mode: :range,
+      window: window(w),
+      step_ms: w.step_s * 1000,
+      limit: c["limit"] || 50,
+      direction: :backward,
+      max_range_days: opts[:limits][:max_range_days] || 30
+    })
+  end
+
+  defp logql_logs(target, q, params, opts) do
+    case LogQL.query(target.env_id, q, params, opts[:query_opts] || []) do
+      {:ok, %{streams: streams}} ->
+        logs =
+          for(
+            %{labels: labels, values: values} <- streams,
+            {ns, line} <- values,
+            do: log(Map.new(labels), ns, line)
+          )
+          |> Enum.sort_by(& &1["time_ns"], :desc)
+
+        {:ok, %{"logs" => logs}, length(logs)}
+
+      {:ok, _series} ->
+        {:error,
+         Error.new(
+           :invalid_input,
+           "LogQL: this query answers numbers, not log lines: show it in a log_volume tile"
+         )}
+
+      err ->
+        err
+    end
+  end
+
+  defp log(labels, ns, line),
+    do: %{
+      "time_ns" => ns,
+      "body" => line,
+      "severity_number" => 0,
+      "severity_text" => labels["level"] || labels["severity_text"] || "",
+      "service" => labels["service_name"] || "",
+      "attributes" => labels,
+      "source" => "local",
+      "sources" => ["local"]
+    }
+
+  defp points_series(s),
     do: %{"labels" => Map.new(s.labels), "points" => Enum.map(s.points, &Tuple.to_list/1)}
 
   defp traceql_search(target, q, params, opts) do
     with {:ok, res} <- TraceQL.search(target.env_id, q, params, opts[:query_opts] || []) do
       traces = Enum.map(res.traces, &traceql_trace/1)
       {:ok, %{"traces" => traces}, length(traces)}
-    end
-  end
-
-  defp promql_range(target, q, params, opts) do
-    with {:ok, res} <- PromQL.query_range(target.env_id, q, params, opts[:query_opts] || []) do
-      series = Enum.map(res.result, &prom_series/1)
-      {:ok, %{"series" => series, "warnings" => res.warnings}, length(series)}
     end
   end
 
@@ -360,7 +484,7 @@ defmodule Ket.Obs.Tiles do
       {:error,
        Error.new(
          :invalid_input,
-         "a TraceQL or PromQL tile #{@local_only}: source is local or all"
+         "a TraceQL, PromQL or LogQL tile #{@local_only}: source is local or all"
        )}
 
   defp local_only(_c), do: :ok
@@ -551,11 +675,28 @@ defmodule Ket.Obs.Tiles do
 
   # `${name}` from the dashboard params in every string of the config; an emptied filter is dropped
   @doc false
-  def fill(config, vars) do
+  def fill(config, vars, w \\ nil) do
     config
     |> Map.new(fn
-      {"matchers", ms} when is_list(ms) -> {"matchers", fill_matchers(ms, vars)}
-      {k, v} -> {k, fill_value(v, vars, k in ["traceql", "promql"])}
+      {"matchers", ms} when is_list(ms) ->
+        {"matchers", fill_matchers(ms, vars)}
+
+      {lang, q} when lang in ~w(traceql promql logql) and is_binary(q) ->
+        {lang, Text.fill(lang, q, vars, w)}
+
+      {"legend", l} when is_binary(l) ->
+        {"legend", Text.fill("legend", l, vars, w)}
+
+      {"queries", qs} when is_list(qs) ->
+        {"queries",
+         Enum.map(qs, fn %{"lang" => lang} = q ->
+           q
+           |> Map.update!("query", &Text.fill(lang, &1, vars, w))
+           |> Map.update("legend", nil, &(&1 && Text.fill("legend", &1, vars, w)))
+         end)}
+
+      {k, v} ->
+        {k, fill_value(v, vars)}
     end)
     |> Map.reject(fn {_, v} -> is_binary(v) and String.trim(v) == "" end)
   end
@@ -566,20 +707,20 @@ defmodule Ket.Obs.Tiles do
   end
 
   defp fill_matcher([l, op, v], vars) when is_binary(v) do
-    case fill_value(v, vars, false) do
+    case fill_value(v, vars) do
       "" -> if String.contains?(v, "${"), do: nil, else: [l, op, ""]
       filled -> [l, op, filled]
     end
   end
 
-  defp fill_matcher(m, vars), do: fill_value(m, vars, false)
+  defp fill_matcher(m, vars), do: fill_value(m, vars)
 
-  defp fill_value(s, vars, quote?) when is_binary(s),
+  defp fill_value(s, vars) when is_binary(s),
     do:
       Regex.replace(~r/\$\{(\w+)\}/, s, fn _m, k ->
         case Map.fetch(vars, k) do
           {:ok, v} when is_binary(v) or is_number(v) or is_boolean(v) ->
-            escape(to_string(v), quote?)
+            to_string(v)
 
           # an unset param empties its placeholder (a filter left empty is dropped)
           _ ->
@@ -587,12 +728,8 @@ defmodule Ket.Obs.Tiles do
         end
       end)
 
-  defp fill_value(l, vars, quote?) when is_list(l), do: Enum.map(l, &fill_value(&1, vars, quote?))
-  defp fill_value(v, _vars, _quote?), do: v
-
-  # a param inside TraceQL/PromQL text stays one double-quoted string literal
-  defp escape(v, true), do: v |> String.replace("\\", "\\\\") |> String.replace("\"", "\\\"")
-  defp escape(v, false), do: v
+  defp fill_value(l, vars) when is_list(l), do: Enum.map(l, &fill_value(&1, vars))
+  defp fill_value(v, _vars), do: v
 
   defp ceil_div(a, b), do: div(a + b - 1, b)
 end

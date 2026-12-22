@@ -3,6 +3,7 @@
 
 import { isRange, type Range, rangeBounds } from "@/components/filter-bar";
 import type { IconSpec } from "@/components/icons/entity-icon";
+import { t } from "@/lib/i18n";
 import type { InsightFilter, InsightQuery, Interval } from "@/lib/insights/types";
 
 export type TileType =
@@ -21,7 +22,8 @@ export type TileType =
   | "metric"
   | "web_vitals"
   | "node_status"
-  | "top_processes";
+  | "top_processes"
+  | "unsupported";
 
 export type ActionParamType = "text" | "number" | "boolean" | "select" | "date" | "user" | "json";
 export const ACTION_PARAM_TYPES: ActionParamType[] = [
@@ -93,9 +95,13 @@ export interface DashboardVariables {
 }
 
 export interface ParamSource {
-  kind: "krm_monitor" | "krm_label";
+  kind: "krm_monitor" | "krm_label" | "prom_label" | "loki_label" | "options";
   metric?: string;
   label?: string;
+  /** prom_label, loki_label: the selector whose series or streams are asked, with `$name` of the other params */
+  query?: string;
+  /** options: the fixed values */
+  options?: string[];
   multi?: boolean;
   /** the picker's label (a template param's label); the param name otherwise */
   title?: string;
@@ -171,6 +177,18 @@ export function sqlVariables(range: Range, v: DashboardVariables, now = Date.now
     ...(v.filters?.length ? { filters: v.filters } : {}),
   };
 }
+
+/** A title with the dashboard's params in Grafana's syntax (`$node`, `${node}`, `[[node]]`) filled in. */
+export const fillTitle = (title: string, params: Record<string, unknown> | undefined) =>
+  title.replace(
+    /\$\{(\w+)(?::\w+)?\}|\$(\w+)|\[\[(\w+)\]\]/g,
+    (whole, a?: string, b?: string, c?: string) => {
+      const name = a ?? b ?? c ?? "";
+      if (!params || !Object.hasOwn(params, name)) return whole;
+      const v = params[name];
+      return v == null || v === "" ? t("dash.param_all") : String(v).split("|").join(" + ");
+    },
+  );
 
 /** Moves the tile at `from` by `by` places (clamped), for the keyboard reorder. */
 export function move<T>(list: T[], from: number, by: number): T[] {

@@ -34,8 +34,10 @@ defmodule Ket.Ops.Obs.Tile do
             "the tile's config: source (all, local or a source name); trace_stats/trace_list: service, " <>
               "span_name, status, min_duration_ms, max_duration_ms, breakdown (none, service, span_name, " <>
               "source), order (latest, slowest), limit, or traceql; log_volume/log_stream: service, " <>
-              "min_severity, contains, breakdown (severity, service, source, none), limit; metric: name, " <>
-              "matchers, aggregation, by, or promql, signal (otel, or krm for node metrics); web_vitals: " <>
+              "min_severity, contains, breakdown (severity, service, source, none), limit, or logql; metric: " <>
+              "name, matchers, aggregation, by, or promql, or queries [{lang (promql, logql, traceql), " <>
+              "query, legend}], signal (otel, or krm for node metrics); legend names query series from " <>
+              "their labels ({{instance}}); web_vitals: " <>
               "page, device, country; node_status: monitor, state, label; top_processes: monitor, by " <>
               "(cpu, memory), limit"
         },
@@ -60,7 +62,9 @@ defmodule Ket.Ops.Obs.Tile do
         params: %Schema{
           type: :object,
           additionalProperties: true,
-          description: "dashboard params filling ${name} in the config"
+          description:
+            "dashboard params filling ${name} (in query text also $name) in the config; query text also " <>
+              "takes Grafana's $__interval, $__rate_interval, $__range and $__auto"
         },
         timeout_ms: %Schema{type: :integer, minimum: 100, maximum: 60_000}
       },
@@ -84,7 +88,8 @@ defmodule Ket.Ops.Obs.Tile do
           description:
             "trace_stats: groups [{key, source, sampled, points [[t_ms, count, errors, p50, p95, p99]]}] and " <>
               "totals, or series (TraceQL); trace_list: traces; log_volume: groups [{key, source, sampled, " <>
-              "points [[t_ms, count]]}]; log_stream: logs; metric: series [{labels, points [[t_ms, value]]}]; " <>
+              "points [[t_ms, count]]}], or series (LogQL); log_stream: logs; metric: series [{labels, legend?, " <>
+              "points [[t_ms, value]]}]; " <>
               "web_vitals: vitals [{name, p75, count, good, poor, rating}]; node_status: monitors [{id, " <>
               "name, state, last_seen_at, ...}]; top_processes: processes [{monitor, pid, name, cpu, memory}]"
         },
@@ -101,12 +106,12 @@ defmodule Ket.Ops.Obs.Tile do
     description: """
     Answers one trace, log, metric or web vitals tile of a dashboard over a time range: trace_stats (rate,
     errors and p50/p95/p99 latency per bucket, by a breakdown, or a TraceQL metrics query), trace_list (latest
-    or slowest traces, or a TraceQL search), log_volume (log counts per bucket by severity, service or source),
-    log_stream (latest log lines), metric (an OTel metric by name with matchers, or PromQL; signal krm: a node
-    metric of KRM monitors), web_vitals (p75 of LCP, INP, CLS, FCP and TTFB with ratings), node_status (KRM
+    or slowest traces, or a TraceQL search), log_volume (log counts per bucket by severity, service or source, or
+    LogQL), log_stream (latest log lines, or LogQL), metric (an OTel metric by name with matchers, PromQL or
+    several queries; signal krm: a node metric), web_vitals (p75 of LCP, INP, CLS, FCP and TTFB with ratings), node_status (KRM
     monitors with state and last seen) and top_processes (the busiest processes of the nodes). source picks
     Ket's own data (local), one federated source or all; aggregates are exact on local data and sampled from
-    federated searches (sampled: true). ${name} in the config is filled from params. Without pii:read names, bodies and attributes are masked.
+    searches (sampled: true). ${name} is filled from params. Without pii:read names, bodies and attributes are masked.
     """,
     permission: "analytics:read",
     scope: :environment,
@@ -184,7 +189,11 @@ defmodule Ket.Ops.Obs.Tile do
              mask: Common.mask(actor, t),
              read_opts: Common.read_opts(actor, opts) ++ [timeout: settings["timeout_s"] * 1000],
              timeout_ms: input.timeout_ms,
-             limits: %{max_series: settings["max_series"], max_points: settings["max_points"]},
+             limits: %{
+               max_series: settings["max_series"],
+               max_points: settings["max_points"],
+               max_range_days: settings["max_range_days"]
+             },
              query_opts:
                Keyword.take(opts, [:conn, :database]) ++
                  [

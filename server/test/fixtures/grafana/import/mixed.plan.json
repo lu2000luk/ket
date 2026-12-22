@@ -1,0 +1,119 @@
+{
+  "datasources": [
+    {
+      "key": "ket-infinity",
+      "mapping": "ket",
+      "name": "ket-infinity",
+      "panels": 1,
+      "type": "yesoreyeram-infinity-datasource"
+    },
+    {
+      "key": "loki-main",
+      "mapping": "loki",
+      "name": "loki-main",
+      "panels": 1,
+      "type": "loki"
+    },
+    {
+      "key": "prom-main",
+      "mapping": "prometheus",
+      "name": "prom-main",
+      "panels": 1,
+      "type": "prometheus"
+    }
+  ],
+  "name": "Service",
+  "tiles": [
+    {
+      "construct": null,
+      "key": "g1",
+      "notes": [],
+      "panel_type": "timeseries",
+      "section": null,
+      "status": "ok",
+      "tile": {
+        "config": {
+          "queries": [
+            {
+              "lang": "promql",
+              "legend": "requests",
+              "query": "sum(rate(http_requests_total{region=\"$region\"}[$__rate_interval]))"
+            },
+            {
+              "lang": "logql",
+              "legend": "errors",
+              "query": "sum(count_over_time({service_name=\"api\"} |= \"error\" [$__auto]))"
+            }
+          ]
+        },
+        "h": 3,
+        "id": "g1",
+        "title": "Requests and errors",
+        "type": "metric",
+        "viz": {
+          "mode": "line",
+          "unit": "short"
+        },
+        "w": 12
+      },
+      "title": "Requests and errors"
+    },
+    {
+      "construct": null,
+      "key": "g2",
+      "notes": [],
+      "panel_type": "text",
+      "section": null,
+      "status": "ok",
+      "tile": {
+        "h": 2,
+        "id": "g2",
+        "text": "Call the on-call **first**.",
+        "title": "Runbook",
+        "type": "text",
+        "w": 6
+      },
+      "title": "Runbook"
+    },
+    {
+      "construct": null,
+      "key": "g3",
+      "notes": [],
+      "panel_type": "timeseries",
+      "section": null,
+      "status": "ok",
+      "tile": {
+        "h": 2,
+        "id": "g3",
+        "query": {
+          "dialect": "ketql",
+          "kind": "sql",
+          "query": "SELECT toStartOfHour(timestamp) AS time, count() AS n FROM events GROUP BY time"
+        },
+        "title": "Signups",
+        "type": "query",
+        "w": 6
+      },
+      "title": "Signups"
+    }
+  ],
+  "variables": {
+    "param_sources": {
+      "region": {
+        "kind": "options",
+        "multi": false,
+        "options": [
+          "eu",
+          "us"
+        ]
+      }
+    },
+    "params": {
+      "region": "us"
+    },
+    "range": "24h"
+  },
+  "warnings": [
+    "$host is left out: Ket has no adhoc variables"
+  ]
+}

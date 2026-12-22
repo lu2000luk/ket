@@ -167,7 +167,9 @@ defmodule Ket.Obs.TraceQL do
     end
   end
 
-  defp metrics_only(%{metrics: nil}),
+  @doc false
+  # a parsed query as a metrics query, or why it is none
+  def metrics_only(%{metrics: nil}),
     do:
       {:error,
        Error.new(
@@ -175,7 +177,7 @@ defmodule Ket.Obs.TraceQL do
          "TraceQL: a metrics query ends in a metrics function such as rate()"
        )}
 
-  defp metrics_only(%{expr: expr, stages: []} = ast) do
+  def metrics_only(%{expr: expr, stages: []} = ast) do
     if simple?(expr),
       do: {:ok, ast},
       else:
@@ -187,7 +189,7 @@ defmodule Ket.Obs.TraceQL do
          )}
   end
 
-  defp metrics_only(_ast),
+  def metrics_only(_ast),
     do:
       {:error,
        Error.new(

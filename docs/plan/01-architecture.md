@@ -1349,6 +1349,7 @@ All env vars, validated at boot by `Ket.Config` (NimbleOptions); invalid config 
 | `KET_WORKERD_MODE` | `process` (the image and compose set `nocgroup`) | `process`, `sidecar` (k8s, accepted once the Helm chart lands), `nocgroup` (no cgroup delegation; the non-root image) |
 | `KET_WEBHOOKS_ALLOW_PRIVATE_NETWORK` | `false` | outbound webhooks may reach RFC 1918 / CGNAT / ULA targets; loopback and metadata stay blocked (§13) |
 | `KET_EXPORTS_ALLOW_PRIVATE_NETWORK` | `false` | batch export destinations (02 §12.1) may be RFC 1918 / CGNAT / ULA hosts, e.g. a MinIO on the same network; loopback and metadata stay blocked (§13) |
+| `KET_GRAFANA_IMPORT_MAX_KB` / `KET_GRAFANA_IMPORT_TIMEOUT_MS` | `8192` / `15000` | Grafana dashboard JSON imported from a URL (26 §19.2): the largest file read and how long Ket waits for it |
 | `KET_SOURCE_URL` | — (not shown) | AGPL §13 source link of the running build (08 §9.8): `GET /api/v1/instance` `source_url`, login page, dashboard footer. Added (Milestone B, #98): no upstream default yet, unset hides the link |
 | `KET_DOCS_URL` | `<KET_PUBLIC_URL>/docs` | base of the bundled markdown docs for error `type` URLs and UI links (R-4, OD-75) |
 | `KET_DOCS_UPSTREAM` | — | URL of the `ket-docs` container; set → `/docs/` is streamed to it, unset → raw bundled markdown (R-50, 30 §13); `ket-setup` sets it from `[docs]` |

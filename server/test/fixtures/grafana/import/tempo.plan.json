@@ -1,0 +1,80 @@
+{
+  "datasources": [
+    {
+      "key": "tempo-main",
+      "mapping": "tempo",
+      "name": "tempo-main",
+      "panels": 3,
+      "type": "tempo"
+    }
+  ],
+  "name": "Traces",
+  "tiles": [
+    {
+      "construct": null,
+      "key": "g1",
+      "notes": [],
+      "panel_type": "timeseries",
+      "section": null,
+      "status": "ok",
+      "tile": {
+        "config": {
+          "traceql": "{ kind = server } | rate() by (resource.service.name)"
+        },
+        "h": 3,
+        "id": "g1",
+        "title": "Request rate",
+        "type": "trace_stats",
+        "viz": {
+          "mode": "line",
+          "unit": "reqps"
+        },
+        "w": 6
+      },
+      "title": "Request rate"
+    },
+    {
+      "construct": null,
+      "key": "g2",
+      "notes": [],
+      "panel_type": "table",
+      "section": null,
+      "status": "ok",
+      "tile": {
+        "config": {
+          "limit": 40,
+          "traceql": "{ resource.service.name = \"checkout\" && duration > 500ms }"
+        },
+        "h": 3,
+        "id": "g2",
+        "title": "Slow checkouts",
+        "type": "trace_list",
+        "w": 6
+      },
+      "title": "Slow checkouts"
+    },
+    {
+      "construct": null,
+      "key": "g3",
+      "notes": [
+        "Ket has no nodeGraph chart"
+      ],
+      "panel_type": "nodeGraph",
+      "section": null,
+      "status": "text",
+      "tile": {
+        "h": 4,
+        "id": "g3",
+        "text": "**Service map**\n\nKet has no nodeGraph chart.",
+        "title": "Service map",
+        "type": "text",
+        "w": 12
+      },
+      "title": "Service map"
+    }
+  ],
+  "variables": {
+    "range": "24h"
+  },
+  "warnings": []
+}

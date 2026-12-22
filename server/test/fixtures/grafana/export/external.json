@@ -1,0 +1,177 @@
+{
+  "dashboard": {
+    "__inputs": [
+      {
+        "description": "",
+        "label": "Ket Prometheus",
+        "name": "DS_KET_PROMETHEUS",
+        "pluginId": "prometheus",
+        "pluginName": "Prometheus",
+        "type": "datasource"
+      },
+      {
+        "description": "",
+        "label": "Ket Tempo",
+        "name": "DS_KET_TEMPO",
+        "pluginId": "tempo",
+        "pluginName": "Tempo",
+        "type": "datasource"
+      }
+    ],
+    "annotations": {
+      "list": []
+    },
+    "editable": true,
+    "graphTooltip": 1,
+    "ket": {
+      "live": false,
+      "live_step": 5,
+      "live_window_s": 900,
+      "variables": {
+        "range": "24h"
+      }
+    },
+    "links": [],
+    "panels": [
+      {
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${DS_KET_PROMETHEUS}"
+        },
+        "fieldConfig": {
+          "defaults": {
+            "custom": {
+              "drawStyle": "line",
+              "fillOpacity": 0,
+              "lineWidth": 1
+            }
+          },
+          "overrides": []
+        },
+        "gridPos": {
+          "h": 8,
+          "w": 12,
+          "x": 0,
+          "y": 0
+        },
+        "id": 1,
+        "ket": {
+          "hash": "d090dcf58795cf3f",
+          "tile": {
+            "config": {
+              "connector": "prod-prom",
+              "op": "query_range",
+              "query": "up"
+            },
+            "h": 3,
+            "id": "t1",
+            "title": "Tile 1",
+            "type": "external",
+            "w": 6
+          }
+        },
+        "options": {
+          "legend": {
+            "displayMode": "list",
+            "placement": "bottom",
+            "showLegend": true
+          },
+          "tooltip": {
+            "mode": "multi",
+            "sort": "desc"
+          }
+        },
+        "targets": [
+          {
+            "datasource": {
+              "type": "prometheus",
+              "uid": "${DS_KET_PROMETHEUS}"
+            },
+            "expr": "up",
+            "range": true,
+            "refId": "A"
+          }
+        ],
+        "title": "Tile 1",
+        "type": "timeseries"
+      },
+      {
+        "datasource": {
+          "type": "tempo",
+          "uid": "${DS_KET_TEMPO}"
+        },
+        "fieldConfig": {
+          "defaults": {},
+          "overrides": []
+        },
+        "gridPos": {
+          "h": 8,
+          "w": 12,
+          "x": 12,
+          "y": 0
+        },
+        "id": 2,
+        "ket": {
+          "hash": "a8d6bb9382b6cc8f",
+          "tile": {
+            "config": {
+              "connector": "tempo",
+              "op": "search",
+              "query": "{ status = error }"
+            },
+            "h": 3,
+            "id": "t2",
+            "title": "Tile 2",
+            "type": "external",
+            "w": 6
+          }
+        },
+        "options": {
+          "showHeader": true
+        },
+        "targets": [
+          {
+            "datasource": {
+              "type": "tempo",
+              "uid": "${DS_KET_TEMPO}"
+            },
+            "limit": 20,
+            "query": "{ status = error }",
+            "queryType": "traceql",
+            "refId": "A",
+            "tableType": "traces"
+          }
+        ],
+        "title": "Tile 2",
+        "type": "table"
+      }
+    ],
+    "refresh": "",
+    "schemaVersion": 39,
+    "tags": [
+      "ket"
+    ],
+    "templating": {
+      "list": []
+    },
+    "time": {
+      "from": "now-24h",
+      "to": "now"
+    },
+    "timezone": "browser",
+    "title": "Board",
+    "uid": "dsh_01h455vb4pex5vsknk084sn02q"
+  },
+  "notes": [
+    {
+      "note": "queries the connector prod-prom in Ket: pick that prometheus data source when Grafana imports the file",
+      "tile_id": "t1",
+      "title": "Tile 1"
+    },
+    {
+      "note": "queries the connector tempo in Ket: pick that tempo data source when Grafana imports the file",
+      "tile_id": "t2",
+      "title": "Tile 2"
+    }
+  ]
+}
