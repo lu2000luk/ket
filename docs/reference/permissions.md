@@ -215,8 +215,8 @@ Each Op page names its permission. The Roles column names the built-in roles gra
 | <a id="alerts-delete"></a>`alerts:delete` |  | `owner`, `admin`, `project_admin` | 0 |
 | <a id="alerts-deploy"></a>`alerts:deploy` |  | `owner`, `admin`, `project_admin`, `developer` | 0 |
 | <a id="alerts-admin"></a>`alerts:admin` |  | `owner`, `admin`, `project_admin` | 0 |
-| <a id="compliance-read"></a>`compliance:read` |  | `owner`, `admin`, `project_admin` | 11 |
-| <a id="compliance-write"></a>`compliance:write` |  | `owner`, `admin`, `project_admin` | 0 |
+| <a id="compliance-read"></a>`compliance:read` |  | `owner`, `admin`, `project_admin` | 13 |
+| <a id="compliance-write"></a>`compliance:write` |  | `owner`, `admin`, `project_admin` | 7 |
 | <a id="compliance-delete"></a>`compliance:delete` |  | `owner`, `admin`, `project_admin` | 0 |
 | <a id="compliance-deploy"></a>`compliance:deploy` |  | `owner`, `admin`, `project_admin` | 0 |
 | <a id="compliance-admin"></a>`compliance:admin` | yes | `owner`, `admin` | 10 |
@@ -270,8 +270,8 @@ Each Op page names its permission. The Roles column names the built-in roles gra
 | <a id="releases-delete"></a>`releases:delete` |  | `owner`, `admin`, `project_admin` | 0 |
 | <a id="releases-deploy"></a>`releases:deploy` |  | `owner`, `admin`, `project_admin`, `developer` | 0 |
 | <a id="releases-admin"></a>`releases:admin` |  | `owner`, `admin`, `project_admin` | 0 |
-| <a id="dsr-read"></a>`dsr:read` |  | `owner`, `admin`, `project_admin` | 2 |
-| <a id="dsr-write"></a>`dsr:write` |  | `owner`, `admin`, `project_admin` | 3 |
+| <a id="dsr-read"></a>`dsr:read` |  | `owner`, `admin`, `project_admin` | 4 |
+| <a id="dsr-write"></a>`dsr:write` |  | `owner`, `admin`, `project_admin` | 10 |
 | <a id="dsr-delete"></a>`dsr:delete` |  | `owner`, `admin`, `project_admin` | 0 |
 | <a id="dsr-deploy"></a>`dsr:deploy` |  | `owner`, `admin`, `project_admin` | 0 |
 | <a id="dsr-admin"></a>`dsr:admin` |  | `owner`, `admin`, `project_admin` | 0 |

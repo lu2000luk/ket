@@ -14,6 +14,7 @@ defmodule KetWeb do
       Ket.Computed,
       Ket.Config,
       Ket.Crashes,
+      Ket.DataRequests,
       Ket.Docs,
       Ket.Error,
       Ket.Feedback,

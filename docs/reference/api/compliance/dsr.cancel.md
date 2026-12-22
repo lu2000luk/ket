@@ -19,9 +19,10 @@ POST /api/v1/environments/{env_id}/dsr/{id}/cancel
 | MCP tool | [`dsr_cancel`](../../mcp/compliance.md#dsr_cancel) |
 
 Cancels a data subject request that has not started its work yet (status received or resolving), or withdraws
-an object or restrict request at any time: the person's new data is accepted again. An erasure or export that
-is already running cannot be undone (conflict). Returns the request with status canceled. Agents need a human
-confirmation (withdrawing an objection resumes processing of the person's data).
+an object, restrict, opt_out_sale or limit_sensitive request at any time: the person's new data is accepted and
+used again (a withdrawn opt-out leaves the consent record of marketing denied until their next choice). An
+erasure or export that is already running cannot be undone (conflict). Returns the request with status canceled.
+Agents need a human confirmation (withdrawing an objection resumes processing of the person's data).
 
 ## Parameters
 
@@ -46,12 +47,14 @@ Response `200`:
 ```json
 {
   "completed_at": null,
+  "contact": "none",
   "deadline_at": "2026-12-21T10:00:00.000000Z",
   "env_id": "env_01h455vb4pex5vsknk084sn02q",
   "error": null,
   "export_expires_at": null,
   "export_ready": false,
   "id": "dsr_01h455vb4pex5vsknk084sn02q",
+  "jurisdiction": "gdpr",
   "logically_done_at": null,
   "options": {
     "include_derived": true,
@@ -67,6 +70,7 @@ Response `200`:
     "kind": "app_user_id",
     "value": "u_123"
   },
+  "submission_id": null,
   "tasks": [],
   "type": "object"
 }

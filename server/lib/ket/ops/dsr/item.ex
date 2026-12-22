@@ -2,7 +2,7 @@ defmodule Ket.Ops.Dsr.Item do
   @moduledoc "A data subject request as the `dsr.*` Ops return it (06 §5.6.1)."
   require OpenApiSpex
 
-  alias Ket.Compliance.DSR
+  alias Ket.Compliance.{DSR, Jurisdictions}
   alias OpenApiSpex.Schema
 
   @time %Schema{type: :string, format: :"date-time", nullable: true}
@@ -23,7 +23,23 @@ defmodule Ket.Ops.Dsr.Item do
         }
       },
       reference: %Schema{type: :string, nullable: true},
-      region: %Schema{type: :string, nullable: true, enum: DSR.regions()},
+      region: %Schema{
+        type: :string,
+        nullable: true,
+        enum: DSR.regions(),
+        description: "older name of jurisdiction, null for the ones it lacks"
+      },
+      jurisdiction: %Schema{type: :string, nullable: true, enum: Jurisdictions.names()},
+      submission_id: %Schema{
+        type: :string,
+        nullable: true,
+        description: "the data request form submission it came from (`dss_`)"
+      },
+      contact: %Schema{
+        type: :string,
+        enum: ~w(none email),
+        description: "email: Ket tells the requester when it is done"
+      },
       options: %Schema{type: :object, additionalProperties: true},
       requested_by: %Schema{type: :string},
       requested_at: @time,
@@ -74,6 +90,9 @@ defmodule Ket.Ops.Dsr.Item do
       },
       reference: r.reference,
       region: r.region,
+      jurisdiction: r.jurisdiction || r.region,
+      submission_id: r.submission_id,
+      contact: r.contact,
       options: r.options,
       requested_by: r.requested_by,
       requested_at: r.requested_at,
@@ -106,6 +125,9 @@ defmodule Ket.Ops.Dsr.Item do
           subject: %{kind: "app_user_id", value: "u_123"},
           reference: "ZD-4411",
           region: "gdpr",
+          jurisdiction: "gdpr",
+          submission_id: nil,
+          contact: "none",
           options: %{"retain_consent_proof" => true, "include_derived" => true},
           requested_by: "key_01h455vb4pex5vsknk084sn02q",
           requested_at: "2026-11-21T10:00:00.000000Z",

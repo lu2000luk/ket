@@ -96,6 +96,10 @@ Every decision sends a `$consent` record, even while analytics is denied. The ed
 stored in `consent_records` for 5 years (pseudonymized, not deleted, when the user is erased). Read it with
 `consent_records.list` (filters: time, user, source, region; ids are masked without `pii:read`).
 
+A request not to sell or share data ([data request forms](../guides/data-request-form.md), `dsr.create` with type
+`opt_out_sale`) adds a record with source `dsr` that denies marketing, and the edge denies marketing for that person
+from then on, whatever the SDK sends, until the request is withdrawn.
+
 ## Backends
 
 Server SDKs send the user's recorded consent per event (`consent: { analytics: true, … }` in `@ket/js/node`,

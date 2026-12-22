@@ -19,7 +19,14 @@ defmodule Mix.Tasks.Ket.Gen.Compliance do
      "the request is done (`completed_at`); `dsr.get` links the completion report"},
     {"dsr.export_ready",
      "an access export can be downloaded (`download_url`, `download_expires_at`)"},
-    {"dsr.failed", "the request gave up after its retries (`error`)"}
+    {"dsr.failed", "the request gave up after its retries (`error`)"},
+    {"dsr.overdue",
+     "an open request or undecided form submission is 7 days from its deadline (`stage` `due_soon`) or at it " <>
+       "(`overdue`)"},
+    {"dsr_submission.received", "somebody sent a data request form"},
+    {"dsr_submission.verified", "the requester proved the email address or signed in"},
+    {"dsr_submission.needs_review", "a submission waits for a member's decision"},
+    {"dsr.form_flood", "a form reached its hourly limit"}
   ]
 
   @impl true

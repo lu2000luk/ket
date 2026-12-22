@@ -32,7 +32,7 @@ defmodule Ket.Storage.Encrypted do
   @version 1
   @chunk 65_536
   @tag 16
-  @kinds ~w(crash-dumps attachments feedback-media replay exports ai-bodies audience-lists)
+  @kinds ~w(crash-dumps attachments feedback-media replay exports ai-bodies audience-lists dsr-files)
 
   @doc "The object kinds sealed by default (the `Ket.Storage.key/5` kind segment)."
   @spec kinds() :: [String.t()]

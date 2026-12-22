@@ -438,11 +438,29 @@ export const OPS = {
   "docs.search": ["GET", "/orgs/{org_id}/docs/search", "Search the Ket docs"],
   "docs.sections": ["GET", "/orgs/{org_id}/docs/sections", "Browse the Ket docs tree"],
   "docs.status": ["GET", "/orgs/{org_id}/docs/status", "Where the agent's docs come from"],
+  "dsr_forms.close": ["POST", "/environments/{env_id}/dsr_forms/{id}/close", "Close a data request form"],
+  "dsr_forms.create": ["POST", "/environments/{env_id}/dsr_forms", "Create a data request form"],
+  "dsr_forms.delete": ["DELETE", "/environments/{env_id}/dsr_forms/{id}", "Delete a data request form"],
+  "dsr_forms.duplicate": ["POST", "/environments/{env_id}/dsr_forms/{id}/duplicate", "Copy a data request form"],
+  "dsr_forms.get": ["GET", "/environments/{env_id}/dsr_forms/{id}", "Read a data request form"],
+  "dsr_forms.list": ["GET", "/environments/{env_id}/dsr_forms", "List data request forms"],
+  "dsr_forms.preview": ["GET", "/environments/{env_id}/dsr_forms/{id}/preview", "Preview a data request form"],
+  "dsr_forms.publish": ["POST", "/environments/{env_id}/dsr_forms/{id}/publish", "Publish a data request form"],
+  "dsr_forms.update": ["PATCH", "/environments/{env_id}/dsr_forms/{id}", "Change a data request form"],
+  "dsr_submissions.accept": ["POST", "/environments/{env_id}/dsr_submissions/{id}/accept", "Accept a data request submission"],
+  "dsr_submissions.create": ["POST", "/environments/{env_id}/dsr_submissions", "Submit a data request form"],
+  "dsr_submissions.get": ["GET", "/environments/{env_id}/dsr_submissions/{id}", "Read a data request submission"],
+  "dsr_submissions.list": ["GET", "/environments/{env_id}/dsr_submissions", "List data request submissions"],
+  "dsr_submissions.mark_spam": ["POST", "/environments/{env_id}/dsr_submissions/{id}/spam", "Mark a data request submission as spam"],
+  "dsr_submissions.reject": ["POST", "/environments/{env_id}/dsr_submissions/{id}/reject", "Reject a data request submission"],
+  "dsr_submissions.request_info": ["POST", "/environments/{env_id}/dsr_submissions/{id}/request_info", "Ask a requester for more information"],
+  "dsr_submissions.resend_verification": ["POST", "/environments/{env_id}/dsr_submissions/{id}/resend_verification", "Send a requester's confirmation again"],
   "dsr.cancel": ["POST", "/environments/{env_id}/dsr/{id}/cancel", "Cancel a data subject request"],
   "dsr.create": ["POST", "/environments/{env_id}/dsr", "Create a data subject request"],
   "dsr.download": ["GET", "/environments/{env_id}/dsr/{id}/download", "Download an access request's export"],
   "dsr.get": ["GET", "/environments/{env_id}/dsr/{id}", "Read a data subject request"],
   "dsr.list": ["GET", "/environments/{env_id}/dsr", "List data subject requests"],
+  "dsr.update_status": ["POST", "/environments/{env_id}/dsr/{id}/status", "Move a manual data subject request"],
   "edge.api_v1_messaging_callbacks_provider_chn_id_.post": ["POST", "/messaging/callbacks/{provider}/{chn_id}", "Email provider callback"],
   "edge.api_v1_objects_token_.get": ["GET", "/objects/{token}", "Download a stored object (presigned link)"],
   "edge.api_v1_uploads_token_.put": ["PUT", "/uploads/{token}", "Upload an object (presigned link)"],
@@ -1163,4 +1181,4 @@ export const OPS = {
 export type OpName = keyof typeof OPS;
 
 /** Every permission an Op checks (x-ket-permission), sorted: the API key grant editor's catalog. */
-export const PERMISSIONS = ["ad_spend:delete","ad_spend:read","ad_spend:write","agent:admin","agent:read","agent:write","ai:admin","ai:read","ai:write","alerts:read","alerts:write","analytics:read","analytics:write","artifacts:read","artifacts:write","audiences:sync","audit:read","backups:admin","backups:delete","backups:read","backups:write","cohorts:read","cohorts:write","compliance:admin","compliance:read","computed:read","computed:write","config:read","config:write","connectors:admin","connectors:read","connectors:write","crashes:admin","crashes:read","dashboards:share","data:export","dsr:read","dsr:write","events:read","events:write","experiments:read","experiments:write","feedback:read","feedback:write","flags:read","flags:write","insights:admin","insights:read","insights:write","instance:admin","instance:read","integrations:admin","integrations:delete","integrations:read","integrations:write","issues:admin","issues:read","issues:write","jobs:write","keys:read","keys:write","mcp:admin","mcp:connect","mcp:read","members:admin","members:delete","members:read","members:write","messaging:admin","messaging:read","messaging:send","messaging:write","monitors:admin","monitors:delete","monitors:read","monitors:write","offers:read","offers:write","pipelines:read","pipelines:write","projects:admin","projects:read","projects:write","releases:read","releases:write","scripts:admin","scripts:deploy","scripts:read","scripts:write","secrets:read","secrets:reveal","secrets:write","sql:read","surveys:read","surveys:write","ui:deploy","ui:read","ui:write","users:delete","users:read","users:write"] as const;
+export const PERMISSIONS = ["ad_spend:delete","ad_spend:read","ad_spend:write","agent:admin","agent:read","agent:write","ai:admin","ai:read","ai:write","alerts:read","alerts:write","analytics:read","analytics:write","artifacts:read","artifacts:write","audiences:sync","audit:read","backups:admin","backups:delete","backups:read","backups:write","cohorts:read","cohorts:write","compliance:admin","compliance:read","compliance:write","computed:read","computed:write","config:read","config:write","connectors:admin","connectors:read","connectors:write","crashes:admin","crashes:read","dashboards:share","data:export","dsr:read","dsr:write","events:read","events:write","experiments:read","experiments:write","feedback:read","feedback:write","flags:read","flags:write","insights:admin","insights:read","insights:write","instance:admin","instance:read","integrations:admin","integrations:delete","integrations:read","integrations:write","issues:admin","issues:read","issues:write","jobs:write","keys:read","keys:write","mcp:admin","mcp:connect","mcp:read","members:admin","members:delete","members:read","members:write","messaging:admin","messaging:read","messaging:send","messaging:write","monitors:admin","monitors:delete","monitors:read","monitors:write","offers:read","offers:write","pipelines:read","pipelines:write","projects:admin","projects:read","projects:write","releases:read","releases:write","scripts:admin","scripts:deploy","scripts:read","scripts:write","secrets:read","secrets:reveal","secrets:write","sql:read","surveys:read","surveys:write","ui:deploy","ui:read","ui:write","users:delete","users:read","users:write"] as const;

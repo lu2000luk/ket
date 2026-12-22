@@ -19,6 +19,9 @@ defmodule Ket.Compliance.DSR.Request do
     field :options, Ket.Types.JSON, default: %{}
     field :reference, :string
     field :region, :string
+    field :jurisdiction, :string
+    field :submission_id, Ket.ID.Type, prefix: "dss"
+    field :contact, :string, default: "none"
     field :requested_by, :string
     field :requested_at, :utc_datetime_usec
     field :deadline_at, :utc_datetime_usec

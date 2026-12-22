@@ -22,6 +22,16 @@ Ket has no formal support or security-patch policy (OD-80): fixes ship when they
 vendor and patch-management evidence, watch the repository for releases, and record each upgrade decision. The
 evidence pack's `version.json` states the installed version.
 
+## Requests from data subjects
+
+People can ask for their data, its deletion or an opt-out on a [data request form](../../guides/data-request-form.md).
+Ket checks who asks, sets the deadline of their jurisdiction and warns you before it passes (`dsr.overdue`). Requests that
+reach you another way go in with `dsr.create`. Keep these up to date:
+
+- the form's jurisdictions and deadlines, compared with the laws that apply to you;
+- property definitions tagged `special` or `sensitive`: a request to limit sensitive data acts on those only;
+- somebody who reads `dsr_submissions.list`: erasures and corrections wait for a member by default.
+
 ## Data residency checklist
 
 Everything runs where you deploy it; one install is one region. Multi-region means several independent

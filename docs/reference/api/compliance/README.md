@@ -28,6 +28,24 @@
 | [`dsr.download`](dsr.download.md) | `GET /api/v1/environments/{env_id}/dsr/{id}/download` | Download an access request's export |
 | [`dsr.get`](dsr.get.md) | `GET /api/v1/environments/{env_id}/dsr/{id}` | Read a data subject request |
 | [`dsr.list`](dsr.list.md) | `GET /api/v1/environments/{env_id}/dsr` | List data subject requests |
+| [`dsr.update_status`](dsr.update_status.md) | `POST /api/v1/environments/{env_id}/dsr/{id}/status` | Move a manual data subject request |
+| [`dsr_forms.close`](dsr_forms.close.md) | `POST /api/v1/environments/{env_id}/dsr_forms/{id}/close` | Close a data request form |
+| [`dsr_forms.create`](dsr_forms.create.md) | `POST /api/v1/environments/{env_id}/dsr_forms` | Create a data request form |
+| [`dsr_forms.delete`](dsr_forms.delete.md) | `DELETE /api/v1/environments/{env_id}/dsr_forms/{id}` | Delete a data request form |
+| [`dsr_forms.duplicate`](dsr_forms.duplicate.md) | `POST /api/v1/environments/{env_id}/dsr_forms/{id}/duplicate` | Copy a data request form |
+| [`dsr_forms.get`](dsr_forms.get.md) | `GET /api/v1/environments/{env_id}/dsr_forms/{id}` | Read a data request form |
+| [`dsr_forms.list`](dsr_forms.list.md) | `GET /api/v1/environments/{env_id}/dsr_forms` | List data request forms |
+| [`dsr_forms.preview`](dsr_forms.preview.md) | `GET /api/v1/environments/{env_id}/dsr_forms/{id}/preview` | Preview a data request form |
+| [`dsr_forms.publish`](dsr_forms.publish.md) | `POST /api/v1/environments/{env_id}/dsr_forms/{id}/publish` | Publish a data request form |
+| [`dsr_forms.update`](dsr_forms.update.md) | `PATCH /api/v1/environments/{env_id}/dsr_forms/{id}` | Change a data request form |
+| [`dsr_submissions.accept`](dsr_submissions.accept.md) | `POST /api/v1/environments/{env_id}/dsr_submissions/{id}/accept` | Accept a data request submission |
+| [`dsr_submissions.create`](dsr_submissions.create.md) | `POST /api/v1/environments/{env_id}/dsr_submissions` | Submit a data request form |
+| [`dsr_submissions.get`](dsr_submissions.get.md) | `GET /api/v1/environments/{env_id}/dsr_submissions/{id}` | Read a data request submission |
+| [`dsr_submissions.list`](dsr_submissions.list.md) | `GET /api/v1/environments/{env_id}/dsr_submissions` | List data request submissions |
+| [`dsr_submissions.mark_spam`](dsr_submissions.mark_spam.md) | `POST /api/v1/environments/{env_id}/dsr_submissions/{id}/spam` | Mark a data request submission as spam |
+| [`dsr_submissions.reject`](dsr_submissions.reject.md) | `POST /api/v1/environments/{env_id}/dsr_submissions/{id}/reject` | Reject a data request submission |
+| [`dsr_submissions.request_info`](dsr_submissions.request_info.md) | `POST /api/v1/environments/{env_id}/dsr_submissions/{id}/request_info` | Ask a requester for more information |
+| [`dsr_submissions.resend_verification`](dsr_submissions.resend_verification.md) | `POST /api/v1/environments/{env_id}/dsr_submissions/{id}/resend_verification` | Send a requester's confirmation again |
 | [`env_data_keys.list`](env_data_keys.list.md) | `GET /api/v1/environments/{env_id}/data_keys` | List an environment's object encryption keys |
 | [`env_data_keys.rotate`](env_data_keys.rotate.md) | `POST /api/v1/environments/{env_id}/data_keys/rotate` | Rotate an environment's object encryption key |
 | [`pii_findings.list`](pii_findings.list.md) | `GET /api/v1/environments/{env_id}/pii-findings` | List sampled PII findings (the PII review queue) |

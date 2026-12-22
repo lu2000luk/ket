@@ -14,12 +14,12 @@ Ops are MCP tools: see the [MCP reference](../mcp/README.md). The machine-readab
 | [ai](ai/README.md) | 152 |  |
 | [api](api/README.md) | 12 | App API plumbing: the batch call and this document |
 | [cohorts](cohorts/README.md) | 13 |  |
-| [compliance](compliance/README.md) | 33 |  |
+| [compliance](compliance/README.md) | 51 |  |
 | [computed](computed/README.md) | 5 |  |
 | [connectors](connectors/README.md) | 11 |  |
 | [crashes](crashes/README.md) | 50 |  |
 | [docs](docs/README.md) | 10 |  |
-| [edge](edge/README.md) | 43 | SDK and app endpoints |
+| [edge](edge/README.md) | 51 | SDK and app endpoints |
 | [events](events/README.md) | 43 |  |
 | [experiments](experiments/README.md) | 52 |  |
 | [exports](exports/README.md) | 18 |  |

@@ -5,7 +5,7 @@ defmodule Ket.Ops.Dsr.Create do
   complete at once. The audit row names the type and subject kind, never the subject's id.
   """
 
-  alias Ket.Compliance.DSR
+  alias Ket.Compliance.{DSR, Jurisdictions}
   alias Ket.Error
   alias Ket.Ops.Dsr.Item
   alias OpenApiSpex.Schema
@@ -39,9 +39,20 @@ defmodule Ket.Ops.Dsr.Create do
         deadline_at: %Schema{
           type: :string,
           format: :"date-time",
-          description: "default: the region's SLA (gdpr 30 days, ccpa 45, lgpd 15)"
+          description:
+            "default: the jurisdiction's time for the type (gdpr 30 days, ccpa and us_state 45, lgpd 15; the two " <>
+              "opt-outs 15 business days, an appeal 45 days)"
         },
-        region: %Schema{type: :string, enum: DSR.regions(), description: "the SLA; default gdpr"},
+        jurisdiction: %Schema{
+          type: :string,
+          enum: Jurisdictions.names(),
+          description: "whose law applies; sets the deadline; default gdpr"
+        },
+        region: %Schema{
+          type: :string,
+          enum: DSR.regions(),
+          description: "older name of jurisdiction, which wins"
+        },
         options: %Schema{
           type: :object,
           properties: %{
@@ -72,7 +83,9 @@ defmodule Ket.Ops.Dsr.Create do
     dsr.download), erase (deletes their events, profile, sessions, crashes, feedback, AI requests and bodies,
     script invocations, User Store, computed values, cohort memberships and objects across every store, and blocks
     late data from before the request), object or restrict (drops their new data until dsr.cancel withdraws it),
-    rectify (sets rectify.set on their profile; app_user_id or anonymous_id only). The work runs in the background:
+    rectify (sets rectify.set on their profile; app_user_id or anonymous_id only), opt_out_sale (records marketing
+    consent denied; no marketing messages, audiences or ad exports), limit_sensitive (sensitive properties are erased
+    and dropped from now on), appeal or manual (members work it: dsr.update_status). The work runs in the background:
     poll dsr.get or subscribe to the dsr.* webhooks. An open request of the same type for the same person is
     returned instead of a new one. Agents need a human confirmation.
     """,
@@ -106,6 +119,7 @@ defmodule Ket.Ops.Dsr.Create do
       reference: input.reference,
       deadline_at: input.deadline_at,
       region: input.region,
+      jurisdiction: input.jurisdiction,
       options: input.options
     }
 
