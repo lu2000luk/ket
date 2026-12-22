@@ -8,6 +8,7 @@ import { Page, PageHeader, When } from "@/components/scripts/parts";
 import { QueryError } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { CodeBlock } from "@/components/ui/code-block";
 import {
   Dialog,
   DialogClose,
@@ -162,9 +163,7 @@ function Secrets() {
             <DialogDescription>{t("secrets.revealed_body")}</DialogDescription>
           </DialogHeader>
           <DialogPanel>
-            <pre className="overflow-auto rounded-md border bg-muted p-3 font-mono text-xs">
-              {revealed?.value}
-            </pre>
+            <CodeBlock label={revealed?.name ?? ""} text={revealed?.value ?? ""} />
           </DialogPanel>
           <DialogFooter>
             <DialogClose render={<Button />}>{t("common.close")}</DialogClose>

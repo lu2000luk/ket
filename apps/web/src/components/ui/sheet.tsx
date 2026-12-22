@@ -1,5 +1,5 @@
 // Sheet / drawer (DESIGN.md "Lists → detail", "Drawers", motion rules): a Base UI dialog pinned to one edge. It slides
-// in 180 ms with --ease-out from its own edge (transform + opacity only), Esc and the backdrop close it. Right
+// from its own edge on the gentle spring (which never overshoots: no gap opens at the edge), Esc and the backdrop close it. Right
 // drawers are 480 (quick look), 560 (entity edit) or 720 (JSON, diff) wide, never closer than 48 to the left edge;
 // the header is sticky and can carry prev/next (j/k) for stepping through the list it was opened from.
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
@@ -16,10 +16,10 @@ export const SheetClose: typeof DialogPrimitive.Close = DialogPrimitive.Close;
 
 const SIDE = {
   right:
-    "inset-y-0 end-0 h-dvh w-[min(calc(100vw-48px),var(--sheet-w,480px))] border-s data-starting-style:translate-x-8 data-ending-style:translate-x-8 rtl:data-starting-style:-translate-x-8 rtl:data-ending-style:-translate-x-8",
-  left: "inset-y-0 start-0 h-dvh w-[min(100vw,var(--sheet-w,var(--sidebar-w)))] border-e data-starting-style:-translate-x-8 data-ending-style:-translate-x-8 rtl:data-starting-style:translate-x-8 rtl:data-ending-style:translate-x-8",
+    "inset-y-0 end-0 h-dvh w-[min(calc(100vw-48px),var(--sheet-w,480px))] border-s data-starting-style:translate-x-full data-ending-style:translate-x-full rtl:data-starting-style:-translate-x-full rtl:data-ending-style:-translate-x-full",
+  left: "inset-y-0 start-0 h-dvh w-[min(100vw,var(--sheet-w,var(--sidebar-w)))] border-e data-starting-style:-translate-x-full data-ending-style:-translate-x-full rtl:data-starting-style:translate-x-full rtl:data-ending-style:translate-x-full",
   bottom:
-    "inset-x-0 bottom-0 max-h-[85dvh] rounded-t-3xl border-t data-starting-style:translate-y-8 data-ending-style:translate-y-8",
+    "inset-x-0 bottom-0 max-h-[85dvh] rounded-t-3xl border-t data-starting-style:translate-y-full data-ending-style:translate-y-full",
 } as const;
 
 export function SheetPopup({
@@ -43,7 +43,9 @@ export function SheetPopup({
         data-side={side}
         className={cn(
           "fixed z-50 flex flex-col border-popover-border bg-popover text-popover-foreground outline-none",
-          "transition-[translate,opacity] duration-(--duration-popover) ease-out data-ending-style:opacity-0 data-starting-style:opacity-0 motion-reduce:transition-opacity",
+          "transition-[translate] spring-gentle data-ending-style:duration-(--duration-snappy) data-ending-style:ease-out",
+          // opened or closed by a key: there at once. Duration, not `transition-none`, so a slide under way finishes
+          "in-data-[input=key]:duration-0!",
           SIDE[side],
           size && { sm: "[--sheet-w:480px]", md: "[--sheet-w:560px]", lg: "[--sheet-w:720px]" }[size],
           className,

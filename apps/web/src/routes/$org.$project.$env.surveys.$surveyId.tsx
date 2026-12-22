@@ -6,7 +6,7 @@
 // survey imports from (`components/feedback/survey-source.tsx`).
 
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { Ellipsis, Play, Trash2, Unlink } from "lucide-react";
+import { Play, Trash2, Unlink } from "lucide-react";
 import { useState } from "react";
 import { AgentChangeLine } from "@/components/agent/change-line";
 import { Bars } from "@/components/charts/bars";
@@ -18,7 +18,7 @@ import { TestSurveyDialog } from "@/components/feedback/survey-run";
 import { SurveySource } from "@/components/feedback/survey-source";
 import { KexInput } from "@/components/flags/kex-input";
 import { KpiCard, KpiStrip } from "@/components/kpi";
-import { Page, PageHeader, Panel, Section } from "@/components/page";
+import { type Crumb, Page, PageHeader, Panel, Section } from "@/components/page";
 import { ConfirmButton } from "@/components/settings/kit";
 import {
   EmptyState,
@@ -31,7 +31,6 @@ import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Menu, MenuItem, MenuPopup, MenuTrigger } from "@/components/ui/menu";
 import { Switch } from "@/components/ui/switch";
 import {
   Table,
@@ -103,31 +102,9 @@ function SurveyDetail() {
       </Page>
     );
   const s = q.data;
-  const here = s.states?.find((x) => x.env_id === env.id);
   return (
     <Page>
-      <PageHeader
-        breadcrumb={crumbs(s.name)}
-        title={s.name}
-        description={s.description || undefined}
-        meta={
-          <>
-            <StatusBadge
-              tone={
-                here?.status === "active"
-                  ? "success"
-                  : here?.status === "paused"
-                    ? "warning"
-                    : "neutral"
-              }
-              label={t(`fb.sstatus_${here?.status ?? "draft"}` as MessageKey)}
-            />
-            <span className="text-mono">{s.key}</span>
-            {s.archived && <StatusBadge tone="neutral" label={t("fb.archived")} />}
-          </>
-        }
-        actions={can(project, "surveys:write") && <SurveyActions s={s} dirty={dirty} />}
-      />
+      <SurveyHeader s={s} dirty={dirty} breadcrumb={crumbs(s.name)} />
       <AgentChangeLine type="surveys" id={s.id} />
       <Tabs
         value={tab}
@@ -168,7 +145,15 @@ function SurveyDetail() {
   );
 }
 
-function SurveyActions({ s, dirty }: { s: Survey; dirty: boolean }) {
+function SurveyHeader({
+  s,
+  dirty,
+  breadcrumb,
+}: {
+  s: Survey;
+  dirty: boolean;
+  breadcrumb: Crumb[];
+}) {
   const { project, env } = Route.useRouteContext();
   const params = Route.useParams();
   const navigate = useNavigate();
@@ -194,12 +179,70 @@ function SurveyActions({ s, dirty }: { s: Survey; dirty: boolean }) {
     },
     onError: (e) => toast.error(e),
   });
+  const here = s.states?.find((x) => x.env_id === env.id);
+  const write = can(project, "surveys:write");
   return (
-    <div className="flex gap-2">
-      <Button variant="outline" onClick={() => setTesting(true)}>
-        <Play aria-hidden />
-        {t("fb.take_test")}
-      </Button>
+    <>
+      <PageHeader
+        breadcrumb={breadcrumb}
+        title={s.name}
+        description={s.description || undefined}
+        meta={
+          <>
+            <StatusBadge
+              tone={
+                here?.status === "active"
+                  ? "success"
+                  : here?.status === "paused"
+                    ? "warning"
+                    : "neutral"
+              }
+              label={t(`fb.sstatus_${here?.status ?? "draft"}` as MessageKey)}
+            />
+            <span className="text-mono">{s.key}</span>
+            {s.archived && <StatusBadge tone="neutral" label={t("fb.archived")} />}
+          </>
+        }
+        actions={
+          write && (
+            <>
+              <Button variant="outline" onClick={() => setTesting(true)}>
+                <Play aria-hidden />
+                {t("fb.take_test")}
+              </Button>
+              <Button
+                variant="outline"
+                loading={archive.isPending}
+                onClick={() =>
+                  archive.mutate({ project_id: project.id, id: s.id, archived: !s.archived })
+                }
+              >
+                {s.archived ? t("fb.restore") : t("fb.archive")}
+              </Button>
+            </>
+          )
+        }
+        overflow={
+          write
+            ? [
+                s.external && {
+                  id: "unlink",
+                  label: t("sf.unlink"),
+                  icon: <Unlink aria-hidden />,
+                  onSelect: () => setUnlinking(true),
+                },
+                {
+                  id: "delete",
+                  label: t("fb.delete"),
+                  icon: <Trash2 aria-hidden />,
+                  destructive: true,
+                  confirm: "dialog",
+                  onSelect: () => setConfirm(true),
+                },
+              ]
+            : undefined
+        }
+      />
       <TestSurveyDialog
         s={s}
         envId={env.id}
@@ -208,39 +251,6 @@ function SurveyActions({ s, dirty }: { s: Survey; dirty: boolean }) {
         unsaved={dirty}
         onOpenChange={setTesting}
       />
-      <Button
-        variant="outline"
-        loading={archive.isPending}
-        onClick={() => archive.mutate({ project_id: project.id, id: s.id, archived: !s.archived })}
-      >
-        {s.archived ? t("fb.restore") : t("fb.archive")}
-      </Button>
-      <Menu>
-        <MenuTrigger
-          render={
-            <Button
-              size="icon"
-              variant="ghost"
-              aria-label={t("cohort.more")}
-              title={t("cohort.more")}
-            />
-          }
-        >
-          <Ellipsis aria-hidden />
-        </MenuTrigger>
-        <MenuPopup align="end">
-          {s.external && (
-            <MenuItem onClick={() => setUnlinking(true)}>
-              <Unlink aria-hidden />
-              {t("sf.unlink")}
-            </MenuItem>
-          )}
-          <MenuItem variant="destructive" onClick={() => setConfirm(true)}>
-            <Trash2 aria-hidden />
-            {t("fb.delete")}
-          </MenuItem>
-        </MenuPopup>
-      </Menu>
       <Confirm
         open={confirm}
         onOpenChange={setConfirm}
@@ -259,7 +269,7 @@ function SurveyActions({ s, dirty }: { s: Survey; dirty: boolean }) {
         loading={unlink.isPending}
         onConfirm={() => unlink.mutate({ project_id: project.id, id: s.id })}
       />
-    </div>
+    </>
   );
 }
 

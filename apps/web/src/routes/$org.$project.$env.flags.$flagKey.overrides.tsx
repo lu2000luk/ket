@@ -2,7 +2,7 @@
 // until when, whether evaluation honours it; set one for a user, remove one, or remove them all. Audited.
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { Plus } from "lucide-react";
+import { Plus, X } from "lucide-react";
 import { useState } from "react";
 import { type Column, DataGrid } from "@/components/data-grid";
 import { Choice } from "@/components/flags/choice";
@@ -155,28 +155,6 @@ function Overrides() {
       header: t("flags.override_expires"),
       cell: (o) => <When ms={o.expires_at} fallback={t("flags.never")} />,
     },
-    ...(canWrite
-      ? [
-          {
-            id: "actions",
-            header: <span className="sr-only">{t("flags.actions")}</span>,
-            hideable: false,
-            cell: (o: Override) => (
-              <div className="flex justify-end">
-                <Button
-                  size="xs"
-                  variant="ghost"
-                  aria-label={t("flags.override_remove_of", { user: o.user_id })}
-                  loading={clear.isPending && clear.variables?.user_id === o.user_id}
-                  onClick={() => clear.mutate({ env_id: env.id, key: flagKey, user_id: o.user_id })}
-                >
-                  {t("flags.override_clear")}
-                </Button>
-              </div>
-            ),
-          },
-        ]
-      : []),
   ];
 
   return (
@@ -217,6 +195,20 @@ function Overrides() {
             columns={columns}
             rows={list.isPending ? undefined : rows}
             rowKey={(o) => o.user_id}
+            rowActions={
+              canWrite
+                ? (o) => [
+                    {
+                      id: "clear",
+                      label: t("flags.override_clear"),
+                      icon: <X aria-hidden />,
+                      onSelect: () =>
+                        clear.mutate({ env_id: env.id, key: flagKey, user_id: o.user_id }),
+                    },
+                  ]
+                : undefined
+            }
+            rowId={(o) => o.user_id}
             loading={list.isPending}
             empty={
               <EmptyState

@@ -1,20 +1,13 @@
 // Offers (08 `/offers`, 05 §11.10): the project's offer definitions (percent off, amount off, trial days, custom)
 // with their limits, and how many were granted and redeemed in this env over the last 30 days.
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { Plus, TicketPercent } from "lucide-react";
+import { Archive, Plus, TicketPercent } from "lucide-react";
 import { useState } from "react";
 import { fmtRatio } from "@/components/charts/format";
 import { Choice } from "@/components/data/parts";
 import { type Column, DataGrid } from "@/components/data-grid";
 import { Ago } from "@/components/detail";
-import {
-  derivedKey,
-  F,
-  label,
-  NameKeyFields,
-  RowMenu,
-  useScope,
-} from "@/components/marketing/shared";
+import { derivedKey, F, label, NameKeyFields, useScope } from "@/components/marketing/shared";
 import { HideWhenEmpty, Page, PageHeader } from "@/components/page";
 import { ConfirmDialog, useSave } from "@/components/settings/kit";
 import { EmptyState, NoAccess, QueryError } from "@/components/states";
@@ -31,7 +24,6 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { MenuItem, MenuSeparator } from "@/components/ui/menu";
 import { Switch } from "@/components/ui/switch";
 import { useOpQuery } from "@/lib/api";
 import { useOpPages } from "@/lib/data";
@@ -152,22 +144,6 @@ function OffersPage() {
       className: "whitespace-nowrap",
       cell: (o) => <Ago iso={o.updated_at} />,
     },
-    {
-      id: "menu",
-      header: <span className="sr-only">{t("mk.actions")}</span>,
-      className: "w-10",
-      cell: (o) =>
-        write &&
-        !o.archived && (
-          <RowMenu label={t("mk.actions_of", { name: o.name })}>
-            <MenuItem onClick={() => open(o)}>{t("mk.open")}</MenuItem>
-            <MenuSeparator />
-            <MenuItem variant="destructive" onClick={() => setArchiving(o)}>
-              {t("mk.archive")}
-            </MenuItem>
-          </RowMenu>
-        ),
-    },
   ];
 
   return (
@@ -195,6 +171,21 @@ function OffersPage() {
           columns={columns}
           rows={rows}
           rowKey={(o) => o.id}
+          rowActions={
+            write
+              ? (o) => [
+                  !o.archived && {
+                    id: "archive",
+                    label: t("mk.archive"),
+                    icon: <Archive aria-hidden />,
+                    destructive: true,
+                    confirm: "dialog",
+                    onSelect: () => setArchiving(o),
+                  },
+                ]
+              : undefined
+          }
+          rowActionsLabel={(o) => t("mk.actions_of", { name: o.name })}
           loading={q.isPending}
           onOpen={open}
           paging={q}

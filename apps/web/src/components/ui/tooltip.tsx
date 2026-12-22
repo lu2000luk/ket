@@ -112,7 +112,7 @@ export function TooltipPopup({
       >
         <TooltipPrimitive.Popup
           className={cn(
-            "relative flex h-(--popup-height,auto) w-(--popup-width,auto) max-w-70 origin-(--transform-origin) text-balance rounded-md border border-popover-border bg-popover not-dark:bg-clip-padding text-popover-foreground text-xs transition-[width,height,scale,opacity] before:pointer-events-none before:absolute before:inset-0 before:rounded-[calc(var(--radius-md)-1px)] duration-(--duration-fast) ease-out data-ending-style:scale-98 data-starting-style:scale-98 data-ending-style:opacity-0 data-starting-style:opacity-0 data-ending-style:duration-(--duration-exit) data-instant:duration-0",
+            "relative flex h-(--popup-height,auto) w-(--popup-width,auto) max-w-70 origin-(--transform-origin) text-balance rounded-md border border-popover-border bg-popover not-dark:bg-clip-padding text-popover-foreground text-xs transition-[width,height,scale,opacity] before:pointer-events-none before:absolute before:inset-0 before:rounded-[calc(var(--radius-md)-1px)] spring-snappy data-ending-style:scale-96 data-starting-style:scale-90 data-ending-style:opacity-0 data-starting-style:opacity-0 data-ending-style:duration-(--duration-exit) data-ending-style:ease-out data-instant:transition-none",
             className,
           )}
           data-slot="tooltip-popup"

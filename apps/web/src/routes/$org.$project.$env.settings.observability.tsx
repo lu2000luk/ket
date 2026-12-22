@@ -214,7 +214,7 @@ function Snippets({
                   </p>
                   <CopyButton text={text} />
                 </div>
-                <CodeBlock label={s.title} text={text} />
+                <CodeBlock label={s.title} text={text} copyButton={false} />
               </div>
             );
           })}

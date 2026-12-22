@@ -14,6 +14,7 @@ import { NotFound, RouteError } from "@/components/states";
 import { ToastProvider } from "@/components/ui/toast";
 import { TIP_DELAY, TooltipProvider } from "@/components/ui/tooltip";
 import type { Api } from "@/lib/api";
+import { watchInputMode } from "@/lib/input-mode";
 import { onTabMessage, signedOut } from "@/lib/session";
 import { apply, watchSystemTheme } from "@/lib/theme";
 import appCss from "../styles.css?url";
@@ -61,6 +62,7 @@ function RootComponent() {
   useEffect(() => {
     apply();
     const unwatch = watchSystemTheme();
+    const unwatchInput = watchInputMode();
     // 08 §2.8 multi-tab: a sign-out elsewhere signs this tab out too
     const unlisten = onTabMessage((msg) => {
       if (msg.type === "logout") {
@@ -70,6 +72,7 @@ function RootComponent() {
     });
     return () => {
       unwatch();
+      unwatchInput();
       unlisten();
     };
   }, [api, queryClient, router]);

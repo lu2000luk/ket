@@ -5,27 +5,19 @@
 import type { Schemas } from "@ket/api";
 import { useMutation } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { Download, MoreHorizontal, Plus, ShieldCheck, Sparkles } from "lucide-react";
+import { Download, Plus, Send, ShieldCheck, Sparkles, Trash2 } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { type Column, DataGrid } from "@/components/data-grid";
 import { MemberAvatar } from "@/components/member-avatar";
 import { Page, PageHeader, Panel, Section } from "@/components/page";
-import {
-  Ago,
-  ConfirmDialog,
-  Facts,
-  Loaded,
-  SettingsForm,
-  useSave,
-  when,
-} from "@/components/settings/kit";
+import { Ago, Facts, Loaded, SettingsForm, useSave, when } from "@/components/settings/kit";
 import { EmptyState, NoAccess, QueryError } from "@/components/states";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogHeader, DialogPopup, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { JsonInspector } from "@/components/ui/json-inspector";
-import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "@/components/ui/menu";
+import { Menu, MenuItem, MenuPopup, MenuTrigger } from "@/components/ui/menu";
 import {
   Sheet,
   SheetBody,
@@ -600,6 +592,16 @@ function Sinks() {
     limit: 200,
   });
   const create = useSave("audit_sinks.create", () => setOpen(false), t("audit.sink_created"));
+  const update = useSave("audit_sinks.update");
+  const remove = useSave("audit_sinks.delete", undefined, t("audit.sink_deleted"));
+  const test = useSave<Schemas["AuditSinksTestOutput"]>(
+    "audit_sinks.test",
+    (r) =>
+      r.ok
+        ? toast.success(t("audit.test_ok", { ms: r.latency_ms ?? 0 }))
+        : toast.error(new Error(r.error ?? t("audit.test_failed"))),
+    null,
+  );
   const columns: Column<Schemas["AuditSink"]>[] = [
     {
       id: "name",
@@ -636,12 +638,17 @@ function Sinks() {
     },
     { id: "last", header: t("audit.last_delivery"), cell: (s) => <Ago at={s.last_delivered_at} /> },
     {
-      id: "actions",
-      header: <span className="sr-only">{t("audit.sink_actions")}</span>,
-      label: t("audit.sink_actions"),
-      hideable: false,
-      className: "w-40",
-      cell: (s) => <SinkActions s={s} admin={admin} />,
+      id: "enabled",
+      header: t("settings.enabled"),
+      className: "w-20",
+      cell: (s) => (
+        <Switch
+          aria-label={t("audit.enable_sink", { name: s.name ?? "" })}
+          checked={!!s.enabled}
+          disabled={!admin || update.isPending}
+          onCheckedChange={(on) => update.mutate({ org_id: org.id, id: s.id, enabled: on })}
+        />
+      ),
     },
   ];
   return (
@@ -668,6 +675,30 @@ function Sinks() {
           paging={q}
           loading={q.isPending}
           rowKey={(s) => s.id ?? ""}
+          rowActions={
+            admin
+              ? (s) => [
+                  {
+                    id: "test",
+                    label: t("audit.test"),
+                    icon: <Send aria-hidden />,
+                    onSelect: () => test.mutate({ org_id: org.id, id: s.id }),
+                  },
+                  {
+                    id: "delete",
+                    label: t("audit.delete_sink"),
+                    icon: <Trash2 aria-hidden />,
+                    destructive: true,
+                    confirm: {
+                      title: t("audit.delete_title", { name: s.name ?? "" }),
+                      description: t("audit.delete_body"),
+                    },
+                    onSelect: () => remove.mutateAsync({ org_id: org.id, id: s.id }),
+                  },
+                ]
+              : undefined
+          }
+          rowActionsLabel={(s) => t("audit.more_actions", { name: s.name ?? "" })}
           controls={false}
           empty={<EmptyState title={t("audit.no_sinks")} />}
         />
@@ -731,69 +762,3 @@ const sinkTarget = (s: Schemas["AuditSink"]) =>
     : typeof s.config?.host === "string"
       ? `${s.config.host}:${String(s.config.port ?? "")}`
       : "";
-
-function SinkActions({ s, admin }: { s: Schemas["AuditSink"]; admin: boolean }) {
-  const { org } = Route.useRouteContext();
-  const [confirm, setConfirm] = useState(false);
-  const update = useSave("audit_sinks.update");
-  const remove = useSave("audit_sinks.delete", undefined, t("audit.sink_deleted"));
-  const test = useSave<Schemas["AuditSinksTestOutput"]>(
-    "audit_sinks.test",
-    (r) =>
-      r.ok
-        ? toast.success(t("audit.test_ok", { ms: r.latency_ms ?? 0 }))
-        : toast.error(new Error(r.error ?? t("audit.test_failed"))),
-    null,
-  );
-  const ids = { org_id: org.id, id: s.id };
-  return (
-    <span className="flex items-center justify-end gap-1">
-      <Switch
-        aria-label={t("audit.enable_sink", { name: s.name ?? "" })}
-        checked={!!s.enabled}
-        disabled={!admin || update.isPending}
-        onCheckedChange={(on) => update.mutate({ ...ids, enabled: on })}
-      />
-      {admin && (
-        <>
-          <Button
-            size="sm"
-            variant="ghost"
-            loading={test.isPending}
-            aria-label={t("audit.test_sink", { name: s.name ?? "" })}
-            onClick={() => test.mutate(ids)}
-          >
-            {t("audit.test")}
-          </Button>
-          <Menu>
-            <MenuTrigger
-              render={
-                <Button
-                  size="icon-sm"
-                  variant="ghost"
-                  aria-label={t("audit.more_actions", { name: s.name ?? "" })}
-                />
-              }
-            >
-              <MoreHorizontal aria-hidden />
-            </MenuTrigger>
-            <MenuPopup align="end">
-              <MenuItem onClick={() => test.mutate(ids)}>{t("audit.test")}</MenuItem>
-              <MenuSeparator />
-              <MenuItem variant="destructive" onClick={() => setConfirm(true)}>
-                {t("audit.delete_sink", { name: s.name ?? "" })}
-              </MenuItem>
-            </MenuPopup>
-          </Menu>
-          <ConfirmDialog
-            open={confirm}
-            onOpenChange={setConfirm}
-            title={t("audit.delete_title", { name: s.name ?? "" })}
-            description={t("audit.delete_body")}
-            onConfirm={() => remove.mutate(ids)}
-          />
-        </>
-      )}
-    </span>
-  );
-}

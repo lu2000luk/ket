@@ -1,7 +1,7 @@
 // A view's tile grid (15 §5.4, owner item 3o): the dashboard grid of 12 columns, and its edit mode. Editing, each
 // tile's content is inert under a small toolbar: a drag handle (drag onto another tile, or focus it and press
 // Left/Right), a menu (size, move, edit text, remove) and a resize corner that snaps to twelfths and rows.
-import { Ellipsis, GripVertical, Trash2 } from "lucide-react";
+import { GripVertical, Pencil, Trash2 } from "lucide-react";
 import {
   type CSSProperties,
   Fragment,
@@ -13,28 +13,20 @@ import {
 import {
   DashboardTile,
   GAP_PX,
+  moveActions,
   ROW_PX,
+  sizeAction,
   type TileActions,
   type TileContext,
   tileSpan,
 } from "@/components/dashboards/tile";
 import { WIDGET_NAMES } from "@/components/dashboards/widgets";
 import { insightHref } from "@/components/insights/area";
+import { type ActionList, ActionMenu, ContextMenu } from "@/components/ui/action-menu";
 import { Button } from "@/components/ui/button";
-import {
-  Menu,
-  MenuGroup,
-  MenuGroupLabel,
-  MenuItem,
-  MenuPopup,
-  MenuRadioGroup,
-  MenuRadioItem,
-  MenuSeparator,
-  MenuTrigger,
-} from "@/components/ui/menu";
 import { useReorder } from "@/components/widgets/reorder";
-import { move, SIZES, type Size, sizeOf, type Tile } from "@/lib/dashboards";
-import { type MessageKey, t } from "@/lib/i18n";
+import { move, SIZES, type Size, type Tile } from "@/lib/dashboards";
+import { t } from "@/lib/i18n";
 import type { SavedInsight } from "@/lib/insights/types";
 import { cn } from "@/lib/utils";
 import { resized } from "@/lib/views";
@@ -109,9 +101,19 @@ export function ViewGrid({
         const name = tileName(tile, ins);
         const setSize = (w: number, h: number) =>
           onChange(tiles.map((x) => (x.id === tile.id ? { ...x, w, h } : x)));
+        const menu = editActions(tile, i === 0, i === tiles.length - 1, {
+          size: (s) =>
+            tile.widget === "kpi" || tile.type === "stat"
+              ? setSize(SIZES[s].w, Math.min(SIZES[s].h, 2))
+              : setSize(SIZES[s].w, SIZES[s].h),
+          move: (by) => onChange(move(tiles, i, by)),
+          editText: () => onEditText(tile),
+          remove: () => onRemove(tile),
+        });
         return (
-          <div
+          <ContextMenu
             key={tile.id}
+            actions={menu}
             {...reorder.item(i)}
             data-tile-edit={tile.id}
             className={cn(
@@ -134,19 +136,7 @@ export function ViewGrid({
               >
                 <GripVertical aria-hidden />
               </Button>
-              <EditMenu
-                tile={tile}
-                name={name}
-                first={i === 0}
-                last={i === tiles.length - 1}
-                onSize={(s) =>
-                  tile.widget === "kpi" || tile.type === "stat"
-                    ? setSize(SIZES[s].w, Math.min(SIZES[s].h, 2))
-                    : setSize(SIZES[s].w, SIZES[s].h)
-                }
-                onMove={(by) => onChange(move(tiles, i, by))}
-                onEditText={() => onEditText(tile)}
-              />
+              <ActionMenu actions={menu} size="icon-xs" label={t("dash.tile_actions", { name })} />
               <Button
                 variant="ghost"
                 size="icon-xs"
@@ -157,7 +147,7 @@ export function ViewGrid({
               </Button>
             </div>
             <ResizeCorner tile={tile} grid={grid} onSize={setSize} />
-          </div>
+          </ContextMenu>
         );
       })}
       {editing && reorder.status}
@@ -165,59 +155,37 @@ export function ViewGrid({
   );
 }
 
-function EditMenu({
-  tile,
-  name,
-  first,
-  last,
-  onSize,
-  onMove,
-  onEditText,
-}: {
-  tile: Tile;
-  name: string;
-  first: boolean;
-  last: boolean;
-  onSize: (s: Size) => void;
-  onMove: (by: -1 | 1) => void;
-  onEditText: () => void;
-}) {
-  return (
-    <Menu>
-      <MenuTrigger
-        render={
-          <Button variant="ghost" size="icon-xs" aria-label={t("dash.tile_actions", { name })} />
-        }
-      >
-        <Ellipsis aria-hidden />
-      </MenuTrigger>
-      <MenuPopup align="end" className="min-w-48">
-        {tile.type === "text" && (
-          <>
-            <MenuItem onClick={onEditText}>{t("dash.edit_text")}</MenuItem>
-            <MenuSeparator />
-          </>
-        )}
-        <MenuGroup>
-          <MenuGroupLabel>{t("dash.size")}</MenuGroupLabel>
-          <MenuRadioGroup value={sizeOf(tile)} onValueChange={(v: string) => onSize(v as Size)}>
-            {(Object.keys(SIZES) as Size[]).map((s) => (
-              <MenuRadioItem key={s} value={s}>
-                {t(`dash.size_${s}` as MessageKey)}
-              </MenuRadioItem>
-            ))}
-          </MenuRadioGroup>
-        </MenuGroup>
-        <MenuSeparator />
-        <MenuItem disabled={first} onClick={() => onMove(-1)}>
-          {t("dash.move_earlier")}
-        </MenuItem>
-        <MenuItem disabled={last} onClick={() => onMove(1)}>
-          {t("dash.move_later")}
-        </MenuItem>
-      </MenuPopup>
-    </Menu>
-  );
+/** A tile's actions while editing (its "…" and its context menu). */
+function editActions(
+  tile: Tile,
+  first: boolean,
+  last: boolean,
+  on: {
+    size: (s: Size) => void;
+    move: (by: -1 | 1) => void;
+    editText: () => void;
+    remove: () => void;
+  },
+): ActionList {
+  return [
+    tile.type === "text" && {
+      id: "edit",
+      label: t("dash.edit_text"),
+      icon: <Pencil aria-hidden />,
+      onSelect: on.editText,
+    },
+    sizeAction(tile, on.size),
+    "separator",
+    ...moveActions(first, last, on.move),
+    {
+      id: "remove",
+      label: t("dash.remove_tile"),
+      icon: <Trash2 aria-hidden />,
+      destructive: true,
+      confirm: "undo",
+      onSelect: on.remove,
+    },
+  ];
 }
 
 /** The bottom-right corner: drag to resize in grid units (pointer only; the menu's sizes are the keyboard path). */

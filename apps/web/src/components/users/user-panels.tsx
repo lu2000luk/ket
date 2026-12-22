@@ -847,7 +847,8 @@ function PolicyAssignments({ ctx, userId }: { ctx: Ctx; userId: string }) {
           rows={list.isPending ? undefined : rows}
           rowKey={(r) => r.p.id}
           loading={list.isPending}
-          onOpen={(r) => r.e?.data && setOpen(r.e.data)}
+          onOpen={(r) => setOpen(r.e?.data ?? null)}
+          canOpen={(r) => !!r.e?.data}
           empty={
             <EmptyState
               title={t("user.policies_none")}

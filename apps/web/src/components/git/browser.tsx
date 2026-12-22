@@ -15,7 +15,7 @@ import {
   GitBranch,
   GitCommitHorizontal,
   History,
-  MoreHorizontal,
+  Link2,
   Pencil,
   Plus,
   Rocket,
@@ -27,6 +27,7 @@ import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { Panel } from "@/components/page";
 import { useBase, useScope } from "@/components/scripts/parts";
 import { QueryError } from "@/components/states";
+import { ActionMenu } from "@/components/ui/action-menu";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -1098,47 +1099,43 @@ function BlobView({ refName, path, blame }: { refName: string; path: string; bla
                 <Pencil aria-hidden />
               </Button>
             )}
-            <Menu>
-              <MenuTrigger
-                render={
-                  <Button
-                    size="icon-sm"
-                    variant="ghost"
-                    aria-label={t("repo.more")}
-                    title={t("repo.more")}
-                  />
-                }
-              >
-                <MoreHorizontal aria-hidden />
-              </MenuTrigger>
-              <MenuPopup align="end">
-                <MenuItem onClick={() => go({ ref: refName, path, view: "commits" })}>
-                  <History aria-hidden />
-                  {t("repo.history")}
-                </MenuItem>
-                <MenuItem
-                  onClick={() =>
+            <ActionMenu
+              size="icon-sm"
+              label={t("repo.more")}
+              actions={[
+                {
+                  id: "history",
+                  label: t("repo.history"),
+                  icon: <History aria-hidden />,
+                  onSelect: () => go({ ref: refName, path, view: "commits" }),
+                },
+                {
+                  id: "permalink",
+                  label: t("repo.copy_permalink"),
+                  icon: <Link2 aria-hidden />,
+                  onSelect: () =>
                     copy(
                       `${globalThis.location?.origin ?? ""}${globalThis.location?.pathname ?? ""}?${new URLSearchParams(
                         { ref: info.head ?? refName, path, view: "blob" },
                       )}`,
-                    )
-                  }
-                >
-                  <Copy aria-hidden />
-                  {t("repo.copy_permalink")}
-                </MenuItem>
-                {write && (
-                  <>
-                    <MenuSeparator />
-                    <MenuItem variant="destructive" onClick={() => setDel(true)}>
-                      <Trash2 aria-hidden />
-                      {t("repo.delete_file")}
-                    </MenuItem>
-                  </>
-                )}
-              </MenuPopup>
-            </Menu>
+                    ),
+                },
+                text !== null && {
+                  id: "raw",
+                  label: t("repo.copy_raw"),
+                  icon: <Copy aria-hidden />,
+                  onSelect: () => copy(text),
+                },
+                write && {
+                  id: "delete",
+                  label: t("repo.delete_file"),
+                  icon: <Trash2 aria-hidden />,
+                  destructive: true,
+                  confirm: "dialog",
+                  onSelect: () => setDel(true),
+                },
+              ]}
+            />
           </div>
         </div>
         {image && imgSrc ? (

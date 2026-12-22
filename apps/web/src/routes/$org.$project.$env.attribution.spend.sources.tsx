@@ -6,7 +6,7 @@
 // the column-map editor with its live preview (22 §9.6, #542).
 import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { ChevronDown, RefreshCw, Wallet } from "lucide-react";
+import { ChevronDown, Columns3Cog, RefreshCw, Wallet } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { MappingSheet, type NewKind, NewSourceSheet } from "@/components/ad-spend/source-sheet";
 import { UnifiedDiff } from "@/components/agent/parts";
@@ -174,37 +174,6 @@ function SourcesPage() {
       defaultHidden: true,
       cell: (s) => s.currency ?? "—",
     },
-    ...(write
-      ? ([
-          {
-            id: "actions",
-            header: <span className="sr-only">{t("mk.actions")}</span>,
-            label: t("mk.actions"),
-            sticky: true,
-            hideable: false,
-            cell: (s) => (
-              <span className="flex items-center justify-end gap-1">
-                {MAPPED.has(s.kind) && (s.kind !== "table" || tables) && (
-                  <Button size="xs" variant="ghost" onClick={() => setMapping(s)}>
-                    {t("ads.edit_mapping")}
-                  </Button>
-                )}
-                {s.kind !== "upload" && (
-                  <Button
-                    size="xs"
-                    variant="ghost"
-                    disabled={sync.isPending || !s.enabled}
-                    onClick={() => sync.mutate({ env_id: env.id, id: s.id })}
-                  >
-                    <RefreshCw aria-hidden />
-                    {t("mk.spend_sync")}
-                  </Button>
-                )}
-              </span>
-            ),
-          },
-        ] as Column<Source>[])
-      : []),
   ];
   return (
     <Page>
@@ -225,6 +194,26 @@ function SourcesPage() {
           rows={q.data?.pages.flatMap((p) => p.sources ?? [])}
           paging={q}
           rowKey={(s) => s.id}
+          rowActions={
+            write
+              ? (s) => [
+                  s.kind !== "upload" && {
+                    id: "sync",
+                    label: t("mk.spend_sync"),
+                    icon: <RefreshCw aria-hidden />,
+                    disabled: sync.isPending || !s.enabled,
+                    onSelect: () => sync.mutate({ env_id: env.id, id: s.id }),
+                  },
+                  MAPPED.has(s.kind) &&
+                    (s.kind !== "table" || tables) && {
+                      id: "mapping",
+                      label: t("ads.edit_mapping"),
+                      icon: <Columns3Cog aria-hidden />,
+                      onSelect: () => setMapping(s),
+                    },
+                ]
+              : undefined
+          }
           loading={q.isPending}
           empty={
             <EmptyState

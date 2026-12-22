@@ -1,7 +1,7 @@
 // CRM sync (08 `/messaging/crm`, 05 §11.9, R-30): cohort syncs to HubSpot, Salesforce, Intercom, Twenty or a webhook
 // (cohort, membership, schedule, last run) and the destinations they write to, with a connection test.
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { Contact, Plus, RefreshCcw } from "lucide-react";
+import { Contact, Pencil, Play, Plus, RefreshCcw, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { Choice } from "@/components/data/parts";
 import { type Column, DataGrid } from "@/components/data-grid";
@@ -14,14 +14,7 @@ import {
   SyncStatus,
   useDestinations,
 } from "@/components/marketing/crm";
-import {
-  CohortName,
-  CohortPicker,
-  F,
-  label,
-  RowMenu,
-  useScope,
-} from "@/components/marketing/shared";
+import { CohortName, CohortPicker, F, label, useScope } from "@/components/marketing/shared";
 import { HideWhenEmpty, Page, PageHeader } from "@/components/page";
 import { ConfirmDialog, useSave } from "@/components/settings/kit";
 import { EmptyState, NoAccess, QueryError } from "@/components/states";
@@ -37,7 +30,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { MenuItem, MenuSeparator } from "@/components/ui/menu";
 import { useOpPages } from "@/lib/data";
 import { t } from "@/lib/i18n";
 import {
@@ -172,23 +164,6 @@ function Syncs({
           <span className="text-muted-foreground">{t("mk.never")}</span>
         ),
     },
-    {
-      id: "menu",
-      header: <span className="sr-only">{t("mk.actions")}</span>,
-      className: "w-10",
-      cell: (s) =>
-        sync && (
-          <RowMenu label={t("mk.actions_of", { name: s.membership.name })}>
-            <MenuItem onClick={() => open(s)}>{t("mk.open")}</MenuItem>
-            <MenuItem
-              disabled={s.status === "paused"}
-              onClick={() => run.mutate({ env_id: env.id, id: s.id })}
-            >
-              {t("mk.run_now")}
-            </MenuItem>
-          </RowMenu>
-        ),
-    },
   ];
   return (
     <>
@@ -202,6 +177,20 @@ function Syncs({
           columns={columns}
           rows={rows}
           rowKey={(s) => s.id}
+          rowActions={
+            sync
+              ? (s) => [
+                  {
+                    id: "run",
+                    label: t("mk.run_now"),
+                    icon: <Play aria-hidden />,
+                    disabled: s.status === "paused",
+                    onSelect: () => run.mutate({ env_id: env.id, id: s.id }),
+                  },
+                ]
+              : undefined
+          }
+          rowActionsLabel={(s) => t("mk.actions_of", { name: s.membership.name })}
           loading={q.isPending}
           onOpen={open}
           paging={q}
@@ -377,21 +366,6 @@ function Destinations({
       className: "whitespace-nowrap",
       cell: (d) => <Ago iso={d.updated_at} />,
     },
-    {
-      id: "menu",
-      header: <span className="sr-only">{t("mk.actions")}</span>,
-      className: "w-10",
-      cell: (d) =>
-        admin && (
-          <RowMenu label={t("mk.actions_of", { name: d.name })}>
-            <MenuItem onClick={() => setOpen(d)}>{t("mk.edit_and_test")}</MenuItem>
-            <MenuSeparator />
-            <MenuItem variant="destructive" onClick={() => setRemoving(d)}>
-              {t("mk.remove")}
-            </MenuItem>
-          </RowMenu>
-        ),
-    },
   ];
   return (
     <>
@@ -404,6 +378,27 @@ function Destinations({
           columns={columns}
           rows={rows}
           rowKey={(d) => d.id}
+          rowActions={
+            admin
+              ? (d) => [
+                  {
+                    id: "open",
+                    label: t("mk.edit_and_test"),
+                    icon: <Pencil aria-hidden />,
+                    onSelect: () => setOpen(d),
+                  },
+                  {
+                    id: "remove",
+                    label: t("mk.remove"),
+                    icon: <Trash2 aria-hidden />,
+                    destructive: true,
+                    confirm: "dialog",
+                    onSelect: () => setRemoving(d),
+                  },
+                ]
+              : undefined
+          }
+          rowActionsLabel={(d) => t("mk.actions_of", { name: d.name })}
           loading={q.isPending}
           onOpen={setOpen}
           paging={q}

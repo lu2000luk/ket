@@ -123,39 +123,6 @@ function Cohorts() {
       defaultHidden: true,
       cell: (c) => <Ago iso={c.updated_at} />,
     },
-    ...(write
-      ? [
-          {
-            id: "actions",
-            header: <span className="sr-only">{t("data.actions")}</span>,
-            label: t("data.actions"),
-            hideable: false,
-            className: "w-px text-end",
-            cell: (c: Cohort) => (
-              <span className="flex justify-end gap-0.5">
-                <Button
-                  size="icon-xs"
-                  variant="ghost"
-                  aria-label={t("cohorts.duplicate_label", { name: c.name })}
-                  title={t("cohorts.duplicate_label", { name: c.name })}
-                  onClick={() => duplicate.mutate({ project_id: project.id, id: c.id })}
-                >
-                  <Copy aria-hidden />
-                </Button>
-                <Button
-                  size="icon-xs"
-                  variant="ghost"
-                  aria-label={t("cohorts.delete_label", { name: c.name })}
-                  title={t("cohorts.delete_label", { name: c.name })}
-                  onClick={() => setDeleting(c)}
-                >
-                  <Trash2 aria-hidden />
-                </Button>
-              </span>
-            ),
-          },
-        ]
-      : []),
   ];
 
   return (
@@ -222,6 +189,26 @@ function Cohorts() {
           columns={columns}
           rows={cohorts}
           rowKey={(c) => c.id}
+          rowActions={
+            write
+              ? (c) => [
+                  {
+                    id: "duplicate",
+                    label: t("cohort.duplicate"),
+                    icon: <Copy aria-hidden />,
+                    onSelect: () => duplicate.mutate({ project_id: project.id, id: c.id }),
+                  },
+                  {
+                    id: "delete",
+                    label: t("cohorts.delete"),
+                    icon: <Trash2 aria-hidden />,
+                    destructive: true,
+                    confirm: "dialog",
+                    onSelect: () => setDeleting(c),
+                  },
+                ]
+              : undefined
+          }
           loading={q.isPending}
           onOpen={(c) => void navigate({ href: href(c) })}
           toolbar={

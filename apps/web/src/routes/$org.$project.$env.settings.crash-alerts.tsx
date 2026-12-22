@@ -180,37 +180,6 @@ function Alerts() {
               {t("alerts.test")}
             </Button>
           )}
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label={t("alerts.deliveries_named", { name: r.name })}
-            title={t("alerts.deliveries")}
-            onClick={() => setHistory(r)}
-          >
-            <History aria-hidden />
-          </Button>
-          {writable && (
-            <>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label={t("alerts.edit_named", { name: r.name })}
-                title={t("alerts.edit")}
-                onClick={() => open(r)}
-              >
-                <Pencil aria-hidden />
-              </Button>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label={t("alerts.delete_named", { name: r.name })}
-                title={t("alerts.delete")}
-                onClick={() => setDeleting(r)}
-              >
-                <Trash2 aria-hidden />
-              </Button>
-            </>
-          )}
         </span>
       ),
     },
@@ -240,6 +209,34 @@ function Alerts() {
           columns={columns}
           rows={rows}
           rowKey={(r) => r.id}
+          rowActions={(r) => [
+            writable && {
+              id: "edit",
+              label: t("alerts.edit"),
+              icon: <Pencil aria-hidden />,
+              onSelect: () => open(r),
+            },
+            writable && {
+              id: "test",
+              label: t("alerts.test"),
+              icon: <Send aria-hidden />,
+              onSelect: () => test(r),
+            },
+            {
+              id: "history",
+              label: t("alerts.deliveries"),
+              icon: <History aria-hidden />,
+              onSelect: () => setHistory(r),
+            },
+            writable && {
+              id: "delete",
+              label: t("alerts.delete"),
+              icon: <Trash2 aria-hidden />,
+              destructive: true,
+              confirm: "dialog",
+              onSelect: () => setDeleting(r),
+            },
+          ]}
           loading={q.isPending}
           controls={false}
           empty={

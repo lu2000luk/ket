@@ -12,7 +12,7 @@ import { Tip } from "@/components/ui/tooltip";
 // DESIGN.md "Buttons": one size table (height / padding-x / gap / icon) with no breakpoint flips; icons take the
 // label's color at full strength (disabled dims the whole control); icon-only ghost/outline icons are muted.
 export const buttonVariants = cva(
-  "relative inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border font-medium text-sm outline-none transition-[background-color,scale] duration-(--duration-fast) ease-out not-disabled:active:scale-[0.97] pointer-coarse:after:absolute pointer-coarse:after:size-full pointer-coarse:after:min-h-11 pointer-coarse:after:min-w-11 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-64 data-loading:select-none data-loading:text-transparent [&_svg:not([class*='size-'])]:size-4 [&_svg]:pointer-events-none [&_svg]:shrink-0",
+  "relative inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border font-medium text-sm outline-none press pointer-coarse:after:absolute pointer-coarse:after:size-full pointer-coarse:after:min-h-11 pointer-coarse:after:min-w-11 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:pointer-events-none disabled:opacity-64 data-loading:select-none data-loading:text-transparent [&_svg:not([class*='size-'])]:size-4 [&_svg]:pointer-events-none [&_svg]:shrink-0",
   {
     defaultVariants: {
       size: "default",
@@ -26,11 +26,11 @@ export const buttonVariants = cva(
         default: "h-8 px-[calc(--spacing(3)-1px)]",
         lg: "h-9 gap-2 px-[calc(--spacing(3.5)-1px)] text-section font-medium",
         xl: "h-10 gap-2 px-[calc(--spacing(4)-1px)] text-section font-medium [&_svg:not([class*='size-'])]:size-5",
-        "icon-xs": "size-6 rounded-md [&_svg:not([class*='size-'])]:size-3.5",
-        "icon-sm": "size-7",
-        icon: "size-8",
-        "icon-lg": "size-9",
-        "icon-xl": "size-10 [&_svg:not([class*='size-'])]:size-5",
+        "icon-xs": "[--press:0.88] size-6 rounded-md [&_svg:not([class*='size-'])]:size-3.5",
+        "icon-sm": "[--press:0.88] size-7",
+        icon: "[--press:0.9] size-8",
+        "icon-lg": "[--press:0.9] size-9",
+        "icon-xl": "[--press:0.9] size-10 [&_svg:not([class*='size-'])]:size-5",
       },
       variant: {
         default:

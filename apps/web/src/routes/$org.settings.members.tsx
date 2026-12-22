@@ -2,7 +2,7 @@
 // changes in a sheet (members.update) and removal (members.remove). Invites need the invite/SMTP backend (OXU-335).
 import type { Schemas } from "@ket/api";
 import { createFileRoute } from "@tanstack/react-router";
-import { MoreHorizontal, Search } from "lucide-react";
+import { Search, UserCog, UserMinus } from "lucide-react";
 import { useState } from "react";
 import { type Column, DataGrid } from "@/components/data-grid";
 import { FilterBar, useUrlSearch } from "@/components/filter-bar";
@@ -14,7 +14,6 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { Menu, MenuItem, MenuPopup, MenuTrigger } from "@/components/ui/menu";
 import {
   Select,
   SelectItem,
@@ -155,42 +154,6 @@ function Members() {
       header: t("settings.joined"),
       cell: (m) => <Ago at={m.created_at} />,
     },
-    {
-      id: "actions",
-      header: <span className="sr-only">{t("security.actions")}</span>,
-      label: t("security.actions"),
-      hideable: false,
-      sticky: true,
-      className: "w-10",
-      cell: (m) =>
-        manage && (
-          <Menu>
-            <MenuTrigger
-              render={
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label={t("settings.member_actions", { name: m.name || m.email || "" })}
-                />
-              }
-            >
-              <MoreHorizontal aria-hidden />
-            </MenuTrigger>
-            <MenuPopup align="end">
-              {editable(m) ? (
-                <MenuItem onClick={() => setEditing(m)}>{t("settings.edit_roles")}</MenuItem>
-              ) : (
-                <MenuItem disabled>{t("settings.owner_only")}</MenuItem>
-              )}
-              {editable(m) && can(org, "members:delete") && m.id !== me.member.id && (
-                <MenuItem variant="destructive" onClick={() => setRemoving(m)}>
-                  {t("settings.remove_member")}
-                </MenuItem>
-              )}
-            </MenuPopup>
-          </Menu>
-        ),
-    },
   ];
 
   return (
@@ -215,13 +178,32 @@ function Members() {
           loading={q.isPending}
           paging={q}
           rowKey={(m) => m.id ?? m.email ?? ""}
-          onOpen={
+          rowActions={
             manage
-              ? (m) => {
-                  if (editable(m)) setEditing(m);
-                }
+              ? (m) => [
+                  {
+                    id: "open",
+                    label: t("settings.edit_roles"),
+                    icon: <UserCog aria-hidden />,
+                    disabled: !editable(m) && t("settings.owner_only"),
+                    onSelect: () => setEditing(m),
+                  },
+                  editable(m) &&
+                    can(org, "members:delete") &&
+                    m.id !== me.member.id && {
+                      id: "remove",
+                      label: t("settings.remove_member"),
+                      icon: <UserMinus aria-hidden />,
+                      destructive: true,
+                      confirm: "dialog",
+                      onSelect: () => setRemoving(m),
+                    },
+                ]
               : undefined
           }
+          rowActionsLabel={(m) => t("settings.member_actions", { name: m.name || m.email || "" })}
+          onOpen={manage ? setEditing : undefined}
+          canOpen={editable}
           toolbar={
             <FilterBar
               filters={[
