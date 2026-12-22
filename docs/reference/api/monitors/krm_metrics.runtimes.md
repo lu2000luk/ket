@@ -18,10 +18,12 @@ GET /api/v1/environments/{env_id}/krm-metrics/runtimes
 | Confirmation | never |
 | MCP tool | [`krm_metrics_runtimes`](../../mcp/monitors.md#krm_metrics_runtimes) |
 
-The Runtimes tab of a node: one row per monitor and attached runtime process (runtime, process.pid) with the
-newest value of each of its metrics (JVM heap and GC, V8 heap and event loop, CPython GC, Go goroutines, .NET
-GC, BEAM schedulers…) reported within lookback_s (default 300). Runtimes detected but not attached:
-krm_runtimes.detected. monitors narrows.
+The Runtimes tab of a node: one row per monitor, runtimes[] target and process (runtime, target,
+process.pid) with the newest value of each of its metrics reported within lookback_s (default 300): for every
+runtime krm.runtime.up, krm.runtime.cpu.utilization, krm.runtime.memory.usage, krm.runtime.memory.heap and
+krm.runtime.thread.count, plus its own (JVM GC, V8 event loop, Go goroutines, .NET GC, BEAM schedulers…). A
+metric with several series (a JVM memory pool each) shows one of them: read it with krm_metrics.query. A target
+KRM cannot read has krm.runtime.up 0. Runtimes detected but not read: krm_runtimes.detected. monitors narrows.
 
 ## Parameters
 
@@ -50,14 +52,17 @@ Response `200`:
     {
       "key": {
         "process.pid": "4121",
-        "runtime": "node"
+        "runtime": "node",
+        "target": "api"
       },
       "labels": {
         "process.pid": "4121",
-        "runtime": "node"
+        "runtime": "node",
+        "target": "api"
       },
       "metrics": {
-        "v8js.memory.heap.used": 58720256
+        "krm.runtime.memory.heap": 58720256,
+        "krm.runtime.up": 1
       },
       "monitor": "web-1",
       "monitor_id": "krm_01h455vb4pex5vsknk084sn02q",

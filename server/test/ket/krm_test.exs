@@ -309,6 +309,73 @@ defmodule Ket.KrmTest do
     assert agent(:post, "/krm/v1/ingest", token, %{}).status == 403
   end
 
+  test "runtime targets: secrets reach only the agent, a rotation wakes its poll, opt-ins are audited",
+       ctx do
+    monitor!(ctx, "web-1")
+    token = token!(ctx, "web-1")
+    project = %{org_id: ctx.org.id, project_id: ctx.env.project_id}
+
+    {:ok, _} =
+      Ket.Secrets.create(project, %{name: "beam-cookie", values: %{ctx.env.id => "c-one"}}, "t")
+
+    target = %{
+      "name" => "app",
+      "runtime" => "beam",
+      "options" => %{"node" => "app@web-1", "cookie" => "vault:beam-cookie"}
+    }
+
+    update = fn targets ->
+      run("krm_config.update", ctx.owner, ctx.env, %{
+        "monitor" => "web-1",
+        "patch" => %{"runtimes" => targets}
+      })
+    end
+
+    assert {:error, %{code: :invalid_input, details: %{errors: [%{message: msg}]}}} =
+             update.([put_in(target["options"]["cookie"], "plain")])
+
+    assert msg =~ "secrets.create"
+
+    assert {:ok, %{config: %{"runtimes" => [%{"options" => %{"cookie" => "vault:beam-cookie"}}]}}} =
+             update.([target])
+
+    assert [_] =
+             for(
+               %{op: "krm_config.update", changes: %{"runtime_opt_ins" => [[], [what]]}} <-
+                 Repo.all(Ket.Audit.Entry),
+               do: assert(what == "app: BEAM distribution attach")
+             )
+
+    cookie = fn config -> hd(config["config"]["runtimes"])["options"]["cookie"] end
+    hello = %{"protocol_min" => 1, "protocol_max" => 1}
+    one = json(agent(:post, "/krm/v1/hello", token, hello))["config"]
+    assert cookie.(one) == "c-one"
+    assert "krv_" <> _ = one["id"]
+    refute one["id"] =~ "c-one"
+
+    # a token without the config scope gets the reference
+    {:ok, m} = Krm.get_monitor(%{env_id: ctx.env.id}, "web-1")
+    {:ok, ingest, _} = Krm.mint_token(m, %{scopes: ["ingest"]}, nil)
+    assert cookie.(json(agent(:post, "/krm/v1/hello", ingest, hello))["config"]) =~ "vault:"
+
+    have = "/krm/v1/config?have=#{one["id"]}"
+    assert agent(:get, have <> "&wait=0", token).status == 304
+
+    poll = Task.async(fn -> agent(:get, have <> "&wait=10", token) end)
+    Process.sleep(100)
+    {:ok, _, _} = Ket.Secrets.rotate(project.project_id, "beam-cookie", ctx.env.id, "c-two", "t")
+    conn = Task.await(poll, 5_000)
+    two = json(conn)["config"]
+    assert conn.status == 200 and cookie.(two) == "c-two"
+    assert two["id"] != one["id"] and two["version"] == one["version"]
+
+    assert agent(:post, "/krm/v1/config/ack", token, %{"version" => two["id"], "ok" => true}).status ==
+             200
+
+    {:ok, m} = Krm.get_monitor(%{env_id: ctx.env.id}, "web-1")
+    assert m.applied_version == two["version"]
+  end
+
   test "enrollment: name pattern, max uses, adopting a pending monitor, its own token once",
        ctx do
     {:ok, %{token: key}} =

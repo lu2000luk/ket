@@ -338,7 +338,7 @@ defmodule Ket.Ops.Krm.RuntimesDetected do
               monitor: %Schema{type: :string, description: "the monitor's name"},
               runtime:
                 Schemas.json(
-                  "as the agent reported it: runtime, process.pid, exe, version, attach methods"
+                  "as the agent reported it: runtime, process.pid, exe, version, methods (how its runtime can be read)"
                 )
             }
           }
@@ -353,8 +353,9 @@ defmodule Ket.Ops.Krm.RuntimesDetected do
     description: """
     The language runtimes (java, node, python, beam, dotnet, go, ruby, php, bun, deno) the KRM agents of the
     environment detected on their hosts in their newest status report, optionally of one monitor (`krm_` id or
-    name). Nothing is attached without configuration: add a runtimes[] target to a profile or the monitor's
-    overrides (krm_config.update) to collect its metrics.
+    name). Nothing is attached without configuration: add a runtimes[] target ({"name": "api", "runtime": "node",
+    "match": {"exe": "/usr/bin/node"}}) to a profile or the monitor's overrides (krm_config.update) to collect its
+    metrics.
     """,
     permission: "monitors:read",
     scope: :environment,
@@ -375,7 +376,8 @@ defmodule Ket.Ops.Krm.RuntimesDetected do
                 "runtime" => "node",
                 "process.pid" => 4121,
                 "exe" => "/usr/bin/node",
-                "version" => "24.2.0"
+                "version" => "24.2.0",
+                "methods" => ["prometheus", "inspector"]
               }
             }
           ]

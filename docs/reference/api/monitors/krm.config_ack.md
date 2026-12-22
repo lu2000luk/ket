@@ -29,7 +29,7 @@ ket_krm_ token; not for members or models).
 | `error` | body | string |  | why it rejected the version |
 | `ok` | body | boolean |  |  |
 | `overrides` | body | object |  | the overrides report: applied keys and ignored ones with the reason |
-| `version` | body | any | yes | the `krv_` id (or the number) the agent applied or rejected |
+| `version` | body | any | yes | the config id (or the version number) the agent applied or rejected |
 
 ## Example
 

@@ -110,6 +110,23 @@ defmodule Ket.Krm.MetricsTest do
        {at, 1.0, nil, nil, nil, nil}}
     ])
 
+    # one target with one process, one with two, one KRM cannot read
+    rt = fn m, target, pid, v ->
+      labels = %{"runtime" => "node", "target" => target}
+      labels = if pid, do: Map.put(labels, "process.pid", pid), else: labels
+      {def_(c.db, "krm.runtime." <> m, labels), {at, v, nil, nil, nil, nil}}
+    end
+
+    write!(c, c.db, [
+      rt.("up", "api", nil, 1.0),
+      rt.("memory.heap", "api", nil, 5.0),
+      rt.("memory.usage", "api", "7", 9.0),
+      rt.("up", "web", nil, 1.0),
+      rt.("memory.usage", "web", "8", 1.0),
+      rt.("memory.usage", "web", "9", 2.0),
+      rt.("up", "down", nil, 0.0)
+    ])
+
     for m <- [c.web, c.db], do: {:ok, _} = Rollup.reroll(c.env.id, m.id, c.base, c.now, c.opts)
     Map.new(series, fn {m, labels, ps} -> {{m.name, labels["state"]}, ps} end)
   end
@@ -199,6 +216,20 @@ defmodule Ket.Krm.MetricsTest do
 
     assert {:ok, %{rows: []}} =
              Metrics.table(c.env.id, "processes", %{monitor_ids: [c.db.id]}, c.opts)
+
+    {:ok, %{rows: runtimes}} = Metrics.table(c.env.id, "runtimes", %{}, c.opts)
+
+    assert for(r <- runtimes, do: {r.key["target"], r.key["process.pid"], r.metrics}) == [
+             {"api", "7",
+              %{
+                "krm.runtime.up" => 1.0,
+                "krm.runtime.memory.heap" => 5.0,
+                "krm.runtime.memory.usage" => 9.0
+              }},
+             {"down", nil, %{"krm.runtime.up" => 0.0}},
+             {"web", "8", %{"krm.runtime.up" => 1.0, "krm.runtime.memory.usage" => 1.0}},
+             {"web", "9", %{"krm.runtime.up" => 1.0, "krm.runtime.memory.usage" => 2.0}}
+           ]
 
     assert {:error, %{code: :invalid_input}} = Metrics.table(c.env.id, "nope", %{}, c.opts)
   end

@@ -102,11 +102,21 @@ defmodule Ket.Ops.Krm.ConfigUpdate do
     attrs = Map.take(Ket.Op.params(input), [:overrides, :patch])
 
     with {:ok, m} <- Ket.Krm.get_monitor(opts[:target], input.monitor),
-         old = m.config_version,
-         {:ok, m} <- Ket.Krm.update_config(m, attrs, actor.id, input.summary) do
-      {:ok, Schemas.config_view(Ket.Krm.config_view(m)),
-       %{config_version: [old, m.config_version]}}
-    end
+         old = m,
+         {:ok, m} <- Ket.Krm.update_config(m, attrs, actor.id, input.summary),
+         do: changed(old, m)
+  end
+
+  @doc false
+  # the output and audit diff of a config change
+  def changed(old, m) do
+    view = Ket.Krm.config_view(m)
+
+    {:ok, Schemas.config_view(view),
+     Map.merge(
+       %{config_version: [old.config_version, m.config_version]},
+       Ket.Krm.opt_ins_changed(Ket.Krm.resolve(old).config, view.config)
+     )}
   end
 end
 
@@ -341,7 +351,7 @@ end
 
 defmodule Ket.Ops.Krm.ConfigRollback do
   @moduledoc "Op `krm_config.rollback` (26 §5.2)."
-  alias Ket.Ops.Krm.{ConfigView, Schemas}
+  alias Ket.Ops.Krm.{ConfigUpdate, ConfigView, Schemas}
   alias OpenApiSpex.Schema
 
   defmodule Input do
@@ -389,11 +399,9 @@ defmodule Ket.Ops.Krm.ConfigRollback do
   @impl true
   def run(actor, input, opts) do
     with {:ok, m} <- Ket.Krm.get_monitor(opts[:target], input.monitor),
-         old = m.config_version,
-         {:ok, m} <- Ket.Krm.rollback(m, input.version, actor.id) do
-      {:ok, Schemas.config_view(Ket.Krm.config_view(m)),
-       %{config_version: [old, m.config_version]}}
-    end
+         old = m,
+         {:ok, m} <- Ket.Krm.rollback(m, input.version, actor.id),
+         do: ConfigUpdate.changed(old, m)
   end
 end
 
@@ -434,8 +442,8 @@ defmodule Ket.Ops.Krm.ConfigSchema do
     summary: "Get the KRM config JSON Schema",
     description: """
     The JSON Schema of a KRM monitor config, generated from the agent's own types and bundled with this Ket, with
-    the built-in defaults: collectors (cpu, memory, disk, network, uptime, temperature, fds, self; enabled,
-    interval, deadline, filters, per-metric settings), flush_interval, batching, compression, labels,
+    the built-in defaults: collectors (cpu, memory, disk, network, uptime, temperature, fds, runtimes, self;
+    enabled, interval, deadline, filters, per-metric settings), runtimes (language runtimes to read), flush_interval, batching, compression, labels,
     drop_labels, rename_labels, retention, buffer, transport, max_series, agent and lock. Profiles, overrides and
     env defaults are partial configs of this shape.
     """,

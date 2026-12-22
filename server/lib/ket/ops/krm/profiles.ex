@@ -169,7 +169,7 @@ defmodule Ket.Ops.Krm.ProfilesCreate do
     attrs = Map.take(Ket.Op.params(input), [:name, :description, :config])
 
     with {:ok, p} <- Ket.Krm.create_profile(opts[:target], attrs, actor.id),
-         do: {:ok, hd(ProfilesList.views(p.env_id, [p]))}
+         do: {:ok, hd(ProfilesList.views(p.env_id, [p])), Ket.Krm.opt_ins_changed(nil, p.config)}
   end
 end
 
@@ -242,9 +242,11 @@ defmodule Ket.Ops.Krm.ProfilesUpdate do
       |> Map.merge(Ket.Op.nulls(opts, [:description]))
       |> Map.take([:name, :description, :config])
 
-    with {:ok, p} <- Ket.Krm.get_profile(opts[:target], input.profile),
-         {:ok, p} <- Ket.Krm.update_profile(p, attrs, actor.id),
-         do: {:ok, hd(ProfilesList.views(p.env_id, [p]))}
+    with {:ok, old} <- Ket.Krm.get_profile(opts[:target], input.profile),
+         {:ok, p} <- Ket.Krm.update_profile(old, attrs, actor.id),
+         do:
+           {:ok, hd(ProfilesList.views(p.env_id, [p])),
+            Ket.Krm.opt_ins_changed(old.config, p.config)}
   end
 end
 

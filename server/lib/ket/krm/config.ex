@@ -15,13 +15,18 @@ defmodule Ket.Krm.Config do
   keys) plus the agent's semantic rules that need no metric catalog: flush 1 s..10 m, intervals 100 ms..1 h, a
   sub-second interval only with an aggregation window of at least 1 s, window between the interval and the flush,
   deadline at most the interval, batch and series limits, ≤ 32 static labels with values ≤ 256 bytes, retention
-  minimums, buffer, transport, worker threads, lock paths and filter regexes. Metric names are the agent's to check
-  (a rejected push comes back as the ack's `config_error`).
+  minimums, buffer, transport, worker threads, lock paths, filter regexes and the runtime targets
+  (`Ket.Krm.Config.Runtimes`). Metric names are the agent's to check (a rejected push comes back as the ack's
+  `config_error`).
+
+  **Secrets** are written as `vault:<secret name>` and resolved into what the agent receives, never into what is
+  stored (`resolve_secrets/2`).
 
   Paths are dotted (`collectors.disk.interval`); a key that holds dots (a metric name under `metrics`, a label key)
   is one step, as in the agent.
   """
   alias Ket.Flags.Schema, as: JsonSchema
+  alias Ket.Krm.Config.Runtimes
 
   @file_path Path.expand("../../../priv/krm/config.schema.json", __DIR__)
   @external_resource @file_path
@@ -95,7 +100,13 @@ defmodule Ket.Krm.Config do
 
   @doc "Checks a partial config (a profile, overrides, env defaults) against the schema: `[]` when valid."
   @spec check_partial(term()) :: [problem()]
-  def check_partial(partial) when is_map(partial), do: schema_problems(partial)
+  def check_partial(partial) when is_map(partial) do
+    case schema_problems(partial) do
+      [] -> partial |> Runtimes.literal_secrets() |> problems()
+      problems -> problems
+    end
+  end
+
   def check_partial(_), do: [%{path: "", message: "must be an object"}]
 
   @doc "Checks an effective (full) config: the schema plus the semantic rules. `[]` when valid."
@@ -175,7 +186,8 @@ defmodule Ket.Krm.Config do
         "must be between 1 and 8"
       ),
       lock_problems(c["lock"]),
-      for({name, cc} <- c["collectors"] || %{}, is_map(cc), do: collector(name, cc, flush))
+      for({name, cc} <- c["collectors"] || %{}, is_map(cc), do: collector(name, cc, flush)),
+      problems(Runtimes.problems(c))
     ])
   end
 
@@ -188,6 +200,7 @@ defmodule Ket.Krm.Config do
   defp range(_v, _lo, _hi, path, _msg), do: [problem(path, "is not a valid value")]
 
   defp problem(path, msg), do: %{path: path, message: msg}
+  defp problems(list), do: Enum.map(list, fn {path, msg} -> problem(path, msg) end)
 
   @reserved ["monitor", "host.name"]
 
@@ -356,20 +369,19 @@ defmodule Ket.Krm.Config do
         do: problem("#{base}.filters.#{dim}", msg)
   end
 
-  # a `/…/` entry is a regex (anchored by the agent); anything else is a glob
+  @doc false
+  # a `/…/` entry is a regex (anchored by the agent); anything else, a path too, is a glob
   # sobelow_skip ["DOS.Regex"]
-  defp pattern_problem("/" <> rest) do
-    with true <- String.ends_with?(rest, "/") and byte_size(rest) > 1,
-         {:ok, _} <- Regex.compile(String.slice(rest, 0..-2//1)) do
-      nil
+  def pattern_problem(p) when is_binary(p) and p != "" do
+    with true <- byte_size(p) > 1 and String.starts_with?(p, "/") and String.ends_with?(p, "/"),
+         {:error, {msg, _}} <- Regex.compile(String.slice(p, 1..-2//1)) do
+      "#{inspect(p)}: #{msg}"
     else
-      false -> "#{inspect("/" <> rest)}: a regex is written /…/"
-      {:error, {msg, _}} -> "#{inspect("/" <> rest)}: #{msg}"
+      _ -> nil
     end
   end
 
-  defp pattern_problem(p) when is_binary(p) and p != "", do: nil
-  defp pattern_problem(p), do: "#{inspect(p)}: empty pattern"
+  def pattern_problem(p), do: "#{inspect(p)}: empty pattern"
 
   # --- resolution -------------------------------------------------------------------------------------------------
 
@@ -600,6 +612,58 @@ defmodule Ket.Krm.Config do
   end
 
   defp known?(_schema, _parts), do: false
+
+  # --- secrets ----------------------------------------------------------------------------------------------------
+
+  @secret_keys ~w(username password bearer_token cookie)
+
+  @doc """
+  Replaces the vault references of a config (`vault:<name>` as a user name, password, bearer token, cookie or header) by what
+  `fetch` returns for the name; one it returns `nil` for stays, and the agent reports it as not set. Also returns the
+  values used, by name.
+  """
+  @spec resolve_secrets(map(), (String.t() -> String.t() | nil)) ::
+          {map(), %{String.t() => String.t() | nil}}
+  def resolve_secrets(config, fetch), do: secrets(config, %{}, fetch)
+
+  defp secrets(m, acc, fetch) when is_map(m) do
+    {pairs, acc} =
+      Enum.map_reduce(m, acc, fn {k, v}, acc ->
+        {v, acc} =
+          cond do
+            k in @secret_keys -> secret(v, acc, fetch)
+            k == "headers" and is_map(v) -> headers(v, acc, fetch)
+            k in ["labels", "rename_labels"] -> {v, acc}
+            true -> secrets(v, acc, fetch)
+          end
+
+        {{k, v}, acc}
+      end)
+
+    {Map.new(pairs), acc}
+  end
+
+  defp secrets(l, acc, fetch) when is_list(l),
+    do: Enum.map_reduce(l, acc, &secrets(&1, &2, fetch))
+
+  defp secrets(v, acc, _fetch), do: {v, acc}
+
+  defp headers(h, acc, fetch) do
+    {pairs, acc} =
+      Enum.map_reduce(h, acc, fn {k, v}, acc ->
+        {v, acc} = secret(v, acc, fetch)
+        {{k, v}, acc}
+      end)
+
+    {Map.new(pairs), acc}
+  end
+
+  defp secret("vault:" <> name = ref, acc, fetch) do
+    acc = Map.put_new_lazy(acc, name, fn -> fetch.(name) end)
+    {acc[name] || ref, acc}
+  end
+
+  defp secret(v, acc, _fetch), do: {v, acc}
 
   # --- versions ---------------------------------------------------------------------------------------------------
 

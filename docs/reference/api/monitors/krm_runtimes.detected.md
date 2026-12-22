@@ -20,8 +20,9 @@ GET /api/v1/environments/{env_id}/krm-runtimes
 
 The language runtimes (java, node, python, beam, dotnet, go, ruby, php, bun, deno) the KRM agents of the
 environment detected on their hosts in their newest status report, optionally of one monitor (`krm_` id or
-name). Nothing is attached without configuration: add a runtimes[] target to a profile or the monitor's
-overrides (krm_config.update) to collect its metrics.
+name). Nothing is attached without configuration: add a runtimes[] target ({"name": "api", "runtime": "node",
+"match": {"exe": "/usr/bin/node"}}) to a profile or the monitor's overrides (krm_config.update) to collect its
+metrics.
 
 ## Parameters
 
@@ -50,6 +51,10 @@ Response `200`:
       "monitor_id": "krm_01h455vb4pex5vsknk084sn02q",
       "runtime": {
         "exe": "/usr/bin/node",
+        "methods": [
+          "prometheus",
+          "inspector"
+        ],
         "process.pid": 4121,
         "runtime": "node",
         "version": "24.2.0"

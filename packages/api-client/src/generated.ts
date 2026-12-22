@@ -7219,7 +7219,7 @@ export interface Schemas {
     config?: {
       /** the resolved monitor config */
       config?: { [key: string]: unknown };
-      /** `krv_` id; send it back as `have` */
+      /** opaque version id (starts with `krv_`); send it back as `have` */
       id?: string;
       sha256?: string;
       version?: number;
@@ -7291,7 +7291,7 @@ export interface Schemas {
     config?: {
       /** the resolved monitor config */
       config?: { [key: string]: unknown };
-      /** `krv_` id; send it back as `have` */
+      /** opaque version id (starts with `krv_`); send it back as `have` */
       id?: string;
       sha256?: string;
       version?: number;
@@ -7640,7 +7640,7 @@ export interface Schemas {
       /** the monitor's name */
       monitor?: string;
       monitor_id?: string;
-      /** as the agent reported it: runtime, process.pid, exe, version, attach methods */
+      /** as the agent reported it: runtime, process.pid, exe, version, methods (how its runtime can be read) */
       runtime?: { [key: string]: unknown };
     }>;
   };
@@ -24387,7 +24387,7 @@ export interface Ops {
       ok?: boolean;
       /** the overrides report: applied keys and ignored ones with the reason */
       overrides?: { [key: string]: unknown };
-      /** the `krv_` id (or the number) the agent applied or rejected */
+      /** the config id (or the version number) the agent applied or rejected */
       version: unknown;
     };
     output: Schemas["KrmConfigAckOutput"];
@@ -24397,7 +24397,7 @@ export interface Ops {
     input: {
       /** Environment id (`env_...`) */
       env_id: string;
-      /** the `krv_` id the agent runs */
+      /** the config id the agent runs, as last answered */
       have?: string;
       /** seconds to wait for a change (default 55) */
       wait?: number;

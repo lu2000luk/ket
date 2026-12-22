@@ -20,14 +20,15 @@ GET /api/v1/environments/{env_id}/krm/agent/config
 The KRM agent's config long poll (GET /krm/v1/config?have=<krv>&wait=55 with its ket_krm_ token; not for
 members or models): answers the monitor's current config version at once when it differs from have, else
 waits up to wait seconds for a change pushed on any Ket node (about a second after it is saved) and answers
-changed: false (304) when none came. Counts as contact for the online state.
+changed: false (304) when none came. Vault references (vault:<secret name>) in the config are answered resolved,
+and a changed secret counts as a change. Counts as contact for the online state.
 
 ## Parameters
 
 | Name | In | Type | Required | Description |
 |---|---|---|---|---|
 | `env_id` | path | string | yes | Environment id (`env_...`) |
-| `have` | query | string |  | the `krv_` id the agent runs |
+| `have` | query | string |  | the config id the agent runs, as last answered |
 | `wait` | query | integer |  | seconds to wait for a change (default 55) |
 
 ## Example
