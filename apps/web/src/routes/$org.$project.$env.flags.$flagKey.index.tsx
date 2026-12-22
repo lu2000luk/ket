@@ -329,7 +329,7 @@ function Editor({ flag: f }: { flag: EnvFlag }) {
         {dirty && canWrite && (
           <section
             aria-label={t("flags.unsaved")}
-            className="sticky bottom-4 z-10 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border bg-popover px-4 py-3 shadow-float transition-[opacity,translate] duration-200 ease-out starting:translate-y-2 starting:opacity-0 motion-reduce:transition-opacity"
+            className="sticky bottom-4 z-10 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border bg-popover px-4 py-3 transition-[opacity,translate] spring-bouncy starting:translate-y-6 starting:opacity-0"
           >
             <span className="min-w-0 break-words font-medium text-sm">
               {t("flags.unsaved_fields", { fields: Object.keys(patch).join(", ") })}

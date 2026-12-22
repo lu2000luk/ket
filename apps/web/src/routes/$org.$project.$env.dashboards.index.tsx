@@ -3,7 +3,7 @@
 // (21 §7); the row menu renames, duplicates or deletes.
 
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { Copy, Ellipsis, LayoutTemplate, Pencil, Plus, Trash2 } from "lucide-react";
+import { Copy, LayoutTemplate, Pencil, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { TemplateDialog } from "@/components/dashboards/template-dialog";
 import { type Column, DataGrid } from "@/components/data-grid";
@@ -15,7 +15,6 @@ import { HideWhenEmpty, Page, PageHeader } from "@/components/page";
 import { EmptyState, NoAccess, QueryError } from "@/components/states";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "@/components/ui/menu";
 import { useOpMutation } from "@/lib/api";
 import type { Dashboard } from "@/lib/dashboards";
 import { useOpPages } from "@/lib/data";
@@ -103,65 +102,6 @@ function DashboardsList() {
         </time>
       ),
     },
-    ...(canWrite
-      ? [
-          {
-            id: "actions",
-            header: <span className="sr-only">{t("insights.actions")}</span>,
-            label: t("insights.actions"),
-            hideable: false,
-            className: "w-12 text-end",
-            cell: (d: Dashboard) => (
-              <Menu>
-                <MenuTrigger
-                  render={
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      aria-label={t("insights.actions_for", { name: d.name })}
-                    />
-                  }
-                >
-                  <Ellipsis aria-hidden />
-                </MenuTrigger>
-                <MenuPopup align="end">
-                  <MenuItem onClick={() => setDialog({ kind: "rename", d })}>
-                    <Pencil aria-hidden />
-                    {t("dash.rename")}
-                  </MenuItem>
-                  <MenuItem
-                    onClick={() =>
-                      create.mutate(
-                        {
-                          project_id: project.id,
-                          name: t("insights.copy_of", { name: d.name }),
-                          ...(d.description ? { description: d.description } : {}),
-                          ...(d.icon ? { icon: d.icon } : {}),
-                          tiles: d.tiles,
-                          variables: d.variables,
-                        },
-                        {
-                          onSuccess: (c) =>
-                            toast.success(t("insights.duplicated", { name: c.name })),
-                          onError: (e) => toast.error(e),
-                        },
-                      )
-                    }
-                  >
-                    <Copy aria-hidden />
-                    {t("insights.duplicate")}
-                  </MenuItem>
-                  <MenuSeparator />
-                  <MenuItem variant="destructive" onClick={() => setDeleting(d)}>
-                    <Trash2 aria-hidden />
-                    {t("dash.delete")}
-                  </MenuItem>
-                </MenuPopup>
-              </Menu>
-            ),
-          },
-        ]
-      : []),
   ];
 
   const newButton = (variant: "default" | "outline") => (
@@ -200,6 +140,48 @@ function DashboardsList() {
           columns={columns}
           rows={list.isPending ? undefined : rows}
           rowKey={(d) => d.id}
+          rowActions={
+            canWrite
+              ? (d) => [
+                  {
+                    id: "rename",
+                    label: t("dash.rename"),
+                    icon: <Pencil aria-hidden />,
+                    onSelect: () => setDialog({ kind: "rename", d }),
+                  },
+                  {
+                    id: "duplicate",
+                    label: t("insights.duplicate"),
+                    icon: <Copy aria-hidden />,
+                    onSelect: () =>
+                      create.mutate(
+                        {
+                          project_id: project.id,
+                          name: t("insights.copy_of", { name: d.name }),
+                          ...(d.description ? { description: d.description } : {}),
+                          ...(d.icon ? { icon: d.icon } : {}),
+                          tiles: d.tiles,
+                          variables: d.variables,
+                        },
+                        {
+                          onSuccess: (c) =>
+                            toast.success(t("insights.duplicated", { name: c.name })),
+                          onError: (e) => toast.error(e),
+                        },
+                      ),
+                  },
+                  {
+                    id: "delete",
+                    label: t("dash.delete"),
+                    icon: <Trash2 aria-hidden />,
+                    destructive: true,
+                    confirm: "dialog",
+                    onSelect: () => setDeleting(d),
+                  },
+                ]
+              : undefined
+          }
+          rowActionsLabel={(d) => t("insights.actions_for", { name: d.name })}
           loading={list.isPending}
           onOpen={open}
           toolbar={

@@ -12,6 +12,7 @@ import {
   Settings2,
 } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useId, useRef, useState } from "react";
+import { ActionItems, type ActionList, type MenuAction } from "@/components/ui/action-menu";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -24,17 +25,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Menu,
-  MenuItem,
-  MenuPopup,
-  MenuSeparator,
-  MenuShortcut,
-  MenuSub,
-  MenuSubPopup,
-  MenuSubTrigger,
-  MenuTrigger,
-} from "@/components/ui/menu";
+import { Menu, MenuPopup, MenuTrigger } from "@/components/ui/menu";
 import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control";
 import {
   Select,
@@ -43,7 +34,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { ariaKeys, shortcutText } from "@/lib/actions";
+import { ariaKeys } from "@/lib/actions";
 import { useApi } from "@/lib/api";
 import {
   canCopyImage,
@@ -100,32 +91,33 @@ export function useExport(target: ExportTarget | null) {
 
 export type ExportActions = ReturnType<typeof useExport>;
 
-function ExportItems({ exp, shortcut }: { exp: ExportActions; shortcut?: boolean }) {
-  return (
-    <>
-      {FORMATS.map((f) => {
-        const Icon = ICON[f];
-        return (
-          <MenuItem key={f} onClick={() => exp.run(f)}>
-            <Icon aria-hidden />
-            {t(`export.${f}` as MessageKey)}
-          </MenuItem>
-        );
-      })}
-      <MenuSeparator />
-      {canCopyImage() && (
-        <MenuItem onClick={exp.copy}>
-          <Copy aria-hidden />
-          {t("export.copy_image")}
-        </MenuItem>
-      )}
-      <MenuItem onClick={exp.options}>
-        <Settings2 aria-hidden />
-        {t("export.options_ellipsis")}
-        {shortcut && <MenuShortcut>{shortcutText("export")}</MenuShortcut>}
-      </MenuItem>
-    </>
-  );
+/** The export actions as menu items; the caller renders `exp.dialog` next to its menu. */
+export function exportActions(exp: ExportActions, shortcut?: boolean): ActionList {
+  return [
+    ...FORMATS.map((f) => {
+      const Icon = ICON[f];
+      return {
+        id: f,
+        label: t(`export.${f}` as MessageKey),
+        icon: <Icon aria-hidden />,
+        onSelect: () => exp.run(f),
+      };
+    }),
+    "separator",
+    canCopyImage() && {
+      id: "copy-image",
+      label: t("export.copy_image"),
+      icon: <Copy aria-hidden />,
+      onSelect: exp.copy,
+    },
+    {
+      id: "options",
+      label: t("export.options_ellipsis"),
+      icon: <Settings2 aria-hidden />,
+      shortcut: shortcut ? "export" : undefined,
+      onSelect: exp.options,
+    },
+  ];
 }
 
 const typing = (el: EventTarget | null) =>
@@ -164,7 +156,7 @@ export function ExportMenu({
           {t("export.action")}
         </MenuTrigger>
         <MenuPopup align="end">
-          <ExportItems exp={exp} shortcut />
+          <ActionItems actions={exportActions(exp, true)} run={(a) => a.onSelect?.()} />
         </MenuPopup>
       </Menu>
       {exp.dialog}
@@ -172,20 +164,13 @@ export function ExportMenu({
   );
 }
 
-/** The same items as a submenu (a tile's menu); the caller renders `exp.dialog` outside its menu. */
-export function ExportSubmenu({ exp }: { exp: ExportActions }) {
-  return (
-    <MenuSub>
-      <MenuSubTrigger>
-        <Download aria-hidden />
-        {t("export.action")}
-      </MenuSubTrigger>
-      <MenuSubPopup>
-        <ExportItems exp={exp} />
-      </MenuSubPopup>
-    </MenuSub>
-  );
-}
+/** The same items as a submenu of another action list (a tile's). */
+export const exportSubmenu = (exp: ExportActions): MenuAction => ({
+  id: "export",
+  label: t("export.action"),
+  icon: <Download aria-hidden />,
+  items: exportActions(exp),
+});
 
 function Choice<T extends string | number>({
   label,

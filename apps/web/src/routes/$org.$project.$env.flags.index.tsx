@@ -4,7 +4,7 @@
 
 import { useQueries } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { Plus } from "lucide-react";
+import { Archive, Plus, X } from "lucide-react";
 import { useState } from "react";
 import { ViewBand } from "@/components/dashboards/view-page";
 import { type Column, DataGrid } from "@/components/data-grid";
@@ -535,33 +535,6 @@ function EnvScheduled() {
         </span>
       ),
     },
-    ...(canWrite
-      ? [
-          {
-            id: "actions",
-            header: <span className="sr-only">{t("flags.actions")}</span>,
-            hideable: false,
-            cell: (c: ScheduledChange) =>
-              c.status === "pending" ? (
-                <div className="flex justify-end">
-                  <Button
-                    size="xs"
-                    variant="ghost"
-                    aria-label={t("flags.sched_cancel_of", {
-                      what: `${c.key}: ${describePatch(c.patch)}`,
-                    })}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      cancel.mutate({ env_id: env.id, id: c.id });
-                    }}
-                  >
-                    {t("flags.sched_cancel")}
-                  </Button>
-                </div>
-              ) : null,
-          },
-        ]
-      : []),
   ];
   return q.isError ? (
     <QueryError error={q.error} retry={() => q.refetch()} className="" />
@@ -573,6 +546,18 @@ function EnvScheduled() {
       rows={q.isPending ? undefined : q.data.pages.flatMap((p) => p.scheduled_changes ?? [])}
       paging={q}
       rowKey={(c) => c.id}
+      rowActions={
+        canWrite
+          ? (c) => [
+              c.status === "pending" && {
+                id: "cancel",
+                label: t("flags.sched_cancel"),
+                icon: <X aria-hidden />,
+                onSelect: () => cancel.mutate({ env_id: env.id, id: c.id }),
+              },
+            ]
+          : undefined
+      }
       loading={q.isPending}
       onOpen={(c) => void navigate({ href: `${base}/${encodeURIComponent(c.key)}` })}
       toolbar={
@@ -696,6 +681,16 @@ function StaleReport() {
           columns={columns}
           rows={q.isPending ? undefined : q.data.flags}
           rowKey={(s) => s.key}
+          rowActions={(s) => [
+            canWrite && {
+              id: "archive",
+              label: t("flags.archive"),
+              icon: <Archive aria-hidden />,
+              destructive: true,
+              confirm: "dialog",
+              onSelect: () => setArchive(s.key),
+            },
+          ]}
           loading={q.isPending}
           toolbar={
             <>

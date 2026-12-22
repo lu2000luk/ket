@@ -9,7 +9,6 @@ export const peopleEn = {
   "cohort.id_type": "Id type",
   "cohort.ids": "Ids",
   "cohort.match_prefix": "Users matching",
-  "cohort.more": "More actions",
   "cohort.no_members_body": "Refresh the cohort, or widen its rules.",
   "cohort.refresh_failed": "The last refresh failed",
   "cohort.version": "Version",

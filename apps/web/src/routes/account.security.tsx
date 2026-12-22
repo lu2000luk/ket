@@ -3,7 +3,7 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { Laptop, Smartphone } from "lucide-react";
+import { Laptop, LogOut, Smartphone } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { type Column, DataGrid } from "@/components/data-grid";
 import { Ago, ConfirmButton, Section, SettingsPage } from "@/components/settings/kit";
@@ -579,6 +579,14 @@ function SessionsSection() {
           rows={q.data?.items}
           loading={q.isPending}
           rowKey={(s) => s.id}
+          rowActions={(s) => [
+            !s.current && {
+              id: "revoke",
+              label: t("security.revoke"),
+              icon: <LogOut aria-hidden />,
+              onSelect: () => revoke.mutate(s.id),
+            },
+          ]}
           controls={false}
         />
       )}

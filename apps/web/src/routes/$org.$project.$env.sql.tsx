@@ -19,7 +19,6 @@ import {
   CircleAlert,
   Code,
   Download,
-  Ellipsis,
   FilePlus2,
   Gauge,
   LayoutDashboard,
@@ -88,11 +87,12 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { CodeBlock } from "@/components/ui/code-block";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { JsonInspector } from "@/components/ui/json-inspector";
 import { Kbd } from "@/components/ui/kbd";
-import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "@/components/ui/menu";
+import { Menu, MenuItem, MenuPopup, MenuTrigger } from "@/components/ui/menu";
 import { Progress } from "@/components/ui/progress";
 import {
   Select,
@@ -942,9 +942,7 @@ function SqlWorkspace() {
         <TabsPanel value="sql" className="p-3">
           {translated ? (
             <div className="flex flex-col gap-2">
-              <pre className="max-h-96 overflow-auto whitespace-pre-wrap rounded-lg border bg-muted p-3 font-mono text-mono">
-                {translated.sql}
-              </pre>
+              <CodeBlock label="SQL" text={translated.sql} className="whitespace-pre-wrap" />
               <p className="text-meta text-muted-foreground">
                 {t("sql.referenced_views", {
                   views: translated.referenced_views.join(", ") || "—",
@@ -955,9 +953,7 @@ function SqlWorkspace() {
               )}
             </div>
           ) : result?.sql ? (
-            <pre className="max-h-96 overflow-auto whitespace-pre-wrap rounded-lg border bg-muted p-3 font-mono text-mono">
-              {result.sql}
-            </pre>
+            <CodeBlock label="SQL" text={result.sql} className="whitespace-pre-wrap" />
           ) : (
             <ResultNote text={t("sql.translate_hint", { dialect: rawLabel })} />
           )}
@@ -1126,33 +1122,28 @@ function SqlWorkspace() {
                   {current ? t("sql.save") : t("sql.save_ellipsis")}
                 </Button>
               )}
-              {canWrite && current && (
-                <Menu>
-                  <MenuTrigger
-                    render={
-                      <Button variant="ghost" size="icon" aria-label={t("sql.more_actions")} />
-                    }
-                  >
-                    <Ellipsis aria-hidden />
-                  </MenuTrigger>
-                  <MenuPopup align="end">
-                    <MenuItem
-                      onClick={() =>
-                        setAdding({ candidate: current as unknown as DashboardCandidate })
-                      }
-                    >
-                      <LayoutDashboard aria-hidden />
-                      {t("dash.add_to_ellipsis")}
-                    </MenuItem>
-                    <MenuSeparator />
-                    <MenuItem variant="destructive" onClick={() => setDeleteOpen(true)}>
-                      <Trash2 aria-hidden />
-                      {t("sql.delete")}
-                    </MenuItem>
-                  </MenuPopup>
-                </Menu>
-              )}
             </>
+          }
+          overflow={
+            canWrite && current
+              ? [
+                  {
+                    id: "add",
+                    label: t("dash.add_to_ellipsis"),
+                    icon: <LayoutDashboard aria-hidden />,
+                    onSelect: () =>
+                      setAdding({ candidate: current as unknown as DashboardCandidate }),
+                  },
+                  {
+                    id: "delete",
+                    label: t("sql.delete"),
+                    icon: <Trash2 aria-hidden />,
+                    destructive: true,
+                    confirm: "dialog",
+                    onSelect: () => setDeleteOpen(true),
+                  },
+                ]
+              : []
           }
         />
         <Tabs value={mode} onValueChange={(v) => void (v === "builder" ? toBuilder() : toSql())}>
@@ -1653,9 +1644,7 @@ function NotFit({
           </AlertDescription>
         )}
       </Alert>
-      <pre className="max-h-96 overflow-auto whitespace-pre-wrap rounded-lg border bg-muted p-3 font-mono text-mono">
-        {notFit.query}
-      </pre>
+      <CodeBlock label="SQL" text={notFit.query} className="whitespace-pre-wrap" />
       <div className="flex flex-wrap gap-2">
         <Button variant="outline" size="sm" onClick={onEdit}>
           <Code aria-hidden />

@@ -2,6 +2,7 @@
 // compare one with this env (`flags.diff` other_env_id), copy one's targeting here (`flags.copy_state`, dry run first).
 import { useQueries } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
+import { Copy, GitCompareArrows } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { type Column, DataGrid } from "@/components/data-grid";
 import { DiffView } from "@/components/flags/diff-view";
@@ -11,7 +12,6 @@ import { useApprovalSent } from "@/components/flags/use-flag";
 import { Section } from "@/components/page";
 import { QueryError } from "@/components/states";
 import { StatusBadge } from "@/components/status-badge";
-import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { opQuery, useApi, useOpMutation, useOpQuery } from "@/lib/api";
 import { describeServe, type EnvFlag } from "@/lib/flags";
@@ -116,34 +116,6 @@ function Environments() {
         ),
       ),
     },
-    {
-      id: "actions",
-      header: <span className="sr-only">{t("flags.actions")}</span>,
-      hideable: false,
-      cell: (e) =>
-        e.id === env.id || !stateOf(e).data ? null : (
-          <div className="flex justify-end gap-1">
-            <Button
-              size="xs"
-              variant="ghost"
-              aria-label={t("flags.compare_with", { env: e.name })}
-              onClick={() => setCompare(e)}
-            >
-              {t("flags.compare")}
-            </Button>
-            {canWrite && (
-              <Button
-                size="xs"
-                variant="outline"
-                aria-label={t("flags.copy_from", { from: e.name, to: env.name })}
-                onClick={() => setCopy(e)}
-              >
-                {t("flags.copy_here")}
-              </Button>
-            )}
-          </div>
-        ),
-    },
   ];
 
   return (
@@ -155,6 +127,25 @@ function Environments() {
           columns={columns}
           rows={project.environments}
           rowKey={(e) => e.id}
+          rowActions={(e) =>
+            e.id === env.id || !stateOf(e).data
+              ? []
+              : [
+                  {
+                    id: "open",
+                    label: t("flags.compare"),
+                    icon: <GitCompareArrows aria-hidden />,
+                    onSelect: () => setCompare(e),
+                  },
+                  canWrite && {
+                    id: "copy",
+                    label: t("flags.copy_here"),
+                    icon: <Copy aria-hidden />,
+                    onSelect: () => setCopy(e),
+                  },
+                ]
+          }
+          rowId={(e) => e.id}
           onOpen={(e) => e.id !== env.id && setCompare(e)}
         />
       </Section>

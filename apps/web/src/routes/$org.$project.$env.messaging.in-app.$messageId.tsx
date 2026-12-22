@@ -2,7 +2,7 @@
 // preview in the SDK's own renderer, frequency, priority, schedule window and, for a survey kind, the survey it places.
 // Saving keeps a draft; Publish makes it live, Pause stops serving it, Archive (⋯) retires it for good.
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { Plus, X } from "lucide-react";
+import { Archive, Plus, X } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 import { Choice } from "@/components/data/parts";
 import { Mono } from "@/components/detail";
@@ -16,7 +16,6 @@ import { NoAccess, PageSkeleton, QueryError } from "@/components/states";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { MenuItem } from "@/components/ui/menu";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { useOpQuery } from "@/lib/api";
@@ -184,11 +183,18 @@ function MessagePage() {
           </>
         }
         overflow={
-          write && (
-            <MenuItem variant="destructive" onClick={() => setArchiving(true)}>
-              {t("mk.archive")}
-            </MenuItem>
-          )
+          write
+            ? [
+                {
+                  id: "archive",
+                  label: t("mk.archive"),
+                  icon: <Archive aria-hidden />,
+                  destructive: true,
+                  confirm: "dialog",
+                  onSelect: () => setArchiving(true),
+                },
+              ]
+            : undefined
         }
       />
       <div className="grid min-w-0 gap-6 xl:grid-cols-[minmax(0,1fr)_30rem]">

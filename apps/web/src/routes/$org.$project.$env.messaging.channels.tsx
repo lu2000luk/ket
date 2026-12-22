@@ -2,24 +2,17 @@
 // script providers, webhook, Slack, Discord) with connect, edit, test, default and remove. Forms come from each
 // provider's config schema (components/marketing/channel-forms.tsx).
 import { createFileRoute } from "@tanstack/react-router";
-import { Plus, RadioTower } from "lucide-react";
+import { Pencil, Plus, RadioTower, Star, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { type Column, DataGrid } from "@/components/data-grid";
 import { Ago, Mono } from "@/components/detail";
 import { ConnectChannelDialog, ConnectionSheet } from "@/components/marketing/channel-forms";
-import {
-  label,
-  ProviderLabel,
-  RowMenu,
-  useProviders,
-  useScope,
-} from "@/components/marketing/shared";
+import { label, ProviderLabel, useProviders, useScope } from "@/components/marketing/shared";
 import { HideWhenEmpty, Page, PageHeader } from "@/components/page";
 import { ConfirmDialog, useSave } from "@/components/settings/kit";
 import { EmptyState, NoAccess, QueryError } from "@/components/states";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
-import { MenuItem, MenuSeparator } from "@/components/ui/menu";
 import { useOpPages } from "@/lib/data";
 import { t } from "@/lib/i18n";
 import type { Connection } from "@/lib/marketing";
@@ -97,28 +90,6 @@ function ChannelsPage() {
       hideable: true,
       cell: (c) => <Ago iso={c.updated_at} />,
     },
-    {
-      id: "menu",
-      header: <span className="sr-only">{t("mk.actions")}</span>,
-      className: "w-10",
-      cell: (c) =>
-        admin && (
-          <RowMenu label={t("mk.actions_of", { name: c.name })}>
-            <MenuItem onClick={() => setOpen(c)}>{t("mk.edit_and_test")}</MenuItem>
-            {!c.is_default && (
-              <MenuItem
-                onClick={() => update.mutate({ env_id: env.id, id: c.id, is_default: true })}
-              >
-                {t("mk.make_default")}
-              </MenuItem>
-            )}
-            <MenuSeparator />
-            <MenuItem variant="destructive" onClick={() => setRemoving(c)}>
-              {t("mk.remove")}
-            </MenuItem>
-          </RowMenu>
-        ),
-    },
   ];
 
   return (
@@ -145,6 +116,33 @@ function ChannelsPage() {
           columns={columns}
           rows={rows}
           rowKey={(c) => c.id}
+          rowActions={
+            admin
+              ? (c) => [
+                  {
+                    id: "open",
+                    label: t("mk.edit_and_test"),
+                    icon: <Pencil aria-hidden />,
+                    onSelect: () => setOpen(c),
+                  },
+                  !c.is_default && {
+                    id: "default",
+                    label: t("mk.make_default"),
+                    icon: <Star aria-hidden />,
+                    onSelect: () => update.mutate({ env_id: env.id, id: c.id, is_default: true }),
+                  },
+                  {
+                    id: "remove",
+                    label: t("mk.remove"),
+                    icon: <Trash2 aria-hidden />,
+                    destructive: true,
+                    confirm: "dialog",
+                    onSelect: () => setRemoving(c),
+                  },
+                ]
+              : undefined
+          }
+          rowActionsLabel={(c) => t("mk.actions_of", { name: c.name })}
           loading={q.isPending}
           onOpen={setOpen}
           paging={q}

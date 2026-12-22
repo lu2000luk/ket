@@ -32,8 +32,6 @@ export const opsAlertsEn = {
   "oa.default_routes_used": "Default routes",
   "oa.enabled": "Enabled",
   "oa.enable_named": "Enable {name}",
-  "oa.row_actions": "Rule actions",
-  "oa.edit_named": "Edit {name}",
   "oa.delete": "Delete",
   "oa.actions_named": "Actions for {name}",
   "oa.delete_title": "Delete {name}?",

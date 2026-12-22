@@ -35,7 +35,6 @@ export const reportsEn = {
   "reports.deleted": "Report deleted",
   "reports.saved": "Report saved",
   "reports.created": "Report created",
-  "reports.actions": "Actions",
   "reports.actions_for": "Actions for {name}",
   "reports.every_day": "Every day at {time}",
   "reports.every_weekday": "Weekdays at {time}",

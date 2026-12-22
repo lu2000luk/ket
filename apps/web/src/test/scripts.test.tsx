@@ -391,7 +391,7 @@ describe("invocations", () => {
       { api: a },
     );
     expect(await findByText("x is undefined")).toBeTruthy();
-    await user.click(await findByRole("button", { name: /Open invocation inv_1/ }));
+    await user.click(await findByRole("button", { name: /^(?!More).*Open invocation inv_1/ }));
     expect(await findByText("boom line")).toBeTruthy();
     expect(await findByText("kv.get")).toBeTruthy();
     await user.click(await findByRole("button", { name: "Replay" }));
@@ -452,7 +452,7 @@ describe("invocations: one view", () => {
     expect(await findByText("Over 1 s")).toBeTruthy();
     await user.type(getByRole("searchbox", { name: "Search" }), "TypeErr");
     await waitFor(() => expect(calls.at(-1)).toMatchObject({ q: "TypeErr" }));
-    expect(await findByRole("button", { name: /Open invocation inv_1/ })).toBeTruthy();
+    expect(await findByRole("button", { name: /^(?!More).*Open invocation inv_1/ })).toBeTruthy();
 
     // All logs is a toggle in the same bar: run-only chips go, log lines come with their run
     await user.click(getByRole("button", { name: "All logs" }));

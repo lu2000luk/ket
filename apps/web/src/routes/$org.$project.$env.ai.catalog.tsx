@@ -5,7 +5,7 @@
 // Edit / Reset override (ai_catalog.override), "Add models to provider" (ai_catalog.import from models.dev) and
 // "Sync now" (ai_catalog.sync).
 import { createFileRoute } from "@tanstack/react-router";
-import { Download, Ellipsis, Pencil, Plus, RefreshCw, RotateCcw, Trash2 } from "lucide-react";
+import { Download, Pencil, Plus, RefreshCw, RotateCcw, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { kindFilter } from "@/components/ai/alias-sheet";
 import { CatalogImport } from "@/components/ai/catalog-import";
@@ -29,7 +29,6 @@ import { EmptyState, QueryError } from "@/components/states";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Menu, MenuItem, MenuPopup, MenuTrigger } from "@/components/ui/menu";
 import { Switch } from "@/components/ui/switch";
 import { type AbortPolicy, CAPABILITIES, type CatalogModel, perMtok, shortTokens } from "@/lib/ai";
 import { useOpMutation, useOpQuery } from "@/lib/api";
@@ -190,76 +189,6 @@ function CatalogPage() {
       hideable: false,
       cell: (m) => <DirectSwitch model={m} disabled={!admin} />,
     },
-    ...(admin
-      ? [
-          {
-            id: "actions",
-            header: <span className="sr-only">{t("ai.edit")}</span>,
-            label: t("ai.edit"),
-            hideable: false,
-            className: "w-12 text-end",
-            cell: (m: CatalogModel) => (
-              <Menu>
-                <MenuTrigger
-                  render={
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      aria-label={t("ai.actions_for", { model: m.model })}
-                    />
-                  }
-                >
-                  <Ellipsis aria-hidden />
-                </MenuTrigger>
-                <MenuPopup align="end">
-                  <MenuItem onClick={() => setDialog({ kind: "edit", model: m })}>
-                    <Pencil aria-hidden />
-                    {t("ai.edit")}
-                  </MenuItem>
-                  {m.direct_access_source === "explicit" && (
-                    <MenuItem
-                      onClick={() =>
-                        resetDirect.mutate({
-                          env_id: env.id,
-                          provider_id: m.provider_id,
-                          upstream_model: m.upstream_model,
-                          enabled: null,
-                        })
-                      }
-                    >
-                      <RotateCcw aria-hidden />
-                      {t("ai.direct_reset")}
-                    </MenuItem>
-                  )}
-                  {m.origin === "override" ? (
-                    // declared only here: resetting deletes the model, so it asks first
-                    <MenuItem onClick={() => setDialog({ kind: "remove", model: m })}>
-                      <Trash2 aria-hidden />
-                      {t("ai.remove")}
-                    </MenuItem>
-                  ) : (
-                    m.overridden && (
-                      <MenuItem
-                        onClick={() =>
-                          reset.mutate({
-                            project_id: project.id,
-                            provider_id: m.provider_id,
-                            upstream_model: m.upstream_model,
-                            reset: true,
-                          })
-                        }
-                      >
-                        <RotateCcw aria-hidden />
-                        {t("ai.reset_override")}
-                      </MenuItem>
-                    )
-                  )}
-                </MenuPopup>
-              </Menu>
-            ),
-          },
-        ]
-      : []),
   ];
 
   return (
@@ -299,6 +228,53 @@ function CatalogPage() {
           columns={columns}
           rows={list.isPending ? undefined : rows}
           rowKey={(m) => m.model}
+          rowActions={
+            admin
+              ? (m) => [
+                  {
+                    id: "edit",
+                    label: t("ai.edit"),
+                    icon: <Pencil aria-hidden />,
+                    onSelect: () => setDialog({ kind: "edit", model: m }),
+                  },
+                  m.direct_access_source === "explicit" && {
+                    id: "direct",
+                    label: t("ai.direct_reset"),
+                    icon: <RotateCcw aria-hidden />,
+                    onSelect: () =>
+                      resetDirect.mutate({
+                        env_id: env.id,
+                        provider_id: m.provider_id,
+                        upstream_model: m.upstream_model,
+                        enabled: null,
+                      }),
+                  },
+                  m.origin !== "override" &&
+                    m.overridden && {
+                      id: "reset",
+                      label: t("ai.reset_override"),
+                      icon: <RotateCcw aria-hidden />,
+                      onSelect: () =>
+                        reset.mutate({
+                          project_id: project.id,
+                          provider_id: m.provider_id,
+                          upstream_model: m.upstream_model,
+                          reset: true,
+                        }),
+                    }, // declared only here: resetting deletes the model
+                  m.origin === "override" && {
+                    id: "remove",
+                    label: t("ai.remove"),
+                    icon: <Trash2 aria-hidden />,
+                    destructive: true,
+                    confirm: "dialog",
+                    onSelect: () => setDialog({ kind: "remove", model: m }),
+                  },
+                ]
+              : undefined
+          }
+          rowActionsLabel={(m) => t("ai.actions_for", { model: m.model })}
+          rowId={(m) => m.model}
           loading={list.isPending}
           onOpen={setOpen}
           toolbar={

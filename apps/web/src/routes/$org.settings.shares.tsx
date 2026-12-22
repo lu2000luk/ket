@@ -2,15 +2,7 @@
 // shares, where, how (link or embed, signed), who made it, until when, when it was last viewed; revoke in place.
 // Status, mode and project are URL chips; revoked shares are listed only when the status chip asks for them.
 import { createFileRoute, Link } from "@tanstack/react-router";
-import {
-  Ban,
-  Code2,
-  Ellipsis,
-  LayoutDashboard,
-  LineChart,
-  Link2,
-  SquareArrowOutUpRight,
-} from "lucide-react";
+import { Ban, Code2, LayoutDashboard, LineChart, Link2, SquareArrowOutUpRight } from "lucide-react";
 import { useState } from "react";
 import { type Column, DataGrid } from "@/components/data-grid";
 import { FilterBar, useUrlFilter } from "@/components/filter-bar";
@@ -19,9 +11,7 @@ import { Page, PageHeader } from "@/components/page";
 import { shareName } from "@/components/shares/share-dialog";
 import { EmptyState, NoAccess, QueryError } from "@/components/states";
 import { StatusBadge } from "@/components/status-badge";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "@/components/ui/menu";
 import { useOpMutation, useOpQuery } from "@/lib/api";
 import { useOpPages } from "@/lib/data";
 import { formatAgo, formatDateTime, t } from "@/lib/i18n";
@@ -213,49 +203,6 @@ function Shares() {
         </span>
       ),
     },
-    {
-      id: "actions",
-      header: <span className="sr-only">{t("insights.actions")}</span>,
-      label: t("insights.actions"),
-      hideable: false,
-      className: "w-12 text-end",
-      cell: (s) => {
-        const link = href(s);
-        if (s.status !== "active" && !(link && s.target_name)) return null;
-        return (
-          <Menu>
-            <MenuTrigger
-              render={
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label={t("insights.actions_for", { name: s.target_name ?? shareName(s) })}
-                />
-              }
-            >
-              <Ellipsis aria-hidden />
-            </MenuTrigger>
-            <MenuPopup align="end">
-              {link && s.target_name && (
-                <MenuItem render={<Link to={link as "/"} />}>
-                  <SquareArrowOutUpRight aria-hidden />
-                  {t(s.target_type === "dashboard" ? "share.open_dashboard" : "share.open_insight")}
-                </MenuItem>
-              )}
-              {s.status === "active" && (
-                <>
-                  {link && s.target_name && <MenuSeparator />}
-                  <MenuItem variant="destructive" onClick={() => setRevoking(s)}>
-                    <Ban aria-hidden />
-                    {t("share.revoke_ellipsis")}
-                  </MenuItem>
-                </>
-              )}
-            </MenuPopup>
-          </Menu>
-        );
-      },
-    },
   ];
 
   const filtered = !!(status || mode || project || needle);
@@ -272,6 +219,30 @@ function Shares() {
           columns={columns}
           rows={list.isPending ? undefined : rows}
           rowKey={(s) => s.id}
+          rowActions={(s) => {
+            const link = s.target_name ? href(s) : null;
+            return [
+              link && {
+                id: "open",
+                label: t(
+                  s.target_type === "dashboard" ? "share.open_dashboard" : "share.open_insight",
+                ),
+                icon: <SquareArrowOutUpRight aria-hidden />,
+                href: link,
+              },
+              s.status === "active" && {
+                id: "revoke",
+                label: t("share.revoke_ellipsis"),
+                icon: <Ban aria-hidden />,
+                destructive: true,
+                confirm: "dialog",
+                onSelect: () => setRevoking(s),
+              },
+            ];
+          }}
+          rowActionsLabel={(s) =>
+            t("insights.actions_for", { name: s.target_name ?? shareName(s) })
+          }
           loading={list.isPending}
           toolbar={
             <FilterBar

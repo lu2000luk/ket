@@ -4,7 +4,7 @@
 
 import { useQueries } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { Eye, RefreshCw } from "lucide-react";
+import { Ban, Eye, RefreshCw } from "lucide-react";
 import { useState } from "react";
 import { Confirm } from "@/components/data/parts";
 import { type Column, DataGrid, Truncate } from "@/components/data-grid";
@@ -492,23 +492,6 @@ export function NodeToken({ monitorId }: { monitorId: string }) {
       className: "w-28 max-lg:hidden",
       cell: (k) => <Ago at={k.created_at} />,
     },
-    {
-      id: "revoke",
-      header: "",
-      className: "w-24",
-      cell: (k) => (
-        <Button
-          size="xs"
-          variant="ghost"
-          onClick={(e) => {
-            e.stopPropagation();
-            setRevoking(k);
-          }}
-        >
-          {t("nodes.revoke")}
-        </Button>
-      ),
-    },
   ];
   return (
     <div className="flex flex-col gap-8">
@@ -537,6 +520,16 @@ export function NodeToken({ monitorId }: { monitorId: string }) {
             rows={tokens.data?.tokens}
             loading={tokens.isPending}
             rowKey={(k) => k.id ?? ""}
+            rowActions={(k) => [
+              {
+                id: "revoke",
+                label: t("nodes.revoke"),
+                icon: <Ban aria-hidden />,
+                destructive: true,
+                confirm: "dialog",
+                onSelect: () => setRevoking(k),
+              },
+            ]}
             empty={<EmptyState variant="no-results" title={t("nodes.no_tokens")} />}
           />
         )}
