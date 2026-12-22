@@ -689,6 +689,7 @@ defmodule Ket.Scripts.ExternalTest do
           {{200, [], ~s({"data": {}})}, :invalid_result},
           {{200, [], "ok"}, :invalid_result},
           {{204, [], ""}, :timeout},
+          {{408, [], ""}, :timeout},
           {{500, [], ""}, :error}
         ] do
       answer(c, "/webhook/orders", answer)

@@ -29,8 +29,16 @@ defmodule Ket.Ops.ScriptObs.Schemas do
         wall_us: %Schema{type: :integer},
         ctx_ref: %Schema{type: :string, nullable: true},
         cache: %Schema{type: :string, nullable: true, description: "hit, miss or bypass"},
-        runtime: %Schema{type: :string, enum: ~w(js elixir external)},
-        external_ref: %Schema{type: :string, nullable: true}
+        runtime: %Schema{
+          type: :string,
+          enum: ~w(js elixir external),
+          description: "external: a workflow tool ran it"
+        },
+        external_ref: %Schema{
+          type: :string,
+          nullable: true,
+          description: "the workflow tool's id of its run"
+        }
       }
     }
   end

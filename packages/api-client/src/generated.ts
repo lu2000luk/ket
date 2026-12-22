@@ -11534,10 +11534,12 @@ export interface Schemas {
       ctx_ref?: string | null;
       deployment_id?: string | null;
       error?: { [key: string]: unknown } | null;
+      /** the workflow tool's id of its run */
       external_ref?: string | null;
       hook?: string;
       hook_class?: "sync" | "background" | "durable";
       inv_id?: string;
+      /** external: a workflow tool ran it */
       runtime?: "js" | "elixir" | "external";
       script_id?: string | null;
       status?: "ok" | "error" | "timeout" | "rejected" | "shed" | "circuit_open" | "killed" | "filtered" | "effect_rejected";
@@ -11561,10 +11563,12 @@ export interface Schemas {
       ctx_ref?: string | null;
       deployment_id?: string | null;
       error?: { [key: string]: unknown } | null;
+      /** the workflow tool's id of its run */
       external_ref?: string | null;
       hook?: string;
       hook_class?: "sync" | "background" | "durable";
       inv_id?: string;
+      /** external: a workflow tool ran it */
       runtime?: "js" | "elixir" | "external";
       script_id?: string | null;
       status?: "ok" | "error" | "timeout" | "rejected" | "shed" | "circuit_open" | "killed" | "filtered" | "effect_rejected";

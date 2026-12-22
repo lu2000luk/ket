@@ -517,14 +517,16 @@ defmodule Ket.Scripts.External do
   defp answered(s, _headers, _body) when s in 300..399,
     do: %{status: :error, message: "the address redirects; use its final URL"}
 
+  # Activepieces' answer when a synchronous flow is not done in time (older versions: an empty 204)
+  defp answered(408, _headers, _body), do: no_answer()
   defp answered(410, _headers, _body), do: %{status: :error, gone: true}
   defp answered(429, headers, _body), do: %{status: :rejected, retry_after: retry_after(headers)}
   defp answered(503, headers, _body), do: %{status: :error, retry_after: retry_after(headers)}
   defp answered(_status, _headers, _body), do: %{status: :error}
 
-  # Activepieces answers an empty 204 when a synchronous flow is not done after 30 s
-  defp reply(%{http_status: 204} = base, _schema),
-    do: Map.merge(base, %{status: :timeout, message: "the workflow sent no answer"})
+  defp no_answer, do: %{status: :timeout, message: "the workflow sent no answer"}
+
+  defp reply(%{http_status: 204} = base, _schema), do: Map.merge(base, no_answer())
 
   defp reply(base, schema) do
     case Jason.decode(base.body) do

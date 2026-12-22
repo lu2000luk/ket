@@ -30105,6 +30105,7 @@
                 "x-validate": null
               },
               "external_ref": {
+                "description": "the workflow tool's id of its run",
                 "nullable": true,
                 "type": "string",
                 "x-struct": null,
@@ -30131,6 +30132,7 @@
                 "x-validate": null
               },
               "runtime": {
+                "description": "external: a workflow tool ran it",
                 "enum": [
                   "js",
                   "elixir",
@@ -61232,6 +61234,7 @@
                   "x-validate": null
                 },
                 "external_ref": {
+                  "description": "the workflow tool's id of its run",
                   "nullable": true,
                   "type": "string",
                   "x-struct": null,
@@ -61258,6 +61261,7 @@
                   "x-validate": null
                 },
                 "runtime": {
+                  "description": "external: a workflow tool ran it",
                   "enum": [
                     "js",
                     "elixir",
