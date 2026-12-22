@@ -1,0 +1,19 @@
+/api/v2/series
+{
+  "series": [
+    {
+      "metric": "checkout.orders",
+      "points": [
+        {
+          "timestamp": 1793491200,
+          "value": 3.0
+        }
+      ],
+      "tags": [
+        "service:checkout",
+        "region:eu"
+      ],
+      "type": 3
+    }
+  ]
+}
