@@ -17,6 +17,8 @@ pub const MAX_LABELS: usize = 256;
 pub const MAX_BATCH_LABELS: usize = 1_000_000;
 /// Encoded `ResourceLogs` per batch.
 pub const MAX_LOGS: usize = 50_000;
+/// Forwarded OTLP requests per batch (the agent joins them per signal, so it sends one or two).
+pub const MAX_OTLP: usize = 100;
 
 #[derive(Clone, PartialEq, Message)]
 pub struct Batch {
@@ -41,6 +43,18 @@ pub struct Batch {
     pub part: u32,
     #[prost(uint32, tag = "10")]
     pub parts: u32,
+    #[prost(message, repeated, tag = "11")]
+    pub otlp: Vec<OtlpRequest>,
+}
+
+/// What apps sent to the agent's local OTLP receiver (26 §7.5): an encoded `Export*ServiceRequest`.
+#[derive(Clone, PartialEq, Message)]
+pub struct OtlpRequest {
+    /// 0 metrics, 1 logs, 2 traces.
+    #[prost(int32, tag = "1")]
+    pub signal: i32,
+    #[prost(bytes = "vec", tag = "2")]
+    pub body: Vec<u8>,
 }
 
 #[derive(Clone, PartialEq, Message)]
@@ -123,9 +137,10 @@ pub fn decode(body: &[u8]) -> Result<Batch, KrmError> {
     Batch::decode(body).map_err(|_| KrmError::Invalid)
 }
 
-/// Counts `defs` (5), `points` (6), `logs` (7) and the labels (5) of each def against the caps.
+/// Counts `defs` (5), `points` (6), `logs` (7), `otlp` (11) and the labels (5) of each def against the caps.
 fn precount(body: &[u8]) -> Result<(), KrmError> {
     let (mut defs, mut points, mut logs, mut labels) = (0usize, 0usize, 0usize, 0usize);
+    let mut otlp = 0usize;
     for_each_field(body, |tag, wire, value| {
         match (tag, wire) {
             (5, 2) => {
@@ -144,9 +159,15 @@ fn precount(body: &[u8]) -> Result<(), KrmError> {
             }
             (6, 2) => points += 1,
             (7, 2) => logs += 1,
+            (11, 2) => otlp += 1,
             _ => {}
         }
-        if defs > MAX_DEFS || points > MAX_POINTS || logs > MAX_LOGS || labels > MAX_BATCH_LABELS {
+        if defs > MAX_DEFS
+            || points > MAX_POINTS
+            || logs > MAX_LOGS
+            || labels > MAX_BATCH_LABELS
+            || otlp > MAX_OTLP
+        {
             return Err(KrmError::TooLarge);
         }
         Ok(())
@@ -290,6 +311,10 @@ mod tests {
             Err(KrmError::TooLarge)
         );
         assert!(decode(&[0x32, 0x00].repeat(MAX_POINTS)).is_ok());
+        assert_eq!(
+            decode(&[0x5A, 0x00].repeat(MAX_OTLP + 1)),
+            Err(KrmError::TooLarge)
+        );
 
         // a truncated length is invalid, not a panic
         assert_eq!(decode(&[0x32, 0x05, 0x00]), Err(KrmError::Invalid));

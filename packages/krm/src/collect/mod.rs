@@ -147,6 +147,8 @@ pub fn build(rc: &ResolvedCollector, host: Arc<dyn Host>, stats: Arc<Stats>) -> 
         "windows_services" => Box::new(services::WindowsServicesCollector::new(host, rc)),
         "tcp" => Box::new(tcp::TcpCollector::new(host, rc)),
         "self" => Box::new(selfmon::SelfCollector::new(stats)),
+        "logs" => Box::new(selfmon::LogsCollector(stats)),
+        "otlp_local" => Box::new(selfmon::OtlpLocalCollector(stats)),
         other => unreachable!("collector {other} is in the catalog without an implementation"),
     }
 }

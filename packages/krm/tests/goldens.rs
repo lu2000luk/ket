@@ -84,7 +84,47 @@ fn full_config() -> Value {
             "windows_services": {"enabled": true},
             "tcp": {"enabled": true, "interval": "30s", "deadline": "5s", "ports": [443],
                 "metrics": {"krm.tcp.retransmits": {"enabled": false}}},
-            "self": {"interval": "1m"}
+            "self": {"interval": "1m"},
+            "exec": {"enabled": true, "interval": "1m", "deadline": "30s", "metrics": {"krm.exec.up": {"enabled": false}},
+                "commands": [{"name": "queue", "command": ["/usr/bin/queue", "--json"], "interval": "30s",
+                "timeout": "5s", "parse": "json", "metric": "queue.depth", "unit": "{job}", "kind": "counter",
+                "json_paths": {"queue.jobs": "$.jobs"}, "labels": {"team": "mail"}, "env": {"TOKEN": "vault:queue"},
+                "cwd": "/srv", "run_as": "nobody", "allow_root": true, "max_output_bytes": 4096}]},
+            "scrape": {"enabled": true, "interval": "1m", "deadline": "30s", "metrics": {"krm.scrape.up": {"enabled": false}},
+                "targets": [{"name": "node", "url": "https://127.0.0.1:9100/metrics", "interval": "15s",
+                "timeout": "5s", "format": "json", "json_paths": {"up": "$.up"},
+                "auth": {"username": "u", "password": "vault:p", "headers": {"x-scope": "vault:h"}},
+                "tls": {"ca_file": "/etc/ca.pem", "skip_verify": true},
+                "metric_relabel": [{"source_labels": ["__name__"], "regex": "go_.*", "action": "drop"},
+                    {"action": "replace", "target_label": "env", "replacement": "prod"}],
+                "honor_labels": true, "max_series": 500, "max_body_bytes": 1048576, "labels": {"team": "infra"}},
+                {"name": "app", "url": "http://127.0.0.1:8080/metrics", "format": "auto",
+                "auth": {"bearer": "vault:t"}, "honor_labels": false}]},
+            "checks": {"enabled": true, "interval": "1m", "deadline": "30s", "metrics": {"krm.check.up": {"enabled": false}},
+                "checks": [{"name": "site", "kind": "http", "url": "https://example.com/health",
+                "interval": "30s", "timeout": "5s", "fail_after": 3, "labels": {"tier": "1"}, "method": "POST",
+                "headers": {"x-key": "vault:site"}, "body": "{}", "expect_status": "200-299, 418",
+                "expect_body": "/ok|fine/", "follow_redirects": false, "tls_skip_verify": true, "ca_file": "/ca.pem"},
+                {"name": "smtp", "kind": "tcp", "host": "mail", "port": 25, "send": "QUIT\r\n", "expect": "220",
+                "tls_skip_verify": false},
+                {"name": "gw", "kind": "ping", "host": "10.0.0.1", "count": 5, "tls_skip_verify": false},
+                {"name": "zone", "kind": "dns", "host": "example.com", "type": "MX", "server": "1.1.1.1",
+                "tls_skip_verify": false},
+                {"name": "cert", "kind": "tls", "host": "example.com", "sni": "www.example.com",
+                "tls_skip_verify": false}]},
+            "logs": {"enabled": true, "interval": "1m", "deadline": "30s", "metrics": {"krm.logs.lag": {"enabled": false}},
+                "files": [{"name": "app", "paths": ["/var/log/app/*.log"], "start": "beginning",
+                "multiline": {"start_pattern": "^\\d", "max_lines": 100, "timeout": "1s"}, "parse": "regex",
+                "regex": "(?P<level>\\w+) (?P<message>.*)", "severity_from": "level", "include": ["pay"],
+                "exclude": ["ping"], "max_line_bytes": 8192, "rate_limit": 500, "service": "shop",
+                "labels": {"team": "pay"}}],
+                "journald": {"units": ["nginx.service"], "identifiers": ["cron"], "priority_max": 4,
+                    "matches": ["_UID=0"], "start": "end"},
+                "windows": {"channels": ["System"], "xpath": "*[System[Level<=3]]", "start": "beginning"},
+                "poll_interval": "500ms", "rotate_wait": "10s"},
+            "otlp_local": {"enabled": true, "interval": "1m", "deadline": "30s", "metrics": {"krm.otlp_local.received": {"enabled": false}},
+                "http": "127.0.0.1:4318", "grpc": "127.0.0.1:4317",
+                "max_body_bytes": 1048576}
         },
         "flush_interval": "10s",
         "max_batch_series": 2000,
@@ -157,7 +197,14 @@ fn walk(root: &Value, node: &Value, def: &str, value: &Value, path: &str, seen: 
 fn schema_round_trips_against_the_types() {
     let full = full_config();
     let cfg: ServerConfig = serde_json::from_value(full.clone()).expect("the types accept every field");
-    assert!(cfg.validate().is_empty(), "{:?}", cfg.validate());
+    let mut errors = cfg.validate();
+    // the custom collectors take a deadline only to say what to set instead
+    errors.retain(|e| !e.contains("deadline: has no effect here"));
+    let secrets = errors.len();
+    errors.retain(|e| !(e.contains("the secret") && e.contains("has no value")));
+    // one in a command, a target or a check fails that item when it runs
+    assert_eq!(secrets - errors.len(), 1, "the OTLP headers cannot do without theirs");
+    assert!(errors.is_empty(), "{errors:?}");
     assert_eq!(serde_json::to_value(&cfg).unwrap(), full, "serialize(deserialize(x)) == x");
 
     let s = schema();
@@ -165,8 +212,17 @@ fn schema_round_trips_against_the_types() {
     walk(&s, &s, "ServerConfig", &full, "", &mut seen);
     // every property the schema declares is one the sample sets, so the schema has nothing the types lack
     // shared properties of collectors that have nothing to filter or no max_items
-    let shared =
-        ["ProcessWatchConfig.filters", "TcpConfig.filters", "TcpConfig.max_items", "ProcessesConfig.max_items"];
+    let shared = [
+        "ProcessWatchConfig.filters",
+        "TcpConfig.filters",
+        "TcpConfig.max_items",
+        "ProcessesConfig.max_items",
+        "ExecConfig.max_items",
+        "ScrapeConfig.max_items",
+        "ChecksConfig.max_items",
+        "LogsConfig.max_items",
+        "OtlpLocalConfig.max_items",
+    ];
     seen.extend(shared.map(String::from));
     let mut declared = BTreeSet::new();
     for k in s["properties"].as_object().unwrap().keys() {
@@ -176,6 +232,10 @@ fn schema_round_trips_against_the_types() {
         for k in body.get("properties").and_then(Value::as_object).into_iter().flat_map(|p| p.keys()) {
             declared.insert(format!("{def}.{k}"));
         }
+    }
+    // the custom collectors have no filter dimension, so no filters to set
+    for def in ["ExecConfig", "ScrapeConfig", "ChecksConfig", "LogsConfig", "OtlpLocalConfig"] {
+        assert!(declared.remove(&format!("{def}.filters")));
     }
     assert_eq!(declared, seen);
 
@@ -277,8 +337,10 @@ fn proto_file_matches_the_messages() {
                 ("stats", 8),
                 ("part", 9),
                 ("parts", 10),
+                ("otlp", 11),
             ],
         ),
+        ("OtlpRequest", &[("signal", 1), ("body", 2), ("items", 3)]),
         ("Label", &[("key", 1), ("value", 2)]),
         ("SeriesDef", &[("ref", 1), ("name", 2), ("kind", 3), ("unit", 4), ("labels", 5), ("hash", 6)]),
         ("Point", &[("ref", 1), ("ts_ms", 2), ("value", 3), ("min", 4), ("max", 5), ("count", 6), ("p95", 7)]),

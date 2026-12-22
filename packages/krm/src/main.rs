@@ -56,6 +56,9 @@ enum Cmd {
         /// Only this collector
         #[arg(long)]
         collector: Option<String>,
+        /// Use the monitor's config from Ket instead of the local one (its commands, scrapes and checks)
+        #[arg(long)]
+        effective: bool,
     },
     /// Show or empty the offline buffer (while the agent is stopped)
     Buffer {
@@ -229,7 +232,7 @@ fn main() -> ExitCode {
         }
         Cmd::Config { cmd: ConfigCmd::Validate { path } } => validate(path.as_deref().or(cli.config.as_deref())),
         Cmd::Config { cmd: ConfigCmd::Print { effective } } => print(cli.config.as_deref(), effective),
-        Cmd::Test { collector } => test(cli.config.as_deref(), collector.as_deref()),
+        Cmd::Test { collector, effective } => test(cli.config.as_deref(), collector.as_deref(), effective),
         Cmd::Buffer { cmd } => buffer_cmd(cli.config.as_deref(), &cmd),
         Cmd::Run { parent_watch, foreground: _, windows_service } => {
             if windows_service {
@@ -267,13 +270,14 @@ fn print(path: Option<&std::path::Path>, effective: bool) -> Result<(), String> 
         print!("{}", b.to_masked_toml());
         return Ok(());
     }
-    let (cfg, report, label) = match b.endpoint()? {
+    let (mut cfg, report, label) = match b.endpoint()? {
         Endpoint::Standalone => config::local_effective(&b)?,
         _ => {
             let (cfg, report) = runtime(1)?.block_on(agent::fetch_config(&b))?;
             (cfg, report, "server")
         }
     };
+    config::custom::mask(&mut cfg);
     let sources = config::overrides::sources(&cfg, label, &report);
     println!("{}", pretty(&serde_json::json!({"config": cfg, "sources": sources, "overrides": report})));
     Ok(())
@@ -302,9 +306,13 @@ fn buffer_cmd(path: Option<&std::path::Path>, cmd: &BufferCmd) -> Result<(), Str
     Ok(())
 }
 
-fn test(path: Option<&std::path::Path>, only: Option<&str>) -> Result<(), String> {
+fn test(path: Option<&std::path::Path>, only: Option<&str>, effective: bool) -> Result<(), String> {
     let b = load(path)?;
-    let (cfg, _, _) = config::local_effective(&b)?;
+    let cfg = match b.endpoint()? {
+        Endpoint::Standalone => config::local_effective(&b)?.0,
+        _ if effective => runtime(1)?.block_on(agent::fetch_config(&b))?.0,
+        _ => config::local_effective(&b)?.0,
+    };
     if let Some(name) = only
         && semconv::collector(name).is_none()
     {

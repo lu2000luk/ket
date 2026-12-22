@@ -165651,7 +165651,7 @@
         "readOnlyHint": false,
         "title": "Roll a KRM monitor's config back to an earlier version"
       },
-      "description": "Roll a KRM monitor's config back to an earlier version.\n\nRestores the monitor's own settings (overrides and profile order) of an earlier version (`krv_` id or number)\nand pushes the result as a new version; profiles and env defaults are read as they are now (a deleted profile\nis skipped). The agent receives it within about a second.\n\nRisk: write. Permission: monitors:write.\nExample input: {\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\",\"monitor\":\"web-1\",\"version\":\"2\"}",
+      "description": "Roll a KRM monitor's config back to an earlier version.\n\nRestores the monitor's own settings (overrides and profile order) of an earlier version (`krv_` id or number)\nand pushes the result as a new version; profiles and env defaults are read as they are now (a deleted profile\nis skipped). The agent receives it within about a second. Bringing back a vault: reference that is no longer in\nuse needs secrets:reveal (never a model).\n\nRisk: write. Permission: monitors:write.\nExample input: {\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\",\"monitor\":\"web-1\",\"version\":\"2\"}",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -165940,7 +165940,7 @@
         "readOnlyHint": false,
         "title": "Change a KRM monitor's own config overrides"
       },
-      "description": "Change a KRM monitor's own config overrides.\n\nChanges a KRM monitor's (`krm_` id or name) own overrides, the top server level: overrides replaces them,\npatch deep-merges (null removes a key), e.g. {\"collectors\": {\"cpu\": {\"interval\": \"5s\"}}, \"lock\": [\"retention\"]}.\nValidated against krm_config.schema and the resolved config's rules (flush 1s..10m, labels ≤ 32, …); invalid\nchanges answer invalid_input with details.errors [{path, message}]. A changed config is pushed as a new version\nand reaches the agent within about a second; see krm_config.versions, krm_config.diff, krm_config.rollback.\n\nRisk: write. Permission: monitors:write.\nExample input: {\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\",\"monitor\":\"web-1\",\"patch\":{\"flush_interval\":\"10s\"},\"summary\":\"flush every 10 s\"}",
+      "description": "Change a KRM monitor's own config overrides.\n\nChanges a KRM monitor's (`krm_` id or name) own overrides, the top server level: overrides replaces them,\npatch deep-merges (null removes a key), e.g. {\"collectors\": {\"cpu\": {\"interval\": \"5s\"}}, \"lock\": [\"retention\"]}.\nValidated against krm_config.schema and the resolved config's rules (flush 1s..10m, labels ≤ 32, …); invalid\nchanges answer invalid_input with details.errors [{path, message}]. A changed config is pushed as a new version\nand reaches the agent within about a second; see krm_config.versions, krm_config.diff, krm_config.rollback.\nA value vault:<secret name> is replaced by that secret for the agent: adding one, or changing where a target with\none connects, needs secrets:reveal (never a model).\n\nRisk: write. Permission: monitors:write.\nExample input: {\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\",\"monitor\":\"web-1\",\"patch\":{\"flush_interval\":\"10s\"},\"summary\":\"flush every 10 s\"}",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -170964,7 +170964,7 @@
         "readOnlyHint": false,
         "title": "Create a KRM config profile"
       },
-      "description": "Create a KRM config profile.\n\nCreates a KRM config profile, last in the list: name (unique per env), description and config, a partial\nmonitor config validated against krm_config.schema (e.g. {\"collectors\": {\"disk\": {\"interval\": \"60s\"}},\n\"labels\": {\"role\": \"web\"}}). Assign it with krm_monitors.update profile_ids.\n\nRisk: write. Permission: monitors:write.\nExample input: {\"config\":{\"collectors\":{\"disk\":{\"interval\":\"60s\"}},\"labels\":{\"role\":\"web\"}},\"description\":\"web nodes\",\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\",\"name\":\"linux-web\"}",
+      "description": "Create a KRM config profile.\n\nCreates a KRM config profile, last in the list: name (unique per env), description and config, a partial\nmonitor config validated against krm_config.schema (e.g. {\"collectors\": {\"disk\": {\"interval\": \"60s\"}},\n\"labels\": {\"role\": \"web\"}}). Assign it with krm_monitors.update profile_ids. A vault:<secret name> reference in it\nneeds secrets:reveal (never a model).\n\nRisk: write. Permission: monitors:write.\nExample input: {\"config\":{\"collectors\":{\"disk\":{\"interval\":\"60s\"}},\"labels\":{\"role\":\"web\"}},\"description\":\"web nodes\",\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\",\"name\":\"linux-web\"}",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -171512,7 +171512,7 @@
         "readOnlyHint": false,
         "title": "Change a KRM config profile"
       },
-      "description": "Change a KRM config profile.\n\nChanges a KRM config profile (`krp_` id or name): name, description (null clears), config (replaces it whole).\nEvery monitor using it whose resolved config changes gets a new config version, pushed live; refused when a\nmonitor's config would turn invalid.\n\nRisk: write. Permission: monitors:write.\nExample input: {\"config\":{\"collectors\":{\"disk\":{\"interval\":\"30s\"}},\"labels\":{\"role\":\"web\"}},\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\",\"profile\":\"linux-web\"}",
+      "description": "Change a KRM config profile.\n\nChanges a KRM config profile (`krp_` id or name): name, description (null clears), config (replaces it whole).\nEvery monitor using it whose resolved config changes gets a new config version, pushed live; refused when a\nmonitor's config would turn invalid. Adding a vault:<secret name> reference, or changing where a target with one\nconnects, needs secrets:reveal (never a model).\n\nRisk: write. Permission: monitors:write.\nExample input: {\"config\":{\"collectors\":{\"disk\":{\"interval\":\"30s\"}},\"labels\":{\"role\":\"web\"}},\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\",\"profile\":\"linux-web\"}",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {
@@ -172342,7 +172342,7 @@
         "readOnlyHint": false,
         "title": "Change an environment's KRM settings"
       },
-      "description": "Change an environment's KRM settings.\n\nChanges the environment's KRM settings; omitted fields are kept, null clears offline_after_s. defaults replaces\nthe env's partial default config (level 2, below profiles and monitor overrides), e.g.\n{\"retention\": {\"raw\": \"48h\"}, \"flush_interval\": \"15s\"}; every monitor whose resolved config changes gets a new\nversion, pushed live, and the change is refused when one would turn invalid. Caps: max_monitors,\nmax_profiles, max_series_per_env.\n\nRisk: write. Permission: monitors:admin.\nExample input: {\"defaults\":{\"flush_interval\":\"15s\"},\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\"}",
+      "description": "Change an environment's KRM settings.\n\nChanges the environment's KRM settings; omitted fields are kept, null clears offline_after_s. defaults replaces\nthe env's partial default config (level 2, below profiles and monitor overrides), e.g.\n{\"retention\": {\"raw\": \"48h\"}, \"flush_interval\": \"15s\"}; every monitor whose resolved config changes gets a new\nversion, pushed live, and the change is refused when one would turn invalid. Caps: max_monitors,\nmax_profiles, max_series_per_env. Adding a vault:<secret name> reference to defaults, or changing where a target\nwith one connects, needs secrets:reveal (never a model).\n\nRisk: write. Permission: monitors:admin.\nExample input: {\"defaults\":{\"flush_interval\":\"15s\"},\"env_id\":\"env_01h455vb4pex5vsknk084sn02q\"}",
       "inputSchema": {
         "additionalProperties": false,
         "properties": {

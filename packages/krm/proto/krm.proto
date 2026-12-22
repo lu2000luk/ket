@@ -23,13 +23,31 @@ message Batch {
   // Every series the batch's points use: each batch is self-contained, so a buffered batch decodes alone.
   repeated SeriesDef defs = 5;
   repeated Point points = 6;
-  // Logs (log tailing, the local OTLP receiver; #549) travel with the metrics.
+  // Tailed logs (#549) travel with the metrics.
   repeated opentelemetry.proto.logs.v1.ResourceLogs logs = 7;
   AgentStats stats = 8;
   // A batch the server refused with 413 is resent as halves: part 1..parts of the same batch_id and seq.
   // part = 0 and parts = 0 mean the whole batch.
   uint32 part = 9;
   uint32 parts = 10;
+  // Requests the agent's local OTLP receiver took (#549). A batch with these carries no points or logs, and all of
+  // them are of one signal.
+  repeated OtlpRequest otlp = 11;
+}
+
+enum Signal {
+  SIGNAL_METRICS = 0;
+  SIGNAL_LOGS = 1;
+  SIGNAL_TRACES = 2;
+}
+
+message OtlpRequest {
+  Signal signal = 1;
+  // An encoded ExportMetricsServiceRequest, ExportLogsServiceRequest or ExportTraceServiceRequest, whose resources
+  // carry ket.krm.monitor, host.name and the monitor's static labels.
+  bytes body = 2;
+  // Metrics, log records or spans in it.
+  uint32 items = 3;
 }
 
 enum Kind {

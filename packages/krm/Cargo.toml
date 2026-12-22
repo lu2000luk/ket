@@ -17,7 +17,7 @@ path = "src/lib.rs"
 
 # exact pins (26 §3.1); crates not in that table were checked on crates.io 2026-12-08
 [dependencies]
-tokio = { version = "=1.54.1", features = ["rt-multi-thread", "time", "macros", "sync", "signal", "net", "io-util"] }
+tokio = { version = "=1.54.1", features = ["rt-multi-thread", "time", "macros", "sync", "signal", "net", "io-util", "process"] }
 serde = { version = "=1.0.229", features = ["derive", "rc"] }
 serde_json = "=1.0.154"
 toml = "=1.2.3"
@@ -31,8 +31,8 @@ schemars = "=1.2.3"
 siphasher = "=1.0.4"
 # transport and buffer (26 §8, #546)
 prost = "=0.14.6"
-opentelemetry-proto = { version = "=0.33.1", default-features = false, features = ["gen-tonic", "metrics", "logs", "with-serde"] }
-tonic = { version = "=0.14.9", default-features = false, features = ["channel", "codegen", "tls-ring", "tls-native-roots"] }
+opentelemetry-proto = { version = "=0.33.1", default-features = false, features = ["gen-tonic", "metrics", "logs", "trace", "with-serde"] }
+tonic = { version = "=0.14.9", default-features = false, features = ["channel", "codegen", "tls-ring", "tls-native-roots", "server", "router", "gzip"] }
 # HTTPS through rustls with the ring provider (no aws-lc build), system trust store plus ca_file
 reqwest = { version = "=0.13.5", default-features = false, features = ["rustls-no-provider", "json", "query"] }
 rustls = { version = "=0.23.48", default-features = false, features = ["ring", "std", "tls12"] }
@@ -40,9 +40,23 @@ zstd = { version = "=0.14.5", default-features = false }
 # gzip Content-Encoding, MIT OR Apache-2.0; checked on crates.io 2026-12-09
 flate2 = "=1.1.11"
 crc32fast = "=1.5.6"
+# custom collection (26 §7, #549), checked on crates.io 2026-12-22: the HTTP checks (their own client, so each phase is
+# timed) and the local OTLP receiver; TLS checks; DNS checks. Licenses MIT and/or Apache-2.0.
+hyper = { version = "=1.13.0", features = ["client", "http1", "server"] }
+hyper-util = { version = "=0.1.21", features = ["tokio"] }
+http-body-util = "=0.1.5"
+tokio-rustls = { version = "=0.26.6", default-features = false, features = ["tls12"] }
+rustls-platform-verifier = "=0.7.1"
+x509-parser = "=0.18.1"
+# timestamps in logs (already in the tree through x509-parser) and the globs of log paths
+time = { version = "=0.3.55", default-features = false, features = ["std", "parsing"] }
+glob = "=0.3.4"
+hickory-resolver = { version = "=0.26.4", default-features = false, features = ["tokio", "system-config"] }
 
 [target.'cfg(unix)'.dependencies]
 libc = "=0.2.191"
+# ICMP checks over datagram sockets where the OS allows (26 §7.3); Windows uses its own ICMP API. MIT
+surge-ping = "=0.9.1"
 
 # systemd Type=notify readiness and watchdog (26 §11.2, #550)
 [target.'cfg(target_os = "linux")'.dependencies]
@@ -54,7 +68,11 @@ windows = { version = "=0.101.0", features = [
     "Win32_NetworkManagement_IpHelper",
     "Win32_Networking_WinSock",
     "Win32_Security",
+    "Win32_Storage_FileSystem",
     "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_EventLog",
+    "Win32_System_IO",
+    "Win32_System_JobObjects",
     "Win32_System_Power",
     "Win32_System_ProcessStatus",
     "Win32_System_Services",
@@ -70,11 +88,8 @@ nvml-wrapper = "=0.13.0"
 
 [dev-dependencies]
 proptest = "=1.12.0"
-# fake agent API and fake OTLP collector (26 §20); checked on crates.io 2026-12-09
-hyper = { version = "=1.13.0", features = ["server", "http1"] }
-hyper-util = { version = "=0.1.21", features = ["tokio"] }
-http-body-util = "=0.1.5"
-tonic = { version = "=0.14.9", default-features = false, features = ["server", "router"] }
+# certificates for the TLS check tests; checked on crates.io 2026-12-22; MIT OR Apache-2.0
+rcgen = { version = "=0.14.12", default-features = false, features = ["crypto", "ring", "pem"] }
 
 [profile.release]
 lto = true

@@ -9,7 +9,7 @@ defmodule Ket.Obs.PromQLKrmGoldenTest do
   alias Ket.Analytics
   alias Ket.Analytics.Dialect
   alias Ket.Analytics.Doris.Compat
-  alias Ket.Obs.PromQL.{Compile, Krm, Parser}
+  alias Ket.Obs.PromQL.{Krm, Parser}
   alias Ket.Test.Golden
 
   @ed {"00000000-0000-0000-0000-000000000001", "ket"}
@@ -20,13 +20,7 @@ defmodule Ket.Obs.PromQLKrmGoldenTest do
   @catalog [["system.cpu.utilization", "gauge", "1"], ["system.network.io", "counter", "By"]]
   @catalog_file Path.expand("../../../priv/krm/catalog.json", __DIR__)
 
-  defp families do
-    @catalog
-    |> Enum.map(fn [m, k, u] ->
-      [m, if(k == "counter", do: "sum", else: "gauge"), u, if(k == "counter", do: 1, else: 0)]
-    end)
-    |> Compile.families()
-  end
+  defp families, do: Enum.flat_map(@catalog, &Krm.named/1)
 
   defp plan(q) do
     {:ok, {:sel, s}} = Parser.selector(q)
@@ -52,6 +46,15 @@ defmodule Ket.Obs.PromQLKrmGoldenTest do
       assert Compat.unsupported(IO.iodata_to_binary(sql)) == [],
              "#{inspect(name)}: no Doris equivalent"
     end
+  end
+
+  test "a scraped metric keeps its Prometheus name" do
+    assert [%{prom: "http_requests_seconds_bucket", part: :value, type: "counter"}] =
+             Krm.named(["http_requests_seconds_bucket", "counter", ""])
+
+    assert [%{prom: "jobs:rate5m", type: "gauge"}] = Krm.named(["jobs:rate5m", "gauge", "By"])
+
+    assert [%{prom: "queue_depth_ratio"}] = Krm.named(["queue.depth", "gauge", "1"])
   end
 
   test "catalog, keys, series and points (raw and rollups) per dialect" do
@@ -84,17 +87,8 @@ defmodule Ket.Obs.PromQLKrmGoldenTest do
   test "KRM names are the agent catalog's Prometheus names, the copy is the agent's" do
     catalog = @catalog_file |> File.read!() |> Jason.decode!()
 
-    rows =
-      for m <- catalog["metrics"] do
-        [
-          m["name"],
-          if(m["kind"] == "counter", do: "sum", else: "gauge"),
-          m["unit"],
-          if(m["kind"] == "counter", do: 1, else: 0)
-        ]
-      end
-
-    for {m, f} <- Enum.zip(catalog["metrics"], Compile.families(rows)),
+    for m <- catalog["metrics"],
+        [f] = Krm.named([m["name"], m["kind"], m["unit"]]),
         do: assert(f.prom == m["prometheus"], m["name"])
 
     assert Krm.help("system.cpu.utilization") =~ "CPU"

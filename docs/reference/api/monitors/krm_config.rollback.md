@@ -20,7 +20,8 @@ POST /api/v1/environments/{env_id}/krm-monitors/{monitor}/config/rollback
 
 Restores the monitor's own settings (overrides and profile order) of an earlier version (`krv_` id or number)
 and pushes the result as a new version; profiles and env defaults are read as they are now (a deleted profile
-is skipped). The agent receives it within about a second.
+is skipped). The agent receives it within about a second. Bringing back a vault: reference that is no longer in
+use needs secrets:reveal (never a model).
 
 ## Parameters
 

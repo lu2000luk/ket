@@ -225,4 +225,161 @@ defmodule Ket.Krm.ConfigTest do
              %{path: "c", op: "added", from: nil, to: true}
            ]
   end
+
+  # #549 (26 §7): the rules of the custom collectors, and each message's path
+
+  defp custom(collector, value),
+    do:
+      Config.defaults()
+      |> Config.merge(%{"collectors" => %{collector => value}})
+      |> Config.check()
+      |> Enum.map(& &1.path)
+      |> Enum.map(&String.replace_prefix(&1, "collectors.#{collector}.", ""))
+      |> Enum.sort()
+
+  test "custom collectors: valid configs" do
+    assert custom("exec", %{
+             "commands" => [
+               %{"name" => "q", "command" => ["queue", "--json"], "parse" => "json"}
+               |> Map.merge(%{"json_paths" => %{"queue.depth" => "$.d"}, "timeout" => "5s"}),
+               %{"name" => "n", "command" => ["/check_disk"], "parse" => "nagios"}
+             ]
+           }) == []
+
+    assert custom("scrape", %{
+             "targets" => [
+               %{
+                 "name" => "node",
+                 "url" => "http://[::1]:9100/metrics",
+                 "auth" => %{"username" => "a", "password" => "vault:p"},
+                 "metric_relabel" => [
+                   %{"action" => "drop", "source_labels" => ["__name__"], "regex" => "go_.*"}
+                 ]
+               }
+             ]
+           }) == []
+
+    assert custom("checks", %{
+             "checks" => [
+               %{
+                 "name" => "a",
+                 "kind" => "http",
+                 "url" => "https://x.test/",
+                 "expect_body" => "/ok/"
+               },
+               %{"name" => "b", "kind" => "tcp", "host" => "db", "port" => 5432},
+               %{"name" => "c", "kind" => "dns", "host" => "x.test", "server" => "[::1]:53"},
+               %{"name" => "d", "kind" => "tls", "host" => "x.test", "interval" => "1h"},
+               %{"name" => "e", "kind" => "ping", "host" => "10.0.0.1"}
+             ]
+           }) == []
+
+    assert custom("logs", %{
+             "files" => [
+               %{"name" => "a", "paths" => ["/v/*.log"], "severity_from" => "/(WARN|ERROR)/"}
+             ],
+             "journald" => %{"matches" => ["_UID=0"]}
+           }) == []
+
+    assert custom("otlp_local", %{"enabled" => true, "grpc" => "127.0.0.1:4317"}) == []
+  end
+
+  test "custom collectors: what is refused, by path" do
+    assert custom("exec", %{
+             "deadline" => "5s",
+             "metrics" => %{"krm.exec.up" => %{"interval" => "5s"}},
+             "commands" => [
+               %{"name" => "a", "command" => [""], "interval" => "10s", "timeout" => "20s"},
+               %{"name" => "a", "command" => ["x"], "parse" => "json", "run_as" => "root"},
+               %{"name" => "c", "command" => ["x"], "labels" => %{"monitor" => "x"}}
+             ]
+           }) == [
+             "commands.0.command",
+             "commands.0.timeout",
+             "commands.1.json_paths",
+             "commands.1.name",
+             "commands.1.run_as",
+             "commands.2.labels.monitor",
+             "deadline",
+             "metrics.krm.exec.up.interval"
+           ]
+
+    assert custom("scrape", %{
+             "targets" => [
+               %{"name" => "a", "url" => "ftp://x", "auth" => %{"username" => "u"}},
+               %{
+                 "name" => "b",
+                 "url" => "http://x",
+                 "metric_relabel" => [
+                   %{"action" => "keep"},
+                   %{"action" => "replace", "regex" => "("}
+                 ]
+               }
+             ]
+           }) == [
+             "targets.0.auth",
+             "targets.0.url",
+             "targets.1.metric_relabel.0.source_labels",
+             "targets.1.metric_relabel.1.regex",
+             "targets.1.metric_relabel.1.target_label"
+           ]
+
+    assert custom("checks", %{
+             "checks" => [
+               %{"name" => "a", "kind" => "http", "url" => "https://u:p@x.test"},
+               %{"name" => "b", "kind" => "tcp", "host" => "x"},
+               %{"name" => "c", "kind" => "ping"},
+               %{"name" => "d", "kind" => "dns", "host" => "x", "server" => "one.one"},
+               %{
+                 "name" => "e",
+                 "kind" => "http",
+                 "url" => "http://x",
+                 "expect_status" => "400-200"
+               }
+             ]
+           }) == [
+             "checks.0.url",
+             "checks.1.port",
+             "checks.2.host",
+             "checks.3.server",
+             "checks.4.expect_status"
+           ]
+
+    assert custom("logs", %{
+             "poll_interval" => "1ms",
+             "files" => [
+               %{"name" => "a", "paths" => ["/x"], "parse" => "regex", "include" => ["("]}
+             ],
+             "journald" => %{"matches" => ["--root=/"]}
+           }) == ["files.0.include.0", "files.0.regex", "journald.matches.0", "poll_interval"]
+
+    assert custom("otlp_local", %{"http" => "localhost", "enabled" => true}) == ["http"]
+  end
+
+  test "secrets: every string but labels resolves; values stay out of the config they are missing from" do
+    config = %{
+      "labels" => %{"password" => "vault:one"},
+      "transport" => %{"otlp" => %{"headers" => %{"x" => "vault:one"}, "endpoint" => "https://o"}},
+      "collectors" => %{
+        "exec" => %{"commands" => [%{"name" => "c", "command" => ["x", "vault:two"]}]},
+        "scrape" => %{
+          "targets" => [%{"auth" => %{"bearer" => "vault:gone"}, "url" => "a vault:one"}]
+        }
+      }
+    }
+
+    {out, values} = Config.resolve_secrets(config, &%{"one" => "1", "two" => "2"}[&1])
+    assert values == %{"one" => "1", "two" => "2", "gone" => nil}
+    assert out["labels"] == config["labels"]
+    assert out["transport"]["otlp"]["headers"] == %{"x" => "1"}
+    assert [%{"command" => ["x", "2"]}] = out["collectors"]["exec"]["commands"]
+    assert out["collectors"]["scrape"] == config["collectors"]["scrape"]
+
+    assert Enum.sort(Config.secret_uses(config)) ==
+             Enum.sort([
+               {"https://o", "vault:one"},
+               %{"command" => ["x", "vault:two"]},
+               %{"auth" => %{"bearer" => "vault:gone"}, "url" => "a vault:one"}
+             ])
+  end
 end

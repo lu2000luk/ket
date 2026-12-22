@@ -32,6 +32,8 @@ Operate:
 - [Script resource limits](script-limits.md): cgroup limits for workerd and the crash symbolizer
 - [Processes, containers, GPUs and services](krm/collectors.md): what the `krm` agent measures, process watches,
   command lines, permissions
+- [Custom collection](krm/custom-collection.md): commands, Prometheus scrapes, HTTP, TCP, ping, DNS and TLS checks,
+  log files, journald, Windows events and a local OTLP receiver on a monitored machine
 - [Platform monitors (Railway)](krm/platform-monitors.md): Railway services and replicas as resource monitors,
   states, metric names
 - [Profiling a node and deciding native offloads](profiling.md): harnesses, flame graphs, call counts

@@ -58,6 +58,9 @@ exporters:
 
 Cloudflare Workers export traces and logs here too, with a key of their own: see [Cloudflare Workers](cloudflare.md).
 
+On a machine that runs KRM, apps can send to its local receiver without a key and keep their data through an outage of
+Ket: see [OpenTelemetry from local apps](../hosting/krm/custom-collection.md#opentelemetry-from-local-apps-otlp_local).
+
 ## Linking to users, sessions, crashes and AI calls
 
 - User: the first of `ket.distinct_id`, `user.id`, `enduser.id` (an identified user) or `ket.anonymous_id` (an

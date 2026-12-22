@@ -11,6 +11,7 @@ use std::sync::Arc;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use super::custom::{self, ChecksConfig, ExecConfig, LogsConfig, OtlpLocalConfig, ScrapeConfig};
 use super::dur::Dur;
 use crate::filter::{self, Filter};
 use crate::semconv::{self, Kind};
@@ -93,6 +94,11 @@ pub struct Collectors {
     pub tcp: TcpConfig,
     #[serde(rename = "self")]
     pub self_: CollectorConfig,
+    pub exec: ExecConfig,
+    pub scrape: ScrapeConfig,
+    pub checks: ChecksConfig,
+    pub logs: LogsConfig,
+    pub otlp_local: OtlpLocalConfig,
 }
 
 impl Collectors {
@@ -114,6 +120,11 @@ impl Collectors {
             "windows_services" => &self.windows_services,
             "tcp" => &self.tcp.base,
             "self" => &self.self_,
+            "exec" => &self.exec.base,
+            "scrape" => &self.scrape.base,
+            "checks" => &self.checks.base,
+            "logs" => &self.logs.base,
+            "otlp_local" => &self.otlp_local.base,
             _ => return None,
         })
     }
@@ -595,7 +606,7 @@ impl ServerConfig {
             .iter()
             .map(|def| {
                 let cc = self.collectors.get(def.name).cloned().unwrap_or_default();
-                let configured = def.name != "process_watch" || !self.collectors.process_watch.watches.is_empty();
+                let configured = custom::configured(&self.collectors, def.name);
                 let enabled = configured && cc.enabled.unwrap_or(def.default_enabled);
                 let metrics: Vec<ResolvedMetric> = semconv::metrics_of(def.name)
                     .map(|m| {
@@ -767,6 +778,10 @@ impl ServerConfig {
             }
         }
         self.validate_options(err);
+        custom::validate(&self.collectors, err);
+        if let Err(e) = custom::missing_secret(&self.transport) {
+            err("transport.otlp.headers".into(), e);
+        }
         // interval rules on the resolved values, so collector-level intervals are checked per metric too
         for rc in self.resolve() {
             if let Some(dl) = self.collectors.get(rc.name).and_then(|c| c.deadline)

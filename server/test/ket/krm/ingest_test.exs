@@ -409,15 +409,13 @@ defmodule Ket.Krm.IngestTest do
     assert Enum.map(samples(), &sample_view/1) == native
     assert for({:otel_metric, _} <- entries(), do: 1) == []
 
-    # another monitor's resource is rejected; traces are refused; logs land with source krm
+    # another monitor's resource is rejected; logs land with source krm
     IngestWALMemory.reset()
     other = String.replace(otlp, ~s("stringValue": "web-1"), ~s("stringValue": "web-2"))
     conn = post("/otlp/v1/metrics", ctx.token, other, "application/json")
     assert conn.status == 200
     assert Decode.decode_response(:metrics, :json, conn.resp_body) |> elem(0) == 3
     assert samples() == []
-
-    assert post("/otlp/v1/traces", ctx.token, "{}", "application/json").status == 403
 
     logs = %{
       "resourceLogs" => [
@@ -438,5 +436,199 @@ defmodule Ket.Krm.IngestTest do
 
     assert post("/otlp/v1/logs", ctx.token, Jason.encode!(logs), "application/json").status == 200
     assert [%{source: "krm"}] = for({:otel_log, c} <- entries(), do: c)
+  end
+
+  # what the agent's local OTLP receiver took (26 §7.5, #549): resources of other apps, named after the monitor
+
+  defp shop(data),
+    do:
+      Map.merge(
+        %{
+          resource: %{
+            attributes: [
+              %{key: "service.name", value: %{value: {:string_value, "shop"}}},
+              %{key: "ket.krm.monitor", value: %{value: {:string_value, "someone-else"}}}
+            ]
+          }
+        },
+        data
+      )
+
+  defp otlp_body(:traces) do
+    now = System.os_time(:nanosecond)
+
+    span = %{
+      trace_id: :binary.copy(<<7>>, 16),
+      span_id: :binary.copy(<<8>>, 8),
+      name: "GET /cart",
+      kind: :SPAN_KIND_SERVER,
+      start_time_unix_nano: now - 1_000_000,
+      end_time_unix_nano: now
+    }
+
+    %{resource_spans: [shop(%{scope_spans: [%{spans: [span]}]})]}
+    |> :opentelemetry_exporter_trace_service_pb.encode_msg(:export_trace_service_request)
+  end
+
+  defp otlp_body(:logs) do
+    record = %{
+      time_unix_nano: System.os_time(:nanosecond),
+      body: %{value: {:string_value, "paid"}}
+    }
+
+    %{resource_logs: [shop(%{scope_logs: [%{log_records: [record]}]})]}
+    |> :opentelemetry_exporter_logs_service_pb.encode_msg(:export_logs_service_request)
+  end
+
+  defp otlp_body(:metrics) do
+    point = %{
+      time_unix_nano: System.os_time(:nanosecond),
+      count: 3,
+      sum: 6.0,
+      bucket_counts: [1, 2],
+      explicit_bounds: [2.0]
+    }
+
+    metric = %{
+      name: "http.server.request.duration",
+      unit: "s",
+      data:
+        {:histogram,
+         %{data_points: [point], aggregation_temporality: :AGGREGATION_TEMPORALITY_DELTA}}
+    }
+
+    %{resource_metrics: [shop(%{scope_metrics: [%{metrics: [metric]}]})]}
+    |> :opentelemetry_exporter_metrics_service_pb.encode_msg(:export_metrics_service_request)
+  end
+
+  defp field(tag, body) when byte_size(body) < 16_384 do
+    n = byte_size(body)
+    len = if n < 128, do: <<n>>, else: <<1::1, rem(n, 128)::7, div(n, 128)>>
+    <<tag, len::binary, body::binary>>
+  end
+
+  test "OTLP an app sent to the agent lands in the OTLP tables under the monitor", ctx do
+    # `Batch.otlp` (field 11) of `{signal: 2 traces, body}`, and a signal this server does not know
+    batch = field(0x5A, <<0x08, 2>> <> field(0x12, otlp_body(:traces)))
+    batch = batch <> field(0x5A, <<0x08, 9>> <> field(0x12, "x"))
+    conn = ingest(ctx.token, field(0x0A, :crypto.strong_rand_bytes(16)) <> batch)
+    assert conn.status == 200
+
+    assert [%{name: "GET /cart", service_name: "shop"} = span] =
+             for({:otel_span, c} <- entries(), do: c)
+
+    # the sender's claim to be another monitor does not count
+    assert Jason.decode!(span.resource_attrs)["ket.krm.monitor"] == ctx.monitor.name
+
+    IngestWALMemory.reset()
+
+    otlp =
+      for s <- [:logs, :metrics],
+          do: %{"signal" => to_string(s), "body" => Base.encode64(otlp_body(s))}
+
+    body = Jason.encode!(json_batch([], %{"otlp" => otlp}))
+    assert ingest(ctx.token, body, "application/json").status == 200
+
+    assert [%{body: "paid", service_name: "shop", source: "krm"}] =
+             for({:otel_log, c} <- entries(), do: c)
+
+    # an app's histogram keeps its buckets
+    assert [%{name: "http.server.request.duration", kind: "histogram", bucket_counts: [1, 2]} = h] =
+             for({:otel_metric, c} <- entries(), do: c)
+
+    assert Jason.decode!(h.resource_attrs)["ket.krm.monitor"] == ctx.monitor.name
+    assert samples() == []
+
+    # a token without the scope logs, a bad body and a bad entry
+    IngestWALMemory.reset()
+    no_logs = scoped!(ctx, "nolog-2", ["ingest"])
+    body = Jason.encode!(json_batch([], %{"otlp" => otlp}))
+    assert ingest(no_logs, body, "application/json").status == 200
+    assert Enum.map(entries(), &elem(&1, 0)) == [:otel_metric]
+
+    broken = [%{"signal" => "traces", "body" => Base.encode64("nope")}]
+    body = Jason.encode!(json_batch([], %{"otlp" => broken}))
+    assert ingest(ctx.token, body, "application/json").status == 200
+
+    for bad <- [[%{"signal" => "events", "body" => ""}], [%{"body" => "%"}], ["x"]] do
+      body = Jason.encode!(json_batch([], %{"otlp" => bad}))
+      assert ingest(ctx.token, body, "application/json").status == 400
+    end
+  end
+
+  test "OTLP mode takes an app's traces and keeps its metrics as they are", ctx do
+    for signal <- [:traces, :metrics] do
+      conn =
+        post("/otlp/v1/#{signal}", ctx.token, otlp_body(signal), "application/x-protobuf")
+
+      assert conn.status == 200
+    end
+
+    assert [:otel_span, :otel_metric] = Enum.map(entries(), &elem(&1, 0))
+    no_otlp = scoped!(ctx, "nootlp", ["ingest"])
+    assert post("/otlp/v1/traces", no_otlp, "", "application/x-protobuf").status == 403
+  end
+
+  test "vault references reach the agent as values and nobody else", ctx do
+    {:ok, _} =
+      Ket.Secrets.create(
+        %{org_id: ctx.owner.org_id, project_id: ctx.env.project_id},
+        %{name: "nodeToken", values: %{ctx.env.id => "s3cret"}},
+        "test"
+      )
+
+    target = %{
+      "name" => "node",
+      "url" => "http://127.0.0.1:9100/metrics",
+      "auth" => %{"bearer" => "vault:nodeToken", "headers" => %{"x-a" => "vault:missing"}}
+    }
+
+    {:ok, _} =
+      run("krm_config.update", ctx, %{
+        "monitor" => "web-1",
+        "patch" => %{"collectors" => %{"scrape" => %{"targets" => [target]}}}
+      })
+
+    poll = fn query ->
+      :get
+      |> conn("/krm/v1/config?" <> query)
+      |> put_req_header("authorization", "Bearer " <> ctx.token)
+      |> KetWeb.PathDispatch.call(KetWeb.PathDispatch.init([]))
+    end
+
+    conn = poll.("wait=0")
+
+    assert conn.status == 200
+    config = json(conn)["config"]["config"] || json(conn)["config"]
+    [%{"auth" => auth}] = config["collectors"]["scrape"]["targets"]
+    assert auth["bearer"] == "s3cret"
+    # the agent fails this target and names the secret
+    assert auth["headers"]["x-a"] == "vault:missing"
+
+    m = Repo.get!(Monitor, ctx.monitor.id)
+    stored = Repo.get!(Ket.Krm.ConfigVersion, m.config_version_id)
+    refute Jason.encode!(stored.config) =~ "s3cret"
+
+    # a rotated secret wakes the poll with the same version under another id
+    have = json(conn)["config"]["id"]
+    assert poll.("wait=0&have=#{have}").status == 304
+    wait = Task.async(fn -> poll.("wait=10&have=#{have}") end)
+    Process.sleep(100)
+
+    {:ok, _, _} =
+      Ket.Secrets.rotate(ctx.env.project_id, "nodeToken", ctx.env.id, "n3w", "test")
+
+    two = json(Task.await(wait, 5_000))["config"]
+    assert [%{"auth" => %{"bearer" => "n3w"}}] = two["config"]["collectors"]["scrape"]["targets"]
+    assert two["id"] != have
+
+    ack = Jason.encode!(%{"version" => two["id"], "ok" => true})
+    assert post("/krm/v1/config/ack", ctx.token, ack, "application/json").status == 200
+
+    # a token without the scope config gets the references
+    {:ok, ingest, _} = Ket.Krm.mint_token(m, %{scopes: ["ingest"]}, nil)
+    hello = Jason.encode!(%{"protocol_min" => 1, "protocol_max" => 1})
+    out = json(post("/krm/v1/hello", ingest, hello, "application/json"))["config"]["config"]
+    assert [%{"auth" => %{"bearer" => "vault:" <> _}}] = out["collectors"]["scrape"]["targets"]
   end
 end

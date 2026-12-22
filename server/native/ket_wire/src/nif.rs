@@ -271,9 +271,9 @@ fn fsync_dir_nif(env: Env, path: String) -> Term {
 }
 
 /// A KRM native batch (26 §8.2, `Ket.Wire.krm_decode/1`):
-/// `{:ok, {batch_id, seq, sent_at_ms, config_version, defs, points, logs, stats, part, parts}}` with defs
+/// `{:ok, {batch_id, seq, sent_at_ms, config_version, defs, points, logs, stats, part, parts, otlp}}` with defs
 /// `{ref, name, kind, unit, [{key, value}], hash}`, points `{ref, ts_ms, value, min, max, count, p95}` (nil when
-/// absent or not finite), logs the encoded `ResourceLogs` and stats a keyword-ordered tuple of the nine counters or nil;
+/// absent or not finite), logs the encoded `ResourceLogs`, otlp `{signal, body}` pairs and stats a keyword-ordered tuple of the nine counters or nil;
 /// `{:error, :invalid_frame | :batch_too_large}`.
 #[rustler::nif(name = "krm_decode", schedule = "DirtyCpu")]
 fn krm_decode_nif<'a>(env: Env<'a>, body: Binary) -> Term<'a> {
@@ -326,6 +326,11 @@ fn krm_batch<'a>(env: Env<'a>, b: &krm::Batch) -> Term<'a> {
         })
         .collect();
     let logs: Vec<Term> = b.logs.iter().map(|l| binary(env, l)).collect();
+    let otlp: Vec<(i32, Term)> = b
+        .otlp
+        .iter()
+        .map(|o| (o.signal, binary(env, &o.body)))
+        .collect();
     let stats = match &b.stats {
         None => atoms::nil().encode(env),
         Some(s) => make_tuple(
@@ -356,6 +361,7 @@ fn krm_batch<'a>(env: Env<'a>, b: &krm::Batch) -> Term<'a> {
             stats,
             b.part.encode(env),
             b.parts.encode(env),
+            otlp.encode(env),
         ],
     )
 }
