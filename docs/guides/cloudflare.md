@@ -6,8 +6,8 @@ they show up in Traces and Logs next to your own services, with the Worker as th
 Two parts, usable on their own:
 
 - **Destinations**: Ket gives you a URL and a key per signal, you enter them at Cloudflare. No Cloudflare token.
-- **A connection**: a Cloudflare API token stored in Ket, which checks what the token can reach and watches its
-  health.
+- **A connection**: a Cloudflare API token stored in Ket. Ket then makes the destinations at Cloudflare itself, turns
+  the export of your Workers on without a deploy, and watches both.
 
 Requirements: Ket reachable from the internet over https (`KET_PUBLIC_URL`), and a Cloudflare plan with Workers
 Observability export. Cloudflare prices exported events; see its
@@ -61,6 +61,8 @@ invocation_logs = true
 `persist = true` keeps the data at Cloudflare too. `cloudflare_destinations.guide` returns these values and the
 snippet as TOML and JSONC with your names filled in; it never contains a key.
 
+With a connection there is nothing to paste: see [Let Ket set it up](#let-ket-set-it-up).
+
 ## What Ket does with the data
 
 Attributes stay as Cloudflare sends them. Ket adds or sets:
@@ -100,9 +102,10 @@ A destination's key works only for its own signal's OTLP path. Every other endpo
 API, MCP and the other signal. A leaked key can write that one signal into that one environment and nothing else.
 
 - **Rotate**: `cloudflare_destinations.rotate_key` returns a new key. The old one works 24 more hours by default
-  (`grace_s`), so enter the new header at Cloudflare in that time.
-- **Revoke**: `cloudflare_destinations.delete` stops the key at once, a key still in its grace period too. Delete the
-  destination at Cloudflare as well, or it keeps getting 401.
+  (`grace_s`), so enter the new header at Cloudflare in that time. For a destination Ket manages it writes the header
+  at Cloudflare itself and ends the old key as soon as data arrives with the new one.
+- **Revoke**: `cloudflare_destinations.delete` stops the key at once, a key still in its grace period too. One that
+  Ket manages is deleted at Cloudflare as well; delete a pasted one there yourself, or it keeps getting 401.
 
 ## Connect an account
 
@@ -138,6 +141,87 @@ Ket checks the token every 5 minutes. Three failures in a row mark the connectio
 in the 7 days before the token expires (`KET_CLOUDFLARE_TOKEN_WARN_DAYS`). To replace the token, call `cloudflare.connect` with the connection's `id`: the
 new token must reach the same accounts.
 
+## Let Ket set it up
+
+With a connection whose token has the Edit permissions of Workers Observability and Workers Scripts, three calls
+replace the pasting and the first deploy. `cloudflare` is the connection's name.
+
+1. Make the destinations. Ket creates them at Cloudflare with their keys, all or none:
+
+   ```sh
+   curl -X POST "https://ket.example.com/api/v1/environments/$ENV_ID/cloudflare/destinations" \
+     -H "Authorization: Bearer $KET_PAT" -H "Content-Type: application/json" \
+     -d '{"integration": "cloudflare"}'
+   ```
+
+2. Look at your Workers, and where their traces and logs go now:
+
+   ```sh
+   curl "https://ket.example.com/api/v1/orgs/$ORG_ID/integrations/cloudflare/cloudflare/workers" \
+     -H "Authorization: Bearer $KET_PAT"
+   ```
+
+3. Turn the export on. `dry_run` only shows the change:
+
+   ```sh
+   curl -X POST "https://ket.example.com/api/v1/orgs/$ORG_ID/integrations/cloudflare/cloudflare/workers/enable" \
+     -H "Authorization: Bearer $KET_PAT" -H "Content-Type: application/json" \
+     -d '{"scripts": ["shop-api"], "head_sampling_rate": 0.5, "dry_run": true}'
+   ```
+
+Destinations of other services stay in place, and so does every other setting of the Worker. A signal that was off is
+turned on without storing it at Cloudflare (`persist: false`). `cloudflare_workers.disable` puts back what was there
+before.
+
+### Commit the config
+
+`wrangler deploy` writes the `observability` block of the Worker's config file over these settings, and turns
+observability off when the file has none. So copy the result's `wrangler_toml` or `wrangler_jsonc` into the Worker's
+repository; `diff_toml` and `diff_jsonc` show the lines that change. `propagation_policy` can only be set through the
+API: Wrangler documents no option for it.
+
+Ket looks at the Workers it turned on every 5 minutes. When a deploy dropped the export, the connection shows as
+degraded, `cloudflare_workers.list` shows the Worker as `removed` with the lines to put back, and
+`cloudflare_workers.enable` turns it on again until they are committed.
+
+### Destinations that exist already
+
+`cloudflare_destinations.list` with `integration` also lists what sends to this Ket at Cloudflare without being
+managed by it (`unmanaged`): one you pasted, or one Ket lost with an older backup. `cloudflare_destinations.adopt`
+takes it over by name: Ket replaces its headers with a key of its own and sets its URL, and your Workers keep working.
+A pasted destination of the environment keeps its row, settings and counters. A destination that sends to another
+service is never taken over.
+
+### Remove it again
+
+`cloudflare.remove` takes everything back that Ket made with a connection: the Workers get their earlier settings, and
+the destinations are deleted at Cloudflare and in Ket. What fails is listed with the reason, and you can call it again.
+Do this before you delete the connection, because Ket cannot clean up without its token.
+
+```sh
+curl -X POST "https://ket.example.com/api/v1/orgs/$ORG_ID/cloudflare/connections/cloudflare/remove" \
+  -H "Authorization: Bearer $KET_PAT" -H "Content-Type: application/json" -d '{}'
+```
+
+`cloudflare.status` lists what there is to remove. Every change at Cloudflare is in the audit log with Cloudflare's
+request id.
+
+## Delivery health
+
+`delivery.state` of a destination:
+
+| State | Meaning |
+|---|---|
+| `ok` | Data arrives. |
+| `waiting` | Nothing arrived yet. After 24 hours (`KET_CLOUDFLARE_FIRST_DELIVERY_H`) `checklist` says what to check. |
+| `silent` | Nothing for `silence_after_s` seconds, 1800 by default (`KET_CLOUDFLARE_SILENCE_AFTER_S`). Raise it for a Worker with little traffic, or set 0 for never. |
+| `export_removed` | A deploy took it out of a Worker Ket had turned on. |
+| `failing` | Cloudflare's last delivery failed, or the destination was deleted, turned off or changed there. |
+
+`delivery.reason` says why and what to do. Cloudflare's side (`cloudflare`: last delivery, last error, the Workers that
+name it) needs a connection and is read every 5 minutes. To be told, use the alert metric
+[`cloudflare.delivery`](../admin/alerts.md#cloudflare-delivery).
+
 ## Troubleshooting
 
 | Symptom | Cause |
@@ -147,6 +231,9 @@ new token must reach the same accounts.
 | 403, "takes traces only" | The endpoint belongs to the other signal. Each destination has its own URL. |
 | Verified, but no data | The Worker does not name the destination in its Wrangler config, or was not deployed since. |
 | The service is `cloudflare-worker` | No item of the invocation in that request named its script, a known gap in Cloudflare's export. The spans keep their other attributes. |
+| "already has a destination" | Another destination in the account has the name. Adopt it, or pass another `name`. |
+| Create fails with "test request" | Cloudflare tests the endpoint before it saves a destination and could not reach Ket. Check `KET_PUBLIC_URL` and the certificate. |
+| Cannot delete a destination | The connection's token no longer works. Replace it with `cloudflare.connect`, or pass `ket_only=true` and delete the destination at Cloudflare. |
 | 429 | The destination is over its limit; see [Sampling and limits](#sampling-and-limits). |
 
 `last_error` on the destination holds the last refusal.

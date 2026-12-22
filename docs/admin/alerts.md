@@ -26,6 +26,7 @@ A threshold rule reads one metric, aggregates it over `window_s` (60 s .. 1 day)
 | `jobs.backlog`, `jobs.oldest_age` | the job queues | org |
 | `appdb.size` | the app database | org |
 | `integration.failing` | integration health checks | any |
+| `cloudflare.delivery` | Cloudflare destinations that stopped delivering | env, project, org |
 | `krm.metric`, `krm.check` | KRM series (`krm_samples`, rollups past raw retention) | env, project, org |
 | `krm.offline`, `krm.buffer`, `krm.config` | KRM monitor state | env, project, org |
 
@@ -83,6 +84,20 @@ The event `railway.deploy_failed` fires on each failed or crashed deployment of 
 Five Railway rules ship disabled and without routes: Railway replica not clustered (2 minutes), Railway deploy
 failed, Railway volume almost full (above 85 %), Railway memory near the limit (above 90 % for 10 minutes) and
 Railway API budget throttled (15 minutes).
+
+### Cloudflare delivery
+
+`cloudflare.delivery` counts the [Cloudflare destinations](../guides/cloudflare.md#delivery-health) that are silent,
+that Cloudflare reports an error or a change for, or that a deploy took out of a Worker. Filter or group by `name`,
+`signal` (`traces`, `logs`), `kind` (`destination`) and `state` (`silent`, `failing`, `export_removed`; `waiting` and
+`ok` count only when you filter for them). Example, one incident per destination:
+
+```json
+{ "metric": "cloudflare.delivery", "op": ">", "threshold": 0, "group_by": ["name"] }
+```
+
+The rule "Cloudflare delivery silent or failing" ships disabled and without routes. How long is silent is a setting of
+each destination (`silence_after_s`), not of the rule.
 
 ### Event rules, defaults and preview
 

@@ -586,6 +586,7 @@ Registered prefixes (all plan files MUST use these; add new ones here):
 | `krv` | KRM config version: one resolved config pushed to a monitor (26 §5.2) | `gfd` | Grafana dashboard generated and synced by Ket (26 §17.3) |
 | `rsc` | Railway scale change: one replica layout change of a Railway service, manual or autoscale (27 §14.1, R-46) | `cfd` | Cloudflare OTLP destination binding: one destination Ket serves, with its bound key (28 §6, R-47) |
 | `cfj` | Cloudflare Logpush job binding: one Logpush job delivering to Ket, with its bound key (28 §12) | `dcb` | docs bundle: one downloaded docs markdown tree of the server's release line (30 §14.3, R-50) |
+| `cfw` | Cloudflare worker export: a Worker whose export to Ket was turned on through the API, with the settings it had before (28 §8.4, R-47) | | |
 | `act` | action: a named event or element matcher (23 §3.1, R-42) | `tfm` | transformation step of an env's ingest pipeline (23 §4.1) |
 | `dsn` | event destination: real-time template or script destination (23 §5.1) | `dlq` | destination dead letter (23 §5.2) |
 | `drp` | destination replay run (23 §5.2) | `wst` | warehouse synced table (23 §6.1) |
@@ -1301,6 +1302,7 @@ All env vars, validated at boot by `Ket.Config` (NimbleOptions); invalid config 
 | `KET_CLOUDFLARE_MAX_DESTINATIONS` / `KET_CLOUDFLARE_MAX_INSTALLS` / `KET_CLOUDFLARE_API_TIMEOUT_MS` | 50 / 10 / 15000 | destinations per env; `cloudflare` installs per org that `cloudflare.connect` creates; timeout of one Cloudflare API call (28 §23) |
 | `KET_CLOUDFLARE_TOKEN_CHECK_TIMEOUT_MS` / `KET_CLOUDFLARE_TOKEN_WARN_DAYS` / `KET_CLOUDFLARE_API_MAX_PAGES` | 30000 / 7 / 20 | time limit of one whole token check; days before a token's expiry that its connection shows `degraded`; pages read of one Cloudflare list (28 §7) |
 | `KET_CLOUDFLARE_MAX_ACCOUNTS` / `KET_CLOUDFLARE_MAX_SERVICES` / `KET_CLOUDFLARE_FLUSH_S` | 20 / 200 / 60 | accounts per connection; workers in one destination's `service_map`; how often delivery counters are written (28 §20, §23) |
+| `KET_CLOUDFLARE_SILENCE_AFTER_S` / `KET_CLOUDFLARE_FIRST_DELIVERY_H` | 1800 / 24 | seconds without a delivery after which a Cloudflare destination counts as silent unless it sets its own (0 = never); hours after which one that never got data shows a checklist (28 §9) |
 | `KET_WAL_DIR` / `KET_WAL_MAX_BYTES` | `/var/lib/ket/wal` / 20 GiB | §6.3 |
 | `KET_DRAIN_DELAY_MS` | 5000 | on SIGTERM, how long a release node stays up refusing new ingest with readiness down before it stops (08 §6; keep it under the orchestrator's grace period) |
 | `KET_WORKERD_BIN` / `KET_WORKERD_PROCS` / `KET_WORKERD_MEMORY_MAX` | `workerd` on `PATH` (the image bundles it) / **1** (OD-74) / 1 GiB | workerd binary, processes per scripts node, cgroup `memory.max` per process |

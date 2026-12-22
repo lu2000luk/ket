@@ -93,6 +93,8 @@ All under `https://api.cloudflare.com/client/v4`:
 
 The destination `type: "logpush"` and the `logpushDataset` values show that destinations are delivered by Cloudflare's Logpush machinery. `opentelemetry-metrics` exists in the API although the docs say metrics cannot be exported **[verify what it sends]**. Whether the preflight check (skipped with `skipPreflightCheck`) posts an empty export request is **[verify]**; Ket answers an empty request with 200 `{}` either way (§5.1). Whether a later `wrangler deploy` without an `observability` block overwrites settings written through the API is **[verify]**; §8.4 assumes it does.
 
+**Confirmed (#581, read 2026-12-22).** `wrangler deploy` turns observability off when the config has no block and `wrangler versions deploy` leaves it ([changelog](https://developers.cloudflare.com/changelog/post/2025-11-21-wrangler-deploy-remote-config-management/)). Cloudflare sends a test export with the destination's headers before it saves the destination, so the key must be valid by then. `create` answers 201; `update` needs `enabled` and cannot change `logpushDataset`; the results hold the headers in clear, so Ket never keeps or logs them. Errors of these paths have no code: the reason is in `detail`. `…/script-settings` is marked deprecated in favour of `PATCH /accounts/{account_id}/workers/workers/{worker_id}`, which takes the same `observability` object; Ket uses `script-settings` in one place (`Ket.Cloudflare.WorkerExports`). `propagation_policy` is `null` for accounts without the feature, and Wrangler documents no option for it.
+
 ### 3.5 Pricing ([Observability pricing](https://developers.cloudflare.com/observability/pricing/))
 
 From 2026-12-01, persisted logs and traces count toward one Observability allowance: Free 0.5 GB per day (ingestion stops at the limit, 7 days retention, no overage); Paid 50 GB ingest and 10 GB-month storage per cycle, then $0.25 per GB ingested and $0.10 per GB-month. Whether export with `persist: false` is billed, and whether export needs Workers Paid, is **[verify]**; the connect flow shows the persist choice and links the pricing page instead of stating a cost.
@@ -211,6 +213,8 @@ Why not a new kind such as KRM's `ket_krm_`: a KRM token has its own agent API a
 - Decoder: proto field names, enum names, and string or number integers and doubles are accepted on every OTLP/JSON request. Malformed ids still fail.
 - Fixtures (`server/test/support/fixtures/cloudflare`) are built from Cloudflare's documented attributes, not captured from Cloudflare.
 
+**As built (Milestone H, #581): rotation at Cloudflare.** For a destination in API mode `rotate_key` issues the key, sends the `PATCH` and only then moves the row to it. The old key ends with its grace, or with the first request with data that has the new key (an empty test request does not count). When Cloudflare refuses, the new key is revoked and nothing changed. When the answer is lost, Ket reads the destination back and compares the header. No token is returned: there is nothing to paste. `delete` works at Cloudflare first and then in Ket; `ket_only` leaves Cloudflare out.
+
 # Part B — Connect Cloudflare
 
 ## 7. The `cloudflare` integration kind
@@ -291,10 +295,21 @@ Every write is an audit entry with the Cloudflare request id, and `cloudflare.st
 
 **As built (Milestone H, #579 and #580).** The copy-paste values come from `cloudflare_destinations.guide` (Wrangler TOML and JSONC, the header with the key cut, notes on what still blocks delivery). Cloudflare's own documentation links the destinations page as `https://dash.cloudflare.com/?to=/:account/observability/destinations`, so Ket does too. Token check: `can` also has the read permissions (`scripts_read`, `logpush_read`, `zone_logpush_read`); a `*_write` is `false` when its read is refused and `null` (unknown) otherwise, because Ket never writes to find out. A feature is `true` only when every account allows it. The token template URL cannot name Workers Observability (Cloudflare documents no key for it), so the admin adds that permission by hand. API mode's create, adopt and remove are #581, the dialog is #590.
 
+**As built (Milestone H, #581): API mode.** `Ket.Cloudflare.Api` (account, permission names, one write at a time per install over the cluster), `Remote` (destinations), `WorkerExports` (workers), `Observability` (the block as pure functions, and Wrangler TOML, JSONC and diffs). Ops: `cloudflare_destinations.adopt`, `cloudflare_workers.list|enable|disable`, `cloudflare.remove`; `cloudflare_destinations.create|rotate_key|delete` act at Cloudflare when the destination has a connection.
+
+- `create` with `integration` makes all destinations or none. Ket's rows and keys are committed first because of Cloudflare's test request, and taken back when it fails. Names in use in the account are avoided for the default name and are a `conflict` for a given one.
+- `adopt` takes over a destination that sends to this Ket, or that has the name of a pasted row of the env (the row then keeps its id and counters). One that sends to another service is refused (`elsewhere`), also when it has the name: replacing its headers would cut that service off. `cloudflare_destinations.list` with `integration` lists the candidates (`unmanaged`).
+- `enable` sends the whole normalized block (both signals spelled out), so nothing depends on how Cloudflare merges a partial one. `cloudflare_worker_exports` (`cfw_`) keeps the block without Ket's names, which `disable` restores per signal unless the section was changed since. A signal that was off starts with `persist: false`. Each worker is a write of its own, at most 50 per call; the call fails only when all fail. `dry_run` shows the diff.
+- The re-check runs with the install's health check (every 5 minutes): one script list per account, and one settings read for each worker that seems to have lost a name. A worker that lost one is `removed`, its connection `degraded` with "Export of <worker> removed by a deploy", and its undo state follows the new config. An immediate re-check after a deploy Ket sees comes with the deployments stream (#587).
+- Audit entries of these Ops have `cloudflare_request_id` (`cf-ray`), one or a list. Such an Op cannot be part of an atomic batch (`not_in_transaction`).
+- `cloudflare.remove` undoes workers, then destinations, and lists what failed. The Logpush jobs of #582 join its list when both are merged.
+
 ## 9. Delivery health
 
 - Per destination and job: Ket's side (last delivery, items per minute, rejects by reason, dedupes) and, in API mode, Cloudflare's side (`jobStatus.last_complete`, `last_error`, `error_message`; Logpush `last_complete`, `last_error`, `error_message`).
 - **Silence.** A binding with no delivery for `silence_after` (default 30 min, per binding; off for workers with little traffic) is `silent`, shown on the integrations page, and fires **cloudflare.deliveryChanged** and the alert metric `cloudflare.delivery` (§15.4); Cloudflare-side errors do too. A binding that never received anything after 24 h shows the checklist (destination name matches, worker redeployed, persist and sampling, the key not revoked).
+
+**As built (Milestone H, #581).** `Ket.Cloudflare.Delivery`: `delivery {state, reason, checklist}` on every destination, with the states `failing`, `export_removed`, `silent`, `waiting` and `ok` (the first that holds). `silence_after_s` per destination, else `KET_CLOUDFLARE_SILENCE_AFTER_S` (1800, 0 = never); the last delivery is written every `KET_CLOUDFLARE_FLUSH_S`, so a silence shorter than that plus a minute is not seen. A destination that never got data is `waiting`, not `silent`, and has the checklist after `KET_CLOUDFLARE_FIRST_DELIVERY_H` (24). Cloudflare's side (`jobStatus`, the workers, and `problem`: deleted, turned off or another URL there) is read by the health check and ignored when it is over an hour old. Rates per minute are not kept: the row has totals. **cloudflare.deliveryChanged** is #586, on these states.
 
 # Part C — Logpush to Ket
 
@@ -444,6 +459,8 @@ One Oban cron job per minute per install (unique, as `Ket.Railway.Poller`), runn
 - Shipped rules (seeded disabled, no route): worker error ratio > 2 % for 10 min, a delivery silent 30 min, exceptions > 10 per minute.
 - `krm_metrics.query`, `utils.metrics`, the PromQL subset (`job = "cloudflare"`, `instance = <monitor>`) and generated Grafana dashboards (26 §17.2: "Cloudflare: workers" and "Cloudflare: worker (`$script`)") read them like any KRM series; the "Cloudflare worker" board template joins `dashboards.templates` (tiles: requests, errors, CPU and wall time, exceptions, recent worker logs and traces through the 21 §7 tiles).
 
+**As built (Milestone H, #581).** `cloudflare.delivery` (`Ket.AlertRules.CloudflareDelivery`): env scope, count, filters and group-by `kind` (`destination`; Logpush jobs join with #582), `name`, `signal`, `state`. Without a `state` filter it counts `failing`, `export_removed` and `silent`. The seeded rule "Cloudflare delivery silent or failing" (> 0, by `name`) is disabled and without routes; the silence time is the destination's, not the rule's.
+
 # Part F — Ket to Cloudflare
 
 ## 16. Inbound OTLP at Cloudflare: not possible
@@ -566,6 +583,8 @@ Each is **included by default** (owner rule: features default yes) unless marked
 
 **As built (Milestone H, #580).** `cloudflare_destinations`: `signal` instead of `signals`, `items_per_min` instead of `limits`, no `cloudflare_name` (`name` is the name at Cloudflare), and the counters `requests`, `items`, `bytes`, `rejected`, `deduped`, `sampled`, `limited`, with `last_delivery_at`, `last_error` and `last_error_at`. They are counted per node and flushed every minute. The table is in the `env` backup class.
 
+**As built (Milestone H, #581).** `cloudflare_destinations` also has `account_id`, `previous_key_id` (the key a rotation replaced, until the new one delivers), `silence_after_s` and Cloudflare's side (`cloudflare_last_complete`, `cloudflare_last_error`, `cloudflare_error`, `cloudflare_problem`, `cloudflare_workers`, `cloudflare_checked_at`). New table `cloudflare_worker_exports` (`cfw_`): one row per worker Ket turned on (`integration_id`, `account_id`, `script`, `destinations`, `before`, `written`, `state`, `removed_at`, `deployed_at`, `deployed_from`, `checked_at`), deleted with its install.
+
 ## 21. Permissions
 
 - No new permission resource. Connecting, destinations, worker settings and Logpush jobs need `integrations:admin` at the install's scope (copy-paste destinations without an install need `integrations:write` in the env plus `keys:write` for the key); reads need `integrations:read`.
@@ -588,6 +607,8 @@ Each is **included by default** (owner rule: features default yes) unless marked
 | `KET_CLOUDFLARE_MAX_ACCOUNTS` | 20 | accounts per install (#579) |
 | `KET_CLOUDFLARE_MAX_SERVICES` | 200 | workers in one destination's `service_map` (#580) |
 | `KET_CLOUDFLARE_FLUSH_S` | 60 | how often delivery counters are written to the app DB (#580) |
+| `KET_CLOUDFLARE_SILENCE_AFTER_S` | 1800 | seconds without a delivery after which a destination is silent unless it sets its own; 0 = never (#581) |
+| `KET_CLOUDFLARE_FIRST_DELIVERY_H` | 24 | hours after which a destination that never got data shows the checklist (#581) |
 | `KET_LOGPUSH_MAX_BODY_MB` | 100 | largest decompressed Logpush request body accepted (§10.3) |
 
 ## 23. Limits (defaults; env or instance settings)
