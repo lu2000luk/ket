@@ -25,7 +25,8 @@ defmodule Ket.Keys do
   `pk`/`sk`/`vk`; `:member_id` for `pat`/`mcp`/`mcr`/`agt`, which also need `:expires_at` within their lifetime
   (`pat` 1 y, `mcp` 1 h, `mcr` 30 d, `agt` 2 h; `sat`, `sk`, `pk` may expire, R-19). Optional `:scopes`, `:grants`
   (`pat`/`sat`/`sk`; required for `sat`), `:ip_allow`, `:surfaces`, `:description`, `:client_id`, `:created_by`,
-  `:family_id`, `:rotated_from`. The environment, member and client must belong to `:org_id`. `mcr` rows are stored
+  `:family_id`, `:rotated_from`, `:binding` (`sk` with surfaces `["sdk"]`: the key works only through
+  `authenticate_bound/2`, 28 §6.1). The environment, member and client must belong to `:org_id`. `mcr` rows are stored
   but never authenticate (01 4.3). The creator ceiling (01 §4.5) is the `keys.create` Op's check, not this one's.
   """
   @spec issue(map()) :: {:ok, String.t(), Key.t()} | {:error, Ecto.Changeset.t() | :not_live}
@@ -146,7 +147,8 @@ defmodule Ket.Keys do
   R-19 key restrictions of `pat`/`sat`/`sk` (01 §4.3): `surface` (`"rest"`, `"mcp"`, `"git"`, `"sdk"` = the edge
   endpoints, `"obs"` = the `/obs/v1/` query APIs) must be in the key's `surfaces` (nil skips that check: internal callers), and `ip` (the client address
   as `KetWeb.Plugs.ClientIP` resolves it behind `KET_TRUSTED_PROXIES`, 12 §3.2) must be inside its `ip_allow` when
-  that is not empty; an unknown ip (nil) fails a non-empty allowlist. The actor gets `key_id` and `via` (the surface).
+  that is not empty; an unknown ip (nil) fails a non-empty allowlist. A bound key (28 §6.1) is refused here on every
+  surface, nil included. The actor gets `key_id` and `via` (the surface).
   """
   @spec authenticate(term(), String.t() | nil, String.t() | nil) :: {:ok, Ket.Actor.t()} | :error
   def authenticate(token, surface \\ nil, ip \\ nil)
@@ -276,6 +278,7 @@ defmodule Ket.Keys do
   end
 
   defp allowed?(:any, _surface, _ip), do: true
+  defp allowed?({{:bound, _}, _cidrs}, _surface, _ip), do: false
 
   defp allowed?({surfaces, cidrs}, surface, ip),
     do: (is_nil(surface) or surface in surfaces) and Grants.ip_allowed?(cidrs, ip)
@@ -296,6 +299,38 @@ defmodule Ket.Keys do
         :error
     end
   end
+
+  @doc """
+  Authenticates a bound `sk` key (28 §6.1) on the ingest path of the resource it names; the caller compares
+  `binding` with the path. Every other key is `:error`, as a bound key is for `authenticate/3`.
+  """
+  @spec authenticate_bound(term(), String.t() | nil) ::
+          {:ok,
+           %{
+             kind: :sk,
+             env_id: String.t(),
+             org_id: String.t(),
+             key_id: String.t(),
+             binding: %{String.t() => String.t()}
+           }}
+          | :error
+  def authenticate_bound(token, ip) when is_binary(token) do
+    with true <- valid_format?(token),
+         {:ok, %{env_ids: [env_id]} = actor, key_id, expires_at, {{:bound, binding}, cidrs}} <-
+           Cache.fetch(hash(token)),
+         false <- expired?(expires_at),
+         true <- Grants.ip_allowed?(cidrs, ip) do
+      Cache.touch(key_id, ip)
+      Ket.Trace.actor(%{actor | key_id: key_id, via: :sdk})
+      Cache.count(key_id, "sdk", "sdk", ip, true)
+
+      {:ok, %{kind: :sk, env_id: env_id, org_id: actor.org_id, key_id: key_id, binding: binding}}
+    else
+      _ -> :error
+    end
+  end
+
+  def authenticate_bound(_token, _ip), do: :error
 
   @doc """
   The key rows of `org_id` (metadata, never a token), newest first, `limit`/`after` paged (01 §9.4). Opts: `kind`,
@@ -376,7 +411,7 @@ defmodule Ket.Keys do
       old
       |> Map.take(
         [:kind, :org_id, :env_id, :client_id, :member_id, :name, :description, :scopes] ++
-          [:grants, :ip_allow, :surfaces, :expires_at, :monitor_id, :krm_enroll]
+          [:grants, :ip_allow, :surfaces, :expires_at, :monitor_id, :krm_enroll, :binding]
       )
       |> Map.merge(%{
         family_id: old.family_id || old.id,

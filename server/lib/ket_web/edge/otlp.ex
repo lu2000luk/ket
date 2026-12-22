@@ -6,11 +6,13 @@ defmodule KetWeb.Edge.Otlp do
   an in-flight slot and the body read has the ingest deadline. `Ket.Otel.export/1` does the rest.
 
   An OTel SDK or Collector points its `otlphttp` exporter at `https://<edge>/otlp` with the header
-  `Authorization: Bearer <key>`; a KRM agent in OTLP mode sends its `ket_krm_` token (`Ket.Krm.Otlp`). Errors are
+  `Authorization: Bearer <key>`; a KRM agent in OTLP mode sends its `ket_krm_` token (`Ket.Krm.Otlp`) and Cloudflare
+  the key bound to one destination (`Ket.Cloudflare.Otel`). Errors are
   problem+json with the HTTP status OTLP clients retry on (429 and 503 carry `Retry-After`).
   """
   import Plug.Conn
 
+  alias Ket.Cloudflare.Otel, as: CloudflareOtlp
   alias Ket.Error
   alias Ket.Ingest
   alias Ket.Ingest.Inflight
@@ -41,8 +43,18 @@ defmodule KetWeb.Edge.Otlp do
   defp authenticate(token, signal, ip) do
     if KrmOtlp.token?(token),
       do: KrmOtlp.authenticate(token, signal, ip),
-      else: Ket.Otel.authenticate(token, signal, ip)
+      else: key(token, signal, ip)
   end
+
+  # a key bound to a Cloudflare destination (28 §6.1) is refused by every other lookup
+  defp key(token, signal, ip) do
+    with {:error, %Error{code: :unauthenticated}} = e <- Ket.Otel.authenticate(token, signal, ip),
+         :unbound <- CloudflareOtlp.authenticate(token, signal, ip),
+         do: e
+  end
+
+  defp export(%{auth: %{destination: _}} = req), do: CloudflareOtlp.export(req)
+  defp export(req), do: Ket.Otel.export(req)
 
   defp length_ok(conn, max) do
     case Integer.parse(header(conn, "content-length") || "0") do
@@ -68,7 +80,7 @@ defmodule KetWeb.Edge.Otlp do
           body: body
         }
 
-        case Ket.Otel.export(req) do
+        case export(req) do
           {:ok, body, type} ->
             conn |> put_resp_content_type(type, nil) |> send_resp(200, body)
 
