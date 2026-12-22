@@ -198,6 +198,8 @@ for (const shot of SHOTS) {
         await idle();
         if (shot.click) {
           await page.getByRole("button", { name: shot.click, exact: true }).first().click();
+          if (shot.item)
+            await page.getByRole("menuitem", { name: shot.item, exact: true }).first().click();
           await page.getByRole("dialog").first().waitFor();
           await idle();
           const dlg = page.getByRole("dialog").first();

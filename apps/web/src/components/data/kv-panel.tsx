@@ -79,41 +79,6 @@ export function KvPanel({
       header: t("kv.expires"),
       cell: (e) => (e.expires_at ? <Ago iso={e.expires_at} /> : t("user.never")),
     },
-    ...(canWrite
-      ? [
-          {
-            id: "actions",
-            header: <span className="sr-only">{t("data.actions")}</span>,
-            label: t("data.actions"),
-            hideable: false,
-            className: "w-px text-end",
-            // `$` keys are reserved: users.kv_set and kv_delete reject them
-            cell: (e: KvEntry) =>
-              e.key.startsWith("$") ? null : (
-                <span className="flex justify-end gap-0.5">
-                  <Button
-                    size="icon-xs"
-                    variant="ghost"
-                    aria-label={t("kv.edit_label", { key: e.key })}
-                    title={t("kv.edit_label", { key: e.key })}
-                    onClick={() => setEditing(e)}
-                  >
-                    <Pencil aria-hidden />
-                  </Button>
-                  <Button
-                    size="icon-xs"
-                    variant="ghost"
-                    aria-label={t("kv.delete_label", { key: e.key })}
-                    title={t("kv.delete_label", { key: e.key })}
-                    onClick={() => setDeleting(e)}
-                  >
-                    <Trash2 aria-hidden />
-                  </Button>
-                </span>
-              ),
-          },
-        ]
-      : []),
   ];
 
   return (
@@ -127,6 +92,30 @@ export function KvPanel({
           columns={columns}
           rows={q.isPending ? undefined : entries}
           rowKey={(e) => e.key}
+          rowActions={
+            canWrite
+              ? (e) =>
+                  e.key.startsWith("$")
+                    ? []
+                    : [
+                        {
+                          id: "open",
+                          label: t("settings.edit"),
+                          icon: <Pencil aria-hidden />,
+                          onSelect: () => setEditing(e),
+                        },
+                        {
+                          id: "delete",
+                          label: t("kv.delete"),
+                          icon: <Trash2 aria-hidden />,
+                          destructive: true,
+                          confirm: "dialog",
+                          onSelect: () => setDeleting(e),
+                        },
+                      ]
+              : undefined
+          }
+          rowId={(e) => e.key}
           loading={q.isPending}
           onOpen={canWrite ? (e) => !e.key.startsWith("$") && setEditing(e) : undefined}
           toolbar={

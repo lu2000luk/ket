@@ -3,7 +3,7 @@
 // confirm button for destructive or egress Ops.
 
 import { type UseQueryResult, useQueryClient } from "@tanstack/react-query";
-import { Code, Ellipsis, FlaskConical, Globe, SlidersHorizontal, Trash2 } from "lucide-react";
+import { Code, FlaskConical, Globe, SlidersHorizontal, Trash2 } from "lucide-react";
 import {
   type ComponentProps,
   type FormEvent,
@@ -28,22 +28,15 @@ import {
 import type { EditorHandle } from "@/components/sql/sql-editor";
 import { QueryError, useDelayed } from "@/components/states";
 import { StatusBadge as SharedStatusBadge } from "@/components/status-badge";
-import {
-  AlertDialog,
-  AlertDialogClose,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogPopup,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
+import { ActionMenu } from "@/components/ui/action-menu";
 import { Button } from "@/components/ui/button";
+import { CodeBlock } from "@/components/ui/code-block";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { CopyValue } from "@/components/ui/copy-value";
 import { DialogClose, DialogFooter, DialogPanel } from "@/components/ui/dialog";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { JsonInspector, parseJsonish } from "@/components/ui/json-inspector";
-import { Menu, MenuItem, MenuPopup, MenuTrigger } from "@/components/ui/menu";
 import { Picker } from "@/components/ui/picker";
 import {
   Select,
@@ -63,6 +56,8 @@ import { ENV_SWITCHES } from "@/lib/session";
 import { activeDialect, type SqlSchema } from "@/lib/sql";
 import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
+
+export { CodeBlock, ConfirmDialog };
 
 // Monaco stays out of every settings chunk until a form has a SQL field
 const SqlEditor = lazy(() => import("@/components/sql/sql-editor"));
@@ -831,85 +826,6 @@ export function OpSettings({
 
 // --- confirm ----------------------------------------------------------------------------------------------------
 
-/**
- * A controlled confirmation (opened from a button or a row menu). `typed`: irreversible actions wait until that
- * text is typed (DESIGN.md "States").
- */
-export function ConfirmDialog({
-  open,
-  onOpenChange,
-  title,
-  description,
-  confirmLabel,
-  onConfirm,
-  pending,
-  destructive = true,
-  typed,
-  extra,
-}: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  title: string;
-  description: string;
-  confirmLabel?: string;
-  onConfirm: () => void;
-  pending?: boolean;
-  destructive?: boolean;
-  typed?: string;
-  /** a field the action takes (a reason), above the typed confirmation */
-  extra?: ReactNode;
-}) {
-  const [text, setText] = useState("");
-  const typedId = useId();
-  return (
-    <AlertDialog
-      open={open}
-      onOpenChange={(o) => {
-        if (o) setText("");
-        onOpenChange(o);
-      }}
-    >
-      <AlertDialogPopup>
-        <AlertDialogHeader>
-          <AlertDialogTitle className="[overflow-wrap:anywhere]">{title}</AlertDialogTitle>
-          <AlertDialogDescription>{description}</AlertDialogDescription>
-        </AlertDialogHeader>
-        {extra && <div className="px-6 pb-2">{extra}</div>}
-        {typed && (
-          <div className="flex flex-col gap-2 px-6 pb-2">
-            <label htmlFor={typedId} className="text-body">
-              {t("settings.type_to_confirm", { text: typed })}
-            </label>
-            <Input
-              id={typedId}
-              value={text}
-              autoComplete="off"
-              className="font-mono"
-              onChange={(e) => setText(e.target.value)}
-            />
-          </div>
-        )}
-        <AlertDialogFooter>
-          <AlertDialogClose render={<Button variant="outline" />}>
-            {t("common.cancel")}
-          </AlertDialogClose>
-          <Button
-            variant={destructive ? "destructive" : "default"}
-            loading={pending}
-            disabled={typed !== undefined && text !== typed}
-            onClick={() => {
-              onOpenChange(false);
-              onConfirm();
-            }}
-          >
-            {confirmLabel ?? t("common.confirm")}
-          </Button>
-        </AlertDialogFooter>
-      </AlertDialogPopup>
-    </AlertDialog>
-  );
-}
-
 /** A button that asks first, then runs `onConfirm` (destructive, egress or production changes). */
 export function ConfirmButton({
   label,
@@ -983,41 +899,20 @@ export function DangerMenu({
   pending?: boolean;
   typed?: string;
 }) {
-  const [open, setOpen] = useState(false);
   return (
-    <>
-      <Menu>
-        <MenuTrigger
-          render={
-            <Button
-              size="icon"
-              variant="ghost"
-              loading={pending}
-              aria-label={t("settings.more_actions")}
-              title={t("settings.more_actions")}
-            />
-          }
-        >
-          <Ellipsis aria-hidden />
-        </MenuTrigger>
-        <MenuPopup align="end">
-          <MenuItem variant="destructive" onClick={() => setOpen(true)}>
-            <Trash2 aria-hidden />
-            {label}
-          </MenuItem>
-        </MenuPopup>
-      </Menu>
-      <ConfirmDialog
-        open={open}
-        onOpenChange={setOpen}
-        title={title}
-        description={description}
-        confirmLabel={label}
-        onConfirm={onConfirm}
-        destructive
-        typed={typed}
-      />
-    </>
+    <ActionMenu
+      disabled={pending}
+      actions={[
+        {
+          id: "danger",
+          label,
+          icon: <Trash2 aria-hidden />,
+          destructive: true,
+          confirm: { title, description, typed },
+          onSelect: onConfirm,
+        },
+      ]}
+    />
   );
 }
 
@@ -1050,19 +945,4 @@ export function ShownOnce({ label, secret }: { label: string; secret: string }) 
 /** JSON as a tree, read-only (a body stored as JSON text is parsed first). */
 export function JsonView({ value, label }: { value: unknown; label: string }) {
   return <JsonInspector value={parseJsonish(value)} label={label} />;
-}
-
-/** Read-only code or data, keyboard-scrollable. */
-export function CodeBlock({ label, text }: { label: string; text: string }) {
-  return (
-    <figure aria-label={label}>
-      <pre
-        className="max-h-96 overflow-auto rounded-lg border bg-muted/50 p-3 font-mono text-mono"
-        // biome-ignore lint/a11y/noNoninteractiveTabindex: a scrollable region must be reachable by keyboard
-        tabIndex={0}
-      >
-        {text}
-      </pre>
-    </figure>
-  );
 }

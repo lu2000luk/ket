@@ -3,13 +3,12 @@
 // Choices whose target is unset are hidden, not disabled.
 import type { Schemas } from "@ket/api";
 import { useQueryClient } from "@tanstack/react-query";
-import { Ellipsis, ExternalLink, Power, RefreshCw, Trash2 } from "lucide-react";
+import { ExternalLink, Power, RefreshCw, Trash2 } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { type Column, DataGrid } from "@/components/data-grid";
 import { StatusBadge as Status } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "@/components/ui/menu";
 import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control";
 import { invalidateOp, useOpQuery } from "@/lib/api";
 import { formatBytes } from "@/lib/crashes";
@@ -321,59 +320,6 @@ function Bundles({ orgId, status }: { orgId: string; status: DocsStatus }) {
           <Status tone="neutral" label={t("docs.ready")} />
         ),
     },
-    {
-      id: "actions",
-      header: <span className="sr-only">{t("docs.row_actions")}</span>,
-      label: t("docs.row_actions"),
-      hideable: false,
-      sticky: true,
-      cell: (r) => {
-        const active = r.kind === "bundled" ? r.active : r.b.status === "active";
-        const canActivate = !active && (r.kind === "bundled" || r.b.status === "ready");
-        const canDelete = r.kind === "bundle" && !active && r.b.status !== "downloading";
-        if (!canActivate && !canDelete) return null;
-        const name = r.kind === "bundled" ? t("docs.bundled") : (r.b.commit ?? "").slice(0, 12);
-        return (
-          <span className="flex justify-end">
-            <Menu>
-              <MenuTrigger
-                render={
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label={t("docs.actions_for", { name })}
-                  />
-                }
-              >
-                <Ellipsis aria-hidden />
-              </MenuTrigger>
-              <MenuPopup align="end">
-                {canActivate && (
-                  <MenuItem
-                    onClick={() =>
-                      activate.mutate({
-                        org_id: orgId,
-                        bundle_id: r.kind === "bundled" ? "bundled" : r.b.id,
-                      })
-                    }
-                  >
-                    <Power aria-hidden />
-                    {t("docs.activate")}
-                  </MenuItem>
-                )}
-                {canActivate && canDelete && <MenuSeparator />}
-                {canDelete && r.kind === "bundle" && (
-                  <MenuItem variant="destructive" onClick={() => setDeleting(r.b)}>
-                    <Trash2 aria-hidden />
-                    {t("docs.delete")}
-                  </MenuItem>
-                )}
-              </MenuPopup>
-            </Menu>
-          </span>
-        );
-      },
-    },
   ];
   const lastRefresh = refresh.data;
   return (
@@ -432,6 +378,37 @@ function Bundles({ orgId, status }: { orgId: string; status: DocsStatus }) {
           rows={q.isPending ? undefined : rows}
           loading={q.isPending}
           rowKey={rowKey}
+          rowActions={(r) => {
+            const active = r.kind === "bundled" ? r.active : r.b.status === "active";
+            return [
+              !active &&
+                (r.kind === "bundled" || r.b.status === "ready") && {
+                  id: "activate",
+                  label: t("docs.activate"),
+                  icon: <Power aria-hidden />,
+                  onSelect: () =>
+                    activate.mutate({
+                      org_id: orgId,
+                      bundle_id: r.kind === "bundled" ? "bundled" : r.b.id,
+                    }),
+                },
+              r.kind === "bundle" &&
+                !active &&
+                r.b.status !== "downloading" && {
+                  id: "delete",
+                  label: t("docs.delete"),
+                  icon: <Trash2 aria-hidden />,
+                  destructive: true,
+                  confirm: "dialog",
+                  onSelect: () => setDeleting(r.b),
+                },
+            ];
+          }}
+          rowActionsLabel={(r) =>
+            t("docs.actions_for", {
+              name: r.kind === "bundled" ? t("docs.bundled") : (r.b.commit ?? "").slice(0, 12),
+            })
+          }
           controls={false}
         />
       </div>

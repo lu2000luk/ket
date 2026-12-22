@@ -28,6 +28,37 @@ export function MenuTrigger({
   );
 }
 
+/** The floating surface of every menu, in a dropdown's positioner or a context menu's (`action-menu.tsx`). */
+export function MenuPanel({
+  children,
+  className,
+  ...props
+}: MenuPrimitive.Popup.Props): React.ReactElement {
+  return (
+    <MenuPrimitive.Popup
+      className={cn(
+        popupMotion,
+        "relative flex not-[class*='w-']:min-w-45 max-w-80 rounded-xl border border-popover-border bg-popover not-dark:bg-clip-padding outline-none before:pointer-events-none before:absolute before:inset-0 before:rounded-[calc(var(--radius-lg)-1px)] focus:outline-none",
+        className,
+      )}
+      data-slot="menu-popup"
+      // a right click on a menu opens nothing, neither the browser's menu nor one of the surface below
+      onContextMenu={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+      }}
+      {...props}
+    >
+      <div className="max-h-(--available-height) w-full overflow-y-auto p-1">
+        {/* menus keep the global 1.5px icon stroke wherever they open from (the sidebar draws 1.75) */}
+        <LucideProvider strokeWidth={1.5} nonScalingStroke>
+          {children}
+        </LucideProvider>
+      </div>
+    </MenuPrimitive.Popup>
+  );
+}
+
 export function MenuPopup({
   children,
   className,
@@ -57,22 +88,9 @@ export function MenuPopup({
         side={side}
         sideOffset={sideOffset}
       >
-        <MenuPrimitive.Popup
-          className={cn(
-            popupMotion,
-            "relative flex not-[class*='w-']:min-w-45 max-w-80 rounded-xl border border-popover-border bg-popover not-dark:bg-clip-padding outline-none before:pointer-events-none before:absolute before:inset-0 before:rounded-[calc(var(--radius-lg)-1px)] focus:outline-none",
-            className,
-          )}
-          data-slot="menu-popup"
-          {...props}
-        >
-          <div className="max-h-(--available-height) w-full overflow-y-auto p-1">
-            {/* menus keep the global 1.5px icon stroke wherever they open from (the sidebar draws 1.75) */}
-            <LucideProvider strokeWidth={1.5} nonScalingStroke>
-              {children}
-            </LucideProvider>
-          </div>
-        </MenuPrimitive.Popup>
+        <MenuPanel className={className} {...props}>
+          {children}
+        </MenuPanel>
       </MenuPrimitive.Positioner>
     </MenuPortal>
   );
@@ -148,7 +166,7 @@ export function MenuCheckboxItem({
         "grid min-h-7 in-data-[side=none]:min-w-[calc(var(--anchor-width)+1.25rem)] cursor-default items-center gap-2 rounded-sm py-1 ps-2 text-sm text-foreground outline-none data-disabled:pointer-events-none data-highlighted:bg-accent data-highlighted:text-accent-foreground data-disabled:opacity-64 [&_svg:not([class*='size-'])]:size-4 [&_svg]:pointer-events-none [&_svg]:shrink-0",
         variant === "switch"
           ? "grid-cols-[1fr_auto] gap-4 pe-1.5"
-          : "grid-cols-[.875rem_1fr] pe-4",
+          : "grid-cols-[1rem_1fr] pe-4",
         className,
       )}
       data-slot="menu-checkbox-item"
@@ -161,7 +179,7 @@ export function MenuCheckboxItem({
             className="inline-flex h-[calc(var(--thumb-size)+2px)] w-[calc(var(--thumb-size)*2-2px)] shrink-0 items-center rounded-full p-px outline-none transition-[background-color,box-shadow] duration-200 [--thumb-size:--spacing(4)] focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background data-checked:bg-primary data-unchecked:bg-input data-disabled:opacity-64 sm:[--thumb-size:--spacing(3)]"
             keepMounted
           >
-            <span className="pointer-events-none block aspect-square h-full in-[[data-slot=menu-checkbox-item][data-checked]]:origin-[var(--thumb-size)_50%] origin-left in-[[data-slot=menu-checkbox-item][data-checked]]:translate-x-[calc(var(--thumb-size)-4px)] in-[[data-slot=menu-checkbox-item]:active]:not-data-disabled:scale-x-110 in-[[data-slot=menu-checkbox-item]:active]:rounded-[var(--thumb-size)/calc(var(--thumb-size)*1.10)] rounded-(--thumb-size) bg-background will-change-transform [transition:translate_.15s,border-radius_.15s,scale_.1s_.1s,transform-origin_.15s] rtl:in-[[data-slot=menu-checkbox-item][data-checked]]:origin-left rtl:origin-right rtl:in-[[data-slot=menu-checkbox-item][data-checked]]:-translate-x-[calc(var(--thumb-size)-4px)]" />
+            <span className="pointer-events-none block aspect-square h-full in-[[data-slot=menu-checkbox-item][data-checked]]:origin-[var(--thumb-size)_50%] origin-left in-[[data-slot=menu-checkbox-item][data-checked]]:translate-x-[calc(var(--thumb-size)-4px)] in-[[data-slot=menu-checkbox-item]:active]:not-data-disabled:scale-x-110 in-[[data-slot=menu-checkbox-item]:active]:rounded-[var(--thumb-size)/calc(var(--thumb-size)*1.10)] rounded-(--thumb-size) bg-background will-change-transform [transition:translate_var(--duration-bouncy)_var(--spring-bouncy),scale_var(--duration-snappy)_var(--spring-snappy),border-radius_.15s,transform-origin_.15s] rtl:in-[[data-slot=menu-checkbox-item][data-checked]]:origin-left rtl:origin-right rtl:in-[[data-slot=menu-checkbox-item][data-checked]]:-translate-x-[calc(var(--thumb-size)-4px)]" />
           </MenuPrimitive.CheckboxItemIndicator>
         </>
       ) : (

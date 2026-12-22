@@ -7,6 +7,7 @@ settings, see the [reference](../reference/README.md).
 
 - [How analytics data works](analytics.md): events, users and identity, sessions, groups, definitions and
   ingestion warnings
+- [Menus and shortcuts in the dashboard](dashboard-menus.md): context menus, the "…" button, keys, reduced motion
 
 ## Analytics
 

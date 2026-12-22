@@ -16,7 +16,6 @@ import {
   CircleDashed,
   Copy,
   Donut,
-  Ellipsis,
   Gauge,
   Hash,
   LayoutDashboard,
@@ -43,15 +42,7 @@ import { ShareDialog } from "@/components/shares/share-dialog";
 import { ChartSkeleton, EmptyState } from "@/components/states";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import {
-  Menu,
-  MenuItem,
-  MenuPopup,
-  MenuRadioGroup,
-  MenuRadioItem,
-  MenuSeparator,
-  MenuTrigger,
-} from "@/components/ui/menu";
+import { Menu, MenuPopup, MenuRadioGroup, MenuRadioItem, MenuTrigger } from "@/components/ui/menu";
 import { Progress } from "@/components/ui/progress";
 import { ApiError, useOpMutation } from "@/lib/api";
 import { type ExportTarget, withoutEnv } from "@/lib/exports";
@@ -280,38 +271,6 @@ export function InsightEditor({
                 {t("dash.add_to")}
               </Button>
             )}
-            {canWrite && saved && (
-              <Menu>
-                <MenuTrigger
-                  render={
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      aria-label={t("insights.more_actions")}
-                    />
-                  }
-                >
-                  <Ellipsis aria-hidden />
-                </MenuTrigger>
-                <MenuPopup align="end">
-                  <MenuItem onClick={() => setDialog("save_as")}>
-                    <Copy aria-hidden />
-                    {t("insights.save_as")}
-                  </MenuItem>
-                  {can(project, "dashboards:share") && (
-                    <MenuItem onClick={() => setSharing(true)}>
-                      <Share2 aria-hidden />
-                      {t("share.share_ellipsis")}
-                    </MenuItem>
-                  )}
-                  <MenuSeparator />
-                  <MenuItem variant="destructive" onClick={() => setDialog("delete")}>
-                    <Trash2 aria-hidden />
-                    {t("insights.delete")}
-                  </MenuItem>
-                </MenuPopup>
-              </Menu>
-            )}
             {canWrite && (
               <Button size="sm" onClick={() => setDialog("save")}>
                 <Save aria-hidden />
@@ -319,6 +278,32 @@ export function InsightEditor({
               </Button>
             )}
           </>
+        }
+        overflow={
+          canWrite && saved
+            ? [
+                {
+                  id: "save-as",
+                  label: t("insights.save_as"),
+                  icon: <Copy aria-hidden />,
+                  onSelect: () => setDialog("save_as"),
+                },
+                can(project, "dashboards:share") && {
+                  id: "share",
+                  label: t("share.share_ellipsis"),
+                  icon: <Share2 aria-hidden />,
+                  onSelect: () => setSharing(true),
+                },
+                {
+                  id: "delete",
+                  label: t("insights.delete"),
+                  icon: <Trash2 aria-hidden />,
+                  destructive: true,
+                  confirm: "dialog",
+                  onSelect: () => setDialog("delete"),
+                },
+              ]
+            : []
         }
       />
       {saved && <AgentChangeLine type="insights" id={saved.id} />}

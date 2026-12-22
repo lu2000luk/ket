@@ -1,11 +1,12 @@
 // One offer (08 `/offers/$offerId`, 05 §11.10): its definition and limits, grants and redemptions per source in this env
 // (last 30 days), and one user's grants with grant, redeem and revoke.
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { Archive, Ban, Check } from "lucide-react";
 import { useState } from "react";
 import { fmtRatio } from "@/components/charts/format";
 import { type Column, DataGrid } from "@/components/data-grid";
 import { Mono } from "@/components/detail";
-import { F, label, RowMenu, useScope } from "@/components/marketing/shared";
+import { F, label, useScope } from "@/components/marketing/shared";
 import { Page, PageHeader } from "@/components/page";
 import {
   ConfirmDialog,
@@ -18,7 +19,6 @@ import { EmptyState, NoAccess, PageSkeleton, QueryError } from "@/components/sta
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { MenuItem, MenuSeparator } from "@/components/ui/menu";
 import { useOpQuery } from "@/lib/api";
 import { formatDateTime, formatNumber, t } from "@/lib/i18n";
 import {
@@ -74,11 +74,18 @@ function OfferPage() {
           </>
         }
         overflow={
-          write && (
-            <MenuItem variant="destructive" onClick={() => setArchiving(true)}>
-              {t("mk.archive")}
-            </MenuItem>
-          )
+          write
+            ? [
+                {
+                  id: "archive",
+                  label: t("mk.archive"),
+                  icon: <Archive aria-hidden />,
+                  destructive: true,
+                  confirm: "dialog",
+                  onSelect: () => setArchiving(true),
+                },
+              ]
+            : undefined
         }
       />
       <BySource offer={o} />
@@ -190,24 +197,6 @@ function Grants({ offer: o, write }: { offer: Offer; write: boolean }) {
           "—"
         ),
     },
-    {
-      id: "menu",
-      header: <span className="sr-only">{t("mk.actions")}</span>,
-      className: "w-10",
-      cell: (g) =>
-        write &&
-        !g.redeemed_at && (
-          <RowMenu label={t("mk.actions_of", { name: o.key })}>
-            <MenuItem onClick={() => redeem.mutate({ env_id: env.id, key: o.key, ...who })}>
-              {t("mk.mark_redeemed")}
-            </MenuItem>
-            <MenuSeparator />
-            <MenuItem variant="destructive" onClick={() => setRevoking(true)}>
-              {t("mk.revoke")}
-            </MenuItem>
-          </RowMenu>
-        ),
-    },
   ];
   return (
     <Section title={t("mk.grants")} wide variant="flush">
@@ -227,6 +216,27 @@ function Grants({ offer: o, write }: { offer: Offer; write: boolean }) {
             columns={columns}
             rows={q.isError ? [] : mine}
             rowKey={(g) => String(g.granted_at)}
+            rowActions={
+              write
+                ? (g) => [
+                    !g.redeemed_at && {
+                      id: "redeem",
+                      label: t("mk.mark_redeemed"),
+                      icon: <Check aria-hidden />,
+                      onSelect: () => redeem.mutate({ env_id: env.id, key: o.key, ...who }),
+                    },
+                    !g.redeemed_at && {
+                      id: "revoke",
+                      label: t("mk.revoke"),
+                      icon: <Ban aria-hidden />,
+                      destructive: true,
+                      confirm: "dialog",
+                      onSelect: () => setRevoking(true),
+                    },
+                  ]
+                : undefined
+            }
+            rowActionsLabel={(_g) => t("mk.actions_of", { name: o.key })}
             loading={q.isPending}
             empty={<EmptyState title={t("mk.no_grants_user")} />}
           />

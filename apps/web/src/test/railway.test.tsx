@@ -327,7 +327,8 @@ describe("scale (/admin/railway/scale)", () => {
     const r = renderRoute("/admin/railway/scale", { api: a });
     const history = await r.findByRole("table", { name: "History" });
     expect(await within(history).findByText("Amsterdam 1 → Amsterdam 2")).toBeTruthy();
-    await r.user.click(within(history).getByRole("button", { name: "Roll back" }));
+    await r.user.click(within(history).getByRole("button", { name: /^More actions/ }));
+    await r.user.click(await r.findByRole("menuitem", { name: "Roll back" }));
     const dialog = await r.findByRole("alertdialog");
     expect(within(dialog).getByText(/Amsterdam 1/)).toBeTruthy();
     await r.user.click(within(dialog).getByRole("button", { name: "Roll back" }));

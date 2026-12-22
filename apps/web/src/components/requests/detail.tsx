@@ -12,10 +12,10 @@ import { HATCH, Waterfall, type WaterfallDecor } from "@/components/otel/waterfa
 import { Page, PageHeader, Panel, Section } from "@/components/page";
 import { EmptyState, PageSkeleton, QueryError } from "@/components/states";
 import { StatusBadge } from "@/components/status-badge";
+import { copyAction } from "@/components/ui/action-menu";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { CopyValue } from "@/components/ui/copy-value";
-import { MenuItem } from "@/components/ui/menu";
 import { SegmentedControl, SegmentedControlItem } from "@/components/ui/segmented-control";
 import { type OpName, useApi, useOpQuery } from "@/lib/api";
 import { formatNumber, t } from "@/lib/i18n";
@@ -298,12 +298,15 @@ export function RequestDetailPage({
             />
           )
         }
-        overflow={
-          <MenuItem onClick={() => void copyTree()}>
-            <ClipboardCopy aria-hidden />
-            {t("reqtrace.copy_tree")}
-          </MenuItem>
-        }
+        overflow={[
+          {
+            id: "copy-tree",
+            label: t("reqtrace.copy_tree"),
+            icon: <ClipboardCopy aria-hidden />,
+            onSelect: copyTree,
+          },
+          copyAction("copy-id", t("menu.copy_id"), tr.request_id),
+        ]}
       >
         <div className="pt-2">
           <LinkChips links={d.links} base={base} requestId={tr.request_id} />

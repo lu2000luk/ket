@@ -111,6 +111,7 @@ export function FrozenTileView({ tile, timeZone }: { tile: FrozenTile; timeZone:
     return (
       <Panel
         className={cn("flex flex-col overflow-hidden", span)}
+        data-stat
         style={style}
         data-tile={tile.id}
       >

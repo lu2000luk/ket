@@ -62,6 +62,7 @@ describe("every manifest route renders without the error boundary", () => {
     await new Promise((r) => setTimeout(r, 50));
     if (shot.click && !crashed()) {
       await user.click((await screen.findAllByRole("button", { name: shot.click }))[0]);
+      if (shot.item) await user.click(await screen.findByRole("menuitem", { name: shot.item }));
       await waitFor(() => expect(!!crashed() || !!screen.queryByRole("dialog")).toBe(true));
       for (const step of shot.steps ?? []) {
         const dlg = within(screen.getByRole("dialog"));

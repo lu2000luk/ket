@@ -3,7 +3,7 @@
 // row menu runs it now, pauses or resumes it (optimistic, rolled back on error), edits or deletes it.
 import { keepPreviousData, useInfiniteQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { Ellipsis, Pause, Pencil, Play, Plus, Trash2, Zap } from "lucide-react";
+import { Pause, Pencil, Play, Plus, Trash2, Zap } from "lucide-react";
 import { useState } from "react";
 import { type Column, DataGrid } from "@/components/data-grid";
 import { FilterBar, useUrlFilter } from "@/components/filter-bar";
@@ -16,7 +16,6 @@ import { EmptyState, NoAccess, QueryError } from "@/components/states";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Menu, MenuItem, MenuPopup, MenuSeparator, MenuTrigger } from "@/components/ui/menu";
 import { useApi, useOpMutation, useOpQuery } from "@/lib/api";
 import type { Dashboard } from "@/lib/dashboards";
 import { t } from "@/lib/i18n";
@@ -203,51 +202,6 @@ function ReportsList() {
           <StatusBadge status="paused" label={t("reports.paused")} />
         ),
     },
-    ...(canWrite
-      ? [
-          {
-            id: "actions",
-            header: <span className="sr-only">{t("reports.actions")}</span>,
-            label: t("reports.actions"),
-            hideable: false,
-            className: "w-12 text-end",
-            cell: (r: Report) => (
-              <Menu>
-                <MenuTrigger
-                  render={
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      aria-label={t("reports.actions_for", { name: r.name })}
-                    />
-                  }
-                >
-                  <Ellipsis aria-hidden />
-                </MenuTrigger>
-                <MenuPopup align="end">
-                  <MenuItem onClick={() => runNow.mutate({ env_id: env.id, id: r.id })}>
-                    <Zap aria-hidden />
-                    {t("reports.run_now")}
-                  </MenuItem>
-                  <MenuItem onClick={() => toggle(r)}>
-                    {r.enabled ? <Pause aria-hidden /> : <Play aria-hidden />}
-                    {r.enabled ? t("reports.pause") : t("reports.resume")}
-                  </MenuItem>
-                  <MenuItem onClick={() => setEditing({ report: r })}>
-                    <Pencil aria-hidden />
-                    {t("reports.edit")}
-                  </MenuItem>
-                  <MenuSeparator />
-                  <MenuItem variant="destructive" onClick={() => setDeleting(r)}>
-                    <Trash2 aria-hidden />
-                    {t("reports.delete")}
-                  </MenuItem>
-                </MenuPopup>
-              </Menu>
-            ),
-          },
-        ]
-      : []),
   ];
 
   const newButton = (variant: "default" | "outline") => (
@@ -273,6 +227,39 @@ function ReportsList() {
           columns={columns}
           rows={list.isPending ? undefined : rows}
           rowKey={(r) => r.id}
+          rowActions={
+            canWrite
+              ? (r) => [
+                  {
+                    id: "run",
+                    label: t("reports.run_now"),
+                    icon: <Zap aria-hidden />,
+                    onSelect: () => runNow.mutate({ env_id: env.id, id: r.id }),
+                  },
+                  {
+                    id: "edit",
+                    label: t("reports.edit"),
+                    icon: <Pencil aria-hidden />,
+                    onSelect: () => setEditing({ report: r }),
+                  },
+                  {
+                    id: "toggle",
+                    label: r.enabled ? t("reports.pause") : t("reports.resume"),
+                    icon: r.enabled ? <Pause aria-hidden /> : <Play aria-hidden />,
+                    onSelect: () => toggle(r),
+                  },
+                  {
+                    id: "delete",
+                    label: t("reports.delete"),
+                    icon: <Trash2 aria-hidden />,
+                    destructive: true,
+                    confirm: "dialog",
+                    onSelect: () => setDeleting(r),
+                  },
+                ]
+              : undefined
+          }
+          rowActionsLabel={(r) => t("reports.actions_for", { name: r.name })}
           loading={list.isPending}
           onOpen={open}
           toolbar={

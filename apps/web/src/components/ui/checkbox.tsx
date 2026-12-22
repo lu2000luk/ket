@@ -18,7 +18,7 @@ export function Checkbox({
       {...props}
     >
       <CheckboxPrimitive.Indicator
-        className="absolute -inset-px flex items-center justify-center rounded-[.25rem] text-primary-foreground data-unchecked:hidden data-checked:bg-primary data-indeterminate:text-foreground"
+        className="absolute -inset-px flex items-center justify-center rounded-[.25rem] text-primary-foreground not-data-indeterminate:bg-primary data-indeterminate:text-foreground transition-[scale,opacity] spring-bouncy data-starting-style:scale-50 data-starting-style:opacity-0 data-ending-style:scale-50 data-ending-style:opacity-0 data-ending-style:duration-(--duration-exit) data-ending-style:ease-out"
         data-slot="checkbox-indicator"
         render={(
           props: React.ComponentProps<"span">,
