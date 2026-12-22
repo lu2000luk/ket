@@ -76,6 +76,7 @@ function ReleaseView() {
   return (
     <Page>
       <PageHeader
+        loading={rel.isPending}
         breadcrumb={[
           {
             label: t("releases.title"),
@@ -101,7 +102,6 @@ function ReleaseView() {
       />
       <Section
         title={t("releases.health")}
-        description={health.data?.approximate ? t("releases.approx_help") : undefined}
         actions={
           <>
             {n <= 7 && (
@@ -128,7 +128,13 @@ function ReleaseView() {
         asideLabel={t("releases.details")}
         aside={
           <>
-            {h && <Sessions h={h} />}
+            {health.isPending ? (
+              <AsideSection title={t("releases.sessions")}>
+                <ListSkeleton rows={5} />
+              </AsideSection>
+            ) : (
+              h && <Sessions h={h} />
+            )}
             <Deploys version={version} release={release} q={rel} />
           </>
         }
@@ -150,27 +156,32 @@ function Health({ q, h }: { q: UseQueryResult<ReleaseHealth>; h: ReleaseHealthRo
   const approx = q.data.approximate ? "≈ " : "";
   const rate = (n: number) => approx + formatRate(n);
   return (
-    <KpiStrip label={t("releases.health")}>
-      <KpiCard
-        label={t("releases.crash_free_sessions")}
-        value={h.crash_free_sessions}
-        format={rate}
-        exact={formatRate}
-      />
-      <KpiCard
-        label={t("releases.crash_free_users")}
-        value={h.crash_free_users}
-        format={rate}
-        exact={formatRate}
-      />
-      <KpiCard
-        label={t("releases.adoption")}
-        value={h.adoption}
-        format={formatRate}
-        exact={formatRate}
-      />
-      <KpiCard label={t("releases.sessions")} value={h.sessions} />
-    </KpiStrip>
+    <>
+      <KpiStrip label={t("releases.health")}>
+        <KpiCard
+          label={t("releases.crash_free_sessions")}
+          value={h.crash_free_sessions}
+          format={rate}
+          exact={formatRate}
+        />
+        <KpiCard
+          label={t("releases.crash_free_users")}
+          value={h.crash_free_users}
+          format={rate}
+          exact={formatRate}
+        />
+        <KpiCard
+          label={t("releases.adoption")}
+          value={h.adoption}
+          format={formatRate}
+          exact={formatRate}
+        />
+        <KpiCard label={t("releases.sessions")} value={h.sessions} />
+      </KpiStrip>
+      {q.data.approximate && (
+        <p className="text-meta text-muted-foreground">{t("releases.approx_help")}</p>
+      )}
+    </>
   );
 }
 

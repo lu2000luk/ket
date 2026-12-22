@@ -110,6 +110,15 @@ function Deployments() {
     },
   ];
 
+  // what serves comes above the history: wait for both instead of pushing the table down
+  if (stable.isPending || canary.isPending)
+    return (
+      <div className="flex flex-col gap-8" aria-busy="true">
+        <Skeleton className="h-72 w-full" />
+        <Skeleton className="h-64 w-full" />
+      </div>
+    );
+
   return (
     <div className="flex flex-col gap-8">
       {canary.isError && (

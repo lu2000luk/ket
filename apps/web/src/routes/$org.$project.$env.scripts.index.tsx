@@ -222,6 +222,7 @@ function ScriptsPage() {
   return (
     <Page>
       <PageHeader
+        loading={scripts.isPending}
         title={t("scripts.title")}
         meta={
           all &&

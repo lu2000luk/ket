@@ -1069,6 +1069,7 @@ function SqlWorkspace() {
     <Page>
       <div className="flex flex-col gap-4">
         <PageHeader
+          loading={!!search.insight && insightQ.isPending}
           icon={
             current && (
               <EntityIconButton

@@ -346,7 +346,7 @@ export function UserPrivacy({
           ) : consent.isError ? (
             <QueryError error={consent.error} retry={() => consent.refetch()} className="" />
           ) : consent.isPending ? (
-            <ListSkeleton rows={3} />
+            <ListSkeleton rows={14} />
           ) : !latest ? (
             <EmptyState title={t("user.consent_none")} description={t("user.consent_none_body")} />
           ) : (
@@ -649,7 +649,7 @@ export function UserBehavior({
     <div className="flex flex-col gap-8">
       <Section title={t("user.behavior_vectors")}>
         {q.isPending ? (
-          <ListSkeleton rows={4} />
+          <ListSkeleton rows={14} />
         ) : q.isError ? (
           <QueryError error={q.error} retry={() => q.refetch()} className="" />
         ) : q.data.vectors.length === 0 ? (

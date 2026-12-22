@@ -100,20 +100,21 @@ export function TableSkeleton({ rows = 8, cols = 4 }: { rows?: number; cols?: nu
 /** A KPI strip loading: one tile per KPI, label, value and sparkline lines. */
 export function KpiStripSkeleton({ count = 4 }: { count?: number }) {
   return (
-    <Busy className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+    <Busy className="grid grid-cols-[repeat(auto-fit,minmax(13rem,1fr))] gap-3">
       {Array.from({ length: count }, (_, i) => (
+        // the lines of a `KpiCard`: label, value, delta, trend
         // biome-ignore lint/suspicious/noArrayIndexKey: placeholder tiles
-        <div key={i} className="flex flex-col gap-2 rounded-3xl border bg-card p-4">
-          <Skeleton className="h-3 w-20" />
-          <Skeleton className="h-7 w-24" />
-          <Skeleton className="h-8 w-full" />
+        <div key={i} className="flex flex-col gap-1 rounded-3xl border bg-card p-4">
+          <Skeleton className="my-0.5 h-3 w-20" />
+          <Skeleton className="h-8 w-24" />
+          <Skeleton className="my-1 h-3 w-16" />
+          <Skeleton className="mt-2 h-8 w-full" />
         </div>
       ))}
     </Busy>
   );
 }
 
-/** A chart loading: the plot area at the chart's height. */
 /** A chart loading: the dashed grid and a pulsing trend path, not a spinner (still with reduced motion). */
 export function ChartSkeleton({ height = 280 }: { height?: number }) {
   return (

@@ -78,7 +78,8 @@ function VersionPage() {
     list.data?.versions?.find((x) => (x.number ?? 0) === (v.data?.number ?? 0) - 1)?.id;
 
   if (v.isError) return <QueryError error={v.error} retry={() => v.refetch()} className="" />;
-  if (!v.data)
+  // the list decides whether there is a diff and what it is against
+  if (!v.data || list.isPending)
     return (
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]" aria-busy="true">
         <Skeleton className="h-72 w-full" />
@@ -358,7 +359,7 @@ function Diff({ from, to, fromLabel }: { from: string; to: string; fromLabel: st
               added: formatNumber(added),
               removed: formatNumber(removed),
             })
-          : undefined
+          : "\u00a0"
       }
       actions={
         <Tabs

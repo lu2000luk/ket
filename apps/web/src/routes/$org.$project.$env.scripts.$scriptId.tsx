@@ -14,7 +14,6 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "@/components/ui/menu";
-import { Skeleton } from "@/components/ui/skeleton";
 import { useOpMutation } from "@/lib/api";
 import { t } from "@/lib/i18n";
 import { bpToPercent } from "@/lib/scripts";
@@ -67,7 +66,7 @@ function ScriptLayout() {
           { label: t("scripts.title"), href: `${base}/scripts` },
           { label: s?.name ?? scriptId },
         ]}
-        title={s ? s.name : <Skeleton className="h-7 w-48" />}
+        title={s?.name}
         description={s?.description ?? undefined}
         meta={
           s && (

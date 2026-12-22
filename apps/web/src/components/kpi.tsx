@@ -133,11 +133,17 @@ export function KpiCard(props: {
           ) : null}
         </span>
       )}
-      {/* a card with a trend holds its place while it loads */}
-      {loading && "series" in props && <Skeleton className="mt-2 h-8 w-full" />}
-      {!loading && series && series.length > 1 && (
-        <span className="mt-2 block">
-          <Sparkline values={series} label={t("kpi.trend", { label })} height={32} fill fluid />
+      {/* a card made for a trend keeps its place while it loads and when there is none */}
+      {"series" in props && (
+        <span className="mt-2 block h-8">
+          {loading ? (
+            <Skeleton className="size-full" />
+          ) : (
+            series &&
+            series.length > 1 && (
+              <Sparkline values={series} label={t("kpi.trend", { label })} height={32} fill fluid />
+            )
+          )}
         </span>
       )}
       {footer}

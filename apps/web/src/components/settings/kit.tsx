@@ -75,6 +75,7 @@ export function SettingsPage({
   breadcrumb,
   tabs,
   agentChange,
+  loading,
   children,
 }: {
   title: ReactNode;
@@ -85,6 +86,8 @@ export function SettingsPage({
   tabs?: PageTab[];
   /** the object (or settings singleton) whose latest agent change shows under the header; env pages only */
   agentChange?: ComponentProps<typeof AgentChangeLine>;
+  /** the header's facts are still loading (`PageHeader`) */
+  loading?: boolean;
   children: ReactNode;
 }) {
   return (
@@ -96,6 +99,7 @@ export function SettingsPage({
         meta={meta}
         breadcrumb={breadcrumb}
         tabs={tabs}
+        loading={loading}
       />
       {agentChange && <AgentChangeLine {...agentChange} />}
       <SettingsGrid>{children}</SettingsGrid>

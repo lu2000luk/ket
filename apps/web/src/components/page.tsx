@@ -28,6 +28,7 @@ import {
 import { CopyValue } from "@/components/ui/copy-value";
 import { NumberRoll } from "@/components/ui/number-roll";
 import { SlidingIndicator } from "@/components/ui/segmented-control";
+import { Skeleton } from "@/components/ui/skeleton";
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
@@ -74,9 +75,17 @@ export function useFirstRunEmpty(on: boolean) {
   }, [on, add]);
 }
 
-/** A header create action that steps aside while the page's list shows its first-run empty state (which has it). */
+/**
+ * A header create action that steps aside while the page's list shows its first-run empty state (which has it). It
+ * keeps its place: on a phone it is a row of the header, and the page below must not jump up when the list is empty.
+ */
 export function HideWhenEmpty({ children }: { children: ReactNode }) {
-  return (useContext(PageEmpty)?.count ?? 0) > 0 ? null : children;
+  const empty = (useContext(PageEmpty)?.count ?? 0) > 0;
+  return (
+    <div className="contents" style={empty ? { visibility: "hidden" } : undefined}>
+      {children}
+    </div>
+  );
 }
 
 export interface Crumb {
@@ -109,7 +118,9 @@ export function PageHeader({
   meta,
   children,
   className,
+  loading = title === undefined,
 }: {
+  /** undefined: the object is still loading */
   title: ReactNode;
   /** an entity's icon left of the title block (`EntityIconButton`, 40 square) */
   icon?: ReactNode;
@@ -127,6 +138,8 @@ export function PageHeader({
   meta?: ReactNode;
   children?: ReactNode;
   className?: string;
+  /** the facts of the header are still loading: it keeps their place (and its height of the last visit) */
+  loading?: boolean;
 }) {
   const setCrumbs = useContext(PageCrumbs);
   const latest = useRef(breadcrumb);
@@ -154,7 +167,10 @@ export function PageHeader({
           },
         ];
   return (
-    <header className={cn("flex min-w-0 flex-col gap-4", className)}>
+    <header
+      aria-busy={loading || undefined}
+      className={cn("flex min-w-0 flex-col gap-4", className)}
+    >
       {!setCrumbs && breadcrumb && breadcrumb.length > 0 && <Breadcrumb items={breadcrumb} />}
       <ContextMenu
         actions={menu}
@@ -170,15 +186,17 @@ export function PageHeader({
                 icon && !meta && !description && "py-1.5",
               )}
             >
-              {title}
+              {title ?? <Skeleton className="h-7 w-48 max-w-full" />}
             </h1>
             {description && (
               <p className="max-w-prose text-body text-muted-foreground">{description}</p>
             )}
-            {meta && (
+            {meta ? (
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-meta text-muted-foreground">
                 {meta}
               </div>
+            ) : (
+              loading && !description && <Skeleton className="my-0.5 h-4 w-56 max-w-full" />
             )}
             {children}
           </div>

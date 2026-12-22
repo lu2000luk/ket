@@ -68,6 +68,7 @@ function FlagLayout() {
   return (
     <Page>
       <PageHeader
+        loading={q.isPending}
         breadcrumb={[
           { label: t("flags.title"), href: base },
           { label: flagKey, icon: f?.icon, kind: "flag" },

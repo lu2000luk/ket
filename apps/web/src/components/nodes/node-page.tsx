@@ -101,6 +101,7 @@ export function NodeLayout({ monitorId }: { monitorId: string }) {
   return (
     <Page>
       <PageHeader
+        loading={q.isPending}
         breadcrumb={[
           { label: t("nodes.title"), href: `${base}/nodes` },
           { label: m?.name ?? monitorId },

@@ -143,7 +143,7 @@ function ExperimentLayout() {
             />
           )
         }
-        title={e ? e.name : <Skeleton className="h-7 w-64" />}
+        title={e?.name}
         description={e?.hypothesis ?? undefined}
         meta={
           e && (

@@ -82,6 +82,7 @@ function SpendReportPage() {
   return (
     <Page>
       <PageHeader
+        loading={q.isPending}
         title={t("mk.ad_spend")}
         tabs={spendTabs(base)}
         breadcrumb={spendCrumbs(base)}

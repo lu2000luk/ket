@@ -86,6 +86,7 @@ function AttributionPage() {
   return (
     <Page>
       <PageHeader
+        loading={q.isPending}
         title={t("mk.attribution")}
         tabs={attributionTabs(base, can(project, "ad_spend:read"))}
         description={

@@ -1,10 +1,11 @@
 // Skeletons as tall as what they stand for (DESIGN.md "Loading and layout shift"). How many rows a table or how many
-// lines a panel will have is unknown before the answer, so the page remembers: every `aria-busy` placeholder below
-// <main> gets the height its content had on the last visit to this page, and nothing under it moves when the answer
+// lines a panel will have is unknown before the answer, so the page remembers: every placeholder below <main>
+// (`aria-busy`, or a `Skeleton`) gets the height its content had on the last visit to this page, and nothing under it moves when the answer
 // arrives. One observer in the shell covers every skeleton; a first visit has the skeleton's own size.
 const KEY = "ket:heights";
 const MAX = 500;
-const BUSY = "[aria-busy=true]";
+/** what stands for content: a region that says it loads, or a bare `Skeleton` */
+const BUSY = "[aria-busy=true],[data-slot=skeleton]";
 
 type Heights = Map<string, number>;
 
@@ -37,50 +38,77 @@ function pathOf(root: Element, el: Element): string {
 interface Held {
   page: string;
   keys: string[];
+  /** the placeholder, or the outermost box that holds nothing else: what its answer resizes */
+  host: Element;
+  /** what `host` is taller than the placeholder (its padding) */
+  extra: number;
+  /** the inline height the element came with, given back after */
+  own: [height: string, overflow: string];
   parent: Element;
   prev: Element | null;
   next: Element | null;
 }
+
+const heightOf = (el: Element) => el.getBoundingClientRect().height;
 
 /** Watches `root` until the returned function is called. */
 export function holdHeights(root: HTMLElement): () => void {
   const heights = read();
   const waiting = new Map<HTMLElement, Held>();
   // answered, but the page still loads: their content may grow until it is done
-  let answered: [HTMLElement, Held][] = [];
+  let answered: Held[] = [];
 
   const start = (el: HTMLElement) => {
     if (waiting.has(el) || !el.parentElement || el.parentElement.closest(BUSY)) return;
+    // placeholders side by side stand for one block: the first one makes up the difference
+    if (el.previousElementSibling?.matches(BUSY)) return;
+    let end: Element = el;
     const at = pathOf(root, el);
     const keys = pageKeys().map((k) => `${k}|${at}`);
+    let host: Element = el;
+    while (
+      host.parentElement &&
+      host.parentElement.parentElement !== root &&
+      host.parentElement !== root &&
+      host.parentElement.childElementCount === 1
+    )
+      host = host.parentElement;
+    if (host === el) while (end.nextElementSibling?.matches(BUSY)) end = end.nextElementSibling;
+    const extra = Math.max(0, heightOf(host) - heightOf(el));
     const h = keys.map((k) => heights.get(k)).find((x) => x !== undefined);
+    const own: Held["own"] = [el.style.height, el.style.overflow];
     if (h !== undefined) {
-      el.style.height = `${h}px`;
+      const rest = end.getBoundingClientRect().bottom - el.getBoundingClientRect().bottom;
+      el.style.height = `${Math.max(0, h - rest)}px`;
       el.style.overflow = "clip";
     }
     waiting.set(el, {
       page: location.pathname,
       keys,
-      parent: el.parentElement,
-      prev: el.previousElementSibling,
-      next: el.nextElementSibling,
+      host,
+      extra,
+      own,
+      parent: host.parentElement as Element,
+      prev: host.previousElementSibling,
+      next: host === el ? end.nextElementSibling : host.nextElementSibling,
     });
   };
 
-  /** The height of what stands where the placeholder was: itself, or the siblings that replaced it. */
-  const measure = (el: HTMLElement, h: Held): number => {
-    if (el.isConnected) return el.offsetHeight;
+  /** The height the placeholder should have had: of its host now, or of the siblings that replaced it. */
+  const measure = (h: Held): number => {
+    if (h.host.isConnected) return heightOf(h.host) - h.extra;
     if (!h.parent.isConnected) return 0;
     const first = h.prev?.isConnected ? h.prev.nextElementSibling : h.parent.firstElementChild;
     const last = h.next?.isConnected ? h.next.previousElementSibling : h.parent.lastElementChild;
     if (!first || !last) return 0;
-    return last.getBoundingClientRect().bottom - first.getBoundingClientRect().top;
+    return last.getBoundingClientRect().bottom - first.getBoundingClientRect().top - h.extra;
   };
 
   const save = () => {
     let changed = false;
-    for (const [el, h] of answered) {
-      const px = h.page === location.pathname ? Math.round(measure(el, h)) : 0;
+    answered = answered.filter((h) => h.page === location.pathname);
+    for (const h of answered) {
+      const px = Math.round(measure(h));
       if (px <= 0) continue;
       for (const k of h.keys) {
         if (heights.get(k) !== px) changed = true;
@@ -89,7 +117,6 @@ export function holdHeights(root: HTMLElement): () => void {
         heights.set(k, px);
       }
     }
-    answered = [];
     if (!changed) return;
     for (const k of [...heights.keys()].slice(0, Math.max(0, heights.size - MAX)))
       heights.delete(k);
@@ -107,14 +134,17 @@ export function holdHeights(root: HTMLElement): () => void {
           if (n.matches(BUSY)) start(n);
           for (const el of n.querySelectorAll<HTMLElement>(BUSY)) start(el);
         }
+    let changed = false;
     for (const [el, h] of waiting) {
-      if (el.isConnected && el.getAttribute("aria-busy") === "true") continue;
+      if (el.isConnected && el.matches(BUSY)) continue;
       waiting.delete(el);
-      el.style.height = "";
-      el.style.overflow = "";
-      answered.push([el, h]);
+      [el.style.height, el.style.overflow] = h.own;
+      answered.push(h);
+      changed = true;
     }
-    if (waiting.size === 0 && answered.length > 0) save();
+    if (changed) save();
+    // what was answered while other parts still loaded is measured again until the page is done
+    if (waiting.size === 0) answered = [];
   };
 
   for (const el of root.querySelectorAll<HTMLElement>(BUSY)) start(el);

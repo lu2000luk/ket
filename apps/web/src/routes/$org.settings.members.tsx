@@ -159,6 +159,7 @@ function Members() {
   return (
     <SettingsPage
       title={t("settings.members")}
+      loading={count.isPending}
       meta={
         typeof count.data?.total === "number" && (
           <span className="tabular-nums">

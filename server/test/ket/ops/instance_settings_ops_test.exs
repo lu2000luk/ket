@@ -6,6 +6,7 @@ defmodule Ket.Ops.InstanceSettingsOpsTest do
   alias Ket.{Actor, Config, Ops, Tenancy}
   alias Ket.Audit.Entry
   alias Ket.Config.Instance
+  alias Ket.Messaging.AudienceLists
   alias Ket.Scripts.ElixirHooks
   alias Ket.Tenancy.{Member, Membership}
 
@@ -183,7 +184,7 @@ defmodule Ket.Ops.InstanceSettingsOpsTest do
              setting(view, "session_ttl_days")
 
     assert Ket.Accounts.session_ttl_s() == 2 * 86_400
-    assert Ket.Messaging.AudienceLists.max_bytes() == 1_048_576
+    assert AudienceLists.max_bytes() == 1_048_576
   end
 
   test "plugin_files.*: gated, confined to KET_PLUGINS_DIR, .ex/.exs only", c do

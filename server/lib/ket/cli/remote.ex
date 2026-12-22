@@ -10,6 +10,8 @@ defmodule Ket.CLI.Remote do
   `docker exec ket /opt/ket/bin/ket-entry analytics status`.
   """
 
+  alias Ket.CLI.Prompt
+
   @doc "The target node name for `env` (`RELEASE_NODE`, `RELEASE_DISTRIBUTION`) on `host`."
   @spec target(map, String.t()) :: node
   # sobelow_skip ["DOS.StringToAtom"]
@@ -48,7 +50,7 @@ defmodule Ket.CLI.Remote do
   @doc "Prints that the running node did not answer, with why and how to fix it; the exit code 1."
   @spec unreachable(String.t(), keyword) :: 1
   def unreachable(message, opts) do
-    Ket.CLI.Prompt.status(
+    Prompt.status(
       :error,
       message,
       Keyword.merge(opts,
