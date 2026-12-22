@@ -9,12 +9,17 @@ defmodule Ket.Cloudflare do
   - **Connection** (#579, 28 §7–§8.3): `Ket.Cloudflare.Kind`, the API client (`Client`: bearer API tokens only), the
     token check (`TokenCheck`) and `connect/4`, which stores a checked token as an install of the org.
 
+  - **Worker metrics** (#585, 28 §15): `Ket.Cloudflare.Poller` reads the tracked workers' and zones' analytics
+    (`Workers`, `Queries`) into KRM series (`Mapping`) on platform monitors (`Monitors`); `Events` counts the
+    exceptions and security events Cloudflare delivered, for the alert metrics.
+
   Later rows plug in here: destinations written through the API and worker settings (#581) on `Client` and
   `cloudflare_destinations.cloudflare_ref`; Logpush (#582) on the `cloudflare_logpush` key binding and
-  `Ket.Test.FakeCloudflare.send_logpush/4`; metrics (#584) on `Client.graphql/4`.
+  `Ket.Test.FakeCloudflare.send_logpush/4`; more analytics streams (#587) on `Poller` and `Queries`.
   """
   use Boundary,
     deps: [
+      Ket.Analytics,
       Ket.Config,
       Ket.Egress,
       Ket.Error,
@@ -22,22 +27,41 @@ defmodule Ket.Cloudflare do
       Ket.Ingest,
       Ket.Integrations,
       Ket.Keys,
+      Ket.Krm,
       Ket.Otel,
+      Ket.Railway,
       Ket.Repo,
       Ket.Tenancy,
-      Ket.Types.JSON
+      Ket.Types.JSON,
+      Ket.Wire
     ],
-    exports: [Client, Destination, Destinations, Kind, Otel, TokenCheck]
+    exports: [
+      Client,
+      Destination,
+      Destinations,
+      Events,
+      Kind,
+      Mapping,
+      Monitors,
+      Otel,
+      Poller,
+      Queries,
+      TokenCheck,
+      Workers
+    ]
 
   import Ecto.Query, only: [from: 2]
 
-  alias Ket.Cloudflare.{Client, State, TokenCheck, Valkey}
+  alias Ket.Cloudflare.{Client, Poller, State, TokenCheck, Valkey}
   alias Ket.{Error, Integrations, Repo}
   alias Ket.Integrations.Integration
 
   @doc "Supervised children: the ETS tables and counter flush, and the Valkey connection when `KET_VALKEY_URL` is set."
   @spec child_specs() :: [Supervisor.child_spec() | module()]
   def child_specs, do: [State | if(Valkey.url(), do: [Valkey], else: [])]
+
+  @doc "This context's `Ket.Jobs` contribution: the worker metrics poller, each minute."
+  def jobs, do: [crontab: [Poller.cron()]]
 
   @doc "The value of config key `key` (`Ket.Config`: env var, instance setting or default)."
   @spec setting(atom()) :: term()
@@ -150,9 +174,11 @@ defmodule Ket.Cloudflare do
     end
   end
 
-  defp own_env(nil, _org_id), do: :ok
+  @doc "`:ok` when `env_id` (nil: none given) is an environment of org `org_id`."
+  @spec own_env(String.t() | nil, String.t()) :: :ok | {:error, Error.t()}
+  def own_env(nil, _org_id), do: :ok
 
-  defp own_env(env_id, org_id) do
+  def own_env(env_id, org_id) do
     with %{project_id: pid} <- Ket.Tenancy.get_environment(env_id),
          %{org_id: ^org_id} <- Ket.Tenancy.get_project(pid) do
       :ok

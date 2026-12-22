@@ -402,17 +402,19 @@ defmodule Ket.Ops.Krm.MonitorView do
       platform: %Schema{
         type: :string,
         nullable: true,
-        description: "railway: fed by the platform, no agent (27 §6.2); null for agents"
+        description: "railway or cloudflare: fed by the platform, no agent; null for agents"
       },
       platform_ref:
         S.json(
           "the platform's view: kind (service or replica), project, environment, service, deployment and " <>
-            "replica ids, region, names, status, first_seen_ms, last_present_ms"
+            "replica ids, region, names, status, first_seen_ms, last_present_ms; Cloudflare: kind (worker or zone), " <>
+            "account_id, script_name and modified_on, or zone_id and zone"
         ),
       group_key: %Schema{
         type: :string,
         nullable: true,
-        description: "railway:<service id> for a Railway service and its replicas"
+        description:
+          "railway:<service id> for a Railway service and its replicas, cloudflare:<account id>"
       },
       transport_hint: S.nstr(),
       state: %Schema{

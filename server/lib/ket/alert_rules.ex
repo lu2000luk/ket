@@ -36,6 +36,7 @@ defmodule Ket.AlertRules do
       Ket.Alerts,
       Ket.Analytics,
       Ket.Backups,
+      Ket.Cloudflare,
       Ket.Connectors,
       Ket.Error,
       Ket.Health,
@@ -53,6 +54,7 @@ defmodule Ket.AlertRules do
       Ket.Webhooks
     ],
     exports: [
+      Cloudflare,
       Delivery,
       Incident,
       Krm,
@@ -1501,12 +1503,46 @@ defmodule Ket.AlertRules do
     }
   ]
 
+  # 28 §15.4 (#585): the Cloudflare rules, seeded disabled the same way (their own marker)
+  @cloudflare_defaults [
+    %{
+      "name" => "Cloudflare Worker errors",
+      "metric" => "cloudflare.error_ratio",
+      "op" => ">",
+      "threshold" => 0.02,
+      "window_s" => 900,
+      "for_s" => 600,
+      "no_data" => "keep",
+      "group_by" => ["script"],
+      "severity" => "error"
+    },
+    %{
+      "name" => "Cloudflare Worker exceptions",
+      "metric" => "cloudflare.exceptions",
+      "op" => ">",
+      "threshold" => 10,
+      "window_s" => 300,
+      "group_by" => ["script"],
+      "severity" => "error"
+    }
+  ]
+
   @krm_marker "alerts_krm_seeded"
   @railway_marker "alerts_railway_seeded"
+  @cloudflare_marker "alerts_cloudflare_seeded"
 
-  @doc "The default rules seeded per org (12 §4.2; the KRM ones of 26 §14 and the Railway ones of 27 §8.3 disabled)."
+  # rule sets added after an org may have been seeded: {settings marker, rules}, all disabled
+  @extra_defaults [
+    {@krm_marker, @krm_defaults},
+    {@railway_marker, @railway_defaults},
+    {@cloudflare_marker, @cloudflare_defaults}
+  ]
+
+  @doc "The default rules seeded per org (12 §4.2; the KRM, Railway and Cloudflare ones of 26 §14, 27 §8.3, 28 §15.4 disabled)."
   def defaults,
-    do: @defaults ++ Enum.map(@krm_defaults ++ @railway_defaults, &Map.put(&1, "enabled", false))
+    do:
+      @defaults ++
+        for({_marker, rules} <- @extra_defaults, r <- rules, do: Map.put(r, "enabled", false))
 
   @doc "Seeds the default rules of org `org_id` once (an org-level settings row marks it seeded)."
   @spec seed(String.t()) :: :ok
@@ -1518,7 +1554,7 @@ defmodule Ket.AlertRules do
         nil ->
           Repo.insert!(%Settings{org_id: org_id, default_routes: [], quiet_hours: nil})
           Enum.each(defaults(), &seed_rule(org_id, &1))
-          mark_seeded(org_id, [@krm_marker, @railway_marker])
+          mark_seeded(org_id, Enum.map(@extra_defaults, &elem(&1, 0)))
           {:ok, :seeded}
 
         _ ->
@@ -1546,29 +1582,28 @@ defmodule Ket.AlertRules do
   # rule sets added after an org was seeded, once each
   defp seed_extras(org) do
     settings = org.settings || %{}
-    if settings[@krm_marker] != true, do: seed_krm(org.id)
-    if settings[@railway_marker] != true, do: seed_railway(org.id)
+    for {marker, _} <- @extra_defaults, settings[marker] != true, do: seed_extra(org.id, marker)
     :ok
   end
 
   @doc "Seeds the disabled KRM rules (26 §14) of an org seeded before they existed, once."
   @spec seed_krm(String.t()) :: :ok
-  def seed_krm(org_id) do
-    Repo.transact_write(fn ->
-      Enum.each(@krm_defaults, &seed_rule(org_id, Map.put(&1, "enabled", false)))
-      mark_seeded(org_id, [@krm_marker])
-      {:ok, :seeded}
-    end)
-
-    :ok
-  end
+  def seed_krm(org_id), do: seed_extra(org_id, @krm_marker)
 
   @doc "Seeds the disabled Railway rules (27 §8.3) of an org seeded before they existed, once."
   @spec seed_railway(String.t()) :: :ok
-  def seed_railway(org_id) do
+  def seed_railway(org_id), do: seed_extra(org_id, @railway_marker)
+
+  @doc "Seeds the disabled Cloudflare rules (28 §15.4) of an org seeded before they existed, once."
+  @spec seed_cloudflare(String.t()) :: :ok
+  def seed_cloudflare(org_id), do: seed_extra(org_id, @cloudflare_marker)
+
+  defp seed_extra(org_id, marker) do
+    {_, rules} = List.keyfind(@extra_defaults, marker, 0)
+
     Repo.transact_write(fn ->
-      Enum.each(@railway_defaults, &seed_rule(org_id, Map.put(&1, "enabled", false)))
-      mark_seeded(org_id, [@railway_marker])
+      Enum.each(rules, &seed_rule(org_id, Map.put(&1, "enabled", false)))
+      mark_seeded(org_id, [marker])
       {:ok, :seeded}
     end)
 

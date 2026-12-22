@@ -4,7 +4,7 @@ defmodule Ket.Krm.Metrics do
   `utils.metrics` and the query builder's "Node metrics" preset read.
 
     * `catalog/0`: the agent's metric catalog (`priv/krm/catalog.json`, a copy of `packages/krm/catalog.json` that a
-      test keeps equal) plus the platform collectors of `priv/krm/platform_catalog.json` (`railway`, #565), `names/3`, `labels/3` and `series/3` read the series catalog `krm_series` (no scan of
+      test keeps equal) plus the platform collectors of `priv/krm/platform_catalog.json` (`railway`, #565; `cloudflare`, #585), `names/3`, `labels/3` and `series/3` read the series catalog `krm_series` (no scan of
       samples).
     * `query/3`: `Ket.Krm.Read.query/3` with monitors by `krm_` id, name or glob (`web-*`), label filters and
       `group_by`, at most 500 series; each series carries its monitor's name. `latest/3` is the newest raw point
@@ -30,7 +30,8 @@ defmodule Ket.Krm.Metrics do
   alias Ket.Repo
 
   @catalog_path Path.expand("../../../priv/krm/catalog.json", __DIR__)
-  # metrics a platform measures without an agent, under their own collectors (Railway, 27 §7.2, #565)
+  # metrics a platform measures without an agent, under their own collectors (Railway, 27 §7.2, #565; Cloudflare,
+  # 28 §15.2, #585)
   @platform_path Path.expand("../../../priv/krm/platform_catalog.json", __DIR__)
   @external_resource @catalog_path
   @external_resource @platform_path

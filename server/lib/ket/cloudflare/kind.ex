@@ -3,11 +3,12 @@ defmodule Ket.Cloudflare.Kind do
   Kind `cloudflare` (28 §7): a scoped Cloudflare API token (vault, write-only) and the accounts it is used for.
   Destinations that receive Workers traces and logs work without an install; an install adds what needs Cloudflare's
   API. Capabilities: `otel_push_setup` (Ket sets the export up at Cloudflare, #581), `platform_metrics` (worker
-  metrics, #584), `platform_edge` (edge data on request traces, #583), `platform_events` (deploys, #587),
+  metrics, #585), `platform_edge` (edge data on request traces, #583), `platform_events` (deploys, #587),
   `otel_federated` and `otel_backfill` (Workers Logs, #588).
 
   `config`: `token_kind` (`user` or `account`), `account_ids`, `zone_ids`, `env_id` (the Ket env that gets the
-  data by default). The Global API Key is refused on every write.
+  data by default), and for worker metrics `workers`, `worker_envs`, `worker_error_ratios` (`Ket.Cloudflare.Workers`),
+  `traffic_zones`, `budget_share` and `metrics_every_s` (`Ket.Cloudflare.Poller`). The Global API Key is refused on every write.
 
   `health/2` verifies the token every five minutes; three failures in a row mark the install `failing`. A token that
   ends within `KET_CLOUDFLARE_TOKEN_WARN_DAYS` shows `degraded`; a call Cloudflare's own limit held back changes nothing.
@@ -39,6 +40,8 @@ defmodule Ket.Cloudflare.Kind do
       }
     end
 
+    max_workers = Cloudflare.setting(:cloudflare_max_workers)
+
     %{
       "type" => "object",
       "properties" => %{
@@ -62,6 +65,48 @@ defmodule Ket.Cloudflare.Kind do
           "title" => "Environment",
           "maxLength" => 64,
           "description" => "Where Cloudflare data goes unless a destination says otherwise"
+        },
+        "workers" => %{
+          "type" => "array",
+          "title" => "Tracked Workers",
+          "items" => %{"type" => "string", "maxLength" => 300},
+          "maxItems" => max_workers,
+          "description" => "account id/script name; cloudflare_workers.track checks the name"
+        },
+        "worker_envs" => %{
+          "type" => "object",
+          "title" => "Environment per Worker",
+          "maxProperties" => max_workers,
+          "additionalProperties" => %{"type" => "string", "maxLength" => 64}
+        },
+        "worker_error_ratios" => %{
+          "type" => "object",
+          "title" => "Degraded above, per Worker",
+          "maxProperties" => max_workers,
+          "additionalProperties" => %{"type" => "number", "minimum" => 0, "maximum" => 1},
+          "description" =>
+            "The share of failed requests in 15 minutes that shows a Worker degraded"
+        },
+        "traffic_zones" => %{
+          "type" => "array",
+          "title" => "Zones with traffic metrics",
+          "items" => %{"type" => "string", "maxLength" => 64},
+          "maxItems" => 50,
+          "description" => "Zone ids; each costs one query per read"
+        },
+        "budget_share" => %{
+          "type" => "number",
+          "title" => "Share of the GraphQL limit",
+          "minimum" => 0.05,
+          "maximum" => 0.9,
+          "default" => 0.3
+        },
+        "metrics_every_s" => %{
+          "type" => "integer",
+          "title" => "Read metrics every (s)",
+          "minimum" => 300,
+          "maximum" => 3600,
+          "default" => 300
         }
       },
       "required" => ["token"]

@@ -1,0 +1,180 @@
+{
+  "name": "Cloudflare worker",
+  "description": "Requests, errors, CPU and wall time, exceptions, logs and traces of a Cloudflare Worker",
+  "category": "nodes",
+  "params": [
+    {
+      "name": "script",
+      "label": "Worker",
+      "default": "",
+      "source": {
+        "kind": "krm_label",
+        "metric": "cloudflare.worker.requests",
+        "label": "cloudflare.script",
+        "multi": false
+      }
+    }
+  ],
+  "variables": {
+    "range": "24h"
+  },
+  "live": {
+    "step": 60,
+    "window_s": 21600
+  },
+  "tiles": [
+    {
+      "type": "metric",
+      "title": "Requests by status",
+      "config": {
+        "signal": "krm",
+        "name": "cloudflare.worker.requests",
+        "aggregation": "rate",
+        "by": [
+          "cloudflare.status"
+        ],
+        "matchers": [
+          [
+            "cloudflare.script",
+            "=~",
+            "${script}"
+          ]
+        ]
+      },
+      "w": 6,
+      "h": 3
+    },
+    {
+      "type": "metric",
+      "title": "Errors",
+      "config": {
+        "signal": "krm",
+        "name": "cloudflare.worker.errors",
+        "aggregation": "increase",
+        "by": [
+          "cloudflare.script"
+        ],
+        "matchers": [
+          [
+            "cloudflare.script",
+            "=~",
+            "${script}"
+          ]
+        ]
+      },
+      "w": 6,
+      "h": 3
+    },
+    {
+      "type": "metric",
+      "title": "CPU time (µs)",
+      "config": {
+        "signal": "krm",
+        "name": "cloudflare.worker.cpu_time",
+        "aggregation": "max",
+        "by": [
+          "quantile"
+        ],
+        "matchers": [
+          [
+            "cloudflare.script",
+            "=~",
+            "${script}"
+          ]
+        ]
+      },
+      "w": 6,
+      "h": 3
+    },
+    {
+      "type": "metric",
+      "title": "Wall time (µs)",
+      "config": {
+        "signal": "krm",
+        "name": "cloudflare.worker.wall_time",
+        "aggregation": "max",
+        "by": [
+          "quantile"
+        ],
+        "matchers": [
+          [
+            "cloudflare.script",
+            "=~",
+            "${script}"
+          ]
+        ]
+      },
+      "w": 6,
+      "h": 3
+    },
+    {
+      "type": "metric",
+      "title": "Exceptions",
+      "config": {
+        "signal": "krm",
+        "name": "cloudflare.worker.requests",
+        "aggregation": "increase",
+        "by": [
+          "cloudflare.script"
+        ],
+        "matchers": [
+          [
+            "cloudflare.script",
+            "=~",
+            "${script}"
+          ],
+          [
+            "cloudflare.status",
+            "=",
+            "scriptThrewException"
+          ]
+        ]
+      },
+      "w": 6,
+      "h": 3
+    },
+    {
+      "type": "metric",
+      "title": "Subrequests",
+      "config": {
+        "signal": "krm",
+        "name": "cloudflare.worker.subrequests",
+        "aggregation": "rate",
+        "by": [
+          "cloudflare.script"
+        ],
+        "matchers": [
+          [
+            "cloudflare.script",
+            "=~",
+            "${script}"
+          ]
+        ]
+      },
+      "w": 6,
+      "h": 3
+    },
+    {
+      "type": "log_stream",
+      "title": "Logs",
+      "config": {
+        "source": "local",
+        "service": "${script}",
+        "limit": 100
+      },
+      "w": 6,
+      "h": 4
+    },
+    {
+      "type": "trace_list",
+      "title": "Traces",
+      "config": {
+        "source": "local",
+        "service": "${script}",
+        "limit": 20
+      },
+      "w": 6,
+      "h": 4
+    }
+  ]
+}
