@@ -1,0 +1,198 @@
+[
+  {
+    "look": {},
+    "light": {
+      "bg": "#ffffff",
+      "fg": "#1b1b1b",
+      "muted": "#747474",
+      "border": "#929292",
+      "line": "#e1e1e1",
+      "accent": "#1d4ed8",
+      "accent-fg": "#ffffff",
+      "link": "#1d4ed8",
+      "error": "#b71824"
+    },
+    "dark": {
+      "bg": "#0f0f0f",
+      "fg": "#eeeeee",
+      "muted": "#7d7d7d",
+      "border": "#636363",
+      "line": "#242424",
+      "accent": "#2255df",
+      "accent-fg": "#ffffff",
+      "link": "#4278fb",
+      "error": "#fc978f"
+    }
+  },
+  {
+    "look": {
+      "accent": "#047857"
+    },
+    "light": {
+      "bg": "#ffffff",
+      "fg": "#1b1b1b",
+      "muted": "#747474",
+      "border": "#929292",
+      "line": "#e1e1e1",
+      "accent": "#047857",
+      "accent-fg": "#ffffff",
+      "link": "#047857",
+      "error": "#b71824"
+    },
+    "dark": {
+      "bg": "#0f0f0f",
+      "fg": "#eeeeee",
+      "muted": "#7d7d7d",
+      "border": "#636363",
+      "line": "#242424",
+      "accent": "#047857",
+      "accent-fg": "#ffffff",
+      "link": "#2b8d6b",
+      "error": "#fc978f"
+    }
+  },
+  {
+    "look": {
+      "accent": "#facc15",
+      "background": "#fffdf5"
+    },
+    "light": {
+      "bg": "#fffdf5",
+      "fg": "#1b1914",
+      "muted": "#74736c",
+      "border": "#929089",
+      "line": "#e1dfd7",
+      "accent": "#ab8c18",
+      "accent-fg": "#0b0b0b",
+      "link": "#896f01",
+      "error": "#b71824"
+    },
+    "dark": {
+      "bg": "#12110c",
+      "fg": "#f3f1e9",
+      "muted": "#817f78",
+      "border": "#64625c",
+      "line": "#272620",
+      "accent": "#facc15",
+      "accent-fg": "#0b0b0b",
+      "link": "#facc15",
+      "error": "#fc978f"
+    }
+  },
+  {
+    "look": {
+      "accent": "#7c3aed",
+      "background": "#0b1020",
+      "contrast": 10
+    },
+    "light": {
+      "bg": "#fcfdff",
+      "fg": "#494d59",
+      "muted": "#6e737f",
+      "border": "#8b909d",
+      "line": "#e1e7f5",
+      "accent": "#7c3aed",
+      "accent-fg": "#ffffff",
+      "link": "#7c3aed",
+      "error": "#b71824"
+    },
+    "dark": {
+      "bg": "#0b1020",
+      "fg": "#a8adbb",
+      "muted": "#7a7f8b",
+      "border": "#5e626e",
+      "line": "#1c202a",
+      "accent": "#7c3aed",
+      "accent-fg": "#ffffff",
+      "link": "#9061fb",
+      "error": "#fc978f"
+    }
+  },
+  {
+    "look": {
+      "accent": "#111111",
+      "background": "#111111",
+      "contrast": 80
+    },
+    "light": {
+      "bg": "#fcfcfc",
+      "fg": "#000000",
+      "muted": "#272727",
+      "border": "#5d5d5d",
+      "line": "#cacaca",
+      "accent": "#111111",
+      "accent-fg": "#ffffff",
+      "link": "#111111",
+      "error": "#b71824"
+    },
+    "dark": {
+      "bg": "#111111",
+      "fg": "#ffffff",
+      "muted": "#dddddd",
+      "border": "#9c9c9c",
+      "line": "#363636",
+      "accent": "#626262",
+      "accent-fg": "#ffffff",
+      "link": "#7f7f7f",
+      "error": "#fc978f"
+    }
+  },
+  {
+    "look": {
+      "accent": "#ff0044",
+      "background": "#e0f2fe",
+      "contrast": 0
+    },
+    "light": {
+      "bg": "#e0f2fe",
+      "fg": "#445058",
+      "muted": "#5e6b73",
+      "border": "#7c8991",
+      "line": "#d1e0e9",
+      "accent": "#ff0044",
+      "accent-fg": "#0b0b0b",
+      "link": "#d1193b",
+      "error": "#b71824"
+    },
+    "dark": {
+      "bg": "#0f1c24",
+      "fg": "#9ba9b2",
+      "muted": "#79858e",
+      "border": "#5e6b73",
+      "line": "#1e2930",
+      "accent": "#ff0044",
+      "accent-fg": "#0b0b0b",
+      "link": "#fd2a4c",
+      "error": "#fc978f"
+    }
+  },
+  {
+    "look": {
+      "accent": "#ffffff",
+      "background": "#808080",
+      "contrast": 100
+    },
+    "light": {
+      "bg": "#dedede",
+      "fg": "#000000",
+      "muted": "#010101",
+      "border": "#2e2e2e",
+      "line": "#a4a4a4",
+      "accent": "#7d7d7d",
+      "accent-fg": "#0b0b0b",
+      "link": "#606060",
+      "error": "#b71824"
+    },
+    "dark": {
+      "bg": "#2e2e2e",
+      "fg": "#ffffff",
+      "muted": "#ffffff",
+      "border": "#dedede",
+      "line": "#5d5d5d",
+      "accent": "#ffffff",
+      "accent-fg": "#0b0b0b",
+      "link": "#ffffff",
+      "error": "#fc978f"
+    }
+  }
+]

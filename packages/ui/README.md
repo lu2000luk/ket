@@ -29,6 +29,35 @@ Not here: the shadcn registry item of the React version (needs the registry host
 
 `@ket/ui/survey`: `createSurvey(survey, client, options)` renders one survey (the SDK form `/f/v1/evaluate` serves under `surveys`, 06 §3.5) in a Shadow DOM card (`[data-ket-survey]`): floating in a corner (`position`, default the look's trigger corner) or `inline` in a container. One question per step with a progress bar, Back and Next; the question's `logic` rules pick the next one (`path`, `nextIndex`, the server's `Ket.Feedback.Surveys.path/2` rules) and the last step on the path sends `client.submit(survey, answers)` (`answers` only for questions on the path; `"<id>.other"` holds an Other choice's text). Scores are radio groups (numbers, or stars for `rating` with `display: "stars"`; a pointer click on a score moves on, arrow keys only select), choices radios or checkboxes with Other and an exclusive None, open text a textarea. Esc or × dismisses a floating survey (`onClose(answered)`). It takes the feedback widget's look and variables (`envLook`, `look`, `theme`, `colorScheme`) and bundles en, de, fr, es, it (`strings` overrides). `@ket/js` wires it as `ket.surveys`; the dashboard uses it for the live preview and "Take test survey".
 
+## Data request form
+
+`@ket/ui/dsr`: `createDataRequestForm({ url, … })` shows a published data request form (docs/guides/data-request-form.md)
+in a Shadow DOM: in `container`, or as a dialog that `trigger` elements or `open()` open. The page's origin must be in
+the form's `protection.allowed_origins`.
+
+```ts
+import { createDataRequestForm } from "@ket/ui/dsr";
+
+const form = createDataRequestForm({
+  url: "https://ket.example.com/p/v1/dsr/acme/shop/privacy",
+  trigger: "#privacy-request",
+  userToken: () => fetch("/api/ket-token").then((r) => r.text()),
+  type: "erase",
+  onSubmit: ({ status }) => console.log(status), // "check_email" or "received"
+});
+form.open();
+```
+
+- `@ket/ui/dsr/react`: `<DataRequestForm>` in place and `<DataRequestButton requestType onRequest>` for the dialog, with
+  the same options as props.
+- `src/dsr/embed.ts` is the script `<ket>/p/v1/dsr/widget.js` of the `<script>` snippets (`data-form`, `data-trigger`,
+  `data-locale`, `data-type`); `window.KetDataRequest.create` is the function above.
+- The fields come as HTML and CSS from the server, which renders the hosted page with the same code, so the two never
+  differ. The text of the form is in its language, with English where one is missing.
+- Look: the form's theme; `look` overrides `scheme`, `accent`, `background`, `contrast`, `radius` and `font`.
+- `pnpm --filter @ket/ui dsr` builds the script and the page's files into `server/priv/static/dsr`; run it after a change
+  in `src/dsr` (a test fails when they are stale).
+
 ## Cookie consent banner
 
 `<ket-consent-banner>`: a vanilla custom element (Shadow DOM, CSS variables, no framework) that asks the

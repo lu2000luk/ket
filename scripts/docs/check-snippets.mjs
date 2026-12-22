@@ -34,6 +34,8 @@ const KET_MODULES = {
   "@ket/openfeature-server": "packages/openfeature-server/src/index.ts",
   "@ket/otel": "packages/otel/src/index.ts",
   "@ket/script-test": "packages/script-test/src/index.ts",
+  "@ket/ui/dsr": "packages/ui/src/dsr/index.ts",
+  "@ket/ui/dsr/react": "packages/ui/src/dsr/react.tsx",
   "@ket/ui-kit": "server/priv/ui_kit/ket-ui-kit/index.d.ts",
   "@ket/ui-kit/email": "server/priv/ui_kit/ket-ui-kit/email.d.ts",
   "@ket/ui-kit/kit": "server/priv/ui_kit/ket-ui-kit/kit.d.ts",
