@@ -692,6 +692,9 @@ function useOwnKpis(metrics: Metric[], range: Range, enabled: boolean): Kpi[] {
   );
 }
 
+/** the run has not been asked yet: every KPI loads */
+const NOT_ASKED: TileRun = { groups: [], pending: true, error: null, refetch: () => {} };
+
 /** The KPIs of `metrics` the member may read: from the tile's run, or from their own calls. */
 function useKpis(metrics: Metric[], range: Range, run: TileRun | undefined, own: boolean) {
   const { project } = useScope();
@@ -700,27 +703,7 @@ function useKpis(metrics: Metric[], range: Range, run: TileRun | undefined, own:
   const mine = useOwnKpis(allowed, range, own);
   // a KPI whose Op the member may not call (403) is left out, like the server's hidden widgets
   if (own) return { kpis: mine.filter((k) => !is403(k.q.error)), interval: b.interval as string };
-  if (!run) {
-    // the run has not been asked yet: every KPI loads
-    const loading = { isPending: true, isError: false, error: null, refetch: () => {} };
-    return {
-      kpis: allowed.map(
-        (m): Kpi => ({
-          id: m,
-          label: kpiLabel(m),
-          q: loading,
-          value: undefined,
-          previous: undefined,
-          series: EMPTY,
-          prevSeries: EMPTY,
-          format: formatKpi,
-          compare: true,
-        }),
-      ),
-      interval: b.interval as string,
-    };
-  }
-  const kpis = kpisFromRun(allowed, run).filter((k) => !is403(k.q.error));
+  const kpis = kpisFromRun(allowed, run ?? NOT_ASKED).filter((k) => !is403(k.q.error));
   return { kpis, interval: b.interval as string };
 }
 
@@ -774,8 +757,12 @@ function KpiStripWidget({
   const { kpis: shown, interval } = useKpis(metrics, range, run, own);
   const timeZone = project.timezone;
   // only KPIs with a series drive the chart
-  const charted = shown.filter((k) => k.series.xs.length > 0 || k.q.isPending || k.q.isError);
-  const selected = charted.find((k) => k.id === metricParam) ?? charted[0];
+  const charted = shown.filter((k) => k.series !== EMPTY);
+  const selected =
+    charted.find((k) => k.id === metricParam) ??
+    charted.find((k) => k.series.xs.length > 0 || k.q.isPending || k.q.isError) ??
+    // a period without data keeps the panel, which says so
+    charted[0];
   const { panel, plot: chartPx } = useFillHeight(height !== undefined);
   if (shown.length === 0)
     return (
@@ -808,7 +795,7 @@ function KpiStripWidget({
             label={k.label}
             value={k.value}
             previous={k.previous}
-            series={k.series.ys}
+            {...(k.series !== EMPTY && { series: k.series.ys })}
             format={k.format}
             exact={k.exact ?? formatNumber}
             higherIsBetter={k.higherIsBetter}
@@ -909,7 +896,7 @@ function KpiWidget({
         label={k.label}
         value={k.value}
         previous={k.previous}
-        series={k.series.ys}
+        {...(k.series !== EMPTY && { series: k.series.ys })}
         format={k.format}
         exact={k.exact ?? formatNumber}
         higherIsBetter={k.higherIsBetter}
