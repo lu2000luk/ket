@@ -24,7 +24,8 @@ Changed `scripts/<slug>/` dirs are built first (deduped by tree; a failed build 
 `env/<env>` (fast-forward only) deploys the diff to that env, or writes a pending deploy request when the env
 needs approval or the caller lacks scripts:deploy or scripts:grant. Non-fast-forward moves need `force`, never
 on protected branches; the default branch and env branches cannot be deleted; `refs/ket/*` is refused. Each ref
-answers ok or ng with a reason and messages; `atomic` fails all refs together (409 with details.refs).
+answers ok or ng with a reason and messages; `atomic` fails all refs together (409 with details.refs). With a
+forge as primary repository (git_source.get) every ref answers `primary is <url>`: push there.
 
 ## Parameters
 

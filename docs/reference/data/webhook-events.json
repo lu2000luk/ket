@@ -3192,6 +3192,51 @@
       "type": "flags.rules_changed"
     },
     {
+      "description": "A change made in Ket to a project whose primary repository is on a forge became a pull or merge request there, because `target_branch` is protected or moved: `url`, `number`, both branches.",
+      "example": {
+        "integration_id": "int_01h455vb4pex5vsknk084sn02q",
+        "number": 42,
+        "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+        "pull_request_id": "fpr_01h455vb4pex5vsknk084sn02q",
+        "repository": "acme/app",
+        "source_branch": "ket/ada/3b18e512db",
+        "target_branch": "main",
+        "url": "https://github.com/acme/app/pull/42"
+      },
+      "schema": {
+        "properties": {
+          "integration_id": {
+            "type": "string"
+          },
+          "number": {
+            "type": "integer"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "pull_request_id": {
+            "type": "string"
+          },
+          "repository": {
+            "type": "string"
+          },
+          "source_branch": {
+            "type": "string"
+          },
+          "target_branch": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "org",
+      "subscribable": true,
+      "type": "forge_pr.opened"
+    },
+    {
       "description": "A linked git remote failed 3 syncs in a row; `error` is the last failure (unreachable remote, refused credentials, a failed build). Deploys are unaffected; polling and webhooks keep retrying.",
       "example": {
         "error": "the remote refused the credentials (HTTP 401)",
@@ -3256,6 +3301,113 @@
       "scope": "environment",
       "subscribable": true,
       "type": "git_remote.recovered"
+    },
+    {
+      "description": "Following a project's primary forge repository failed `alert_after` times in a row; `error` is the last failure. What is deployed stays as it is.",
+      "example": {
+        "error": "acme/app: refused the credentials",
+        "failures": 3,
+        "integration_id": "int_01h455vb4pex5vsknk084sn02q",
+        "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+        "repository": "acme/app"
+      },
+      "schema": {
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "failures": {
+            "type": "integer"
+          },
+          "integration_id": {
+            "type": "string"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "repository": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "org",
+      "subscribable": true,
+      "type": "git_source.failing"
+    },
+    {
+      "description": "A failing forge git source synced cleanly again.",
+      "example": {
+        "error": null,
+        "failures": 0,
+        "integration_id": "int_01h455vb4pex5vsknk084sn02q",
+        "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+        "repository": "acme/app"
+      },
+      "schema": {
+        "properties": {
+          "error": {
+            "type": "null"
+          },
+          "failures": {
+            "type": "integer"
+          },
+          "integration_id": {
+            "type": "string"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "repository": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "org",
+      "subscribable": true,
+      "type": "git_source.recovered"
+    },
+    {
+      "description": "A change that is live in Ket already (a rollback, a canary's end, a deleted script) could not be committed to the primary forge repository and is given up: commit it there by hand, or the next push to `branch` undoes it.",
+      "example": {
+        "branch": "env/production",
+        "error": "env/production is protected on acme/app: GH006",
+        "integration_id": "int_01h455vb4pex5vsknk084sn02q",
+        "message": "rollback scripts/welcome-mail (stable)",
+        "project_id": "prj_01h455vb4pex5vsknk084sn02q",
+        "repository": "acme/app",
+        "write_id": "gfw_01h455vb4pex5vsknk084sn02q"
+      },
+      "schema": {
+        "properties": {
+          "branch": {
+            "type": "string"
+          },
+          "error": {
+            "type": "string"
+          },
+          "integration_id": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "project_id": {
+            "type": "string"
+          },
+          "repository": {
+            "type": "string"
+          },
+          "write_id": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "scope": "org",
+      "subscribable": true,
+      "type": "git_source.write_failed"
     },
     {
       "description": "An alert rule's incident in this environment started firing, or fired again. Event alert rules cannot listen to incident events.",
