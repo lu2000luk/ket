@@ -445,6 +445,7 @@ export const OPS = {
   "dsr.list": ["GET", "/environments/{env_id}/dsr", "List data subject requests"],
   "edge.api_v1_messaging_callbacks_provider_chn_id_.post": ["POST", "/messaging/callbacks/{provider}/{chn_id}", "Email provider callback"],
   "edge.api_v1_objects_token_.get": ["GET", "/objects/{token}", "Download a stored object (presigned link)"],
+  "edge.api_v1_script_ctx_token_.get": ["GET", "/script-ctx/{token}", "Read the whole ctx of an external script delivery"],
   "edge.api_v1_uploads_token_.put": ["PUT", "/uploads/{token}", "Upload an object (presigned link)"],
   "elixir_hooks.create": ["POST", "/projects/{project_id}/elixir_hooks", "Build an Elixir hook version"],
   "elixir_hooks.delete": ["DELETE", "/projects/{project_id}/elixir_hooks/{id}", "Delete an Elixir hook version"],

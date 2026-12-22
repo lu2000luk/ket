@@ -58,6 +58,7 @@ const SCRIPTS = [
     43_200,
   ],
   ["scr_6", "feedback-router", "Feedback router", "js", "dashboard", 2880],
+  ["scr_7", "order-sync", "Order sync in n8n", "external", "dashboard", 4300],
 ] as const;
 
 const deployments = (input: Record<string, unknown>) => {
@@ -512,13 +513,16 @@ type CatalogFamily = {
     effects_allowed: string[];
   };
   background: { effects_allowed: string[] } | null;
+  external: { sync: string | null; background: string | null };
 };
 const HOOKS_JSON = JSON.parse(
   readFileSync(join(import.meta.dirname, "../../../packages/script-types/hooks.json"), "utf8"),
 ) as { families: CatalogFamily[] };
-const catalog = HOOKS_JSON.families.map((f) => ({
+export const catalog = HOOKS_JSON.families.map((f) => ({
   id: f.id,
   background_id: f.no_background ? null : `${f.id}.background`,
+  external_id: f.external.sync ? f.id : f.external.background ? `${f.id}.background` : null,
+  external_mode: f.external.sync ?? f.external.background,
   keyed: f.keyed,
   api: f.api,
   fires: f.fires,

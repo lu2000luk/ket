@@ -16,11 +16,20 @@ import {
   useUrlFilter,
 } from "@/components/filter-bar";
 import { RequestTraceLink } from "@/components/requests/parts";
-import { Ago, Json, LogLines, Mono, StatusBadge, useBase } from "@/components/scripts/parts";
+import {
+  Ago,
+  Json,
+  LogLines,
+  Mono,
+  parseJson,
+  StatusBadge,
+  useBase,
+} from "@/components/scripts/parts";
 import { Spans, TestResult } from "@/components/scripts/test-panel";
 import { useScript } from "@/components/scripts/use-script";
 import { EmptyState, QueryError } from "@/components/states";
 import { Button } from "@/components/ui/button";
+import { CodeBlock } from "@/components/ui/code-block";
 import { Input } from "@/components/ui/input";
 import {
   Sheet,
@@ -608,15 +617,33 @@ function InvocationDetail({
     | { ctx?: unknown; output?: { result?: unknown } | null }
     | null
     | undefined;
+  const external = inv?.runtime === "external";
+  // the first KiB of what the tool answered, kept on the delivery's log line (12 §5.6)
+  const answer = external
+    ? (q.data?.logs ?? [])
+        .map((l) => (l as { attrs?: { response?: unknown } | null }).attrs?.response)
+        .find((r): r is string => typeof r === "string" && r !== "")
+    : undefined;
+  const answerJson = answer === undefined ? null : parseJson(answer);
   const facts: [string, ReactNode][] = inv
     ? [
         [t("invocations.time"), inv.ts ? formatDateTime(inv.ts) : "—"],
         [t("invocations.wall"), formatUs(inv.wall_us)],
-        [t("invocations.cpu"), typeof inv.cpu_us === "number" ? formatUs(inv.cpu_us) : "—"],
-        [
-          t("invocations.bridge"),
-          `${inv.bridge_calls ?? 0} · ${formatUs(Number(inv.bridge_us ?? 0))}`,
-        ],
+        ...((external
+          ? [
+              [t("scripts.runtime"), t("scripts.external")],
+              [
+                t("ext.ref"),
+                <Mono key="ref">{inv.external_ref ? String(inv.external_ref) : ""}</Mono>,
+              ],
+            ]
+          : [
+              [t("invocations.cpu"), typeof inv.cpu_us === "number" ? formatUs(inv.cpu_us) : "—"],
+              [
+                t("invocations.bridge"),
+                `${inv.bridge_calls ?? 0} · ${formatUs(Number(inv.bridge_us ?? 0))}`,
+              ],
+            ]) as [string, ReactNode][]),
         [t("deployments.version"), <Mono key="v">{String(inv.version_id ?? "")}</Mono>],
         [
           t("invocations.node"),
@@ -684,6 +711,15 @@ function InvocationDetail({
                 />
               )}
             </Section>
+            {answer !== undefined && (
+              <Section title={t("ext.response")}>
+                {answerJson?.ok ? (
+                  <Json value={answerJson.value} />
+                ) : (
+                  <CodeBlock label={t("ext.response")} text={answer} />
+                )}
+              </Section>
+            )}
             {q.data.spans.length > 0 && <Spans spans={q.data.spans} />}
             {capture?.ctx !== undefined && (
               <Section title={t("invocations.ctx")}>

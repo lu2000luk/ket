@@ -1,6 +1,7 @@
 // Script editor helpers (08 §2.4, 03 §9, §21): repo layout, version builds, version keys, JSON fields.
 import type { OpName, OpOutput, Schemas } from "@ket/api";
 import type { Api } from "./api";
+import { t } from "./i18n";
 
 /** The output type of Op `N`, from the generated @ket/api types. */
 export type Out<N extends OpName> = OpOutput<N>;
@@ -96,6 +97,72 @@ export function languageOf(path: string): string {
   return "plaintext";
 }
 
+/** What runs a script, as shown in badges and filters. */
+export const runtimeLabel = (r: Script["runtime"]) =>
+  r === "elixir" ? "Elixir" : r === "external" ? t("scripts.external") : "JS";
+
+/** The one source file of a script with runtime `external` (12 §5.1): its hooks and where they are sent. */
+export const EXTERNAL_FILE = "ket.external.json";
+
+export interface ExternalHook {
+  id: string;
+  durable?: boolean;
+  cron?: string;
+  timezone?: string;
+  node?: { name?: string; outputs?: string[]; [k: string]: unknown };
+  [k: string]: unknown;
+}
+export interface ExternalManifest {
+  hooks: ExternalHook[];
+  external: {
+    integration?: string;
+    path?: string;
+    url?: string;
+    target?: "script" | "flow" | "route";
+    mode?: "async" | "reply";
+    timeout_ms?: number;
+    pii?: "masked" | "full";
+    [k: string]: unknown;
+  };
+  [k: string]: unknown;
+}
+
+/** `ket.external.json` as the form reads it, or null when the text has another shape (only the JSON view shows it). */
+export function parseExternal(text: string): ExternalManifest | null {
+  const v = parseObject(text);
+  if (!v) return null;
+  const hooks = v.hooks ?? [];
+  const external = v.external ?? {};
+  if (!Array.isArray(hooks) || typeof external !== "object" || Array.isArray(external)) return null;
+  if (hooks.some((h) => !h || typeof h !== "object" || typeof h.id !== "string")) return null;
+  return { ...v, hooks, external } as ExternalManifest;
+}
+
+export const serializeExternal = (m: ExternalManifest) => `${JSON.stringify(m, null, 2)}\n`;
+
+/** The address of a script's calls on an install (`Ket.Integrations.ScriptSource.endpoint/3`), without its query. */
+export function externalUrl(
+  kind: string,
+  config: Record<string, unknown>,
+  ext: ExternalManifest["external"],
+  test = false,
+): string | null {
+  const base = String(config.base_url ?? config.url ?? "").replace(/\/+$/, "");
+  const path = (ext.path ?? "").replace(/^\/+/, "");
+  const reply = ext.mode === "reply";
+  if (kind === "workflow") return ext.url || base || null;
+  if (kind === "activepieces")
+    return ext.url ? (reply && !ext.url.endsWith("/sync") ? `${ext.url}/sync` : ext.url) : null;
+  if (!base || !path) return null;
+  if (kind === "n8n") return `${base}/${test ? "webhook-test" : "webhook"}/${path}`;
+  if (kind === "node_red")
+    return `${base}${String(config.http_node_root ?? "").replace(/\/+$/, "")}/${path}`;
+  if (kind !== "windmill") return null;
+  if (ext.target === "route") return `${base}/api/r/${path}`;
+  const run = reply ? "run_wait_result" : "run";
+  return `${base}/api/w/${config.workspace ?? ""}/jobs/${run}/${ext.target === "flow" ? "f" : "p"}/${path}`;
+}
+
 /** The files of a new script (03 §21.3 layout: script.json + the entry). */
 export type HookFamily = Schemas["ScriptHookFamily"];
 
@@ -185,10 +252,17 @@ export function hookExample(
 
 export function starterFiles(
   name: string,
-  runtime: "js" | "elixir" = "js",
+  runtime: Script["runtime"] = "js",
   /** the handler code of a script made for one hook ("New script for this hook") */
   code?: string,
 ): Record<string, string> {
+  if (runtime === "external")
+    return {
+      [EXTERNAL_FILE]: serializeExternal({
+        hooks: [],
+        external: { integration: "", mode: "async", pii: "masked" },
+      }),
+    };
   if (runtime === "elixir")
     return {
       "script.json": `${JSON.stringify({ name, runtime: "elixir" }, null, 2)}\n`,
@@ -229,7 +303,7 @@ export function versionInput(files: Record<string, string>) {
  * entry), so the editor reports them as diagnostics before building.
  */
 export function jsonProblems(files: Record<string, string>): Diagnostic[] {
-  return ["package.json", "script.json"]
+  return ["package.json", "script.json", EXTERNAL_FILE]
     .filter((p) => p in files && parseObject(files[p]) === null)
     .map((p) => ({
       source: "json",

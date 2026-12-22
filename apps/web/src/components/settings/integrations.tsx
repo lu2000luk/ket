@@ -480,6 +480,15 @@ export function filterKinds(kinds: Kind[], q: string, capability: string | null)
     );
 }
 
+/** The add flow for the kinds with one capability, opened in place by a form that needs such an install. */
+export function AddIntegration({
+  capability,
+  ...props
+}: Omit<Parameters<typeof AddSheet>[0], "kinds"> & { capability: string }) {
+  const kinds = useKinds(props.place.orgId);
+  return <AddSheet {...props} kinds={kinds.filter((k) => k.capabilities?.includes(capability))} />;
+}
+
 function AddSheet({
   open,
   onOpenChange,
