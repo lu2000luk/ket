@@ -225,6 +225,7 @@ function Groups() {
               rowKey={(g) => g.group_key}
               loading={q.isPending}
               onOpen={(g) => void navigate({ href: href(g) })}
+              rowId={(g) => g.group_key}
               toolbar={
                 <div className="flex min-w-0 flex-1 flex-col gap-2">
                   <Input

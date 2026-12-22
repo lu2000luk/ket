@@ -259,6 +259,7 @@ export const flagsF = {
   "exp.started_done": "Experiment started",
   "exp.stopped_done": "Experiment stopped",
   "exp.restarted_done": "Experiment restarted",
+  "exp.open_flag": "Open flag",
   "exp.archived_done": "Experiment archived",
   "exp.conclude_title": "Conclude {name}",
   "exp.conclude_body": "Pick the variant to ship.",

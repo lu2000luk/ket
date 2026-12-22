@@ -698,6 +698,34 @@ describe("configs, secrets, jobs", () => {
     );
   });
 
+  it("a secret's row menu holds its buttons, and deleting from it asks for the name", async () => {
+    const deleted: OpInput[] = [];
+    const a = api({
+      "secrets.list": () => ({
+        secrets: [{ id: "sec_1", name: "STRIPE_KEY", values: [] }],
+        next: null,
+      }),
+      "secrets.delete": (i) => {
+        deleted.push(i);
+        return {};
+      },
+    });
+    const { findByRole, findByText, user } = renderRoute("/acme/app/production/secrets", {
+      api: a,
+    });
+    await user.pointer({ target: await findByText("STRIPE_KEY"), keys: "[MouseRight]" });
+    const menu = within(await findByRole("menu"));
+    menu.getByRole("menuitem", { name: "Copy name" });
+    await user.click(menu.getByRole("menuitem", { name: "Delete" }));
+    const dialog = within(await findByRole("alertdialog"));
+    const go = dialog.getByRole<HTMLButtonElement>("button", { name: /^Delete/ });
+    expect(go.disabled).toBe(true);
+    expect(deleted).toEqual([]);
+    await user.type(dialog.getByRole("textbox"), "STRIPE_KEY");
+    await user.click(go);
+    await waitFor(() => expect(deleted).toEqual([{ project_id: "prj_app", name: "STRIPE_KEY" }]));
+  });
+
   it("runs a schedule now and retries a dead letter", async () => {
     const ran: OpInput[] = [];
     const a = api({

@@ -3,6 +3,7 @@
 
 import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
+import { Eraser, Pencil } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { ErrorFix } from "@/components/error-fix";
 import { KindLabel, kindOptions } from "@/components/kind-label";
@@ -10,6 +11,7 @@ import { OptionalField, OptionalFields } from "@/components/optional-field";
 import { ChoiceField, Json, Page, PageHeader } from "@/components/scripts/parts";
 import { ConfirmButton } from "@/components/settings/kit";
 import { QueryError } from "@/components/states";
+import { ActionRow, copyAction } from "@/components/ui/action-menu";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader, CardPanel, CardTitle } from "@/components/ui/card";
 import {
@@ -135,7 +137,28 @@ function VarRow({ v, write, onEdit }: { v: ConfigVar; write: boolean; onEdit: ()
   }
 
   return (
-    <TableRow>
+    <ActionRow
+      actions={[
+        write && {
+          id: "edit",
+          label: t("configs.edit"),
+          icon: <Pencil aria-hidden />,
+          onSelect: onEdit,
+        },
+      ]}
+      menu={[
+        // the row's own field has the same button
+        write &&
+          !!current && {
+            id: "unset",
+            label: t("configs.unset_action"),
+            icon: <Eraser aria-hidden />,
+            onSelect: () => void call("config_vars.unset_value", {}),
+          },
+        copyAction("copy-key", t("menu.copy_name"), v.key ?? ""),
+        !!current && copyAction("copy-value", t("json.copy_value"), show(current.value)),
+      ]}
+    >
       <TableCell>
         <code className="font-medium">{v.key}</code>
         {v.description && <div className="text-muted-foreground text-xs">{v.description}</div>}
@@ -179,14 +202,7 @@ function VarRow({ v, write, onEdit }: { v: ConfigVar; write: boolean; onEdit: ()
           )}
         </form>
       </TableCell>
-      <TableCell>
-        {write && (
-          <Button size="xs" variant="outline" onClick={onEdit}>
-            {t("configs.edit")}
-          </Button>
-        )}
-      </TableCell>
-    </TableRow>
+    </ActionRow>
   );
 }
 

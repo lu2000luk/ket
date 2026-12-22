@@ -1,7 +1,8 @@
 // Audience lists (22 §4, #421): uploaded files and URL lists that broadcast audiences include or exclude; a row opens
 // its detail sheet, "New list" the upload and mapping dialog.
+
 import { createFileRoute } from "@tanstack/react-router";
-import { FileUp, Link2, ListChecks, Plus } from "lucide-react";
+import { FileUp, Link2, ListChecks, Plus, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { type Column, DataGrid } from "@/components/data-grid";
 import { Ago } from "@/components/detail";
@@ -9,6 +10,7 @@ import { listTabs } from "@/components/marketing/broadcast-composer";
 import { LIST_TONE, ListDialog, ListSheet } from "@/components/marketing/list-upload";
 import { label, useScope } from "@/components/marketing/shared";
 import { HideWhenEmpty, Page, PageHeader } from "@/components/page";
+import { useSave } from "@/components/settings/kit";
 import { EmptyState, NoAccess, QueryError } from "@/components/states";
 import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
@@ -37,6 +39,7 @@ function ListsPage() {
     p.audience_lists.some((l) => l.status === "importing"),
   );
   useEffect(() => setPoll(importing), [importing]);
+  const remove = useSave("audience_lists.delete", undefined, t("bc.list_deleted"));
   if (!can(project, "messaging:read")) return <NoAccess />;
   const base = `/${org.slug}/${project.slug}/${env.slug}`;
   const write = can(project, "messaging:write");
@@ -127,6 +130,19 @@ function ListsPage() {
           loading={q.isPending}
           paging={q}
           onOpen={setOpen}
+          rowActions={(l) => [
+            write && {
+              id: "delete",
+              label: t("mk.delete"),
+              icon: <Trash2 aria-hidden />,
+              destructive: true,
+              confirm: {
+                title: t("bc.list_delete_title", { name: l.name }),
+                description: t("bc.list_delete_body"),
+              },
+              onSelect: () => remove.mutateAsync({ env_id: env.id, id: l.id }),
+            },
+          ]}
           empty={
             <EmptyState
               firstRun

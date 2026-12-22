@@ -6,7 +6,7 @@
 // - online: sampled live evaluations with an optimistic enable toggle, sample rate, models and evaluators
 //   (ai_online_evals.*), and a drawer with the score and pass-rate over time (ai_eval_results.list online_eval_id).
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { Plus, Trash2 } from "lucide-react";
+import { Plus, Power, Trash2 } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { ModelCombobox } from "@/components/ai/model-combobox";
 import { ModelListField } from "@/components/ai/parts";
@@ -598,6 +598,7 @@ function Evaluators({ create, setCreate }: CreateProps) {
   });
   const rows = q.data?.pages.flatMap((p) => p.evaluators ?? []);
   const [edit, setEdit] = useState<Evaluator | null>(null);
+  const remove = useOpMutation("ai_evaluators.delete", { onError: (e) => toast.error(e) });
   const columns: Column<Evaluator>[] = [
     {
       id: "name",
@@ -647,6 +648,19 @@ function Evaluators({ create, setCreate }: CreateProps) {
           rowKey={(e) => e.id}
           loading={q.isPending}
           onOpen={setEdit}
+          rowActions={(e) => [
+            can(project, "ai:write") && {
+              id: "delete",
+              label: t("aio.delete"),
+              icon: <Trash2 aria-hidden />,
+              destructive: true,
+              confirm: {
+                title: t("aio.delete_evaluator", { name: e.name ?? e.slug }),
+                description: t("aio.delete_evaluator_body"),
+              },
+              onSelect: () => remove.mutateAsync({ project_id: project.id, evaluator: e.slug }),
+            },
+          ]}
           empty={
             <EmptyState
               title={t("aio.evaluators_empty")}
@@ -953,6 +967,11 @@ function Online({ create, setCreate }: CreateProps) {
   const rows = q.data?.pages.flatMap((p) => p.online_evals ?? []);
   const [open, setOpen] = useState<OnlineEval | null>(null);
   const [pending, setPending] = useState<Record<string, boolean>>({});
+  const enable = (o: OnlineEval, on: boolean) => {
+    // optimistic: the switch moves now and rolls back on error (onSettled drops the override)
+    setPending({ ...pending, [o.id]: on });
+    toggle.mutate({ env_id: env.id, id: o.id, enabled: on });
+  };
   const toggle = useOpMutation<OnlineEval, { env_id: string; id: string; enabled: boolean }>(
     "ai_online_evals.update",
     {
@@ -978,11 +997,7 @@ function Online({ create, setCreate }: CreateProps) {
           aria-label={t("aio.toggle_online", { name: o.name ?? o.id })}
           checked={pending[o.id] ?? !!o.enabled}
           disabled={!canWrite}
-          onCheckedChange={(on) => {
-            // optimistic: the switch moves now and rolls back on error (onSettled drops the override)
-            setPending({ ...pending, [o.id]: on });
-            toggle.mutate({ env_id: env.id, id: o.id, enabled: on });
-          }}
+          onCheckedChange={(on) => enable(o, on)}
         />
       ),
       className: "w-24",
@@ -1018,6 +1033,14 @@ function Online({ create, setCreate }: CreateProps) {
           rowKey={(o) => o.id}
           loading={q.isPending}
           onOpen={setOpen}
+          rowActions={(o) => [
+            canWrite && {
+              id: "toggle",
+              label: (pending[o.id] ?? o.enabled) ? t("palette.turn_off") : t("palette.turn_on"),
+              icon: <Power aria-hidden />,
+              onSelect: () => enable(o, !(pending[o.id] ?? o.enabled)),
+            },
+          ]}
           empty={
             <EmptyState title={t("aio.online_empty")} description={t("aio.online_empty_body")} />
           }

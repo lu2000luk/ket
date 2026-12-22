@@ -7,6 +7,9 @@ export const dsEn = {
   "menu.new_tab": "Open in new tab",
   "menu.copy_link": "Copy link",
   "menu.copy_id": "Copy ID",
+  "menu.copy_name": "Copy name",
+  "menu.copy_url": "Copy URL",
+  "menu.copy_commit": "Copy commit",
   "json.copied": "Copied",
   "json.copy_all": "Copy {what}",
   "json.copy_failed":

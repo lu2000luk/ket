@@ -146,6 +146,7 @@ function Users() {
           rowKey={(u) => u.user_id}
           loading={q.isPending}
           onOpen={setPeek}
+          rowId={(u) => u.user_id}
           toolbar={
             <div className="flex min-w-0 flex-1 flex-col gap-2">
               <Input

@@ -5,7 +5,7 @@
 import { ContextMenu as ContextMenuPrimitive } from "@base-ui/react/context-menu";
 import { Link } from "@tanstack/react-router";
 import { Copy, Ellipsis, ExternalLink, Link2 } from "lucide-react";
-import { createContext, Fragment, type MouseEvent, type ReactElement, type ReactNode, useState } from "react";
+import { type ComponentProps, createContext, Fragment, type MouseEvent, type ReactElement, type ReactNode, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { writeClipboard } from "@/components/ui/copy-value";
@@ -25,6 +25,7 @@ import {
   MenuSubTrigger,
   MenuTrigger,
 } from "@/components/ui/menu";
+import { TableCell, TableRow } from "@/components/ui/table";
 import { actionOf, isMac, shortcutText } from "@/lib/actions";
 import { t } from "@/lib/i18n";
 import { toast } from "@/lib/toast";
@@ -44,6 +45,10 @@ interface ActionBase {
   id: string;
   label: string;
   icon?: ReactNode;
+  /** the name of its button in a row (`ActionRow`), when the label does not say on what: "Delete secret API_KEY" */
+  name?: string;
+  /** it runs now: its button in a row shows it */
+  pending?: boolean;
   /** an action id of lib/actions.ts, or literal keys ("C") */
   shortcut?: string;
   /** a returned promise keeps the confirmation open until it settles */
@@ -274,6 +279,51 @@ export function ActionMenu({
           <ActionItems actions={actions} run={run} />
         </MenuPopup>
       </Menu>
+      {dialog}
+    </>
+  );
+}
+
+/**
+ * A row of a plain `Table`: `actions` are the buttons of its last cell and the first part of its context menu, `menu`
+ * the rest of the menu (copies of what the row shows). Without `actions` the row has no such cell.
+ */
+export function ActionRow({
+  actions,
+  menu = [],
+  children,
+  ...props
+}: ComponentProps<typeof TableRow> & { actions?: ActionList; menu?: ActionList }) {
+  const [run, dialog] = useActionRunner();
+  return (
+    <>
+      <ContextMenu
+        actions={[...(actions ?? []), "separator", ...menu]}
+        render={<TableRow {...props} />}
+      >
+        {children}
+        {actions && (
+          <TableCell>
+            <div className="flex justify-end gap-2">
+              {actionGroups(actions).flatMap((g) =>
+                g.items.map((a) => (
+                  <Button
+                    key={a.id}
+                    size="xs"
+                    variant={a.destructive ? "destructive-outline" : "outline"}
+                    aria-label={a.name}
+                    loading={a.pending}
+                    disabled={!!a.disabled}
+                    onClick={() => run(a)}
+                  >
+                    {a.label}
+                  </Button>
+                )),
+              )}
+            </div>
+          </TableCell>
+        )}
+      </ContextMenu>
       {dialog}
     </>
   );

@@ -2,7 +2,7 @@
 // origins, limits, budget and last use; a sheet to create (the token is shown once) or edit one, and revoke with a
 // typed confirmation (irreversible). Hub tabs: keys, budgets and limits.
 import { createFileRoute } from "@tanstack/react-router";
-import { Check, Copy, Plus } from "lucide-react";
+import { Ban, Check, Copy, Plus } from "lucide-react";
 import { useState } from "react";
 import {
   ConfirmDelete,
@@ -75,6 +75,7 @@ function KeysPage() {
     },
   );
   const rows = q.data?.pages.flatMap((p) => p.virtual_keys) ?? [];
+  const revoke = useOpMutation("ai_virtual_keys.revoke", { onError: (e) => toast.error(e) });
   // the toggle's count covers every revoked key, not only the loaded ones
   const revoked = useOpQuery<{ total?: number | null }>("ai_virtual_keys.list", {
     env_id: env.id,
@@ -228,6 +229,24 @@ function KeysPage() {
           rowKey={(k) => k.id}
           loading={q.isPending}
           onOpen={(k) => !k.revoked && setOpen(k)}
+          rowActions={(k) => [
+            canWrite &&
+              !k.revoked && {
+                id: "revoke",
+                label: t("ai.revoke"),
+                icon: <Ban aria-hidden />,
+                destructive: true,
+                confirm: {
+                  title: t("ai.vk_revoke_title", { name: k.name }),
+                  description: t("ai.vk_revoke_body"),
+                  typed: k.name,
+                },
+                onSelect: () =>
+                  revoke
+                    .mutateAsync({ env_id: env.id, id: k.id })
+                    .then(() => void toast.success(t("ai.vk_revoked_toast", { name: k.name }))),
+              },
+          ]}
           toolbar={
             <>
               <Input

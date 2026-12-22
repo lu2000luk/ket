@@ -3,7 +3,7 @@
 // user. Each opens a sheet editor; toggles are inline. Hub tabs: keys, budgets and limits.
 import { useQueries } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
-import { Plus } from "lucide-react";
+import { Pencil, Plus, Power, Trash2 } from "lucide-react";
 import { useState } from "react";
 import {
   ConfirmDelete,
@@ -20,6 +20,7 @@ import { type Column, DataGrid } from "@/components/data-grid";
 import { HideWhenEmpty, Page, PageHeader, Panel, Section } from "@/components/page";
 import { Delayed, EmptyState, ListSkeleton, QueryError } from "@/components/states";
 import { StatusBadge } from "@/components/status-badge";
+import { ContextMenu, copyAction } from "@/components/ui/action-menu";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
@@ -58,6 +59,8 @@ const pctTone = (p: number | null | undefined) =>
 function Budgets() {
   const { project, env } = Route.useRouteContext();
   const api = useApi();
+  const update = useOpMutation("ai_budgets.update", { onError: (e) => toast.error(e) });
+  const remove = useOpMutation("ai_budgets.delete", { onError: (e) => toast.error(e) });
   const canWrite = can(project, "ai:write");
   const q = useOpQuery<{ budgets: Budget[] }>("ai_budgets.list", { env_id: env.id, limit: 200 });
   const list = q.data?.budgets ?? [];
@@ -113,8 +116,39 @@ function Budgets() {
               const s = statuses[i]?.data;
               const pct = s?.used_percent ?? null;
               return (
-                <li
+                <ContextMenu
                   key={b.id}
+                  render={<li />}
+                  actions={[
+                    {
+                      id: "edit",
+                      label: canWrite ? t("configs.edit") : t("menu.open"),
+                      icon: <Pencil aria-hidden />,
+                      onSelect: () => setOpen(b),
+                    },
+                    canWrite && {
+                      id: "toggle",
+                      label: b.enabled ? t("palette.turn_off") : t("palette.turn_on"),
+                      icon: <Power aria-hidden />,
+                      onSelect: () =>
+                        update.mutate({ env_id: env.id, id: b.id, enabled: !b.enabled }),
+                    },
+                    copyAction("copy-id", t("menu.copy_id"), b.id),
+                    canWrite && {
+                      id: "delete",
+                      label: t("ai.delete"),
+                      icon: <Trash2 aria-hidden />,
+                      destructive: true,
+                      confirm: {
+                        title: t("ai.budget_delete_title", { name: b.name }),
+                        description: t("ai.budget_delete_body"),
+                      },
+                      onSelect: () =>
+                        remove
+                          .mutateAsync({ env_id: env.id, id: b.id })
+                          .then(() => void toast.success(t("ai.budget_deleted", { name: b.name }))),
+                    },
+                  ]}
                   className="grid gap-x-6 gap-y-2 border-b px-4 py-3 last:border-b-0 lg:grid-cols-[minmax(0,14rem)_minmax(0,1fr)_auto] lg:items-center"
                 >
                   <button
@@ -194,7 +228,7 @@ function Budgets() {
                       disabled={!canWrite}
                     />
                   </div>
-                </li>
+                </ContextMenu>
               );
             })}
           </ul>
@@ -428,6 +462,8 @@ function RateLimits() {
     limit: 200,
   });
   const [open, setOpen] = useState<RateLimit | "new" | null>(null);
+  const update = useOpMutation("ai_rate_limits.update", { onError: (e) => toast.error(e) });
+  const remove = useOpMutation("ai_rate_limits.delete", { onError: (e) => toast.error(e) });
   const num = (v: number | null) => (v == null ? "—" : formatNumber(v));
   const columns: Column<RateLimit>[] = [
     {
@@ -501,6 +537,28 @@ function RateLimits() {
           rowKey={(r) => r.id}
           loading={q.isPending}
           onOpen={setOpen}
+          rowActions={(r) => [
+            canWrite && {
+              id: "toggle",
+              label: r.enabled ? t("palette.turn_off") : t("palette.turn_on"),
+              icon: <Power aria-hidden />,
+              onSelect: () => update.mutate({ env_id: env.id, id: r.id, enabled: !r.enabled }),
+            },
+            canWrite && {
+              id: "delete",
+              label: t("ai.delete"),
+              icon: <Trash2 aria-hidden />,
+              destructive: true,
+              confirm: {
+                title: t("ai.rate_limit_delete_title", { name: r.name }),
+                description: t("ai.rate_limit_delete_body"),
+              },
+              onSelect: () =>
+                remove
+                  .mutateAsync({ env_id: env.id, id: r.id })
+                  .then(() => void toast.success(t("ai.rate_limit_deleted", { name: r.name }))),
+            },
+          ]}
           controls={false}
           empty={
             <EmptyState

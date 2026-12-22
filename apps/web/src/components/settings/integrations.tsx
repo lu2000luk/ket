@@ -5,7 +5,7 @@
 
 import type { Schemas } from "@ket/api";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { ArrowLeft, Blocks, Cable, Plus, Search } from "lucide-react";
+import { ArrowLeft, Blocks, Cable, Plus, RefreshCw, Search, Trash2 } from "lucide-react";
 import { type ReactNode, useMemo, useState } from "react";
 import { kindIcon } from "@/components/brand-icons";
 import { type Column, DataGrid } from "@/components/data-grid";
@@ -266,6 +266,8 @@ export function IntegrationList({
   }, [q.data, kinds]);
   const byId = new Map(rows.map((r) => [r.id, r]));
   const catOf = (i: Install) => kinds.find((k) => k.kind === i.kind)?.category;
+  const check = useSave<Install>("integrations.check_now", undefined, t("integrations.check_done"));
+  const remove = useSave("integrations.delete");
   const columns: Column<Install>[] = [
     {
       id: "name",
@@ -374,6 +376,26 @@ export function IntegrationList({
               : undefined
           }
           onOpen={(i) => void navigate({ href: `${base}/${i.id}` })}
+          rowActions={(i) => [
+            canWrite && {
+              id: "check",
+              label: t("integrations.check_now"),
+              icon: <RefreshCw aria-hidden />,
+              onSelect: () => check.mutate({ ...scope, id: i.id }),
+            },
+            canWrite &&
+              (!place.project || i.scope !== "org") && {
+                id: "delete",
+                label: t("settings.delete"),
+                icon: <Trash2 aria-hidden />,
+                destructive: true,
+                confirm: {
+                  title: t("integrations.delete_title"),
+                  description: t("integrations.delete_body", { name: i.name ?? "" }),
+                },
+                onSelect: () => remove.mutateAsync({ ...ownTarget(place, i), id: i.id }),
+              },
+          ]}
           empty={
             <EmptyState
               icon={<Cable aria-hidden />}

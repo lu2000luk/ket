@@ -4,7 +4,7 @@
 // behavior space, one candidate flag, one conditioned target and a preset; the page edits the rest.
 
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { Plus, Route as RouteIcon } from "lucide-react";
+import { Pause, Play, Plus, Route as RouteIcon } from "lucide-react";
 import { useState } from "react";
 import { type Column, DataGrid } from "@/components/data-grid";
 import { ErrorFix } from "@/components/error-fix";
@@ -16,6 +16,7 @@ import { HideWhenEmpty, Page, PageHeader } from "@/components/page";
 import { PolicyStatusBadge } from "@/components/policies/status";
 import { EmptyState, QueryError } from "@/components/states";
 import { StatusBadge } from "@/components/status-badge";
+import { copyAction } from "@/components/ui/action-menu";
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -60,6 +61,13 @@ function PoliciesPage() {
   );
   const rows = q.data?.pages.flatMap((p) => p.policies) ?? [];
   const filtered = needle !== "" || !!status;
+  const done = (msg: MessageKey) => ({
+    onSuccess: () => toast.success(t(msg)),
+    onError: (e: Error) => toast.error(e),
+  });
+  const start = useOpMutation("policies.start", done("pol.started"));
+  const pause = useOpMutation("policies.pause", done("pol.paused"));
+  const resume = useOpMutation("policies.resume", done("pol.resumed"));
 
   const columns: Column<Policy>[] = [
     {
@@ -184,6 +192,20 @@ function PoliciesPage() {
           loading={q.isPending}
           paging={q}
           onOpen={(p) => void navigate({ href: `${base}/${encodeURIComponent(p.key)}` })}
+          rowActions={(p) => {
+            const live = p.status === "learning" || p.status === "active";
+            const run = p.status === "draft" ? start : live ? pause : resume;
+            const label = p.status === "draft" ? "start" : live ? "pause" : "resume";
+            return [
+              canWrite && {
+                id: "run",
+                label: t(`pol.action_${label}` as MessageKey),
+                icon: live ? <Pause aria-hidden /> : <Play aria-hidden />,
+                onSelect: () => run.mutate({ env_id: env.id, id: p.key }),
+              },
+              copyAction("copy-name", t("menu.copy_name"), p.key),
+            ];
+          }}
           toolbar={
             <FilterBar
               filters={[

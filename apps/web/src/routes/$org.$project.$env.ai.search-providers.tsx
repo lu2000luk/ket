@@ -1,7 +1,7 @@
 // Search providers (04 §25.2, #163): the web search backends of the `web` plugin (Exa, Tavily, Brave, Serper,
 // SearXNG) with their write-only key, result cap and price per search; a sheet to add or edit one and a live test.
 import { createFileRoute } from "@tanstack/react-router";
-import { Plus } from "lucide-react";
+import { Plus, Power, Trash2 } from "lucide-react";
 import { useState } from "react";
 import {
   ConfirmDelete,
@@ -45,6 +45,8 @@ function SearchProvidersPage() {
   );
   const admin = can(project, "ai:admin");
   const [open, setOpen] = useState<SearchProvider | "new" | null>(null);
+  const update = useOpMutation("ai_search_providers.update", { onError: (e) => toast.error(e) });
+  const remove = useOpMutation("ai_search_providers.delete", { onError: (e) => toast.error(e) });
   const columns: Column<SearchProvider>[] = [
     {
       id: "slug",
@@ -120,6 +122,29 @@ function SearchProvidersPage() {
           rowKey={(s) => s.slug}
           loading={q.isPending}
           onOpen={setOpen}
+          rowActions={(s) => [
+            admin && {
+              id: "toggle",
+              label: !s.disabled ? t("palette.turn_off") : t("palette.turn_on"),
+              icon: <Power aria-hidden />,
+              onSelect: () =>
+                update.mutate({ project_id: project.id, slug: s.slug, disabled: !s.disabled }),
+            },
+            admin && {
+              id: "delete",
+              label: t("ai.delete"),
+              icon: <Trash2 aria-hidden />,
+              destructive: true,
+              confirm: {
+                title: t("ai.search_delete_title", { slug: s.slug }),
+                description: t("ai.search_delete_body"),
+              },
+              onSelect: () =>
+                remove
+                  .mutateAsync({ project_id: project.id, slug: s.slug })
+                  .then(() => void toast.success(t("ai.search_deleted", { slug: s.slug }))),
+            },
+          ]}
           empty={
             <EmptyState
               firstRun

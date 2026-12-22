@@ -359,6 +359,8 @@ export const scripts = {
   "jobs.discarded": "Dead letter deleted",
   "jobs.enable": "Schedule {name} enabled",
   "jobs.enabled": "Enabled",
+  "jobs.pause": "Pause",
+  "jobs.resume": "Resume",
   "jobs.errors": "Errors",
   "jobs.errors_n": "{n} errors",
   "jobs.failed_at": "Failed",

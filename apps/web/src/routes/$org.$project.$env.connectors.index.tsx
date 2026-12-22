@@ -2,7 +2,7 @@
 
 import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { Database, Plus } from "lucide-react";
+import { Database, PlugZap, Plus, Trash2 } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { type Column, DataGrid } from "@/components/data-grid";
 import { KindLabel, kindOptions } from "@/components/kind-label";
@@ -34,7 +34,7 @@ export const Route = createFileRoute("/$org/$project/$env/connectors/")({ compon
 type Connector = NonNullable<Out<"connectors.list">["connectors"]>[number];
 
 function Connectors() {
-  const { project } = Route.useRouteContext();
+  const { project, env } = Route.useRouteContext();
   const q = useOpPages<Out<"connectors.list">>("connectors.list", {
     project_id: project.id,
     limit: 200,
@@ -76,6 +76,14 @@ function Connectors() {
       cell: (c) => <When at={c.updated_at} />,
     },
   ];
+  const test = useOpMutation<Out<"connectors.test">>("connectors.test", {
+    onSuccess: (r) => {
+      if (r.ok) toast.success(t("connectors.test_ok", { ms: r.latency_ms ?? 0 }));
+      else toast.error(new Error(r.error ?? r.status ?? "failed"), t("connectors.test_failed"));
+    },
+    onError: (e) => toast.error(e),
+  });
+  const remove = useOpMutation("connectors.delete", { onError: (e) => toast.error(e) });
   return (
     <Page>
       <PageHeader
@@ -103,6 +111,27 @@ function Connectors() {
           rowKey={(c) => String(c.id)}
           loading={q.isPending}
           onOpen={(c) => void navigate({ href: `${base}/connectors/${c.id}` })}
+          rowActions={(c) => [
+            canWrite &&
+              !!c.environments?.some((e) => e.env_id === env.id) && {
+                id: "test",
+                label: t("connectors.test"),
+                icon: <PlugZap aria-hidden />,
+                onSelect: () => test.mutate({ env_id: env.id, id: c.id }),
+              },
+            canWrite && {
+              id: "delete",
+              label: t("connectors.delete"),
+              icon: <Trash2 aria-hidden />,
+              destructive: true,
+              confirm: {
+                title: t("connectors.delete_title", { name: c.name ?? "" }),
+                description: t("connectors.delete_body"),
+                typed: c.name,
+              },
+              onSelect: () => remove.mutateAsync({ project_id: project.id, id: c.id }),
+            },
+          ]}
           empty={
             <EmptyState
               firstRun

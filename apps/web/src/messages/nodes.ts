@@ -232,6 +232,8 @@ export const nodesEn = {
   "nodes.no_profiles_yet": "No profiles yet",
   "nodes.keys_set": "Keys",
   "nodes.move_up": "Move {name} up",
+  "nodes.move_up_short": "Move up",
+  "nodes.move_down_short": "Move down",
   "nodes.move_down": "Move {name} down",
   "nodes.used_by": "Used by {n} nodes:",
   "nodes.profile_deleted": "Profile deleted",

@@ -5,7 +5,7 @@
 // providers, the conversion test panel.
 
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { Plus } from "lucide-react";
+import { Plus, Power, Trash2 } from "lucide-react";
 import { useState } from "react";
 import {
   ConfirmDelete,
@@ -85,6 +85,9 @@ function ProvidersPage() {
     },
   );
   const rows = list.data?.pages.flatMap((p) => p.providers) ?? [];
+  const at = { org_id: org.id, project_id: project.id };
+  const update = useOpMutation("ai_providers.update", { onError: (e) => toast.error(e) });
+  const remove = useOpMutation("ai_providers.delete", { onError: (e) => toast.error(e) });
 
   const columns: Column<Provider>[] = [
     {
@@ -178,6 +181,30 @@ function ProvidersPage() {
           rowKey={(p) => p.id}
           loading={list.isPending}
           onOpen={setOpen}
+          rowActions={(p) => [
+            admin &&
+              !p.overridden_by && {
+                id: "toggle",
+                label: !p.disabled ? t("palette.turn_off") : t("palette.turn_on"),
+                icon: <Power aria-hidden />,
+                onSelect: () => update.mutate({ ...at, ...enabling(p, p.disabled, env.id) }),
+              },
+            admin &&
+              p.owner !== "org" && {
+                id: "delete",
+                label: t("ai.delete"),
+                icon: <Trash2 aria-hidden />,
+                destructive: true,
+                confirm: {
+                  title: t("ai.provider_delete_title", { name: p.name }),
+                  description: t("ai.provider_delete_body"),
+                },
+                onSelect: () =>
+                  remove
+                    .mutateAsync({ ...at, id: p.id })
+                    .then(() => void toast.success(t("ai.provider_deleted", { name: p.name }))),
+              },
+          ]}
           toolbar={
             <Input
               type="search"
@@ -233,6 +260,13 @@ function Health({ status, disabled }: { status?: ProviderStatus; disabled: boole
   return <StatusBadge status={status.status} label={t(`ai.status_${status.status}`)} />;
 }
 
+/** An org provider is turned off for this project's env only; a project provider everywhere. */
+const enabling = (p: Provider, on: boolean, envId: string) => ({
+  id: p.id,
+  disabled: !on,
+  ...(p.owner === "org" ? { env_id: envId } : {}),
+});
+
 function EnableSwitch({ provider: p, disabled }: { provider: Provider; disabled: boolean }) {
   const { org, project, env } = Route.useRouteContext();
   const update = useOpMutation("ai_providers.update", {
@@ -246,14 +280,7 @@ function EnableSwitch({ provider: p, disabled }: { provider: Provider; disabled:
       checked={checked}
       disabled={disabled || pending}
       onCheckedChange={(on) =>
-        update.mutate({
-          org_id: org.id,
-          project_id: project.id,
-          id: p.id,
-          disabled: !on,
-          // an org provider is turned off for this project's env only; a project provider everywhere
-          ...(p.owner === "org" ? { env_id: env.id } : {}),
-        })
+        update.mutate({ org_id: org.id, project_id: project.id, ...enabling(p, on, env.id) })
       }
     />
   );

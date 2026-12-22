@@ -2,10 +2,11 @@
 // letters (retry, delete).
 import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
+import { Pause, Play, RotateCcw, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { Json, Page, PageHeader, When } from "@/components/scripts/parts";
-import { ConfirmButton } from "@/components/settings/kit";
 import { QueryError } from "@/components/states";
+import { ActionRow, copyAction } from "@/components/ui/action-menu";
 import { Button } from "@/components/ui/button";
 import { Card, CardDescription, CardHeader, CardPanel, CardTitle } from "@/components/ui/card";
 import { Disclosure } from "@/components/ui/disclosure";
@@ -96,8 +97,29 @@ function Schedules() {
             <TableBody>
               {(q.data.schedules ?? []).map((s) => {
                 const label = `${s.script}/${s.name}`;
+                const at = { env_id: env.id, script_id: s.script_id, name: s.name };
                 return (
-                  <TableRow key={`${s.script_id}-${s.name}`}>
+                  <ActionRow
+                    key={`${s.script_id}-${s.name}`}
+                    actions={[
+                      deploy && {
+                        id: "run",
+                        label: t("jobs.run_now"),
+                        name: t("jobs.run_now_named", { name: label }),
+                        icon: <Play aria-hidden />,
+                        onSelect: () => run.mutate(at),
+                      },
+                    ]}
+                    menu={[
+                      deploy && {
+                        id: "enabled",
+                        label: s.enabled ? t("jobs.pause") : t("jobs.resume"),
+                        icon: s.enabled ? <Pause aria-hidden /> : <Play aria-hidden />,
+                        onSelect: () => update.mutate({ ...at, enabled: !s.enabled }),
+                      },
+                      copyAction("copy-name", t("menu.copy_name"), label),
+                    ]}
+                  >
                     <TableCell className="font-mono text-xs">{s.script}</TableCell>
                     <TableCell className="font-mono text-xs">{s.name}</TableCell>
                     <TableCell className="font-mono text-xs">
@@ -115,31 +137,10 @@ function Schedules() {
                         checked={!!s.enabled}
                         disabled={!deploy}
                         aria-label={t("jobs.enable", { name: label })}
-                        onCheckedChange={(enabled) =>
-                          update.mutate({
-                            env_id: env.id,
-                            script_id: s.script_id,
-                            name: s.name,
-                            enabled,
-                          })
-                        }
+                        onCheckedChange={(enabled) => update.mutate({ ...at, enabled })}
                       />
                     </TableCell>
-                    <TableCell>
-                      {deploy && (
-                        <Button
-                          size="xs"
-                          variant="outline"
-                          aria-label={t("jobs.run_now_named", { name: label })}
-                          onClick={() =>
-                            run.mutate({ env_id: env.id, script_id: s.script_id, name: s.name })
-                          }
-                        >
-                          {t("jobs.run_now")}
-                        </Button>
-                      )}
-                    </TableCell>
-                  </TableRow>
+                  </ActionRow>
                 );
               })}
             </TableBody>
@@ -201,7 +202,31 @@ function DeadLetters() {
             </TableHeader>
             <TableBody>
               {rows.map((d) => (
-                <TableRow key={d.id}>
+                <ActionRow
+                  key={d.id}
+                  actions={[
+                    deploy && {
+                      id: "retry",
+                      label: t("jobs.retry"),
+                      name: t("jobs.retry_named", { id: d.id }),
+                      icon: <RotateCcw aria-hidden />,
+                      onSelect: () => retry.mutate({ env_id: env.id, id: d.id }),
+                    },
+                    deploy && {
+                      id: "discard",
+                      label: t("jobs.discard"),
+                      name: t("jobs.discard_named", { id: d.id }),
+                      icon: <Trash2 aria-hidden />,
+                      destructive: true,
+                      confirm: {
+                        title: t("jobs.discard_title", { hook: d.hook ?? d.worker ?? "" }),
+                        description: t("jobs.discard_body"),
+                      },
+                      onSelect: () => discard.mutate({ env_id: env.id, id: d.id }),
+                    },
+                  ]}
+                  menu={[copyAction("copy-id", t("menu.copy_id"), String(d.id))]}
+                >
                   <TableCell className="font-mono text-xs">{d.id}</TableCell>
                   <TableCell className="font-mono text-xs">{d.hook ?? d.worker}</TableCell>
                   <TableCell>
@@ -218,29 +243,7 @@ function DeadLetters() {
                   <TableCell>
                     <When at={d.discarded_at ?? d.inserted_at} />
                   </TableCell>
-                  <TableCell className="flex justify-end gap-2">
-                    {deploy && (
-                      <>
-                        <Button
-                          size="xs"
-                          variant="outline"
-                          aria-label={t("jobs.retry_named", { id: d.id })}
-                          onClick={() => retry.mutate({ env_id: env.id, id: d.id })}
-                        >
-                          {t("jobs.retry")}
-                        </Button>
-                        <ConfirmButton
-                          size="xs"
-                          label={t("jobs.discard")}
-                          ariaLabel={t("jobs.discard_named", { id: d.id })}
-                          title={t("jobs.discard_title", { hook: d.hook ?? d.worker ?? "" })}
-                          description={t("jobs.discard_body")}
-                          onConfirm={() => discard.mutate({ env_id: env.id, id: d.id })}
-                        />
-                      </>
-                    )}
-                  </TableCell>
-                </TableRow>
+                </ActionRow>
               ))}
             </TableBody>
           </Table>
