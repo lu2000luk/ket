@@ -88,6 +88,9 @@ key of the HyperDX team settings.
 table settings (`traces_table`, `logs_table`, `gauge_table`, `sum_table`, `histogram_table`, `exp_histogram_table`,
 `summary_table`) default to ClickStack's names.
 
+Ket sends each statement in the URL. Behind a proxy with a short request line (nginx: 8 KB), many metric names can
+answer `414`: raise it (`large_client_header_buffers 4 64k;`) or split the names over two installs.
+
 ## ClickHouse with the Collector's schema
 
 `otel_clickhouse` is the same reader for a ClickHouse your own Collector fills through the `clickhouse` exporter. Set
@@ -113,7 +116,8 @@ streams. `metric_selectors` are metric names. A metric query without an aggregat
 step. A text search (`contains`) matches whole words.
 
 To send Ket's data, set `export_endpoint` to APM Server (`https://<host>:8200`) or to the managed OTLP endpoint. The
-same `api_key` is used when it may write APM events; set `secret_token` for an APM Server that uses one.
+same `api_key` is used when it may write APM events; set `secret_token` for an APM Server that uses one, or
+`export_anonymous` for one that takes data without authentication. A user and password only read Elasticsearch.
 
 ## Query one from a script or the API
 
@@ -134,3 +138,7 @@ Every kind answers the same query shapes:
 
 Send it with `integrations.query`. `obs.query` asks every connected backend and Ket itself at once. `partial: true` in
 an answer means that the backend had more than Ket could read or check for this query.
+
+A `trace_search` by `min_duration_ms` or `order: slowest` compares whole traces. When the backend has more matching
+spans than Ket reads, it looks at the newest traces and those with the longest spans, and the answer is `partial`:
+narrow the time range or name a service.
